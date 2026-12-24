@@ -7,7 +7,7 @@ description: The eight pages of Settings, from appearance, chats and your accoun
 
 ## Open Settings
 
-1. At the bottom of the sidebar, select your user row; if the sidebar is hidden, show it with its button in the top bar first. The account menu opens.
+1. At the bottom of the sidebar, select your user row, or your avatar when the sidebar is collapsed. The account menu opens.
 2. Select **Settings**.
 
 Ctrl+, (⌘, on a Mac, in the desktop app) opens it too.

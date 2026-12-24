@@ -55,7 +55,7 @@ export function wslReport(facts: WslFacts): WslReport {
         name: "WSL",
         state: "unsupported",
         text: "The WSL sandbox runs on Windows only.",
-        textZh: "WSL 沙盒只在 Windows 上运行。",
+        textZh: "WSL 沙箱只在 Windows 上运行。",
       },
       checks: [
         {
@@ -108,7 +108,7 @@ export function wslReport(facts: WslFacts): WslReport {
     ? {
         id: "distro",
         label: "Sandbox distro",
-        labelZh: "沙盒发行版",
+        labelZh: "沙箱发行版",
         state: "ok",
         text: `${state!.distro} (${base}${state!.version === "" ? "" : ` ${state!.version}`}) as user ${state!.user}`,
         textZh: `${state!.distro}（${base}${state!.version === "" ? "" : ` ${state!.version}`}），用户 ${state!.user}`,
@@ -116,7 +116,7 @@ export function wslReport(facts: WslFacts): WslReport {
     : {
         id: "distro",
         label: "Sandbox distro",
-        labelZh: "沙盒发行版",
+        labelZh: "沙箱发行版",
         state: "action",
         text:
           state !== null && state.distro !== facts.distro

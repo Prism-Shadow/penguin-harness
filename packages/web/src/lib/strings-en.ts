@@ -5460,7 +5460,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The short note beside a level nothing can enforce because no backend is installed. */
       notInstalled: "Not installed",
       noBackend:
-        "No sandbox backend is installed on this server, so commands cannot be confined. An administrator can enable this platform's backend on the Plugins page (More…).",
+        "No sandbox backend is installed on this server, so commands cannot be confined. An administrator can enable this platform's backend under Agent access (More…).",
       /** `backends`: the backends in use, as the server names them (absent from an older server). */
       noNetworkUnsupported: (backends?: string) =>
         `The sandbox on this machine confines files only${backends !== undefined ? ` (${backends} does not isolate the network)` : ""}, so it cannot cut the network off`,

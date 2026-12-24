@@ -222,7 +222,7 @@ const STYLE = `
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: ${WINDOW_FILL.dark}; --fg: #f7f7f8; --muted: #b8b9bb; --line: #36373a; --panel: #0d0e10;
+    --bg: ${WINDOW_FILL.dark}; --fg: #f7f7f8; --muted: #b8b9bb; --line: #36373a; --panel: #171717;
     --accent: #4493f8; --accent-fg: ${WINDOW_FILL.dark}; --danger: #f85149;
   }
 }

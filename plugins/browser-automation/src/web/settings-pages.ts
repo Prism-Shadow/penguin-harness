@@ -4,6 +4,7 @@
  * Chrome extension, the admin's switch over every user's Chrome (chrome-extension-section.tsx).
  */
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
+import { BrowserAccessSection } from "./browser-access-section";
 import { BrowserLinksSection } from "./browser-links-section";
 import { BrowserSection } from "./browser-section";
 import { ChromeExtensionSection } from "./chrome-extension-section";
@@ -68,4 +69,13 @@ export const browserBackendSettingsPage: SettingsSectionCode = {
       shown: () => browserState().supported,
     },
   ],
+};
+
+/**
+ * Settings › Agent permissions: the parts above a person has for themselves, together. The search
+ * finds them by their own entries, which lead to this page once it is the one drawn.
+ */
+export const browserAccessSettingsPage: SettingsSectionCode = {
+  label: () => S.settings.browserTitle,
+  Body: BrowserAccessSection,
 };

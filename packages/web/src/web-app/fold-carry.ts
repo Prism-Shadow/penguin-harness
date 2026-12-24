@@ -318,7 +318,12 @@ function compare(
         live &&
         !el.matches(DRAWN) &&
         !tables.has(el) &&
-        (clips || painted(style) || style.display === "table" || el.matches(WORDS)) &&
+        // A dock beside a conversation is cut by a path and has no ground of its own.
+        (clips ||
+          painted(style) ||
+          style.display === "table" ||
+          el.matches(WORDS) ||
+          el.matches(BESIDE)) &&
         light(el)
       ) {
         resizes.push({ el, was, now });

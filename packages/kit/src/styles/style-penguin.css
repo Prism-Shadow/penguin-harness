@@ -2505,30 +2505,24 @@
   }
 
   .pk-sidebar-menu-button {
-    /* One light, three strengths: the current row is --sidebar-accent, lighter than the ground in
-       both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
-       the window material; the current row is at least 1.12:1 from hover and has the edge below
-       (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    /* One fill, three strengths: the current row is --sidebar-accent, darker than the ground in light
+       and lighter in dark, pressed 75% of it and hover half. See-through, so they read on every pack
+       and on the window material (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
     @apply bg-background hover:bg-accent active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)];
   }
 
-  /* The current row's edge, a hairline and no lift: around the light fill in light, on it in dark.
-     With `indicator` the fill is one pill that slides to the current row (lib/indicator.ts). */
-  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button)[data-active], .pk-sidebar-menu-indicator {
-    @apply shadow-[0_0_0_1px_var(--edge-soft)] dark:shadow-[inset_0_0_0_1px_var(--edge-soft)];
-  }
-
+  /* With `indicator` the current row's fill is one pill that slides to it (lib/indicator.ts). */
   .pk-sidebar-menu-indicator {
     @apply motion-indicator bg-sidebar-accent rounded-md;
   }
 
-  /* Under an indicator the current row draws no fill and no edge of its own. */
+  /* Under an indicator the current row draws no fill of its own. */
   [data-indicator] > li > .pk-sidebar-menu-button[data-active] {
-    @apply bg-transparent shadow-none;
+    @apply bg-transparent;
   }
 
   .pk-sidebar-menu-button-size-default {
@@ -2580,7 +2574,7 @@
 
   .pk-sidebar-menu-sub-button {
     /* The states of .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 pointer-coarse:h-10 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 pointer-coarse:h-10 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */

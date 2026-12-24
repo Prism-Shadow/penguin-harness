@@ -73,10 +73,15 @@ export function backendToOffer(
   machine: string,
   storage: PromptStorage | null = defaultStorage(),
 ): string[] | null {
+  const missing = missingBackend(entry);
+  return missing === null || backendPromptDismissed(machine, storage) ? null : missing;
+}
+
+/** The packages this system takes and has none of, or null: what a button that installs offers. */
+export function missingBackend(entry: Pick<PluginConfigEntry, "backend">): string[] | null {
   const report = entry.backend;
   const recommended = recommendedOf(report?.recommended);
-  if (report === undefined || report.installed || recommended.length === 0) return null;
-  return backendPromptDismissed(machine, storage) ? null : recommended;
+  return report === undefined || report.installed || recommended.length === 0 ? null : recommended;
 }
 
 /**

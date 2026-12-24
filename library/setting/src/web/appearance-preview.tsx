@@ -170,7 +170,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       <div
         className={cn(
           "hidden w-42 shrink-0 flex-col gap-px p-2 @lg:flex",
-          wallpaper && "bg-chrome",
+          wallpaper && "bg-chrome/88",
         )}
       >
         <SidebarMenuButton size="compact" render={<div />}>
@@ -187,9 +187,9 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:my-1.5 @lg:me-1.5",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:border-s @lg:border-foreground/10",
           // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
-          !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
+          !wallpaper && "bg-background",
         )}
       >
         {/* Up from the message box, as in a conversation. In larger text the line about the run

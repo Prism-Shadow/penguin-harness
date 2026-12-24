@@ -10,7 +10,5 @@ When you hide the sidebar, the frame around the page goes with it. The bar at th
 
 ## Details
 
-- A thin line appears under the bar once you scroll, so text does not end at an edge you can't see. At the top of a page there is none.
 - The lines beside the right panel and above the bottom panel run to the edges of the window, and a long page scrolls down to its bottom edge.
-- Settings keeps its own slightly darker ground, now over the whole window.
 - With a background picture, the picture fills the window without a frame in front of it.

@@ -119,9 +119,9 @@ export type TaskKind = "install" | "initialize" | "check" | "remove";
 
 export const TASK_TITLES: Record<TaskKind, Text> = {
   install: { en: "Installing WSL", zh: "正在安装 WSL" },
-  initialize: { en: "Initializing the sandbox distro", zh: "正在初始化沙盒发行版" },
+  initialize: { en: "Initializing the sandbox distro", zh: "正在初始化沙箱发行版" },
   check: { en: "Checking confinement", zh: "正在检查隔离效果" },
-  remove: { en: "Removing the sandbox distro", zh: "正在移除沙盒发行版" },
+  remove: { en: "Removing the sandbox distro", zh: "正在移除沙箱发行版" },
 };
 
 /** One line of the confinement check. `ok: null` is information, not a verdict. */
@@ -323,7 +323,7 @@ export async function installWsl(
         ok: true,
         message: {
           en: `WSL is installed (${host.version ?? ""}). Initialize the sandbox distro next.`,
-          zh: `WSL 已安装（${host.version ?? ""}）。下一步初始化沙盒发行版。`,
+          zh: `WSL 已安装（${host.version ?? ""}）。下一步初始化沙箱发行版。`,
         },
       };
     }
@@ -332,7 +332,7 @@ export async function installWsl(
       restart: true,
       message: {
         en: "WSL is installed. Restart Windows to finish, then come back and initialize the sandbox distro.",
-        zh: "WSL 已安装。重启 Windows 完成安装后，回到这里初始化沙盒发行版。",
+        zh: "WSL 已安装。重启 Windows 完成安装后，回到这里初始化沙箱发行版。",
       },
     };
   }
@@ -640,7 +640,7 @@ export async function initialize(
     ok: true,
     message: {
       en: `The sandbox distro ${distro} (${baseName} ${version}) is ready: agent commands now run inside it under bubblewrap. Run the check to see what it confines.`,
-      zh: `沙盒发行版 ${distro}（${baseName} ${version}）已就绪：Agent 的命令现在在其中通过 bubblewrap 执行。运行检查可查看隔离效果。`,
+      zh: `沙箱发行版 ${distro}（${baseName} ${version}）已就绪：Agent 的命令现在在其中通过 bubblewrap 执行。运行检查可查看隔离效果。`,
     },
   };
 }
@@ -655,7 +655,7 @@ export async function check(
 ): Promise<{ result: Omit<TaskOutcome, "kind" | "at">; lines: CheckLine[] }> {
   const state = readState();
   if (state === null) {
-    const text = { en: "The sandbox distro is not initialized yet.", zh: "沙盒发行版尚未初始化。" };
+    const text = { en: "The sandbox distro is not initialized yet.", zh: "沙箱发行版尚未初始化。" };
     return { result: { ok: false, message: text }, lines: [] };
   }
   const root = path.win32.join(stateDir(), "check");
@@ -700,7 +700,7 @@ export async function check(
     interop.stdout || interop.stderr,
   );
 
-  report({ en: "the sandbox runs", zh: "沙盒可以运行" });
+  report({ en: "the sandbox runs", zh: "沙箱可以运行" });
   const alive = await confined(base, "uname -sr; id -un");
   add(
     "bubblewrap starts a confined command",
@@ -831,11 +831,11 @@ export async function check(
     mask.stdout || mask.stderr,
   );
 
-  report({ en: "writable temp", zh: "可写临时目录" });
+  report({ en: "writable temp", zh: "可写临时文件夹" });
   const tmp = await confined(base, "echo x > /tmp/probe && echo ok");
   add(
     "the temp directory is writable",
-    "临时目录可写",
+    "临时文件夹可写",
     tmp.stdout.includes("ok"),
     tmp.stdout || tmp.stderr,
   );
@@ -886,7 +886,7 @@ export async function remove(
     ok: true,
     message: {
       en: `${distro} is removed with everything inside it. The sandbox backend stays off until you initialize again.`,
-      zh: `${distro} 及其中所有内容已移除。在重新初始化之前，沙盒后端保持停用。`,
+      zh: `${distro} 及其中所有内容已移除。在重新初始化之前，沙箱后端保持停用。`,
     },
   };
 }
