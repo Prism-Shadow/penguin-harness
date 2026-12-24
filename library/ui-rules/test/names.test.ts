@@ -100,7 +100,7 @@ it("names the kit's own colours, layers and durations", () => {
   const colors = findings.map((f) => /^(?:bg|text|border|ring)-([a-z-]+)/.exec(f.write!)![1]!);
   expect(colors).toHaveLength(12);
   expect(colors.filter((name) => !kit.has(`--${name}`))).toEqual([]);
-  const layers = readFileSync(resolve(root, "packages/ui/src/layers.css"), "utf8");
+  const layers = readFileSync(resolve(root, "packages/kit/src/themes/layers.css"), "utf8");
   for (const name of ["sticky", "raised", "menu"]) expect(layers).toContain(`--z-index-${name}:`);
 });
 
