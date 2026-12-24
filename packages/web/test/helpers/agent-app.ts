@@ -116,6 +116,8 @@ import type {
   MessagingChannelState,
   PluginItem,
   PluginIndexEntry,
+  PluginConfigEntry,
+  PluginModuleRequest,
   InstalledPluginsResponse,
   PluginModuleStatus,
   AgentApiKeyInfo,
@@ -373,6 +375,10 @@ export function agentServer(
     libraryGroups?: { id: string; title: string; plugins: PluginItem[] }[];
     /** The published index's entries (GET /api/plugins/registry; by default none). */
     registry?: PluginIndexEntry[];
+    /** This server's plugin settings groups, an administrator's read (by default there is no such route). */
+    pluginSettings?: PluginConfigEntry[];
+    /** The requests to run server modules, an administrator's read (by default there is no such route). */
+    moduleRequests?: PluginModuleRequest[];
     /**
      * What a server install of a package, by name, puts in this server's library (the install's
      * event stream, POST …/plugins/installed): the library lists it from then on. A package not
@@ -798,6 +804,13 @@ export function agentServer(
         return json({ groups: options.libraryGroups });
       }
       return json({ groups: [{ id: "all", title: "All", plugins: libraryOf(request.machine) }] });
+    }
+    if (path === "/api/admin/plugin-config" && options.pluginSettings !== undefined) {
+      return json({ plugins: options.pluginSettings });
+    }
+    if (path === "/api/admin/plugin-modules" && options.moduleRequests !== undefined) {
+      const requests = options.moduleRequests;
+      return json({ requests, pending: requests.filter((r) => r.decision === null).length });
     }
     if (path === "/api/plugins/registry") {
       return json({ plugins: options.registry ?? [], failures: [], pending: [] });

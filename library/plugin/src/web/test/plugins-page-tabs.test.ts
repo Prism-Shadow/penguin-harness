@@ -20,7 +20,8 @@
  *   on the list, and stays on it once the account has answered.
  * - Given the cards chosen in one browser, the choice reaches the account, and another browser
  *   signed in to it opens the market on the cards.
- * - Given an admin, the header's More menu opens the plugin settings and switches batch download.
+ * - Given an admin, the header's More menu opens the plugin sources and the module requests, with
+ *   how many wait, and switches batch download.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -257,15 +258,18 @@ describe("the market's tabs", () => {
 });
 
 describe("the header's More menu", () => {
-  it("opens the plugin settings and switches batch download", async () => {
-    const onOpenSettings = vi.fn();
+  it("opens the plugin sources and the module requests, and switches batch download", async () => {
+    const onOpenSources = vi.fn();
+    const onOpenRequests = vi.fn();
     const onToggle = vi.fn();
     await mount(
       h(PluginsHeaderActions, {
         isAdmin: true,
         machinePicker: null,
         batch: { on: false, onToggle },
-        onOpenSettings,
+        waiting: 2,
+        onOpenSources,
+        onOpenRequests,
         onImport: () => undefined,
       }),
     );
@@ -279,7 +283,11 @@ describe("the header's More menu", () => {
     // The switch's effect is on the page under the menu: the menu gets out of its way.
     expect(button("More actions").getAttribute("aria-expanded")).toBe("false");
     await click(button("More actions"));
-    await click(item(en.plugins.openSettings));
-    expect(onOpenSettings).toHaveBeenCalledOnce();
+    await click(item(en.settings.pluginsTitle));
+    expect(onOpenSources).toHaveBeenCalledOnce();
+    await click(button("More actions"));
+    // How many wait stands beside the name.
+    await click(item(`${en.settings.moduleRequests.title}2`));
+    expect(onOpenRequests).toHaveBeenCalledOnce();
   });
 });
