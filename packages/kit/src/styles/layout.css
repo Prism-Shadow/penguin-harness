@@ -200,6 +200,7 @@
 @source inline("border-collapse");
 @source inline("border-dashed");
 @source inline("border-l");
+@source inline("border-t");
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("bottom-3");
@@ -323,6 +324,7 @@
 @source inline("data-horizontal:mx-px");
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
+@source inline("data-idle:opacity-40");
 @source inline("data-initial:transition-none");
 @source inline("data-nested-drawer-open:overflow-hidden");
 @source inline("data-nested-drawer-swiping:duration-0");
@@ -476,6 +478,9 @@
 @source inline("group-data-copied/button:opacity-100");
 @source inline("group-data-copied/button:scale-100");
 @source inline("group-data-copied/button:scale-50");
+@source inline("group-data-exact/diff:[font-variant-ligatures:none]");
+@source inline("group-data-exact/diff:break-all");
+@source inline("group-data-exact/diff:whitespace-break-spaces");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:border-l-0");
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
@@ -685,8 +690,10 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-1.5");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
