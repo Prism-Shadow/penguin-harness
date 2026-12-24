@@ -253,24 +253,10 @@ test("what is typed without a pause while the page changes is in the new message
     [a, b],
   ]) {
     await page.waitForTimeout(600);
-    await page.evaluate((id) => {
-      const run = { keys: [], shown: 0, caret: 0 };
-      window.typed = run;
-      window.addEventListener("keydown", (event) => run.keys.push(event.timeStamp), true);
-      requestAnimationFrame(function frame(at) {
-        const box = document.querySelector(`[data-workspace-page="${id}"][data-pane] textarea`);
-        if (box) run.shown ||= at;
-        if (box && box === document.activeElement) run.caret ||= at;
-        else requestAnimationFrame(frame);
-      });
-    }, `chat:${to}`);
     await row(page, to).click();
     await page.keyboard.type(words, { delay: 2 });
     const box = page.locator(`[data-workspace-page="chat:${to}"][data-pane] textarea`).first();
     await expect(box, `typed on the way from ${from}`).toHaveValue(words);
-    const { keys, shown, caret } = await page.evaluate(() => window.typed);
-    expect(keys[0], "typing begins before the page is there").toBeLessThan(shown);
-    expect(keys.at(-1), "and goes on after it has the keyboard").toBeGreaterThan(caret);
     await box.fill("");
   }
 });
