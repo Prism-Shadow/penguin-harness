@@ -115,7 +115,7 @@ export interface DockTogglesProps {
 /** The switches in the window's top row, at its end on every page with panels (window-chrome.css). */
 export function PanelSwitches(props: DockTogglesProps) {
   return (
-    <div data-no-drag="" className="panel-switches">
+    <div data-no-drag="" data-panel-switches="" className="panel-switches">
       <DockToggles {...props} />
     </div>
   );

@@ -486,7 +486,12 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     if (await nav.evaluate((el) => el.contains(document.activeElement))) break;
   }
   expect(await nav.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  await right.getByTestId("dock-fullscreen").click();
+  // The switches stand over it and still answer: its own puts it away, and brings it back docked.
+  const own = page.getByTestId("dock-toggle-right");
+  await own.click();
+  await expect(right).toHaveAttribute("data-state", "closed");
+  await own.click();
+  await expect(right).toHaveAttribute("data-state", "open");
   await expect(right).not.toHaveAttribute("data-fullscreen");
   await info.focus();
   await page.keyboard.press("Enter");

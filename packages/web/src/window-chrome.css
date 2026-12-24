@@ -266,6 +266,8 @@ body {
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
     width: var(--sidebar-width);
+    /* The card's own line is the one between the two, and goes with it. */
+    border-inline-end: 0;
     transition: none;
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
