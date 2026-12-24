@@ -4517,7 +4517,7 @@
     position: relative;
     display: flex;
     margin-top: calc(var(--spacing) * -3);
-    padding-block: calc(var(--spacing) * 3) calc(var(--spacing) * 3 + env(safe-area-inset-bottom, 0px));
+    padding-block: calc(var(--spacing) * 3) calc(0.75rem + env(safe-area-inset-bottom, 0px));
     pointer-events: none;
 
     &:not(:focus-within) {
