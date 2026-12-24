@@ -54,9 +54,9 @@ export async function* readSse(
   // One instance per body: the search position lives on the regex, and this generator yields
   // between searches while another body's reader may run.
   const terminator = /\r\n|\r|\n/g;
-  // Text after the last complete line; terminators are searched for from `from` on.
+  // Text after the last complete line.
   let pending = "";
-  let from = 0;
+  let skipLf = false;
   // The current event's fields; data is null until the event has a data line.
   let data: string[] | null = null;
   let name: string | null = null;
@@ -70,24 +70,23 @@ export async function* readSse(
         throw signal?.aborted ? signal.reason : err;
       }
       if (signal?.aborted) throw signal.reason;
-      const done = chunk.done;
-      pending += done ? decoder.decode() : decoder.decode(chunk.value, { stream: true });
+      if (chunk.done) return;
+      const text = decoder.decode(chunk.value, { stream: true });
+      if (text === "") continue;
+
+      // A CR ends the line immediately, even if the stream goes quiet. If the next
+      // chunk starts with LF, it completes the same line ending.
+      terminator.lastIndex = pending.length;
+      pending += skipLf && text.startsWith("\n") ? text.slice(1) : text;
+      skipLf = text.endsWith("\r");
 
       const lines: string[] = [];
       let start = 0;
-      let waitForLf = false;
-      terminator.lastIndex = from;
       for (let match = terminator.exec(pending); match; match = terminator.exec(pending)) {
-        // A CR that ends what has arrived may be the first half of a CRLF.
-        if (!done && match[0] === "\r" && match.index === pending.length - 1) {
-          waitForLf = true;
-          break;
-        }
         lines.push(pending.slice(start, match.index));
         start = match.index + match[0].length;
       }
       pending = pending.slice(start);
-      from = waitForLf ? pending.length - 1 : pending.length;
 
       for (const line of lines) {
         if (line === "") {
@@ -115,7 +114,6 @@ export async function* readSse(
         else if (field === "event") name = value === "" ? null : value;
         else if (field === "id") id = value;
       }
-      if (done) return;
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);
