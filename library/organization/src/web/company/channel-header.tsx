@@ -88,11 +88,13 @@ export const DESK_ICON = DoorOpenIcon;
 /**
  * In a short header the name keeps 5rem. For that the row first says less, then Invite and the members
  * go into the menu, and in the shortest the channel's mark goes, which keeps its box: a fold moves by
- * it. The row is measured without the window's own buttons (window-chrome.css).
+ * it. Its place closes with the row, pixel by pixel, so the name doesn't jump into it. The row is
+ * measured without the window's own buttons (window-chrome.css).
  */
 const INVITE_ON_ROW = "@max-[18rem]/channel:hidden";
 const MEMBERS_ON_ROW = "@max-[14.5rem]/channel:hidden";
-const MARK = "@max-[10.5rem]/channel:-me-2 @max-[10.5rem]/channel:w-0";
+const MARK =
+  "w-[clamp(0px,100cqi-11rem+--spacing(4),--spacing(4))] me-[clamp(--spacing(-2),100cqi-11rem+--spacing(4),0px)] @max-[11rem]/channel:opacity-0";
 
 type ButtonRef = RefObject<HTMLButtonElement | null>;
 
@@ -380,6 +382,7 @@ export function ChannelHeader({
   const membersButton = useRef<HTMLButtonElement>(null);
   const inviteButton = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [openingDesk, setOpeningDesk] = useState<string | null>(null);
@@ -395,6 +398,18 @@ export function ChannelHeader({
     setInviteOpen(false);
     setMembersOpen(false);
     setQuery("");
+  }, [channelId]);
+
+  // A button that has the focus as the row gets too short for it hands it to the menu it goes into.
+  useEffect(() => {
+    if (row.current === null) return;
+    const watch = new ResizeObserver(() => {
+      const at = document.activeElement;
+      const isOurs = at === membersButton.current || at === inviteButton.current;
+      if (isOurs && at?.checkVisibility() === false) menuButton.current?.focus();
+    });
+    watch.observe(row.current);
+    return () => watch.disconnect();
   }, [channelId]);
 
   if (detail === null) {
@@ -483,11 +498,15 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <ChatHeader data-top-row="padded" className="@container/channel shrink-0 px-3 md:px-4">
+      <ChatHeader
+        ref={row}
+        data-top-row="padded"
+        className="@container/channel shrink-0 px-3 md:px-4"
+      >
         <Glyph
           aria-hidden
           data-fold-title=""
-          className={`size-4 shrink-0 text-muted-foreground ${MARK}`}
+          className={`h-4 shrink-0 text-muted-foreground ${MARK}`}
         />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and
