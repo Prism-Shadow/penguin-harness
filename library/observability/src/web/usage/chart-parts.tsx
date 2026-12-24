@@ -269,9 +269,8 @@ function fitOf(box: HTMLElement): ((more: number) => void) | null {
  * the other, the ones on screen first.
  *
  * A picture of the fitted chart (a clone of its DOM) covers the redraw, which takes a few frames.
- * Once the chart is drawn it stands there at once and the picture fades out over it on
- * effects.fast: what is in the same place in both does not change on the way. The first measure
- * draws at once: nothing animates on load.
+ * Then the one fades into the other on effects.fast: what is in the same place in both does not
+ * change on the way. The first measure draws at once: nothing animates on load.
  */
 export function SettledWidth({ children }: { children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
@@ -292,7 +291,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
     let ready = () => {};
     let fit: ReturnType<typeof fitOf> | undefined;
     let fast: ReturnType<typeof springTiming> | undefined;
-    let fading: Animation | undefined;
+    let fading: Animation[] = [];
     setWidth(shown);
     const follow = () => {
       if (cover.current !== null) return;
@@ -319,7 +318,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
         return done();
       }
       ready = done;
-      fading?.finish();
+      for (const fade of fading) fade.finish();
       const snap = box.cloneNode(true) as HTMLElement;
       snap.setAttribute("aria-hidden", "true");
       snap.inert = true;
@@ -337,9 +336,16 @@ export function SettledWidth({ children }: { children: ReactNode }) {
         cover.current = null;
         box.style.opacity = "";
         el.style.overflowX = "";
+        // One goes as the other comes, and what they show is added up: where both show the same
+        // it stays as it is, a translucent area too.
+        el.style.isolation = "isolate";
+        snap.style.mixBlendMode = "plus-lighter";
         const out = snap.animate({ opacity: [1, 0] }, { ...fast!, fill: "forwards" });
-        fading = out;
-        const gone = () => snap.remove();
+        fading = [out, box.animate({ opacity: [0, 1] }, fast)];
+        const gone = () => {
+          snap.remove();
+          if (cover.current === null) el.style.isolation = "";
+        };
         out.finished.then(gone, gone);
         // The card may have gone on meanwhile.
         follow();
@@ -372,7 +378,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
       observer.disconnect();
       window.clearTimeout(quiet);
       leave?.();
-      fading?.cancel();
+      for (const fade of fading) fade.cancel();
       cover.current?.snap.remove();
       cover.current = null;
       box.style.opacity = "";

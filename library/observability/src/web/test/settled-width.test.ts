@@ -8,6 +8,8 @@
  *   first has been drawn.
  * - Given a card that changes while the sidebar slides, its chart keeps its width until the slide
  *   is over.
+ * - Given a chart drawn anew, the old drawing goes as the new one comes, their opacities adding up
+ *   to one: two translucent areas over each other would darken on the way.
  * - Given a chart that leaves the page in the middle of its redraw, the next one draws all the same.
  */
 import { createElement } from "react";
@@ -17,6 +19,8 @@ import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/do
 
 let resize: ((width: number) => void)[] = [];
 let frames: FrameRequestCallback[] = [];
+/** Every fade begun: what fades, from and to which opacity, and its timing. */
+let fades: { el: Element; opacity: unknown; timing: object }[] = [];
 
 /** Runs one frame's callbacks. */
 const frame = () =>
@@ -29,6 +33,7 @@ const frame = () =>
 beforeEach(() => {
   resize = [];
   frames = [];
+  fades = [];
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", () => {});
   vi.stubGlobal(
@@ -44,8 +49,19 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 400 } as DOMRect);
   // The wait for a width that stands still. jsdom animates nothing, so the cross-fade stands still.
   document.documentElement.style.setProperty("--duration-spring-effects-fast", "1ms");
-  Element.prototype.animate = () =>
-    ({ cancel() {}, finish() {}, finished: new Promise(() => {}) }) as unknown as Animation;
+  Element.prototype.animate = function (this: Element, frames: unknown, timing: unknown) {
+    const { duration, easing } = timing as KeyframeEffectOptions;
+    fades.push({
+      el: this,
+      opacity: (frames as { opacity: unknown }).opacity,
+      timing: { duration, easing },
+    });
+    return {
+      cancel() {},
+      finish() {},
+      finished: new Promise(() => {}),
+    } as unknown as Animation;
+  };
 });
 
 afterEach(async () => {
@@ -97,4 +113,19 @@ it("goes on when the chart being drawn leaves the page", async () => {
   await a.unmount();
   await frame();
   expect(width(b.container)).toBe("300px");
+});
+
+it("fades the old drawing into the new one so that what is in both stays as it is", async () => {
+  const { container } = await chart();
+  await narrow();
+  for (let i = 0; i < 5; i++) await frame();
+  const room = container.querySelector<HTMLElement>("[data-settled-width]")!;
+  const old = room.querySelector<HTMLElement>(":scope > [aria-hidden]")!;
+  const timing = { duration: 1, easing: "ease-out" };
+  expect(fades).toEqual([
+    { el: old, opacity: [1, 0], timing },
+    { el: room.firstElementChild, opacity: [0, 1], timing },
+  ]);
+  expect(old.style.mixBlendMode).toBe("plus-lighter");
+  expect(room.style.isolation).toBe("isolate");
 });
