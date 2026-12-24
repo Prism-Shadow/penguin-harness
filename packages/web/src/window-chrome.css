@@ -1149,7 +1149,7 @@ body {
   /* On the start page the one bar is the shell's own, above the page: the switch stands in it, as
      it does in a conversation's. `fixed`, since the page is cut where it starts; and the bar gives
      up its layer, which would cover it. */
-  .ui-shell [data-slot="sidebar-inset"]:not([data-has-phone-bar], [data-has-banner]) {
+  .ui-shell [data-slot="sidebar-inset"]:not([data-has-phone-bar]) {
     & .panel-switches {
       position: fixed;
     }
