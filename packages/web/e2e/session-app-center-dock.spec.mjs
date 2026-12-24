@@ -238,7 +238,7 @@ for (const lang of ["en", "zh"]) {
       .toBe(true);
     await page.mouse.move(box.x + box.width / 2, box.y + 40);
     await page.mouse.down();
-    await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });
+    await page.mouse.move(box.x + 330, box.y + 40, { steps: 10 });
     await page.mouse.up();
     const scroller = catalog.locator("[data-app-center-scroll]");
     await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);

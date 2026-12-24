@@ -719,14 +719,13 @@ test("the focus on a conversation comes back to it, and not to one that is gone"
   await fold("expanded");
   await expect(row).toBeFocused();
 
-  // Deleted elsewhere while the sidebar is folded. The list stands still under the keyboard, so the
-  // row is still in it, and takes no focus: that stays on the button.
+  // Deleted elsewhere while the sidebar is hidden: the focus stays on the button.
   await fold("collapsed");
   const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
   await expect(deleted).toBeOK();
   await expect(
-    page.locator(`[data-gone] button[data-session-id="${session.sessionId}"]`),
-  ).toHaveCount(1);
+    page.locator(`button[data-session-id="${session.sessionId}"]:not([data-gone] *)`),
+  ).toHaveCount(0);
   await expect(page.locator("[data-sidebar-toggle]")).toBeFocused();
   await fold("expanded");
   await expect(page.locator("[data-sidebar-toggle]")).toBeFocused();

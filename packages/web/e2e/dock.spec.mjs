@@ -128,7 +128,7 @@ async function pasteFromMenu(page) {
 
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
-  await page.getByTestId(`dock-toggle-${position}`).click();
+  await page.getByTestId(`dock-toggle-${position}`).filter({ visible: true }).click();
   // The other dock may be open on its own start page.
   await page
     .locator(`[data-testid="dock"][data-position="${position}"][data-open="true"]`)
@@ -396,6 +396,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   const middle = host.locator("[data-session-column]");
   const toolbar = host.locator("[data-session-toolbar]");
   const heading = toolbar.locator("[data-fold-title]");
+  const search = page.locator('[data-slot="window-nav"] button').last();
   const handle = host.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
   const right = dockAt(page, "right");
   const bottom = dockAt(page, "bottom");
@@ -426,8 +427,8 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(async () => {
-        const [app, column, bar, title, side, divider, lower] = await Promise.all(
-          [host, middle, toolbar, heading, right, handle, bottom].map(edges),
+        const [app, column, bar, title, side, divider, lower, nav] = await Promise.all(
+          [host, middle, toolbar, heading, right, handle, bottom, search].map(edges),
         );
         return Math.max(
           Math.abs(app.top - side.top),
@@ -436,10 +437,9 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
           Math.abs(bar.right - side.left),
           Math.abs(lower.right - side.left),
           Math.abs(column.left - app.left),
-          // Beside the folded sidebar the bar's box stays where it was, and the title reaches
-          // back out of it to the column's start.
+          // The title starts with the column, or after the window's buttons with the sidebar hidden.
           app.left - title.left,
-          title.left - app.left - 24,
+          title.left - Math.max(app.left, nav.right) - 24,
           // The divider lies over the edge: one grabs the line one sees.
           divider.left - side.left,
           side.left - divider.right,

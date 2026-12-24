@@ -125,7 +125,7 @@ body {
   --window-controls-width: 0px;
 }
 :root[data-window-platform="windows"] body {
-  --window-controls-width: 138px;
+  --window-controls-width: calc(138px + var(--spacing) * 1.5);
 }
 :root[data-window-platform="linux"] body {
   --window-controls-width: calc(var(--spacing) * 27);
@@ -200,6 +200,7 @@ body {
   /* What stands in the row: a page's header, a right dock's. A bar inside the card has the height of
      every pane's header, as before. */
   .ui-shell :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    --bar-rule: 0px;
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
@@ -676,9 +677,10 @@ body {
   }
 
   /* Hidden, the column is skipped where it lies: out of the tab order and of a screen reader's
-     tree, at the price of one box, and with its scroll kept. */
-  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container {
-    pointer-events: none;
+     tree, at the price of one box, and with its scroll kept. Its box takes no press either, by a
+     cut: `pointer-events` is inherited, and turning it restyles every row. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-container {
+    clip-path: inset(50%);
   }
   .ui-shell[data-sidebar="collapsed"]:not([data-folding]) [data-sidebar-layout] {
     content-visibility: hidden;

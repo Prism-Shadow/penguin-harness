@@ -75,7 +75,7 @@ const BAR =
 // from which width the find shares the line there is said with the bar's own rules
 // (window-chrome.css).
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:[&>h1]:sr-only";
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-var(--bar-rule,1px))] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=window])]:[&>h1]:sr-only";
 // That second line starts at the page's own edge, not after what stands on the first alone
 // (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
 // the window's buttons. There it is the first line on the card (`--find-room`). The find asks for
