@@ -2,13 +2,15 @@
  * A stage for the mode's scripts: an Agent directory on disk, the main Agent's Trace, and a cast
  * that plays the background subagents. The scripts run as the harness runs them, as Node
  * subprocesses with JSON on stdin, and what the stop hook answers is played as the harness plays
- * it. The main Agent is a model that starts what it is told to and says things in its own words.
+ * it. Only the many looks of those who wait are asked for directly, since each would cost a process.
+ * The main Agent is a model that starts what it is told to and says things in its own words.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { waitForNext } from "../hooks/wait.mjs";
 
 const HOOKS = path.resolve(import.meta.dirname, "../hooks");
 
@@ -323,7 +325,7 @@ export class Stage {
       const some = script.inputs?.[nth % script.inputs.length] ?? [];
       // Put so much alike that the script keeps one of them.
       const more = Array.from({ length: 36 }, (_, i) => `tell me what comes out for ${i}`);
-      const inputs = [...some, ...more].map((n) => ({ command: "node calc.mjs", stdin: [n] }));
+      const inputs = [...some, ...more].map((n) => ({ command: "awk -f calc.awk", stdin: [n] }));
       write(path.join(dir, "inputs.json"), JSON.stringify({ inputs }));
     } else if (kind === "decide") {
       const file = path.join(dir, "decided.json");
@@ -798,8 +800,12 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   private act(id: string, script: Script): boolean {
     const worker = this.working.get(id)!;
     if (worker.waits) {
-      const { stdout } = spawnSync(worker.waits, ["--now"], { encoding: "utf8" });
+      const stdout = waitForNext(this.scratchpad, path.basename(path.dirname(worker.waits)), {
+        once: true,
+      });
       if (stdout.startsWith("Not yet")) return false;
+      // Whatever it does comes later than that, as the clock shows it, too.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
       this.record(this.childFile(worker.session), {
         type: "model_msg",
         payload: {

@@ -27,11 +27,11 @@ describe("a program that is improved", () => {
     const { chat, report } = evolve({
       // The third of them is right up to thirty.
       files: (kind, nth) =>
-        program(kind === "work" ? (nth === 2 ? "n < 10 || n > 30" : "true") : "n < 10"),
+        program(kind === "work" ? (nth === 2 ? "n < 10 || n > 30" : "yes") : "n < 10"),
       act: ({ kind, dir }) => {
         if (kind !== "optimize") return;
         for (const name of ["best", "first"])
-          seen.push(fs.readFileSync(path.join(dir, name, "files", "calc.mjs"), "utf8"));
+          seen.push(fs.readFileSync(path.join(dir, name, "files", "calc.awk"), "utf8"));
       },
     });
     expect(seen[0]).toContain("n > 30");
@@ -106,10 +106,10 @@ describe("a program that is improved", () => {
     const { report } = evolve({
       act: ({ kind, dir }) => {
         if (kind !== "optimize") return;
-        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
         fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
         // From ten on it is right now, but every small number comes out wrong.
-        fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program("false")["calc.mjs"]);
+        fs.writeFileSync(path.join(dir, "files", "calc.awk"), program("!yes")["calc.awk"]);
         told = stage.check(dir).text;
         failing = json(dir, "failing.json");
       },
@@ -170,7 +170,7 @@ describe("a program that is improved", () => {
       act: ({ kind, dir }, cast) => {
         if (kind !== "optimize") return;
         // Everything he sees comes out right, and of the rest nothing any more.
-        improve(dir, "(n < 10 && (n * 4) % 1 === 0) || n > 299");
+        improve(dir, "(n < 10 && (n * 4) % 1 == 0) || n > 299");
         told.push(cast.check(dir).text);
         for (const t of [...json(dir, "trials.json"), ...json(dir, "failing.json")])
           shown.push(...(t.stdin ?? t.input));

@@ -85,7 +85,7 @@ describe("a program made several times at once", () => {
     const script: Script = {
       ...RUNS,
       files: (kind, nth) =>
-        program(kind === "work" ? (nth === 3 ? "n < 10 || n > 30" : "true") : "n < 10"),
+        program(kind === "work" ? (nth === 3 ? "n < 10 || n > 30" : "yes") : "n < 10"),
       act: ({ kind }, cast) => {
         if (kind !== "work" || (tries += 1) !== 4) return;
         cast.answer = "";
@@ -204,14 +204,11 @@ describe("a program made several times at once", () => {
     });
 
     it("does not take other words for another result", () => {
-      const said = (words: string) => ({
-        "calc.mjs": program("n < 13")["calc.mjs"].replace('"It is "', JSON.stringify(words)),
-      });
       const asked: string[] = [];
       const chat = play({
         files: (kind, nth) =>
           kind === "work"
-            ? said(["It is ", "We refund ", "Result: ", "You get "][nth % 4]!)
+            ? program("n < 13", ["It is ", "We refund ", "Result: ", "You get "][nth % 4])
             : program("n < 10"),
         act: ({ kind, dir }) => {
           if (kind === "decide")
@@ -230,17 +227,17 @@ describe("a program made several times at once", () => {
     evolve({
       act: ({ kind, dir }, cast) => {
         if (kind !== "optimize" || told) return;
-        const file = path.join(dir, "files", "calc.mjs");
-        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+        const file = path.join(dir, "files", "calc.awk");
+        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
         for (const small of [
           "n < 10 || n > 299",
           "n < 10 || n > 70 && n < 80 || n > 299",
           "n > 9",
         ]) {
-          fs.writeFileSync(file, program(small)["calc.mjs"]);
+          fs.writeFileSync(file, program(small)["calc.awk"]);
           told = cast.check(dir).text;
         }
-        kept = fs.readFileSync(path.join(dir, "last-good", "calc.mjs"), "utf8");
+        kept = fs.readFileSync(path.join(dir, "last-good", "calc.awk"), "utf8");
       },
     });
     expect(told).toContain("last-good");

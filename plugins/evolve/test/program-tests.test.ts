@@ -32,10 +32,10 @@ describe("the tests a program is held against", () => {
         if (open.push(known) > 1) return;
         expect(chat0().jobs.some((j: { step: string }) => /with/.test(j.step))).toBe(false);
         // What its author was shown or told the number of comes out right, and everything else wrong.
-        const code = `([${known}].includes(n) || n > 299 ? n < 10 : n >= 10)`;
-        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+        const code = `(index(",${known},", "," text ",") || n > 299 ? n < 10 : n >= 10)`;
+        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
         fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
-        fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program(code)["calc.mjs"]);
+        fs.writeFileSync(path.join(dir, "files", "calc.awk"), program(code)["calc.awk"]);
         expect(cast.check(dir).text).toContain("OK");
         return true;
       },
@@ -146,6 +146,7 @@ describe("the tests a program is held against", () => {
   it("is judged by readers when the authors agree on too little, and nothing is called measured", () => {
     const { report } = evolve({
       solve: () => null,
+      files: () => ({ "calc.mjs": "console.log(3);" }),
       // Then every reader thinks up trials of its own, as for any program.
       act: ({ kind, dir }) => {
         if (kind !== "review" && kind !== "judge") return;
@@ -172,7 +173,7 @@ describe("the tests a program is held against", () => {
     let shown = "";
     evolve({
       trials: [[...says, ...mine!.slice(2)], ...others],
-      files: () => ({ "calc.mjs": `console.error("no number"); process.exit(3);` }),
+      files: () => ({ "calc.awk": `BEGIN { print "no number" > "/dev/stderr"; exit 3 }` }),
       act: ({ kind, dir }) => {
         if (kind !== "review") return;
         const { checks } = json(dir, "review.json");

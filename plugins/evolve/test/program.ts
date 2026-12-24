@@ -11,7 +11,7 @@ export const standard = {
 export const right = (n: number) => String(n * (n < 10 ? 3 : 4));
 export const trial = (n: number, value = right(n)): Trial => ({
   criterion: 1,
-  command: "node calc.mjs",
+  command: "awk -f calc.awk",
   stdin: [String(n)],
   expect: [{ what: "the result", value }],
   hard: "limit",
@@ -30,10 +30,16 @@ export const authors = (from = 0): Trial[][] => {
       .map((n, i) => ({ ...trial(n), hard: ["several", "later", "limit"][i % 3] })),
   );
 };
-export const program = (small: string) => ({
-  "calc.mjs": `import fs from "node:fs";
-const n = Number(fs.readFileSync(0, "utf8"));
-console.log("It is " + n * (${small} ? 3 : 4) + ".");
+/** The program they run, right where `small` holds. In awk, which starts ten times as fast as Node. */
+export const program = (small: string, words = "It is ") => ({
+  "calc.awk": `function says(x) { return x == int(x) ? sprintf("%d", x) : sprintf("%.17g", x) }
+{ text = text $0 }
+END {
+  yes = 1
+  if (text !~ /^[0-9.]+$/) { print "${words}NaN."; exit }
+  n = text + 0
+  print "${words}" says(n * ((${small}) ? 3 : 4)) "."
+}
 `,
 });
 export const RUNS: Script = {
@@ -45,7 +51,7 @@ export const RUNS: Script = {
   guard: authors(300),
   solve: ([line]) => right(Number(line)),
   // The first result knows nothing of the limit: every number from ten on comes out wrong.
-  files: (kind) => program(kind === "work" ? "true" : "n < 10"),
+  files: (kind) => program(kind === "work" ? "yes" : "n < 10"),
 };
 export const evolve = (script: Partial<Script> = {}) => {
   const chat = stage.session();
@@ -57,9 +63,9 @@ export const json = (dir: string, name: string) =>
 /** The same task with the number in a sentence. */
 export const inWords: Partial<Script> = {
   files: (kind) => ({
-    "calc.mjs": program(kind === "work" ? "true" : "n < 10")["calc.mjs"].replace(
-      'fs.readFileSync(0, "utf8")',
-      'fs.readFileSync(0, "utf8").match(/[\\d.]+/)[0]',
+    "calc.awk": program(kind === "work" ? "yes" : "n < 10")["calc.awk"].replace(
+      "END {",
+      "END {\n  match(text, /[0-9.]+/); text = substr(text, RSTART, RLENGTH)",
     ),
   }),
   solve: ([line]) => right(Number(line!.match(/[\d.]+/)![0])),
@@ -71,9 +77,9 @@ export const said = (line: string): Trial => ({
 
 /** What an optimiser hands in, with the empty log of somebody who found nothing. */
 export const improve = (dir: string, small: string | null, log: object = {}) => {
-  fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+  fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
   fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [], ...log }));
-  if (small) fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program(small)["calc.mjs"]);
+  if (small) fs.writeFileSync(path.join(dir, "files", "calc.awk"), program(small)["calc.awk"]);
 };
 export const own = (chat: Chat) => chat.current().cases[0];
 
