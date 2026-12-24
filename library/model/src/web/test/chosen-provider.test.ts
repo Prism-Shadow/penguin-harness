@@ -10,7 +10,7 @@ import {
   saveChosenProvider,
   shownProvider,
 } from "@prismshadow/penguin-library-model/web/models/chosen-provider";
-import { oneMark } from "@prismshadow/penguin-library-model/web/brand-mark";
+import { oneMark } from "../brand-mark";
 import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const id = (g: string) => g;

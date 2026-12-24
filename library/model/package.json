@@ -50,7 +50,6 @@
     "./web/models/protocol-types": "./src/web/models/protocol-types.ts",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
-    "./web/models/tokendance": "./src/web/models/tokendance.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

@@ -25,8 +25,8 @@ import {
   DropdownMenuTrigger,
   IconText,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastInfo } from "@prismshadow/penguin-ui";
 import {
   S,
   formatDateTime,
@@ -202,7 +202,7 @@ export async function askBalance(
 ): Promise<void> {
   await requestBalance(projectId, provider.id, true);
   const state = readBalance(projectId, provider.id);
-  if (state?.answer?.ok !== true) toastInfo(balanceView(state, provider.label, currency).updated);
+  if (state?.answer?.ok !== true) toast.info(balanceView(state, provider.label, currency).updated);
 }
 
 /**
