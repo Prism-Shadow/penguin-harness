@@ -422,7 +422,7 @@ function ConfirmationAction({
   return (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent>
+      <TooltipContent className="px-1.5">
         <KbdGroup
           data-slot="confirmation-action-key"
           data-idle={!shortcutsLive || undefined}
