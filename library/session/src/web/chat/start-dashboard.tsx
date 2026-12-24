@@ -75,8 +75,8 @@ export function StartDashboard({
             stand at its foot, where they had come to by then, and the brand wraps into a second
             column, which is cut; it is on the left, where nothing scrolls to it. The air grows evenly
             with the room: a step in it would move them. */}
-        <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap-reverse content-start gap-y-12 overflow-clip py-(--air) [overflow-clip-margin:--spacing(1)] [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
-          <StartBrand className="order-1 w-full" />
+        <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap-reverse content-start gap-y-10 overflow-clip py-(--air) [overflow-clip-margin:--spacing(1)] [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
+          <StartBrand className="order-1 w-full pb-2" />
           <ExamplesSection
             ready={skillsLoaded}
             fill={fill}

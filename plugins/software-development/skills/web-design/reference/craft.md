@@ -67,7 +67,7 @@ Start with the [task and space budget](layout.md). For an embedded view, apply t
 - **One radius scale** (such as 4, 8, 12, 16 and full), chosen by the direction: tight radii read precise or editorial, larger ones friendly. Full pills only for things that are pills: tags, toggles, avatars.
 - **Nested corners are concentric**: the inner radius is the outer radius minus the padding between them (16 outside, 8 of padding, 8 inside). A rounded box that clips its content does the clipping on the element that draws the radius.
 - **A control's fill, border, hover and selected states live on one element**, so its radius paints all of them.
-- **One depth language**: hairline borders or shadows, rarely both on one element. Shadows come in layers (a tight contact shadow and a soft ambient one), take their tint from the surface below, and mean elevation: dialogs and popovers above cards, cards above the page.
+- **One depth language**: a card is a quiet fill or a hairline, never an edge with a small shadow. Under the pointer its ground changes; it doesn't lift. Only what floats has a shadow, and a soft, wide one: a menu, a dialog, a thing being dragged. Shadows come in layers (a tight contact shadow and a soft ambient one), take their tint from the surface below, and mean elevation: dialogs and popovers above the page.
 
 ## Icons and imagery
 
@@ -99,7 +99,7 @@ Start with the [task and space budget](layout.md). For an embedded view, apply t
 Read the page as someone who never saw the build instructions. If a demo ends with “No tracking. Generated locally.”, remove that note and the space it occupied. A working preview can end at the preview. If the visitor genuinely needs to know what happens next, be specific at the point of action. For example, “Closing this tab discards your edits” belongs beside an unsaved draft when that is how the editor works.
 
 - Say what the product does, for whom and with what. A headline states the benefit in the reader's words; supporting copy is one or two short lines.
-- A button is a verb and its object ("Create invoice", "Export CSV"), never "Submit" or "Click here"; one primary action per section.
+- A button is a verb and its object ("Create invoice", "Export CSV"), never "Submit" or "Click here"; one primary action per view, and an action repeated in rows or cards is quiet.
 - An error says what happened and what to do, in plain words, beside where it happened ("Card declined. Try another card, or ask your bank."), never a code or a stack trace.
 - An empty state says what will appear here and offers the first action ("No orders yet. They appear here when a customer checks out.").
 - A placeholder says what to type or what leaving it blank does; it never repeats the label and never replaces it.
