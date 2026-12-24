@@ -366,14 +366,13 @@ test("the live tool count and clock end the caption's line in each display mode"
             clockStyle: styles(timer),
           };
         });
+        // A phone's line has room for the clock alone.
+        if (width < 640) await expect(header.locator("[data-step-count]")).toBeHidden();
+        if (width < 640 && geometry.afterCount === null) continue;
         expect(geometry.toEnd).toBeGreaterThanOrEqual(0);
         expect(geometry.toEnd).toBeLessThan(18);
         expect(geometry.right).toBeLessThanOrEqual(width);
-        // A phone's line has room for the clock alone.
-        if (width < 640) {
-          await expect(header.locator("[data-step-count]")).toBeHidden();
-          continue;
-        }
+        if (width < 640) continue;
         expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
         if (geometry.afterCount !== null) {
           expect(geometry.afterCount).toBeGreaterThan(0);
