@@ -1,7 +1,8 @@
 /**
- * Chords the page never receives, or receives at a price. `browserReserved` names the chords
- * Chromium, Firefox and Safari act on before the page sees them (a binding to one of these is dead
- * in a browser tab and only works in the desktop app). `browserCommon` names the chords a browser
+ * Chords the page never receives, or receives at a price. `systemReserved` names the chords the
+ * system acts on before any app. `browserReserved` names those and the ones Chromium, Firefox and
+ * Safari act on before the page sees them (a binding to one of these is dead in a browser tab, and
+ * one the system does not keep works in the desktop app). `browserCommon` names the chords a browser
  * binds but acts on only when the page leaves the key alone (a binding to one of these works in a
  * browser tab and takes over that browser function there, as ⌘P would take over Print).
  * `desktopReserved` names what the desktop shell itself binds: "shell" for the keys it takes on
@@ -38,17 +39,27 @@ const BROWSER_ALL = [
 const BROWSER_BY_PLATFORM: Record<Platform, readonly string[]> = {
   windows: [
     "F11", // full screen
-    "Alt+F4", // close window (the OS)
   ],
   linux: [
     "F11", // full screen
-    "Alt+F4", // close window (the desktop environment)
   ],
   mac: [
     "Mod+KeyQ", // quit
     "Mod+KeyH", // hide
     "Mod+Alt+KeyH", // hide others
     "Mod+KeyM", // minimize
+  ],
+};
+
+/** What the system acts on before any app, the desktop app included. */
+const SYSTEM_BY_PLATFORM: Record<Platform, readonly string[]> = {
+  windows: [
+    "Alt+F4", // close window
+  ],
+  linux: [
+    "Alt+F4", // close window (the desktop environment)
+  ],
+  mac: [
     "Mod+Space", // Spotlight
     "Mod+Tab", // app switcher
     "Mod+Backquote", // next window of the app
@@ -309,8 +320,15 @@ function inTable(chord: Chord, parsed: readonly Chord[]): boolean {
   return parsed.some((entry) => chordEquals(entry, chord));
 }
 
+/** Whether the system keeps the chord for itself, so that no app receives it. */
+export function systemReserved(chord: Chord, platform: Platform): boolean {
+  return inTable(chord, table("system", SYSTEM_BY_PLATFORM[platform], platform));
+}
+
+/** The browser's own and the system's: neither reaches a page in a browser tab. */
 export function browserReserved(chord: Chord, platform: Platform): boolean {
   return (
+    systemReserved(chord, platform) ||
     inTable(chord, table("browser", BROWSER_ALL, platform)) ||
     inTable(chord, table("browser-platform", BROWSER_BY_PLATFORM[platform], platform))
   );
