@@ -78,6 +78,12 @@ Use `size="sm"` on `DockSubBar` when the bar has no pane header beside it to lin
 
 <ComponentPreview name="dock-sub-bar-sm" />
 
+### Move to the Other Side
+
+Drag a tab off its strip. `DockDropTarget` draws the place where the dock will stand, in its size, as an outline with a word that says what letting go does. The page stays readable under it, and it fills while the pointer is over it. `useDrag` draws the tab in the hand. Offer the same move in the tab's menu, for the keyboard and for touch.
+
+<ComponentPreview name="dock-drop-target" />
+
 ### Show and Hide
 
 Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
@@ -174,3 +180,12 @@ One tab's content. Scrolls on its own. It stays mounted while hidden, so a termi
 | `onValueCommitted` | `(size: number) => void` | -       |
 
 Drag it, or focus it and use the arrow keys, to resize the dock; Escape takes a drag back. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.
+
+### DockDropTarget
+
+| Prop   | Type                                                           | Default |
+| ------ | -------------------------------------------------------------- | ------- |
+| `box`  | `{ left: number; top: number; width: number; height: number }` | -       |
+| `over` | `boolean`                                                      | `false` |
+
+The place a dragged tab, or a whole dock, will take, in px of the window. Render it in a portal while the drag lasts, and only for a side the panel isn't on already. Its children say what letting go does, such as “Move to the bottom”. It takes no pointer events: compare the pointer with `box` to set `over`.

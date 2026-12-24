@@ -181,6 +181,7 @@
 @source inline("bg-[Canvas]");
 @source inline("bg-accent");
 @source inline("bg-background");
+@source inline("bg-background/70");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
@@ -195,11 +196,13 @@
 @source inline("border");
 @source inline("border-(--color-border)");
 @source inline("border-0");
+@source inline("border-2");
 @source inline("border-[1.5px]");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
 @source inline("border-l");
+@source inline("border-ring/40");
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("bottom-3");
@@ -480,6 +483,10 @@
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
+@source inline("group-data-over/dock-drop:bg-ring/15");
+@source inline("group-data-over/dock-drop:border-ring");
+@source inline("group-data-over/dock-drop:border-solid");
+@source inline("group-data-over/dock-drop:text-foreground");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -623,6 +630,8 @@
 @source inline("motion-fit");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
+@source inline("motion-safe:animate-in");
+@source inline("motion-safe:fade-in-0");
 @source inline("ms-auto");
 @source inline("mt-0.5");
 @source inline("mt-1.5");
@@ -708,6 +717,7 @@
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xl");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");

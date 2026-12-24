@@ -526,6 +526,43 @@ function DockResizeHandle({
   )
 }
 
+/**
+ * Where a dragged tab, or a whole dock, will stand: drawn over the page in the size the dock will
+ * have there, for as long as the drag lasts (`useDrag`). An outline and a word say what letting go
+ * does, and the page stays readable; it fills while the pointer is `over` it. It takes no pointer events: compare the pointer with `box`.
+ */
+function DockDropTarget({
+  className,
+  box,
+  over = false,
+  style,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** The place, in px of the window. */
+  box: { left: number; top: number; width: number; height: number }
+  /** The pointer is over it: letting go moves the panel here. */
+  over?: boolean
+}) {
+  return (
+    <div
+      aria-hidden
+      data-slot="dock-drop-target"
+      data-over={over ? "" : undefined}
+      className={cn("group/dock-drop pointer-events-none fixed z-drag-preview p-2 motion-safe:animate-in motion-safe:fade-in-0", className)}
+      style={{ ...box, ...style }}
+      {...props}
+    >
+      <div className="border-foreground/20 group-data-over/dock-drop:border-ring group-data-over/dock-drop:bg-ring/15 flex size-full items-start justify-center rounded-xl border-2 p-6 transition-colors">
+        {/* At the top, where the hand, on its way to the middle, does not cover it. */}
+        <span className="bg-popover text-popover-foreground rounded-lg px-3 py-1.5 text-center text-sm font-medium shadow-16">
+          {children}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export {
   Dock,
   DockHeader,
@@ -536,6 +573,7 @@ export {
   DockContent,
   DockClose,
   DockResizeHandle,
+  DockDropTarget,
   useDock,
   type DockSide,
 }

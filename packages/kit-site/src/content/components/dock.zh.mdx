@@ -80,6 +80,12 @@ Dock
 
 <ComponentPreview name="dock-sub-bar-sm" />
 
+### 移到另一侧 \{#move-to-the-other-side\}
+
+把标签页拖出标签栏。`DockDropTarget` 按 Dock 移过去之后的大小用一圈轮廓画出落点，并写明松手后会怎样。下面的内容仍然可读，指针移到它上方时才会填色。拖在手里的标签页由 `useDrag` 绘制。标签页的菜单里也要提供同样的移动，供键盘和触屏使用。
+
+<ComponentPreview name="dock-drop-target" />
+
 ### 显示和隐藏 \{#show-and-hide\}
 
 用 [Toggle](/docs/components/toggle) 控制 `open`，显示或隐藏 Dock。关闭最后一个标签页不会隐藏 Dock；在那个标签页的 `onClose` 里把 `open` 设为 `false`。
@@ -176,3 +182,12 @@ export function Workbench() {
 | `onValueCommitted` | `(size: number) => void` | - |
 
 拖动它，或聚焦后用方向键，调整 Dock 的尺寸；拖动时按 Esc 可以撤回。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。
+
+### DockDropTarget \{#dockdroptarget\}
+
+| 属性 | 类型 | 默认值 |
+| ------ | -------------------------------------------------------------- | ------- |
+| `box` | `{ left: number; top: number; width: number; height: number }` | - |
+| `over` | `boolean` | `false` |
+
+被拖动的标签页或整个 Dock 将要占据的位置，以窗口的 px 为单位。拖动期间在 portal 里渲染它，并且只用于面板当前不在的那一侧。子元素写明松手后会怎样，例如“移到下方”。它不接收指针事件：把指针位置和 `box` 比较，得出 `over`。
