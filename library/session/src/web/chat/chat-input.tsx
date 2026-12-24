@@ -591,6 +591,8 @@ function SteerModeMenu({
   );
 }
 
+const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
+
 /** A toolbar control named only by its icon: the accessible name, and the same words on hover. */
 function ToolbarTip({
   label,
@@ -4457,7 +4459,7 @@ export function ChatInput({
     () => (
       <ToolbarTip
         label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
-        {...(expanded ? { keys: "Esc" } : {})}
+        {...(expanded ? { keys: ESCAPE } : {})}
       >
         <PromptInputExpand />
       </ToolbarTip>
