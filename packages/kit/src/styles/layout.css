@@ -20,6 +20,7 @@
 @source inline("*:min-w-0");
 @source inline("*:w-full");
 @source inline("-bottom-12");
+@source inline("-end-1");
 @source inline("-left-12");
 @source inline("-ml-4");
 @source inline("-mt-1");
@@ -81,7 +82,10 @@
 @source inline("[&>svg]:mx-auto");
 @source inline("[&>svg]:pointer-events-none");
 @source inline("[&>svg]:shrink-0");
+@source inline("[&>svg]:size-2");
+@source inline("[&>svg]:size-2.75");
 @source inline("[&>svg]:size-3.5");
+@source inline("[&>svg]:size-4");
 @source inline("[&>svg]:text-muted-foreground");
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
@@ -179,6 +183,8 @@
 @source inline("basis-full");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");
+@source inline("bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--background))]");
+@source inline("bg-[color-mix(in_oklab,var(--warning)_45%,var(--background))]");
 @source inline("bg-accent");
 @source inline("bg-background");
 @source inline("bg-blend-color");
@@ -186,11 +192,15 @@
 @source inline("bg-card");
 @source inline("bg-current");
 @source inline("bg-foreground");
+@source inline("bg-info");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-ring/15");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
 @source inline("bg-transparent");
+@source inline("bg-warning");
+@source inline("bg-warning/12");
 @source inline("block");
 @source inline("border");
 @source inline("border-(--color-border)");
@@ -203,6 +213,7 @@
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("bottom-3");
+@source inline("bottom-[calc(50%+var(--spacing)*0.875)]");
 @source inline("box-border");
 @source inline("col-span-3");
 @source inline("col-span-full");
@@ -362,6 +373,8 @@
 @source inline("ease-(--ease-spring-effects-fast)");
 @source inline("ease-(--ease-spring-spatial-default)");
 @source inline("empty:hidden");
+@source inline("end-0");
+@source inline("end-0.5");
 @source inline("end-3");
 @source inline("field-sizing-content");
 @source inline("file:bg-transparent");
@@ -559,6 +572,7 @@
 @source inline("justify-self-start");
 @source inline("justify-start");
 @source inline("last:mt-0");
+@source inline("leading-4");
 @source inline("leading-none");
 @source inline("leading-normal");
 @source inline("leading-relaxed");
@@ -629,6 +643,7 @@
 @source inline("mt-2");
 @source inline("mt-auto");
 @source inline("mx-auto");
+@source inline("mx-px");
 @source inline("my-0.5");
 @source inline("my-1");
 @source inline("my-auto");
@@ -683,6 +698,7 @@
 @source inline("pt-3");
 @source inline("pt-4");
 @source inline("px-(--cell-size)");
+@source inline("px-0.5");
 @source inline("px-1");
 @source inline("px-2");
 @source inline("py-0.5");
@@ -708,6 +724,7 @@
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xs");
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
@@ -746,6 +763,7 @@
 @source inline("size-40");
 @source inline("size-7");
 @source inline("size-8");
+@source inline("size-[round(calc(var(--spacing)*1.5),1px)]");
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
@@ -767,6 +785,7 @@
 @source inline("snap-x");
 @source inline("sr-only");
 @source inline("start-0");
+@source inline("start-[calc(50%+var(--spacing)*0.875)]");
 @source inline("sticky");
 @source inline("supports-[-webkit-touch-callout:none]:absolute");
 @source inline("tabular-nums");
@@ -789,8 +808,10 @@
 @source inline("text-sidebar-foreground");
 @source inline("text-sm");
 @source inline("text-start");
+@source inline("text-warning-ink");
 @source inline("text-xs");
 @source inline("top-0");
+@source inline("top-0.5");
 @source inline("top-1/2");
 @source inline("top-1/3");
 @source inline("top-[0.14em]");

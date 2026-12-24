@@ -289,6 +289,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
+- **Corner Mark** ([corner-mark](references/data-display.md#corner-mark)): A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
 - **Avatar** ([avatar](references/data-display.md#avatar)): A photo that falls back to a person glyph, or to a penguin for an Agent.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
@@ -307,6 +308,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
+- **Match Text** ([match-text](references/data-display.md#match-text)): A text with the letters a search found in it marked.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 
 ### Feedback

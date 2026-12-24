@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
-- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `codeBlockVariants`, `codeBlockLineVariants`
+- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`
 - Full page, every example's source inline: `/docs/components/code-block.md` on the kit site
 
 ### Usage
@@ -22,6 +22,7 @@ import {
   CodeBlockFooter,
   CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockMark,
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 ```
@@ -53,6 +54,7 @@ CodeBlock
 ├── CodeBlockActions (floating, when there is no header)
 ├── CodeBlockContent
 │   └── CodeBlockLine
+│       └── CodeBlockMark
 └── CodeBlockFooter
 ```
 

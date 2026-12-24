@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:01ed2792cb21 */}
+{/* en: sha256:cfc7166788cd */}
 
 <ComponentPreview name="item-demo" />
 
@@ -112,6 +112,12 @@ ItemGroup
   previewClassName="h-96"
 />
 
+### 带框的列表 \{#framed-list\}
+
+`variant="outline"` 给整个列表加一个外框，行与行之间画线，适合对话框里列出的名称或部件。列表过长时在框内滚动，高度为 15rem，也可以用 `max-h-*` 类另行指定。
+
+<ComponentPreview name="item-group-outline" />
+
 ## 头部 \{#header\}
 
 用 `ItemHeader` 在条目内容上方加一个头部。
@@ -159,6 +165,10 @@ ItemGroup
 ### ItemGroup
 
 把相关条目归为一组、样式一致的容器。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------------------ | ----------- |
+| `variant` | `"default" \| "outline"` | `"default"` |
 
 ```tsx
 <ItemGroup>

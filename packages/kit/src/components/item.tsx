@@ -12,7 +12,16 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A list of Items. `variant="outline"` is one frame round the list with a rule between its rows,
+ * for names or parts listed in a dialog; a long one scrolls inside it, 15rem high unless a
+ * `max-h-*` class says otherwise.
+ */
+function ItemGroup({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline" }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
@@ -20,6 +29,7 @@ function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
         data-slot="item-group"
         className={cn(
           "pk-item-group group/item-group flex w-full flex-col",
+          variant === "outline" && "pk-item-group-variant-outline",
           className
         )}
         {...props}

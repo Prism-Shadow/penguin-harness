@@ -304,6 +304,28 @@ import { Badge } from "@prismshadow/penguin-kit"
 <Badge variant="secondary">Badge</Badge>
 ```
 
+## Corner Mark
+
+A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
+
+- Exports: `CornerMark`, `CornerCount`, `CornerDot`, `cappedCount`
+- Full page, every example's source inline: `/docs/components/corner-mark.md` on the kit site
+
+### Usage
+
+```tsx
+import { CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
+```
+
+Put the mark last in a `relative` box, and say the same in the box’s own name.
+
+```tsx
+<Button variant="ghost" size="icon" className="relative" aria-label="Inbox, 3 waiting">
+  <InboxIcon />
+  <CornerCount count={3} />
+</Button>
+```
+
 ## Avatar
 
 A photo that falls back to a person glyph, or to a penguin for an Agent.
@@ -903,6 +925,26 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
   <ClampedTextTrigger />
 </ClampedText>
 ```
+
+## Match Text
+
+A text with the letters a search found in it marked.
+
+- Exports: `MatchText`, `matchRanges`
+- Types: `MatchRange`
+- Full page, every example's source inline: `/docs/components/match-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { MatchText } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<MatchText match="diff">Code Diff</MatchText>
+```
+
+It adds no element round the text, so put it inside the line that truncates.
 
 ## Truncate
 

@@ -1721,12 +1721,17 @@
   }
 
   /* Separators make the group a ruled list: the rows' own padding is the spacing, not gap + margin. */
-  .pk-item-group {
+  .pk-item-group:not(.pk-item-group-variant-outline) {
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  /* One frame round the whole list, ruled between its rows; a long one scrolls in it. */
+  .pk-item-group-variant-outline {
+    @apply max-h-60 overflow-y-auto rounded-lg border *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
   }
 
   /* MARK: Inset Group */

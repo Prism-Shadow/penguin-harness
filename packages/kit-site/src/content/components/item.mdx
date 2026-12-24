@@ -110,6 +110,12 @@ Use `ItemGroup` to group related items together.
   previewClassName="h-96"
 />
 
+### Framed List
+
+`variant="outline"` puts one frame round the list and a rule between its rows, for the names or parts a dialog lists. A long list scrolls inside the frame, 15rem high unless you pass a `max-h-*` class.
+
+<ComponentPreview name="item-group-outline" />
+
 ## Header
 
 Use `ItemHeader` to add a header above the item content.
@@ -157,6 +163,10 @@ The main component for displaying content with media, title, description, and ac
 ### ItemGroup
 
 A container that groups related items together with consistent styling.
+
+| Prop      | Type                     | Default     |
+| --------- | ------------------------ | ----------- |
+| `variant` | `"default" \| "outline"` | `"default"` |
 
 ```tsx
 <ItemGroup>
