@@ -58,7 +58,7 @@ import { invalidateSlotClips } from "./slot-registry";
         icon: "appWindow",
         order: 10,
       },
-      // Which browser the Agents drive: Settings › This device, beside the desktop app's own.
+      // Which browser the Agents drive: Settings › Agent permissions, which has what belonged to This device.
       {
         id: "builtin-browser.backend",
         key: "browserBackend",
