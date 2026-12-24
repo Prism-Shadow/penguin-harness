@@ -133,9 +133,7 @@ export function TitleButton({
   return hint !== undefined ? (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent className="max-w-[min(20rem,calc(100vw-1rem))] wrap-anywhere">
-        {hint}
-      </TooltipContent>
+      <TooltipContent className="wrap-anywhere">{hint}</TooltipContent>
     </Tooltip>
   ) : (
     button
