@@ -330,7 +330,7 @@ jobs:
       # since Playwright empties the one it writes to.
       - name: Test interactions and themes
         if: steps.gallery.outcome == 'success' && needs.same-hash.outputs.green != 'true'
-        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs design-rules.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
 
       - name: Preserve failures and traces
         if: ${{ !cancelled() && steps.gallery.outcome == 'success' }}
