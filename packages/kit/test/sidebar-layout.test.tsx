@@ -64,6 +64,9 @@ function render(layout?: "state" | "expanded") {
       <SidebarMenuButton tooltip="Agents">
         <span>Agents</span>
       </SidebarMenuButton>
+      <SidebarMenuButton icon="A">
+        <span>Inbox</span>
+      </SidebarMenuButton>
     </SidebarContent>
   )
   host = document.createElement("div")
@@ -101,6 +104,16 @@ describe("collapsing the sidebar", () => {
     act(() => toggle())
     expect(sidebar().getAttribute("data-state")).toBe("expanded")
     expect(sidebar().getAttribute("data-collapsible")).toBe("")
+  })
+
+  it("keeps a row's icon in its cell in both states, the label behind it", () => {
+    render("expanded")
+    const cells = () => [...host!.querySelectorAll('[data-slot="sidebar-menu-icon"]')]
+    const [cell] = cells()
+    expect(cell!.closest("[data-icon-cell]")!.textContent).toBe("AInbox")
+    expect(cell!.textContent).toBe("A")
+    act(() => toggle())
+    expect(cells()).toEqual([cell])
   })
 
   it("titles a cut row while expanded, and leaves it to the tooltip while collapsed", async () => {

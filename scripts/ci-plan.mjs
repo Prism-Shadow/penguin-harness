@@ -118,6 +118,8 @@ const CI_ONLY = new Map([
   // style runs it in every run, over every screen and page (ci.yml, "UI rules").
   ["scripts/check-ui-rules.mjs", null],
   ["scripts/lib/kit-use.mjs", null],
+  ["scripts/lib/ui-limits.mjs", null],
+  ["scripts/test/ui-limits.test.mjs", null],
   // Prints what that check counts; people run it.
   ["scripts/scan-kit-use.mjs", null],
   ["scripts/test/table-runs.test.mjs", null],
@@ -164,13 +166,16 @@ export function planCI({
   full = false,
   event = "push",
   platforms = "",
+  // The tests ask for a hundred plans of one workspace and keep pnpm's answers.
+  pnpm = (args, cwd) =>
+    execFileSync("pnpm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const list = (filters = []) =>
-    JSON.parse(run("pnpm", [...filters, "list", "--recursive", "--depth", "-1", "--json"]));
+    JSON.parse(pnpm([...filters, "list", "--recursive", "--depth", "-1", "--json"], cwd));
   const projects = list().filter((project) => resolve(project.path) !== resolve(cwd));
   for (const project of projects) {
     project.dir = relative(cwd, project.path).replaceAll("\\", "/");

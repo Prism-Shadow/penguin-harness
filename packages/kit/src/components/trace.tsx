@@ -303,7 +303,28 @@ function TraceLine({
   )
 }
 
-function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
+/** The inks of the colors for kinds, spelled out so their utilities are generated. */
+const traceKindInk = {
+  1: "text-kind-1",
+  2: "text-kind-2",
+  3: "text-kind-3",
+  4: "text-kind-4",
+  5: "text-kind-5",
+  6: "text-kind-6",
+  7: "text-kind-7",
+} as const
+
+/**
+ * The mark at a line's start or end. `kind` draws it in one of the colors for kinds
+ * (`kind-1`…`kind-7`), for rows a chart or a legend beside them names in the same color. An error
+ * keeps its own color.
+ */
+function TraceIcon({
+  className,
+  kind,
+  ref,
+  ...props
+}: React.ComponentProps<"span"> & { kind?: keyof typeof traceKindInk }) {
   const localRef = React.useRef<HTMLSpanElement>(null)
   const composedRef = useComposedRefs(localRef, ref)
   React.useLayoutEffect(() => {
@@ -321,6 +342,7 @@ function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
       aria-hidden="true"
       className={cn(
         "pk-trace-icon flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
+        kind && traceKindInk[kind],
         className
       )}
       {...props}
@@ -529,14 +551,19 @@ function TraceCollapsible({
 function TraceCollapsibleTrigger({
   className,
   children,
+  matched = false,
   ...props
-}: React.ComponentProps<typeof CollapsibleTrigger>) {
+}: React.ComponentProps<typeof CollapsibleTrigger> & {
+  /** Lit from elsewhere, as its bar on a timeline is under the pointer: the row takes the hover's ground. */
+  matched?: boolean
+}) {
   const { disclosing } = React.useContext(TraceCollapsibleContext)
   const inRow = React.useContext(TraceHeadRowContext)
   const head = useTraceStickyHead()
   const classes = cn(
     "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-full min-w-0 items-center text-left text-muted-foreground transition-colors outline-none",
     disclosing && "pointed:text-foreground",
+    matched && "bg-accent text-accent-foreground",
     className
   )
   if (!disclosing) {
@@ -546,6 +573,7 @@ function TraceCollapsibleTrigger({
       <div
         data-slot="trace-collapsible-trigger"
         data-static=""
+        data-matched={matched || undefined}
         className={classes}
         {...(rest as React.ComponentProps<"div">)}
       >
@@ -556,6 +584,7 @@ function TraceCollapsibleTrigger({
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
+      data-matched={matched || undefined}
       className={classes}
       {...(inRow ? {} : head)}
       {...props}

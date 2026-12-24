@@ -17,8 +17,8 @@
  *
  * The stream is drawn the way every chat client draws one, because a channel is read the way
  * every chat is: a run is the kit's Message (avatar, name, then its Bubbles) and each message a
- * Bubble — somebody else's on the left under its avatar and name in the muted fill, the reader's
- * own on the right in the accent's tint with neither, each bubble with its own time — and this
+ * Bubble — somebody else's on the left under its avatar and name, the reader's own on the right with
+ * neither, all in the muted fill, one time for the run — and this
  * view decides who is speaking, which side a run stands on, and what hangs beside the name: the
  * relay chip from the second hop on, the whole @-chain rule in its hint.
  *
@@ -119,7 +119,6 @@ import {
 } from "./channel-mentions";
 import {
   appendMessage,
-  bubbleShape,
   buildStream,
   clockTime,
   dayKind,
@@ -182,9 +181,14 @@ export function ChannelView() {
   const [days, setDays] = useState<ChannelDay[] | null>(null);
   const [meta, setMeta] = useState<StreamMeta | null>(null);
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
-  const [employees, setEmployees] = useState<
-    ReadonlyArray<{ agentId: string; name: string; title: string }>
-  >([]);
+  const [read, setEmployees] = useState<ReadonlyArray<{
+    agentId: string;
+    name: string;
+    title: string;
+  }> | null>(null);
+  // Before the first read, those the sidebar has: a message names its people, not their ids.
+  const known = company.orgChart?.employees;
+  const employees = useMemo(() => read ?? known ?? [], [read, known]);
   const [members, setMembers] = useState<string[]>([]);
   /** The cited file previewed beside the stream, for the channel it was opened in. */
   const [cited, setCited] = useState<{ channel: string; file: CitedFile } | null>(null);
@@ -464,7 +468,7 @@ export function ChannelView() {
     const { ticket, session, replyTo } = m.refs ?? {};
     if (ticket === undefined && session === undefined && replyTo === undefined) return null;
     return (
-      <span className="mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5 group-data-[slot=bubble-footer]/footer:contents">
+      <span className="mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
         {ticket !== undefined && (
           <RefChip onClick={() => openTicket(ticket)} icon={SquareKanbanIcon}>
             {S.company.channels.ticketRef(ticket)}
@@ -494,7 +498,7 @@ export function ChannelView() {
             ? S.company.channels.yesterday
             : null;
       return (
-        <MessageScrollerItem key={`day-${item.date}`} className="py-3">
+        <MessageScrollerItem key={`day-${item.date}`}>
           <Marker variant="separator" className="text-xs">
             <MarkerContent>
               {dayLabel !== null ? `${dayLabel} · ${item.date}` : item.date}
@@ -505,7 +509,7 @@ export function ChannelView() {
     }
     if (item.kind === "unread") {
       return (
-        <MessageScrollerItem key={`unread-${i}`} className="py-2">
+        <MessageScrollerItem key={`unread-${i}`}>
           {/* What waits on the reader: the warning hue, on the mark. */}
           <Marker
             variant="separator"
@@ -528,7 +532,7 @@ export function ChannelView() {
       const notice =
         m.notice === undefined ? null : noticeText(m.notice, names, S.company.channels.notices);
       return (
-        <MessageScrollerItem key={m.id} id={m.id} messageId={m.id} className="py-2">
+        <MessageScrollerItem key={m.id} id={m.id} messageId={m.id}>
           <Marker className="justify-center text-xs">
             <MarkerIcon>
               <InfoIcon />
@@ -549,9 +553,10 @@ export function ChannelView() {
                     />
                   </span>
                 ))}
+              {/* A space, not a margin: the time that wraps starts at the line's edge. */}{" "}
               <Tooltip>
                 <TooltipTrigger
-                  render={<span className="ms-2 tabular-nums">{clockTime(m.time)}</span>}
+                  render={<span className="tabular-nums">{clockTime(m.time)}</span>}
                 />
                 <TooltipContent>{formatDateTime(m.time)}</TooltipContent>
               </Tooltip>
@@ -566,58 +571,60 @@ export function ChannelView() {
     const own = isOwnRun(item.sender, me);
     const senderName = principalLabel(item.sender, names);
     return (
-      <MessageScrollerItem key={first.id} messageId={first.id} className="py-1.5">
+      <MessageScrollerItem key={first.id} messageId={first.id}>
         <Message align={own ? "end" : "start"}>
           {!own && (
             // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
             // run's last bubble would drift a screenful below its own name.
-            <MessageAvatar
-              aria-hidden
-              className={`size-9 min-w-9 self-start ${p.kind === "agent" ? "rounded-lg" : "rounded-full"}`}
-            >
+            <MessageAvatar aria-hidden className="self-start">
               {p.kind === "agent" ? (
-                <EmployeeAvatar id={p.id} size={FACE_PX.message} className="rounded-lg" />
+                <EmployeeAvatar id={p.id} size={FACE_PX.message} />
               ) : (
                 <PersonAvatar kind={personAvatarKind(p.kind)} size={FACE_PX.message} />
               )}
             </MessageAvatar>
           )}
-          <MessageContent className={`gap-1 ${own ? "items-end" : "items-start"}`}>
-            {own ? (
-              // A side and a tint are not something every reader can read.
-              <span className="sr-only">{S.company.channels.you}</span>
-            ) : (
-              <MessageHeader className="flex-wrap gap-x-2 px-1">
-                <span className="truncate font-semibold">{senderName}</span>
-                {/* The relay chip names what it is and carries the @-chain rule in its hint:
+          <MessageContent className="gap-1">
+            <MessageHeader className="flex-wrap gap-x-2">
+              {own ? (
+                // A side and a tint are not something every reader can read.
+                <span className="sr-only">{S.company.channels.you}</span>
+              ) : (
+                <span className="truncate font-semibold text-foreground">{senderName}</span>
+              )}
+              {/* The relay chip names what it is and carries the @-chain rule in its hint:
                   "hop 3" alone tells a reader nothing about why a message arrived. */}
-                {hopChipShown(item.hop) && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className="font-normal">{S.company.channels.hop(item.hop)}</span>
-                      }
-                    />
-                    <TooltipContent>{S.company.channels.hopInfo}</TooltipContent>
-                  </Tooltip>
-                )}
-              </MessageHeader>
-            )}
-            {item.messages.map((m, i) => {
-              const shape = bubbleShape(item, i, me);
-              return (
-                <ChannelBubble
-                  key={m.id}
-                  id={m.id}
-                  own={shape.own}
-                  last={shape.last}
-                  time={m.time}
-                  footer={renderRefs(m)}
-                >
+              {!own && hopChipShown(item.hop) && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<span className="font-normal">{S.company.channels.hop(item.hop)}</span>}
+                  />
+                  <TooltipContent>{S.company.channels.hopInfo}</TooltipContent>
+                </Tooltip>
+              )}
+              {/* One time for the run, whose messages are minutes apart at most (RUN_GAP_MS). */}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span aria-hidden className="font-normal tabular-nums">
+                      {clockTime(first.time)}
+                    </span>
+                  }
+                />
+                <TooltipContent>{formatDateTime(first.time)}</TooltipContent>
+              </Tooltip>
+            </MessageHeader>
+            {item.messages.map((m) => (
+              <Bubble key={m.id} id={m.id} variant="muted" align={own ? "end" : "start"}>
+                <BubbleContent>
+                  <span className="sr-only">
+                    {S.company.channels.sentAt(formatDateTime(m.time))}
+                  </span>
                   <ChannelMessageBody text={m.text} projectId={projectId} />
-                </ChannelBubble>
-              );
-            })}
+                  {renderRefs(m)}
+                </BubbleContent>
+              </Bubble>
+            ))}
           </MessageContent>
         </Message>
       </MessageScrollerItem>
@@ -703,9 +710,9 @@ export function ChannelView() {
                         preserveScrollOnPrepend
                         aria-label={S.company.channels.streamLabel(label)}
                       >
-                        <MessageScrollerContent>
-                          <MessageScrollerItem className="py-2">
-                            {earlier !== null ? (
+                        <MessageScrollerContent className="gap-4 py-2">
+                          {earlier !== null && (
+                            <MessageScrollerItem>
                               <div className="flex justify-center">
                                 <Button
                                   size="sm"
@@ -719,12 +726,8 @@ export function ChannelView() {
                                     : S.company.channels.earlierDays}
                                 </Button>
                               </div>
-                            ) : (
-                              <Marker className="justify-center text-xs">
-                                <MarkerContent>{S.company.channels.noEarlier}</MarkerContent>
-                              </Marker>
-                            )}
-                          </MessageScrollerItem>
+                            </MessageScrollerItem>
+                          )}
                           {stream.map(renderItem)}
                         </MessageScrollerContent>
                       </MessageScrollerViewport>
@@ -784,7 +787,7 @@ export function ChannelView() {
               // Beside the stream from md up; over it on a phone (later in order, so it paints on top).
               <aside
                 aria-label={S.company.citedFile.panel}
-                className="absolute inset-0 bg-background md:static md:w-[min(36rem,45%)] md:shrink-0 md:border-s"
+                className="absolute inset-0 bg-background md:static md:w-2/5 md:max-w-xl md:shrink-0 md:border-s"
               >
                 <CitedFilePreview
                   projectId={projectId}
@@ -808,22 +811,6 @@ export function ChannelView() {
 }
 
 /**
- * What the body inside a bubble adds to the kit's Markdown: a spacer after the last block's last
- * line, so the time in the bubble's corner lands beside the words or under them and never over
- * them, and the inline-code chip one step deeper than the bubble's own fill (the Markdown prints
- * it in the same muted tint the bubble is drawn in).
- */
-const BUBBLE_CODE = "[&_:not(pre)>code]:bg-foreground/10";
-const BUBBLE_BODY = `[&_[data-slot=markdown]>:last-child]:after:inline-block [&_[data-slot=markdown]>:last-child]:after:w-12 [&_[data-slot=markdown]>:last-child]:after:content-[''] ${BUBBLE_CODE}`;
-
-/**
- * One message of a run: the kit's Bubble — the muted fill for somebody else's, the accent's tint
- * for the reader's own (which side wrote it is an identity, not a judgement) — with the body, the
- * chips for what it refers to, and its own time at the end, so every message in a long run is
- * stamped and a touch reader sees it too. The last bubble of a run squares the corner nearest the
- * run's tail.
- */
-/**
  * Inside the scroller's provider: hands its commands to the view and reports whether the
  * stream sits at its end (where reading marks the channel read and the pill clears).
  */
@@ -840,69 +827,6 @@ function ScrollerBridge({
   const end = !scrollable.end;
   useEffect(() => onAtEnd(end), [end, onAtEnd]);
   return null;
-}
-
-function ChannelBubble({
-  id,
-  own,
-  last,
-  time,
-  footer,
-  children,
-}: {
-  id: string;
-  own: boolean;
-  last: boolean;
-  /** The message's ISO time. */
-  time: string;
-  footer: ReactNode;
-  children: ReactNode;
-}) {
-  const at = formatDateTime(time);
-  const tail = last ? (own ? "rounded-br-sm" : "rounded-bl-sm") : "";
-  const hasFooter = footer != null && footer !== false;
-  const timestamp = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          // On the reader's own, tinted bubble the muted ink falls under 4.5:1: the time
-          // takes the bubble's ink there, small enough to stay quiet.
-          <span
-            className={`whitespace-nowrap text-xs tabular-nums ${hasFooter ? "ms-auto shrink-0 self-end" : "absolute end-3 bottom-1.5"} ${own ? "" : "text-muted-foreground"}`}
-          >
-            <span className="sr-only">{S.company.channels.sentAt(at)}</span>
-            <span aria-hidden>{clockTime(time)}</span>
-          </span>
-        }
-      />
-      <TooltipContent>{at}</TooltipContent>
-    </Tooltip>
-  );
-  return (
-    <Bubble
-      id={id}
-      variant={own ? "tinted" : "muted"}
-      align={own ? "end" : "start"}
-      className="max-w-[88%] min-w-0 sm:max-w-[75%]"
-    >
-      <BubbleContent
-        className={`relative max-w-full min-w-0 rounded-2xl px-3 py-1.5 ${tail} ${hasFooter ? BUBBLE_CODE : BUBBLE_BODY}`}
-      >
-        <div className="min-w-0">{children}</div>
-        {hasFooter ? (
-          <div
-            data-slot="bubble-footer"
-            className="group/footer mt-1 flex max-w-full min-w-0 flex-wrap items-center gap-1.5"
-          >
-            {footer}
-            {timestamp}
-          </div>
-        ) : (
-          timestamp
-        )}
-      </BubbleContent>
-    </Bubble>
-  );
 }
 
 /**
@@ -923,14 +847,9 @@ function RefChip({
   children: string;
 }) {
   const chip = (
-    <Button
-      variant="outline"
-      size="xs"
-      onClick={onClick}
-      className="h-auto min-h-6 max-w-full min-w-0 rounded-full bg-background/60 px-2 font-normal"
-    >
-      {Icon !== undefined && <Icon className="shrink-0" />}
-      <span className="min-w-0 wrap-anywhere whitespace-normal">{children}</span>
+    <Button variant="outline" size="xs" onClick={onClick}>
+      {Icon !== undefined && <Icon />}
+      {children}
     </Button>
   );
   if (title === undefined) return chip;

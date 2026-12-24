@@ -1,10 +1,10 @@
 /**
  * The App Center's tiles glide to their new cells when the grid's order changes (a drop, a move
  * from the tile's menu, an app going into or out of a folder): the to-do reorder of DESIGN.md
- * §Motion, a FLIP on spatial.default, as the session list's rows glide. While the pointer travels
- * nothing moves (tile-drag.ts); after the drop each tile that changed cells is laid out at its new
+ * §Motion, a FLIP on spatial.default, as the session list's rows glide. Each tile that changed cells is laid out at its new
  * cell from the first frame and only its transform runs, from where it was drawn. Under reduced
- * motion the tiles take their new cells at once.
+ * motion the tiles take their new cells at once. Tiles that made room for a dragged one stand where
+ * the drop puts them, so only what the drop changed further glides.
  *
  * React keeps a keyed tile's element across a reorder, so a tile is followed by its element. The
  * tiles are measured only for a change of order: where they are drawn in the render that brings
@@ -14,6 +14,8 @@
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
+
+import { closeRooms } from "./tile-drag";
 
 const TILES = '[data-slot="destination-grid"] > li';
 
@@ -40,6 +42,8 @@ export function useGridGlide(ref: RefObject<HTMLElement | null>, order: string):
     const root = ref.current;
     const from = drawn.current;
     drawn.current = null;
+    // The room a drag made was the new order already: the grid stands in it by itself now.
+    if (root !== null) closeRooms(root);
     if (root === null || from === null || from.size === 0 || prefersReducedMotion(root)) return;
     const timing = timingOf(root, "spatial-default");
     if (!timing.duration) return;

@@ -1,12 +1,7 @@
 /**
- * A round's four readings, always in this order: tool calls, cache hit rate, cost, duration.
- * They are all a round's line shows, as the kit's stat chips (an icon and a value, named by its
- * tooltip and for a screen reader); the navigator's rows show the elapsed time alone, and name
- * all four in one sentence.
+ * A round's facts from the analysis, and as one sentence: the name of the round's row in the
+ * navigator, which shows only its number, its prompt and its time.
  */
-import type * as React from "react";
-import { StatChip } from "@prismshadow/penguin-kit";
-import { CircleDollarSignIcon, ClockIcon, TargetIcon, WrenchIcon } from "lucide-react";
 import type { TraceTaskStats } from "@prismshadow/penguin-server/api";
 import {
   S,
@@ -57,7 +52,7 @@ export function roundFactsOf(st: TraceTaskStats, toolCalls: number): RoundFactVa
   };
 }
 
-/** The four readings as one sentence, each named: the hint of a line that shows them bare. */
+/** The four readings as one sentence, each named. */
 export function roundFactsText(f: RoundFactValues, currency: Currency): string {
   return [
     `${S.traces.toolCalls} ${f.toolCalls}`,
@@ -65,41 +60,4 @@ export function roundFactsText(f: RoundFactValues, currency: Currency): string {
     `${S.common.cost} ${formatMoney(f.cost ?? null, currency)}`,
     `${S.chat.statElapsed} ${humanizeDuration(f.durationMs)}`,
   ].join(" · ");
-}
-
-/**
- * A round's line of readings: four stat chips, then whatever follows them (a round's context
- * chip), wrapping under the round's title where the panel is narrow rather than cutting the tail
- * off.
- */
-export function RoundFacts({
-  facts,
-  currency,
-  children,
-}: {
-  facts: RoundFactValues;
-  currency: Currency;
-  children?: React.ReactNode;
-}) {
-  return (
-    <span data-slot="facts" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <StatChip label={S.traces.toolCalls}>
-        <WrenchIcon />
-        {facts.toolCalls}
-      </StatChip>
-      <StatChip label={S.traces.hitRate}>
-        <TargetIcon />
-        {formatPercent(facts.hitRate)}
-      </StatChip>
-      <StatChip label={S.common.costIn(currency)}>
-        <CircleDollarSignIcon />
-        {formatMoney(facts.cost ?? null, currency)}
-      </StatChip>
-      <StatChip label={S.chat.statElapsed}>
-        <ClockIcon />
-        {humanizeDuration(facts.durationMs)}
-      </StatChip>
-      {children}
-    </span>
-  );
 }
