@@ -256,6 +256,38 @@ test("text unreadable in both modes is mended in one after the other", async ({ 
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
 });
 
+test("text that no colour makes easy to read is adjusted once in each mode", async ({ page }) => {
+  // On a middle grey neither black nor white reaches the contrast asked for.
+  const grey = { main: "#777777", text: "#8a8a8a" };
+  const own = { ...MOSS, light: grey, dark: grey };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  // The accent has an Adjust of its own.
+  const adjust = page
+    .getByRole("alert")
+    .filter({ hasText: /^Text on/ })
+    .getByRole("button", { name: "Adjust" });
+  const faint = page.getByText(/^Text on .* has a contrast of/);
+  const mode = (name) => page.getByRole("radio", { name, exact: true });
+  for (const name of ["Light", "Dark"]) {
+    await mode(name).click();
+    await expect(faint).toBeVisible();
+    await adjust.click();
+    // As good as it gets: it is still said, and there is nothing more to press.
+    await expect(faint).toBeVisible();
+    await expect(adjust).toHaveCount(0);
+  }
+  // Each mode remembers its own.
+  await mode("Light").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+  await color(page, "Text", "#8a8a8a");
+  await expect(adjust).toBeVisible();
+  await mode("Dark").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+});
+
 test("the default look called back in the editor: go on editing, or leave", async ({ page }) => {
   const fonts = { latin: { name: "Zapf Dingbats", scale: 100 } };
   await open(page, {
