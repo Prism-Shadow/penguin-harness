@@ -10,7 +10,7 @@
  *   which does not go to the message box.
  * - The keyboard is the app's as full screen begins and ends, also when the App Center opened it in
  *   the panel and when the command palette is the way out.
- * - Settings opened from full screen lead back to it.
+ * - Settings opened from full screen lead back to it; a reload stays in it, under the same address.
  * - Escape leaves; what the page has open takes the first press.
  */
 import { test, expect } from "@playwright/test";
