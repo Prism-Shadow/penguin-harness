@@ -1474,7 +1474,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Account & users.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -2079,9 +2079,9 @@ export const en: Strings = {
     openReleases: "Open the Releases page",
     /** What "download and update" does, per backend. */
     availableBodyRelease:
-      "Downloads the latest release and installs it into the install directory on the server (the data directory is not touched). You can close this window while it downloads; restart the service afterwards to run it.",
+      "Downloads the latest release and installs it into the install directory on the server (the data directory is not touched). You can leave this page while it downloads; restart the service afterwards to run it.",
     availableBodyClient:
-      "Downloads the new version. You can close this window and keep working while it downloads; restart the app once it is ready to finish updating.",
+      "Downloads the new version. You can leave this page and keep working while it downloads; restart the app once it is ready to finish updating.",
     /** Shown to non-admins in place of the body above (they can read the notes but cannot run the update). */
     adminOnly: "Only an administrator can run the update from here.",
     downloadAndInstall: "Download and update",
@@ -2126,11 +2126,11 @@ export const en: Strings = {
       "This service was not started through penguin web or penguin server, so it cannot be updated from here",
     unsupportedCli: "This install cannot be updated from the web UI",
     // —— toasts: outcomes that land while the dialog is closed ——
-    foundNew: (v: string) => `New version v${v} found — open About to download it`,
-    foundNewUnnamed: "New version found — open About to download it",
+    foundNew: (v: string) => `New version v${v} found: download it in Settings › General & updates`,
+    foundNewUnnamed: "New version found: download it in Settings › General & updates",
     readyToast: (v: string | null) =>
       v !== null ? `v${v} is ready — restart to update` : "The update is ready — restart to update",
-    failedToast: "Update failed — open About for details",
+    failedToast: "Update failed: see Settings › General & updates",
     unsupportedToast: "This install cannot be updated from the web UI",
     /** The shell's own updater failure text — a failed download or signature check, not only a failed lookup. */
     clientUpdateFailed: (detail: string) => `Client update failed: ${detail}`,
@@ -2138,7 +2138,7 @@ export const en: Strings = {
     requestFailed: (detail: string) => `Could not run the update action: ${detail}`,
     restartTimedOut:
       "The service has not come back — check penguin web's output in the terminal, then reload this page",
-    restartTimedOutClient: "PenguinHarness did not restart — open About to try again",
+    restartTimedOutClient: "PenguinHarness did not restart: try again in Settings › General & updates",
   },
 
   /**
@@ -5457,7 +5457,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noNetworkUnsupported: (backends?: string) =>
         `The sandbox on this machine confines files only${backends !== undefined ? ` (${backends} does not isolate the network)` : ""}, so it cannot cut the network off`,
       maskUnsupported: (backends?: string) =>
-        `This session hides masked paths from its commands, and no sandbox backend on this machine can${backends !== undefined ? ` (${backends} cannot mask paths)` : ""}, so every command would be refused. An administrator can clear the masked paths on the Sandbox card (More…).`,
+        `This session hides masked paths from its commands, and no sandbox backend on this machine can${backends !== undefined ? ` (${backends} cannot mask paths)` : ""}, so every command would be refused. An administrator can clear the masked paths under Agent access (More…).`,
       /** The short note beside a level whose enabled backend failed its check. */
       notAvailable: "Unavailable",
       /** The short note beside a preset wider than the server's sandbox settings, for a non-admin. */
@@ -5465,7 +5465,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       aboveCeiling:
         "Exceeds this server's sandbox ceiling: only an administrator can give a Session this much access.",
       backendUnavailable: (name: string, reason: string) =>
-        `The sandbox backend ${name} is enabled but not in use: ${reason}. An administrator can fix this on the Sandbox card (More…).`,
+        `The sandbox backend ${name} is enabled but not in use: ${reason}. An administrator can fix this under Agent access (More…).`,
       more: "More…",
       approval: "Approval",
       /** The button's name for a level no preset matches (set from the full settings, or by an older client). */
@@ -5473,7 +5473,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The menu's top line when the Session's policy holds what no preset shows. */
       advancedActive: "Advanced settings in effect",
       advancedHint:
-        "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+        "This Session also has masked paths or a read-only temp directory, set under Agent access; picking a preset keeps them.",
       /** A preset row's one line: what it stops (or, unenforceable here, why). */
       blocksLine: (effects: string[]): string => effects.join("; "),
       blocksNothing: "Nothing is blocked",

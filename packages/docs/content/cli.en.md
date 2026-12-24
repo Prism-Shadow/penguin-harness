@@ -982,7 +982,7 @@ An offline rescue for a forgotten Web admin password. Run it with the server sto
 penguin server reset-admin-password
 ```
 
-The built-in `admin` returns to the unclaimed state: its password becomes a random one nobody has seen, and all of its sessions are revoked. Start the server again and open the first-login link it prints to set a new password; nothing needs to be written down in between. The admin resets other accounts on the **Users** page, and this command only touches `admin`. The data root comes from `PENGUIN_HOME` as usual.
+The built-in `admin` returns to the unclaimed state: its password becomes a random one nobody has seen, and all of its sessions are revoked. Start the server again and open the first-login link it prints to set a new password; nothing needs to be written down in between. The admin resets other accounts under **Users** in **Settings › Account & users**, and this command only touches `admin`. The data root comes from `PENGUIN_HOME` as usual.
 
 ### penguin server stop
 

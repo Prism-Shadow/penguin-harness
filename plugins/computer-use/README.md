@@ -14,7 +14,7 @@ Your Agents see and operate the apps on your computer's desktop with `penguin co
 | Windows 10 1809+ | The server running on the signed-in user's desktop (not as a service, over SSH or in Session 0); the Visual C++ runtime. |
 | Linux (glibc 2.35+) | A desktop session: its display, session bus and accessibility bus, and a window manager. On Wayland there is no pointer input. |
 
-A machine that cannot reach the npm registry can point **agent-desktop program path** (an advanced setting) at a program installed by other means. The server uses the bundled plugin without npm. A machine with Computer Use switched off keeps it off until an administrator enables it in Settings. The package has no dependencies and no install scripts.
+A machine that cannot reach the npm registry can point **agent-desktop program path** (an advanced setting) at a program installed by other means. The server uses the bundled plugin without npm. A machine with Computer Use switched off keeps it off until an administrator enables it under **Plugins › Computer Use › Options**. The package has no dependencies and no install scripts.
 
 ## Who may use it
 

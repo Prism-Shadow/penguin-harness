@@ -206,7 +206,7 @@ function check(facts: Facts, settings: PolicySettings, where: string): Check {
   }
   if (c === "permissions" && (facts.has("--guide") || facts.has("--request"))) {
     return {
-      refused: `${where}permissions --guide and --request change what the system shows the user; ask the user to use "Open System Settings" on the Computer Use card in ${SETTINGS_PLACE}`,
+      refused: `${where}permissions --guide and --request change what the system shows the user; ask the user to use "Open System Settings" in ${SETTINGS_PLACE}`,
     };
   }
   const input =

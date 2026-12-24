@@ -232,7 +232,7 @@ The sandbox's entry also carries `backend`: `installed` says whether a sandbox b
 
 On PUT, fields the request omits keep their value, `null` or `""` clears one, and a secret sent back as its mask keeps the stored value. A refused field returns `400` `plugin_config_invalid` naming it; a name no group answers to returns `404` `plugin_config_unknown`. The declaring module picks the change up itself, through its watch or at its next read, with no restart.
 
-## Backup & move (admin only)
+## Backup (admin only)
 
 [Settings › Storage & backup](/settings#backup) and [`penguin backup`](/cli#penguin-backup). The preinstalled `backup` plugin's server module contributes them, so a server where no Project runs that module answers them `404`. Every route takes an admin, and a person's sign-in: the local API token is refused with `403` `human_required`, the downloads included.
 

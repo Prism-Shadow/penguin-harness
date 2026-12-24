@@ -20,7 +20,7 @@ Look before the first question:
 penguin org ls --json     # the Project's organizations, so you never propose a taken id
 ```
 
-If that call answers `404`, company mode is off for this server (System settings › Server › Company mode). Say so and stop — nothing here can succeed until an admin turns it on.
+If that call answers `404`, company mode is off for this server (**Settings › Account & users › Company mode**). Say so and stop — nothing here can succeed until an admin turns it on.
 
 ## Which Project the organization lands in
 
