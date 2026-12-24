@@ -82,6 +82,9 @@ jobs:
       PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The UI rules look for who raised a limit since the branch began.
+          fetch-depth: ${{ matrix.suite == 'Kit and docs' && '0' || '1' }}
       # The names of these two steps are read by scripts/ci-same-hash.mjs.
       - name: "Left out: What the owner sees, Gallery and pictures"
         if: >-

@@ -94,42 +94,19 @@ describe("the system Agent on the Agents page", () => {
     localStorage.clear();
   });
 
-  it("is a card of its own words with only its settings and a delete it cannot use", async () => {
+  it("is a card of its own words, without a menu: a press on it opens its settings", async () => {
     agentServer(undefined, { moreAgents: [SYSTEM] });
-    await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
-    await waitFor(() => cards().length === 2);
-    const card = cardNamed(en.agent.systemName);
-    expect(card.textContent).not.toContain(SYSTEM.name);
-    expect(card.textContent).toContain(en.agent.systemTag);
-    expect(card.textContent).toContain(en.agent.systemDescription);
-    expect(cardHas(card, en.chat.newSessionMenu)).toBe(false);
-    const items = await cardMenu(card);
-    expect(items[0]).toBe(en.common.settings);
-    for (const gone of [en.nav.usage, en.agent.exportAgent]) {
-      expect(items.some((item) => item.startsWith(gone))).toBe(false);
-    }
-    // Delete is there, off, saying why.
-    expect(menuItemOff(en.agent.deleteAgent)).toBe(true);
-    expect(openMenuItem(en.agent.deleteAgent)!.textContent).toContain(en.agent.builtinUndeletable);
-    // What it holds, in the menu, the settings tabs' order: plugins before Skills.
-    const plugins = items.findIndex((item) => item === en.plugins.pluginCount(0));
-    const skills = items.findIndex((item) => item === en.skills.skillCount(0));
-    expect(plugins).toBeGreaterThan(0);
-    expect(skills).toBeGreaterThan(plugins);
-    expect(card.textContent).not.toContain(en.agent.sessionCount(0));
-  });
-
-  it("counts the system apps the viewer sees, and the count opens their list", async () => {
-    agentServer(undefined, { moreAgents: [SYSTEM], admin: false });
     const router = await mountAgentApp(h(AgentsPage), {
       route: "/list",
       at: "/list",
       pages: SYSTEM_APP_PAGES,
     });
     await waitFor(() => cards().length === 2);
-    await pressCardMenu(cardNamed(en.agent.systemName), en.agent.systemAppCount(3));
+    const card = cardNamed(en.agent.systemName);
+    expect(card.textContent).toBe(`${en.agent.systemName}${en.agent.systemDescription}`);
+    expect(card.querySelectorAll("button")).toHaveLength(0);
+    await click(card.querySelector("a")!);
     expect(router.state.location.pathname).toBe("/agents/system_agent");
-    expect(router.state.location.search).toBe("?tab=workbenches");
   });
 
   it("is pinned above the author groups, in none of them and in no count", async () => {
