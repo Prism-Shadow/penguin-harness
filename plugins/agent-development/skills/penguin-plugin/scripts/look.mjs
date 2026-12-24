@@ -645,7 +645,9 @@ async function look() {
   try {
     await run(dialogScript);
     await inFrame("__look.still()");
-    if (!(await inFrame("__look.dialogOpen()"))) throw new Error("no dialog is open after it");
+    if (!(await inFrame("__look.dialogOpen()")))
+      note =
+        'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
   } catch (e) {
     noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
     return;
@@ -657,6 +659,7 @@ async function look() {
 }
 
 const saved = [];
+let note = "";
 let noDialog = dialogScript
   ? ""
   : "no --dialog <open.js> was given, a script that opens the app's main form";
@@ -677,6 +680,7 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${all.size > 1 ? ` The same for ${all.size - 1} more like it.` : ""}`,
     ),
   );
+  if (note) console.log(note);
   if (noDialog && dialogScript) console.log(`The dialog was not looked at: ${noDialog}.`);
   if (pictures)
     console.log(
@@ -692,7 +696,7 @@ try {
     );
   if (!script && !problems.has("empty"))
     console.log(
-      "Seen only as it opens. With --do <file.js> it is filled or a dialog opened first: most faults show with real records.",
+      "Seen only as it opens. With --do <fill.js> it is filled first: most faults show with real records.",
     );
   code = found.length === 0 ? 0 : 1;
 } catch (e) {

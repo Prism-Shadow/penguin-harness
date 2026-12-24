@@ -202,13 +202,19 @@ export function inPage() {
     return [];
   };
 
-  const VALUE =
-    /\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d[\d,.]*\s?(?:%|公斤|千克|毫升|分钟|小时|[个件包盒瓶袋斤克元次笔天周月年日号页条人张本台份]|(?:kg|ml|km|GB|MB)\b)/g;
+  const DATE = /\d{4}[-./]\d{1,2}[-./]\d{1,2}/g;
+  // Not the end of a time or a date, whose next word may begin like a unit: "14:30 本机", "12/24 周四".
+  const AMOUNT =
+    /(?<![\d:/.-])\d[\d,.]*\s?(?:%|公斤|千克|毫升|分钟|小时|[个件包盒瓶袋斤克元次笔天周月年日号页条人张本台份]|(?:kg|ml|km|GB|MB)\b)/g;
+  const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
   /** The first number on screen that a line's end parts from its unit, or a date from its day. */
   const torn = (el) => {
     for (const n of el.childNodes) {
-      if (n.nodeType !== 3) continue;
-      for (const m of n.data.matchAll(VALUE)) {
+      if (n.nodeType !== 3 || !/\d/.test(n.data)) continue;
+      const ends = new Set([...segmenter.segment(n.data)].map((w) => w.index + w.segment.length));
+      // 7 日志 is no date: the unit has to end a word.
+      const amounts = [...n.data.matchAll(AMOUNT)].filter((m) => ends.has(m.index + m[0].length));
+      for (const m of [...n.data.matchAll(DATE), ...amounts]) {
         const range = document.createRange();
         range.setStart(n, m.index);
         range.setEnd(n, m.index + m[0].length);
@@ -218,7 +224,10 @@ export function inPage() {
     }
     return "";
   };
-  /** Lists of bars whose full lengths differ: the first bar of each, with the shortest and longest. */
+  /**
+   * Lists of bars whose full lengths differ though the rows that hold them are equally wide: the
+   * first bar of each, with the shortest and longest. Bars in cards of their own aren't one list.
+   */
   const uneven = () => {
     const tracks = [...top().querySelectorAll("*")].filter((el) => {
       const [a, b] = [el, el.firstElementChild].map((e) => e?.getBoundingClientRect());
@@ -241,12 +250,16 @@ export function inPage() {
       while (list && tracks.filter((t) => list.contains(t)).length < 3) list = list.parentElement;
       if (list) lists.set(list, [...(lists.get(list) ?? []), el]);
     }
-    return [...lists.values()].flatMap((bars) => {
+    const spread = (all) => Math.max(...all) - Math.min(...all);
+    return [...lists].flatMap(([list, bars]) => {
+      const rows = [...list.children].filter((row) => bars.some((el) => row.contains(el)));
+      if (rows.length < 3 || spread(rows.map((row) => row.getBoundingClientRect().width)) > 2)
+        return [];
       const boxes = bars.map((el) => el.getBoundingClientRect());
       const widths = boxes.map((b) => b.width);
       const [least, most] = [Math.min(...widths), Math.max(...widths)];
       const stacked = boxes.every((b) => Math.abs(b.left - boxes[0].left) < 2);
-      return bars.length > 2 && stacked && most - least > 6 ? [{ el: bars[0], least, most }] : [];
+      return stacked && most - least > 6 ? [{ el: bars[0], least, most }] : [];
     });
   };
 

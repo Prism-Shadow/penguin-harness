@@ -59,6 +59,15 @@ const FAULTY = page(
    .go:hover{background:#eee} button:focus{outline:none} select{width:600px}`,
 );
 
+/** Three rows of a bar and its value; the value's column is as wide as its text, or one for all. */
+const bars = (row: string): string =>
+  `<ul>${["¥1,234.00", "¥4", "¥12.5"]
+    .map((v) => `<li class="${row}"><div class="t"><i></i></div><span>${v}</span></li>`)
+    .join("")}</ul>`;
+const BARS = `ul{list-style:none;padding:0} li{gap:8px;align-items:center} .loose{display:flex}
+  .even{display:grid;grid-template-columns:1fr 90px} .t{flex:1;height:8px;background:#ddd}
+  .t i{display:block;width:40%;height:8px;background:#36c} .line{line-height:1.5}`;
+
 describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 240_000 }, () => {
   it("finds nothing on a sound page", async () => {
     const seen = await look(["--url", SOUND]);
@@ -84,6 +93,35 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
         lines.filter((line) => part.test(line)),
         String(part),
       ).toHaveLength(1);
+  });
+
+  it("names a torn value and bars that can't be compared, and leaves what only looks like them", async () => {
+    // Each line is just wide enough for its first part, so that the rest stands on the next one.
+    const cut = (first: string, rest: string) =>
+      `<p class="cut"><span>${first}</span></p><p>${first}${rest}</p>`;
+    const fit = `<script>for (const p of document.querySelectorAll(".cut")) {
+      const next = p.nextElementSibling;
+      next.style.width = Math.ceil(p.firstChild.getBoundingClientRect().width) + 3 + "px";
+      p.remove();
+    }</script>`;
+    const bad = await look([
+      "--url",
+      page(`<h1>Stock</h1>${bars("loose")}${cut("现在只剩 12", " 件了")}${fit}`, BARS),
+    ]);
+    expect(bad.out).toMatch(/<div\.t>.*can't be compared/);
+    expect(bad.out).toMatch(/breaks “12 件” in two/);
+    const sound = await look([
+      "--url",
+      page(
+        `<h1>Stock</h1>${bars("even")}
+         <section style="width:800px;max-width:100%"><div class="t"><i></i></div></section>
+         <section style="width:300px"><div class="t"><i></i></div><div class="t"><i></i></div></section>
+         ${cut("12/24", " 周四")}${cut("14:30", " 本机时间")}${cut("10:30", " 次日送达")}
+         ${cut("只剩 10", " 本周送到")}${cut("最近 7", " 日志")}${fit}`,
+        BARS,
+      ),
+    ]);
+    expect(sound.out).toContain("Nothing wrong found.");
   });
 
   it("runs the script it is given first, and waits for it", async () => {
