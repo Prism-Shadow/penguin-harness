@@ -5,7 +5,7 @@
 import { S } from "../../lib/strings";
 import { createDeps } from "../../lib/module-deps";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
-import type { NavNote } from "../../lib/nav-note";
+import { joinedNote, type NavNote } from "../../lib/nav-note";
 import type { ModeState } from "../../lib/sidebar-contributions";
 import type { SidebarColumnState } from "./iface";
 import { type BadgeEntry, type ModeEntry, type SectionEntry, currentModeIndex } from "./modes";
@@ -32,5 +32,6 @@ export function useColumnStateOf(deps: SidebarDeps): SidebarColumnState {
     inDefaultMode: at < 0,
     listName: at < 0 ? S.chat.sessionList : deps.modes[at]!.mode.listName(),
     menuNote: notes.get("menu") ?? null,
+    hiddenNote: joinedNote(["sidebar", "menu"].flatMap((anchor) => notes.get(anchor) ?? [])),
   };
 }

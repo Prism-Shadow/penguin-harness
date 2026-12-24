@@ -438,8 +438,8 @@ test("layout: the sidebar — order, bilingual names, and nothing left of it onc
     await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
   }
 
-  // --- Entries navigate and light as "you are here"; the App Center stays lit on a system app it
-  // opened ---
+  // --- Entries navigate and light as "you are here"; a system app the App Center opened has a row
+  // of its own, which is lit in its place ---
   const lit = (locator) => expect(locator).toHaveAttribute("data-active");
   await sidebar.getByRole("button", { name: "新建对话" }).first().click();
   await expect(page).toHaveURL(`${BASE}/chat/new`);
@@ -449,7 +449,8 @@ test("layout: the sidebar — order, bilingual names, and nothing left of it onc
   await lit(sidebar.getByRole("link", { name: "应用中心" }));
   await page.locator('li[data-app="system_agent/plugins"] button').first().click();
   await expect(page).toHaveURL(`${BASE}/plugins`);
-  await lit(sidebar.getByRole("link", { name: "应用中心" }));
+  await lit(sidebar.locator('[data-app-row="system_agent/plugins"]'));
+  await expect(sidebar.getByRole("link", { name: "应用中心" })).not.toHaveAttribute("data-active");
 });
 
 test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {

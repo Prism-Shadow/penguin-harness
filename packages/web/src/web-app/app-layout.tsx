@@ -414,7 +414,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           />
         </>
       )}
-      {!fullScreen && <WindowNav note={column.menuNote} />}
+      {!fullScreen && <WindowNav note={column.hiddenNote} />}
       <AppShellBody>
         <ShellCard recessed={recessed} alone={fullScreen} />
         {!fullScreen && (
