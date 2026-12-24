@@ -21,6 +21,7 @@ import {
 import { AppWindowIcon, GlobeIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { switchBrowserBackend } from "./browser-actions";
+import { OwnChromeConfirm } from "./chrome-confirm";
 import { SettingRow } from "./browser-kit";
 import { PairedCard, UserInputRow } from "./browser-section";
 import { browserState, subscribeBrowser } from "./browser-store";
@@ -31,15 +32,21 @@ const BROWSERS: readonly BrowserBackend[] = ["builtin", "chrome"];
 const nameOf = (browser: BrowserBackend) => S.browserSettings.choice[browser];
 const noteOf = (browser: BrowserBackend) => S.browserSettings.choice[`${browser}Note`];
 
-/** Which browser: a card each, applied on the click; an Agent at work refuses it with a toast. */
+/**
+ * Which browser: a card each, applied on the click, the user's own Chrome after a question; an Agent
+ * at work refuses it with a toast.
+ */
 function BrowserCards({ current, labelledBy }: { current: BrowserBackend; labelledBy: string }) {
   const id = useId();
-  return (
+  const [asking, setAsking] = useState(false);
+  const cards = (
     <RadioGroup
       aria-labelledby={labelledBy}
       value={current}
       onValueChange={(next) => {
-        if (next !== current) void switchBrowserBackend(next as BrowserBackend);
+        if (next === current) return;
+        if (next === "chrome") setAsking(true);
+        else void switchBrowserBackend(next as BrowserBackend);
       }}
       className="grid gap-3 @md:grid-cols-2"
     >
@@ -61,6 +68,16 @@ function BrowserCards({ current, labelledBy }: { current: BrowserBackend; labell
         </FieldLabel>
       ))}
     </RadioGroup>
+  );
+  return (
+    <>
+      {cards}
+      <OwnChromeConfirm
+        open={asking}
+        onClose={() => setAsking(false)}
+        onConfirm={() => void switchBrowserBackend("chrome")}
+      />
+    </>
   );
 }
 
