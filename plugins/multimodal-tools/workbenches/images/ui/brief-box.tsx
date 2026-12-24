@@ -26,7 +26,7 @@ import {
   PromptInputTools,
   usePromptInput,
 } from "@prismshadow/penguin-kit";
-import { ImagePlusIcon, TriangleAlertIcon } from "lucide-react";
+import { AlertCircleIcon, ImagePlusIcon, TriangleAlertIcon } from "lucide-react";
 import { Told, readFile, words } from "./api.js";
 import type { ImageModel, Ratio } from "./api.js";
 import { S } from "./strings.js";
@@ -82,6 +82,7 @@ export function BriefBox({
     <div className="flex flex-col gap-2">
       {problem !== "" && (
         <Alert variant="destructive">
+          <AlertCircleIcon />
           <AlertTitle>{problem}</AlertTitle>
         </Alert>
       )}
