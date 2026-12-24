@@ -17,6 +17,8 @@
  *   with Retry, and shows them without a press once the server answers.
  * - Given a conversation on screen that has to be read again, when that fails, then its messages stay
  *   where they are under one line with Retry, which goes with the answer.
+ * - Given two long messages came while they couldn't be read, when they could be, then each is there
+ *   once, in order.
  * - Given the lists are on screen, when every later read of them fails, then they stay as they are.
  */
 import { test, expect } from "@playwright/test";
@@ -226,6 +228,43 @@ test("messages on screen stay when they can't be read again", async ({ page }) =
   await retryIn(line).click();
   await expect(line).toHaveCount(0);
   expect(await place()).toEqual(before);
+});
+
+test("messages that came while the others couldn't be read are there once", async ({ page }) => {
+  const { socket, path } = await start(page, "lists_meanwhile");
+  const chat = path("conversation");
+  const api = chat.replace("/chat/", "/api/sessions/");
+  // Sent from another window, and so long that the page reads the newest of them alone at first.
+  const send = async (name) => {
+    const text = `find marker test, ${name} ${"tide ".repeat(9_000)}`;
+    const sent = await page.request.post(`${api}/tasks`, {
+      data: { input: [{ type: "text", text }] },
+    });
+    expect(sent.ok(), await sent.text()).toBe(true);
+    const status = async () => (await (await page.request.get(api)).json()).session.status;
+    await expect.poll(status).toBe("idle");
+  };
+  const transcript = page.getByRole("region", { name: "对话", exact: true });
+  const said = async () =>
+    (await transcript.textContent()).match(/find marker test, \w+|A second paragraph also/g);
+  const answer = "A second paragraph also";
+  await send("one");
+  await page.goto(chat);
+  await expect.poll(said).toEqual(["find marker test, one", answer]);
+
+  const works = socket.answer("GET", /\/sessions\/[^/]+\/history(\?|$)/, REFUSED);
+  const output = socket.calls.find((call) => /\/sessions\/[^/]+\/stream$/.test(call.path)).path;
+  socket.emit(output, "server_event", { type: "resync_required" });
+  const line = page.locator("[data-history-unread]");
+  await expect(line).toContainText("无法加载最新消息");
+  await send("two");
+  await send("three");
+  works();
+  await retryIn(line).click();
+  await expect(line).toHaveCount(0);
+  await expect
+    .poll(said)
+    .toEqual(["one", "two", "three"].flatMap((name) => [`find marker test, ${name}`, answer]));
 });
 
 test("lists on screen stay when a later read of them fails", async ({ page }) => {

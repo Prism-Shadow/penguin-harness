@@ -1182,7 +1182,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         prependCount = Math.max(prependCount, Math.ceil(-lowest / PREPEND_ID_SPAN));
         older.rereads += 1;
       }
-      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
+      // With as many more as wait in the buffer, which are hundreds when no read worked for a while:
+      // they can lie in any window that was read just now, not in the newest alone.
+      const dedup = buildDedupIndex(
+        [...(again ?? bridged ?? []).flatMap((w) => w.messages), ...messages],
+        OVERLAP_RECORDS + buffer.length,
+      );
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
