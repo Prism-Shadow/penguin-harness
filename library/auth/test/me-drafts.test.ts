@@ -257,7 +257,7 @@ describe("who may write over what", () => {
     });
     expect(late).toMatchObject({ isTaken: false, draft: box("hello") });
     // The page must learn that they were sent, or it would save them under another name.
-    expect(late.state.mine).toMatchObject({ try: "m1", isSent: true, after: expect.any(String) });
+    expect(late.state.mine).toMatchObject({ sent: ["m1"] });
   });
 
   it("keeps each parked draft by itself, and the list of them for earlier versions", async () => {

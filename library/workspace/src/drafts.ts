@@ -29,11 +29,10 @@ export interface DraftAt {
 /** What the account says of a draft's state. */
 export interface DraftState extends DraftAt {
   /**
-   * The last save of the browser that asks which was taken, and the state that made. `isSent`: a
-   * message with its words was accepted. Was it accepted ahead of that save, what is held can still have
-   * words of it, for the page to take out: `after` names the save before it, '' for none.
+   * The last save of the browser that asks which was taken, and the state that made. `sent` names
+   * its messages out of this draft that were accepted, by their saves, whether those got here or not.
    */
-  mine?: { try: string; number: number; isSent?: true; after?: string };
+  mine?: { try: string; number: number; sent?: string[] };
   /** The chain whose words a page of an earlier version wrote over without knowing them. */
   over?: string;
 }

@@ -48,20 +48,24 @@ import {
 const EMPTIED_MAX = 200;
 /** Browsers whose last save a draft remembers, the ones that saved last. */
 const BROWSERS_MAX = 20;
+/** Messages of a browser that a draft remembers, the ones sent last. */
+const MESSAGES_MAX = 5;
 /** Parked drafts that a build up to 0.2.23 keeps: it drops the ones behind. */
 const OLD_LIST_MAX = 50;
 
 type Fields = Record<string, unknown>;
-/**
- * The last save of a browser. `text`: the words of a message about to go out; `isSent`: it has, and
- * was its save not here by then, `after` names the one before it.
- */
+/** The last save of a browser that was taken, and the messages it sent out of the draft lately. */
 interface Try {
   name: string;
   number: number;
+  messages?: Message[];
+}
+/** A message by its save. */
+interface Message {
+  name: string;
+  /** Until it is accepted: its words, and the id of the draft they were written in. */
   text?: string;
-  isSent?: true;
-  after?: string;
+  id?: unknown;
 }
 type Tries = Record<string, Try>;
 
@@ -118,13 +122,27 @@ const triesOf = ({ triesJson }: DraftStateRow): Tries => {
   return isFields(tries) ? (tries as Tries) : {};
 };
 
-/** The last saves of the browsers, with one more. */
-function withTry(row: DraftStateRow | null, by?: Try & { browser: string }): Tries {
+/** What a browser did: its save, a message on its way, or one that was accepted. */
+interface Act {
+  browser: string;
+  name?: string;
+  message?: Message;
+}
+
+function withAct(row: DraftStateRow | null, number: number, act?: Act): Tries {
   const tries = row === null ? {} : triesOf(row);
-  if (by === undefined) return tries;
-  const { browser, ...last } = by;
-  const { [browser]: _before, ...others } = tries;
-  return Object.fromEntries([...Object.entries(others).slice(1 - BROWSERS_MAX), [browser, last]]);
+  if (act === undefined) return tries;
+  const { browser, name, message } = act;
+  const { [browser]: before = { name: "", number: 0 }, ...others } = tries;
+  const { messages = [], ...last } = before;
+  const all = message
+    ? [message, ...messages.filter((one) => one.name !== message.name)].slice(0, MESSAGES_MAX)
+    : messages;
+  const next = {
+    ...(name === undefined ? last : { name, number }),
+    ...(all.length > 0 ? { messages: all } : {}),
+  };
+  return Object.fromEntries([...Object.entries(others).slice(1 - BROWSERS_MAX), [browser, next]]);
 }
 
 /** One draft as it stands, with the state it is in; what another build wrote since is a new chain. */
@@ -163,15 +181,10 @@ class AccountDrafts {
   }
 
   /** Stores `value` as the next state, by a `browser` whose save it was. */
-  private put(
-    key: string,
-    value: unknown,
-    { row }: Current,
-    by?: { browser: string } & Omit<Try, "number">,
-  ): DraftStateRow {
+  private put(key: string, value: unknown, { row }: Current, act?: Act): DraftStateRow {
     const json = value === null ? "" : JSON.stringify(value);
     const number = (row?.number ?? 0) + 1;
-    const tries = withTry(row, by && { ...by, number });
+    const tries = withAct(row, number, act);
     const text = textOf(key, value);
     const next: DraftStateRow = {
       chain: row?.chain ?? newName(),
@@ -203,32 +216,36 @@ class AccountDrafts {
       state: stateFor(row, browser),
     });
     const last = row === null ? undefined : triesOf(row)[browser];
-    // Taken before, and the answer got lost; or its message went ahead of it.
-    if (last?.name === name) return answer(row!, last.number === row!.number && !last.isSent);
+    // Taken before, and the answer got lost.
+    if (last?.name === name) return answer(row!, last.number === row!.number);
+    // Its message went ahead of it, and it must not bring the words after that.
+    if (last?.messages?.some((one) => one.name === name && one.text === undefined))
+      return answer(row!, false);
     const isKnown = row === null || (at?.chain === row.chain && at.number === row.number);
     if (!isKnown) return answer(row, false);
-    const text = message === undefined ? {} : { text: message };
-    return answer(this.put(key, draft, now, { browser, name, ...text }), true);
+    const words =
+      message === undefined ? {} : { message: { name, text: message, id: boxOf(key, draft).id } };
+    return answer(this.put(key, draft, now, { browser, name, ...words }), true);
   }
 
   /**
-   * Takes the words of an accepted message out of its draft, which its page saved before it sent
-   * them; what was written elsewhere since stays. The same message comes again when its answer got
-   * lost, and leaves only once.
+   * Takes an accepted message out of the draft it was written in, which its page saved before it
+   * sent it. What was written into that one since stays. The same message comes again when its
+   * answer got lost, and leaves only once.
    */
   sent({ key, browser, try: name }: DraftSend): void {
     const now = this.current(key);
-    const { value } = now;
-    const last = now.row === null ? undefined : triesOf(now.row)[browser];
-    if (last?.name === name && last.isSent) return;
-    if (last?.name !== name || last.text === undefined) {
-      // The save was refused, or is not here yet. The state counts up all the same: what this page
-      // saved before must not bring the words after this.
-      this.put(key, value, now, { browser, name, isSent: true, after: last?.name ?? "" });
-      return;
-    }
-    const left = joinText(last.text, textOf(key, value), "").text.trim();
-    this.put(key, restOf(key, value, left), now, { browser, name, isSent: true });
+    const { messages = [] } = (now.row === null ? {} : triesOf(now.row))[browser] ?? {};
+    const message = messages.find((one) => one.name === name);
+    if (message !== undefined && message.text === undefined) return;
+    // Another draft can say the same words again, and is none of the message's business.
+    const isThere = message !== undefined && message.id === boxOf(key, now.value).id;
+    const value = isThere
+      ? restOf(key, now.value, joinText(message.text!, textOf(key, now.value), "").text.trim())
+      : now.value;
+    // The state counts up in any case. Is the save not here yet, the page takes the words out, and
+    // what it saved before must not bring them back.
+    this.put(key, value, now, { browser, message: { name } });
   }
 
   /** What a page of an earlier version sends: it has not looked, and the last save wins. */
@@ -354,12 +371,10 @@ function entriesOf(value: unknown): {
   };
 }
 
-const mineOf = ({ name, number, isSent, after }: Try): DraftState["mine"] => ({
-  try: name,
-  number,
-  ...(isSent ? { isSent } : {}),
-  ...(after !== undefined ? { after } : {}),
-});
+function mineOf({ name, number, messages = [] }: Try): NonNullable<DraftState["mine"]> {
+  const sent = messages.filter(({ text }) => text === undefined).map((one) => one.name);
+  return { try: name, number, ...(sent.length > 0 ? { sent } : {}) };
+}
 
 function stateFor(row: DraftStateRow, browser: string | null): DraftState {
   const last = browser === null ? undefined : triesOf(row)[browser];

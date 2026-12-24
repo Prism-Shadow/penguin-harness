@@ -3,6 +3,10 @@
  * account keeps: the words by what each side wrote and took away, everything else by who changed
  * it, this side first.
  *
+ * A DRAFT IS KNOWN BY ITS ID. A message takes the one it was written in along, and so does emptying
+ * the box: what is written then has another id, and can say the same words again. It is never
+ * compared with the draft before it, or those words would go with that one.
+ *
  * Two kinds are not joined, and this side's stays: the create-organization form and a reply's form
  * answers. Their fields are values, and two halves of a value make none.
  */
@@ -46,6 +50,17 @@ const isGone = (stored: unknown, mark: unknown): boolean => {
   return text === "" && sentAt === fieldsOf(mark).sentAt;
 };
 
+/** The words of a box, by what both sides did since `was`. */
+function joinWords(was: Fields | undefined, theirs: Fields, mine: Fields): JoinedText {
+  if (was === undefined) return joinUnknown(textOf(theirs), textOf(mine));
+  const isAnother = was.id !== undefined && mine.id !== undefined && mine.id !== was.id;
+  if (!isAnother) return joinText(textOf(was), textOf(theirs), textOf(mine));
+  const added = joinText(textOf(was), textOf(theirs), "").text.trim();
+  return theirs.id === mine.id
+    ? joinUnknown(added, textOf(mine))
+    : joinText("", added, textOf(mine));
+}
+
 /** A message box's draft. `was` is undefined when nobody can say where the two began. */
 export function joinBox(
   was: Fields | undefined,
@@ -53,10 +68,7 @@ export function joinBox(
   mine: Fields,
 ): { draft: Fields; place: JoinedText["place"] } {
   const before = was ?? {};
-  const { text, place } =
-    was === undefined
-      ? joinUnknown(textOf(theirs), textOf(mine))
-      : joinText(textOf(was), textOf(theirs), textOf(mine));
+  const { text, place } = joinWords(was, theirs, mine);
   // Named as it is there by now, for both send it under one name. What is left of one that was
   // sent there is another draft, and is named so there, or by the box.
   const id = isSame(theirs.id, before.id) ? mine.id : theirs.id;
