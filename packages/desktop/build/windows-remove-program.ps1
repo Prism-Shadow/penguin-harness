@@ -1,59 +1,32 @@
-# Only paths in the list compiled into this uninstaller may be removed. On update,
-# move them aside first so a sharing violation can leave the old program intact.
+# Windows PowerShell 5.1's System.IO may reject long names even on Windows 11.
+# Normalize the program root once, then use extended paths for every descendant.
 param(
     [Parameter(Mandatory)][string]$ProgramDirectory,
-    [Parameter(Mandatory)][string]$Inventory,
-    [string]$BackupDirectory
+    [Parameter(Mandatory,ParameterSetName='Uninstall')][string]$Inventory,
+    [Parameter(Mandatory,ParameterSetName='Upgrade')][string]$ExpectedHash,
+    [Parameter(Mandatory,ParameterSetName='Upgrade')][string]$Uninstaller,
+    [Parameter(ParameterSetName='Uninstall')]
+    [Parameter(Mandatory,ParameterSetName='Upgrade')][switch]$Update
 )
 $ErrorActionPreference = 'Stop'
-$directory = [IO.Path]::GetFullPath($ProgramDirectory).TrimEnd('\')
-if (!$directory -or $directory -eq [IO.Path]::GetPathRoot($directory).TrimEnd('\')) {
-    throw 'A drive or share root cannot be removed.'
-}
-# Check each directory once, including paths above a custom destination. A
-# junction can be retargeted after installation, so it cannot authorize removal.
-$checked = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-$parents = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-function Assert-Directory([string]$current) {
-    if (!$current -or !$checked.Add($current)) { return }
-    $parent = [IO.Directory]::GetParent($current)
-    if ($parent) { Assert-Directory $parent.FullName }
-    if ([IO.Directory]::Exists($current) -and
-        ([IO.File]::GetAttributes($current) -band [IO.FileAttributes]::ReparsePoint)) {
-        throw "The program folder is a link: $current"
-    }
-}
-Assert-Directory $directory
-$moved = [Collections.Generic.List[string]]::new()
+
+# Compile away from the native System.dll in the NSIS plugin directory.
+$framework = [Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()
+$savedDirectory = [Environment]::CurrentDirectory
+Push-Location -LiteralPath $framework
 try {
-    foreach ($relative in [IO.File]::ReadLines($Inventory, [Text.Encoding]::UTF8)) {
-        $file = [IO.Path]::GetFullPath([IO.Path]::Combine($directory, $relative))
-        if (!$file.StartsWith($directory + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Invalid program inventory.'
-        }
-        $parent = [IO.Path]::GetDirectoryName($file)
-        Assert-Directory $parent
-        while ($parent -ne $directory -and $parents.Add($parent)) {
-            $parent = [IO.Path]::GetDirectoryName($parent)
-        }
-        if (![IO.File]::Exists($file)) { continue }
-        if ($BackupDirectory) {
-            $backup = [IO.Path]::Combine($BackupDirectory, $relative)
-            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup)) | Out-Null
-            [IO.File]::Move($file, $backup)
-            $moved.Add($relative)
-        } else {
-            [IO.File]::Delete($file)
-        }
-    }
-} catch {
-    foreach ($relative in $moved) {
-        [IO.File]::Move([IO.Path]::Combine($BackupDirectory, $relative), [IO.Path]::Combine($directory, $relative))
-    }
-    throw
+    [Environment]::CurrentDirectory = $framework
+    Add-Type -Path "$PSScriptRoot\ProgramFiles.cs"
+} finally {
+    [Environment]::CurrentDirectory = $savedDirectory
+    Pop-Location
 }
-foreach ($parent in $parents | Sort-Object Length -Descending) {
-    if ([IO.Directory]::Exists($parent) -and ![IO.Directory]::EnumerateFileSystemEntries($parent).GetEnumerator().MoveNext()) {
-        [IO.Directory]::Delete($parent)
-    }
+
+if ($ExpectedHash) {
+    # A different inventory belongs to the installed version's own uninstaller.
+    $files = [PenguinProgramFiles]::Installed($ProgramDirectory, $Uninstaller, $ExpectedHash)
+    if (!$files) { exit 10 }
+} else {
+    $files = [IO.File]::ReadAllLines($Inventory, [Text.Encoding]::UTF8)
 }
+[PenguinProgramFiles]::Remove($ProgramDirectory, $files, $Update.IsPresent)
