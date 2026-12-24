@@ -641,10 +641,19 @@ export function AppCenterPage() {
           },
           open: launch,
           isRunning: (app) => runningIds.has(app.id),
-          openFullScreen: (app) =>
-            openFullPage(navigate, app.shortcut.path, workspace?.address ?? appCenterPath(params), {
-              fromWindow: false,
-            }),
+          // The app runs in its window from the start, and leaving full screen leads there.
+          openFullScreen: (app) => {
+            const path = appWindowPath(app.id);
+            if (!workspace) {
+              openFullPage(navigate, app.shortcut.path, path, { fromWindow: false });
+              return;
+            }
+            launchApp({ key: app.id, projectId, shortcut: app.shortcut });
+            workspace.fullScreen(
+              { id: "app:" + app.id, kind: "window", title: titleOf(app.shortcut), path },
+              app.shortcut.path,
+            );
+          },
           showError: setErrorOf,
           viewInSettings: (app) =>
             void navigate(

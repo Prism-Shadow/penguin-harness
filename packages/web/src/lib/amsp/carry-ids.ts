@@ -110,6 +110,6 @@ export function carryIds(shown: Items, fresh: Items, live: StreamModel): void {
   live.openRequestFirstItemId = open === null ? null : (open?.id ?? live.nextItemId);
   for (const [sessionId, child] of fresh.subagents) {
     const before = shown.subagents.get(sessionId);
-    if (before !== undefined) carryIds(before, child, child);
+    if (before !== undefined && before !== child) carryIds(before, child, child);
   }
 }

@@ -6,7 +6,7 @@
  * while this server has not said yet.
  *
  * - `row`: an `Item` of a group (plugins-page.tsx): the tile, the title, one line of what it does.
- * - `featured`: a flat, upright `EntityCard`: the tile, the title, two lines, the action.
+ * - `featured`: an upright `EntityCard`: the tile, the title, two lines, the action.
  *
  * Neither says what is true of every plugin (a version, who has it): the detail does. What differs
  * stands under the line (`meta`: an update's versions, its machine) or beside the action (`state`: a
@@ -179,7 +179,7 @@ export function MarketPluginCard({
     return (
       <ThingMenu
         getItems={items}
-        render={<EntityCard flat orientation="vertical" data-plugin={name} aria-label={title} />}
+        render={<EntityCard orientation="vertical" data-plugin={name} aria-label={title} />}
       >
         <EntityCardMedia>{icon}</EntityCardMedia>
         <EntityCardContent>

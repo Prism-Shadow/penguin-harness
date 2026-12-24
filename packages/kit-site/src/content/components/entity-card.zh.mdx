@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2605b0b387d0 */}
+{/* en: sha256:ca2d0e7327bd */}
 
 <ComponentPreview name="entity-card-demo" />
 
@@ -75,9 +75,7 @@ EntityCard
 
 <ComponentPreview name="entity-card-vertical" />
 
-标题是铺满整张卡片的链接或按钮时，这张卡片就是可点击的卡片，与 `Card interactive` 相同：平时带 `shadow-4`，指针悬停时加一层浅色并升到 `shadow-8`。
-
-与 `InsetGroup` 同在一页时加上 `flat`：只留边线，没有阴影，指针移上去只加底色。
+标题是铺满整张卡片的链接或按钮时，这张卡片就是可点击的卡片，与 `Card interactive` 相同：指针悬停时底色加一层浅色，没有阴影。
 
 ## API 参考 \{#api-reference\}
 
@@ -86,7 +84,6 @@ EntityCard
 | 属性 | 类型 | 默认值 | 说明 |
 | ------------- | ---------------------------- | -------------- | -------------------------------------------- |
 | `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | 媒体在内容旁边还是上方。 |
-| `flat` | `boolean` | `false` | 没有阴影，用于由 `InsetGroup` 组成的页面。 |
 | `className`   | `string`                     | -              | 附加到卡片上的类名。 |
 
 ### EntityCardMedia
