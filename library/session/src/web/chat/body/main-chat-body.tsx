@@ -1,6 +1,6 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button } from "@prismshadow/penguin-kit";
-import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { RunningSubagentsProvider } from "../running-subagents";
@@ -43,6 +43,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
+import { StartBrand } from "../start-brand";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -324,13 +325,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            // Whole or not at all: with too little room over the message box the
-                            // mark goes first, then the words, instead of standing cut.
-                            <div className="@container-[size]/empty-chat h-full">
-                              <PaneState
-                                className="[@container_empty-chat_(height<4.5rem)]:hidden [@container_empty-chat_(height<8rem)]:[&_[data-slot=empty-icon]]:hidden"
-                                icon={<MessageSquareIcon />}
-                                title={S.chat.emptyGreeting}
+                            // The new-chat page's brand. Whole or not at all: with too little room over
+                            // the message box it goes, instead of standing cut.
+                            <div className="@container-[size]/start flex h-full items-center justify-center px-4">
+                              <StartBrand
+                                as="p"
+                                className="[@container_start_(height<5rem)]:hidden"
                               />
                             </div>
                           ) : (
