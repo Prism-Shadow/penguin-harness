@@ -97,8 +97,8 @@ function cardOf(name: string): HTMLElement | undefined {
 }
 
 /** Whether the org chart shows `agentId`'s personnel menu. */
-const hasMenuOf = (agentId: string) =>
-  document.querySelector(`button[aria-label="${agentId} · ${en.company.chart.nodeMenu}"]`) !== null;
+const personOf = (agentId: string) =>
+  document.querySelector<HTMLElement>(`[data-org-person="${agentId}"]`);
 
 /** Whether that card's Delete is off. */
 const deleteOffOf = (name: string) => {
@@ -469,8 +469,9 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     await mountAgentApp(h(ChartBeside), { route: "/list", at: "/list" });
     await waitFor(() => cardOf("acme_dev") !== undefined);
     expect(await deleteOffOf("acme_dev")).toBe(true);
-    await waitFor(() => hasMenuOf("acme_dev"));
-    await click(button(`acme_dev · ${en.company.chart.nodeMenu}`));
+    await waitFor(() => personOf("acme_dev") !== null);
+    await click(personOf("acme_dev")!);
+    await click(button(en.company.chart.nodeMenu));
     await click(menuItem(en.company.chart.leave));
     await click(buttonIn(topDialog(), en.company.chart.leave));
 

@@ -7957,10 +7957,7 @@ export const zh = {
       /** A person's details: the tickets in progress. */
       workingOn: "正在处理",
       workingOnTicket: (title: string): string => `正在处理：${title}`,
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
@@ -7969,7 +7966,6 @@ export const zh = {
       renewDesk: "换工位",
       leave: "离任",
       ceoCannotLeave: "CEO 不能离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
@@ -8006,8 +8002,6 @@ export const zh = {
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -8032,11 +8026,9 @@ export const zh = {
       hirePositionSection: "职位",
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */

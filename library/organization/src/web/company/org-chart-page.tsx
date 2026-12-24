@@ -5,8 +5,7 @@
  * (org-person.tsx), and a click opens them. The page's one main action is hiring: from the bar
  * the form asks whom the newcomer reports to, from a person's menu it is that person.
  *
- * The hire, budget, thinking-level and reporting line dialogs write on their Save
- * (employee-dialogs.tsx); the desk renewal is a confirmation of its own, and leaving confirms
+ * Hiring and editing a person write on their Save (employee-dialogs.tsx); the desk renewal is a confirmation of its own, and leaving confirms
  * before it writes. An employee whose Agent was deleted keeps only what needs no Agent, so
  * 「离任」 is how it is removed; a deleted CEO cannot leave, and the page says how to restore it
  * instead. People whose reporting line never reaches the CEO stand under the tree in a part of
@@ -49,12 +48,9 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import {
-  CircleDollarSignIcon,
   DoorOpenIcon,
   LogOutIcon,
-  NetworkIcon,
   RotateCwIcon,
-  SparklesIcon,
   TriangleAlertIcon,
   UserPenIcon,
   UserPlusIcon,
@@ -80,22 +76,13 @@ import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import { liveEmployeeStates } from "./org-sessions";
 import { buildChartTree, chartNodes } from "./org-chart-tree";
 import { OrgPerson } from "./org-person";
-import {
-  DeskRenewDialog,
-  EmployeeEditDialog,
-  EmployeeProfileDialog,
-  HireDialog,
-  type EmployeeEdit,
-} from "./employee-dialogs";
+import { DeskRenewDialog, EmployeeEditDialog, HireDialog } from "./employee-dialogs";
 
-/** Node-menu glyphs: the open door of a desk session, a plus person for hiring, a coin for budget, the composer's spark for the thinking level, an arrow for the line, a turning arrow for a fresh desk, a door out for leaving. */
+/** Node-menu glyphs: the open door of a desk session, a plus person for hiring, a pen for editing the person, a turning arrow for a fresh desk; leaving has a door out. */
 const MENU_ICONS = {
   openDesk: DoorOpenIcon,
   hire: UserPlusIcon,
-  profile: UserPenIcon,
-  budget: CircleDollarSignIcon,
-  thinkingLevel: SparklesIcon,
-  reportsTo: NetworkIcon,
+  edit: UserPenIcon,
   renewDesk: RotateCwIcon,
 } as const;
 
@@ -114,10 +101,7 @@ export function OrgChartPage() {
   const [hireFor, setHireFor] = useState<{ manager: OrgEmployeeItem; choose: boolean } | null>(
     null,
   );
-  const [profileFor, setProfileFor] = useState<OrgEmployeeItem | null>(null);
-  const [editFor, setEditFor] = useState<{ employee: OrgEmployeeItem; edit: EmployeeEdit } | null>(
-    null,
-  );
+  const [editFor, setEditFor] = useState<OrgEmployeeItem | null>(null);
   const [renewFor, setRenewFor] = useState<OrgEmployeeItem | null>(null);
   const [leaveFor, setLeaveFor] = useState<OrgEmployeeItem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -227,7 +211,7 @@ export function OrgChartPage() {
     const chart = S.company.chart;
     const item = (
       id: keyof typeof MENU_ICONS,
-      group: "open" | "change" | "move",
+      group: "open" | "change",
       hotkey: string,
       label: string,
       onSelect: () => void,
@@ -235,28 +219,15 @@ export function OrgChartPage() {
       const Icon = MENU_ICONS[id];
       return { id, label, icon: <Icon aria-hidden />, group, hotkey, onSelect };
     };
-    const edit = (what: EmployeeEdit) => () => setEditFor({ employee, edit: what });
     const items: (RowActionItem | false)[] = [
       !missing &&
         item("openDesk", "open", MENU_KEY.open, S.company.openDesk, () => void openDesk(employee)),
       item("hire", "open", MENU_KEY.new, chart.hire, () =>
         setHireFor({ manager: employee, choose: false }),
       ),
-      item("profile", "change", MENU_KEY.rename, chart.nameAndAvatar, () =>
-        setProfileFor(employee),
-      ),
-      item("budget", "change", MENU_KEY.budget, chart.setBudget, edit("budget")),
+      item("edit", "change", MENU_KEY.edit, S.common.edit, () => setEditFor(employee)),
       !missing &&
-        item(
-          "thinkingLevel",
-          "change",
-          MENU_KEY.thinking,
-          chart.setThinkingLevel,
-          edit("thinkingLevel"),
-        ),
-      !isCeo && item("reportsTo", "move", MENU_KEY.move, chart.changeReportsTo, edit("reportsTo")),
-      !missing &&
-        item("renewDesk", "move", MENU_KEY.renew, chart.renewDesk, () => setRenewFor(employee)),
+        item("renewDesk", "change", MENU_KEY.renew, chart.renewDesk, () => setRenewFor(employee)),
       {
         id: "leave",
         label: chart.leave,
@@ -284,6 +255,7 @@ export function OrgChartPage() {
         detached={offLine}
         menu={nodeMenu(employee, id === chart.ceoAgentId)}
         onOpenDesk={employee.agentMissing === true ? undefined : () => void openDesk(employee)}
+        onEdit={() => setEditFor(employee)}
         onOpenTicket={(ticketId) => company.openTicket(projectId, orgId, ticketId)}
       />
     );
@@ -370,36 +342,21 @@ export function OrgChartPage() {
           />
         )}
       </DialogPresence>
-      <DialogPresence when={profileFor}>
-        {(profiled, presence) => (
-          <EmployeeProfileDialog
-            {...presence}
-            projectId={projectId}
-            orgId={orgId}
-            // The chart's own row, so the dialog shows the picture it just wrote.
-            employee={chart.employees.find((e) => e.agentId === profiled.agentId) ?? profiled}
-            onClose={() => setProfileFor(null)}
-            onChanged={() => {
-              void load();
-              void company.reloadOrgChart();
-              void company.reloadOrgSessions();
-            }}
-          />
-        )}
-      </DialogPresence>
       <DialogPresence when={editFor}>
         {(editing, presence) => (
           <EmployeeEditDialog
             {...presence}
-            edit={editing.edit}
             projectId={projectId}
             orgId={orgId}
-            employee={editing.employee}
+            // The chart's own row, so the dialog shows the picture it just wrote.
+            employee={byId.get(editing.agentId) ?? editing}
             employees={chart.employees}
+            ceo={editing.agentId === chart.ceoAgentId}
             onClose={() => setEditFor(null)}
-            onSaved={() => {
-              setEditFor(null);
+            onChanged={() => {
               void load();
+              void company.reloadOrgChart();
+              void company.reloadOrgSessions();
             }}
           />
         )}

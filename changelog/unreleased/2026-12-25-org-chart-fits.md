@@ -13,5 +13,6 @@ The org chart lay on a grey canvas that had to be dragged and zoomed, and in a n
 - **Hire an employee** is the page's main button. The form also asks whom the new person reports to.
 - A person shows the ticket they have in progress, and who is working right now has a dot. A budget stop or a nearly spent budget is named; "On desk" and ¥0.00 no longer stand on every card.
 - A click on a person opens their tickets, duties, spend and workspace, with the desk and every action.
+- Name, picture, manager, budget and thinking level are one form now, **Edit**, in place of four entries in a menu of eight.
 - The zoom is gone, as nothing is cut off any more.
 - The kit has a new part for it, `OrgChart`. An `Item` that is a button now answers the pointer as one that is a link.

@@ -161,8 +161,36 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   expect(hired.ok(), "hire").toBeTruthy();
   await page.goto(`/org/${projectId}/${ORG}/chart`);
+  // The chart fits whatever width the page has: nobody is cut off, nothing scrolls sideways.
+  const developer = page.locator(`[data-org-person="${ORG}_dev"]`);
+  const wide = page.viewportSize();
+  for (const width of [1440, 1000, 700, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(developer).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const chart = document.querySelector("[data-slot=org-chart]").getBoundingClientRect();
+            const people = [...document.querySelectorAll("[data-org-person]")];
+            const outside = people.filter((person) => {
+              const box = person.getBoundingClientRect();
+              return box.width < 100 || box.left < chart.left - 1 || box.right > chart.right + 1;
+            });
+            return [people.length, outside.length, document.documentElement.scrollWidth > innerWidth];
+          }),
+        { message: `everybody inside the page at ${width}px` },
+      )
+      .toEqual([2, 0, false]);
+  }
+  await page.setViewportSize(wide);
+  // Hiring starts from the bar, and there the form asks whom the newcomer reports to.
+  await page.getByRole("button", { name: "招募员工" }).click();
+  await expect(page.getByRole("dialog").getByLabel("上级")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   // A person opens with a click, and the desk is the main thing there.
-  await page.locator(`[data-org-person="${ORG}_dev"]`).click();
+  await developer.click();
   await page.getByRole("dialog").getByRole("button", { name: "打开工位会话" }).click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(page.getByText("Dana Dev 的工位").first()).toBeVisible();

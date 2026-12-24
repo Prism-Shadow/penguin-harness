@@ -7592,10 +7592,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** A person's details: the tickets in progress. */
       workingOn: "Working on",
       workingOnTicket: (title: string): string => `Working on ${title}`,
-      setBudget: "Set budget",
-      changeReportsTo: "Change reporting line",
-      nameAndAvatar: "Name and avatar",
-      profileTitle: (name: string) => `Name and avatar — ${name}`,
+      editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
@@ -7604,7 +7601,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       renewDesk: "New desk session",
       leave: "Leave the organization",
       ceoCannotLeave: "The CEO cannot leave",
-      setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
         `The CEO's Agent was deleted, so the organization cannot run: create an Agent with the id ${ceoId} again to restore it.`,
@@ -7643,8 +7639,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hireStdioQuestion: (name: string): string => `Hire ${name}?`,
       hired: (name: string): string => `Hired ${name}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `Set the budget of ${name}`,
-      reportsToTitle: (name: string): string => `Change who ${name} reports to`,
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
       renewDeskExplain:
@@ -7671,11 +7665,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hirePositionSection: "Position",
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
-      currentValue: (value: string): string => `Current: ${value}`,
       manager: "Manager",
       reportsToHint:
         "Only employees outside its own subtree are listed; its subordinates move along with it",
-      thinkingLevelTitle: (name: string): string => `Set ${name}'s thinking level`,
       thinkingLevelInfo:
         "Written to the employee's Agent config, the same setting as this Agent's in development mode. The desk session uses it from its next model context and new ticket sessions open on it; a level picked inside the desk session pins only that session.",
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,

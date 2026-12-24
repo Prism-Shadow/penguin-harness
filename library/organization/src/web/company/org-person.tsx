@@ -70,6 +70,7 @@ export function OrgPerson({
   detached = false,
   menu,
   onOpenDesk,
+  onEdit,
   onOpenTicket,
 }: {
   employee: OrgEmployeeItem;
@@ -86,6 +87,7 @@ export function OrgPerson({
   menu: readonly RowActionItem[];
   /** Absent when the Agent is gone, and its desk with it. */
   onOpenDesk?: (() => void) | undefined;
+  onEdit: () => void;
   onOpenTicket: (ticketId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -210,6 +212,9 @@ export function OrgPerson({
               {S.company.openDesk}
             </Button>
           )}
+          <Button size="sm" variant="outline" onClick={pick(onEdit)}>
+            {S.common.edit}
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
               {chart.nodeMenu}
@@ -218,7 +223,7 @@ export function OrgPerson({
             <DropdownMenuContent align="start" className={ROW_MENU_WIDTH}>
               <RowMenuItems
                 items={menu
-                  .filter((item) => item.id !== "openDesk")
+                  .filter((item) => item.id !== "openDesk" && item.id !== "edit")
                   .map((item) => ({ ...item, onSelect: pick(item.onSelect) }))}
                 kind="dropdown"
               />
