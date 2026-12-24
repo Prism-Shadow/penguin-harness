@@ -2239,7 +2239,7 @@
   /* MARK: Picture Choice */
   /* The picture says which one is chosen by its ring; under the pointer it keeps it. */
   .pk-picture-choice-media {
-    @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
+    @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
 
     .peer[data-checked] ~ & {
       @apply ring-2 ring-primary ring-offset-2 ring-offset-card;
@@ -2247,7 +2247,7 @@
   }
 
   .pk-picture-choice-empty {
-    @apply flex items-center justify-center border border-dashed border-foreground/25 outline-ring group-hover/picture:border-foreground/40 group-aria-expanded/picture:border-foreground/40 group-focus-visible/picture:outline-2 group-focus-visible/picture:outline-offset-2;
+    @apply flex items-center justify-center border border-dashed border-foreground/25 outline-ring group-hover/picture:border-foreground/40 group-aria-expanded/picture:border-foreground/40 group-focus-visible/picture:outline-2 group-focus-visible/picture:outline-solid group-focus-visible/picture:outline-offset-2;
   }
 
   /* MARK: Resizable */
@@ -2806,6 +2806,15 @@
 
   .pk-table-row[data-drop=after] > * {
     box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-dragging] {
+    @apply bg-popover shadow-lg;
+  }
+
+  /* A chosen column, from its head to its last cell; the rows' own hover still shows in it. */
+  :is(.pk-table-head, .pk-table-cell)[data-state=selected] {
+    @apply bg-foreground/5;
   }
 
   /* A header cell reads as a label, not as data: 13px in muted ink over 14px body cells, so the

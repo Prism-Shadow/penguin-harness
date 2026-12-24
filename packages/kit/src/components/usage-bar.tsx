@@ -219,7 +219,7 @@ function UsageBarLegend({
           <span className={cn("pk-usage-bar-legend-label", columns ? "min-w-min" : "min-w-0 truncate")} title={columns ? undefined : item.label}>
             {item.label}
           </span>
-          <span className={cn("pk-usage-bar-legend-value shrink-0", columns && "min-w-[8ch]")}>{item.display ?? item.value}</span>
+          <span className={cn("pk-usage-bar-legend-value shrink-0", columns && "min-w-15")}>{item.display ?? item.value}</span>
         </li>
       ))}
     </ul>

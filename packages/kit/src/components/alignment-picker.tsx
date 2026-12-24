@@ -73,7 +73,7 @@ function AlignmentPicker({
             />
             <span
               aria-hidden
-              className="size-1.5 rounded-full bg-muted-foreground outline-ring group-hover/point:bg-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-disabled:opacity-50 peer-data-checked:size-3 peer-data-checked:bg-primary"
+              className="size-1.5 rounded-full bg-muted-foreground outline-ring group-hover/point:bg-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-4 peer-disabled:opacity-50 peer-data-checked:size-3 peer-data-checked:bg-primary"
             />
           </label>
         ))}

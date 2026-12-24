@@ -26,7 +26,7 @@ export default function PictureChoiceDemo() {
       >
         {faces.map((option) => (
           <PictureChoice key={option.value} value={option.value}>
-            <PictureChoiceMedia className="flex h-14 items-center justify-center bg-background text-xl">
+            <PictureChoiceMedia className="flex h-14 items-center justify-center text-xl">
               <span className={option.className}>Aa</span>
             </PictureChoiceMedia>
             <PictureChoiceLabel>

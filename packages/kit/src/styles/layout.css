@@ -629,12 +629,12 @@
 @source inline("min-w-0");
 @source inline("min-w-0!");
 @source inline("min-w-0.5");
+@source inline("min-w-15");
 @source inline("min-w-16");
 @source inline("min-w-24");
 @source inline("min-w-32");
 @source inline("min-w-4");
 @source inline("min-w-[14ch]");
-@source inline("min-w-[8ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
@@ -698,6 +698,7 @@
 @source inline("peer-disabled:opacity-50");
 @source inline("peer-focus-visible:outline-2");
 @source inline("peer-focus-visible:outline-offset-4");
+@source inline("peer-focus-visible:outline-solid");
 @source inline("pl-4");
 @source inline("place-content-center");
 @source inline("place-items-center");

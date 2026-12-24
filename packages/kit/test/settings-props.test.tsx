@@ -5,6 +5,7 @@
  * - Given a select that wraps, its value is no longer held to one line; without, it is.
  * - Given actions that stay beside, they say so to the stylesheet; others don't.
  * - Given a table row where a dragged one would land, it says at which edge.
+ * - Given the row in the hand, it follows by the distance it is told and keeps the caller's style.
  * - Given a filled toggle, its icon fills while it is pressed; an ordinary one keeps its outline.
  * - Given a legend in columns, no name is cut and none carries a title of the same words.
  */
@@ -48,6 +49,16 @@ it("marks the row's edge where a dragged row would land", () => {
   expect(row("before").dataset.drop).toBe("before")
   expect(row("after").dataset.drop).toBe("after")
   expect(row().hasAttribute("data-drop")).toBe(false)
+})
+
+it("moves the row in the hand by what it is told", () => {
+  const row = (dragBy?: number) =>
+    slot(<Table><TableBody><TableRow dragBy={dragBy} style={{ height: 30 }}><TableCell>1</TableCell></TableRow></TableBody></Table>, "table-row")
+  expect(row(-12).style.transform).toBe("translateY(-12px)")
+  expect(row(0).hasAttribute("data-dragging")).toBe(true)
+  expect(row(0).style.height).toBe("30px")
+  expect(row().style.transform).toBe("")
+  expect(row().hasAttribute("data-dragging")).toBe(false)
 })
 
 it("fills a pressed icon only when asked", () => {
