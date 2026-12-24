@@ -773,9 +773,9 @@ function FirstConnection({
           <StepperIndicator />
           <StepperContent className="flex-1 gap-2">
             <StepperTitle>{per.setupTitle}</StepperTitle>
-            <StepperDescription>
+            <div className="text-muted-foreground">
               <SetupSteps steps={per.setupSteps} />
-            </StepperDescription>
+            </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {source !== null && <ExternalLink href={source.href} label={source.label()} />}
               {tutorial !== null && <ExternalLink href={tutorial} label={S.messaging.tutorial} />}
@@ -788,13 +788,11 @@ function FirstConnection({
         <StepperContent className="flex-1 gap-3">
           <StepperTitle>{per.connectTitle}</StepperTitle>
           {prepared && (
-            <StepperDescription>
+            <div className="text-muted-foreground">
               <SetupSteps steps={per.setupSteps} />
-            </StepperDescription>
+            </div>
           )}
-          {per.connectHint !== undefined && (
-            <StepperDescription>{per.connectHint}</StepperDescription>
-          )}
+          {per.connectHint !== undefined && <FieldDescription>{per.connectHint}</FieldDescription>}
           <FieldGroup>
             {children(
               <div className="flex flex-col items-start gap-2">
