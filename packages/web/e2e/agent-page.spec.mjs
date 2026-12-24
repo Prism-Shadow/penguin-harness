@@ -140,3 +140,14 @@ test("edited instructions are asked about, and Save keeps them", async ({ page }
   await page.goBack();
   await expect(page.locator("main textarea").first()).toHaveValue("你负责测试这一页。");
 });
+
+test("the system Agent's page leads to its plugins and apps, and nothing on it edits", async ({
+  page,
+}) => {
+  await page.goto("/agents/system_agent?tab=tools");
+  await expect(row(page, "plugins")).toBeVisible();
+  await expect(page.locator('main a[href*="tab="]')).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "编辑资料" })).toHaveCount(0);
+  await row(page, "workbenches").click();
+  await expect(title(page)).toHaveText("插件");
+});
