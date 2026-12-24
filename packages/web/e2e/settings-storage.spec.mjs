@@ -1,0 +1,91 @@
+/**
+ * Settings › Storage and backup, in a browser against the real server.
+ *
+ * - Given the storage page opened before its numbers are there, the rows that make room stand where
+ *   they will stand: when the usage and the amounts arrive, nothing on the page has moved. The old
+ *   chats' review opens from there with nothing selected.
+ * - Given a backup of two parts, the file that lands holds those two; restoring it offers them, a
+ *   part left out is not restored, and the card says what was done.
+ */
+import { test, expect } from "@playwright/test";
+import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+
+test.use({
+  viewport: { width: 1280, height: 900 },
+  locale: "en-US",
+  contextOptions: { reducedMotion: "reduce" },
+});
+
+test.beforeEach(async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  // The save dialog is the system's, which a test can't answer; without it the file goes to the
+  // browser's downloads.
+  await page.addInitScript(() => delete window.showSaveFilePicker);
+});
+
+test("the numbers arrive without moving the page, and the old chats open unselected", async ({
+  page,
+}) => {
+  let release;
+  const held = new Promise((done) => (release = done));
+  await page.route(/\/api\/me\/storage(\/freeable|\?wait.*)?$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${BASE}/settings/conversations`);
+  const rows = ["temporary-files", "all-chats", "archived"].map((name) =>
+    page.locator(`[data-settings-anchor="${name}"]`),
+  );
+  const places = async () => {
+    const boxes = await Promise.all(rows.map((row) => row.boundingBox()));
+    return boxes.map(({ y, height }) => [Math.round(y), Math.round(height)]);
+  };
+  await expect(rows[2]).toBeVisible();
+  const before = await places();
+  release();
+  await expect(rows[0]).toContainText(/最多可腾出|没有可腾出的|Frees up to|Nothing to free/);
+  await expect(rows[1].getByRole("button", { name: /30/ })).toHaveText(/\d+$/);
+  expect(await places()).toEqual(before);
+
+  await rows[1].getByRole("button", { name: /30/ }).click();
+  await expect(page).toHaveURL(/\/old-chats$/);
+  await expect(page.locator('[data-slot="storage-review"]').last()).toBeVisible();
+  await expect(page.locator('[data-slot="storage-review"] [aria-checked="true"]')).toHaveCount(0);
+});
+
+test("a backup holds the parts chosen, and a restore only those still ticked", async ({
+  page,
+}, info) => {
+  await page.goto(`${BASE}/settings/backup`);
+  const tile = (part) => page.locator(`[data-settings-anchor="backup-${part}"]`);
+  await tile("plugins").click();
+  await tile("traces").click();
+  const button = page.getByRole("button", { name: /^(备份所选 2 项|Back up 2 parts)$/ });
+  const downloading = page.waitForEvent("download");
+  await button.click();
+  const file = info.outputPath("two-parts.tar.gz");
+  await (await downloading).saveAs(file);
+  await expect(page.locator('[role="status"]').filter({ hasText: ".tar.gz" })).toBeVisible();
+
+  const choosing = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /^(从文件恢复…|Restore from a file…)$/ }).click();
+  await (await choosing).setFiles(file);
+  const dialog = page.getByRole("dialog");
+  const parts = dialog.getByRole("checkbox");
+  await expect(parts).toHaveCount(2);
+  // The Agents are left out; the Projects are all here already, and are kept.
+  await parts.nth(1).click();
+  await expect(parts.nth(0)).toBeChecked();
+  await expect(parts.nth(1)).not.toBeChecked();
+  const sent = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/admin/backup/restore/")) sent.push(new URL(r.url()).pathname);
+  });
+  await dialog.getByRole("radio").nth(1).click();
+  await dialog.getByRole("button", { name: /^(替换并恢复|Replace and restore)$/ }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent.length).toBeGreaterThan(0);
+  expect(new Set(sent)).toEqual(new Set(["/api/admin/backup/restore/projects"]));
+});

@@ -753,7 +753,6 @@ export const en: Strings = {
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     /** Conversations: the Trace import's file row. */
-    traceFile: "Trace file",
     permission: "System permission",
     permissionGranted: "Allowed",
     permissionDenied: "Denied",
@@ -786,9 +785,6 @@ export const en: Strings = {
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       proxyProbe: "Checks the saved settings: save an edited address first.",
-      traceProject: "Lists only the Projects you own.",
-      traceAgent: "The imported conversation belongs to this Agent.",
-      traceFile: "A .jsonl file; the import starts as soon as you pick it.",
       createUser: "You set their initial password; they can change it once signed in.",
       cli: "Lets you drive this server with the penguin command in a terminal.",
       costCenter: "See usage and costs in detail.",
@@ -837,7 +833,7 @@ export const en: Strings = {
       conversations: {
         title: "Conversations & storage",
         description:
-          "Chats not in the sidebar, the space they take on the server, and Trace import.",
+          "The space the data takes, chats not in the sidebar, and importing a conversation.",
       },
       general: {
         title: "General",
@@ -943,14 +939,18 @@ export const en: Strings = {
       "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "Import Trace",
+    importTrace: "Import a conversation",
     importTraceInfo:
-      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
-    importTraceProject: "Import into Project",
-    importTraceAgent: "Import into Agent",
-    importTracePick: "Choose file",
+      "A .jsonl file exported elsewhere. Choose the file first, then the Project and Agent it goes to.",
+    importTracePick: "Choose file…",
+    importTraceTo: "Where does it go?",
+    importTraceProject: "Project",
+    importTraceProjectHint: "Lists only the Projects you own.",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "This Project has no Agent it can go to.",
+    importTraceRun: "Import",
     importTraceRunning: "Importing…",
-    importTraceDone: (target: string) => `Trace imported into ${target}`,
+    importTraceDone: (target: string) => `Imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",

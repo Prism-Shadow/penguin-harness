@@ -12,24 +12,22 @@ const zh = {
   storage: {
     /** The page's name in the lists. */
     title: "存储空间",
-    info: "清理只删除可以再生的文件。数字来自上次测量；在别处删除对话后，按「刷新」重新测量。",
+    info: "数据占了多少空间，怎样腾出空间。",
     /** The words the page shares with the rest of the app. */
     cancel: "取消",
     delete: "删除",
     loading: "加载中…",
     /** A chat with no title yet, as the app names it everywhere. */
     untitledChat: "新对话",
-    /** The first section's title: the whole data root for an admin, the viewer's Projects for a member. */
-    thisServer: "本机",
-    myProjects: "我的 Project",
-    used: (size: string): string => `已用 ${size}`,
     firstMeasurement: "正在测量存储空间…",
     unavailable: "还没有可用的测量结果。",
     /** The bar's and its legend's accessible name. */
     usageLabel: "空间占用",
-    measuredAt: (when: string): string => `测量于 ${when}`,
+    /** Beside the total: an admin's is all of the server's data, a member's their Projects'. */
+    measuredAt: (when: string): string => `${when}测量`,
+    mineMeasuredAt: (when: string): string => `你的 Project，${when}测量`,
     measuring: "正在测量…",
-    refresh: "刷新",
+    refresh: "重新测量",
     /** One muted line under the bar: why the last measurement did not finish. */
     measureFailed: (reason: string): string => `上次测量没有完成：${reason}`,
     loadFailed: (reason: string): string => `无法读取空间占用：${reason}`,
@@ -43,6 +41,8 @@ const zh = {
       plugins: "插件",
       other: "其他",
     },
+    /** The plugin's second part, by its name in the lists. */
+    byProjectAndFolder: "按 Project 和文件夹看",
     byProject: "按 Project",
     noProjects: "没有可以进入的 Project",
     /** An admin's one row for the Projects of other users: how many, never their names. */
@@ -52,16 +52,30 @@ const zh = {
     reveal: "在文件夹中显示",
     /** An admin's fold over the data root's top-level entries that are not Projects. */
     serverFiles: "服务端文件",
-    cleanup: "清理",
+    /** Free up space: a row per way. The amounts are the most each can give back. */
+    free: {
+      title: "腾出空间",
+      temp: "缓存与临时文件",
+      review: "查看并清理",
+      amount: (size: string): string => `最多可腾出 ${size}`,
+      nothing: "没有可腾出的",
+      /** The button's words before the count of those chats. */
+      oldChats: "30 天没动的",
+      allChats: "全部",
+      allChatsLabel: "管理全部对话",
+      archived: "已归档对话",
+      archivedHint: "找回来，或处理程序开的对话。",
+      open: "打开",
+      openArchived: "打开已归档对话",
+    },
     cleanTemp: "清理临时文件",
-    cleanTempHint: "草稿区、孤立的临时工作区与缓存。",
+    cleanTempHint: "没人用的草稿区、临时工作区与缓存，删除前先核对。",
     /** Its page's line. */
     cleanTempInfo: "只列出可以再生的文件，删除前先在这里核对。",
     cleanOld: "清理旧对话",
     cleanOldHint: "30 天以上没有活动的对话，要删哪些由你勾选。",
     manageSessions: "管理对话",
-    manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区。",
-    review: "审阅",
+    manageSessionsHint: "按大小、时间和 Agent 挑选，永久删除。",
     /** Both reviews: the list's words, the foot, and the delete. */
     selectAll: "全选",
     deselectAll: "取消全选",
@@ -162,20 +176,18 @@ const zh = {
 const en: typeof zh = {
   storage: {
     title: "Storage",
-    info: "Cleanup removes only what can be regenerated. The numbers are from the last measurement; after deleting chats elsewhere, press Refresh.",
+    info: "How much room the data takes, and how to make some.",
     cancel: "Cancel",
     delete: "Delete",
     loading: "Loading…",
     untitledChat: "New chat",
-    thisServer: "This server",
-    myProjects: "My Projects",
-    used: (size: string): string => `${size} used`,
     firstMeasurement: "Measuring storage space…",
     unavailable: "No storage measurement is available yet.",
     usageLabel: "Storage used",
     measuredAt: (when: string): string => `Measured ${when}`,
+    mineMeasuredAt: (when: string): string => `Your Projects, measured ${when}`,
     measuring: "Measuring…",
-    refresh: "Refresh",
+    refresh: "Measure again",
     measureFailed: (reason: string): string => `The last measurement did not finish: ${reason}`,
     loadFailed: (reason: string): string => `Could not read the storage usage: ${reason}`,
     categories: {
@@ -188,6 +200,7 @@ const en: typeof zh = {
       plugins: "Plugins",
       other: "Other",
     },
+    byProjectAndFolder: "By Project and folder",
     byProject: "By Project",
     noProjects: "No Projects you can open",
     otherProjects: (n: number): string =>
@@ -196,15 +209,27 @@ const en: typeof zh = {
     copyPath: "Copy path",
     reveal: "Show in folder",
     serverFiles: "Server files",
-    cleanup: "Clean up",
+    free: {
+      title: "Free up space",
+      temp: "Caches and temporary files",
+      review: "Review",
+      amount: (size: string): string => `Frees up to ${size}`,
+      nothing: "Nothing to free",
+      oldChats: "Idle 30 days",
+      allChats: "All",
+      allChatsLabel: "Manage all chats",
+      archived: "Archived chats",
+      archivedHint: "Bring them back, or go through the ones programs opened.",
+      open: "Open",
+      openArchived: "Open archived chats",
+    },
     cleanTemp: "Clean up temporary files",
-    cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches.",
+    cleanTempHint: "Unused scratchpads, temporary workspaces and caches. You check the list first.",
     cleanTempInfo: "Only what can be made again is listed; check it here before it goes.",
     cleanOld: "Clean up old chats",
     cleanOldHint: "Chats idle for 30 days or more. You choose which ones go.",
     manageSessions: "Manage chats",
-    manageSessionsHint: "Deleted for good, with their Traces and scratchpads.",
-    review: "Review",
+    manageSessionsHint: "Choose by size, age and Agent. Deleted for good.",
     selectAll: "Select all",
     deselectAll: "Deselect all",
     selectAllOf: (group: string): string => `Select all: ${group}`,
