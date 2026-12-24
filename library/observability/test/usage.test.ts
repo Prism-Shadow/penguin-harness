@@ -1047,6 +1047,33 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     expect(m2.denominator).toEqual([0, 1, 0]);
   });
 
+  it("an Agent's and a model's series carry their Tokens and cost, null where nothing is priced", async () => {
+    const now = new Date("2026-07-06T10:00:00");
+    insert("2026-07-01", { modelId: "m1", agentId: "a1" });
+    insert("2026-07-02", { modelId: "no-price", agentId: "a1" });
+    insert("2026-07-02", { modelId: "m1", agentId: "a2" });
+    const res = await service(now).query("p1", {
+      groupBy: "date",
+      from: "2026-07-01",
+      to: "2026-07-03",
+      agentId: "a1",
+    });
+    const a1 = res.byAgentSeries.find((s) => s.agentId === "a1")!;
+    // Both of its models' Tokens count, only the priced one's cost.
+    expect(a1.tokens).toEqual(res.series.map((p) => p.total));
+    expect(a1.cost).toEqual(res.series.map((p) => p.cost));
+    expect(a1.cost[1]).toBeNull();
+    expect(a1.hasUncosted).toBe(true);
+    // An Agent the filter leaves out is priced all the same.
+    const a2 = res.byAgentSeries.find((s) => s.agentId === "a2")!;
+    expect(a2.cost).toEqual([null, a1.cost[0], null]);
+    expect(a2.hasUncosted).toBe(false);
+    const free = res.byModelSeries.find((s) => s.modelId === "no-price")!;
+    expect(free.cost).toEqual([null, null, null]);
+    expect(free.tokens[1]).toBeGreaterThan(0);
+    expect(free.hasUncosted).toBe(true);
+  });
+
   it("minute buckets: a trailing timestamp window zero-fills by minute and bounds every range-scoped aggregate", async () => {
     // Build everything from local wall-clock times so expectations hold in any test timezone.
     const at = (h: number, m: number, s = 0) => new Date(2026, 6, 6, h, m, s);
