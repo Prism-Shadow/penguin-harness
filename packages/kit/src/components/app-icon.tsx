@@ -102,9 +102,7 @@ function AppIconOwned({ owner, children, ...props }: React.ComponentProps<"span"
   return (
     <span data-slot="app-icon-owned" className="pk-app-icon-owned" {...props}>
       {children}
-      <span data-slot="app-icon-owner" className="pk-app-icon-owner">
-        {owner}
-      </span>
+      <span className="pk-app-icon-owner">{owner}</span>
     </span>
   )
 }

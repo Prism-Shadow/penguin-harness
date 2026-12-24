@@ -147,12 +147,8 @@ class Picture {
     })
     // What is see-through on its page is not on this layer, over other things.
     if (/transparent|rgba|\//.test(style.backgroundColor)) box.dataset.ground = ""
-    const copy = source.cloneNode(true) as HTMLElement
-    for (const node of [copy, ...copy.querySelectorAll("[id], [data-testid]")]) {
-      node.removeAttribute("id")
-      node.removeAttribute("data-testid")
-    }
-    box.append(copy)
+    box.append(source.cloneNode(true))
+    for (const name of ["id", "data-testid"]) box.querySelectorAll(`[${name}]`).forEach((el) => el.removeAttribute(name))
     this.layer.append(box)
     this.follow(held.x, held.y)
     document.body.append(this.layer)
@@ -192,20 +188,15 @@ class Picture {
       },
       { ...timing, fill: "forwards" }
     )
-    this.finish = () => {
-      this.finish = null
+    this.arrive = () => {
       run.cancel()
       end()
     }
-    run.onfinish = () => this.finish?.()
+    run.onfinish = end
   }
-  /** Ends a glide that is still running. */
-  finish: (() => void) | null = null
 
-  remove() {
-    if (this.finish) this.finish()
-    else this.layer.remove()
-  }
+  /** Ends a glide that is still running. */
+  arrive = () => {}
 }
 
 /** The one press an area follows, and the drag it becomes. */
@@ -239,7 +230,7 @@ class Drag<T> {
     if (!event.isPrimary || event.button !== 0 || event.ctrlKey || (touch && !options.touch)) return
     if (!(target instanceof Element) || target.closest("input, textarea, select, [contenteditable=true]")) return
     this.cancel()
-    this.settling?.remove()
+    this.settling?.arrive()
     const source = options.sourceAt(target)
     if (!source) return
     this.source = source
@@ -302,10 +293,9 @@ class Drag<T> {
 
   private wheel = (event: WheelEvent) => {
     const { target } = this.over()
-    const [x, y] = [scrollerOf(target, "x"), scrollerOf(target, "y")]
-    if (x) x.scrollLeft += event.deltaX
-    if (y) y.scrollTop += event.deltaY
-    if (x || y) this.move()
+    scrollerOf(target, "x")?.scrollBy(event.deltaX, 0)
+    scrollerOf(target, "y")?.scrollBy(0, event.deltaY)
+    this.move()
   }
 
   /** The boxes that scroll what is under the pointer and what the thing came from, found once per target. */
