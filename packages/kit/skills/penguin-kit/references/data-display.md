@@ -314,7 +314,7 @@ A count, a dot or a small icon on the corner of an icon, an avatar or a tile.
 ### Usage
 
 ```tsx
-import { CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
+import { Button, CornerCount, CornerDot, CornerMark, StatusIcon } from "@prismshadow/penguin-kit"
 ```
 
 Put the mark last in a `relative` box, and say the same in the box’s own name.
