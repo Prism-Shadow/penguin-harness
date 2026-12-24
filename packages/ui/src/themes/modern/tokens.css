@@ -535,8 +535,9 @@
 
   /* Shell: in dark too the navigation column is the darker of the two, a step under the main one. */
   --ui-shell-field: #171717;
-  /* 24 over a black desktop and 28 over a white one. */
-  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 92%, transparent);
+  /* As dark as that over the window's material, which is lighter than its fill: 21 over a black
+     desktop and 24 over a white one. */
+  --ui-shell-nav-vibrant: color-mix(in srgb, #141414 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);
