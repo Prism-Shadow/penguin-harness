@@ -213,5 +213,6 @@ export function regrid(
 export function letGo(grids: readonly HTMLElement[], copies: readonly HTMLElement[]): void {
   for (const el of copies) el.remove();
   for (const grid of grids)
-    for (const name of ["min-width", "max-width", "position"]) grid.style.removeProperty(name);
+    for (const name of ["min-width", "max-width", "position", "grid-template-columns"])
+      grid.style.removeProperty(name);
 }

@@ -18,6 +18,7 @@ import { run, type Edge, type Path } from "./fold-edge";
 import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
 import { readForms, reform, type Forms } from "./fold-forms";
 import { letGo, readColumns, regrid } from "./fold-grid";
+import { rerow } from "./fold-rows";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
@@ -415,6 +416,13 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       grids.push(...change.grids);
       copies.push(...change.copies);
     }
+    const cuts = roots.flatMap((root) => {
+      const rows = rerow(root, before, placeOf, before.seen);
+      grids.push(...rows.grids);
+      copies.push(...rows.copies);
+      rows.fades.forEach(fadeOn);
+      return rows.cuts;
+    });
     for (const root of roots.filter((el) => el.matches(PAGE))) {
       const forms = reform(root, before, placeOf, before.forms, before.seen);
       copies.push(...forms.copies);
@@ -525,6 +533,20 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         .map((cut) => rest + ((now - rest) * (cut + LINE_IN)) / more);
       go(el, at, { jumps });
     });
+    for (const { el, side, foot, round } of cuts) {
+      const ways = [foot, side];
+      const cut = (way: (typeof ways)[number], fold: number) => {
+        const lacks = way === null ? 0 : way[1] + aside(way[0] - way[1], fold);
+        return lacks > 0 ? lacks : -4;
+      };
+      // Where a side comes free, or begins to be covered.
+      const bends = ways
+        .filter((way) => way !== null && way[0] * way[1] < 0)
+        .map((way) => rest + ((now - rest) * way![1]) / (way![1] - way![0]));
+      const clipPath = (fold: number) =>
+        `inset(-4px ${cut(side, fold)}px ${cut(foot, fold)}px -4px round ${round})`;
+      go(el, (fold) => ({ clipPath: clipPath(fold) }), { bends });
+    }
     for (const { el, over } of columns)
       if (Math.abs(over) >= STILL)
         go(el, (fold) => ({ clipPath: `inset(-100vh ${aside(over, fold)}px -100vh -100vw)` }));

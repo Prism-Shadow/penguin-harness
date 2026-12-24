@@ -87,7 +87,8 @@ export function reform(
     ([el, was]) =>
       was === null && (placeOf(el).y < innerHeight || before.has(el.parentElement as HTMLElement)),
   );
-  const going = changed.filter(([, was]) => was !== null);
+  // Not in a card that fades as a whole (fold-rows.ts): its contents have no place of their own.
+  const going = changed.filter(([el, was]) => was !== null && before.has(el));
   if (coming.length + going.length === 0 || coming.length + going.length > MOST) return none;
   const origin = before.get(root)!;
   const fades: Fade[] = [];
