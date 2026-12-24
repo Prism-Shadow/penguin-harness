@@ -135,7 +135,9 @@ export const zh = {
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
-    account: "账号",
+    account: "账户",
+    /** The same button where it opens no menu, as in the desktop app: where a press leads. */
+    accountSettings: "账户设置",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",

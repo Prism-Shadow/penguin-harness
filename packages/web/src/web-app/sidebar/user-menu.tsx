@@ -60,17 +60,36 @@ import { showDownloads, useDownloadsListed } from "../../components/downloads/do
 /** The product's documentation, opened in a new tab (in the desktop window, the browser). */
 export const DOCS_URL = "https://penguin.ooo/docs";
 
-/** Whether the three icons beside the account's row can be pressed: a low window hides the rail's. */
-const footIconsShown = () =>
-  [...document.querySelectorAll("[data-foot-icon]")].some(
-    (icon) => icon.checkVisibility?.({ visibilityProperty: true }) ?? true,
-  );
+/**
+ * Whether the menu would hold the account alone: the desktop app's own window (no signing out),
+ * nothing in the download list, and the icons beside the row there for the rest. A menu of one
+ * entry is none, so the row then is a plain button to the account's settings.
+ */
+export function useAccountAlone(iconsShown: boolean): boolean {
+  const { sessionVia } = useAuth();
+  const downloadsListed = useDownloadsListed();
+  return iconsShown && !downloadsListed && isDesktopShellWindow({ sessionVia });
+}
+
+/** The trigger without the menu: it says of itself what a plain button does. */
+const PLAIN = {
+  "aria-haspopup": undefined,
+  "aria-expanded": undefined,
+  "aria-controls": undefined,
+  onClick: () => requestSettings({ section: "account" }),
+};
 
 export function UserMenu({
+  alone,
+  iconsShown,
   trigger,
   children,
   tooltip,
 }: {
+  /** `useAccountAlone`: a press opens the account's settings, with no menu between. */
+  alone: boolean;
+  /** Whether the three icons beside the row are on screen: without them the menu does their part. */
+  iconsShown: boolean;
   /**
    * The anchor's own element, which the menu's trigger renders as. Handed the open state, so it can draw itself pressed.
    */
@@ -90,34 +109,20 @@ export function UserMenu({
   const { currentVersion } = useUpdateFlow();
   const waiting = useArchivedWaiting();
   const signOut = !isDesktopShellWindow({ sessionVia });
-  /** Asked as the menu opens: it holds what the three icons do while they are not on screen. */
-  const [forIcons, setForIcons] = useState(false);
-  const accountAlone = () => !signOut && !downloadsListed && footIconsShown();
+  // The last download leaves while the menu is open: it closes, and stays closed when one comes.
+  if (alone && open) setOpen(false);
   return (
     <>
-      <DropdownMenu
-        open={open}
-        onOpenChange={(next) => {
-          if (next && accountAlone()) return;
-          if (next) setForIcons(!footIconsShown());
-          setOpen(next);
-        }}
-      >
+      <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !alone)}>
         {/* The same elements with and without a hint: the row keeps its focus as the sidebar folds. */}
         <Tooltip>
           <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={trigger({ open })}
-                onClick={() => {
-                  if (accountAlone()) requestSettings({ section: "account" });
-                }}
-              />
-            }
+            render={<DropdownMenuTrigger render={trigger({ open })} {...(alone ? PLAIN : {})} />}
           >
             {children}
           </TooltipTrigger>
-          <TooltipContent side="right" hidden={open || tooltip === undefined}>
+          {/* Beside the open sidebar's row stand the three icons: there the hint goes above, as theirs do. */}
+          <TooltipContent side={folded ? "right" : "top"} hidden={open || tooltip === undefined}>
             {tooltip}
           </TooltipContent>
         </Tooltip>
@@ -145,7 +150,7 @@ export function UserMenu({
               </DropdownMenuItem>
             </DropdownMenuGroup>
           )}
-          {forIcons && (
+          {!iconsShown && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
@@ -209,7 +214,7 @@ export function UserMenu({
               would strand the user on a login page whose password was never shown. */}
           {signOut && (
             <>
-              {(forIcons || !downloadsListed) && <DropdownMenuSeparator />}
+              {(!iconsShown || !downloadsListed) && <DropdownMenuSeparator />}
               <DropdownMenuGroup>
                 <DropdownMenuItem variant="destructive" onClick={() => setConfirmingLogout(true)}>
                   <ControlIcon icon={LogOutIcon} />

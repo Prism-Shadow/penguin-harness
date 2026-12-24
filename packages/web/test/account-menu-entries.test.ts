@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The account menu (web-app/sidebar/user-menu.tsx) holds what the three icons beside its row don't:
  * the account, the downloads, signing out. Where a low window leaves no room for the icons, it holds
@@ -25,20 +26,28 @@ const NAME = ADMIN_ME.user.displayName ?? ADMIN_ME.user.userId;
 const accountRow = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      '[data-slot="sidebar"] [data-sidebar="footer"] button[aria-haspopup="menu"]',
+      '[data-slot="sidebar"] [data-sidebar="footer"] button',
     ),
-  ].find((button) => (button.getAttribute("aria-label") ?? "").includes(NAME));
+  ].find((button) => (button.getAttribute("aria-label") ?? "").startsWith(NAME));
 const entries = () =>
   [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent ?? "");
-/** jsdom lays nothing out: whether the three icons are on screen is said here. */
-const icons = (shown: boolean) => {
-  Element.prototype.checkVisibility = function () {
-    return shown || !this.hasAttribute("data-foot-icon");
-  };
-};
-const before = Element.prototype.checkVisibility;
 
-async function press() {
+/** jsdom lays nothing out: this one says how high the rail's three icons are. */
+const height = { of: 90 };
+class Sizes {
+  constructor(private readonly tell: (entries: unknown[]) => void) {}
+  observe(target: Element) {
+    if (target.classList.contains("sidebar-foot-rail"))
+      this.tell([{ contentRect: { height: height.of } }]);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+/** Opens the app, the sidebar folded where the icons have no room, and presses the account's row. */
+async function press({ room }: { room: boolean }) {
+  height.of = room ? 90 : 0;
+  if (!room) localStorage.setItem("penguin.sidebarCollapsed", "1");
   await mountAppWindow();
   await waitFor(() => accountRow() !== undefined);
   await click(accountRow()!);
@@ -47,24 +56,25 @@ async function press() {
 describe("the account menu", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => Object.assign(seen, { desktop: false, settings: [] }));
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", Sizes);
+    Object.assign(seen, { desktop: false, settings: [] });
+  });
   afterEach(async () => {
     await unmountAll();
-    Element.prototype.checkVisibility = before;
+    vi.unstubAllGlobals();
     localStorage.clear();
   });
 
   it("has the account and Sign out, and nothing the icons beside it do", async () => {
-    icons(true);
-    await press();
+    await press({ room: true });
     expect(entries()).toHaveLength(2);
     expect(entries()[0]).toContain(NAME);
     expect(entries()[1]).toBe(en.auth.logout);
   });
 
   it("has all that the icons do while they are not on screen", async () => {
-    icons(false);
-    await press();
+    await press({ room: false });
     for (const words of [
       en.settings.title,
       en.nav.archivedChats,
@@ -77,10 +87,13 @@ describe("the account menu", () => {
   });
 
   it("opens the account's settings at once where it would hold nothing else", async () => {
-    icons(true);
     seen.desktop = true;
-    await press();
+    await press({ room: true });
     expect(entries()).toEqual([]);
     expect(seen.settings).toEqual([{ section: "account" }]);
+    // Nor does the row say that it has a menu: it says where it leads.
+    expect(accountRow()!.hasAttribute("aria-haspopup")).toBe(false);
+    expect(accountRow()!.hasAttribute("aria-expanded")).toBe(false);
+    expect(accountRow()!.getAttribute("aria-label")).toContain(en.nav.accountSettings);
   });
 });

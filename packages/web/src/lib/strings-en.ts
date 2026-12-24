@@ -123,6 +123,7 @@ export const en: Strings = {
     archivedChats: "Archived chats",
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
+    accountSettings: "Account settings",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
