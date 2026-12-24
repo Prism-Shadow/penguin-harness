@@ -1092,12 +1092,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
     if (form.draft.systemPrompt !== form.baseline.systemPrompt) {
       update.config = { systemPrompt: form.draft.systemPrompt };
     }
-    void saveWith(
-      setSaving,
-      form,
-      () => onSave(update),
-      promptDraftOf,
-    );
+    void saveWith(setSaving, form, () => onSave(update), promptDraftOf);
   };
 
   /**
