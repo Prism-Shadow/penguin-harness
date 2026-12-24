@@ -1734,7 +1734,8 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
+    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
+    font-family: var(--font-sans), "PK Key Glyph";
   }
 
   .pk-kbd-group {

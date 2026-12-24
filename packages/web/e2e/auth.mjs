@@ -7,7 +7,7 @@
  * (reuses the user if it already exists) so a single spec can be rerun on its
  * own.
  */
-import { request } from "@playwright/test";
+import { request, test } from "@playwright/test";
 
 const BASE = process.env.BASE_URL;
 export const ADMIN_ID = "admin";
@@ -43,4 +43,14 @@ export async function provisionUser(userId, password) {
 export async function provisionAndLogin(ctx, userId, password) {
   await provisionUser(userId, password);
   return login(ctx, userId, password);
+}
+
+/**
+ * A user name for this try of the test: `--repeat-each` and `--retries` run a test again against the
+ * same data root, where the Projects, Agents and drafts of the run before already exist, so each
+ * run provisions its own user.
+ */
+export function userFor(base) {
+  const { repeatEachIndex, retry } = test.info();
+  return `${base}${repeatEachIndex || ""}${retry ? `_retry${retry}` : ""}`;
 }

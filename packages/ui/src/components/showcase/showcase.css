@@ -97,6 +97,12 @@
   width: 100%;
   height: 100%;
 }
+/* A drawing stands on the field by itself, at the tile's size. */
+.showcase-art-drawing {
+  display: block;
+  width: 30cqw;
+  aspect-ratio: 1;
+}
 /* A third party's monochrome icon on the app tile: the drawings' grid box, four fifths. */
 .showcase-art-mask {
   display: block;
