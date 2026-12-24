@@ -13,8 +13,8 @@
  *   with WindowNav, open or folded, and its buttons keep their place in the window. Then
  *   WindowNav's back and forward walk Settings and leave it, with the sidebar open and folded, on
  *   macOS and on Windows.
- * - Given a link to a card under a card whose rows load late (the limits under the proxy probe),
- *   the card is still on screen once the page has settled.
+ * - Given a link to a card far down the page, in a fold and under cards whose rows load late (the
+ *   limits on Server), the fold is open and the card on screen once the page has settled.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -179,10 +179,10 @@ const inView = (page, selector) =>
     return r !== undefined && r.top >= 0 && r.bottom <= window.innerHeight;
   }, selector);
 
-test("a link to a card under a card that loads late still lands on it", async ({ page }) => {
+test("a link to a card in a fold, under cards that load late, still lands on it", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "zh" });
-  // The proxy probe's rows arrive after the page draws, above the limits card.
+  // The proxy's rows arrive after the page draws, above the fold that has the limits.
   await page.goto(`${BASE}/settings/server#limits`);
   await expect(page.locator('[data-settings-anchor="limits"]')).toBeVisible();
   await page.waitForTimeout(2500);

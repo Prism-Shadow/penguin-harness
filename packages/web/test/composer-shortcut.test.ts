@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ChatPage } from "../../../library/setting/src/web/pages/chat/page";
+import { BackgroundProvider } from "../src/state/background";
 import { ThemeProvider } from "../src/state/theme";
 import { flushAccountSync } from "../src/lib/account-sync/sync";
 import { setPlatformForTests } from "../src/lib/shortcuts/platform";
@@ -40,7 +41,8 @@ const CHAT_PAGE = {
   model: { viewer: { isAdmin: false, sessionVia: "password" }, contributed: [], categories: [] },
 } as unknown as Parameters<typeof ChatPage>[0];
 
-const composer = () => document.querySelector("textarea")!;
+// The last one: the Chat page has a conversation on top, with a box of its own.
+const composer = () => [...document.querySelectorAll("textarea")].at(-1)!;
 const row = () => document.querySelector<HTMLElement>('[data-settings-anchor="send-shortcut"]')!;
 const chosen = () => row().querySelector('[role="radio"][aria-checked="true"]')?.textContent;
 async function choose(label: string) {
@@ -112,7 +114,7 @@ describe("message send shortcut", () => {
         h(
           CompanyProvider,
           null,
-          h(ChatPage, CHAT_PAGE),
+          h(BackgroundProvider, null, h(ChatPage, CHAT_PAGE)),
           h(ChannelComposer, {
             channel: "general",
             candidates: [],

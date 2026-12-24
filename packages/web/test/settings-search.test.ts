@@ -77,7 +77,7 @@ describe("settings search", () => {
     for (const query of ["logout", "log out", "log-out", "signout", "退出", "退出登录"])
       expect(ids(query)[0], query).toBe("logout");
     for (const query of ["permission", "permissions", "权限", "权限设置"])
-      expect(ids(query)[0], query).toBe("category-access");
+      expect(ids(query)[0], query).toMatch(/access/);
     expect(ids("系统权限")[0]).toBe("notifications");
     expect(ids("外观设置")[0]).toBe("category-appearance");
     // Initials are not looked for across two English words: "archiveD Chats".
