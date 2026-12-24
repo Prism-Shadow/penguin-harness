@@ -27,15 +27,16 @@ const WITH_PASSWORD = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/[^:\s]*:|[^:\s]*:(?!\/)))(.
  * more, so what is left of it goes.
  */
 export function typedAddress(text: string, password = ""): TypedAddress {
-  const whole = (dots: string) => dots === PASSWORD_MASK && password !== "";
-  const [, before, typed, after] = WITH_PASSWORD.exec(text) ?? [];
+  const shown = text.replace(/•+/g, (dots) =>
+    dots === PASSWORD_MASK && password !== "" ? dots : "",
+  );
+  const [, before, typed, after] = WITH_PASSWORD.exec(shown) ?? [];
   // A ":" before the mask is the one it stands after ("http:me:••••••@host"): nothing joins it.
   if (before !== undefined && typed !== undefined && !/:.*•/.test(typed)) {
-    const next = typed.replace(/•+/g, (dots) => (whole(dots) ? password : ""));
-    return { text: [before, next && PASSWORD_MASK, after].join(""), password: next };
+    const next = typed.replaceAll(PASSWORD_MASK, () => password);
+    return { text: [before, PASSWORD_MASK, after].join(""), password: next };
   }
   // No address with a password as it stands: the mask waits in it for the rest to be put right.
-  const shown = text.replace(/•+/g, (dots) => (whole(dots) ? dots : ""));
   return { text: shown, password: shown.includes(PASSWORD_MASK) ? password : "" };
 }
 
