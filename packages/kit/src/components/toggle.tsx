@@ -11,6 +11,9 @@ const toggleVariants = cva(
       variant: {
         default: "pk-toggle-variant-default",
         outline: "pk-toggle-variant-outline",
+        // Several on at once, told from off side by side: an item that is on is filled like a
+        // switch that is on, and the pointer keeps that fill.
+        solid: "pk-toggle-variant-solid hover:bg-(--toggle-hover)",
       },
       size: {
         default: "pk-toggle-size-default",
