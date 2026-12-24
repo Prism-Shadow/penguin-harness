@@ -47,6 +47,8 @@ const LAYOUT = `
   .ed-topbar .ed-phone-tools > .ed-btn > span { display: inline; }
   .ed-root:has(.ed-sidebar:not(.ed-collapsed)) .ed-phone-tools > .ed-btn { background: var(--chrome-2); }
   .ed-canvas-wrap.ed-canvas-wrap { background: var(--chrome); }
+  .ed-main .ed-sidebar, .ed-main .ed-props { background: var(--surface); }
+  .ed-props input { accent-color: var(--accent); }
   /* A column stands beside the slide, never over it, and one at a time where there is little room. */
   @media (max-width: 700px) {
     .ed-main .ed-sidebar, .ed-main .ed-props { position: static; box-shadow: none; }

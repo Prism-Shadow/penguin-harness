@@ -43,6 +43,6 @@ it("finds the settings the frame starts with, and the words of both languages", 
   expect(settings.size).toBeGreaterThan(3);
   for (const name of settings) expect(code, name).toContain(name);
   expect(code).toContain('code:"zh-Hans"');
-  for (const name of [".ed-playgo", ".ed-thumb", ".ed-dirty"])
+  for (const name of [".ed-player", ".ed-thumb", ".ed-dirty"])
     expect(code, name).toContain(name.slice(1));
 });

@@ -177,6 +177,7 @@ function App() {
       id: "format",
       label: S.format,
       pressed: side === "format",
+      hint: side === "format" ? S.hideFormat : S.showFormat,
       disabled: !ready,
       onPress: () => setSide(side === "format" ? null : "format"),
     },
@@ -184,6 +185,7 @@ function App() {
       id: "rail-toggle",
       label: S.askAi,
       pressed: side === "chat",
+      hint: side === "chat" ? S.hideChat : S.showChat,
       onPress: () => setSide(side === "chat" ? null : "chat"),
     },
     {

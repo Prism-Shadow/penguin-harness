@@ -193,10 +193,8 @@ export function playerHtml(doc: DeckDoc, token: string): string {
 /** Runs inside the player's frame. Nothing outside it sees a key pressed there. */
 function play(token: string) {
   const begin = () => {
-    const go = document.querySelector<HTMLElement>(".ed-playgo");
-    if (!go) return;
+    if (!document.querySelector(".ed-player")) return;
     loaded.disconnect();
-    go.click();
     window.focus();
     parent.postMessage({ __slides: 1, token, type: "playing" }, "*");
   };

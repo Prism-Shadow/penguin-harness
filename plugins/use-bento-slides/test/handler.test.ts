@@ -452,6 +452,28 @@ describe("a link the Agent left in the data folder", () => {
   });
 });
 
+describe("the list of decks", () => {
+  it("has each deck's first slide, and none where that is too big to list", async () => {
+    const { host, agentWrites } = await fakeHost();
+    const { call } = mount(host);
+    const size = { w: 1280, h: 720 };
+    const deck = (title: string, html: string) =>
+      JSON.stringify({ title, size, theme: {}, slides: [{ id: "a", html }, { id: "b" }] });
+    await agentWrites("decks/small.bento.json", deck("Small", "Tides"));
+    await agentWrites("decks/photo.bento.json", deck("Photo", "x".repeat(30_000)));
+    await agentWrites("decks/none.bento.json", deckText("None"));
+    const { decks } = (await call("GET", "/decks")).body;
+    const covers = Object.fromEntries(
+      decks.map((row: { id: string; cover: unknown }) => [row.id, row.cover]),
+    );
+    expect(covers).toEqual({
+      small: { size, theme: {}, slide: { id: "a", html: "Tides" } },
+      photo: null,
+      none: null,
+    });
+  });
+});
+
 describe("a download the page built", () => {
   it("is kept in the cache folder, not with the decks, and downloads as it was sent", async () => {
     const { host, dataDir, cacheDir } = await fakeHost();
