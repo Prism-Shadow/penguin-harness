@@ -1928,9 +1928,6 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
-    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
-    arrangeHint: "Drag an app to reorder, or onto another to group them. Right-click for more.",
-    arrangeHintTouch: "Press and hold an app to reorder it or for more.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -8007,15 +8004,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
+      ownId: "Set your own channel id",
       idField: "Channel id",
-      idRequired: "Enter an id, or generate one from the display name.",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "Enter a name for the channel.",
       idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",
       nameField: "Display name",
-      nameHint: "Defaults to the id",
       purposeHint: "One line on what this channel is for",
       empty: "No messages yet",
       emptyHint:
@@ -8038,7 +8034,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
       today: "Today",
       yesterday: "Yesterday",
-      noEarlier: "No earlier messages",
       unreadDivider: "Unread",
       newMessages: (n: number): string => `${n} new message${n === 1 ? "" : "s"}`,
       mentionPanel: "Mention",

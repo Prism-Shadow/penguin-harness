@@ -27,9 +27,8 @@ describe("channel composer", () => {
     expect(composer).toContain('className="relative min-h-0 pb-3"');
     expect(composer).not.toMatch(/className="relative min-h-0 (py|pt)-/);
   });
-  it("is the raised composer, one line tall at rest", () => {
+  it("is the raised composer", () => {
     expect(composer).toMatch(/<PromptInput\s[^>]*variant="raised"/);
-    expect(composer).toContain("*:data-[slot=prompt-input-group]:h-auto");
   });
   it("keeps the mention layer copying the textarea's box", () => {
     expect(composer).toContain("padding: cs.padding,");

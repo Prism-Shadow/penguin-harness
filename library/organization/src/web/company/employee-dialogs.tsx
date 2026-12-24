@@ -731,10 +731,7 @@ function HireForm({
                         </span>
                         <ChevronDownIcon className="text-muted-foreground" />
                       </PopoverTrigger>
-                      <PopoverContent
-                        align="start"
-                        className="w-[26rem] max-w-(--available-width) p-1"
-                      >
+                      <PopoverContent align="start" className="w-md max-w-(--available-width) p-1">
                         <SkillPickList
                           skills={library ?? []}
                           selected={plugins}

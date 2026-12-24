@@ -2084,9 +2084,6 @@ export const zh = {
     recent: "最近使用",
     /** The grid's own section, under the recent row. */
     allApps: "全部应用",
-    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
-    arrangeHint: "拖动应用可调整顺序，拖到另一个应用上即可分组；右键查看更多操作",
-    arrangeHintTouch: "长按应用可调整顺序或查看更多操作",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**
@@ -8352,15 +8349,14 @@ export const zh = {
       createTitle: "新建频道",
       creating: "创建中…",
       created: "频道已创建",
+      ownId: "自定频道 id",
       idField: "频道 id",
-      idRequired: "请填写 id，或根据显示名称生成。",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",
       nameField: "显示名",
-      nameHint: "留空则用 id",
       purposeHint: "一句话说明这个频道是做什么的",
       /** The message stream. */
       empty: "还没有消息",
@@ -8386,7 +8382,6 @@ export const zh = {
       /** Day separators, paging and the read cursor in the stream. */
       today: "今天",
       yesterday: "昨天",
-      noEarlier: "没有更早的记录",
       unreadDivider: "以下为未读",
       newMessages: (n: number): string => `${n} 条新消息`,
       /** The composer's @ autocomplete. */
