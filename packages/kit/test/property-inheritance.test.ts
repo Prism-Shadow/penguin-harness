@@ -32,6 +32,10 @@ const ALLOWED_NON_INHERITED = new Set([
   "--scroll-hint-pad",
   "--scroll-hint-pad-x",
   "--pk-stream-veil",
+  // The app shell's tint over a window's material: set on the shell and read by its own background
+  // alone. Inherited, each value of a held slider would restyle the whole page.
+  "--sidebar-held",
+  "--sidebar-tint",
 ])
 
 describe("kit @property registrations and outline-ring token contract", () => {

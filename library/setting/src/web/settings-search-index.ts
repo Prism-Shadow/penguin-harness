@@ -18,6 +18,7 @@ import {
   pageOfPart,
   useCompany,
   useSessionsIfAny,
+  useSidebarMaterial,
   zh,
   type PluginIconSource,
   type SettingsCategoryKey,
@@ -175,6 +176,7 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
   const model = useSettingsModel();
   const { serverEnabled } = useCompany();
   const machineIds = useSessionsIfAny()?.machineIds;
+  const sidebarMaterial = useSidebarMaterial();
   const index = usePluginPagesIndex(active, model.viewer.isAdmin, machineIds);
   const rows = useMemo(() => {
     const plugins = index === null ? null : pluginRows(model, index);
@@ -188,11 +190,12 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
           viewer: model.viewer,
           categories: model.categories,
           companyMode: serverEnabled,
+          sidebarMaterial,
           brought: model.brought,
         },
         rows,
         settingsReturnPath(),
       ),
-    [model, serverEnabled, rows],
+    [model, serverEnabled, sidebarMaterial, rows],
   );
 }

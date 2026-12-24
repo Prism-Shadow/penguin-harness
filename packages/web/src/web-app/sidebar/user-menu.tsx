@@ -7,7 +7,7 @@
  * it once a nickname stands in for it), a row that opens the account's own settings; then Settings
  * and the archived chats, with how many of them wait for the person; help, the keyboard shortcuts,
  * the release notes and About; Downloads while the download list has rows; and Sign out. It opens
- * over its row, and off the rail's outer edge while the sidebar is folded.
+ * over its row.
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -50,7 +50,6 @@ import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AccountAvatar } from "./account-avatar";
-import { useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { useShortcutLabel } from "../../lib/shortcuts/use-keymap";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
@@ -73,7 +72,6 @@ export function UserMenu({
   tooltip?: string;
 }) {
   const navigate = useNavigate();
-  const folded = useSidebarFolded();
   const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
@@ -85,7 +83,6 @@ export function UserMenu({
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        {/* The same elements with and without a hint: the row keeps its focus as the sidebar folds. */}
         <Tooltip>
           <TooltipTrigger render={<DropdownMenuTrigger render={trigger({ open })} />}>
             {children}
@@ -95,9 +92,8 @@ export function UserMenu({
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent
-          {...(folded
-            ? { side: "right" as const, align: "end" as const }
-            : { side: "top" as const, align: "start" as const })}
+          side="top"
+          align="start"
           sideOffset={4}
           // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
           collisionPadding={4}
