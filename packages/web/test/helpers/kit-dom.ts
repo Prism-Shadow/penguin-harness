@@ -6,14 +6,18 @@
 import { act } from "react";
 import { run, settle } from "./dom";
 
+/** Where the pointer is: it comes from elsewhere each time, as what is under one at rest shows no hint. */
+let place = 0;
+
 /** The hint a pointer resting on the element shows (a kit Tooltip), read once it opens; a hint kept
  * hidden (a sidebar row's, while its name is in sight) is none. */
 export async function hint(el: Element): Promise<string | null> {
   const content = () => document.querySelector('[data-slot="tooltip-content"]:not([hidden])');
+  const clientX = ++place;
   await act(async () => {
     for (const type of ["pointerenter", "pointerover", "pointermove"])
       el.dispatchEvent(
-        new PointerEvent(type, { bubbles: type !== "pointerenter", pointerType: "mouse" }),
+        new PointerEvent(type, { bubbles: type !== "pointerenter", pointerType: "mouse", clientX }),
       );
     for (const type of ["mouseenter", "mouseover", "mousemove"])
       el.dispatchEvent(new MouseEvent(type, { bubbles: type !== "mouseenter" }));
