@@ -20,3 +20,4 @@ Image Studio was a long form beside an empty grey field. Without an image model 
 - After a failure the page gives the reason and offers **Try again**. A failed request also keeps the text and the reference images in the box.
 - An installed copy takes the new page with its next update in App Center.
 - `PromptInput` in penguin-kit keeps its text and files when `onSubmit` returns or resolves `false`.
+- `ModelSelectorLogo` in penguin-kit draws a one-colour logo from its path (`mark`).

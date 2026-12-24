@@ -20,3 +20,4 @@
 - 生成失败时，页面给出原因和**重试**按钮。请求失败时，输入框里的文字和参考图也会保留。
 - 已安装的副本在应用中心更新后使用新页面。
 - penguin-kit 的 `PromptInput`：`onSubmit` 返回或 resolve `false` 时，保留文字和文件。
+- penguin-kit 的 `ModelSelectorLogo` 可以按路径画单色标志（`mark`）。
