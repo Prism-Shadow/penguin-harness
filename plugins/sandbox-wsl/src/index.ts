@@ -448,6 +448,7 @@ export class SandboxWslStatus {
             placeholder: "https://mirrors.tuna.tsinghua.edu.cn/ubuntu",
             pattern: "^https?://\\S+$",
             patternErrorMessage: "must be an http(s) URL",
+            patternErrorCode: "invalid_http_url",
           },
           distro: {
             type: "string",

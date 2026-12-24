@@ -17,16 +17,18 @@
  *   edited and are for that card alone; what is typed in another stays typed.
  * - Its options have a heading, except on a page that is about them alone.
  * - A field the server refuses is named under that field, which has the focus, and the card keeps
- *   its draft; of a list, the line the server names has it.
+ *   its draft; of a list, the line the server names has the words under it and the focus.
+ * - After a save or a reset, whose buttons go away, the focus is on the field edited last, or on the
+ *   list's name when the line edited is gone.
+ * - An address that is none is said in the page's language, Chinese or English, with the address.
  * - A card inside a group that is switched off stays while something typed in it is unsaved.
  * - A stored list that has an entry twice is no change.
- * - An address that is none is said in the page's language, Chinese or English, with the address.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, useState } from "react";
+import { Fragment, createElement as h, useState, type ReactNode } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -36,7 +38,9 @@ import {
   PluginCard,
   cardDraftOf,
   unparsedNumbers,
+  type GroupLayout,
 } from "@prismshadow/penguin-library-setting/web/plugin-config-card";
+import { PluginGroupPage } from "@prismshadow/penguin-library-setting/web/plugin-group-page";
 import { ConfigMachinePicker } from "@prismshadow/penguin-library-setting/web/plugins-section";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -95,10 +99,12 @@ function Page({
   onSwitchedOn = () => {},
   entries: first = [ENTRY],
   headed = true,
+  layout,
 }: {
   onSwitchedOn?: (e: PluginConfigEntry) => void;
   entries?: PluginConfigEntry[];
   headed?: boolean;
+  layout?: (group: GroupLayout) => ReactNode;
 }) {
   const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,8 +121,15 @@ function Page({
     onStoredAll: setEntries,
     onAction: () => {},
     onSwitchedOn,
+    layout,
   });
 }
+
+const listEntry = (): PluginConfigEntry => ({
+  name: "plugin-index",
+  configuration: { properties: { index: { type: "list", title: "Index" } } },
+  values: { index: ["https://one.example", "https://two.example"] },
+});
 
 const TEMP = "Temporary directory writable";
 const checked = (name: string) => switchNamed(name).getAttribute("aria-checked");
@@ -220,6 +233,87 @@ describe("a plugin settings card", () => {
     expect(hasUnsaved()).toBe(true);
   });
 
+  it("leaves the heading of the options out where the page says what they are", async () => {
+    pluginServer();
+    const enabled = [{ ...ENTRY, values: { ...ENTRY.values, enabled: true } }];
+    const { container } = await mount(h(Page, { entries: enabled }));
+    expect(container.textContent).toContain(en.settings.pluginPage.options);
+    await unmountAll();
+    const bare = await mount(h(Page, { entries: enabled, headed: false }));
+    expect(bare.container.textContent).toContain("Note");
+    expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
+  });
+
+  it.each([
+    // As an older server says it, naming the field and the line in the message alone.
+    ["plugin_config_invalid", undefined, '"index" must be a URL: not a url'],
+    [
+      "invalid_http_url",
+      { field: "index", value: "not a url" },
+      en.errors.invalidHttpUrl("not a url"),
+    ],
+  ])("puts the focus on the refused line of a list (%s)", async (code, details, said) => {
+    const message = '"index" must be a URL: not a url';
+    stubFetch(() => json({ error: { code, message, details } }, 400));
+    await mount(h(Page, { entries: [listEntry()] }));
+    await type(field("Index 2"), "not a url");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
+    const alerts = [...document.querySelectorAll('[role="alert"]')];
+    expect(alerts.map((a) => a.textContent)).toEqual([said]);
+    expect(field("Index 2").getAttribute("aria-describedby")).toBe(alerts[0]!.id);
+    expect(field("Index 2").getAttribute("aria-invalid")).toBe("true");
+    expect(field("Index 1").getAttribute("aria-invalid")).not.toBe("true");
+    await type(field("Index 2"), "https://two.example/x");
+    expect(field("Index 2").getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("gives the focus back to what was edited, after a save and after a reset", async () => {
+    let entry = listEntry();
+    stubFetch((request) => {
+      const { values } = request.body as { values: Record<string, unknown> };
+      entry = { ...entry, values };
+      return json({ plugins: [entry] });
+    });
+    await mount(h(Page, { entries: [entry] }));
+    await type(field("Index 2"), "https://three.example");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
+
+    await type(field("Index 1"), "https://four.example");
+    await click(button("Reset"));
+    expect(field("Index 1").value).toBe("https://one.example");
+    expect(document.activeElement).toBe(field("Index 1"));
+
+    // The line is gone: the list's name has it.
+    await click(button(en.settings.pluginListRemove));
+    await click(button("Save"));
+    expect(document.activeElement!.textContent).toContain("Index");
+    expect(document.activeElement!.hasAttribute("data-plugin-field-name")).toBe(true);
+  });
+
+  it("gives the focus back to what was typed, not to what a page's own control stored", async () => {
+    let entry = { ...ENTRY, values: { ...ENTRY.values, enabled: true } };
+    stubFetch((request) => {
+      const { values } = request.body as { values: Record<string, unknown> };
+      entry = { ...entry, values: { ...entry.values, ...values } };
+      return json({ plugins: [entry] });
+    });
+    const layout = ({ apply, ...group }: GroupLayout) =>
+      h(
+        Fragment,
+        null,
+        h("button", { onClick: () => void apply({ note: "chosen" }) }, "Choose"),
+        h(PluginGroupPage, group),
+      );
+    await mount(h(Page, { entries: [entry], layout }));
+    await type(field("Timeout"), "40");
+    await click(button("Choose"));
+    expect(field("Note").value).toBe("chosen");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Timeout"));
+  });
+
   it.each([
     ["zh", zh, "「ftp://a.example」不是有效的地址"],
     ["en", en, "“ftp://a.example” isn’t a valid address"],
@@ -242,33 +336,6 @@ describe("a plugin settings card", () => {
     } finally {
       setActiveStrings(en);
     }
-  });
-
-  it("leaves the heading of the options out where the page says what they are", async () => {
-    pluginServer();
-    const enabled = [{ ...ENTRY, values: { ...ENTRY.values, enabled: true } }];
-    const { container } = await mount(h(Page, { entries: enabled }));
-    expect(container.textContent).toContain(en.settings.pluginPage.options);
-    await unmountAll();
-    const bare = await mount(h(Page, { entries: enabled, headed: false }));
-    expect(bare.container.textContent).toContain("Note");
-    expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
-  });
-
-  it.each([
-    ["plugin_config_invalid", undefined],
-    ["invalid_http_url", { field: "index", value: "not a url" }],
-  ])("puts the focus on the refused line of a list (%s)", async (code, details) => {
-    const message = '"index" must be a URL: not a url';
-    stubFetch(() => json({ error: { code, message, details } }, 400));
-    const properties = { index: { type: "list" as const, title: "Index" } };
-    const values = { index: ["https://one.example", "https://two.example"] };
-    await mount(
-      h(Page, { entries: [{ name: "plugin-index", configuration: { properties }, values }] }),
-    );
-    await type(field("Index 2"), "not a url");
-    await click(button("Save"));
-    expect(document.activeElement).toBe(field("Index 2"));
   });
 
   it("follows a reload while clean, and keeps the typing while dirty", async () => {

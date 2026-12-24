@@ -6,6 +6,9 @@
  *   is unseen, until it has drawn its messages. Then they change places in that frame, with
  *   everything that moved in the arriving one at its end. No page fades.
  * - One that has to fetch its messages is there from the first frame, in one go too.
+ * - A panel of it that comes back whole draws its open file and the rows out of view only once the
+ *   page is seen, and holds up nothing (files/draw-in-steps.ts). Where nothing stands it is whole at
+ *   once.
  * - A press on the page ends the wait. It lasts a tenth of a second at most, and goes on for the
  *   next one when the reader goes on before that. Going back to the one that stands, or deleting
  *   it, waits for nothing. An app docked beside both stays as it is.
@@ -25,14 +28,10 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "r
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import { useDrawnInSteps } from "../files/draw-in-steps";
 import { HOLDING } from "../page-workspace/composer-hold";
-import {
-  pageOnScreen,
-  pageSwitch,
-  pageWaits,
-  subscribePageWaits,
-  usePageSwitch,
-} from "../page-workspace/page-switch";
+import { pageWaits, subscribePageWaits } from "../page-waits";
+import { pageOnScreen, pageSwitch, usePageSwitch } from "../page-workspace/page-switch";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,6 +56,14 @@ function Measures({ on }: { on: boolean }) {
     if (on) found = area().dataset.pageSwitch;
   }, [on]);
   return null;
+}
+
+/** Conversations have a panel that draws its file, then the rows out of view. */
+let panel = false;
+function Panel() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { file, whole } = useDrawnInSteps(ref, true);
+  return h("div", { ref, "data-drawn": whole ? "whole" : file ? "file" : "" });
 }
 
 /** The pages dropped: a conversation that was deleted. */
@@ -101,6 +108,7 @@ function Area() {
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
         id.startsWith("chat:") && !loaded && h("div", { "data-slot": loading }),
+        panel && id.startsWith("chat:") && id !== "chat:new" && h(Panel),
         h(Measures, { on: id === current?.id }),
       ),
     ),
@@ -164,7 +172,7 @@ beforeEach(() => {
     },
   });
   [loaded, loading] = [true, "page-loading"];
-  [deleted, fades, docked, unsettled, reduced] = [[], [], false, false, false];
+  [deleted, fades, docked, unsettled, reduced, panel] = [[], [], false, false, false, false];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -225,6 +233,32 @@ describe("one conversation for another", () => {
     await visit("/chat/c");
     await visit("/chat/b");
     expect([inert("chat:b"), inert("chat:c")]).toEqual([false, true]);
+  });
+
+  const drawn = (id: string) => slot(id).querySelector<HTMLElement>("[data-drawn]")!.dataset.drawn;
+  it("never stands for a panel, which draws its file and its other rows after the page", async () => {
+    panel = true;
+    await mount("/chat/a");
+    expect(drawn("chat:a")).toBe("whole");
+    await visit("/chat/b");
+    expect([waits(), drawn("chat:b")]).toEqual([true, ""]);
+    await frame();
+    // The frame the page is seen in.
+    expect([waits(), drawn("chat:b")]).toEqual([false, ""]);
+    const seen = new Set<string | undefined>();
+    for (let i = 0; i < 8; i++) {
+      await frame();
+      seen.add(drawn("chat:b"));
+    }
+    expect([...seen].filter(Boolean)).toEqual(["file", "whole"]);
+  });
+
+  it("has the panel whole at once where no page stands", async () => {
+    panel = true;
+    await mount("/chat/a");
+    await visit("/apps");
+    await visit("/chat/c");
+    expect([waits(), drawn("chat:c")]).toEqual([false, "whole"]);
   });
 
   it("is there from its first frame when it has nothing to load", async () => {

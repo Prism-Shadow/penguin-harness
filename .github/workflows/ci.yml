@@ -141,6 +141,7 @@ jobs:
             scripts/test/declarations.test.mjs
             scripts/test/table-runs.test.mjs
             scripts/test/plugin-packs.test.mjs
+            scripts/test/check-plugin-lists.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
@@ -172,6 +173,11 @@ jobs:
       # theme, a text size, a wallpaper or a keyboard would find wrong in them.
       - name: UI rules
         run: node scripts/check-ui-rules.mjs
+
+      # The docs table of built-in plugins and the plugins' versions are kept by hand: a plugin
+      # without a row, or one left behind the repository's version, is named here.
+      - name: Plugin lists
+        run: node scripts/check-plugin-lists.mjs
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
