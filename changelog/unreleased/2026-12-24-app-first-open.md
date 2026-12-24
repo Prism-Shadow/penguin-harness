@@ -11,5 +11,5 @@ An app is compiled when it is opened for the first time, and again after an upda
 ## Details
 
 - In the desktop app on macOS, apps are compiled in a process of their own that ranks with the app's server, because macOS gave the thread used before very little of a busy processor. Windows, Linux and a server started from a terminal keep the thread.
-- Opening the App Center gets the compiler ready when an app there will need it. It takes about a second off the first opening, and its memory is given back after a minute without work.
+- Opening the App Center gets the compiler ready when no app there has been opened since the update, or ever. It takes about a second off the first opening, and its memory is given back after a minute without work.
 - An app that is already compiled opens as fast as before, also after a restart.
