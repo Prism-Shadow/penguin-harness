@@ -80,11 +80,12 @@ const session = {
   archived: false,
 } as SessionInfo;
 
-async function openPanel() {
+async function openPanel(more: ScheduleItem[] = []) {
   const server = agentServer(agentConfig(), {
     machines: [{ machineId: MACHINE, alias: "box", agents: [AGENT_ID] }],
     schedules: [
       { machineId: MACHINE, item: task("standup", TITLE) },
+      ...more.map((item) => ({ machineId: MACHINE, item })),
       // This server's task under the same conversation id: another server's file entirely.
       { item: task("local-only", "Not this conversation's.") },
     ],
@@ -136,6 +137,20 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
     expect(server.machineSchedules(MACHINE).find((s) => s.name === "standup")?.prompt).toBe(
       "Summarise the week on the box.",
     );
+  });
+
+  it("edits a task that opens a new chat each time without tying it to this one", async () => {
+    const { sessionId: _, ...unbound } = task("nightly", "Sweep the logs.");
+    const server = await openPanel([unbound]);
+    await click(button(en.agent.scheduleRowActions("Sweep the logs.")));
+    await click(menuItem(en.common.edit));
+    await waitFor(() => dialogs().length === 1);
+    await type(fieldIn(topDialog(), en.schedule.prompt), "Sweep the old logs.");
+    await click(buttonIn(topDialog(), en.common.save));
+    await waitFor(() => dialogs().length === 0);
+    const saved = server.machineSchedules(MACHINE).find((s) => s.name === "nightly");
+    expect(saved?.prompt).toBe("Sweep the old logs.");
+    expect(saved?.sessionId).toBeUndefined();
   });
 
   it("deletes a task from the row menu on the machine, once confirmed", async () => {

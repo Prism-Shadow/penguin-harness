@@ -19,7 +19,6 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@prismshadow/penguin-kit";
-import type { ScheduleDay } from "@prismshadow/penguin-library-session/schedule-file";
 import { useLocale } from "../../state/locale";
 import { S } from "../../lib/strings";
 import {
@@ -33,6 +32,7 @@ import {
   whenProblem,
   withRepeat,
   type Repeat,
+  type ScheduleDay,
   type When,
 } from "../../lib/schedule-when";
 import { localYmd } from "../../lib/format";

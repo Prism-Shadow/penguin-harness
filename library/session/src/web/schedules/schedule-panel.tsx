@@ -366,7 +366,11 @@ export function SchedulePanel({
           // conversation, which is this agent's.
           agentId={form?.editing?.agentId ?? session.agentId}
           editing={form?.editing ?? null}
-          lockedSessionId={session.sessionId}
+          // Only a task of this conversation is pinned to it: an edit of another one leaves it where
+          // it goes.
+          {...(!form?.editing || form.editing.sessionId === session.sessionId
+            ? { lockedSessionId: session.sessionId }
+            : {})}
           onClose={() => setForm(null)}
           onSaved={changed}
         />

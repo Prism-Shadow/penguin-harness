@@ -4,9 +4,13 @@
  * side, five choices and a sentence on the other. Pure: "now" comes from the caller, the words from
  * the active dictionary. `WhenField` (components/ui/when-field.tsx) draws the choices.
  */
-import type { ScheduleDay } from "@prismshadow/penguin-library-session/schedule-file";
+import type { ScheduleItem } from "@prismshadow/penguin-server/api";
+import type { Locale } from "../state/locale";
 import { formatMonthDay, localYmd } from "./format";
-import { S, type Locale } from "./strings";
+import { S } from "./strings";
+
+/** A day as `days` writes it: "mon". */
+export type ScheduleDay = NonNullable<ScheduleItem["days"]>[number];
 
 /** The fields of a stored task that say when it runs. */
 export interface WhenStored {
