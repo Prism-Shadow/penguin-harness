@@ -17,7 +17,8 @@ const BACKDROP = '[role="presentation"][data-base-ui-inert]'
  * out, and what a person types until then goes nowhere.
  *
  * From the moment a menu is open the keys are its own, though it has the focus only a frame later,
- * more on a busy machine: until then the message box would get the letter.
+ * more on a busy machine: until then the message box would get the letter. A key held since before it
+ * opened, such as the one that opened it, is nobody's: the next press is the first that counts.
  *
  * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys
  * of a menu's own button.
@@ -35,11 +36,13 @@ function MenuPopup({
   fromKey: () => boolean
 }) {
   const stepped = React.useRef(false)
+  const pressed = React.useRef(false)
   const stand = React.useRef<Stand | null>(null)
   React.useLayoutEffect(() => {
     const popup = id === undefined ? null : document.getElementById(id)
     if (popup) origins.set(popup, () => stand.current)
     stepped.current = false
+    pressed.current = false
     if (!open) {
       dropHeldKey()
       let closing = true
@@ -63,6 +66,12 @@ function MenuPopup({
     const focus = (event: FocusEvent) => note(event.target as Element)
     const early = (event: KeyboardEvent) => {
       const { key, code, shiftKey } = event
+      if (!event.repeat) pressed.current = true
+      else if (!pressed.current) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       const menu = id === undefined ? null : document.getElementById(id)
       const at = event.target as Element
       // The focus has gone somewhere since: into this menu, or where something has put it.
@@ -118,6 +127,8 @@ function MenuPopup({
         if (stepped.current || event.target !== event.currentTarget || !fromKey()) return
         stepped.current = true
         event.target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+        // That was no press of a person's.
+        pressed.current = false
       }}
     />
   )

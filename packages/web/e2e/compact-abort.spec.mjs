@@ -73,10 +73,10 @@ test("aborting before any turn completes: /compact says so instead of doing noth
   // generative-model).
   await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
 
-  await page.getByRole("button", { name: "停止" }).click();
+  await page.getByRole("button", { name: "停止", exact: true }).click();
   // The abort must converge back to idle (don't wait for "发送" ("Send") — it only appears
   // when the input box has content, and the input box is empty at this point).
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 
   // The actual user path: type /compact in the input box and press Enter (slash menu).
   // Feedback goes through a **top toast** (the shared UI package's Toaster; the toast

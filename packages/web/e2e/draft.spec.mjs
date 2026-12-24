@@ -320,7 +320,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 
   await ta.fill("/model");
   await ta.press("Enter");
@@ -374,7 +374,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");
   await page.getByRole("combobox", { name: "选择 Agent" }).fill("default");
