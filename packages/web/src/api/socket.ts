@@ -1021,6 +1021,7 @@ export class ApiSocket {
           console.warn(
             `[api-socket] stream ${stream.path} answered ${status}${reason === undefined ? "" : ` (${reason})`}; issuing it again in ${delay} ms`,
           );
+          stream.handlers.onAnswer?.({ status, body: frame.body });
           stream.handlers.onError?.(false);
           this.#reissue(stream, delay);
         }
