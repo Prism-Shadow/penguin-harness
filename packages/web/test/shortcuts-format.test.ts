@@ -18,15 +18,15 @@ describe("macOS", () => {
     expect(formatChord(chord("Mod+Ctrl+Alt+Shift+KeyA"), "mac")).toBe("⌃⌥⇧⌘A");
   });
 
-  it("uses the Apple key glyphs", () => {
-    expect(formatChord(chord("Mod+Escape"), "mac")).toBe("⌘⎋");
+  it("writes a sign where the Mac's key shows it, and else the word", () => {
+    expect(formatChord(chord("Mod+Escape"), "mac")).toBe("⌘Esc");
     expect(formatChord(chord("Mod+Enter"), "mac")).toBe("⌘↩");
-    expect(formatChord(chord("Mod+Tab"), "mac")).toBe("⌘⇥");
+    expect(formatChord(chord("Mod+Tab"), "mac")).toBe("⌘Tab");
     expect(formatChord(chord("Mod+Backspace"), "mac")).toBe("⌘⌫");
     expect(formatChord(chord("Mod+Delete"), "mac")).toBe("⌘⌦");
     expect(formatChord(chord("Mod+ArrowLeft"), "mac")).toBe("⌘←");
-    expect(formatChord(chord("Mod+Home"), "mac")).toBe("⌘↖");
-    expect(formatChord(chord("Mod+PageDown"), "mac")).toBe("⌘⇟");
+    expect(formatChord(chord("Mod+Home"), "mac")).toBe("⌘Home");
+    expect(formatChord(chord("Mod+PageDown"), "mac")).toBe("⌘PgDn");
     expect(formatChord(chord("Mod+Space"), "mac")).toBe("⌘Space");
     expect(formatChord(chord("F12"), "mac")).toBe("F12");
   });

@@ -75,15 +75,17 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
 }
 
 /**
- * A card whose rows are all as tall as its tallest, where large text wraps one further. Under 20rem
- * the keys stand under their name, and each row is as tall as what it says.
+ * A card whose rows are all as tall as its tallest, where large text wraps one further. In a narrow
+ * card (a phone's) each row is as tall as what it says: one with long keys has them on a line of
+ * their own.
  */
 const EVEN_ROWS =
-  "@container/keys @xs/keys:*:data-[slot=inset-group-content]:grid @xs/keys:*:data-[slot=inset-group-content]:auto-rows-fr @xs/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+  "@container/keys @md/keys:*:data-[slot=inset-group-content]:grid @md/keys:*:data-[slot=inset-group-content]:auto-rows-fr @md/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
 
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
- * and under it in a card under 20rem, where the name would no longer fit beside them.
+ * and under it in a card under 20rem, where the name would no longer fit beside them. In between,
+ * keys that would break the name inside a word go to the line below, still at the row's end.
  * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
  * wraps), so keys that stand beside are at one pitch down the page.
  */
@@ -116,7 +118,7 @@ function KeyRow({
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
-      <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
+      <ItemContent className="min-w-min min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
         {children}
       </ItemContent>
       <ItemActions className="@xs:ms-auto @xs:max-w-full @xs:basis-auto @xs:justify-end">
@@ -189,7 +191,7 @@ function ShortcutRow({
               is inside the same run, on one unbreakable piece with the last word (Chromium breaks
               before an inline-flex box even after a no-break space), so it follows the words on
               a wrapped line rather than the end of the label's box. */}
-        <span className="min-w-0">
+        <span className="min-w-0 break-keep wrap-break-word">
           {head}
           <span className="whitespace-nowrap">
             {tail}
