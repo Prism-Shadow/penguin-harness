@@ -317,6 +317,7 @@ export function OrgPage({
   wide = false,
   fill = false,
   state,
+  unknown = false,
   children,
 }: {
   title: string;
@@ -334,6 +335,8 @@ export function OrgPage({
    * contents in under the header that stays, so a skeleton gives way to the page without a cut.
    */
   state?: string;
+  /** Whose page it is is still to be read: the title and the line under it keep their places without a word. */
+  unknown?: boolean;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -352,12 +355,27 @@ export function OrgPage({
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle className={mark === undefined ? "gap-1.5" : "gap-2"}>
-            {title}
+            {unknown ? (
+              <>
+                <span className="sr-only">{S.common.loading}</span>
+                <Skeleton aria-hidden className="w-32">
+                  A
+                </Skeleton>
+              </>
+            ) : (
+              title
+            )}
             {mark}
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
-          {description !== undefined && (
-            <PageHeaderDescription>{description}</PageHeaderDescription>
+          {unknown ? (
+            <PageHeaderDescription render={<div />}>
+              <Skeleton className="w-24">A</Skeleton>
+            </PageHeaderDescription>
+          ) : (
+            description !== undefined && (
+              <PageHeaderDescription>{description}</PageHeaderDescription>
+            )
           )}
         </PageHeaderContent>
         {showActions && (

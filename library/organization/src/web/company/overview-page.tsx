@@ -338,10 +338,11 @@ export function OverviewPage() {
   };
 
   const openCeoDesk = async () => {
-    if (chart === null || openingDesk) return;
+    if (openingDesk) return;
     setOpeningDesk(true);
     try {
-      const desk = await api.getOrgDesk(projectId, orgId, chart.ceoAgentId);
+      const { ceoAgentId } = chart ?? (await api.getOrgChart(projectId, orgId));
+      const desk = await api.getOrgDesk(projectId, orgId, ceoAgentId);
       navigate(`/chat/${desk.sessionId}`);
     } catch (e) {
       toastApiError(e);
@@ -368,6 +369,38 @@ export function OverviewPage() {
       </CardContent>
     </Card>
   );
+  const ceo =
+    chart?.employees.find((e) => e.agentId === chart.ceoAgentId)?.name ?? chart?.ceoAgentId;
+  const deskButton = (variant: "default" | "outline", size?: "sm") => (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant={variant}
+            size={size}
+            disabled={openingDesk}
+            onClick={() => void openCeoDesk()}
+          >
+            {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
+          </Button>
+        }
+      />
+      <TooltipContent>
+        {ceo === undefined ? S.company.openDesk : `${ceo} · ${S.company.openDesk}`}
+      </TooltipContent>
+    </Tooltip>
+  );
+
+  // An organization past its first steps has the way to the CEO's desk in its header: the list says as
+  // much before the details come, so the header is as tall from the start.
+  const atWork =
+    org === null ||
+    !firstSteps({
+      employeeCount: org.employeeCount,
+      boardTotal: org.openTickets,
+      ceoDeskOpened: false,
+      calendarCount: 0,
+    }).fresh;
   const state = detail !== null && chart !== null ? "ready" : error !== null ? "error" : "loading";
   // Only what the data replaces fades: the mission stands there from the first frame.
   const box = useRef<HTMLDivElement>(null);
@@ -381,9 +414,12 @@ export function OverviewPage() {
       box.current?.focus({ preventScroll: true });
     retried.current = false;
   }, [state]);
+  // Neither the list nor the details say whose page it is, and one of them still may.
+  const unknown = known === null && (state === "loading" || !company.orgsLoaded);
   // One frame, whatever stands in it.
-  const frame = (content: ReactNode, above?: ReactNode, actions?: ReactNode) => (
+  const frame = (content: ReactNode, above?: ReactNode, desk = atWork) => (
     <OrgPage
+      unknown={unknown}
       title={known?.name ?? S.nav.org.overview}
       {...(known !== null
         ? {
@@ -391,7 +427,13 @@ export function OverviewPage() {
             description: S.company.overview.period(known.spend.period),
           }
         : {})}
-      actions={actions}
+      actions={
+        unknown ? (
+          <Skeleton className="rounded-md">{deskButton("outline", "sm")}</Skeleton>
+        ) : known !== null && desk ? (
+          deskButton("outline", "sm")
+        ) : undefined
+      }
     >
       <div ref={box} tabIndex={-1} className="@container flex flex-col gap-6 outline-none">
         {above}
@@ -427,34 +469,37 @@ export function OverviewPage() {
             </EmptyContent>
           </Empty>,
         )
-      : frame(
-          <>
-            <StatGroup columns={4}>
-              {[
-                // With the captions of an organization that just started, for the lines they take.
-                [
-                  S.company.overview.employees,
-                  S.company.overview.employeesLine(known?.employeeCount ?? 1, 0),
-                ],
-                [S.company.overview.board, S.company.overview.reviewCount(0)],
-                [S.company.overview.today, S.company.overview.todayEmpty],
-                [S.company.overview.spend, S.company.overview.budgetLeft("$100.00")],
-              ].map(([label, caption]) => (
-                <Skeleton key={label} className="rounded-xl">
-                  <Stat variant="outline">
-                    <StatLabel>{label}</StatLabel>
-                    <StatAction>
-                      <JumpButton label={label ?? ""} onClick={() => undefined} />
-                    </StatAction>
-                    <StatValue className="tabular-nums">0</StatValue>
-                    <StatDescription className={CAPTION_ROW}>{caption}</StatDescription>
-                  </Stat>
-                </Skeleton>
-              ))}
-            </StatGroup>
-            <Skeleton className="h-64 rounded-xl" />
-          </>,
-        );
+      : known === null
+        ? // How tall the mission is isn't known: one place for all of it, so nothing under it moves later.
+          frame(<Skeleton className="h-64 rounded-xl" />)
+        : frame(
+            <>
+              <StatGroup columns={4}>
+                {[
+                  // With the captions of an organization that just started, for the lines they take.
+                  [
+                    S.company.overview.employees,
+                    S.company.overview.employeesLine(known.employeeCount, 0),
+                  ],
+                  [S.company.overview.board, S.company.overview.reviewCount(0)],
+                  [S.company.overview.today, S.company.overview.todayEmpty],
+                  [S.company.overview.spend, S.company.overview.budgetLeft("$100.00")],
+                ].map(([label, caption]) => (
+                  <Skeleton key={label} className="rounded-xl">
+                    <Stat variant="outline">
+                      <StatLabel>{label}</StatLabel>
+                      <StatAction>
+                        <JumpButton label={label ?? ""} onClick={() => undefined} />
+                      </StatAction>
+                      <StatValue className="tabular-nums">0</StatValue>
+                      <StatDescription className={CAPTION_ROW}>{caption}</StatDescription>
+                    </Stat>
+                  </Skeleton>
+                ))}
+              </StatGroup>
+              <Skeleton className="h-64 rounded-xl" />
+            </>,
+          );
   }
 
   // Who is actually working: the session list's live statuses, since the chart's own `state`
@@ -484,27 +529,8 @@ export function OverviewPage() {
   });
   const inboxTotals = inboxCounts(inbox);
   const visibleInbox = inbox.filter((row) => inboxMatches(row, inboxFilter));
-  const ceoName = names.get(chart.ceoAgentId) ?? chart.ceoAgentId;
   const relative = (iso: string) => formatRelativeShort(iso, locale);
   const columnName = (status: OrgTicketStatus) => S.company.tickets.columns[status] ?? status;
-
-  const deskButton = (variant: "default" | "outline", size?: "sm") => (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant={variant}
-            size={size}
-            disabled={openingDesk}
-            onClick={() => void openCeoDesk()}
-          >
-            {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
-          </Button>
-        }
-      />
-      <TooltipContent>{`${ceoName} · ${S.company.openDesk}`}</TooltipContent>
-    </Tooltip>
-  );
 
   const stepAction = (step: FirstStep, current: boolean) => {
     const variant = current ? "default" : "outline";
@@ -810,6 +836,6 @@ export function OverviewPage() {
       />
     ),
     // While the first steps are on screen their step 1 IS this button.
-    steps.fresh ? undefined : deskButton("outline", "sm"),
+    !steps.fresh,
   );
 }
