@@ -402,7 +402,7 @@
   }
 
   :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
-    background: color-mix(in oklab, var(--tile), black 5%);
+    background: color-mix(in oklab, var(--tile), black 4%);
     scale: 0.98;
   }
 

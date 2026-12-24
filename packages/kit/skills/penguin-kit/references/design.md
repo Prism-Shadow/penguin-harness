@@ -16,7 +16,7 @@ The interface has one job: **let a person see at a glance what their agents are 
 
 1. **Calm by default, loud only when it needs the person.** Running work is quiet. A pending approval, a failure or a finished task is where color goes, and then only on an icon, a dot or a word.
 2. **Dense, not cramped.** Desktop-first density (32px controls at the stock spacing unit, 13–14px UI text), with whitespace used to group, never to fill.
-3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow, no ornamental borders, no colored rules.
+3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow (but for a destination card’s icon under the pointer), no ornamental borders, no colored rules.
 4. **The brand is the logo.** The brand color appears in the PenguinHarness logo. It may appear on one primary call to action per view (the home hero's, for example), and even that is optional. It never appears as a bar, stripe, underline, marker or outline.
 5. **Bilingual by construction.** Every layout holds Chinese and English. CJK text is never squeezed by tracking, never set in all caps, and never truncated without a tooltip.
 6. **Agents write this UI.** Prefer the obvious composition over the clever one. If a shadcn/ui-trained agent would build it differently, the agent's way wins unless it breaks a rule here.
@@ -152,7 +152,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Canvas, inline content, fields, outline buttons | — | none (no shadow on any control) | the field's own edge |
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
-| Destination card (a grid of places to open: the App Center) | `muted`, 3% towards the ink; 7% on hover, 12% pressed | none | none |
+| Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` mixed with white, 75% in light, 9% in dark, 27% in dark over a picture; 4% black when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
@@ -165,7 +165,9 @@ In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239
 
 A floating surface carries `border border-transparent` as well as its ring (Fluent's transparent stroke): invisible normally, it becomes the edge in forced-colours mode, where box shadows (and so rings) are not painted.
 
-Only interactive cards change elevation on hover, and the change is a cross-fade of a second shadow on a pseudo-element (`effects.fast`), never a `box-shadow` transition; instant under reduced motion. Lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
+**A destination card answers with its icon** (owner, 2026-12-24, of grey tiles darker than the page: 「这个页面的圆角矩形也有一种廉价感……这个应该视觉上更亮，体现层级更高。然后要有hover特效（不能是廉价的卡片版）」). A tile lies on the page, so it is lighter than whatever is under it, in dark and over a picture too. Under the pointer, with keyboard focus and while pressed, the icon’s own colour lights up softly behind it, under the name, and the icon grows by a tenth. The card does not lift, and its edge and shadow stay as they are. An icon whose colour is not known gets a faint grey light. The colour is written down once per drawing (`src/lib/app-icon-lights.ts`), never worked out on hover. A folder’s panel is the recessed `surface`, so the tiles in it still lie on something darker.
+
+Apart from that card, only interactive cards change elevation on hover, and the change is a cross-fade of a second shadow on a pseudo-element (`effects.fast`), never a `box-shadow` transition; instant under reduced motion. Lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
 
 A Changes card is a flat card: the ring alone, no border. An outline Stat is the same card (the ring, 16px padding). A chart tooltip is a level-16 surface (popover fill, 1px ring, `shadow-16`), with its figures in the UI face, tabular.
 
@@ -264,7 +266,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A dialog or sheet opens with focus on its first control outside the footer and outside its own navigation (a settings dialog's section list), passing over a scroll region made tabbable for the keyboard; else (its controls are all in its footer, or still loading) on the popup itself, which draws no ring; never on the corner X (owner 2026-12-24), nor on a footer action, where Enter right after opening would confirm. A dialog whose content arrives after it opened moves the focus to its first control then, if nobody has moved it. A dialog shown open on load (a block, a preview) passes `initialFocus` its own popup, so no ring appears before anyone has touched the page.
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. In a Field, the control's edge and the FieldError text carry the status; the label and the typed value stay ink (shadcn/ui also turns the label red; we don't, because status color goes on a word, not on everything near it). The ring turns destructive only while the invalid control has focus.
-- Hover lays the `accent` wash on a quiet item (black 4% in light, white 6% in dark) and pressed the `accent-pressed` wash (black 8%, black 12% in dark): in dark, hover goes lighter and pressed darker, as in Fluent. A wash, not a solid fill, so it reads on the chrome, the sheet and a popover alike. Hover never moves anything; only an interactive card also lifts (`shadow-4` to `shadow-8`), and the muted shapes inside it (icon tile, secondary tags) take the wash with it, so they keep their step above the card.
+- Hover lays the `accent` wash on a quiet item (black 4% in light, white 6% in dark) and pressed the `accent-pressed` wash (black 8%, black 12% in dark): in dark, hover goes lighter and pressed darker, as in Fluent. A wash, not a solid fill, so it reads on the chrome, the sheet and a popover alike. Hover never moves anything but a destination card’s icon (Elevation); only an interactive card also lifts (`shadow-4` to `shadow-8`), and the muted shapes inside it (icon tile, secondary tags) take the wash with it, so they keep their step above the card.
 - What takes the click is at least 24px each way (WCAG 2.5.8), however small the mark is drawn. A mark smaller than that (an info popover's “?”, a one-line work row, a switch) reaches into the gap around it, out of the flow, and stops before a neighbour's own box.
 - Controls (buttons, tabs, menu items, options, rows) keep the arrow cursor; only a link that navigates takes the hand. The hover fill is the signal, so `cursor-pointer` is not added to a control.
 - A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb is white in both modes (shadcn/ui) with a `control-edge` edge at rest; glacier appears on it only as the focus ring.
@@ -459,7 +461,7 @@ Budgets: a card or section description and a lead, one sentence and 90 character
 
 ## Things that are wrong here
 
-- Gradients, glows, glassmorphism on content, noise textures.
+- Gradients, glows, glassmorphism on content, noise textures. The one light is the icon’s on a destination card under the pointer (Elevation).
 - Decorative colored lines: an active marker bar, an underline under the current nav item, a colored stripe on a card's edge, a status-colored outline round a whole card or block.
 - The brand color anywhere but the logo and at most one primary call to action per view; gold as a fill behind text, or gold text on white.
 - Tinted neutrals (a blue or navy cast), tinted shadows, an inner highlight or a shadow on a flat button or a field.

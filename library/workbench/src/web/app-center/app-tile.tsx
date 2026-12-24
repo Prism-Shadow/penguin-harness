@@ -55,7 +55,6 @@ import {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
-  Skeleton,
   StatusIcon,
   cn,
 } from "@prismshadow/penguin-kit";
@@ -216,7 +215,10 @@ function TileMarks({ kind, running }: { kind: TileBadgeKind | null; running: boo
 export function TilePlaceholder() {
   return (
     <DestinationItem>
-      <DestinationCard render={<Skeleton className="pointer-events-none rounded-3xl bg-(--tile) dark:bg-(--tile)" />}>
+      <DestinationCard
+        render={<div data-slot="skeleton" />}
+        className="pointer-events-none animate-pulse"
+      >
         <DestinationCardTitle />
         <DestinationCardIcon className="h-[2.5rem]" />
       </DestinationCard>
@@ -313,10 +315,7 @@ export const AppTile = memo(function AppTile({
         {/* A failed or unavailable app dims its icon only: the card stays pressable, so its name
             keeps full ink (the warning mark says what is wrong). */}
         <DestinationCardIcon
-          className={cn(
-            building && "opacity-50",
-            (failed || shortcut.unavailable) && "opacity-60",
-          )}
+          className={cn(building && "opacity-50", (failed || shortcut.unavailable) && "opacity-60")}
         >
           <TileIcon shortcut={shortcut} owner={owner} />
         </DestinationCardIcon>
