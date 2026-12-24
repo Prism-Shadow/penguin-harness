@@ -136,8 +136,12 @@ export async function settled(page, { quiet = 1500, limit = 30_000, patience = P
  *   flag changes nothing.
  * - Chromium draws only the part of a tile that has changed, and an icon cut by that part comes out
  *   a shade different: which parts, a busy machine decides anew each time. So it draws tiles whole.
+ * - On Linux it smooths the letters of a window now with coloured edges, now in grey, by chance. So
+ *   it always takes grey, as on macOS.
  */
-export const LAUNCH = { args: ["--font-render-hinting=none", "--disable-partial-raster"] };
+export const LAUNCH = {
+  args: ["--font-render-hinting=none", "--disable-partial-raster", "--disable-lcd-text"],
+};
 
 /** The windows a surface is photographed in: CSS pixels, and device pixels to each. */
 export const VIEWS = {
