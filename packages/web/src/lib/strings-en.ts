@@ -2138,7 +2138,8 @@ export const en: Strings = {
     requestFailed: (detail: string) => `Could not run the update action: ${detail}`,
     restartTimedOut:
       "The service has not come back — check penguin web's output in the terminal, then reload this page",
-    restartTimedOutClient: "PenguinHarness did not restart: try again in Settings › General & updates",
+    restartTimedOutClient:
+      "PenguinHarness did not restart: try again in Settings › General & updates",
   },
 
   /**

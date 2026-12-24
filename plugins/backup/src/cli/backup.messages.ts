@@ -259,8 +259,7 @@ export const backupZh: BackupText = {
     stopped: "已停止。已恢复的内容保留；再次恢复会跳过它们。",
     humanRequired: () =>
       "备份与恢复需要本人登录：先运行 `penguin auth login`，或使用 设置 › 存储与备份。",
-    unavailable: () =>
-      "本服务器未启用备份：没有 Project 列出 backup 插件，或管理员已将其停用。",
+    unavailable: () => "本服务器未启用备份：没有 Project 列出 backup 插件，或管理员已将其停用。",
     errorLine: (code, message) => `error: ${code}: ${message}`,
   },
 };
