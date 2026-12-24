@@ -126,6 +126,8 @@ export interface SessionSandbox {
   localNetworkSupported?: boolean;
   /** Response only, ignored in requests: whether a backend here can enforce `masksPaths`. */
   maskPathsSupported?: boolean;
+  /** Response only, ignored in requests: whether a backend here can close the temporary folders. */
+  closedTempSupported?: boolean;
   /**
    * Response only, ignored in requests: true when this policy hides paths (the Sandbox card's
    * masked paths, kept by every pick). Where `maskPathsSupported` is false, every level then

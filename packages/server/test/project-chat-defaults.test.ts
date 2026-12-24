@@ -41,6 +41,7 @@ const SERVED = {
     noNetworkSupported: false,
     localNetworkSupported: false,
     maskPathsSupported: false,
+    closedTempSupported: false,
     unavailableBackends: [],
     // The Sandbox card's presets table rides beside it (session-sandbox.test.ts pins its rows).
     presets: expect.any(Array),

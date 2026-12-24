@@ -12,6 +12,7 @@ const NO_BACKEND = {
   noNetworkSupported: false,
   localNetworkSupported: false,
   maskPathsSupported: false,
+  closedTempSupported: false,
   unavailableBackends: [],
 };
 

@@ -123,6 +123,7 @@ export function sessionSandboxOf(
     noNetworkSupported: dimensions.includes("network"),
     localNetworkSupported: dimensions.includes("network-local"),
     maskPathsSupported: dimensions.includes("mask-paths"),
+    closedTempSupported: dimensions.includes("closed-temp"),
     ...(masksPaths ? { masksPaths: true } : {}),
     unavailableBackends: unavailable.map(({ name, reason }) => ({ name, reason })),
     ...(presets !== undefined
