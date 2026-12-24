@@ -2,6 +2,7 @@
  * Given a plain URL in a terminal, clicking its printed cells resolves its complete
  * address across soft wraps and scrollback. Hard breaks and separate pane output
  * delimit independent text. A pane edge with an ambiguous continuation offers no URL.
+ * Full-width punctuation around an address ends it; letters of any script are part of it.
  */
 import type { ILink, Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +84,13 @@ describe("plain terminal URLs", () => {
     expect(linksAt(1).map((link) => link.text)).toEqual([left, right]);
   });
 
+  it("offers a URL a full-width comma ends before the pane edge", async () => {
+    terminal.resize(50, 8);
+    const left = "https://left.co/path，说明";
+    await write("\x1b[?1049h" + left + "│\r\n" + "/continued".padEnd(25) + "│");
+    expect(linksAt(1).map((link) => link.text)).toEqual(["https://left.co/path"]);
+  });
+
   it("withholds a right pane's ambiguous fragment at the screen edge", async () => {
     const text = "界 │https://right.co/path";
     terminal.resize(text.length + 1, 8);
@@ -110,6 +118,21 @@ describe("plain terminal URLs", () => {
         range: { start: { x: 7, y: 1 }, end: { x: 5, y: 2 } },
       });
     }
+  });
+
+  it.each([
+    ["服务已启动：http://localhost:5173，按 Ctrl+C 退出", ["http://localhost:5173"]],
+    ["访问地址（http://localhost:5173）", ["http://localhost:5173"]],
+    ["请打开 http://localhost:5173/app，然后登录", ["http://localhost:5173/app"]],
+    ["文档：https://a.co/docs。", ["https://a.co/docs"]],
+    [
+      "见「https://a.co/a」、https://a.co/wiki/中文？",
+      ["https://a.co/a", "https://a.co/wiki/中文"],
+    ],
+  ])("ends an address at the full-width punctuation around it: %s", async (line, urls) => {
+    terminal.resize(100, 8);
+    await write(line);
+    expect(linksAt(1).map((link) => link.text)).toEqual(urls);
   });
 
   it("keeps separate URLs on a row and excludes malformed authorities and trailing punctuation", async () => {
