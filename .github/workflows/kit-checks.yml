@@ -160,7 +160,7 @@ jobs:
       - name: Test what else a UI change can break
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.suite == 'Types and app' }}
         run: |
-          pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @penguinharness/task-manager test
+          pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @prismshadow/penguin-outer-pages --filter @prismshadow/penguin-browser-extension --filter @penguinharness/task-manager test
           pnpm --filter @prismshadow/penguin-server exec vitest run test/themes.test.ts
 
   # Half of a run's minutes.
