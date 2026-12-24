@@ -908,3 +908,30 @@ FileUpload
 ├── FileUploadTrigger
 └── FileUploadOverlay
 ```
+
+## Unsaved Changes
+
+A form’s draft beside its stored value, and one question before the edits are lost.
+
+- Exports: `UnsavedChangesPrompt`, `useFormDraft`, `useGuardedClose`, `useSaving`, `useUnsavedChanges`
+- Types: `FormDraft`, `FormDraftOptions`, `UnsavedChangesOptions`
+- Full page, every example's source inline: `/docs/components/unsaved-changes.md` on the kit site
+
+### Usage
+
+```tsx
+import { UnsavedChangesPrompt, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { draft, patch, dirty, adopt, scope } = useFormDraft(settings)
+const close = useGuardedClose(() => setOpen(false), scope)
+
+return (
+  <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+    <Input value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+  </Dialog>
+)
+```
+
+Give `close` to Cancel too. After a successful save call `adopt` with the server’s answer, then close the dialog directly.
