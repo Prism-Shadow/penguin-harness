@@ -10,6 +10,8 @@
  *   and leaves the rest open, with a point on every rate it measured; an entity whose every request was aborted draws its bars and no
  *   line at all.
  * - Given a bucket's three token counts, its bars stand on one another in proportion.
+ * - Given a card that changes its width, the drawn plot is stretched to it and the axis words and
+ *   the legend stay undistorted, each at the place it names.
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
@@ -29,7 +31,11 @@ const CARD = { width: 480, height: 240 };
 const LABEL = { width: 24, height: 12 };
 const LEGEND = { width: 480, height: 20 };
 
+/** Has an element's observers told that it is `width` px wide. */
+let resized: ((target: Element, width: number) => void)[] = [];
+
 beforeEach(() => {
+  resized = [];
   // The provider reads the language from here; the bubble's head is asserted in English.
   localStorage.setItem("penguin.lang", "en");
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -48,10 +54,15 @@ beforeEach(() => {
     class {
       constructor(private readonly done: ResizeObserverCallback) {}
       observe(target: Element) {
-        this.done(
-          [{ target, contentRect: CARD } as unknown as ResizeObserverEntry],
-          this as unknown as ResizeObserver,
-        );
+        const tell = (width: number) =>
+          this.done(
+            [{ target, contentRect: { ...CARD, width } } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        resized.push((el, width) => {
+          if (el === target) tell(width);
+        });
+        tell(CARD.width);
       }
       unobserve() {}
       disconnect() {}
@@ -214,6 +225,37 @@ describe("the cache hit-rate curve", () => {
     const { runs, points } = rates(chart);
     expect(runs.map((run) => run.length)).toEqual([2, 2]);
     expect(points).toHaveLength(4);
+  });
+
+  it("follows its card's width: the plot is stretched, the words around it are only moved", async () => {
+    const chart = await tokens();
+    const grid = chart.querySelector(".recharts-cartesian-grid-horizontal line")!;
+    const [start, end] = ["x1", "x2"].map((name) => Number(grid.getAttribute(name))) as [
+      number,
+      number,
+    ];
+    const style = (el: Element | undefined | null) => (el as HTMLElement | SVGElement).style;
+    const words = [...chart.querySelectorAll(".recharts-cartesian-axis-tick-label text")];
+    const right = words.find((el) => el.textContent === "100%");
+    const left = words.find((el) => Number(el.getAttribute("x")) < start);
+    const card = chart.querySelector("[data-settled-width]")!.parentElement!;
+    const legend = chart.querySelector(".recharts-legend-wrapper");
+    const room = parseFloat(style(legend).width);
+
+    await run(() => resized.forEach((tell) => tell(card, CARD.width + 60)));
+    const wide = 1 + 60 / (end - start);
+    for (const part of [".usage-bars", ".usage-line", ".recharts-cartesian-grid"])
+      expect(style(chart.querySelector(part)).transform).toBe(
+        `translateX(${start * (1 - wide)}px) scaleX(${wide})`,
+      );
+    expect(style(right).transform).toBe("translateX(60px)");
+    expect(style(left).transform).toBe("");
+    expect(parseFloat(style(legend).width)).toBe(room + 60);
+
+    await run(() => resized.forEach((tell) => tell(card, CARD.width)));
+    expect(style(chart.querySelector(".usage-bars")).transform).toBe("");
+    expect(style(right).transform).toBe("");
+    expect(parseFloat(style(legend).width)).toBe(room);
   });
 
   it("stacks a bucket's bars without a gap, each as high as its share", async () => {

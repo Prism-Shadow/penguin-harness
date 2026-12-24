@@ -13,14 +13,7 @@
  *   `TooltipItem` is the row a tooltip's `formatter` returns, and `dashIcon` the legend icon of a
  *   rate line.
  */
-import {
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ReferenceLine, YAxis } from "recharts";
 import {
   Empty as KitEmpty,
@@ -177,79 +170,147 @@ function springTiming(
   };
 }
 
+/** Redraws that wait for their turn, each with the chart it is for. */
+interface Redraw {
+  el: HTMLElement;
+  /** Calls `done` once the chart stands there drawn. */
+  draw: (done: () => void) => void;
+}
+let waiting: Redraw[] = [];
+let looking = 0;
+let drawing: Redraw | null = null;
+
+function onScreen({ el }: Redraw): boolean {
+  const { top, bottom } = el.getBoundingClientRect();
+  return bottom > 0 && top < innerHeight;
+}
+/** The first in line begins, but not while the sidebar's slide has the frames. */
+function begin(): void {
+  looking = 0;
+  if (drawing !== null || waiting.length === 0) return;
+  if (document.querySelector("[data-page-folding]") !== null) return look();
+  // The ones that are seen come first. Read before the first of them writes anything.
+  waiting = [...waiting.filter(onScreen), ...waiting.filter((redraw) => !onScreen(redraw))];
+  next();
+}
+function look(): void {
+  if (looking === 0) looking = requestAnimationFrame(begin);
+}
+function next(): void {
+  const redraw = waiting.shift();
+  if (redraw === undefined) return;
+  drawing = redraw;
+  redraw.draw(() => {
+    if (drawing !== redraw) return;
+    drawing = null;
+    next();
+  });
+}
+/** Has the charts of a page drawn one after the other. The answer gives up a chart's place. */
+function inTurn(redraw: Redraw): () => void {
+  waiting.push(redraw);
+  look();
+  return () => {
+    waiting = waiting.filter((other) => other !== redraw);
+  };
+}
+
+/** What of a drawn chart is as wide as its plot. */
+const PLOT =
+  ".recharts-cartesian-grid, .recharts-reference-line, .usage-bars, .usage-line, .recharts-tooltip-cursor";
+
 /**
- * Holds a chart at its width while the space around it animates (the sidebar folding, full screen
- * opening) and redraws it once, when the width has settled (DESIGN.md §Motion: charts render
- * settled). Recharts would otherwise rebuild every axis tick on every frame of that motion. The
- * width counts as settled once it has not changed for one effects.fast; while it lags, the
- * overflow is clipped. As the sidebar folds, the box is given its final width at once
- * (packages/web/src/web-app/fold-carry.ts, by `data-settled-width`) while the card around it grows
- * or shrinks with the edge.
+ * Fits a drawn chart into a card that is `more` px wider: the plot is stretched, and what is written
+ * around it goes along unstretched, each word with the place it names. The answer is null for a
+ * chart without a plot; with 0 the chart is as it was drawn.
+ */
+function fitOf(box: HTMLElement): ((more: number) => void) | null {
+  const svg = box.querySelector<SVGSVGElement>("svg.recharts-surface");
+  const line = svg?.querySelector(".recharts-cartesian-grid-horizontal line");
+  if (!svg || !line) return null;
+  const at = (el: Element, name: string) => Number(el.getAttribute(name));
+  const [start, end] = [at(line, "x1"), at(line, "x2")];
+  if (!(end > start)) return null;
+  const plot = [...svg.querySelectorAll<SVGElement>(PLOT)];
+  const words = [
+    ...svg.querySelectorAll<SVGElement>(".recharts-cartesian-axis-tick-label text"),
+  ].map((el) => ({ el, share: (at(el, "x") - start) / (end - start) }));
+  const legend = box.querySelector<HTMLElement>(".recharts-legend-wrapper");
+  const room = parseFloat(legend?.style.width ?? "");
+  return (more) => {
+    const wide = 1 + more / (end - start);
+    const still = more === 0;
+    svg.style.overflow = still ? "" : "visible";
+    for (const el of plot)
+      el.style.transform = still ? "" : `translateX(${start * (1 - wide)}px) scaleX(${wide})`;
+    // The axis on the left stays, the one on the right goes the whole way.
+    for (const { el, share } of words)
+      if (share > 0) el.style.transform = still ? "" : `translateX(${more * Math.min(share, 1)}px)`;
+    // Text, which wraps as it does in the chart drawn anew.
+    if (legend !== null && room > 0) legend.style.width = `${room + more}px`;
+  };
+}
+
+/**
+ * Has a chart follow its card's width while that is on its way (a sidebar fold, a dock drag, a window
+ * resize), and draws it for the new width once. Recharts would otherwise rebuild every axis tick on
+ * every frame of that motion. Meanwhile the drawn chart is fitted into its card (`fitOf`), so it
+ * neither leaves a strip free nor is cut. The width counts as settled once it has not changed for
+ * one effects.fast, or once the sidebar's slide is over; then a page's charts are drawn one after
+ * the other, the ones on screen first.
  *
- * The redraw is a cross-fade, never a fade through empty: a snapshot of the drawn chart (a clone of
- * its DOM) covers it while the chart redraws underneath at opacity 0, and once the new chart is
- * drawn the snapshot fades out on effects.fast as the chart fades in on effects.default
- * (effects.fast under reduced motion). The main-thread work of the redraw then happens behind a
- * picture of the old chart instead of a blank card. The first measure draws at once: nothing
- * animates on load.
+ * A picture of the fitted chart (a clone of its DOM) covers the redraw, which takes a few frames.
+ * Once the chart is drawn it stands there at once and the picture fades out over it on
+ * effects.fast: what is in the same place in both does not change on the way. The first measure
+ * draws at once: nothing animates on load.
  */
 export function SettledWidth({ children }: { children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
-  /** The snapshot covering a redraw in progress, and the width that redraw is for. */
-  const cover = useRef<{ snap: HTMLElement; target: number } | null>(null);
-  /** Clears the clip once nothing lags or covers the chart (the measure loop sets it). */
-  const unclip = useRef<() => void>(() => {});
-  const running = useRef<Animation[]>([]);
-  /**
-   * Holds the chart hidden under the snapshot while it redraws, as an animation rather than a style
-   * write, renewed until the redraw is drawn: the box fades back from where it was held.
-   */
-  const hide = useCallback((box: HTMLElement) => {
-    const hold = box.animate(
-      { opacity: [0, 0] },
-      { ...springTiming("spatial-slow"), fill: "forwards" },
-    );
-    running.current.push(hold);
-    hold.finished.then(
-      () => {
-        if (cover.current) hide(box);
-      },
-      () => {},
-    );
-  }, []);
+  /** The picture covering a redraw in progress, and what shows the chart instead of it. */
+  const cover = useRef<{ snap: HTMLElement; swap: () => void } | null>(null);
 
   useLayoutEffect(() => {
     const el = outer.current;
     const box = inner.current;
-    if (!el || !box) return;
+    const card = el?.parentElement;
+    if (!el || !box || !card) return;
     let shown = Math.round(el.getBoundingClientRect().width);
     let target = shown;
     let quiet: number | undefined;
-    let alive = true;
+    let leave: (() => void) | undefined;
+    let ready = () => {};
+    let fit: ReturnType<typeof fitOf> | undefined;
+    let fast: ReturnType<typeof springTiming> | undefined;
+    let fading: Animation | undefined;
     setWidth(shown);
-    unclip.current = () => {
-      if (alive && target === shown && !cover.current) el.style.overflowX = "";
+    const follow = () => {
+      if (cover.current !== null) return;
+      if (fit === undefined) {
+        if (target === shown) return;
+        fit = fitOf(box);
+      }
+      if (fit !== null) fit(target - shown);
+      else el.style.overflowX = target === shown ? "" : "clip";
+      if (target === shown) fit = undefined;
     };
-    const redraw = () => {
+    const take = () => {
       shown = target;
-      setWidth(target);
+      setWidth(shown);
     };
-    const settle = () => {
-      quiet = undefined;
-      if (target === shown) return unclip.current();
-      // A redraw already under way takes the new width; its snapshot stays until that one is drawn.
-      if (cover.current) {
-        cover.current.target = target;
-        return redraw();
+    const draw = (done: () => void) => {
+      leave = undefined;
+      if (target === shown) return done();
+      if (!fast?.duration || typeof box.animate !== "function") {
+        fit?.(0);
+        fit = undefined;
+        el.style.overflowX = "";
+        take();
+        return done();
       }
-      if (!springTiming("effects-fast").duration || typeof box.animate !== "function") {
-        redraw();
-        return unclip.current();
-      }
-      for (const a of running.current) a.cancel();
-      running.current = [];
+      ready = done;
+      fading?.finish();
       const snap = box.cloneNode(true) as HTMLElement;
       snap.setAttribute("aria-hidden", "true");
       snap.inert = true;
@@ -257,35 +318,61 @@ export function SettledWidth({ children }: { children: ReactNode }) {
         position: "absolute",
         top: "0",
         left: "0",
-        width: `${shown}px`,
         pointerEvents: "none",
       });
       el.append(snap);
-      cover.current = { snap, target };
-      hide(box);
-      redraw();
+      box.style.opacity = "0";
+      fit?.(0);
+      fit = undefined;
+      const swap = () => {
+        cover.current = null;
+        box.style.opacity = "";
+        el.style.overflowX = "";
+        const out = snap.animate({ opacity: [1, 0] }, { ...fast!, fill: "forwards" });
+        fading = out;
+        const gone = () => snap.remove();
+        out.finished.then(gone, gone);
+        // The card may have gone on meanwhile.
+        follow();
+        done();
+      };
+      cover.current = { snap, swap };
+      take();
     };
+    const queue = () => {
+      quiet = undefined;
+      leave ??= inTurn({ el, draw });
+    };
+    // The card's room, not the box's own width: the sidebar's fold gives the box its final one at
+    // once (packages/web/src/web-app/fold-carry.ts, by `data-settled-width`).
     const observer = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1];
       if (!entry) return;
-      target = Math.round(entry.contentRect.width);
-      if (target !== shown) el.style.overflowX = "clip";
-      if (quiet !== undefined) window.clearTimeout(quiet);
-      quiet = window.setTimeout(settle, springTiming("effects-fast").duration);
+      const room = Math.round(entry.contentRect.width);
+      if (room === target) return;
+      // Read at the start of a motion, before anything is written.
+      if (target === shown) fast = springTiming("effects-fast");
+      target = room;
+      follow();
+      window.clearTimeout(quiet);
+      if (el.closest("[data-page-folding]") !== null) queue();
+      else quiet = window.setTimeout(queue, fast.duration);
     });
-    observer.observe(el);
+    observer.observe(card);
     return () => {
-      alive = false;
       observer.disconnect();
-      if (quiet !== undefined) window.clearTimeout(quiet);
-      for (const a of running.current) a.cancel();
+      window.clearTimeout(quiet);
+      leave?.();
+      fading?.cancel();
       cover.current?.snap.remove();
       cover.current = null;
+      box.style.opacity = "";
+      ready();
     };
-  }, [hide]);
+  }, []);
 
   // Once the chart has drawn at the new width (Recharts' own container measures a frame or two after
-  // the width commits), the snapshot gives way to it.
+  // the width commits), its picture gives way to it.
   useLayoutEffect(() => {
     const box = inner.current;
     if (!cover.current || !box || width === null) return;
@@ -294,33 +381,12 @@ export function SettledWidth({ children }: { children: ReactNode }) {
     let drawnAt = -1;
     const drawn = () => {
       const svg = box.querySelector("svg.recharts-surface");
-      return !svg || Math.round(svg.getBoundingClientRect().width) === Math.round(width);
-    };
-    const swap = () => {
-      const c = cover.current;
-      if (!c || c.target !== width) return;
-      cover.current = null;
-      for (const a of running.current) a.cancel();
-      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-      const out = c.snap.animate(
-        { opacity: [1, 0] },
-        { ...springTiming("effects-fast"), fill: "forwards" },
-      );
-      const back = box.animate(
-        { opacity: [0, 1] },
-        springTiming(reduce ? "effects-fast" : "effects-default"),
-      );
-      running.current = [out, back];
-      const done = () => {
-        c.snap.remove();
-        unclip.current();
-      };
-      out.finished.then(done, done);
+      return !svg || Math.round(svg.getBoundingClientRect().width) === width;
     };
     const wait = () => {
       // One frame after the new chart is first seen drawn, so the swap starts on a painted chart.
       if (drawnAt < 0 && drawn()) drawnAt = tries;
-      if ((drawnAt >= 0 && tries > drawnAt) || tries > 30) return swap();
+      if ((drawnAt >= 0 && tries > drawnAt) || tries > 30) return cover.current?.swap();
       tries++;
       frame = requestAnimationFrame(wait);
     };
