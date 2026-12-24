@@ -273,7 +273,7 @@ export function ContextGauge({
         <ContextContent
           align="start"
           aria-label={S.chat.contextComposition}
-          className="max-h-[70vh] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-3 text-xs"
+          className="max-h-(--available-height) w-76 overflow-y-auto p-3 text-xs"
         >
           <ContextPanel
             state={state}

@@ -162,7 +162,7 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
       role="status"
       className={`@container mt-2${reached ? "" : " invisible"}`}
     >
-      <div className="mb-24 flex min-h-[calc(0.9375rem*1.7)] min-w-0 items-start text-sm @min-[36rem]:mb-10">
+      <div className="mb-24 flex min-h-6.5 min-w-0 items-start text-sm @xl:mb-10">
         <div className="flex min-w-0 flex-1 animate-in fade-in-0" style={WORDS_LATER}>
           <TraceLine status="running">
             <RunMark state="running" />

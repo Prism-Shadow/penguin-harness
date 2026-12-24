@@ -37,7 +37,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { DropdownMenu, DropdownMenuContent, cn } from "@prismshadow/penguin-kit";
+import { DropdownMenu, DropdownMenuContent } from "@prismshadow/penguin-kit";
 import { isLongPressPointer } from "@prismshadow/penguin-ui";
 import {
   ROW_MENU_WIDTH,
@@ -501,7 +501,7 @@ export function useStreamSelectionMenu(
       <DropdownMenuContent
         anchor={virtualAnchor}
         fromKey={captured?.byKey}
-        className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
+        className={ROW_MENU_WIDTH}
       >
         {captured !== null && (
           <StreamMenuRows

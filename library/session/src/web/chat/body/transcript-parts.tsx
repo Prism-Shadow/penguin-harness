@@ -46,6 +46,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  IconText,
   Image,
   ImageLightbox,
   ImageLightboxContent,
@@ -85,11 +86,7 @@ import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
 
 import { useSwapFade } from "../presence";
-import {
-  readRowDisclosure,
-  useSessionUiContext,
-  writeRowDisclosure,
-} from "../session-ui-state";
+import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "../session-ui-state";
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
@@ -448,11 +445,7 @@ export function CountdownText({
       style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
     >
       {before}
-      <Countdown
-        to={wait}
-        format={(ms) => String(Math.ceil(ms / 1000))}
-        style={{ minWidth: 0 }}
-      />
+      <Countdown to={wait} format={(ms) => String(Math.ceil(ms / 1000))} style={{ minWidth: 0 }} />
       {after}
     </span>
   );
@@ -519,7 +512,11 @@ export function RetryRow({
       </Marker>
       {(retry !== null || secondary !== null) && (
         <div className="flex flex-wrap items-center gap-2">
-          <RetryPresses retry={retry} secondary={secondary} attemptKey={`${phase}:${nextAt ?? ""}`} />
+          <RetryPresses
+            retry={retry}
+            secondary={secondary}
+            attemptKey={`${phase}:${nextAt ?? ""}`}
+          />
         </div>
       )}
     </div>
@@ -553,14 +550,21 @@ export function TransferLine({
       data-transfer=""
       value={known ? Math.min(value, max) : null}
       {...(known ? { max } : {})}
-      className={cn("w-full max-w-sm gap-x-3 gap-y-1.5", size === "sm" ? "text-sm" : "text-xs", className)}
+      className={cn(
+        "w-full max-w-sm gap-x-3 gap-y-1.5",
+        size === "sm" ? "text-sm" : "text-xs",
+        className,
+      )}
     >
-      <ProgressLabel className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
-        {mark}
-        <span className="min-w-0 wrap-break-word">{label}</span>
+      <ProgressLabel className="min-w-0 font-normal text-muted-foreground">
+        <IconText icon={mark} className="gap-1.5 wrap-break-word">
+          {label}
+        </IconText>
       </ProgressLabel>
       {amount !== null && (
-        <ProgressValue className="whitespace-pre text-muted-foreground">{() => amount}</ProgressValue>
+        <ProgressValue className="whitespace-pre text-muted-foreground">
+          {() => amount}
+        </ProgressValue>
       )}
     </Progress>
   );
@@ -614,7 +618,9 @@ export function HarnessNote({
   const parts = (
     <>
       {icon !== undefined && (
-        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>{icon}</MarkerIcon>
+        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>
+          {icon}
+        </MarkerIcon>
       )}
       {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
           would squeeze it below that (a phone), they wrap to a line of their own. */}
@@ -655,9 +661,7 @@ export function HarnessNote({
         {hasTrailing && (
           // The last fact, never pushed to the far edge: one left-aligned flow at every width,
           // wrapping as text from the subject's column.
-          <span className="shrink-0 whitespace-nowrap tabular-nums">
-            {trailing}
-          </span>
+          <span className="shrink-0 whitespace-nowrap tabular-nums">{trailing}</span>
         )}
       </MarkerContent>
       {end}
@@ -785,7 +789,9 @@ export function ActivityRow({
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <DisclosureControlContext.Provider value={null}>
-          <DisclosureRequested.Provider value={row.requested}>{children}</DisclosureRequested.Provider>
+          <DisclosureRequested.Provider value={row.requested}>
+            {children}
+          </DisclosureRequested.Provider>
         </DisclosureControlContext.Provider>
       </TraceCollapsibleContent>
     </TraceCollapsible>
@@ -793,14 +799,28 @@ export function ActivityRow({
 }
 
 /** The provider a holding list wraps each of its rows in. */
-export function HeldRow({ control, children }: { control: DisclosureControl; children: ReactNode }) {
+export function HeldRow({
+  control,
+  children,
+}: {
+  control: DisclosureControl;
+  children: ReactNode;
+}) {
   return (
-    <DisclosureControlContext.Provider value={control}>{children}</DisclosureControlContext.Provider>
+    <DisclosureControlContext.Provider value={control}>
+      {children}
+    </DisclosureControlContext.Provider>
   );
 }
 
 /** The requested flag for a body a component mounts itself (a Tool's content). */
-export function RequestedScope({ requested, children }: { requested: boolean; children: ReactNode }) {
+export function RequestedScope({
+  requested,
+  children,
+}: {
+  requested: boolean;
+  children: ReactNode;
+}) {
   return (
     <DisclosureControlContext.Provider value={null}>
       <DisclosureRequested.Provider value={requested}>{children}</DisclosureRequested.Provider>
@@ -863,15 +883,7 @@ export function PaneState({
  * An image a message carried, as a tile that opens larger: `md` above a prompt's text, `sm` in a
  * steer's chip. A picture that does not load says so in its frame (the kit's Image).
  */
-export function ImageTile({
-  src,
-  alt,
-  size,
-}: {
-  src: string;
-  alt: string;
-  size: "sm" | "md";
-}) {
+export function ImageTile({ src, alt, size }: { src: string; alt: string; size: "sm" | "md" }) {
   return (
     <ImageLightbox>
       <ImageLightboxTrigger render={<button type="button" className="block shrink-0" />}>
@@ -880,7 +892,7 @@ export function ImageTile({
           alt={alt}
           loading="lazy"
           variant="outline"
-          className={cn("[&_img]:object-cover", size === "md" ? "h-36 w-48 max-w-full" : "size-14")}
+          className={size === "md" ? "h-36 w-48 max-w-full" : "size-14"}
         />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />

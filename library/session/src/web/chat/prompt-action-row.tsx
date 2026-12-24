@@ -95,7 +95,7 @@ export function PromptButton({ action }: { action: PromptAction }) {
   return (
     <Popover open={open} onOpenChange={(next) => onOpenChange(next)}>
       {withHint(<PopoverTrigger render={button} />, action.hint, shown, open)}
-      <PopoverContent align="start" className="w-[26rem] max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="start" className="w-104 p-0">
         {content}
       </PopoverContent>
     </Popover>

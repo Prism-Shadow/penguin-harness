@@ -147,6 +147,7 @@ import {
   AttachmentDescription,
   AttachmentGroup,
   AttachmentMedia,
+  AttachmentProgress,
   ImageLightbox,
   ImageLightboxContent,
   ImageLightboxTrigger,
@@ -159,6 +160,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CoveredPane,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -202,8 +204,8 @@ import {
   useCloseWithPage,
   useKitStrings,
 } from "@prismshadow/penguin-kit";
-// Non-visual helpers (the app's toasts, focus across the machine cover).
-import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
+// Non-visual helpers (the app's toasts).
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 
 import {
   ChordKbd,
@@ -520,8 +522,7 @@ function SlashList({
             onMouseDown={(e) => e.preventDefault()}
             onSelect={() => onRun(i)}
             aria-busy={item.busy || undefined}
-            // An entry acts and is never checked: the words take the check mark's room.
-            className="[&>.pk-command-item-indicator]:hidden"
+            indicator={false}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
             {item.failed && <TriangleAlertIcon aria-hidden="true" />}
@@ -693,7 +694,7 @@ function SkillPicker({
         align="start"
         collisionAvoidance={{ align: "shift" }}
         aria-label={S.chat.skillsSelect}
-        className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
+        className="w-104 p-1.5"
       >
         <SkillPickList
           skills={skills}
@@ -860,7 +861,7 @@ interface TileStatus {
   state: "processing" | "uploading" | "error";
   label: string;
   /** How far the upload is, short enough to stand on a picture. */
-  percent?: string;
+  percent?: number;
   onRetry?: () => void;
 }
 
@@ -883,7 +884,7 @@ function trayStatus(
       return {
         state: "uploading",
         label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
-        percent: `${Math.round(item.progress * 100)}%`,
+        percent: Math.round(item.progress * 100),
       };
     case "error": {
       const reason = item.error?.reason;
@@ -957,14 +958,10 @@ function StagedTile({
     >
       {media}
       {title === undefined && status !== undefined && !failed && (
-        <span
-          role="status"
-          className="absolute inset-0 grid place-content-center rounded-[inherit] font-medium tabular-nums data-[percent]:bg-background/70"
-          {...(status.percent !== undefined ? { "data-percent": "" } : {})}
-        >
-          <span aria-hidden>{status.percent}</span>
-          <span className="sr-only">{status.label}</span>
-        </span>
+        <AttachmentProgress
+          label={status.label}
+          {...(status.percent !== undefined ? { value: status.percent } : {})}
+        />
       )}
       {(title !== undefined || failed) && (
         // Clear of the ×, which stands over the tile's corner.
@@ -3335,7 +3332,6 @@ export function ChatInput({
     ) ?? null;
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
   const editorRef = useRef<HTMLDivElement>(null);
-  const coverRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (covered) setExpanded(false);
   }, [covered]);
@@ -3350,9 +3346,6 @@ export function ChatInput({
     const offs = [onCommand("find.open", fold), onCommand("find.all", fold)];
     return () => offs.forEach((off) => off());
   }, [expanded]);
-  // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
-  // returns to the text body.
-  const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);
 
   /**
    * The staged chips the chip row lists: the /agent handoff target (the Agent avatar — the
@@ -4534,12 +4527,14 @@ export function ChatInput({
           size under a cover; the editor stays mounted (laid out, not drawn, inert), keeping what
           was typed, staged or picked. */}
       <div className="@container/composer">
-        <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
-          <div
-            ref={editorRef}
-            inert={covered}
-            className={cn("col-start-1 row-start-1 min-w-0", covered && "invisible")}
-          >
+        <CoveredPane
+          data-slot="composer"
+          variant="fit"
+          cover={coverNode}
+          coverClassName="rounded-3xl bg-muted px-4 py-3"
+          returnFocus={() => textareaRef.current}
+        >
+          <div ref={editorRef}>
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
               // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
@@ -4614,21 +4609,7 @@ export function ChatInput({
               {footerNode}
             </PromptInput>
           </div>
-          <div
-            ref={coverRef}
-            data-slot="cover"
-            role="status"
-            onFocus={coverFocus.onFocus}
-            onBlur={coverFocus.onBlur}
-            tabIndex={covered ? -1 : undefined}
-            className={cn(
-              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-3xl focus:outline-none",
-              covered ? "bg-muted px-4 py-3" : "pointer-events-none",
-            )}
-          >
-            {covered && coverNode}
-          </div>
-        </div>
+        </CoveredPane>
         {detailsNode}
       </div>
       {skillPickerNode}
