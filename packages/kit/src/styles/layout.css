@@ -910,6 +910,7 @@
 @source inline("w-72");
 @source inline("w-80");
 @source inline("w-[calc(100%+--spacing(3))]");
+@source inline("w-[calc(100%-2rem)]");
 @source inline("w-auto");
 @source inline("w-fit");
 @source inline("w-full");

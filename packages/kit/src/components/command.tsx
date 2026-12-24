@@ -108,8 +108,8 @@ const searchField = () =>
  * shadcn/ui: it renders its own `<Command>` root. A `<Command>` child (to pass `filter`, `value`
  * or `loop`) is used as the root instead, so both forms work.
  *
- * `variant="search"` is a search overlay (an app's search palette): its field is a plain row over
- * a hairline instead of a well. The page behind is dimmed, as behind any dialog, never blurred.
+ * `variant="search"` is a search overlay (an app's search palette): wide, its top edge pinned near
+ * the top of the window, its field a plain row over a hairline instead of a well. The page behind is dimmed, as behind any dialog, never blurred.
  */
 function CommandDialog({
   title,
@@ -133,11 +133,13 @@ function CommandDialog({
       <DialogContent
         tabIndex={-1}
         className={cn(
-          "pk-command-dialog top-1/3 translate-y-0 overflow-hidden p-0",
+          "pk-command-dialog overflow-hidden p-0",
+          variant === "search" ? "w-[calc(100%-2rem)]" : "top-1/3 translate-y-0",
           className
         )}
         showCloseButton={showCloseButton}
         data-variant={variant}
+        placement={variant === "search" ? "top" : "center"}
         // A search overlay opens on its field, without walking the panel for the first control.
         {...(variant === "search" ? { initialFocus: searchField } : {})}
       >
