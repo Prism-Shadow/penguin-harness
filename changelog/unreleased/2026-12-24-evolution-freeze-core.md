@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** feature
 - **Scope:** `packages/core`
+- **PR:** [#2475](https://github.com/Prism-Shadow/penguin-harness/pull/2475)
 - **Issue:** Shared RSI Community [#54](https://github.com/Prism-Shadow/penguin-harness-community/issues/54)
 
 [中文版](2026-12-24-evolution-freeze-core.zh.md)
