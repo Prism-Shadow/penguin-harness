@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4853614cbc80 */}
+{/* en: sha256:446349cc80c8 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -90,7 +90,7 @@ export function LeaveGuard() {
 
 ### useFormDraft
 
-`useFormDraft(initial, options)`。`initial` 按值比较；它变化时，没有修改的表单跟着更新，有修改的保留用户输入的内容。
+`useFormDraft(initial, options)`。`initial` 按值比较；它变化时，没有修改的表单跟着更新，有修改的保留用户输入的内容。普通对象、数组、日期、Set 和 Map 以外的值（如 `URL`、`File`）只与自身相等，所以不要在每次渲染时重新创建这样的 `initial`。
 
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
