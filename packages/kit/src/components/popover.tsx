@@ -172,6 +172,7 @@ function PopoverContent({
   collisionAvoidance,
   animateSize,
   anchor,
+  finalFocus,
   ref,
   children,
   ...props
@@ -200,6 +201,13 @@ function PopoverContent({
   )
   const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
+  // A button that a function names stands in for the popover's own, under the same rule.
+  const back: typeof finalFocus = (by) => {
+    const named = typeof finalFocus === "function" ? finalFocus(by) : true
+    if (named !== true && !(named instanceof HTMLElement && named.matches("[aria-haspopup]"))) return named
+    const to = backFromPopover(popupRef.current)
+    return to === true ? named : to
+  }
   return (
     <PagePortal>
       <PopoverPrimitive.Positioner
@@ -215,7 +223,7 @@ function PopoverContent({
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
           initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
-          finalFocus={() => backFromPopover(popupRef.current)}
+          finalFocus={typeof finalFocus === "function" || finalFocus === undefined ? back : finalFocus}
           className={cn(
             "pk-popover-content z-50 w-72 origin-(--transform-origin) outline-hidden",
             className

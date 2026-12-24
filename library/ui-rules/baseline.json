@@ -184,6 +184,9 @@
         "const FALLBACK: Destination = { icon: AppWindowIcon, color: \"#64748B\" };"
       ]
     },
+    "packages/web/src/window-chrome.css fixed-color": {
+      "no colour anyone sees, only something to draw": ["background: rgb(128 128 128 / 0.001);"]
+    },
     "plugins/browser-automation/src/web/browser.css fixed-color": {
       "a site's icon is drawn for white, whatever the theme": ["background-color: #ffffff;"],
       "drawn over a site's colours, not the theme's": [

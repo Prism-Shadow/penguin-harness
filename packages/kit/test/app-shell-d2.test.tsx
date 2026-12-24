@@ -96,9 +96,9 @@ describe("TitleBar", () => {
 })
 
 describe("PageHeader", () => {
-  it("gives a narrow header's search field a full line of its own, first", () => {
-    const narrow = css.slice(css.indexOf("@container page-frame (width < 32rem)"))
-    const body = narrow.slice(narrow.indexOf('[data-slot="search-input"], [data-grow]) {'))
-    expect(body).toMatch(/^[^}]*flex: 1 1 100%;\s+order: -1;/)
+  it("gives the search field of a wrapped header a full line of its own, first", () => {
+    const recipe = css.slice(css.indexOf("  .pk-page-header-actions {"))
+    const wrapped = recipe.slice(recipe.indexOf("[data-wrapped] > * > & {"))
+    expect(wrapped).toMatch(/^[^}]*flex-basis: 100%;\s+order: -1;/)
   })
 })

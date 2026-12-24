@@ -901,8 +901,15 @@
 :root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
   padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
 }
+/* A channel's row too: its container then has the width that is left. On a phone's width the window's
+   buttons are on the row above. */
+@media (width >= 48rem) {
+  :root[data-window-controls] .ui-shell [data-top-row="padded"] {
+    padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+  }
+}
 /* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
-:root[data-window-controls] .ui-shell [data-top-row]::after {
+:root[data-window-controls] .ui-shell [data-top-row]:not([data-top-row="padded"])::after {
   content: "";
   flex: none;
   width: var(--controls-room);
@@ -1020,52 +1027,106 @@
   /* That cut: while a box passes under its head, the box inside it moves down as far as the list
      scrolls, cut at its top, and the one inside that moves up by as much. Both run on the
      scroller's timeline, so they are drawn with the scroll itself and hold when the page is late.
-     The rows' outer box keeps the moved ones out of the list's length. A browser does not hold a moving
-     box in place when the list changes, so the list does that itself (session-list/hold-place.ts). */
+     A browser does not hold a moving box in place when the list changes, so the list does that itself
+     (session-list/hold-place.ts). */
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] {
+    --ahead: 400px;
+    /* The section's heading, a folder's row, and room for one conversation; taller under a finger. */
+    --cut-heading: calc(var(--spacing) * 8);
+    --cut-folder: calc(var(--spacing) * 6.5);
+    --cut-row: calc(var(--spacing) * 8);
+    @media (pointer: coarse) {
+      --cut-heading: calc(var(--spacing) * 11);
+      --cut-folder: calc(var(--spacing) * 10);
+      --cut-row: calc(var(--spacing) * 11);
+    }
     & [data-session-group] {
       view-timeline: --session-group block;
-      view-timeline-inset: calc(var(--spacing) * 8) 0px;
+      view-timeline-inset: var(--cut-heading) 0px;
     }
-    & [data-head-cut="rows"] {
+    /* A browser draws nothing ahead of a scroll that a clip out of sight hides, and stops moving a box
+       that shows nothing: only the page can go on with either, so a folder that comes into view while
+       the page is busy would be empty. `--ahead` is how far a list may scroll meanwhile, and in that
+       distance no clip hides a folder. Above it the cut starts that much earlier, over nothing but
+       the folder itself. Below it hangs a line too faint to change a pixel, which an open folder's
+       panel lets through; the list's own end cuts it off, and keeps the moved boxes out of the
+       list's length. */
+    & [data-head-cut="rows"] > div > div::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 1px;
+      height: var(--ahead);
+      /* ui-allow fixed-color: no colour anyone sees, only something to draw */
+      background: rgb(128 128 128 / 0.001);
+      pointer-events: none;
+    }
+    /* With room for the last row's focus ring. */
+    & [data-session-list] {
+      overflow-y: clip;
+      margin-block-end: -4px;
+      padding-block-end: 4px;
+    }
+    /* Its height is a number of pixels for as long as it opens or closes. */
+    & [data-slot="collapsible-content"][style*="--collapsible-panel-height: auto"] {
+      overflow-clip-margin: var(--ahead);
+    }
+    /* A row on its way out of the folder doesn't show under it. */
+    & [data-head-cut="rows"] > div > div > :has([data-motion-pop-id]) {
       overflow: clip;
       overflow-clip-margin: 4px;
     }
+    /* The moved box lies over the rows below it. */
     & [data-head-cut] > div {
-      clip-path: inset(0 -100vw -100vh);
+      clip-path: inset(0 -100vw calc(-100vh - var(--ahead)));
+      pointer-events: none;
       animation: head-cut linear both;
     }
     & [data-head-cut] > div > div {
+      position: relative;
+      pointer-events: auto;
       animation: head-cut-back linear both;
     }
+    /* Both run `--ahead` past the folder's end: an animation that is over is stopped as well, and one
+       that runs costs the page time in every frame of a scroll. */
+    & [data-head-cut] > div,
+    & [data-head-cut] > div > div {
+      animation-timeline: --session-group;
+      animation-range: exit-crossing calc(var(--cut-from) - var(--ahead)) exit-crossing
+        calc(var(--cut-from) + var(--cut-to));
+    }
     /* From the moment the group's row is pinned: the group's top pad and all its rows after it. */
-    & [data-head-cut="rows"] > div,
-    & [data-head-cut="rows"] > div > div {
-      --cut: 100000px;
-      animation-timeline: --session-group;
-      animation-range: exit-crossing calc(var(--spacing) * 0.5) exit-crossing
-        calc(var(--spacing) * 0.5 + 100000px);
+    & [data-head-cut="rows"] {
+      --cut-from: calc(var(--spacing) * 0.5);
+      /* At least as far as its rows reach, with a line that shows more of them. More only runs
+         longer. */
+      --cut-to: calc((var(--rows) + 3) * var(--cut-row) + var(--ahead));
     }
-    /* From the moment the group's end reaches its row, which is 6.5 units tall. At rest the row's
-       focus ring stands 2px over it: the cut starts that much higher, and that much earlier. */
+    /* From the moment the group's end reaches its row. At rest the row's focus ring stands 2px over
+       it: the cut starts that much higher, and that much earlier. */
+    & [data-head-cut="head"] {
+      --cut-from: calc(100% - var(--cut-folder) - 2px);
+      --cut-to: calc(var(--cut-folder) + 2px + var(--ahead));
+    }
     & [data-head-cut="head"] > div {
-      clip-path: inset(-2px -100vw -100vh);
-    }
-    & [data-head-cut="head"] > div,
-    & [data-head-cut="head"] > div > div {
-      --cut: calc(var(--spacing) * 6.5 + 2px);
-      animation-timeline: --session-group;
-      animation-range: exit-crossing calc(100% - var(--spacing) * 6.5 - 2px) exit-crossing 100%;
+      clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));
     }
   }
 }
 @keyframes head-cut {
+  from {
+    transform: translateY(calc(-1 * var(--ahead)));
+  }
   to {
-    transform: translateY(var(--cut));
+    transform: translateY(var(--cut-to));
   }
 }
 @keyframes head-cut-back {
+  from {
+    transform: translateY(var(--ahead));
+  }
   to {
-    transform: translateY(calc(-1 * var(--cut)));
+    transform: translateY(calc(-1 * var(--cut-to)));
   }
 }

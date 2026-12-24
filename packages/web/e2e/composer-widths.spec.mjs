@@ -329,3 +329,58 @@ test("a machine out of reach says so in words, and the row still fits", async ({
     if (width >= 390) expect(word.width, `the state's word at ${width} px`).toBeGreaterThan(20);
   }
 });
+
+test("the row gives way in the frame that first narrows it, when the panel opens or the window does", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await conversation(page, "en");
+  const gone = () => page.locator(`${ROW} [data-gone]`).count();
+  // Every painted frame until the row has kept its width for 20 of them.
+  const watch = () =>
+    page.evaluate((selector) => {
+      const row = document.querySelector(selector);
+      window.widths = [];
+      window.cut = [];
+      let still = 0;
+      const frame = () =>
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            const width = row.clientWidth;
+            still = width === window.widths.at(-1) ? still + 1 : 0;
+            window.widths.push(width);
+            const edge = row.getBoundingClientRect().right;
+            const items = [...row.children].filter((el) => el.getBoundingClientRect().width > 1);
+            const over = Math.max(...items.map((el) => el.getBoundingClientRect().right)) - edge;
+            if (row.scrollWidth > width || over > 0.5) window.cut.push([width, over]);
+            if (still < 20 || new Set(window.widths).size === 1) frame();
+          }),
+        );
+      frame();
+    }, ROW);
+  const seen = async () => {
+    await expect
+      .poll(() => page.evaluate(() => new Set(window.widths).size > 1), "the row was narrowed")
+      .toBe(true);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.widths.length > 20 && new Set(window.widths.slice(-20)).size),
+      )
+      .toBe(1);
+    return page.evaluate(() => window.cut);
+  };
+
+  // How much has room at first is a matter of the system's font.
+  const before = await gone();
+  await watch();
+  await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
+  expect(await seen()).toEqual([]);
+
+  await page.reload();
+  await page.setViewportSize({ width: 1600, height: 800 });
+  await expect(page.locator(ROW)).toContainText(MACHINE);
+  await watch();
+  await page.setViewportSize({ width: 860, height: 800 });
+  expect(await seen()).toEqual([]);
+  expect(await gone(), "more gave way").toBeGreaterThan(before);
+});

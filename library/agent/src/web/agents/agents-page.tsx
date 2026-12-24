@@ -963,12 +963,11 @@ export function AgentsPage() {
     <PageFrame>
       {/* The title row and the notices under it share one header block, so the gap below it (to
           the list) is the same whether or not a notice is showing. Every control is the toolbar
-          size. Wide, search, the grouping and the three ways to add an Agent share the title's
-          row. Narrow, they are one row under the title: the search takes what is left, the manual
-          and import paths fold into the more menu, and the AI path stays. On a phone the search
-          has the line to itself, so its placeholder is never cut. */}
+          size. The search, the grouping and the three ways to add an Agent share the title's row;
+          where they don't fit the search has a line of its own, and of the others the manual and
+          import paths go into the more menu first. */}
       <div className="flex flex-col gap-3">
-        <PageHeader collapseBelow="lg">
+        <PageHeader>
           {/* The title keeps its own width, so the actions fit beside it in both languages. */}
           <PageHeaderContent className="basis-auto">
             <PageHeaderTitle>{S.agent.listTitle}</PageHeaderTitle>
@@ -988,11 +987,7 @@ export function AgentsPage() {
                 if (next !== null) chooseGroupBy(next as AgentGroupBy);
               }}
             >
-              <SelectTrigger
-                size="sm"
-                aria-label={S.agent.groupByLabel}
-                className="w-40 shrink-0 @max-lg/page-frame:flex-1"
-              >
+              <SelectTrigger size="sm" aria-label={S.agent.groupByLabel} className="shrink-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
