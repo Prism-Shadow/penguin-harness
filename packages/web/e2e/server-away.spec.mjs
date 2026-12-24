@@ -343,7 +343,19 @@ test("where a page has no title the line is under the top row or the notice", as
 
 test("a page that is scrolled under the line keeps its place", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 480 });
-  await setUp(page);
+  const id = await setUp(page);
+  // Enough Agents that their list is longer than the window.
+  for (const name of ["Harbour notes", "Tide tables", "Ferry times"]) {
+    const made = await page.request.post(`${BASE}/api/projects/${id}/agents`, {
+      data: {
+        agentId: name.toLowerCase().replace(" ", "_"),
+        name,
+        defaultPlugins: false,
+        plugins: [],
+      },
+    });
+    expect([201, 409], await made.text()).toContain(made.status());
+  }
   const relay = await door();
   try {
     // One title goes with the page, the other is on the top row.

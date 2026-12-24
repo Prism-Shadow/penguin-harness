@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:9c4b33490ac7 */}
+{/* en: sha256:7aefcace6cb8 */}
 
 
 <ComponentPreview name="spinner-demo" />
@@ -30,23 +30,6 @@ import { Spinner } from "@prismshadow/penguin-kit"
 `Spinner` 没有图标 prop。要换图标，自己写一个，带上 `role="status"` 和 `aria-label`：
 
 <ComponentPreview name="spinner-custom" />
-
-```tsx showLineNumbers title="components/loader-spinner.tsx"
-import { LoaderIcon } from "lucide-react"
-
-import { cn } from "@prismshadow/penguin-kit"
-
-export function LoaderSpinner({ className, ...props }: React.ComponentProps<"svg">) {
-  return (
-    <LoaderIcon
-      role="status"
-      aria-label="Loading"
-      className={cn("size-4 animate-spin", className)}
-      {...props}
-    />
-  )
-}
-```
 
 ## 尺寸 \{#size\}
 

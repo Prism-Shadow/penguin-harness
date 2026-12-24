@@ -156,6 +156,12 @@ export const OWNER_SEES = [
     minutes: 0.4,
     breaks: "A picture is invisible in the Files panel or in a reply",
   },
+  // Apps that Agents build.
+  {
+    spec: "page-classes",
+    minutes: 0.2,
+    breaks: "An app's page keeps the layout of a narrow window in a wide one",
+  },
   // Edges, the phone, and when something goes wrong.
   {
     spec: "resize-handles",

@@ -78,7 +78,7 @@ export default function AppShellDemo() {
       <AppShell>
         <TitleBar platform="windows">
           <SidebarTrigger className="max-md:hidden">
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <TitleBarTitle>PenguinHarness</TitleBarTitle>
           <TitleBarControls>
@@ -147,7 +147,7 @@ export default function AppShellDemo() {
           <SidebarInset>
             <AppShellHeader>
               <SidebarTrigger className="md:hidden">
-                <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+                <NavIcon icon={SidebarIcon} />
               </SidebarTrigger>
               <Separator orientation="vertical" className="data-[orientation=vertical]:h-4 md:hidden" />
               <Breadcrumb>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Settings › Developer, the Git that keeps Workbench versions (agent-state-engine-row.tsx), against
+ * Settings › Server, the Git that keeps Workbench versions (agent-state-engine-row.tsx), against
  * a fake of the server's settings groups.
  *
  * - Given Auto, the row says so and names the version in use.

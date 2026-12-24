@@ -10,12 +10,13 @@
  *   and leaves the rest open, with a point on every rate it measured; an entity whose every request was aborted draws its bars and no
  *   line at all.
  * - Given a bucket's three token counts, its bars stand on one another in proportion.
- * - Given a card that changes its width, the drawn plot is stretched to it and the axis words and
- *   the legend stay undistorted, each at the place it names.
+ * - Given a card that changes its width, the drawn plot is stretched to it and the axis words stay
+ *   undistorted, each at the place it names. The legend stands outside the plot, so it can wrap to
+ *   any number of lines without meeting the dates.
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
- *   bucket with nothing to rate, and Esc closes it.
+ *   bucket with nothing to rate, and Esc closes it. A bucket without use says so and nothing else.
  */
 import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,6 @@ import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/do
 
 const CARD = { width: 480, height: 240 };
 const LABEL = { width: 24, height: 12 };
-const LEGEND = { width: 480, height: 20 };
 
 /** Has an element's observers told that it is `width` px wide. */
 let resized: ((target: Element, width: number) => void)[] = [];
@@ -39,14 +39,8 @@ beforeEach(() => {
   // The provider reads the language from here; the bubble's head is asserted in English.
   localStorage.setItem("penguin.lang", "en");
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    // Recharts measures a tick label in a span and the legend under the plot; everything else
-    // is the card.
-    const { width, height } =
-      this.tagName === "SPAN"
-        ? LABEL
-        : this.closest(".recharts-legend-wrapper") !== null
-          ? LEGEND
-          : CARD;
+    // Recharts measures a tick label in a span; everything else is the card.
+    const { width, height } = this.tagName === "SPAN" ? LABEL : CARD;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
   vi.stubGlobal(
@@ -184,16 +178,16 @@ describe("the cache hit-rate curve", () => {
     point(4),
   ];
 
-  async function tokens() {
+  async function tokens(points = series) {
     const { container } = await mount(
-      inLocale(TokenBarChart, { label: "Token trend", series, granularity: "day" }),
+      inLocale(TokenBarChart, { label: "Token trend", series: points, granularity: "day" }),
     );
     return container;
   }
 
   it("links bars to the legend and dims every unrelated rate segment until leave", async () => {
     const chart = await tokens();
-    const items = chart.querySelectorAll<HTMLElement>(".recharts-legend-wrapper [tabindex]");
+    const items = chart.querySelectorAll<HTMLElement>('[data-slot="chart-key"] li');
     const opacity = () => bars(chart).map((bar) => bar.getAttribute("fill-opacity"));
     const rate = () =>
       chart.querySelector('.usage-line [data-mark="line"]')!.getAttribute("stroke-opacity");
@@ -221,6 +215,15 @@ describe("the cache hit-rate curve", () => {
     expect(opacity()).toEqual(["1", "1", "1"]);
   });
 
+  it("has its legend after the plot, not in it", async () => {
+    const chart = await tokens();
+    const key = chart.querySelector('[data-slot="chart-key"]')!;
+    const plot = chart.querySelector("[data-settled-width]")!;
+    expect(plot.contains(key)).toBe(false);
+    expect(plot.compareDocumentPosition(key)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(chart.querySelector(".recharts-legend-wrapper")).toBeNull();
+  });
+
   it("breaks at a bucket with no cache traffic instead of crossing it at the top", async () => {
     const chart = await tokens();
     const { runs, points } = rates(chart);
@@ -246,8 +249,6 @@ describe("the cache hit-rate curve", () => {
     const left = axis((el) => Number(el.getAttribute("x")) < start);
     const dates = [...chart.querySelectorAll(".recharts-xAxis-tick-labels > g")];
     const card = chart.querySelector("[data-settled-width]")!.parentElement!;
-    const legend = chart.querySelector(".recharts-legend-wrapper");
-    const room = parseFloat(style(legend).width);
 
     await run(() => resized.forEach((tell) => tell(card, CARD.width + 60)));
     const wide = 1 + 60 / (end - start);
@@ -262,12 +263,10 @@ describe("the cache hit-rate curve", () => {
       const share = (Number(date.querySelector("text")!.getAttribute("x")) - start) / (end - start);
       expect(style(date).transform).toBe(`translateX(${60 * share}px)`);
     }
-    expect(parseFloat(style(legend).width)).toBe(room + 60);
 
     await run(() => resized.forEach((tell) => tell(card, CARD.width)));
     expect(style(chart.querySelector(".usage-marks")).transform).toBe("");
     expect(style(right).transform).toBe("");
-    expect(parseFloat(style(legend).width)).toBe(room);
   });
 
   it("stacks a bucket's bars without a gap, each as high as its share", async () => {
@@ -311,5 +310,18 @@ describe("the cache hit-rate curve", () => {
 
     await press("Escape");
     expect(bubble()).toBe("");
+  });
+
+  it("says that a bucket had no use, in place of a row of zeros for everyone", async () => {
+    const idle = { ...series[1]!, cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0 };
+    const chart = await tokens([series[0]!, idle, series[2]!]);
+    const svg = chart.querySelector("svg")!;
+    await run(() => svg.focus());
+    await run(() =>
+      svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+    );
+    expect(chart.querySelector(".recharts-tooltip-wrapper")?.textContent).toBe(
+      `${bucketFullLabel("day", idle.bucket, "en")}${S.usage.noUse}`,
+    );
   });
 });

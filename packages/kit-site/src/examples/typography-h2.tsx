@@ -1,7 +1,5 @@
+import { Heading } from "@prismshadow/penguin-kit"
+
 export function TypographyH2() {
-  return (
-    <h2 className="scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight first:mt-0">
-      What changed for approvals
-    </h2>
-  )
+  return <Heading level={2}>What changed for approvals</Heading>
 }

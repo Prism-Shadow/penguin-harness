@@ -7,12 +7,10 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Marker,
   MarkerContent,
   Message,
@@ -92,8 +90,7 @@ type GroupChatItem =
 
 export function MessageScrollerGroupChat() {
   const [demoKey, setDemoKey] = React.useState(0)
-  // A reset starts the conversation over in a new scroller: it fades in where the old one was
-  // (DESIGN.md §Motion), on the box that stays.
+  // A reset starts over: the new transcript fades in where the old one was.
   const contentRef = React.useRef<HTMLDivElement>(null)
   useSwapAnimation(contentRef, demoKey)
   const [leoTurn, setLeoTurn] = React.useState<
@@ -111,71 +108,69 @@ export function MessageScrollerGroupChat() {
 
   return (
     <MessageScrollerProvider>
-      <div className="relative flex flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-          <CardHeader className="gap-1 border-b">
-            <CardTitle>Group chat</CardTitle>
-            <CardAction>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Reset conversation"
-                      disabled={leoTurn === "idle"}
-                      onClick={() => {
-                        setLeoTurn("idle")
-                        setDemoKey((key) => key + 1)
-                      }}
-                    />
-                  }
-                >
-                  <RotateCwIcon />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Reset</p>
-                </TooltipContent>
-              </Tooltip>
-            </CardAction>
-          </CardHeader>
-          <CardContent ref={contentRef} className="min-h-0 flex-1 p-0">
-            <MessageScrollerProvider>
-              <MessageScroller key={demoKey}>
-                <MessageScrollerViewport aria-label="Group chat messages">
-                  <MessageScrollerContent className="p-(--card-spacing)">
-                    {items.map((item) =>
-                      item.type === "message" ? (
-                        <GroupChatMessage key={item.id} item={item} />
-                      ) : (
-                        <GroupChatMarker
-                          key={item.id}
-                          item={item}
-                          scrollAnchor={item.scrollAnchor}
-                        />
-                      )
-                    )}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            </MessageScrollerProvider>
-          </CardContent>
-          <CardFooter className="flex flex-col items-center gap-2 border-t">
-            <Button
-              type="button"
-              disabled={isComplete}
-              onClick={() =>
-                setLeoTurn((turn) => (turn === "idle" ? "marker" : "message"))
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Group chat</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Reset conversation"
+                  disabled={leoTurn === "idle"}
+                  onClick={() => {
+                    setLeoTurn("idle")
+                    setDemoKey((key) => key + 1)
+                  }}
+                />
               }
-              className="w-full"
-              variant="secondary"
             >
-              {buttonLabel}
-            </Button>
-          </CardFooter>
-        </Card>
+              <RotateCwIcon />
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>Reset</p>
+            </TooltipContent>
+          </Tooltip>
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div ref={contentRef} className="min-h-0 flex-1">
+        <MessageScrollerProvider>
+          <MessageScroller key={demoKey}>
+            <MessageScrollerViewport aria-label="Group chat messages">
+              <MessageScrollerContent className="p-4">
+                {items.map((item) =>
+                  item.type === "message" ? (
+                    <GroupChatMessage key={item.id} item={item} />
+                  ) : (
+                    <GroupChatMarker
+                      key={item.id}
+                      item={item}
+                      scrollAnchor={item.scrollAnchor}
+                    />
+                  )
+                )}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+          </MessageScroller>
+        </MessageScrollerProvider>
+      </div>
+      <div className="p-4">
+        <Button
+          type="button"
+          disabled={isComplete}
+          onClick={() =>
+            setLeoTurn((turn) => (turn === "idle" ? "marker" : "message"))
+          }
+          className="w-full"
+          variant="secondary"
+        >
+          {buttonLabel}
+        </Button>
       </div>
     </MessageScrollerProvider>
   )

@@ -1,16 +1,15 @@
 /**
- * Settings › Agent permissions, against the real server.
+ * Settings › Agent access, against the real server.
  *
  * - Given the list, the arrow keys and a click anywhere in a column choose the default, and the
  *   server's new conversations start with it.
  * - Given a default that lets more through, it is asked first: Cancel changes nothing.
  * - Given a phone's width, the defaults stand above the list, which shows the chosen one alone.
  * - Given a member, the list has the one column that holds for them and nothing to choose.
- *
- * The page is behind VITE_NEW_SETTINGS (packages/web/src/lib/settings-map.ts): on a build without
- * it these are skipped.
  */
 import { test, expect, request } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionUser } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -50,9 +49,9 @@ test.afterAll(async () => {
 
 async function open(page, as = ADMIN_ID, password = ADMIN_PASSWORD) {
   await login(page.request, as, password);
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/settings/access`);
   await expect(page.locator("h1").first()).toBeVisible();
-  test.skip(!page.url().endsWith("/settings/access"), "a build without the new Settings");
 }
 
 const card = (page) => page.locator('[data-settings-anchor="access-permissions"]');
@@ -88,6 +87,28 @@ test("a default is chosen by its column, and by the arrow keys", async ({ page }
   await expect(level(page, "完全访问")).toBeChecked();
   await expect.poll(async () => (await sandboxOf()).defaultPreset).toBe("full-access");
 });
+
+for (const late of ["/api/admin/plugin-config", "/api/projects"])
+  test(`a link to a row under the permissions waits for it, with ${late} late`, async ({
+    page,
+  }) => {
+    await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+    await setAccountPrefs(page.request, { lang: "zh" });
+    const socket = await watchSocket(page);
+    const { promise: held, resolve: release } = Promise.withResolvers();
+    socket.answerLate(
+      (call) => call.method === "GET" && call.path.startsWith(late),
+      () => held,
+    );
+    await page.goto(`${BASE}/settings/access#browser-paired`);
+    const row = page.locator('[data-settings-anchor="browser-paired"]');
+    await expect(row).toBeAttached();
+    await expect(row).toBeHidden();
+    await expect(row).not.toHaveAttribute("data-highlight");
+    release();
+    await expect(row.getByRole("button", { name: "连接" })).toBeFocused();
+    await expect(row).toBeInViewport({ ratio: 1 });
+  });
 
 test("the list on a phone shows the chosen default alone", async ({ page }) => {
   await save({ enabled: true, defaultPreset: "always-ask" });

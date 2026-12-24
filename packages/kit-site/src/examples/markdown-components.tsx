@@ -1,4 +1,4 @@
-import { Markdown } from "@prismshadow/penguin-kit"
+import { Button, Markdown } from "@prismshadow/penguin-kit"
 import type { ComponentProps } from "react"
 
 const source = `Open [session-list.tsx](file:///src/session-list.tsx) to see the change, or read the [docs](https://example.com/docs).`
@@ -8,13 +8,9 @@ const source = `Open [session-list.tsx](file:///src/session-list.tsx) to see the
 const components = {
   a: ({ href, children, ...props }: ComponentProps<"a">) =>
     href?.startsWith("file://") ? (
-      <button
-        type="button"
-        className="rounded-sm bg-muted px-1 font-mono text-[0.875em]"
-        onClick={() => alert(href.slice("file://".length))}
-      >
+      <Button variant="link" size="xs" onClick={() => alert(href.slice("file://".length))}>
         {children}
-      </button>
+      </Button>
     ) : (
       <a href={href} target="_blank" rel="noreferrer" {...props}>
         {children}
