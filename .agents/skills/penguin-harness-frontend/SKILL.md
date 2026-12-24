@@ -34,8 +34,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
    (`library/workbench/src/web/app-center/app-tile.tsx`).
 3. Import components from `@prismshadow/penguin-kit`, icons from `lucide-react` (the sidebar and the
    Settings pages draw with `kubai-icons-react`: take the set of the part you are in), and compose
-   classes with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
-   `docs/ui-rewrite/p4.md` lists them.
+   classes with the kit's `cn`. The app is leaving `@prismshadow/penguin-ui`: import
+   nothing new from it, the check counts every name.
 4. Use a part as it is: nothing reaches into it (`[&…]`, `!`, CSS over it). What the kit lacks, a part
    or a prop, is added to the kit first, with its page and test, in a commit of its own; a feature
    never draws it by hand. The same composition in two places is such a part. `AGENTS.md`, "Two
@@ -48,7 +48,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
 - **An instant control commits on the gesture**: a switch, a lone select, a segmented control, a
   swatch. Show the new value at once, write only that value, and on failure put the old one back and
   say why. `useInstantSetting` (`packages/web/src/lib/instant-setting.ts`) does all of it.
-- **Typed text commits on Save.** Never on blur, never debounced. Build the form on `useFormDraft`.
+- **Typed text commits on Save.** Never on blur, never debounced. Build the form on
+  the kit's `useFormDraft` (its page: Unsaved Changes).
 - **Save stays pressable.** An edit form's Save waits only for a change; a create form's is live from
   the start. Pressing it checks the whole form, shows each error under its field, moves the caret to
   the first and sends nothing. From then on the errors follow the draft (owner's ruling, 2026-12-14).
