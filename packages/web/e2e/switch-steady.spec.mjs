@@ -1232,22 +1232,39 @@ test("closing find near the end leaves the reader at the group they were in", as
         below: el.scrollHeight - el.clientHeight - el.scrollTop,
       };
     });
-  // A little is left below: less than the group gets shorter by from one frame to the next.
-  await pane.hover();
-  await page.mouse.wheel(0, 100_000);
+  // A long group, and after it a little more than one screen: its head can stand at the top, and
+  // less is left below than the group gets shorter by from one frame to the next.
+  await pane.evaluate((el) => {
+    const room = (height) => {
+      const more = document.createElement("div");
+      more.style.cssText = `height: ${height}px; flex: none`;
+      return more;
+    };
+    const group = [...el.querySelectorAll("[data-group-header]")]
+      .at(-1)
+      .closest('[data-slot="trace-collapsible"]');
+    group.querySelector('[data-slot="trace-collapsible-content-inner"]').prepend(room(6000));
+    group.after(room(el.clientHeight + 200));
+  });
   await page.waitForTimeout(500);
-  await page.mouse.wheel(0, -60);
+  const { end } = await places();
+  await pane.evaluate((el, by) => (el.scrollTop += by), end - 320);
+  await pane.hover();
+  await page.mouse.wheel(0, -20);
   await page.waitForTimeout(1500);
   const before = await places();
-  expect(before.end, "the group's end is on screen").toBeGreaterThan(40);
+  expect(before.head, "the group's head sticks to the top").toBeLessThan(1);
+  expect(before.end, "its end is on screen").toBeGreaterThan(300);
   expect(before.end).toBeLessThan(before.height);
-  expect(before.below).toBeGreaterThan(5);
+  expect(before.below).toBeGreaterThan(before.end);
 
   await field.press("Escape");
   await expect(opened).toHaveCount(0);
   await page.waitForTimeout(1500);
   const { head } = await places();
   expect(head, "the group's head stands for the line").toBeGreaterThan(-5);
+  // Where it was on screen: the view starts higher without the find bar.
+  expect(head).toBeLessThan(60);
 });
 
 test("the files a reply names are listed from the first frame", async ({ page }) => {
