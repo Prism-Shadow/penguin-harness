@@ -22,7 +22,7 @@ function ContributedCards({
   return (
     <div
       data-settings-anchor={data.key}
-      className={cn("flex scroll-mt-6 flex-col gap-6", LIT_ROWS)}
+      className={cn("flex scroll-mt-6 flex-col gap-6 empty:hidden", LIT_ROWS)}
     >
       <code.Body {...props} />
     </div>
