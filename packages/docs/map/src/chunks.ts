@@ -28,9 +28,9 @@ export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
 }
 
 export function splitAtlas(atlas: Atlas): AtlasChunks {
-  const { commit, date, version, budgets, nodes, edges, journeys } = atlas;
+  const { commit, date, version, budgets, trees, wires, nodes, edges, journeys } = atlas;
   return {
-    world: { commit, date, version, budgets, nodes: worldNodes(nodes).map(summary) },
+    world: { commit, date, version, budgets, trees, wires, nodes: worldNodes(nodes).map(summary) },
     index: { nodes: nodes.map(summary), edges, journeys },
     regions: Object.fromEntries(
       REGION_IDS.map((region) => [region, nodes.filter((node) => regionOf(node.id) === region)]),

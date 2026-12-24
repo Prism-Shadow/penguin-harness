@@ -521,6 +521,8 @@ export const fixtureAtlas: Atlas = {
       ],
     },
   ],
+  trees: [],
+  wires: [],
   budgets: [
     { key: "libraries", limit: 24, value: 24, reason: "example" },
     { key: "packages", limit: 16, value: 16, reason: "example" },

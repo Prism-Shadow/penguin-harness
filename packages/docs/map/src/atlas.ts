@@ -14,10 +14,13 @@ import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
 import { regionOf } from "./chunks";
 import { FactResolver, MapReferenceError } from "./extract/facts";
+import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
+import { readFolders, readSkills } from "./extract/skills";
 import { readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
+import { buildTrees } from "./trees";
 import { REGION_IDS } from "./types";
 import type {
   Atlas,
@@ -51,6 +54,9 @@ export interface AtlasResult {
 }
 
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
+/** In columns of a tree; a Chinese character takes two. */
+const NOTE_LIMIT = { command: 36, file: 36, other: 24 } as const;
+const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
@@ -95,9 +101,24 @@ export function buildAtlas(
   const errors: string[] = [];
   const omissions: string[] = [];
   const workspaces = readWorkspaces(repo);
-  const { places, cycles } = findPlaces(data, workspaces);
+  const skills = readSkills(repo);
+  const files = readDataPaths(repo);
+  // A path no function gives and nothing joins to the root stands on the code its content names.
+  for (const { id, source = "", code = [] } of content.nodes) {
+    const [, file] = /^file:(.+)$/.exec(source) ?? [];
+    if (file === undefined || files.has(file)) continue;
+    if (code.some((ref) => namesPath(repo, ref.path, file))) files.set(file, []);
+    else errors.push(`${id}: no \`code\` of it names ${file}, so nothing shows that it is made`);
+  }
+  const { places, cycles } = findPlaces({
+    data,
+    workspaces,
+    skills,
+    folders: readFolders(repo),
+    files,
+  });
   const pages = codePages(data);
-  const counts = codeCounts(data, workspaces);
+  const counts = codeCounts(data, workspaces, skills);
 
   // Bind each written node to what it names in the code; place the rest where they belong by default.
   const found = new Map(places.map((place) => [place.source, place]));
@@ -110,7 +131,9 @@ export function buildAtlas(
     }
     const place = found.get(input.source);
     if (place === undefined) {
-      errors.push(`${input.id}: there is no ${input.source} in the code`);
+      // A file without proof has its own message.
+      if (!input.source.startsWith("file:"))
+        errors.push(`${input.id}: there is no ${input.source} in the code`);
     } else if (bound.has(input.source)) {
       errors.push(`${input.id}: ${input.source} is already placed at ${bound.get(input.source)}`);
     } else {
@@ -178,7 +201,8 @@ export function buildAtlas(
     });
 
   const nodes = drafts.map(({ input, place }): MapNode => {
-    const { stat, facts = [], code = [], links = [], source, ...written } = input;
+    const { stat, facts = [], code = [], links = [], source, ...rest } = input;
+    const { wires: _wires, ...written } = rest as typeof rest & { wires?: string[] };
     const codePlaces = [
       ...resolve(input.id, code, (ref) => resolver.code(ref)),
       ...(place?.code ?? []).filter((own) => !code.some((ref) => ref.path === own.path)),
@@ -229,11 +253,29 @@ export function buildAtlas(
       );
   }
 
+  const { trees, wires, ...troubles } = buildTrees(
+    nodes,
+    found,
+    new Map(content.nodes.map((node) => [node.id, node.source ? [] : (node.wires ?? [])])),
+    commandLeaves(data),
+    budgets,
+  );
+  errors.push(...troubles.errors);
+
   const version = (
     JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")) as { version: string }
   ).version;
   return {
-    atlas: { ...readCommit(repo), version, nodes, edges, journeys: content.journeys, budgets },
+    atlas: {
+      ...readCommit(repo),
+      version,
+      nodes,
+      edges,
+      journeys: content.journeys,
+      budgets,
+      trees,
+      wires,
+    },
     errors,
     omissions,
     owners: ownersOf(nodes),
@@ -347,6 +389,13 @@ function checkShape(
         errors.push(
           `${id}: the ${language} line has ${length} characters, not 1 to ${LINE_LIMIT[language]}`,
         );
+    }
+    for (const language of ["zh", "en"] as const) {
+      const width = columns(node.note?.[language] ?? "");
+      const limit =
+        NOTE_LIMIT[node.kind === "command" || node.kind === "file" ? node.kind : "other"];
+      if (width > limit)
+        errors.push(`${id}: the ${language} note is ${width} columns wide, not up to ${limit}`);
     }
     for (const { href } of node.links ?? []) {
       const page = href.replace(/[#?].*$/, "");
