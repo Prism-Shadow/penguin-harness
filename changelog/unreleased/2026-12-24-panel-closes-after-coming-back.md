@@ -10,4 +10,4 @@ After a visit to a page without panels, such as Agents, the first press that clo
 
 ## Details
 
-- The panel also counted as out of sight until that press. Now the files and the terminal in it are active as soon as the conversation is back.
+- After such a visit, a terminal whose shell you ended also kept its old text in the panel until you closed the panel. Now the panel offers a new terminal at once.
