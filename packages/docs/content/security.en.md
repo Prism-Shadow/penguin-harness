@@ -83,7 +83,7 @@ A password must be at least 8 characters. It is stored one way only: as an scryp
 
 ### Change your own password
 
-If you know the current password, use **Change password** in your user settings (see [Change your password](/settings#change-your-password)). The current password is verified first.
+If you know the current password, use **Change password** in **Settings › Account & users** (see [Change your password](/settings#change-your-password)). The current password is verified first.
 
 ### Set a password without an old one
 
@@ -91,7 +91,7 @@ A `setup` session (see [Claim a fresh server](#claim-a-fresh-server)) or the des
 
 ### Reset another user's password
 
-An admin sets a new initial password for another account with **Reset password** in user management (see [Reset a user's password](/settings#reset-a-users-password)). The user is asked to change it at the next sign-in, and every session that user holds is revoked. See [Revoke access](#revoke-access).
+An admin sets a new initial password for another account with **Reset password** under **Users** in **Settings › Account & users** (see [Reset a user's password](/settings#reset-a-users-password)). The user is asked to change it at the next sign-in, and every session that user holds is revoked. See [Revoke access](#revoke-access).
 
 ### Recover a lost admin password
 
