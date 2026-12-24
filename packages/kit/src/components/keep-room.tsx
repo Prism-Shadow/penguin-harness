@@ -27,7 +27,7 @@ function KeepRoom({
         children: (
           <>
             {React.Children.map(room as React.ReactNode, (kept) =>
-              // As a picture of its words: the text itself would be in the page's text twice.
+              kept === null ? null : // As a picture of its words: the text itself would be in the page's text twice.
               typeof kept === "string" || typeof kept === "number" ? (
                 <span aria-hidden data-room={kept} className="invisible before:content-[attr(data-room)]" />
               ) : (
