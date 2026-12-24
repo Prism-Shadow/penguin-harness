@@ -177,13 +177,13 @@ export function Question({
         title={ticket.title || copy.newTicket}
         back={{ id: "back", label: copy.allTickets, onPress: () => go("/") }}
         buttons={
-          resolved
+          resolved || running
             ? []
             : [
                 {
                   id: "resolve",
                   label: copy.resolve,
-                  disabled: running || store.busy,
+                  disabled: store.busy,
                   onPress: () => void send({ action: "resolve" }),
                 },
               ]
