@@ -4,7 +4,7 @@
  * libraries it uses, what those rest on in the engine, its commands and its plugins.
  */
 import type { MapEdge } from "../../../../docs/map/src/types";
-import type { NodeIndex } from "./views/types";
+import type { NodeIndex } from "./data";
 
 /** True when `id` is `root` or lies inside it. */
 export function within(nodes: NodeIndex, id: string, root: string): boolean {
@@ -35,11 +35,4 @@ export function threadOf(
         thread.add(to);
   }
   return thread;
-}
-
-/** The nearest of `drawn` that holds `id`, itself included: what stands for it in a view. */
-export function standIn(nodes: NodeIndex, drawn: ReadonlySet<string>, id: string): string | null {
-  for (let at: string | null | undefined = id; at != null; at = nodes.get(at)?.parent)
-    if (drawn.has(at)) return at;
-  return null;
 }

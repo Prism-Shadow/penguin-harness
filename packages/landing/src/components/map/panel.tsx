@@ -1,12 +1,11 @@
 /**
- * The panel beside the map: everything about the chosen place, the short things first. Its own
+ * The panel over the map's free side: everything about the chosen place, the short things first. Its own
  * texts load with its region (`loadRegion`); its name, its sentence and its thread are already here.
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
-import { Link } from "react-router";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type {
   CodePlace,
@@ -17,7 +16,9 @@ import type {
 } from "../../../../docs/map/src/types";
 import { siteHref } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
-import type { NodeIndex, ViewItem } from "../../lib/map/views/types";
+import type { NodeIndex } from "../../lib/map/data";
+import { wiring } from "../../lib/map/drawn";
+import type { MapItem } from "../../lib/map/items";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
@@ -223,14 +224,12 @@ export function PanelHead({
   onClose,
   title,
   line,
-  children,
 }: {
   kind: string;
   close: string;
   onClose: () => void;
   title: ReactNode;
   line: string;
-  children?: ReactNode;
 }) {
   return (
     <header>
@@ -242,22 +241,20 @@ export function PanelHead({
       </div>
       <h2>{title}</h2>
       <p className="map-detail-line">{line}</p>
-      {children}
     </header>
   );
 }
 
-/** Something only the open view draws, a message or a job, shown like a place. */
+/** Something only a part of the page draws, a message or a job, shown like a place. */
 export function ItemPanel({
   item,
-  view,
+  kind,
   nodes,
   locale,
   onClose,
 }: {
-  item: ViewItem;
-  /** The view's name, in place of the kind a place has. */
-  view: string;
+  item: MapItem;
+  kind: string;
   nodes: NodeIndex;
   locale: SiteLocale;
   onClose: () => void;
@@ -266,7 +263,7 @@ export function ItemPanel({
   return (
     <div className="map-detail">
       <PanelHead
-        kind={view}
+        kind={kind}
         close={S.map.panel.close}
         onClose={onClose}
         title={<span>{item.title[locale]}</span>}
@@ -306,12 +303,68 @@ function PlaceList({ places, locale }: { places: readonly NodeSummary[]; locale:
   );
 }
 
+/** What a capability has in each of the trees, or what an entry of a tree is made for. */
+function Made({
+  node,
+  nodes,
+  locale,
+}: {
+  node: NodeSummary;
+  nodes: NodeIndex;
+  locale: SiteLocale;
+}) {
+  const words = S.map.panel;
+  if (node.kind === "capability") {
+    const made = wiring.entriesOf(node.id);
+    const trees = wiring.branches.flatMap(({ id }) => {
+      const entries = made.filter((entry) => wiring.treeOf.get(entry) === id);
+      return entries.length === 0 ? [] : [{ id, entries }];
+    });
+    if (trees.length === 0) return null;
+    return (
+      <Block title={words.made}>
+        <dl className="map-layers">
+          {trees.map(({ id, entries }) => (
+            <div key={id}>
+              <dt>{S.map.trees.names[id]}</dt>
+              <dd>
+                <LongList
+                  items={entries}
+                  first={10}
+                  className="map-names"
+                  render={(entry) => (
+                    <li key={entry}>
+                      <PlaceLink id={wiring.entries.get(entry)!.place ?? entry}>
+                        {wiring.entries.get(entry)!.name}
+                      </PlaceLink>
+                    </li>
+                  )}
+                />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Block>
+    );
+  }
+  if (!wiring.entries.has(node.id)) return null;
+  const serves = [...wiring.featuresOf(node.id)].flatMap((id) => nodes.get(id) ?? []);
+  return (
+    <Block title={words.serves}>
+      {serves.length > 0 ? (
+        <PlaceList places={serves} locale={locale} />
+      ) : (
+        <p>{wiring.isBase(node.id) ? words.servesAll : words.servesNone}</p>
+      )}
+    </Block>
+  );
+}
+
 export function DetailPanel({
   node,
   nodes,
   thread,
   locale,
-  elsewhere,
   onClose,
 }: {
   node: NodeSummary;
@@ -319,16 +372,18 @@ export function DetailPanel({
   /** What it is connected with, by id. */
   thread: ReadonlySet<string>;
   locale: SiteLocale;
-  /** The view that is its home, when the reader is in another one. */
-  elsewhere: { name: string; href: string } | null;
   onClose: () => void;
 }) {
   // Its numbers already say which libraries and packages a library or a package depends on, and
   // which way round.
   const built = node.kind === "library" || node.kind === "package";
-  const layers = threadLayers(thread, nodes, locale).filter(
-    ({ key }) => !built || (key !== "libraries" && key !== "engine"),
-  );
+  const drawn = wiring.entries.has(node.id);
+  const layers = threadLayers(thread, nodes, locale).filter(({ key }) => {
+    // The trees say what a capability has, and what an entry is made for.
+    if (node.kind === "capability") return key === "scenarios" || key === "entrances";
+    if (drawn && key === "capabilities") return false;
+    return !built || (key !== "libraries" && key !== "engine");
+  });
   const withCommands = layers.some((layer) => layer.key === "commands");
   const regions = new Set<RegionId>([regionOf(node.id)]);
   if (withCommands) regions.add("entrances");
@@ -356,15 +411,11 @@ export function DetailPanel({
           </>
         }
         line={node.line[locale]}
-      >
-        {elsewhere && (
-          <p className="map-elsewhere">
-            <Link to={elsewhere.href}>{S.map.panel.elsewhere(elsewhere.name)}</Link>
-          </p>
-        )}
-      </PanelHead>
+      />
 
       {full?.more && <About key={node.id} text={full.more[locale]} />}
+
+      <Made node={node} nodes={nodes} locale={locale} />
 
       {facts.length > 0 && (
         <Block title={S.map.panel.facts}>
@@ -382,7 +433,7 @@ export function DetailPanel({
       )}
 
       {layers.length > 0 && (
-        <Block title={built ? S.map.panel.connected : S.map.panel.thread}>
+        <Block title={S.map.panel.connected}>
           <dl className="map-layers">
             {layers.map((layer) => (
               <div key={layer.key}>

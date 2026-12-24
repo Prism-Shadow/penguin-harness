@@ -1,10 +1,10 @@
 /**
- * The Conventions view: three reference tables. The rows are places of the map, the values are
- * read from the code; here is only what no place says: which concern a default belongs to, and
- * who compares a version and how it is written.
+ * Three reference tables of what to know before relying on the product. The rows are places of the
+ * map, the values are read from the code; here is only what no place says: which concern a default
+ * belongs to, and who compares a version and how it is written.
  */
-import type { MapNode, Text } from "../../../../../docs/map/src/types";
-import type { NodeIndex, ViewData } from "./types";
+import type { MapNode, Text } from "../../../../docs/map/src/types";
+import type { NodeIndex } from "./data";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
 
@@ -140,16 +140,3 @@ export const DOC_KINDS: DocRow[] = [
   },
   { id: "rules/docs/runtime", reader: t("运行中的 Agent", "The running Agent") },
 ];
-
-export const conventions: ViewData = {
-  places: (nodes) => [
-    "rules",
-    DEFAULTS,
-    ...defaultGroups(nodes).flatMap(({ ids }) => ids),
-    "rules/versions",
-    VERSION_RULE,
-    ...VERSIONS.map(({ id }) => id),
-    "rules/docs",
-    ...DOC_KINDS.map(({ id }) => id),
-  ],
-};

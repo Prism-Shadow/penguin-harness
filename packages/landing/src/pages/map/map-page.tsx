@@ -1,12 +1,12 @@
 /**
- * The Harness Map (/map and every place under it), a chunk of its own (see router.tsx): an
- * ordinary page with one diagram for each question, and the chosen place's details beside it. The
- * address is the state (lib/map/address.ts); this component reads it, loads what it needs, and
- * turns what the reader does into addresses.
+ * The Harness Map (/map and every place under it), a chunk of its own (see router.tsx): one page
+ * of trees and drawings, and the chosen place's details over the side it leaves free. The address
+ * is the state (lib/map/address.ts); this component reads it, loads what it needs, and turns what
+ * the reader does into addresses.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import type { MouseEvent, ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router";
 import {
   SiteSearchDialog,
   currentSearchShortcutLabel,
@@ -14,82 +14,57 @@ import {
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
-import type { AtlasIndex, Journey, NodeSummary } from "../../../../docs/map/src/types";
-import { DetailPanel, ItemPanel } from "../../components/map/panel";
+import type { AtlasIndex } from "../../../../docs/map/src/types";
 import { ExamplePanel } from "../../components/map/example-panel";
+import { Know } from "../../components/map/know";
 import { MapIcon } from "../../components/map/map-icon";
-import { PlaceHref } from "../../components/map/place-link";
-import { Legend } from "../../components/map/views/kit";
-import { useView } from "../../components/map/views/registry";
+import { DetailPanel, ItemPanel } from "../../components/map/panel";
+import { MapStateContext } from "../../components/map/state";
+import type { MapState } from "../../components/map/state";
+import { Trees, TreesLegend } from "../../components/map/trees/trees";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
-import type { Address } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
+import { MAP_ITEMS } from "../../lib/map/items";
 import { findPlaces, matchRanges } from "../../lib/map/search";
-import { standIn, threadOf } from "../../lib/map/thread";
-import { homeOf } from "../../lib/map/views/home";
-import { VIEW_IDS } from "../../lib/map/views/types";
-import type { ViewId } from "../../lib/map/views/types";
+import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
 import "../../components/map/map.css";
 
 // Kept for the visit: switching the language remounts the page.
 let index: AtlasIndex | null = null;
-const shown = { planned: false };
 
 interface PlaceResult extends SiteSearchResult {
   id: string;
 }
 
-function Tabs({ view }: { view: ViewId }) {
-  const list = useRef<HTMLUListElement>(null);
-  // On a phone the row is wider than the page: the open tab stands in the middle of it.
-  useLayoutEffect(() => {
-    const row = list.current!;
-    const tab = row.querySelector<HTMLElement>("[aria-current]")!;
-    row.scrollLeft = tab.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2;
-  }, [view]);
+function Part({ name, children }: { name: keyof typeof S.map.parts; children: ReactNode }) {
+  const { title, line } = S.map.parts[name];
   return (
-    <nav className="map-tabs" aria-label={S.map.viewsLabel}>
-      <ul ref={list}>
-        {VIEW_IDS.map((id) => (
-          <li key={id}>
-            <Link
-              to={writeAddress({ view: id === VIEW_IDS[0] ? null : id })}
-              aria-current={id === view ? "page" : undefined}
-            >
-              {S.map.views[id].name}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
+      <header>
+        <h2 id={`map-${name}`}>{title}</h2>
+        <p>{line}</p>
+      </header>
+      {children}
+    </section>
   );
 }
 
-function Examples({
-  journeys,
-  onExample,
-}: {
-  journeys: readonly Journey[];
-  onExample: (id: string) => void;
-}) {
-  const { locale } = useSiteLocale();
-  return (
-    <section className="map-examples">
-      <h2>{S.map.example.menu}</h2>
-      <ul>
-        {journeys.map((journey) => (
-          <li key={journey.id}>
-            <button type="button" onClick={() => onExample(journey.id)}>
-              <span>{journey.title[locale]}</span>
-              <small>{journey.line[locale]}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
+/** Which side of the window the panel may cover: the one with less that belongs to the choice. */
+function freeSide(root: HTMLElement, width: number): "left" | "right" {
+  const covered = { left: 0, right: 0 };
+  const strong = '[data-state="on"], [data-state="near"], [aria-pressed="true"]';
+  for (const one of root.querySelectorAll<HTMLElement>(strong)) {
+    if (one.closest("svg")) continue;
+    const { left, right, top, bottom } = one.getBoundingClientRect();
+    if (right === left || bottom < 0 || top > window.innerHeight) continue;
+    // The chosen one itself counts for more than all that belongs to it.
+    const weight = one.matches('[aria-pressed="true"]') ? 1000 : 1;
+    if (left < width) covered.left += weight;
+    if (right > window.innerWidth - width) covered.right += weight;
+  }
+  return covered.left < covered.right ? "left" : "right";
 }
 
 export function MapPage() {
@@ -117,14 +92,10 @@ export function MapPage() {
 
   // ---- what the address names --------------------------------------------------------------
   const node = address.id === null ? undefined : nodes.get(address.id);
+  const item = address.at === null ? undefined : MAP_ITEMS[address.at];
   const journey = atlas?.journeys.find((one) => one.id === address.example);
   const step = journey ? Math.min(address.step, journey.steps.length) : 0;
-  const view: ViewId = journey
-    ? "architecture"
-    : (address.view ?? (address.id === null ? "architecture" : homeOf({ id: address.id })));
-  const open = useView(view);
-  const item = address.at === null ? undefined : open?.data.items?.[address.at];
-  const selected = node?.id ?? (item ? `${view}:${address.at}` : null);
+  const selected = node?.id ?? (item ? address.at : null);
   useEffect(() => {
     if (!atlas || address.id === null || node) return;
     // A place that has gone: the nearest one its address still names.
@@ -132,83 +103,61 @@ export function MapPage() {
     while (id.includes("/") && !nodes.has(id)) id = id.slice(0, id.lastIndexOf("/"));
     void navigate(writeAddress({ id: nodes.has(id) ? id : null }), { replace: true });
   }, [atlas, address.id, node, nodes, navigate]);
-
   const thread = useMemo(
     () => (node ? threadOf(node.id, nodes, atlas?.edges ?? []) : new Set<string>()),
     [atlas, node, nodes],
   );
-  const drawn = useMemo(() => new Set(open?.data.places(nodes)), [open, nodes]);
-  const marks = useMemo(() => {
-    if (!journey) return null;
-    const numbers = new Map<string, string>();
-    journey.steps.forEach(({ node: id }, at) =>
-      numbers.set(id, numbers.has(id) ? `${numbers.get(id)}, ${at + 1}` : `${at + 1}`),
-    );
-    return numbers;
-  }, [journey]);
 
-  const [planned, setPlanned] = useState(shown.planned);
-  useEffect(() => {
-    shown.planned = planned;
-  }, [planned]);
-  const later =
-    [...drawn].some((id) => nodes.get(id)?.status === "planned") ||
-    Object.values(open?.data.items ?? {}).some((one) => one.planned);
-
-  // ---- where a place opens -----------------------------------------------------------------
-  const goTo = useCallback((to: Partial<Address>) => void navigate(writeAddress(to)), [navigate]);
-  /** In this view if it draws the place or what holds it, and in the place's home if not. */
-  const hrefOf = useCallback(
-    (id: string) => {
-      const home = homeOf({ id });
-      const here = view !== home && standIn(nodes, drawn, id) !== null;
-      return writeAddress({ id, view: here ? view : null });
-    },
-    [nodes, drawn, view],
-  );
-  const clear = useCallback(
-    () => goTo({ view: view === "architecture" ? null : view }),
-    [goTo, view],
-  );
-  const onSelect = useCallback(
-    (id: string | null) => {
-      if (id === null) clear();
-      else if (id.startsWith(`${view}:`)) goTo({ view, at: id.slice(view.length + 1) });
-      else goTo({ id, view: homeOf({ id }) === view ? null : view });
-    },
-    [clear, goTo, view],
+  const goTo = useCallback((to: string) => void navigate(to), [navigate]);
+  const clear = useCallback(() => goTo(writeAddress({})), [goTo]);
+  const choose = useCallback(
+    (id: string | null) =>
+      goTo(writeAddress(id === null ? {} : id in MAP_ITEMS ? { at: id } : { id })),
+    [goTo],
   );
   const toStep = (id: string, next: number) => {
-    const journeyNext = atlas!.journeys.find((one) => one.id === id)!;
-    goTo({ id: journeyNext.steps[next - 1]!.node, example: id, step: next });
+    const { steps } = atlas!.journeys.find((one) => one.id === id)!;
+    goTo(writeAddress({ id: steps[next - 1]!.node, example: id, step: next }));
   };
+  const state = useMemo((): MapState => {
+    const marks = new Map<string, string>();
+    journey?.steps.forEach(({ node: id }, at) =>
+      marks.set(id, marks.has(id) ? `${marks.get(id)}, ${at + 1}` : `${at + 1}`),
+    );
+    return {
+      nodes,
+      selected,
+      toggle: (id) => choose(id === selected ? null : id),
+      marks: journey ? marks : null,
+    };
+  }, [nodes, selected, choose, journey]);
 
   // ---- keeping the choice in sight ---------------------------------------------------------
-  const stage = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const [side, setSide] = useState<"left" | "right">("right");
-  const lastView = useRef(view);
+  useLayoutEffect(() => {
+    if (selected === null || !panel.current) return;
+    setSide(freeSide(root.current!, panel.current.offsetWidth + 24));
+  }, [selected, atlas]);
   useEffect(() => {
-    if (lastView.current !== view) window.scrollTo(0, 0);
-    lastView.current = view;
-  }, [view]);
-  useEffect(() => {
-    const root = stage.current;
-    if (selected === null || !open || !root) return;
+    if (selected === null) return;
     const reveal = () => {
-      // The chosen box, or where a place stands for several (a stage of a Task), the last of them.
-      const box =
-        root.querySelector<HTMLElement>('.mv [aria-pressed="true"]') ??
-        [...root.querySelectorAll<HTMLElement>('.mv [data-state="near"][data-box]')].pop();
-      if (!box) return;
-      box.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      // Where the panel lies over the diagram, it takes the side the box is not on.
-      const { left, right } = box.getBoundingClientRect();
-      setSide((left + right) / 2 > window.innerWidth * 0.6 ? "left" : "right");
+      const boxes = [
+        ...root.current!.querySelectorAll<HTMLElement>('[aria-pressed="true"]'),
+      ].filter((box) => box.getClientRects().length > 0);
+      const floor =
+        window.innerWidth < 768 ? panel.current!.getBoundingClientRect().top : window.innerHeight;
+      const seen = boxes.some((box) => {
+        const { top, bottom } = box.getBoundingClientRect();
+        return top >= 64 && bottom <= floor;
+      });
+      if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
+      setSide(freeSide(root.current!, panel.current!.offsetWidth + 24));
     };
-    // What a view loads later may push the box away again, until the reader moves the page.
+    // What a part loads later may push the box away again, until the reader moves the page.
     const observer = new ResizeObserver(reveal);
-    observer.observe(root);
+    observer.observe(root.current!);
     const stop = () => observer.disconnect();
     const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
     for (const move of moves) window.addEventListener(move, stop, { passive: true });
@@ -216,7 +165,7 @@ export function MapPage() {
       stop();
       for (const move of moves) window.removeEventListener(move, stop);
     };
-  }, [selected, open, atlas]);
+  }, [selected, atlas]);
 
   // ---- search ------------------------------------------------------------------------------
   const [searching, setSearching] = useState(false);
@@ -251,80 +200,28 @@ export function MapPage() {
 
   useEffect(() => {
     if (selected === null || searching) return;
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) clear();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [selected, searching, clear]);
-  const onStageClick = (event: MouseEvent) => {
+  const onClick = (event: MouseEvent) => {
     const on = event.target as Element;
-    if (selected !== null && !on.closest("a, button, input, label, summary, code, pre")) clear();
+    if (selected !== null && !on.closest("a, button, input, label, summary, code, pre, aside"))
+      clear();
   };
 
-  const home = node ? homeOf(node) : view;
-  const examples = <Examples journeys={atlas?.journeys ?? []} onExample={(id) => toStep(id, 1)} />;
-  const legend = open?.data.legend && (
-    <section className="map-colours">
-      <h2>{S.map.legend}</h2>
-      <Legend tones={open.data.legend} />
-    </section>
-  );
   return (
-    <PlaceHref.Provider value={hrefOf}>
-      <div className="map site-ui">
-        <header className="map-top">
-          <h1>{S.map.title}</h1>
-          <p>{S.map.lead}</p>
-          <button type="button" className="map-search" onClick={openSearch}>
-            <MapIcon name="search" />
-            <span>{S.map.search.button}</span>
-            <kbd>{currentSearchShortcutLabel()}</kbd>
-          </button>
-          {/* On a narrow page the examples are under the diagram, out of sight. */}
-          <button
-            type="button"
-            className="map-examples-button"
-            onClick={() => {
-              if (selected !== null) clear();
-              requestAnimationFrame(() =>
-                panel.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
-              );
-            }}
-          >
-            {S.map.example.menu}
-          </button>
-        </header>
-        <Tabs view={view} />
-        <div className="map-body" data-panel={selected === null ? undefined : ""}>
-          <div ref={stage} className="map-stage" onClick={onStageClick}>
-            <div className="map-says">
-              <p>{S.map.views[view].line}</p>
-              {later && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={planned}
-                    onChange={(event) => setPlanned(event.target.checked)}
-                  />
-                  {S.map.planned}
-                </label>
-              )}
-            </div>
-            {open && (
-              <open.View
-                nodes={nodes}
-                index={atlas}
-                budgets={world.budgets}
-                selected={selected}
-                onSelect={onSelect}
-                // A planned place that is chosen shows, whatever the box says.
-                planned={planned || node?.status === "planned" || item?.planned === true}
-                marks={marks}
-              />
-            )}
-          </div>
-          <div className="map-side" data-side={side}>
+    <MapStateContext.Provider value={state}>
+      <div
+        ref={root}
+        className="map site-ui"
+        data-panel={selected === null ? undefined : side}
+        onClick={onClick}
+      >
+        {selected !== null && (
+          <div className="map-side">
             <aside ref={panel} className="map-panel" aria-label={S.map.panel.label}>
               {journey ? (
                 <ExamplePanel
@@ -342,41 +239,62 @@ export function MapPage() {
                   nodes={nodes}
                   thread={thread}
                   locale={locale}
-                  elsewhere={
-                    home === view
-                      ? null
-                      : { name: S.map.views[home].name, href: writeAddress({ id: node.id }) }
-                  }
                   onClose={clear}
                 />
-              ) : item ? (
+              ) : (
                 <ItemPanel
                   key={selected}
-                  item={item}
-                  view={S.map.views[view].name}
+                  item={item!}
+                  kind={S.map.item[selected.split(":")[0] as keyof typeof S.map.item]}
                   nodes={nodes}
                   locale={locale}
                   onClose={clear}
                 />
-              ) : (
-                <div className="map-start">
-                  {examples}
-                  {legend}
-                </div>
               )}
             </aside>
           </div>
-        </div>
+        )}
+        <header className="map-top">
+          <h1>{S.map.title}</h1>
+          <p>{S.map.lead}</p>
+          <button type="button" className="map-search" onClick={openSearch}>
+            <MapIcon name="search" />
+            <span>{S.map.search.button}</span>
+            <kbd>{currentSearchShortcutLabel()}</kbd>
+          </button>
+        </header>
+        <Trees />
+        <footer className="map-foot">
+          <TreesLegend />
+          {atlas && atlas.journeys.length > 0 && (
+            <p>
+              {S.map.example.menu}
+              {atlas.journeys.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  title={one.line[locale]}
+                  onClick={() => toStep(one.id, 1)}
+                >
+                  {one.title[locale]}
+                </button>
+              ))}
+            </p>
+          )}
+        </footer>
+        <Part name="know">
+          <Know />
+        </Part>
         <SiteSearchDialog<PlaceResult>
           open={searching}
           onClose={() => setSearching(false)}
           returnFocusRef={returnFocus}
           search={search}
           highlight={matchRanges}
-          onSelect={({ id }) => goTo({ id })}
+          onSelect={({ id }) => goTo(writeAddress({ id }))}
           labels={S.map.search}
         />
       </div>
-    </PlaceHref.Provider>
+    </MapStateContext.Provider>
   );
 }
