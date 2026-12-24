@@ -227,6 +227,14 @@ function offsetMs(def: ScheduleDefinition): number {
   return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000;
 }
 
+/** An instant as text on a clock that many minutes ahead of UTC, by default this machine's: `…T07:00:00+08:00`. */
+export function writtenAt(ms: number, ahead = -new Date(ms).getTimezoneOffset()): string {
+  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  const wall = new Date(ms + ahead * 60_000).toISOString().replace(/(\.000)?Z$/, "");
+  const size = Math.abs(ahead);
+  return `${wall}${ahead < 0 ? "-" : "+"}${two(size / 60)}:${two(size % 60)}`;
+}
+
 /**
  * What a save writes for `days`. An empty list takes them away. A save that leaves them out comes
  * from a page or a tool that doesn't know them: a task that is still daily keeps the stored ones,
@@ -245,11 +253,7 @@ export function savedDays<T extends { startAt: string; period?: string; days?: S
     parsePeriod(sent.period ?? "") !== DAY_MS
   )
     return sent;
-  const minutes = offsetMs(stored) / 60_000;
-  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
-  const wall = new Date(startAtMs + minutes * 60_000).toISOString().replace(/(\.000)?Z$/, "");
-  const offset = `${minutes < 0 ? "-" : "+"}${two(Math.abs(minutes) / 60)}:${two(Math.abs(minutes) % 60)}`;
-  return { ...sent, startAt: `${wall}${offset}`, days: stored.days };
+  return { ...sent, startAt: writtenAt(startAtMs, offsetMs(stored) / 60_000), days: stored.days };
 }
 
 /** The nearest slot on one of the task's days, from `slotMs` on in steps of `stepMs` (a day either way). */

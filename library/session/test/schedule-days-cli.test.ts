@@ -1,9 +1,12 @@
 /**
  * The days a CLI update leaves a task with (src/cli/schedule.ts): an update sends the whole file
- * again, so what isn't named has to be carried along.
+ * again, so what isn't named has to be carried along. And the clock `--start-at now` is written on.
  */
-import { expect, it } from "vitest";
-import { nextDays } from "../src/cli/schedule.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { nextDays, resolveStartAt } from "../src/cli/schedule.js";
+import { nextSlotAfter, parseScheduleFile } from "../src/schedule-file.js";
+
+afterEach(() => void vi.useRealTimers());
 
 const stored = { period: "1d", days: ["mon", "fri"] };
 
@@ -22,4 +25,24 @@ it("takes the days away for an empty list", () => {
 
 it("takes the days as they are typed", () => {
   expect(nextDays({ days: "Mon, tue," }, stored)).toEqual(["mon", "tue"]);
+});
+
+it("starts now on this machine's clock, so its days are the days here", () => {
+  // Friday, half past midnight and half past eleven at night: in UTC one of them is another day,
+  // unless this machine's clock is UTC.
+  for (const [hour, minute] of [
+    [0, 30],
+    [23, 30],
+  ] as const) {
+    const now = new Date(2026, 6, 17, hour, minute);
+    vi.useFakeTimers({ now });
+    const startAt = resolveStartAt("now");
+    expect(new Date(startAt)).toEqual(now);
+    const file = parseScheduleFile(
+      "t",
+      `prompt = "p"\nperiod = "1d"\nstart_at = "${startAt}"\ndays = ["fri"]\n`,
+    );
+    if (!file.ok) throw new Error(file.error);
+    expect(nextSlotAfter(file.def, now.getTime() - 1)).toBe(now.getTime());
+  }
 });

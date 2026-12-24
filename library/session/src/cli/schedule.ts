@@ -49,13 +49,17 @@ import {
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { renderTable } from "@prismshadow/penguin-library-cli/table";
+import { writtenAt } from "../schedule-file.js";
 import type { ScheduleMessages } from "./schedule.messages.js";
 
 const enc = encodeURIComponent;
 
-/** `--start-at` value: the literal `now` becomes the current instant; anything else passes through for the server to validate. */
-function resolveStartAt(raw: string): string {
-  return raw.trim().toLowerCase() === "now" ? new Date().toISOString() : raw;
+/**
+ * `--start-at` value: the literal `now` becomes the current instant, written on this machine's
+ * clock, which `--days` are counted at; anything else passes through for the server to validate.
+ */
+export function resolveStartAt(raw: string): string {
+  return raw.trim().toLowerCase() === "now" ? writtenAt(Date.now()) : raw;
 }
 
 /** One line confirming a written schedule (name, enabled state, next fire when known). */

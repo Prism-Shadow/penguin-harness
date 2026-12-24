@@ -81,7 +81,13 @@ import {
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { formatUsd, renderTable } from "@prismshadow/penguin-library-cli/table";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
-import { dayList, dim, getSessionInfo, nextDays } from "@prismshadow/penguin-library-session/cli";
+import {
+  dayList,
+  dim,
+  getSessionInfo,
+  nextDays,
+  resolveStartAt,
+} from "@prismshadow/penguin-library-session/cli";
 import type { OrgMessages } from "./org.messages.js";
 
 const enc = encodeURIComponent;
@@ -265,11 +271,6 @@ function printLine(text: string): void {
 // ---------------------------------------------------------------------------
 // Value parsing and formatting
 // ---------------------------------------------------------------------------
-
-/** `--start-at` value: the literal `now` becomes the current instant; anything else passes through for the server to validate. */
-function resolveStartAt(raw: string): string {
-  return raw.trim().toLowerCase() === "now" ? new Date().toISOString() : raw;
-}
 
 /** A comma-separated flag value as a trimmed list; undefined when absent or empty. */
 function commaList(raw: unknown): string[] | undefined {
