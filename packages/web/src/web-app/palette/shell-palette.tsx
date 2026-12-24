@@ -905,8 +905,10 @@ function usePages(actions: ShellActions): PaletteItem[] {
           {
             id: `page:${key}`,
             title: S.commandPalette.goTo(name),
+            name,
             keywords: [page.title ?? key, page.titleZh ?? "", key],
             icon: <DestinationIcon name={page.icon ?? key} app={pageApp(key)} />,
+            place: page.path,
             run: () => actions.go(page.path),
           },
         ];

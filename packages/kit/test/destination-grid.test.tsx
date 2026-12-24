@@ -73,10 +73,14 @@ const show = (...cards: ReactNode[]) =>
       </TooltipProvider>
     )
   )
-const enter = (id: string) =>
+// The pointer moves onto it, from elsewhere each time: over what is under one at rest no hint opens.
+let place = 0
+const enter = (id: string) => {
+  const at = { bubbles: true, pointerType: "mouse", clientX: ++place }
   act(() => {
-    document.getElementById(id)!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+    for (const type of ["pointerover", "pointermove"]) document.getElementById(id)!.dispatchEvent(new PointerEvent(type, at))
   })
+}
 /** Presses `key` on the focused card; whether something took it. */
 const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => {
