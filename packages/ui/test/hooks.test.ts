@@ -243,7 +243,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
   // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
   // indicator.
-  "ui-start": ["StartDashboard"],
+  "ui-start": ["StartDashboard", "EmptyChatBrand"],
   "ui-library": ["ModelsPage"],
   "ui-ledger": ["StatTile"],
   "ui-empty": ["EmptyState"],

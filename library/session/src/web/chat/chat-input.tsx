@@ -3368,6 +3368,7 @@ export function ChatInput({
             label: modelLabel(pendingModel),
             icon: (
               <ModelMark
+                ink
                 provider={pendingModel.provider}
                 modelId={pendingModel.modelId}
                 name={modelLabel(pendingModel)}
