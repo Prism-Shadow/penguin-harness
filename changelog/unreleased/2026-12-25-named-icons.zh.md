@@ -12,5 +12,4 @@
 
 - 名字列在 `packages/web/src/lib/named-icons.ts`。
 - 插件给链接菜单添加的一行，可以用名字指定图标（`LinkRow.icon`）；在 `glyph` 里传路径数据的写法仍然有效。
-- `AgentAvatar` 的尺寸可以用 rem，例如 `size="1rem"`，会随文字大小变化。
 - 删除了已经没有地方使用的图标表。
