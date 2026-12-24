@@ -119,14 +119,16 @@ export function ImportPickList({
             >
               <Checkbox
                 id={`${rowId}-${i}`}
+                // The cut text is two boxes, which a screen reader would join with a space.
+                aria-label={id}
                 checked={picked.has(id)}
                 disabled={disabled}
                 onCheckedChange={(on) => setOne(id, on)}
               />
               <FieldLabel htmlFor={`${rowId}-${i}`} className="min-w-0 font-mono font-normal">
                 <ModelMark provider="" modelId={id} name={id} />
-                {/* The end holds the family and the version: "opus-5-5", "sonnet-5-5". */}
-                <Truncate position="middle" tail={10} className="flex-1">
+                {/* Room for a version and a size before "-instruct": "3.1-8b-instruct". */}
+                <Truncate position="middle" tail={18} className="flex-1">
                   {id}
                 </Truncate>
               </FieldLabel>
