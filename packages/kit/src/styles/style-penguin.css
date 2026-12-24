@@ -528,8 +528,9 @@
 
   .pk-breadcrumb-link {
     /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
-       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. */
-    @apply hover:text-foreground -mx-1 rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring;
+       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. The
+       2px over and under the line make the link 24px tall to the pointer. */
+    @apply hover:text-foreground -mx-1 -my-0.5 rounded-sm px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .pk-breadcrumb-page {

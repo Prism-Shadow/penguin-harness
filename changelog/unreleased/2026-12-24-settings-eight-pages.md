@@ -12,3 +12,4 @@
 - Searching for "permission" finds Agent access first. A result opened from an empty chat now gets the keyboard focus.
 - A page of a plugin that names no Settings page has a row on General & updates. `SettingsSectionData.category` takes the names of the eight pages; the old names still work.
 - The table of old and new addresses is `packages/web/src/lib/settings-map.ts`. Each page has a folder in `library/setting/src/web/pages`.
+- The way back over a page inside another is easier to hit: a breadcrumb's link is 24 px tall.

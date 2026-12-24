@@ -211,10 +211,9 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   await page.goForward();
   await expect(days).toHaveValue("12");
   await page.reload();
-  await expect(page.locator('nav[data-slot="breadcrumb"] a')).toHaveAttribute(
-    "href",
-    "/settings/storage",
-  );
+  const back = page.locator('nav[data-slot="breadcrumb"] a');
+  await expect(back).toHaveAttribute("href", "/settings/storage");
+  expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(24);
 });
 
 test("Esc returns to where Settings was opened from, also after a reload", async ({ page }) => {

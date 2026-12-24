@@ -12,3 +12,4 @@
 - 搜索「权限」时，Agent 权限排在最前。从空白对话里打开搜索结果后，键盘焦点会落在那项设置上。
 - 插件的页面如果没有指明放在设置的哪一页，「通用与更新」里会有一行打开它。`SettingsSectionData.category` 改用这八页的名称，旧名称仍然可用。
 - 新旧地址的对照表在 `packages/web/src/lib/settings-map.ts`，每一页在 `library/setting/src/web/pages` 里有自己的文件夹。
+- 子页面顶部的返回路径更容易点中：面包屑里的链接高 24 px。
