@@ -244,7 +244,12 @@ export function MarketPluginCard({
       <ThingMenu
         getItems={menu}
         render={
-          <Item size="sm" data-plugin={name} aria-label={title} className="rounded-none py-1.5" />
+          <Item
+            size="sm"
+            data-plugin={name}
+            aria-label={title}
+            className="@container/plugin rounded-none py-1.5"
+          />
         }
       >
         <ItemMedia>{icon}</ItemMedia>
@@ -276,8 +281,11 @@ export function MarketPluginCard({
           {metaLine}
           {progress}
         </ItemContent>
-        {/* On a phone the actions take their own line under the words. */}
-        <ItemActions className="max-sm:w-full max-sm:justify-end">{actions}</ItemActions>
+        {/* In a narrow row (a phone, a large text beside the sidebar) the actions take their own
+            line under the words. */}
+        <ItemActions className="@max-lg/plugin:w-full @max-lg/plugin:justify-end">
+          {actions}
+        </ItemActions>
       </ThingMenu>
     );
   }
