@@ -353,8 +353,18 @@ function useCollecting(
       landed.current = null;
       setHash((n) => n + 1);
     };
+    // The app's own links push their entry, which is no "hashchange".
+    const { navigation } = window as Window & { navigation?: EventTarget };
+    const pushed = (event: Event) => {
+      const { navigationType } = event as Event & { navigationType?: string | null };
+      if (navigationType === "push" && window.location.hash === COLLECT_HASH) again();
+    };
     window.addEventListener("hashchange", again);
-    return () => window.removeEventListener("hashchange", again);
+    navigation?.addEventListener("currententrychange", pushed);
+    return () => {
+      window.removeEventListener("hashchange", again);
+      navigation?.removeEventListener("currententrychange", pushed);
+    };
   }, []);
 
   // Once per history entry: the page is kept, and shown again by Back.

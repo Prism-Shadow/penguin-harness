@@ -123,6 +123,23 @@ it("takes the focus when the address comes to name it on the page itself", async
   window.history.replaceState(null, "", "/tasks");
 });
 
+it("takes the focus when a link of the app leads to it on the page itself", async () => {
+  // The router pushes its entry, which the Navigation API alone tells.
+  const navigation = new EventTarget();
+  vi.stubGlobal("navigation", navigation);
+  const page = await open({ collecting: false, canChange: true });
+  const go = (navigationType: string) =>
+    run(() =>
+      navigation.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType })),
+    );
+  window.history.pushState({ key: "a" }, "", "/tasks#collect");
+  await go("replace");
+  expect(document.activeElement).not.toBe(toggle(page));
+  await go("push");
+  expect(document.activeElement).toBe(toggle(page));
+  window.history.replaceState(null, "", "/tasks");
+});
+
 it("goes back when the server refuses", async () => {
   refuse = true;
   const page = await open({ collecting: false, canChange: true });
