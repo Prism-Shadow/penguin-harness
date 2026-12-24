@@ -824,7 +824,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether their account menu offers company mode.",
+      "Once it is open, each person decides under General whether their Project menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -842,7 +842,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
+          "The app’s language, how chats show their work, and whether your Project menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -1438,7 +1438,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",

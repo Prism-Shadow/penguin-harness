@@ -143,7 +143,7 @@ export function ChatCard() {
   );
 }
 
-/** The person's own switch: whether company mode is in their account menu. */
+/** The person's own switch: whether company mode is in their Project menu. */
 export function CompanyPersonalRow({
   label = S.settings.companyModePersonal,
   description = S.settings.companyModePersonalInfo,
@@ -164,7 +164,7 @@ export function CompanyPersonalRow({
   );
 }
 
-/** Whether company mode is in this person's account menu; only while the server allows it. */
+/** Whether company mode is in this person's Project menu; only while the server allows it. */
 export function CompanyPersonalCard() {
   const { serverEnabled } = useCompany();
   if (!serverEnabled) return null;

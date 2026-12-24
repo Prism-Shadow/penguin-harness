@@ -4,17 +4,17 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   company: {
     everyone: "为所有人开放",
-    mine: "在我的账户菜单里显示",
-    mineHint: "只对你：账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。",
+    mine: "在我的 Project 菜单里显示",
+    mineHint: "只对你：侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。",
   },
 };
 
 const en: typeof zh = {
   company: {
     everyone: "Open to everyone",
-    mine: "Show in my account menu",
+    mine: "Show in my Project menu",
     mineHint:
-      "Only you: adds Company to Work mode in your account menu. Organizations keep running when it is off.",
+      "Only you: adds Company to Work mode in the Project menu at the top of the sidebar. Organizations keep running when it is off.",
   },
 };
 
