@@ -197,6 +197,13 @@ describe("the page's own settings", () => {
   /** What the server does with the next question for its settings, and the next save. */
   let settingsRead: "answers" | "fails";
   let loseAnswer: boolean;
+  /** What a reading and a save under way wait for. */
+  let holdRead: Promise<void> | null;
+  /** How often the settings were read, and the first reading that waits. */
+  let settingsReads: number;
+  let holdFrom: number;
+  let holdSave: Promise<void> | null;
+  let refuseSave: boolean;
   let puts: Values[];
 
   const entryOf = (): PluginConfigEntry => ({
@@ -250,16 +257,25 @@ describe("the page's own settings", () => {
     answers = "at once";
     settingsRead = "answers";
     loseAnswer = false;
+    holdRead = null;
+    settingsReads = 0;
+    holdFrom = 1;
+    holdSave = null;
+    refuseSave = false;
     puts = [];
     stubFetch(async (request) => {
       if (request.path === "/api/admin/plugin-config" && request.method === "GET") {
-        return settingsRead === "fails"
-          ? apiError(500, "internal")
-          : json({ plugins: [entryOf()] });
+        const said =
+          settingsRead === "fails" ? apiError(500, "internal") : json({ plugins: [entryOf()] });
+        settingsReads += 1;
+        if (settingsReads >= holdFrom) await holdRead;
+        return said;
       }
       if (request.path === "/api/admin/plugin-config") {
         const { values: update } = request.body as { values: Values };
         puts.push(update);
+        if (refuseSave) return apiError(500, "internal");
+        await holdSave;
         stored = { ...stored, ...update };
         if (loseAnswer) return apiError(502, "gateway");
         return json({ plugins: [entryOf()] });
@@ -384,6 +400,44 @@ describe("the page's own settings", () => {
     await click(radio("Full access"));
     expect(question()).not.toBeNull();
     expect(puts).toHaveLength(1);
+  });
+
+  it("takes no change while a save is under way, whatever an older reading does", async () => {
+    // The wait before a slow reading shows never ends here, however slow the machine is.
+    const later = window.setTimeout.bind(window);
+    vi.stubGlobal("setTimeout", (run: () => void, ms?: number) =>
+      later(run, ms === 300 ? 1e6 : ms),
+    );
+    const gate = () => {
+      let open!: () => void;
+      return { shut: new Promise<void>((done) => (open = done)), open: () => run(open) };
+    };
+    await open({ defaultPreset: "full-access" });
+    const reading = gate();
+    const save = gate();
+    // A save the server refuses: the page reads again what is stored, and that takes long.
+    refuseSave = true;
+    settingsReads = 0;
+    holdFrom = 2;
+    holdRead = reading.shut;
+    await click(radio("Always ask"));
+    expect(puts).toHaveLength(1);
+    expect(settingsReads).toBe(2);
+    // The next save takes long too, and the reading's answer comes while it is under way.
+    refuseSave = false;
+    holdRead = null;
+    holdSave = save.shut;
+    await click(radio("Read only"));
+    expect(puts).toHaveLength(2);
+    await reading.open();
+    await click(radio("Full access"));
+    expect(puts).toHaveLength(2);
+    await save.open();
+    await settle();
+    expect(isChosen("Read only")).toBe(true);
+    await click(radio("Full access"));
+    expect(question()).not.toBeNull();
+    expect(puts).toHaveLength(2);
   });
 
   it("asks when the server doesn't say what it holds", async () => {

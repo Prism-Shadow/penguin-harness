@@ -230,6 +230,12 @@ export function PluginCard({
   const guard = useContext(SaveGuard);
   /** A change is being asked about: nothing else is stored meanwhile. */
   const asking = useRef(false);
+  /** How many writes have begun: a reading that one overtook no longer speaks for the card. */
+  const writes = useRef(0);
+  const beginWrite = (key: string) => {
+    writes.current += 1;
+    setBusy(key);
+  };
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save; after the first press, as the boxes change. Reset clears it.
@@ -270,7 +276,15 @@ export function PluginCard({
 
   /** Reads the entry again and shows it, for what another window or a lost answer changed. */
   const readAgain = async (entry: PluginConfigEntry): Promise<PluginConfigEntry | null> => {
-    const shown = window.setTimeout(() => setBusy(keyOf(entry.name, "read")), SHOWN_MS);
+    const begun = writes.current;
+    const overtaken = () => writes.current !== begun;
+    // `busy` is the write's once one began: this reading neither sets it nor ends it then.
+    let waits = false;
+    const shown = window.setTimeout(() => {
+      if (overtaken()) return;
+      waits = true;
+      setBusy(keyOf(entry.name, "read"));
+    }, SHOWN_MS);
     let late = 0;
     try {
       const res = await Promise.race([
@@ -278,7 +292,7 @@ export function PluginCard({
         new Promise<null>((done) => (late = window.setTimeout(() => done(null), READ_MS))),
       ]);
       const now = res?.plugins.find((e) => e.name === entry.name) ?? null;
-      if (now !== null && !sameValue(now.values, entry.values)) {
+      if (now !== null && !overtaken() && !sameValue(now.values, entry.values)) {
         onStored(now);
         dispatchPluginConfigSaved({ group: entry.name, card: card.name });
       }
@@ -288,7 +302,7 @@ export function PluginCard({
     } finally {
       clearTimeout(shown);
       clearTimeout(late);
-      setBusy(null);
+      if (waits && !overtaken()) setBusy(null);
     }
   };
 
@@ -319,7 +333,7 @@ export function PluginCard({
     on: { named?: string; onWrite?: () => void } = {},
   ): Promise<boolean> => {
     if (!(await mayStore([[entry, values]], on.named))) return false;
-    setBusy(key);
+    beginWrite(key);
     on.onWrite?.();
     try {
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
@@ -380,7 +394,7 @@ export function PluginCard({
       return update === null ? [] : [[entry, update] as const];
     });
     if (!(await mayStore(updates))) return;
-    setBusy(card.name);
+    beginWrite(card.name);
     setRefused({});
     const saved: PluginConfigEntry[] = [];
     try {
