@@ -22,8 +22,8 @@
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
  * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
- * drawn, and a notice under the summary offers an administrator to turn it on in place; a member
- * is told who can.
+ * drawn. The switch for it stands under the summary, an administrator's, on or off; a member is
+ * told who has it while it is off.
  *
  * Composition (the kit's dashboard block): PageHeader with a Segmented view switch and the
  * refresh button, a StatGroup of outline Stats for the machine, and a Card per table: a Table
@@ -40,6 +40,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -49,7 +50,6 @@ import {
 } from "react";
 import {
   Alert,
-  AlertAction,
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
@@ -81,6 +81,11 @@ import {
   PageHeaderContent,
   PageHeaderTitle,
   InfoPopover,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
   Segmented,
   SegmentedItem,
   Select,
@@ -98,6 +103,7 @@ import {
   Status,
   StatusIcon,
   StatusLabel,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -140,7 +146,7 @@ import type {
   TaskTreeResponse,
   TaskUserInfo,
 } from "../types";
-import { enableSystemUsage, getTaskTree, killTaskSession, signalTaskProcess } from "./api";
+import { getTaskTree, killTaskSession, setSystemUsage, signalTaskProcess } from "./api";
 import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
@@ -294,42 +300,61 @@ function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => vo
 }
 
 /**
- * Collection is off: the administrator's offer to turn it on here, or the member's note. Saving
- * goes through the plugin's settings group, so the Settings dialog shows the same switch.
+ * Whether the server collects CPU and memory: an administrator's switch, in one place whether it is
+ * on or off, and a member's note while it is off. It is the plugin's own setting, so wherever else
+ * its options are drawn, the same value stands. The switch shows the new value at once and goes
+ * back, saying why, when it was refused; the figures come with the next answer.
  */
-function UsageOffNotice({ canChange, onChanged }: { canChange: boolean; onChanged: () => void }) {
+function UsageControl({
+  collecting,
+  canChange,
+  onChanged,
+}: {
+  collecting: boolean;
+  canChange: boolean;
+  /** Reads the page again; resolves with its answer on screen. */
+  onChanged: () => Promise<void>;
+}) {
   const words = S.tasks;
-  const [busy, setBusy] = useState(false);
+  const id = useId();
+  /** The value being written, until the page's own answer has it. */
+  const [writing, setWriting] = useState<boolean | null>(null);
   if (!canChange) {
-    return (
+    return collecting ? null : (
       <Alert>
         <AlertDescription>{words.usageOffMember}</AlertDescription>
       </Alert>
     );
   }
+  const write = async (collect: boolean) => {
+    if (writing !== null) return;
+    setWriting(collect);
+    try {
+      await setSystemUsage(collect);
+      await onChanged();
+    } catch (err) {
+      toastApiError(err, { text: words.usageFailed(collect, apiErrorText(err)) });
+    } finally {
+      setWriting(null);
+    }
+  };
   return (
-    <Alert>
-      <AlertDescription>{words.usageOffAdmin}</AlertDescription>
-      <AlertAction>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            enableSystemUsage()
-              .then(onChanged)
-              .catch((err: unknown) =>
-                toastApiError(err, { text: words.turnOnUsageFailed(apiErrorText(err)) }),
-              )
-              .finally(() => setBusy(false));
-          }}
-        >
-          {busy && <Spinner data-icon="inline-start" />}
-          {words.turnOnUsage}
-        </Button>
-      </AlertAction>
-    </Alert>
+    <Item variant="outline" size="sm" className="flex-nowrap">
+      <ItemContent>
+        <ItemTitle id={`${id}-name`}>{words.usage}</ItemTitle>
+        <ItemDescription id={`${id}-info`} className="line-clamp-none">
+          {words.usageInfo}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          checked={writing ?? collecting}
+          aria-labelledby={`${id}-name`}
+          aria-describedby={`${id}-info`}
+          onCheckedChange={(collect) => void write(collect)}
+        />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -882,9 +907,7 @@ export function TaskManagerPage() {
           </StatDescription>
         </Stat>
       </StatGroup>
-      {!usageShown && (
-        <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
-      )}
+      {tree.systemUsage !== undefined && <UsageControl {...tree.systemUsage} onChanged={refresh} />}
 
       {allShownSessions.length === 0 ? (
         <Empty>
