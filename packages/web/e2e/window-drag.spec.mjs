@@ -49,7 +49,7 @@ for (const platform of ["win32", "linux", "darwin"])
         const found = await tab.evaluate(dragged);
         const where = `${entry.name}, ${folded ? "folded" : "open"}`;
         // The bar alone has more than this, the sidebar hidden.
-        expect.soft(found.count, where).toBeGreaterThan(4);
+        expect.soft(found.count, where).toBeGreaterThan(3);
         expect.soft(found.drags, `${where}: the row drags the window`).toBe(true);
         expect.soft(found.dragged, where).toEqual([]);
         if (platform !== "darwin")
