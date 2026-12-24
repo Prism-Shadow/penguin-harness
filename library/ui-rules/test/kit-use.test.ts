@@ -5,6 +5,7 @@ const KIT: LibraryParts = {
   from: "@prismshadow/penguin-kit",
   components: new Set(["Badge", "Button", "Card", "Item"]),
   slots: new Set(["item-content"]),
+  before: "@prismshadow/penguin-ui",
 };
 const IMPORT = 'import { Button, Card, Item as Row } from "@prismshadow/penguin-kit";\n';
 const use = (body: string, path = "library/x/src/web/a.tsx") =>
@@ -25,6 +26,8 @@ describe("what is made by hand", () => {
     ["an own turning width", "width", '<div className="@max-[31rem]:hidden" />'],
     ["reaching into a part", "reach", '<Card className="[&_svg]:size-4" />'],
     ["a forced class", "forced", '<Card className="p-0!" />'],
+    ["a frame put on a part", "frame", '<Card className="border bg-card" />'],
+    ["a frame under the pointer", "frame", '<Card className="hover:shadow-lg" />'],
   ])("finds %s", (_, kind, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([kind]);
   });
@@ -33,11 +36,18 @@ describe("what is made by hand", () => {
     ["parts of the library", '<Card className="p-4"><Button>Save</Button></Card>'],
     ["a tag a part is told to be", '<Row render={<button type="button" />}>Open</Row>'],
     ["a size the theme or a variable gives", '<div className="w-64 h-[var(--row-height)]" />'],
-    ["a state of the element itself", '<Card className="[&:hover]:bg-accent" />'],
+    ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
     ["an alert that only speaks", '<div role="alert">Lost</div>'],
+    ["a part's own corner and place", '<Card className="mt-4 rounded-lg" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
   ])("leaves alone %s", (_, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([]);
+  });
+
+  it("finds a box whose classes stand in a constant or a table", () => {
+    const text =
+      'const BOX = "rounded-lg border bg-card p-2";\nconst LOOK = { box: "rounded-md border px-2" };\n';
+    expect(kinds(text)).toEqual(["box", "box"]);
   });
 
   it("finds own CSS over a part, and leaves other CSS alone", () => {
@@ -67,6 +77,37 @@ describe("what is made by hand", () => {
   });
 });
 
+describe("the library of before", () => {
+  const found = (text: string, path = "library/x/src/web/a.tsx") =>
+    kitUse([{ path, text }], KIT).hands.map((h) => [h.kind, h.beside]);
+  it.each([
+    ['import { Button, toastError } from "@prismshadow/penguin-ui";', "Button"],
+    ['import type { Failure } from "@prismshadow/penguin-ui";', undefined],
+    ['export { boot } from "@prismshadow/penguin-ui/boot";', undefined],
+    ['const ui = await import("@prismshadow/penguin-ui/a2ui");', undefined],
+  ])("counts each import: %s", (line, beside) => {
+    expect(found(`${line}\n`)).toEqual([["before", beside]]);
+  });
+  it("counts its sheet and its classes in a plain page", () => {
+    const page = '<link rel="stylesheet" href="/workbench-ui.css" />\n<p class="wb-muted">Hi</p>\n';
+    expect(found(page, "a.html")).toHaveLength(2);
+  });
+  it("leaves a comment about it alone", () => {
+    expect(found('// was: import { Button } from "@prismshadow/penguin-ui";\n')).toEqual([]);
+  });
+});
+
+it("counts, inside the library, what is off its own scale, and not what makes a part", () => {
+  const text =
+    'import { Button } from "./button";\nexport const Box = () => (\n  <div className="rounded-lg border w-[13px]"><Button /><button /></div>\n);\n';
+  const { files, hands } = kitUse([{ path: "packages/kit/src/box.tsx", text }], {
+    ...KIT,
+    inside: true,
+  });
+  expect(files[0]!.parts).toBe(1);
+  expect(hands.map((h) => h.kind)).toEqual(["size"]);
+});
+
 describe("a place that stays", () => {
   const box = (comment: string) =>
     `export const View = () => (\n  // ${comment}\n  <div className="rounded-lg border" />\n);\n`;
@@ -81,6 +122,13 @@ describe("a place that stays", () => {
       expect(use(box(comment)).hands[0]!.reason).toBeUndefined();
     },
   );
+});
+
+it("names an excuse that excuses nothing", () => {
+  const text = `export const View = () => (\n  // ui-allow hand-box, hand-size: the frame of a photograph\n  <div className="rounded-lg border" />\n);\n`;
+  expect(use(text).unused).toEqual([
+    { path: "library/x/src/web/a.tsx", line: 3, kind: "hand-size" },
+  ]);
 });
 
 it("counts parts, what is drawn by hand and what only places things", () => {

@@ -17,7 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { countHands, HAND_KINDS, readScreens } from "./lib/kit-use.mjs";
+import { countHands, HAND_KINDS, MAKES_A_PART, readScreens } from "./lib/kit-use.mjs";
 
 const here = resolve(import.meta.dirname, "..");
 const flag = (name) => process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -35,7 +35,7 @@ if (flag("json")) {
   await new Promise((done) => process.stdout.write(`${JSON.stringify(results, null, 1)}\n`, done));
   process.exit(0);
 }
-for (const { name, files: read, hands } of results) {
+for (const { name, inside, files: read, hands } of results) {
   const files = read.filter((f) => f.path.includes(part));
   if (files.length === 0) continue;
   const [parts, byHand, plain] = ["parts", "byHand", "plain"].map((k) =>
@@ -49,14 +49,20 @@ for (const { name, files: read, hands } of results) {
     (h) => h.path.includes(part) && (only === undefined || only.includes(h.kind)),
   );
   const open = shown.filter((h) => h.reason === undefined);
-  console.log(`  ${open.length} places by hand, ${shown.length - open.length} more justified`);
+  console.log(
+    `  ${open.length} places by hand, ${shown.length - open.length} more excused with a reason`,
+  );
+  if (inside)
+    console.log(
+      `  Not counted here, because it is what makes a part: ${[...MAKES_A_PART].map((k) => HAND_KINDS[k]).join("; ")}`,
+    );
   for (const [kind, says] of Object.entries(HAND_KINDS)) {
     const own = shown.filter((h) => h.kind === kind);
     if (own.length === 0) continue;
     const left = own.filter((h) => h.reason === undefined);
     const kept = own.length - left.length;
     console.log(
-      `  ${String(left.length).padStart(5)}  ${kind}: ${says}, in ${new Set(left.map((h) => h.path)).size} files${kept > 0 ? `; ${kept} justified` : ""}`,
+      `  ${String(left.length).padStart(5)}  ${kind}: ${says}, in ${new Set(left.map((h) => h.path)).size} files${kept > 0 ? `; ${kept} excused` : ""}`,
     );
     if (all || only !== undefined)
       for (const h of own)

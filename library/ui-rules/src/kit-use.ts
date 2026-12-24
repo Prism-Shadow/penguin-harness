@@ -69,6 +69,12 @@ export interface Drawn {
 export interface KitUse {
   readonly files: readonly Drawn[];
   readonly hands: readonly Hand[];
+  /** Excuses for something by hand that excuse nothing: the place is gone, or the kind is misspelt. */
+  readonly unused: readonly {
+    readonly path: string;
+    readonly line: number;
+    readonly kind: string;
+  }[];
 }
 
 const HOST = /^((?:motion|m)\.)?[a-z][\w-]*$/;
@@ -111,8 +117,11 @@ const short = (text: string, most = 90) => {
   return one.length > most ? `${one.slice(0, most)}…` : one;
 };
 
-/** What is made by hand wherever a library is made: its controls, their boxes and pictures, its own sheet. */
-const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
+/**
+ * What is made by hand wherever a library is made: its controls, their boxes and pictures, its own
+ * sheet, and a part that places what is inside it.
+ */
+export const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
   "raw-control",
   "role",
   "svg",
@@ -120,6 +129,7 @@ const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
   "css",
   "twin",
   "frame",
+  "reach",
 ]);
 
 /** The part a box by hand most looks like, from its tag and what it wears. */
@@ -290,7 +300,8 @@ export function kitUse(
         if (!ofLibrary(element.tag)) continue;
         parts++;
         const dress = (wears.get(element) ?? []).filter(
-          (c) => c.variants.length === 0 && FRAME.test(c.utility),
+          // Also only under the pointer or in the dark; what reaches further in is counted as that.
+          (c) => FRAME.test(c.utility) && !reaches(c),
         );
         if (dress.length > 0)
           put("frame", element.at, `<${element.tag}> ${dress.map((c) => c.token).join(" ")}`);
@@ -327,6 +338,16 @@ export function kitUse(
 
     read.push({ path: source.path, parts, byHand: drawn.length, plain });
 
+    // A box kept in a constant, or handed to a part for something inside it.
+    for (const { classes, element } of source.classes) {
+      const still = classes.filter((c) => c.variants.length === 0);
+      if (element !== null || source.kind === "style" || !still.some((c) => SHAPED.test(c.utility)))
+        continue;
+      if (!classes.some((c) => GROUND.test(c.utility))) continue;
+      const near = nearest("div", classes);
+      const known = library.components.has(near) ? near : undefined;
+      put("box", classes[0]!.at, classes.map((c) => c.token).join(" "), known);
+    }
     for (const { classes } of source.classes)
       for (const c of classes) {
         // `!assets/*` is a file left out, not a class.
@@ -435,20 +456,29 @@ export function kitUse(
     );
   }
   const allowed = new Map(sources.map((s) => [s.path, allowances(s)]));
+  const met = new Set<string>();
+  const judged = hands.map((hand) => {
+    const own = `hand-${hand.kind}`;
+    const names = /^(raw-control|role)$/.test(hand.kind) ? [own, "raw-control"] : [own];
+    const allowance = allowed
+      .get(hand.path)!
+      .find(
+        (a) => hand.line >= a.from && hand.line <= a.to && a.rules.some((r) => names.includes(r)),
+      );
+    if (allowance === undefined) return hand;
+    met.add(`${hand.path} ${allowance.line} ${own}`);
+    return isReason(allowance.reason) ? { ...hand, reason: allowance.reason } : hand;
+  });
   return {
     files: read,
-    hands: hands.map((hand) => {
-      const names = [
-        `hand-${hand.kind}`,
-        ...(/^(raw-control|role)$/.test(hand.kind) ? ["raw-control"] : []),
-      ];
-      const reason = allowed
-        .get(hand.path)!
-        .find(
-          (a) => hand.line >= a.from && hand.line <= a.to && a.rules.some((r) => names.includes(r)),
-        )?.reason;
-      return reason !== undefined && isReason(reason) ? { ...hand, reason } : hand;
-    }),
+    hands: judged,
+    unused: [...allowed].flatMap(([path, own]) =>
+      own.flatMap(({ rules, line }) =>
+        rules
+          .filter((kind) => kind.startsWith("hand-") && !met.has(`${path} ${line} ${kind}`))
+          .map((kind) => ({ path, line, kind })),
+      ),
+    ),
   };
 }
 
