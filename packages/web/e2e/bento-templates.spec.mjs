@@ -86,4 +86,5 @@ test("the arrow keys turn the slides while presenting, and Escape ends it", asyn
   await page.keyboard.press("Escape");
   await expect(app.locator("#player-frame")).toHaveCount(0);
   await expect(app.locator('[data-press="present"]')).toBeVisible();
+  await expect(app.locator("#editor")).toBeFocused();
 });

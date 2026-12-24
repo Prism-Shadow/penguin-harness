@@ -112,6 +112,7 @@ let frame: HTMLIFrameElement | null = null;
 export const setEditorFrame = (element: HTMLIFrameElement | null) => {
   frame = element;
 };
+export const focusEditor = () => frame?.focus();
 
 // ---- the list -----------------------------------------------------------------------------
 

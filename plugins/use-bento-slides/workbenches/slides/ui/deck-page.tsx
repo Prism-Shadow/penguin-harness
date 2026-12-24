@@ -9,7 +9,7 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import { ChatPanel } from "./chat-panel.js";
-import { keepCopy, page, setEditorFrame, setSide } from "./deck.js";
+import { focusEditor, keepCopy, page, setEditorFrame, setSide } from "./deck.js";
 import { S } from "./strings.js";
 
 /** The deck in show: the arrow keys turn its pages, Escape goes back to the editor. */
@@ -37,6 +37,9 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
     return () => {
       window.removeEventListener("message", hear);
       window.removeEventListener("keydown", key);
+      // The keyboard goes back to the slides, not away with the player.
+      window.focus();
+      focusEditor();
     };
   }, [token, onClose]);
   return (
