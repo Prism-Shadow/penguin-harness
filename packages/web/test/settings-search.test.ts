@@ -55,7 +55,7 @@ describe("settings search", () => {
   it("finds a row by its English name in the Chinese interface, named in Chinese", () => {
     const [first] = searchSettings("proxy address", admin);
     expect(first?.label).toBe(zh.settings.proxyAddress);
-    expect(first?.where).toBe(zh.settingsPage.pages.server.title);
+    expect(first?.where).toBe("服务端");
   });
 
   it("finds the sidebar's transparency only where its row is, and never as the picture's", () => {
