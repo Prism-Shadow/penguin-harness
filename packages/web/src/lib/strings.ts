@@ -2320,8 +2320,9 @@ export const zh = {
 
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
-    /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `检测到变更：${updated} 个可更新`,
+    /** The Agents page's notice: how many of this server's Agents are behind. */
+    agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
+    agentsUpdate: "更新",
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "现在更新",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -2930,9 +2931,6 @@ export const zh = {
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
     sessionCount: (n: number): string => `${n} 个对话`,
     toolCount: (n: number): string => `${n} 个工具`,
-    vaultKeyCount: (n: number): string => `${n} 个密钥`,
-    scheduleCount: (n: number): string => `${n} 个定时任务`,
-    memoryCount: (n: number): string => `${n} 条记忆`,
     updatedAt: "最后修改",
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
@@ -3112,8 +3110,6 @@ export const zh = {
     /** The hint on a machine Agent's `[SSH: …]` tag: whose Agent this is, and where its actions go. */
     onMachineHint: (machine: string) =>
       `这个 Agent 在 ${machine} 上：设置、对话与删除都在那台机器上进行，和本服务端同 id 的 Agent 互不相干。`,
-    /** The disabled Usage button on a machine's Agent: what the usage center counts. */
-    usageThisServerOnly: "成本中心只统计本服务端的 Agent",
     /** Why a connected machine's Agent cards wait: its list has not answered in this page load yet. */
     readingMachineAgents: (machine: string): string => `正在读取 ${machine} 的 Agent…`,
     /** Delete's confirmation for a machine's Agent: the machine it is deleted on. */
@@ -3122,19 +3118,23 @@ export const zh = {
     deleteAgent: "删除 Agent",
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `「${name}」的更多操作`,
-    builtinUndeletable: "内置 Agent 不可被删除",
+    /** The Agents page's one button for a new Agent; its menu holds the ways. */
+    newAgent: "新建 Agent",
+    ways: {
+      ai: "让 AI 创建",
+      aiHint: "说出用途，AI 写好它",
+      manual: "自己填写",
+      manualHint: "名称、描述和要装的插件",
+      import: "导入 Agent",
+      importHint: "从文件，或从 Claude Code、Codex 等",
+    },
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
     systemDescription: "负责模型库、插件市场、机器管理和成本中心。",
-    /** The pill after its name on the Agents page, and what the pill means. */
-    systemTag: "系统",
-    systemTagHint: "系统 Agent 拥有系统应用；它不对话、不装插件，也不能删除或导出。",
     /** Its settings page's Plugins tab: the system apps it owns, listed read-only. */
     systemAppsDesc: "系统 Agent 拥有的系统应用。它们随平台提供，从应用中心打开。",
     systemAppsEmpty: "还没有系统应用。",
     systemInventoryHint: "系统 Agent 的已装内容可供查看。",
-    pluginCountUnknown: "该来源未提供插件数量",
-    systemAppCount: (n: number) => `${n} 个系统应用`,
     /** The Agents page's notice to the owner: an Agent of theirs holds the id reserved for the system Agent. */
     systemIdHeld: (name: string): string =>
       `Agent「${name}」占用了系统 Agent 的保留 id。导出它，以另一个 id 导入，再删除它；系统 Agent 会在下次加载时补齐。`,
@@ -3316,8 +3316,6 @@ export const zh = {
       "此操作会用当前默认值覆盖该 Agent 的现有配置：自定义系统提示词、工具列表、模型/压缩参数与 MCP Server 全部被替换，仅保留名称、描述与作者。与 Skill 更新一样不可撤销，确认继续？",
     resetConfigDone: "配置已还原为当前默认值",
     kernelOutdatedHint: "默认配置有新版本",
-    /** The Agents-list card's dark-red capsule on an outdated Agent — a control, not a label: it opens the settings overview where the update runs. */
-    kernelUpdateNeeded: "默认配置需要更新",
     kernelUpdateTitle: "更新默认配置",
     kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
@@ -8023,7 +8021,6 @@ export const zh = {
         "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      ceoCannotLeave: "CEO 不能离任",
       setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
@@ -8435,8 +8432,6 @@ export const zh = {
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
-      /** Why the all-hands channel's menu has no archive row; what that channel IS stays in the "?" above. */
-      allHandsNoArchive: "全员频道不可归档",
       /** The new-channel dialog. */
       createTitle: "新建频道",
       creating: "创建中…",
