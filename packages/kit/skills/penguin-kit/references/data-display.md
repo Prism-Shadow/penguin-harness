@@ -57,12 +57,10 @@ Card
 
 ### Flush
 
-Use `flush` for a list or a table that reaches the card’s edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room.
+Use `flush` for a list or a table that reaches the card’s edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room and gets a line under it.
 
 ```tsx
-<Card flush>
-  <Table>…</Table>
-</Card>
+<Card flush>…</Card>
 ```
 
 ## Item

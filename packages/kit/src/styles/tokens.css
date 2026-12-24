@@ -85,7 +85,7 @@
   /* Text one reads at length: an answer, a document. */
   --text-15: 0.9375rem;
   /* Code in a sentence, by the size of the sentence. */
-  --text-code: 0.875em;
+  --text-inline-code: 0.875em;
   /* Under this window a dock at the side lies over the page. */
   --breakpoint-dock: 38rem;
   /* The least a mouse and a finger can hit, in pixels: a smaller text size shrinks no target. */

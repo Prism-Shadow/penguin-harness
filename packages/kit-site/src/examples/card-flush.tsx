@@ -18,7 +18,7 @@ const RUNS = [
 export default function CardFlush() {
   return (
     <Card flush className="w-full max-w-sm">
-      <CardHeader className="border-b">
+      <CardHeader>
         <CardTitle>Runs today</CardTitle>
         <CardDescription>All three are finished.</CardDescription>
       </CardHeader>
