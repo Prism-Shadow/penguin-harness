@@ -27,7 +27,14 @@ corepack enable
 ```
 
 `corepack enable` writes next to the `node` it belongs to. On `EACCES`/`EPERM`, or with a Node that
-has no Corepack, run `npm install -g pnpm` instead; pnpm switches to the pinned version by itself.
+has no Corepack, run `npm install -g pnpm` instead; pnpm switches to the pinned version by itself. If
+npm may not write there either (a Node installed for all users), keep pnpm in your home, and put it on
+`PATH` in every shell you use:
+
+```sh
+npm install -g --prefix "$HOME/.local" pnpm
+export PATH="$HOME/.local/bin:$PATH"
+```
 
 ## 2. Clone and install
 
