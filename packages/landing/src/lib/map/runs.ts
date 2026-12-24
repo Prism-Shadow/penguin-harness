@@ -64,7 +64,7 @@ export const COMPUTER_BOXES = {
   traces: {
     place: "engine/disk/traces",
     title: t("traces/", "traces/"),
-    note: t("每一步的记录", "every step, on disk"),
+    note: t("每一步的记录", "every step"),
   },
 } satisfies Record<string, RunBox>;
 
