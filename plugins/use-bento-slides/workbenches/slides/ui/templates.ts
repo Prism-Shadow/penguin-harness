@@ -1,3 +1,6 @@
+import type { Locale } from "./strings.js";
+import type { DeckDoc, DeckElement, Slide } from "./types.js";
+
 // These starters use the same editable text and shapes as a document drawn in Bento.
 const copy = {
   en: {
@@ -132,7 +135,17 @@ const palettes = {
   },
 };
 
-function text(id, value, x, y, w, h, fontSize, color, fontWeight = 400) {
+function text(
+  id: string,
+  value: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fontSize: number,
+  color: string,
+  fontWeight = 400,
+): DeckElement {
   return {
     id,
     type: "text",
@@ -153,7 +166,7 @@ function text(id, value, x, y, w, h, fontSize, color, fontWeight = 400) {
     opacity: 1,
   };
 }
-function rect(id, x, y, w, h, fill) {
+function rect(id: string, x: number, y: number, w: number, h: number, fill: string): DeckElement {
   return {
     id,
     type: "shape",
@@ -169,7 +182,7 @@ function rect(id, x, y, w, h, fill) {
     opacity: 1,
   };
 }
-const slide = (id, background, notes, elements) => ({
+const slide = (id: string, background: string, notes: string, elements: DeckElement[]): Slide => ({
   id,
   background,
   notes,
@@ -177,19 +190,21 @@ const slide = (id, background, notes, elements) => ({
   elements,
 });
 
-export function deckTemplates(locale) {
-  return Object.entries(copy[locale]).map(([id, entry]) => ({
+export type TemplateId = keyof typeof palettes;
+
+export function deckTemplates(locale: Locale) {
+  return (Object.keys(palettes) as TemplateId[]).map((id) => ({
     id,
-    label: entry.label,
-    title: entry.title,
+    label: copy[locale][id].label,
+    title: copy[locale][id].title,
   }));
 }
-export function templateDeck(locale, key, title) {
+export function templateDeck(locale: Locale, key: TemplateId, title: string): DeckDoc {
   const c = copy[locale][key],
     p = palettes[key];
   // A long user-entered title stays inside the editable cover in either language.
   const ems = Array.from(title).reduce(
-    (sum, char) => sum + (char.codePointAt(0) < 256 ? 0.64 : 1),
+    (sum, char) => sum + (char.codePointAt(0)! < 256 ? 0.64 : 1),
     0,
   );
   const titleSize = Math.min(
@@ -205,7 +220,7 @@ export function templateDeck(locale, key, title) {
   ]);
   const scope = slide("scope", p.paper, c.scopeNote, [
     text("title", c.scope, 80, 65, 1120, 135, 60, p.ink, 730),
-    ...c.scopeItems.flatMap(([label, body], i) => {
+    ...c.scopeItems.flatMap(([label = "", body = ""], i) => {
       const x = 80 + i * 578;
       return [
         rect("line-" + i, x, 251, 522, 7, p.accent),
@@ -216,7 +231,7 @@ export function templateDeck(locale, key, title) {
   ]);
   const stages = slide("stages", p.paper, c.stagesNote, [
     text("title", c.stages, 80, 65, 1120, 132, 60, p.ink, 730),
-    ...c.stageItems.flatMap(([label, body], i) => {
+    ...c.stageItems.flatMap(([label = "", body = ""], i) => {
       if (key === "retro") {
         const x = 80 + i * 380;
         return [

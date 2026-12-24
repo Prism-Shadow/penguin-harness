@@ -18,6 +18,8 @@
  *   it and writes nothing through it.
  * - Given a file the page built for a download, it is kept in the cache folder, not the data
  *   folder, and downloads as it was sent.
+ * - Given decks, the list has each one's first slide for its picture, and none for a slide too big
+ *   to list.
  * - Given a host without data folders, the handler says so instead of failing.
  */
 import { mkdirSync } from "node:fs";

@@ -5,7 +5,8 @@ const en = {
   fileMenu: "File",
   newDeck: "New",
   saveDeck: "Save presentation",
-  saveFailed: (why) => `Could not save this presentation (${why}). Your edits are still open.`,
+  saveFailed: (why: string) =>
+    `Could not save this presentation (${why}). Your edits are still open.`,
   notSaved: "Not saved",
   pptx: "Export as PowerPoint file (.pptx)",
   unsupportedPowerPoint:
@@ -30,6 +31,7 @@ const en = {
   historyFailed: "Couldn’t load earlier versions. Reopen version history to try again.",
   restoreVersion: "Restore",
   askAi: "AI chat",
+  format: "Format",
   railTitle: "Ask AI to change this deck",
   newChat: "New conversation",
   chooseModel: "Choose chat model",
@@ -40,14 +42,14 @@ const en = {
     "This Project has no default model yet. Choose a model with the model button, then send again.",
   choiceReadFailed: "Could not refresh the model selection.",
   handoffFailed: "The model switch failed.",
-  modelFailed: (reason) => `Could not select a model. ${reason}`,
+  modelFailed: (reason: string) => `Could not select a model. ${reason}`,
   choiceCancel: "Cancel",
   choiceApply: "Switch",
   effortCost:
     "Changing the thinking level can invalidate the cached conversation prefix and increase input costs.",
-  modelCost: (target) =>
+  modelCost: (target: string) =>
     `Switch this conversation to ${target}? The handoff may summarize the current conversation using the previous model.`,
-  choiceFailed: (reason) => `Could not update the conversation settings. ${reason}`,
+  choiceFailed: (reason: string) => `Could not update the conversation settings. ${reason}`,
   send: "Send",
   stop: "Stop",
   promptPlaceholder: "Describe the change, for example: make this slide a bar chart of the numbers",
@@ -62,7 +64,7 @@ const en = {
   unsupportedBody:
     "Slides keeps each deck in a file the editor and the Agent both write, which this server does not offer yet. Update PenguinHarness, then reload.",
   untitled: "Untitled deck",
-  slides: (n) => (n === 1 ? "1 slide" : `${n} slides`),
+  slides: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
   opening: "Opening editor…",
   synced: "Saved",
   saving: "Saving…",
@@ -71,30 +73,68 @@ const en = {
   offline: "Not saved: the server cannot be reached",
   hintEmpty:
     "Ask for a change in plain words. The Agent edits the deck file and the slides update here as it saves. You can keep editing meanwhile.",
-  contextSlide: (n, total) => `Slide ${n} of ${total}`,
-  contextSelection: (n) => (n === 1 ? "1 element selected" : `${n} elements selected`),
-  clashes: (n) =>
+  contextSlide: (n: number, total: number) => `Slide ${n} of ${total}`,
+  contextSelection: (n: number) => (n === 1 ? "1 element selected" : `${n} elements selected`),
+  clashes: (n: number) =>
     n === 1
       ? "You and the Agent changed the same property; yours was kept. The Agent's version is in the deck's history."
       : `You and the Agent changed the same ${n} properties; yours were kept. The Agent's version is in the deck's history.`,
-  badFile: (why) =>
+  badFile: (why: string) =>
     `The deck file cannot be read right now (${why}). It loads again as soon as it is valid.`,
   gone: "This deck's file was removed.",
   keepCopy: "Keep what you see as a new deck",
   historyEmpty:
     "No earlier versions yet. When a save replaces the other side's version, that version is kept here.",
   versionBy: { agent: "The Agent's version", editor: "Your version" },
-  restoreFailed: (why) => `That version could not be restored: ${why}.`,
-  importFailed: (why) => `That file could not be imported: ${why}.`,
-  askFailed: (why) => `The request could not be sent: ${why}`,
+  restoreFailed: (why: string) => `That version could not be restored: ${why}.`,
+  importFailed: (why: string) => `That file could not be imported: ${why}.`,
+  askFailed: (why: string) => `The request could not be sent: ${why}`,
   aiFailed: "The Agent stopped without an answer.",
+  recent: "Recently edited",
+  layouts: "Start from a layout",
+  sample: "Sample deck",
+  rename: "Rename",
+  remove: "Delete",
+  more: "More",
+  empty: "Your decks appear here.",
+  listFailed: "Couldn’t load your decks.",
+  retry: "Retry",
+  renameTitle: "Rename deck",
+  saveName: "Save",
+  renameFailed: "Couldn’t save the new name. Try again.",
+  renameConflict: "This deck has just changed. Close this and rename it again.",
+  removeTitle: (title: string) => `Delete “${title}”?`,
+  removeBody:
+    "Its slides, its earlier versions and its AI conversation are deleted. This can’t be undone.",
+  removeDeck: "Delete deck",
+  removeFailed: "Couldn’t delete this deck. Try again.",
+  openFailed: "Couldn’t open this deck. Try again.",
+  backToDecks: "Back to all decks",
+  sampleFailed: "Couldn’t open the sample. Try again.",
+  thinking: "Thinking",
+  queued: "Waiting for the change before it",
+  working: "Working",
+  stopped: "Stopped",
+  allow: "Allow",
+  deny: "Deny",
+  approvalTitle: (what: string) => `The Agent asks to: ${what}`,
+  startShort: "What is the deck about?",
+  promptShort: "Describe the change",
+  tools: {
+    exec_command: "Run a command",
+    read_file: "Read a file",
+    write_file: "Write a file",
+    edit_file: "Edit a file",
+    run_subagent: "Ask an assistant",
+  } as Record<string, string>,
+  toolCall: "Tool call",
 };
 
-const zh = {
+const zh: typeof en = {
   fileMenu: "文件",
   newDeck: "新建",
   saveDeck: "保存演示文稿",
-  saveFailed: (why) => `无法保存这份文稿（${why}），编辑内容仍保留在这里。`,
+  saveFailed: (why: string) => `无法保存这份文稿（${why}），编辑内容仍保留在这里。`,
   notSaved: "未保存",
   pptx: "导出为 PowerPoint 文件（.pptx）",
   unsupportedPowerPoint: "文稿含有尚不能导出到 PowerPoint 的媒体或图形。下载 HTML 可保留整份文稿。",
@@ -118,6 +158,7 @@ const zh = {
   historyFailed: "无法读取历史版本。重新打开历史版本即可重试。",
   restoreVersion: "恢复",
   askAi: "AI 对话",
+  format: "格式",
   railTitle: "让 AI 修改这份文稿",
   newChat: "新对话",
   chooseModel: "选择对话模型",
@@ -127,12 +168,12 @@ const zh = {
   noModel: "这个项目还没有默认模型。点模型按钮选一个模型，再发送。",
   choiceReadFailed: "未能刷新模型选择。",
   handoffFailed: "模型切换失败。",
-  modelFailed: (reason) => `未能选择对话模型。${reason}`,
+  modelFailed: (reason: string) => `未能选择对话模型。${reason}`,
   choiceCancel: "取消",
   choiceApply: "切换",
   effortCost: "切换思考等级可能使已有对话的前缀缓存失效，增加输入费用。",
-  modelCost: (target) => `切换这段对话到 ${target}？交接时可能使用原模型生成对话摘要。`,
-  choiceFailed: (reason) => `未能更新对话设置。${reason}`,
+  modelCost: (target: string) => `切换这段对话到 ${target}？交接时可能使用原模型生成对话摘要。`,
+  choiceFailed: (reason: string) => `未能更新对话设置。${reason}`,
   send: "发送",
   stop: "停止",
   promptPlaceholder: "描述要改什么，例如：把这一页的数字做成柱状图",
@@ -146,7 +187,7 @@ const zh = {
   unsupportedBody:
     "幻灯片工作台把每份文稿存成一个编辑器与 Agent 都能写的文件，当前服务端还不提供这项能力。请更新 PenguinHarness 后重新载入。",
   untitled: "未命名文稿",
-  slides: (n) => `${n} 页`,
+  slides: (n: number) => `${n} 页`,
   opening: "正在打开编辑器…",
   synced: "已保存",
   saving: "正在保存…",
@@ -155,22 +196,60 @@ const zh = {
   offline: "未保存：连不上服务端",
   hintEmpty:
     "用一句话说出要改什么。Agent 修改文稿文件，保存后这里的幻灯片随即更新；其间你可以继续编辑。",
-  contextSlide: (n, total) => `第 ${n} 页，共 ${total} 页`,
-  contextSelection: (n) => `已选 ${n} 个元素`,
-  clashes: (n) => `你和 Agent 改了同样的 ${n} 处属性，已保留你的修改；Agent 的版本在文稿历史里。`,
-  badFile: (why) => `文稿文件暂时读不出来（${why}）；文件恢复合法后会自动载入。`,
+  contextSlide: (n: number, total: number) => `第 ${n} 页，共 ${total} 页`,
+  contextSelection: (n: number) => `已选 ${n} 个元素`,
+  clashes: (n: number) =>
+    `你和 Agent 改了同样的 ${n} 处属性，已保留你的修改；Agent 的版本在文稿历史里。`,
+  badFile: (why: string) => `文稿文件暂时读不出来（${why}）；文件恢复合法后会自动载入。`,
   gone: "这份文稿的文件已被删除。",
   keepCopy: "把眼前这份另存为新文稿",
   historyEmpty: "还没有历史版本。一方保存时替换了另一方的版本，被替换的版本会留在这里。",
   versionBy: { agent: "Agent 的版本", editor: "你的版本" },
-  restoreFailed: (why) => `无法恢复这个版本：${why}。`,
-  importFailed: (why) => `无法导入这个文件：${why}。`,
-  askFailed: (why) => `请求没有发出：${why}`,
+  restoreFailed: (why: string) => `无法恢复这个版本：${why}。`,
+  importFailed: (why: string) => `无法导入这个文件：${why}。`,
+  askFailed: (why: string) => `请求没有发出：${why}`,
   aiFailed: "Agent 没有给出回答就停止了。",
+  recent: "最近编辑",
+  layouts: "从版式开始",
+  sample: "示例文稿",
+  rename: "重命名",
+  remove: "删除",
+  more: "更多",
+  empty: "你的文稿会出现在这里。",
+  listFailed: "无法读取文稿。",
+  retry: "重试",
+  renameTitle: "重命名文稿",
+  saveName: "保存",
+  renameFailed: "无法保存新名称，请重试。",
+  renameConflict: "这份文稿刚刚被修改。请关闭后重新命名。",
+  removeTitle: (title: string) => `删除《${title}》？`,
+  removeBody: "幻灯片、历史版本和 AI 对话会一并删除，无法撤销。",
+  removeDeck: "删除文稿",
+  removeFailed: "无法删除这份文稿，请重试。",
+  openFailed: "无法打开文稿，请重试。",
+  backToDecks: "返回全部文稿",
+  sampleFailed: "无法打开示例，请重试。",
+  thinking: "思考",
+  queued: "等前一处改完",
+  working: "正在处理",
+  stopped: "已停止",
+  allow: "允许",
+  deny: "拒绝",
+  approvalTitle: (what: string) => `Agent 请求${what}`,
+  startShort: "这份文稿讲什么？",
+  promptShort: "描述要改什么",
+  tools: {
+    exec_command: "运行命令",
+    read_file: "读取文件",
+    write_file: "写入文件",
+    edit_file: "编辑文件",
+    run_subagent: "调用子助手",
+  } as Record<string, string>,
+  toolCall: "工具调用",
 };
 
 /** The language of the app framing this page, else the browser's. */
-function language() {
+function language(): string {
   try {
     const lang = window.parent !== window ? window.parent.document.documentElement.lang : "";
     if (lang) return lang;
@@ -180,5 +259,6 @@ function language() {
   return navigator.language || "en";
 }
 
-export const locale = language().toLowerCase().startsWith("zh") ? "zh" : "en";
-export const S = locale === "zh" ? zh : en;
+export type Locale = "en" | "zh";
+export const locale: Locale = language().toLowerCase().startsWith("zh") ? "zh" : "en";
+export const S: typeof en = locale === "zh" ? zh : en;
