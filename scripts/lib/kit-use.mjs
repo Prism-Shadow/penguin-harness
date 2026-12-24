@@ -190,8 +190,13 @@ export const countHands = (groups) =>
     };
   });
 
-/** The folder a limit belongs to: a library, a plugin, a package, else the first two steps. */
-export const areaOf = (path) => path.split("/").slice(0, 2).join("/");
+/**
+ * The folder a limit belongs to: a library, a plugin, a package, else the first two steps. What the
+ * kit's site shows to be copied stands apart from the site around it.
+ */
+export const areaOf = (path) =>
+  /^packages\/kit-site\/src\/(?:blocks|cards|charts|examples|content)(?=\/)/.exec(path)?.[0] ??
+  path.split("/").slice(0, 2).join("/");
 
 /**
  * How many of each kind a folder has: `{ "library/session": { box: 14 } }`. `places` are what is

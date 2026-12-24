@@ -1,6 +1,5 @@
 {
   "library/agent": {
-    "before": 23,
     "box": 3,
     "forced": 1,
     "frame": 20,
@@ -10,22 +9,14 @@
     "twin": 4,
     "width": 26
   },
-  "library/auth": {
-    "before": 1
-  },
   "library/machine": {
-    "before": 5,
     "frame": 2,
     "reach": 1,
     "repeat": 1,
     "role": 1,
     "twin": 1
   },
-  "library/messaging": {
-    "before": 6
-  },
   "library/model": {
-    "before": 8,
     "box": 5,
     "color": 1,
     "css": 7,
@@ -42,7 +33,6 @@
     "size": 1
   },
   "library/organization": {
-    "before": 8,
     "box": 10,
     "forced": 6,
     "frame": 6,
@@ -54,7 +44,6 @@
     "width": 16
   },
   "library/plugin": {
-    "before": 12,
     "box": 8,
     "forced": 1,
     "frame": 7,
@@ -65,14 +54,9 @@
     "twin": 9
   },
   "library/project": {
-    "before": 7,
     "frame": 1
   },
-  "library/sandbox": {
-    "before": 1
-  },
   "library/session": {
-    "before": 37,
     "box": 14,
     "color": 2,
     "forced": 5,
@@ -84,7 +68,6 @@
     "width": 27
   },
   "library/setting": {
-    "before": 24,
     "box": 17,
     "color": 2,
     "forced": 5,
@@ -96,7 +79,6 @@
     "width": 15
   },
   "library/terminal": {
-    "before": 1,
     "frame": 3,
     "role": 1,
     "size": 3
@@ -106,7 +88,7 @@
     "size": 3
   },
   "library/workbench": {
-    "before": 5,
+    "before": 1,
     "box": 3,
     "frame": 6,
     "reach": 3,
@@ -116,7 +98,6 @@
     "width": 2
   },
   "library/workspace": {
-    "before": 8,
     "box": 9,
     "forced": 9,
     "frame": 5,
@@ -145,37 +126,90 @@
     "width": 24
   },
   "packages/kit-site": {
-    "box": 305,
+    "box": 164,
+    "fixed-color": 23,
+    "forced": 10,
+    "frame": 13,
+    "kit-class": 6,
+    "page-background": 5,
+    "px-text": 48,
+    "raw-control": 2,
+    "raw-z-index": 3,
+    "reach": 17,
+    "reduced-motion": 1,
+    "repeat": 20,
+    "role": 1,
+    "shadow": 4,
+    "size": 139,
+    "small-text": 20,
+    "svg": 3,
+    "twin": 15,
+    "width": 4
+  },
+  "packages/kit-site/src/blocks": {
+    "box": 15,
+    "fixed-color": 1,
+    "forced": 8,
+    "frame": 9,
+    "kit-class": 2,
+    "page-background": 1,
+    "px-text": 2,
+    "raw-control": 6,
+    "reach": 10,
+    "repeat": 5,
+    "size": 8
+  },
+  "packages/kit-site/src/cards": {
+    "box": 2,
+    "frame": 1,
+    "px-text": 3,
+    "reach": 2,
+    "repeat": 1,
+    "size": 5
+  },
+  "packages/kit-site/src/charts": {
+    "fixed-color": 1,
+    "frame": 2,
+    "reach": 3,
+    "size": 14
+  },
+  "packages/kit-site/src/content": {
+    "box": 10,
+    "fixed-color": 56,
+    "forced": 4,
+    "image-alt": 4,
+    "raw-control": 4,
+    "reach": 66,
+    "size": 144,
+    "width": 44
+  },
+  "packages/kit-site/src/examples": {
+    "box": 114,
     "browser-dialog": 1,
     "color": 1,
     "css": 5,
-    "fixed-color": 128,
+    "fixed-color": 47,
     "fixed-font": 3,
-    "forced": 34,
-    "frame": 121,
-    "image-alt": 4,
-    "kit-class": 17,
-    "page-background": 7,
-    "px-text": 80,
-    "raw-control": 28,
-    "raw-z-index": 12,
-    "reach": 149,
-    "reduced-motion": 3,
-    "repeat": 79,
-    "role": 1,
-    "shadow": 4,
-    "size": 423,
-    "small-text": 26,
-    "svg": 7,
-    "twin": 35,
-    "width": 52
+    "forced": 12,
+    "frame": 96,
+    "kit-class": 9,
+    "page-background": 1,
+    "px-text": 27,
+    "raw-control": 16,
+    "raw-z-index": 9,
+    "reach": 51,
+    "reduced-motion": 2,
+    "repeat": 53,
+    "size": 113,
+    "small-text": 6,
+    "svg": 4,
+    "twin": 20,
+    "width": 4
   },
   "packages/server": {
-    "before": 1,
     "css": 15
   },
   "packages/web": {
-    "before": 89,
     "box": 11,
     "color": 8,
     "css": 103,
@@ -187,9 +221,6 @@
     "twin": 5,
     "width": 17
   },
-  "packages/web-plugin": {
-    "before": 1
-  },
   "plugins/agent-development": {
     "before": 1
   },
@@ -199,7 +230,6 @@
     "size": 1
   },
   "plugins/browser-automation": {
-    "before": 11,
     "box": 2,
     "css": 6,
     "frame": 2,
@@ -222,7 +252,6 @@
     "fixed-font": 2
   },
   "plugins/storage": {
-    "before": 2,
     "frame": 2,
     "reach": 3,
     "role": 1,

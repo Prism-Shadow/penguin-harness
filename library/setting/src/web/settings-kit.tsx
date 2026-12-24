@@ -1438,6 +1438,8 @@ export function SettingsRow({
   label,
   labelFor,
   labelId,
+  info,
+  subject,
   description,
   status,
   error,
@@ -1456,6 +1458,10 @@ export function SettingsRow({
   label: ReactNode;
   labelFor?: string;
   labelId?: string;
+  /** What is too long to stand under the name: behind a "?" after it. */
+  info?: ReactNode;
+  /** What `info` explains, for the "?"'s accessible name, where `label` is no plain text. */
+  subject?: string;
   /** What the setting means or changes, under its name. */
   description?: ReactNode;
   /** The setting's current condition (why it is held, what it uses now), after the description. */
@@ -1500,7 +1506,12 @@ export function SettingsRow({
     >
       <RowMedia icon={icon} media={media} />
       <ItemContent>
-        <ItemTitle className="font-normal">{name}</ItemTitle>
+        <ItemTitle className="gap-1 font-normal">
+          {name}
+          {shown(info) && (
+            <InfoPopover {...(subject !== undefined ? { subject } : {})}>{info}</InfoPopover>
+          )}
+        </ItemTitle>
         {shown(description) && (
           <ItemDescription id={ids.description}>{description}</ItemDescription>
         )}
