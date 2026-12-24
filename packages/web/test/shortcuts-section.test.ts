@@ -219,4 +219,30 @@ describe("ShortcutsSection", () => {
     expect(html).toContain(room("palette.toggle"));
     expect(html).not.toContain(room("chat.new"));
   });
+
+  it("on a German keyboard names the keys as they are written there, and marks no default", () => {
+    setPlatformForTests("mac");
+    setHostForTests("desktop");
+    configureKeybindingsStoreForTests({
+      storage: keybindings(),
+      layout: new Map([
+        ["KeyY", "z"],
+        ["KeyZ", "y"],
+      ]),
+    });
+    const html = render();
+    expect(html).toContain(`aria-label="${S.shortcuts.commands["notice.undo"]}: ⌘Z"`);
+    expect(html).not.toContain(S.shortcuts.desktopMenuReserved);
+  });
+
+  it("says on a folded group that keys are taken twice only when a row in it says so", () => {
+    const { groupConflict } = S.shortcuts;
+    const editor = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "editor").length;
+    const terminal = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "terminal").length;
+    // The editor keeps its Save, so the row of New chat says it.
+    setBinding("chat.new", parseChord("Mod+KeyS"));
+    expect(render()).not.toContain(groupConflict(editor));
+    setBinding("chat.new", parseChord("Ctrl+Backquote"));
+    expect(render()).toContain(groupConflict(terminal));
+  });
 });

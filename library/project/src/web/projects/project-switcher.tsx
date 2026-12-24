@@ -2,7 +2,7 @@
  * The sidebar's Project switcher, the column's first row (its `header` place): the current
  * Project's name, opening a menu of every Project the user belongs to as a radio row with the
  * user's role in it, then "New Project" and, with a Project open, its settings, and last the work
- * mode the frame hands in. Folded, the row is its mark and the menu opens off the rail's edge.
+ * mode the frame hands in.
  *
  * Both dialogs open by URL (the create layer, `?newProject=1`, and the Project settings layer),
  * mounted beside every page, so they outlive the menu that closes as they open.
@@ -40,12 +40,10 @@ import {
   useOpenCreateProject,
   useOpenProjectSettings,
   useProject,
-  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 
 /** `memo`: the column around it renders with every change of the conversations, which it never shows. */
 export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
-  const folded = useSidebarFolded();
   const { projects, noProjects, currentProject, setCurrentProjectId } = useProject();
   const openCreate = useOpenCreateProject();
   const openSettings = useOpenProjectSettings();
@@ -89,7 +87,6 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
-        {...(folded ? { side: "right" as const } : {})}
         align="start"
         // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
         collisionPadding={4}

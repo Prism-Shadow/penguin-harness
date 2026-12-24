@@ -13,6 +13,7 @@ import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const machineId = "office";
 const remote = "/server/" + machineId;
@@ -129,7 +130,7 @@ for (const where of ["remote", "local"]) {
       // The conversation's own Files tab on the right, which its stored arrangement keeps.
       await page.getByTestId("dock-toggle-bottom").filter({ visible: true }).click();
       await page.getByTestId("dock-pick-workspace").filter({ visible: true }).click();
-      await dockAt(page, "bottom").getByTestId("dock-move").click();
+      await moveDock(dockAt(page, "bottom"));
       await expect(tab(dockAt(page, "right"), "workspace")).toHaveAttribute(
         "aria-selected",
         "true",

@@ -176,7 +176,7 @@ import {
 import { resolveTrayLocale, TRAY_NAV_PATHS } from "./tray-menu.js";
 import { afterUnloadAnswer, unloadPrompt } from "./unload-prompt.js";
 import { storeWhenWindowsClose } from "./closing-window.js";
-import { installWindowControls, reportMaximized } from "./window-controls.js";
+import { installWindowControls, reportWindowState } from "./window-controls.js";
 import {
   besideWindow,
   followWindowPlace,
@@ -229,6 +229,7 @@ import {
   rendererGoneLine,
   rendererReloadDelayMs,
   restartDelayMs,
+  showAgain,
   urlForLog,
 } from "./util.js";
 import { registerWindowsAumid } from "./win-aumid.js";
@@ -592,7 +593,7 @@ function adoptAppWindow(host: BrowserWindow): void {
     if (!host.isVisible()) return;
     contents.executeJavaScript(PAGE_PAINTED).then(whenPainted, () => undefined);
   });
-  reportMaximized(host);
+  reportWindowState(host);
   const stayOnApp = (event: {
     readonly url: string;
     readonly isMainFrame: boolean;
@@ -751,7 +752,7 @@ function guardOpenedWindow(child: BrowserWindow, iconPath: string | null): void 
 function armUnloadPrompt(host: BrowserWindow): void {
   host.webContents.on("will-prevent-unload", (event) => {
     if (host.isDestroyed()) return;
-    host.show();
+    showAgain(host, process.platform);
     const answer = afterUnloadAnswer(
       dialog.showMessageBoxSync(host, unloadPrompt(trayLocale, app.name)),
       quitting,
@@ -778,7 +779,7 @@ function showMainWindow(): void {
     return;
   }
   if (win.isMinimized()) win.restore();
-  win.show();
+  showAgain(win, process.platform);
   win.focus();
 }
 
@@ -1133,7 +1134,7 @@ function openAppPage(target: string): void {
 /** Shows a window New Window opened, in whatever state it is. */
 function bringToFront(target: BrowserWindow): void {
   if (target.isMinimized()) target.restore();
-  target.show();
+  showAgain(target, process.platform);
 }
 
 /**

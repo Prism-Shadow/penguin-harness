@@ -161,6 +161,8 @@ const wordsUnder = (page) =>
       const text = texts.currentNode;
       if (strip.contains(text) || !text.data.trim()) continue;
       if (!text.parentElement.checkVisibility({ visibilityProperty: true })) continue;
+      // A button's words for a screen reader alone: a box of one pixel, which nobody sees.
+      if (text.parentElement.getBoundingClientRect().width <= 1) continue;
       const range = document.createRange();
       range.selectNodeContents(text);
       for (const r of range.getClientRects())

@@ -404,7 +404,7 @@ test("every row of every page's menu has one gap, one icon size and one text siz
     await page.keyboard.press("Escape");
   }
   const seen = Object.values(looks).flat();
-  expect(seen).toContain("tasks: Refresh");
+  expect(seen).toContain("models: Add group");
   expect(seen).toContain("agents: Import Agent");
   expect(Object.keys(looks), JSON.stringify(looks, null, 1)).toHaveLength(1);
 });

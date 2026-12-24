@@ -83,7 +83,8 @@ const look = (page) =>
         if (r.bottom <= box.top + 1 || r.top >= foot.top || r.width < 1) continue;
         lines.push([Math.round(r.top), Math.round(r.bottom)]);
         const y = Math.min(r.top + r.height / 2, foot.top - 1);
-        if (y <= box.top) continue;
+        // A point is looked up by whole pixels, and the view's edge may lie between two.
+        if (y <= box.top + 1) continue;
         for (let x = r.left + 1; x < r.right; x += 6) {
           for (const el of document.elementsFromPoint(x, y)) {
             if (el.contains(node.parentElement) || node.parentElement.contains(el)) break;

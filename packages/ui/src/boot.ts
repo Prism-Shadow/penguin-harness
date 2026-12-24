@@ -314,6 +314,30 @@ export const THEME_FONTS: Readonly<Record<ThemeId, ThemeFonts>> = /* @__PURE__ *
   ) as Record<ThemeId, ThemeFonts>)();
 
 // ---------------------------------------------------------------------------
+// The sidebar's transparency
+// ---------------------------------------------------------------------------
+
+/**
+ * How much of the macOS material shows through the sidebar, 0 (none) to 100 (most). It belongs to
+ * this device's screen and desktop, so it does not follow the account. The value goes on the root
+ * as {@link SIDEBAR_CLARITY_PROPERTY}, -1 to 1 with 0 the theme's own tint; the kit's
+ * theme-pack.css says what the two ends are. The default is stored and set as nothing at all.
+ */
+export const SIDEBAR_CLARITY_KEY = "penguin.sidebarClarity";
+export const SIDEBAR_CLARITY_PROPERTY = "--sidebar-clarity";
+export const DEFAULT_SIDEBAR_CLARITY = 50;
+const CLARITY = /^(\d|[1-9]\d|100)$/;
+
+/** The stored value; anything but a whole number from 0 to 100 is the default. */
+export function readSidebarClarity(storage: Pick<Storage, "getItem">): number {
+  const stored = storage.getItem(SIDEBAR_CLARITY_KEY);
+  return stored !== null && CLARITY.test(stored) ? Number(stored) : DEFAULT_SIDEBAR_CLARITY;
+}
+
+/** The root property's value for one of 0 to 100. */
+export const sidebarClarityValue = (clarity: number): string => String(clarity / 50 - 1);
+
+// ---------------------------------------------------------------------------
 // The custom background
 // ---------------------------------------------------------------------------
 
@@ -706,6 +730,8 @@ function prePaint(theme: string): string {
     `if(${j(TEXT_SIZES)}.indexOf(z)<0){g=s.getItem(${j(K.fontScale)});o=${j(LEGACY_FONT_SCALES)}.indexOf(g);z=o<0?${j(DEFAULT_TEXT_SIZE)}:${j(LEGACY_FONT_SCALE_SIZES)}[o]}` +
     `d.style.fontSize=${j(TEXT_SIZE_PX)}[z];` +
     `if(g!==null){try{if(o>=0)s.setItem(${j(K.textSize)},z);s.removeItem(${j(K.fontScale)})}catch(e){}}` +
+    // The sidebar's transparency, as `readSidebarClarity` reads it.
+    `var C=s.getItem(${j(SIDEBAR_CLARITY_KEY)});if(C!==null&&${CLARITY.toString()}.test(C))d.style.setProperty(${j(SIDEBAR_CLARITY_PROPERTY)},String(C/50-1));` +
     // The stored background, as `readBackground` and `backgroundLayerStyle` read it, on the boot
     // layer's properties. Settings that do not parse fall back as a whole, as the reader's do.
     `var b=null;try{b=JSON.parse(s.getItem(${j(B.settings)}))}catch(e){}if(!b||typeof b!=="object")b={};` +
