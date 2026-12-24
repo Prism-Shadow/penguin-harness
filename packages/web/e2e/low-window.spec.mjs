@@ -20,6 +20,7 @@
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -65,7 +66,7 @@ const PANELS = {
   "App Center": async (page, chat) => {
     await chat.getByTestId("dock-launcher-ball").click();
     await page.getByTestId("dock-launcher-open-app-center").click();
-    await page.getByTestId("dock-move").first().click();
+    await moveDock(page);
   },
   "a terminal": async (_page, chat) => {
     await chat.getByTestId("dock-toggle-bottom").click();

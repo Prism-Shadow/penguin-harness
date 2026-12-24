@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `web`, `session`, `agent`, `workspace`
+- **Scope:** `web`, `session`, `agent`, `project`, `workspace`
 
 [中文版](2026-12-24-lists-say-they-failed.zh.md)
 

@@ -69,6 +69,7 @@ import {
   readThemeId,
   readThemePrefs,
 } from "./theme-prefs";
+import { DEFAULT_SIDEBAR_CLARITY, setSidebarClarity } from "./sidebar-clarity";
 import { shownTheme, type ThemeEntry } from "./theme-entries";
 import { useResolvedLocale } from "./locale";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
@@ -524,6 +525,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontLatin("theme");
         setFontCjk("theme");
         setFontMono("theme");
+        setSidebarClarity(DEFAULT_SIDEBAR_CLARITY);
         setEditing(null);
       }),
     // Every one of them keeps its identity.

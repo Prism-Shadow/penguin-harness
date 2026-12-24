@@ -14,6 +14,7 @@ import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/sett
 import { SettingsRuntime } from "@prismshadow/penguin-library-setting/web/settings-runtime";
 import { CompanyContext, type CompanyContextValue } from "../../src/lib/company-context";
 import { AuthProvider } from "../../src/state/auth";
+import { BackgroundProvider } from "../../src/state/background";
 import { LocaleProvider, LocaleScope } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
 import { SessionsProvider } from "../../src/state/sessions";
@@ -50,6 +51,7 @@ export function settingsTree(...beside: ReactNode[]): ReactElement {
   const nesting: FunctionComponent<{ children: ReactNode }>[] = [
     LocaleProvider,
     ThemeProvider,
+    BackgroundProvider,
     AuthProvider,
     LocaleScope,
     ProjectProvider,

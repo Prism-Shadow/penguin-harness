@@ -51,14 +51,9 @@ function useFocusAfterLanguage(): void {
   }, []);
 }
 
-export function GeneralPage() {
+/** The interface's language. */
+export function LanguageRow() {
   const { lang, locale, setLang } = useLocale();
-  const { toolAliases, setToolAliases, activityDisplayMode, setActivityDisplayMode } = useTheme();
-  const { serverEnabled, personalEnabled, setPersonalEnabled } = useCompany();
-  // The fan's "hide launcher" entry writes the same preference, so this row follows it.
-  useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
-  const launcherShown = !readLauncherHidden();
-
   const changeLang = (next: LangPref) => {
     const shown = next === "system" ? resolveSystemLocale(navigator.language) : next;
     if (shown === locale) setLang(next);
@@ -69,80 +64,123 @@ export function GeneralPage() {
       });
   };
   useFocusAfterLanguage();
-  const sendShortcut = useSendShortcut();
+  return (
+    <SettingsSelectRow<LangPref>
+      anchor="language"
+      icon={LanguagesIcon}
+      label={S.settings.language}
+      description={S.settingsPage.hints.language}
+      value={lang}
+      options={[
+        { value: "zh", label: S.settings.langZh },
+        { value: "en", label: S.settings.langEn },
+        { value: "system", label: S.settings.followSystem },
+      ]}
+      onChange={changeLang}
+    />
+  );
+}
 
+export function LanguageCard() {
+  return (
+    <SettingsCard title={S.settingsPage.sections.interface}>
+      <LanguageRow />
+    </SettingsCard>
+  );
+}
+
+/** How chats send and show their work. */
+export function ChatCard() {
+  const { toolAliases, setToolAliases, activityDisplayMode, setActivityDisplayMode } = useTheme();
+  // The fan's "hide launcher" entry writes the same preference, so this row follows it.
+  useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
+  const launcherShown = !readLauncherHidden();
+  const sendShortcut = useSendShortcut();
+  return (
+    <SettingsCard title={S.settingsPage.chatCard}>
+      <SettingsSelectRow
+        anchor="send-shortcut"
+        icon={SendIcon}
+        label={S.settings.sendShortcut}
+        description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
+        value={sendShortcut}
+        options={[
+          { value: "enter", label: sendShortcutLabel("enter") },
+          { value: "mod-enter", label: sendShortcutLabel("mod-enter") },
+        ]}
+        onChange={setSendShortcut}
+      />
+      <SettingsSelectRow
+        anchor="activity-display"
+        icon={ListTreeIcon}
+        label={S.settings.activityDisplayMode}
+        description={S.settings.activityDisplayModeInfo}
+        value={activityDisplayMode}
+        options={[
+          { value: "standard", label: S.settings.activityDisplayStandard },
+          { value: "expanded", label: S.settings.activityDisplayExpanded },
+          { value: "compact", label: S.settings.activityDisplayCompact },
+        ]}
+        onChange={setActivityDisplayMode}
+      />
+      <SettingsSwitchRow
+        anchor="tool-aliases"
+        icon={WrenchIcon}
+        label={S.settings.toolAliases}
+        description={S.settings.toolAliasesInfo}
+        checked={toolAliases}
+        onChange={setToolAliases}
+      />
+      <SettingsSwitchRow
+        anchor="launcher"
+        icon={CircleDotIcon}
+        label={S.settings.launcher}
+        description={S.settings.launcherInfo}
+        checked={launcherShown}
+        onChange={(shown) => writeLauncherHidden(!shown)}
+      />
+    </SettingsCard>
+  );
+}
+
+/** The person's own switch: whether company mode is in their Project menu. */
+export function CompanyPersonalRow({
+  label = S.settings.companyModePersonal,
+  description = S.settings.companyModePersonalInfo,
+}: {
+  label?: string;
+  description?: string;
+}) {
+  const { personalEnabled, setPersonalEnabled } = useCompany();
+  return (
+    <SettingsSwitchRow
+      anchor="company-mode"
+      icon={BuildingIcon}
+      label={label}
+      description={description}
+      checked={personalEnabled}
+      onChange={setPersonalEnabled}
+    />
+  );
+}
+
+/** Whether company mode is in this person's Project menu; only while the server allows it. */
+export function CompanyPersonalCard() {
+  const { serverEnabled } = useCompany();
+  if (!serverEnabled) return null;
+  return (
+    <SettingsCard title={S.settings.companyModeTitle}>
+      <CompanyPersonalRow />
+    </SettingsCard>
+  );
+}
+
+export function GeneralPage() {
   return (
     <>
-      <SettingsCard title={S.settingsPage.sections.interface}>
-        <SettingsSelectRow<LangPref>
-          anchor="language"
-          icon={LanguagesIcon}
-          label={S.settings.language}
-          description={S.settingsPage.hints.language}
-          value={lang}
-          options={[
-            { value: "zh", label: S.settings.langZh },
-            { value: "en", label: S.settings.langEn },
-            { value: "system", label: S.settings.followSystem },
-          ]}
-          onChange={changeLang}
-        />
-      </SettingsCard>
-      <SettingsCard title={S.settingsPage.chatCard}>
-        <SettingsSelectRow
-          anchor="send-shortcut"
-          icon={SendIcon}
-          label={S.settings.sendShortcut}
-          description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
-          value={sendShortcut}
-          options={[
-            { value: "enter", label: sendShortcutLabel("enter") },
-            { value: "mod-enter", label: sendShortcutLabel("mod-enter") },
-          ]}
-          onChange={setSendShortcut}
-        />
-        <SettingsSelectRow
-          anchor="activity-display"
-          icon={ListTreeIcon}
-          label={S.settings.activityDisplayMode}
-          description={S.settings.activityDisplayModeInfo}
-          value={activityDisplayMode}
-          options={[
-            { value: "standard", label: S.settings.activityDisplayStandard },
-            { value: "expanded", label: S.settings.activityDisplayExpanded },
-            { value: "compact", label: S.settings.activityDisplayCompact },
-          ]}
-          onChange={setActivityDisplayMode}
-        />
-        <SettingsSwitchRow
-          anchor="tool-aliases"
-          icon={WrenchIcon}
-          label={S.settings.toolAliases}
-          description={S.settings.toolAliasesInfo}
-          checked={toolAliases}
-          onChange={setToolAliases}
-        />
-        <SettingsSwitchRow
-          anchor="launcher"
-          icon={CircleDotIcon}
-          label={S.settings.launcher}
-          description={S.settings.launcherInfo}
-          checked={launcherShown}
-          onChange={(shown) => writeLauncherHidden(!shown)}
-        />
-      </SettingsCard>
-      {serverEnabled && (
-        <SettingsCard title={S.settings.companyModeTitle}>
-          <SettingsSwitchRow
-            anchor="company-mode"
-            icon={BuildingIcon}
-            label={S.settings.companyModePersonal}
-            description={S.settings.companyModePersonalInfo}
-            checked={personalEnabled}
-            onChange={setPersonalEnabled}
-          />
-        </SettingsCard>
-      )}
+      <LanguageCard />
+      <ChatCard />
+      <CompanyPersonalCard />
     </>
   );
 }
