@@ -1,11 +1,16 @@
 /** The mark of a search result, in the sidebar's list and in the palette. */
-import { PluginIcon } from "@prismshadow/penguin-web/internal";
+import { DestinationIcon, PluginIcon, pageApp } from "@prismshadow/penguin-web/internal";
 import { PageIconMark } from "./settings-kit";
 import { iconOf, type SearchRow } from "./settings-search";
 
-/** A plugin's result wears the plugin's icon; another the drawing of the page it opens. */
+/**
+ * A plugin's result wears the plugin's icon, and a place outside Settings (Agents, Models, Machines)
+ * its own drawing, as in the sidebar and the App Center; another the drawing of the page it opens.
+ */
 export function ResultMark({ row, line }: { row: SearchRow; line?: boolean }) {
   if (row.plugin !== undefined) return <PluginIcon plugin={row.plugin} size={16} />;
+  const app = row.outside?.startsWith("/") ? pageApp(row.outside.slice(1)) : undefined;
+  if (app !== undefined) return <DestinationIcon name={undefined} app={app} />;
   const name = iconOf(row);
   return <PageIconMark name={name} line={line ?? false} />;
 }
