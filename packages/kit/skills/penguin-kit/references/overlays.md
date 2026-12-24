@@ -759,7 +759,7 @@ Command
 
 ## Listbox
 
-The look and roles of a list that one search field drives.
+The look and roles of a list that one search box drives.
 
 - Exports: `Listbox`, `ListboxOption`, `ListboxLabel`
 - Full page, every example's source inline: `/docs/components/listbox.md` on the kit site

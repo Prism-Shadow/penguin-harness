@@ -36,7 +36,8 @@ const files = [
   "src/styles/style-penguin.css",
 ]
 
-const TIME = String.raw`\d*\.?\d+m?s(?![A-Za-z0-9])`
+// No time at all (`0s`) is no timing: `duration-0` is fine too.
+const TIME = String.raw`(?!0+m?s)\d*\.?\d+m?s(?![A-Za-z0-9])`
 const rules = [
   { name: "numeric duration utility", re: /(?<![\w-])duration-(?!0\b)\d+\b/g },
   { name: "literal duration utility", re: new RegExp(String.raw`duration-\[[^\]]*?(?<![A-Za-z0-9.-])${TIME}[^\]]*\]`, "g") },
