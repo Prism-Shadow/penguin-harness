@@ -22,6 +22,7 @@ import {
   useState,
   useSyncExternalStore,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import {
   Button,
@@ -601,6 +602,16 @@ function Words({ warning = false, children }: { warning?: boolean; children: str
   );
 }
 
+/** The name and the keys. They stand together: at the end, long keys would take room from the words. */
+function LineTitle({ keys, children }: { keys: ReactNode; children: string }) {
+  return (
+    <ItemTitle className="min-h-6 font-normal">
+      {children}
+      <span className="text-muted-foreground">{keys}</span>
+    </ItemTitle>
+  );
+}
+
 /** The command of the key that was clicked: what it does, its keys, and Change. */
 const CommandLine = memo(function CommandLine({
   id,
@@ -632,7 +643,23 @@ const CommandLine = memo(function CommandLine({
     <Item size="sm" data-slot="drawn-keyboard-line">
       <RowMedia icon={COMMAND_ICONS[id]} />
       <ItemContent>
-        <ItemTitle className="font-normal">{commands[id]}</ItemTitle>
+        <LineTitle
+          keys={
+            recording ? (
+              held === "" ? (
+                record
+              ) : (
+                `${held}…`
+              )
+            ) : chord === null ? (
+              unbound
+            ) : (
+              <ChordKbd chord={chord} />
+            )
+          }
+        >
+          {commands[id]}
+        </LineTitle>
         <Words warning={asks === null && warning !== null}>
           {asks ?? warning ?? S.settingsPage.commandHints[id]}
         </Words>
@@ -641,13 +668,6 @@ const CommandLine = memo(function CommandLine({
         </span>
       </ItemContent>
       <ItemActions>
-        {recording ? (
-          <span className="text-sm text-muted-foreground">{held === "" ? record : `${held}…`}</span>
-        ) : chord === null ? (
-          <span className="text-sm text-muted-foreground">{unbound}</span>
-        ) : (
-          <ChordKbd chord={chord} />
-        )}
         <Button
           size="sm"
           variant="outline"
@@ -689,12 +709,11 @@ function FreeLine({ chord }: { chord: Chord }) {
     <Item size="sm" data-slot="drawn-keyboard-line">
       <RowMedia icon={KeyboardIcon} />
       <ItemContent>
-        <ItemTitle className="font-normal">{name}</ItemTitle>
+        <LineTitle keys={<ChordKbd chord={chord} />}>{name}</LineTitle>
         <Words warning={reserved}>{says}</Words>
       </ItemContent>
       <ItemActions>
-        <ChordKbd chord={chord} />
-        {/* The place of the command's button: the keys stay where they are. */}
+        {/* The place of the command's button: the words have the same room. */}
         <span aria-hidden className="invisible h-7 min-w-18" />
       </ItemActions>
     </Item>
