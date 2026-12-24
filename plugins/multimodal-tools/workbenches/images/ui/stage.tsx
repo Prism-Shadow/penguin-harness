@@ -68,7 +68,7 @@ export function Stage({
       ) : (
         <ImageGrid style={boxOf((each * columns) / rows)}>
           {pictures.map((picture) => (
-            <div key={picture.url} className="group relative">
+            <div key={picture.url} className="group @container relative">
               <ImageLightbox>
                 <ImageLightboxTrigger render={<button type="button" className="size-full" />}>
                   <Image
@@ -129,12 +129,12 @@ function Actions({
   onGoOn: ((picture: Picture) => void) | null;
   variant: "secondary" | "ghost";
 }) {
-  // Over a small picture on a phone the words would hide it: there the icons stand alone.
-  const word = variant === "secondary" ? "max-md:sr-only" : undefined;
+  // Over a small picture the words would hide it: there the icons stand alone.
+  const word = variant === "secondary" ? "@max-3xs:sr-only" : undefined;
   return (
     <>
       {onGoOn && (
-        <Button variant={variant} size="sm" onClick={() => onGoOn(picture)}>
+        <Button variant={variant} size="sm" title={S.goOn} onClick={() => onGoOn(picture)}>
           <ImagePlusIcon />
           <span className={word}>{S.goOn}</span>
         </Button>
@@ -143,7 +143,7 @@ function Actions({
         variant={variant}
         size="sm"
         nativeButton={false}
-        title={picture.name}
+        title={S.download}
         render={<a href={picture.url} download={picture.name} />}
       >
         <DownloadIcon />
