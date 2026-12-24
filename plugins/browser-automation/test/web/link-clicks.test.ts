@@ -11,12 +11,17 @@
  *   asked of the server: the link keeps its own new tab.
  * - The choice applies at once and is stored; a refused write puts the stored choice back and
  *   says why.
+ * - The choice is offered only where a click can open inside the app, and is there in the page's
+ *   first frame: the window knows its browser before the page opens.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { BuiltinBrowserStatus } from "@prismshadow/penguin-server/api";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { setBrowserLinks } from "../../src/web/browser-actions";
+import { BrowserLinksSection } from "../../src/web/browser-links-section";
 import { browserState, dispatchBrowser } from "../../src/web/browser-store";
 import { openClickedLink } from "../../src/web/link-row";
 import { isTabShown, setDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
@@ -121,4 +126,23 @@ it("puts the stored choice back and says why when the write is refused", async (
   expect(browserState().links).toBe("builtin");
   expect(toasts).toHaveLength(1);
   expect(toasts[0]).toMatch(/^error: /);
+});
+
+it("offers the choice in the first frame, and only where the app can open the link", () => {
+  const drawn = () => renderToStaticMarkup(createElement(BrowserLinksSection));
+  expect(drawn()).toContain('data-settings-anchor="browser-links"');
+  dispatchBrowser({
+    type: "status",
+    status: desktopStatus({
+      backend: "chrome",
+      backends: [
+        { backend: "builtin", available: true },
+        { backend: "chrome", available: true },
+      ],
+    }),
+  });
+  expect(drawn()).toBe("");
+  dispatchBrowser({ type: "status", status: desktopStatus() });
+  dispatchBrowser({ type: "supported", supported: false });
+  expect(drawn()).toBe("");
 });

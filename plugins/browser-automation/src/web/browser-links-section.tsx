@@ -3,19 +3,28 @@
  * the desktop app's window with the built-in browser in use can open it inside the app, so the row
  * is there only then. It applies on the click, and a refusal puts the stored choice back.
  */
-import { useEffect, useState, useSyncExternalStore } from "react";
-import type { BrowserBackendResponse } from "@prismshadow/penguin-server/api";
+import { useSyncExternalStore } from "react";
 import { InsetGroup, InsetGroupContent, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
 import { LinkIcon } from "kubai-icons-react/line";
 import { SettingRow } from "./browser-kit";
-import * as api from "./api";
 import { S } from "./strings";
 import { setBrowserLinks } from "./browser-actions";
 import { browserState, subscribeBrowser } from "./browser-store";
 
-/** Whether a link click can open in the built-in browser of this window. */
-export function linksChoosable(choice: BrowserBackendResponse | null, hostsPages: boolean) {
-  return hostsPages && choice?.backend === "builtin" && choice.choices.includes("builtin");
+/**
+ * Whether a link click can open in the built-in browser of this window. The store knows since the
+ * app came up, so the row is there in the page's first frame.
+ */
+export function useLinksChoosable(): boolean {
+  const read = () => {
+    const { supported, backend, backends } = browserState();
+    return (
+      supported &&
+      backend === "builtin" &&
+      backends?.some((entry) => entry.backend === "builtin") === true
+    );
+  };
+  return useSyncExternalStore(subscribeBrowser, read, read);
 }
 
 export function LinksRow() {
@@ -43,19 +52,7 @@ export function LinksRow() {
 }
 
 export function BrowserLinksSection() {
-  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
-  const readBackend = () => browserState().backend;
-  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
-  const readHostsPages = () => browserState().supported;
-  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
-  useEffect(() => {
-    if (!hostsPages) return;
-    api
-      .getBrowserBackend()
-      .then(setChoice)
-      .catch(() => setChoice(null));
-  }, [backend, hostsPages]);
-  if (!linksChoosable(choice, hostsPages)) return null;
+  if (!useLinksChoosable()) return null;
   return (
     <InsetGroup>
       <InsetGroupContent>

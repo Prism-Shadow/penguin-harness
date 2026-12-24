@@ -20,7 +20,6 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type {
-  BrowserBackendResponse,
   BrowserExtensionRecord,
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
@@ -43,7 +42,7 @@ import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
-import { LinksRow, linksChoosable } from "./browser-links-section";
+import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
 import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
@@ -209,17 +208,13 @@ export function UserInputRow() {
 }
 
 export function BrowserSection() {
-  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
+  const linksChoosable = useLinksChoosable();
   const [list, setList] = useState<BrowserExtensionsResponse | null>(null);
   const [revoking, setRevoking] = useState<BrowserExtensionRecord | null>(null);
   const [pairing, setPairing] = useState(false);
   // The server's word on the user's Chrome, and the backend as this window follows it.
   const readNews = () => browserState().extension.seq;
-  const readBackend = () => browserState().backend;
   const news = useSyncExternalStore(subscribeBrowser, readNews, readNews);
-  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
-  const readHostsPages = () => browserState().supported;
-  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
 
   const loadList = useCallback(() => {
     api
@@ -230,12 +225,6 @@ export function BrowserSection() {
       );
   }, []);
   useEffect(() => loadList(), [loadList, news]);
-  useEffect(() => {
-    api
-      .getBrowserBackend()
-      .then(setChoice)
-      .catch(() => setChoice(null));
-  }, [backend]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -243,7 +232,7 @@ export function BrowserSection() {
       <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
         <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
         <InsetGroupContent className="empty:hidden">
-          {linksChoosable(choice, hostsPages) && <LinksRow />}
+          {linksChoosable && <LinksRow />}
           <UserInputRow />
         </InsetGroupContent>
       </InsetGroup>
