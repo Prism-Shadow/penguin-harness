@@ -217,7 +217,11 @@ export function OrgPerson({
                 <Truncate position="middle" className="min-w-0">
                   {workspace}
                 </Truncate>
-                <CopyButton value={workspace} size="icon-xs" aria-label={S.chat.copyWorkspacePath} />
+                <CopyButton
+                  value={workspace}
+                  size="icon-xs"
+                  aria-label={S.chat.copyWorkspacePath}
+                />
               </span>
             </DescriptionListDetails>
           </DescriptionListItem>
