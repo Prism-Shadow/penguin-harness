@@ -5,9 +5,10 @@
  * - "conversation": one conversation for another, in one frame and at full strength. One that is
  *   in memory draws its messages, and the list of a panel as it was left, unseen first, a frame or
  *   two for which the one on screen stands, so that they are there whole, in their final place. An
- *   open file in that panel follows once the page is seen (files/draw-in-steps.ts). One whose messages have to be fetched is there
- *   at once: its title, its panels and its composer, where the messages then come in. Nothing
- *   fades, and a press on the page meanwhile is the arriving one's.
+ *   open file in that panel follows once the page is seen (files/draw-in-steps.ts). One whose
+ *   messages have to be fetched is there at once: its title, its panels and its composer, where
+ *   the messages then come in. Nothing fades, and a press on the page meanwhile is the arriving
+ *   one's.
  * - "page": any other change. The arriving page is visible from its first frame and comes up to
  *   full strength on effects.default.
  * - "sent": New chat becomes the conversation its first message created. As "page", and the
@@ -94,10 +95,10 @@ function settle(page: Element): void {
 
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, and
- * its panels their lists, then calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
- * scrolled to their place (the transcript's observer sees to that after layout). One that has them
- * drawn already, or has to fetch them, is there in its first frame. A press on the page ends the
- * wait: it is for the page arriving. Returns what ends it now.
+ * its panels their lists, then calls `done`. The check runs at the start of a frame, so they are
+ * painted in that same frame, scrolled to their place (the transcript's observer sees to that after
+ * layout). One that has them drawn already, or has to fetch them, is there in its first frame. A
+ * press on the page ends the wait: it is for the page arriving. Returns what ends it now.
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");

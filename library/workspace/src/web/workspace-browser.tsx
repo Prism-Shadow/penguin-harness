@@ -1685,6 +1685,12 @@ export function WorkspaceBrowser({
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
+  /** A rendered Markdown file is about to be drawn: the head has its buttons already. */
+  const readerExpected =
+    !fileDrawn && preview?.kind === "md" && richView === "rendered" && editor === null;
+  const outline = readerExpected
+    ? restored?.outline === true
+    : reader.attached && reader.hasOutline && !reader.rail;
   // What was read stays with them, for as long as the window lives.
   useEffect(() => {
     if (keptKey === null) return;
@@ -1699,8 +1705,8 @@ export function WorkspaceBrowser({
             version: preview.version,
           }
         : null;
-    keepPanel(keptKey, { listings, text, query, hits: searchResult });
-  }, [keptKey, listings, preview, query, searchResult]);
+    keepPanel(keptKey, { listings, text, outline, query, hits: searchResult });
+  }, [keptKey, listings, preview, outline, query, searchResult]);
 
   // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
   // preserves the last visible one. When unmounting because the user closed the
@@ -2908,7 +2914,7 @@ export function WorkspaceBrowser({
       )}
       {textActions}
       {/* The Markdown reader's outline, while a rendered file has one folded away. */}
-      <ReaderOutline reader={reader} />
+      <ReaderOutline reader={reader} expected={readerExpected && outline} />
       {editingShown && (
         <>
           {/* The draft's two answers in words, at the row's own control height: drop what was
@@ -2945,7 +2951,11 @@ export function WorkspaceBrowser({
             </FilesAction>
           )}
           {preview.kind === "md" && (
-            <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+            <ReaderFind
+              reader={reader}
+              expected={readerExpected}
+              className={editingShown ? reservedSlot : undefined}
+            />
           )}
         </FilesActionGroup>
       )}

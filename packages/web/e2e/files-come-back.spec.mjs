@@ -8,6 +8,7 @@
  *   conversation doesn't wait for it: at the place it was read, and then it stays. Nothing is grey,
  *   turning or half clear on the way; "Loading…" stands under the list once the answer takes its
  *   time, and moves nothing.
+ * - The head of a rendered Markdown file has all its buttons from the first frame, at their places.
  * - Text typed into a file and not saved is in the editor, and nothing is said.
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
  * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
@@ -93,17 +94,24 @@ const watchPanels = (page) =>
         let clear = 1;
         for (let el = list; el && el !== panel; el = el.parentElement)
           clear *= Number(getComputedStyle(el).opacity);
-        const source = panel.querySelector('[data-slot="source-code"]');
+        const source = panel.querySelector('[data-slot="source-code"], h2');
         let box = source;
         while (box && box !== panel && box.scrollHeight <= box.clientHeight)
           box = box.parentElement;
         const head = panel.querySelector('[class*="files-bar"]');
         frame[slot.dataset.workspacePage.slice(5)] = {
-          head: head && `${head.textContent}, ${head.querySelectorAll("button").length} buttons`,
+          head: head && [
+            head.textContent,
+            ...[...head.querySelectorAll("button")].map(
+              (el) =>
+                `${el.getAttribute("aria-label")} at ${Math.round(el.getBoundingClientRect().x)}` +
+                (el.matches(":disabled, [data-disabled], [aria-disabled=true]") ? ", off" : ""),
+            ),
+          ],
           rows: [...list.querySelectorAll("[data-tree-path]")].map((el) => el.dataset.treePath),
           top: Math.round(list.scrollTop),
           search: panel.querySelector("input")?.value ?? null,
-          text: source?.querySelector(".line")?.textContent ?? null,
+          text: (source?.querySelector(".line") ?? source)?.textContent ?? null,
           at: source ? Math.round(box.scrollTop) : null,
           editing: panel.querySelector("textarea")?.value ?? null,
           busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
@@ -229,7 +237,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
   const { files, other, state, slow } = await arranged(page, "filesback");
   const left = await state();
   expect(left).toMatchObject({ text: "part 40", at: 600, busy: 0, clear: 1, top: 300 });
-  expect(left.head).toContain("part-40.txt");
+  expect(left.head[0]).toContain("part-40.txt");
   expect(left.rows).toEqual(expect.arrayContaining(["docs/plan.txt", "src/part-10.txt"]));
 
   const toOther = async () => {
@@ -260,6 +268,29 @@ test("the Files panel is as it was left when one comes back to its conversation"
   expect(searched.search).toBe("part-3");
   await backFrom(page, toOther, slow);
   await expectBack(page, files, searched, "with a search");
+});
+
+test("a Markdown file comes back under the head it had", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, state, slow } = await arranged(page, "filesread");
+  const chapter = (i) => `## Boat ${i}\n\n${"Folded on the wrong side.\n\n".repeat(8)}`;
+  await write(page, files, "notes.md", Array.from({ length: 20 }, (_, i) => chapter(i)).join(""));
+  await page.reload();
+  await row(page, files, "notes.md").click();
+  const heading = pane(page, files).locator("[data-dock-panel] h2").first();
+  await expect(heading).toHaveText("Boat 0");
+  await heading.evaluate((box) => {
+    while (box.scrollHeight <= box.clientHeight) box = box.parentElement;
+    box.scrollTop = 900;
+  });
+  await page.waitForTimeout(600);
+  const left = await state();
+  expect(left).toMatchObject({ text: "Boat 0", at: 900 });
+  expect(left.head.join()).toMatch(/Outline at/);
+  expect(left.head.join()).not.toContain(", off");
+  await backFrom(page, () => chat(page, other).click(), slow);
+  await expectBack(page, files, left, "from another conversation");
+  slow(false);
 });
 
 test("text that is not saved is still in the editor", async ({ page }) => {

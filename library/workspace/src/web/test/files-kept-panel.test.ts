@@ -18,6 +18,7 @@ const panel = (query: string, content = "words"): KeptPanel => ({
   listings: new Map([["", []]]),
   text: { path: "a.txt", name: "a.txt", kind: "text", content, truncated: false, version: "1" },
   query,
+  outline: false,
   hits: null,
 });
 

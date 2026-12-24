@@ -26,6 +26,8 @@ export interface KeptPanel {
   listings: Listings;
   /** The open file, when it is a text; anything else is drawn from its address. */
   text: KeptText | null;
+  /** The panel's head had the outline button: the headings behind it are known only once drawn. */
+  outline: boolean;
   query: string;
   hits: { hits: WorkspaceSearchHit[]; truncated: boolean } | null;
 }

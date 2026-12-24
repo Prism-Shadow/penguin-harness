@@ -75,11 +75,18 @@ export function ReaderTools({ reader }: { reader: MarkdownReaderState }) {
 /**
  * The outline menu alone, for a bar that keeps its find in a fixed slot of its own
  * (`ReaderFind`): it is there only while a rendered Markdown file has an outline folded away, so
- * the host puts it among the actions that come and go with the view.
+ * the host puts it among the actions that come and go with the view. `expected`: that file is about
+ * to be drawn, and is known to have one.
  */
-export function ReaderOutline({ reader }: { reader: MarkdownReaderState }) {
+export function ReaderOutline({
+  reader,
+  expected = false,
+}: {
+  reader: MarkdownReaderState;
+  expected?: boolean;
+}) {
   const t = useUiStrings().reader;
-  if (!reader.attached || !reader.hasOutline || reader.rail) return null;
+  if (!expected && (!reader.attached || !reader.hasOutline || reader.rail)) return null;
   return (
     <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
       <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger} fits>
@@ -105,12 +112,15 @@ export function ReaderOutline({ reader }: { reader: MarkdownReaderState }) {
  * The find as a fixed slot of the bar: one toggle that stays where it is whatever the view. It is
  * pressed while the find bar is open (pressing it again closes it), and disabled where there is no
  * rendered text to search (the source view, the editor), so the controls beside it never move.
+ * `expected`: the text is about to be drawn, and a find opened now is there with it.
  */
 export function ReaderFind({
   reader,
+  expected = false,
   className,
 }: {
   reader: MarkdownReaderState;
+  expected?: boolean;
   className?: string;
 }) {
   const t = useUiStrings().reader;
@@ -120,7 +130,7 @@ export function ReaderFind({
       label={t.find}
       hint={reader.findShortcut === null ? t.find : `${t.find} (${reader.findShortcut})`}
       pressed={open}
-      disabled={!reader.attached}
+      disabled={!reader.attached && !expected}
       className={className}
       onPressedChange={(next) => (next ? reader.openFind() : reader.closeFind())}
     >
