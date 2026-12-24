@@ -437,9 +437,9 @@
 
   /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in the
      icon's own colour (`--icon-light`, app-icon.tsx) comes up behind it, under the name, and the icon
-     comes a little nearer. The card holds still. The light is a layer that is painted once: hover
-     changes its opacity and the icon's scale, both over the same time, and nothing else, since each
-     transition more per card showed in the frames when the pointer crosses a whole grid. */
+     comes a little nearer. The card holds still. Hover changes the light's opacity and the icon's
+     scale, over the same time, and nothing else: each transition more per card cost frames when the
+     pointer crossed a whole grid, and a layer kept for the light (`will-change`) saved none. */
   .pk-destination-card .pk-app-icon::before {
     content: "";
     position: absolute;
@@ -447,7 +447,6 @@
     width: 520%;
     height: 520%;
     opacity: 0;
-    will-change: opacity;
     background: radial-gradient(closest-side, oklch(from var(--icon-light, rgb(128 128 128 / 0.5)) 0.82 c h / calc(alpha * 0.26)), transparent);
     transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
   }
