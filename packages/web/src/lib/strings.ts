@@ -7814,7 +7814,6 @@ export const zh = {
       employeesCount: (n: number): string => `${n} 位员工`,
       period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      refreshFailed: "刷新失败，显示的是上次读取的数据",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "使命",
       expand: "展开",
@@ -7954,7 +7953,6 @@ export const zh = {
       legend: "运行态图例",
       employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
-      refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
@@ -8045,7 +8043,6 @@ export const zh = {
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
-      loadFailed: (error: string): string => `日历加载失败：${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -8175,7 +8172,6 @@ export const zh = {
       move: "移动",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
-      loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -8302,7 +8298,6 @@ export const zh = {
       unarchived: "已取消归档",
       archivedNotice: "这个频道已归档，只读。取消归档后才能继续发言。",
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
-      channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
@@ -8444,6 +8439,28 @@ export const zh = {
     projects: "无法加载 Project 列表",
     agents: "无法加载 Agent 列表",
     chats: "无法加载对话列表",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "刷新失败，显示的是上次读取的数据",
+    usage: "无法加载成本数据",
+    machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥保险柜",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
+    agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
+    orgFinance: "无法加载财务数据",
+    orgChart: "无法加载组织图",
+    orgBoard: "无法加载工单看板",
+    orgCalendar: "无法加载日历",
+    orgEmployees: "无法加载员工列表",
+    orgTicket: "无法加载这个工单",
+    channelMessages: "无法加载这个频道的消息",
+    channel: "无法加载这个频道的信息",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

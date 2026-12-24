@@ -7453,7 +7453,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      refreshFailed: "The refresh failed; this is the last data read",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "Mission",
       expand: "Expand",
@@ -7600,7 +7599,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legend: "State legend",
       employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
-      refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
@@ -7709,7 +7707,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
-      loadFailed: (error: string): string => `Could not load the calendar: ${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -7837,7 +7834,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       move: "Move",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
-      loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -7960,7 +7956,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unarchived: "Channel unarchived",
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
-      channelLoadFailed: "Could not load the channel",
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
@@ -8086,6 +8081,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
     projects: "Couldn’t load your Projects",
     agents: "Couldn’t load the Agents",
     chats: "Couldn’t load the chats",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "The refresh failed; this is the last data read",
+    usage: "Couldn't load the costs",
+    machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the vault",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
+    agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
+    orgFinance: "Couldn't load the finances",
+    orgChart: "Couldn't load the org chart",
+    orgBoard: "Couldn't load the ticket board",
+    orgCalendar: "Couldn't load the calendar",
+    orgEmployees: "Couldn't load the employees",
+    orgTicket: "Couldn't load this ticket",
+    channelMessages: "Couldn't load this channel's messages",
+    channel: "Couldn't load this channel's details",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
