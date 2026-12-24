@@ -37,7 +37,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "app-icon", "timeline", "entity-card", "image", "clamped-text", "truncate"],
+    slugs: ["card", "item", "glide-highlight", "motion-list", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "icon-text", "app-icon", "timeline", "entity-card", "image", "clamped-text", "truncate"],
   },
   { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "usage-bar", "spinner", "toast", "status", "staged-progress"] },
   {
@@ -68,6 +68,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "sortable-list",
       "destination-grid",
       "list-detail",
+      "covered-pane",
     ],
   },
   { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
