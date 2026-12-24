@@ -6,4 +6,4 @@
 
 [中文版](2026-12-24-page-title-from-the-first-frame.zh.md)
 
-A company's overview, the tool pages (Terminals, Browsers) and an Agent's settings drew one page while loading and another once loaded, so an open menu closed and the keyboard lost its place. Each is one page now. The overview shows the organization's name, state and mission at once, the settings show the Agent's name and tabs, and a tool page says that it is loading where it said for a moment that the tool can't open. A test opens every page with slow answers and refuses a title or a scroll area that is made twice.
+A company's overview, the tool pages (Terminals, Browsers) and an Agent's settings drew one page while loading and another once loaded, so an open menu closed and the keyboard lost its place. Each is one page now. The overview shows the organization's name, state and mission at once, the settings show the Agent's name and tabs as soon as the list of Agents is read, and a tool page says that it is loading where it said for a moment that the tool can't open. A test opens every page with slow answers and refuses a title or a scroll area that is made twice.
