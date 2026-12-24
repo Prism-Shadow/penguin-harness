@@ -250,11 +250,12 @@ export function QueuedMessages({
   return (
     <div ref={glide} className="mb-2">
       {/* Where every row fits it cuts none: a row that glides to its place may be outside it. The
-          scroll padding keeps a button reached by Tab, and its focus ring, clear of the fade. */}
+          scroll padding keeps a button reached by Tab, and its focus ring, clear of the fade. The browser
+          scrolls whole pixels: one to spare under the last row, or its lower edge is cut. */}
       <div
         ref={list}
         style={{ maxHeight: MOST }}
-        className="@container/queued relative data-over:scroll-py-4 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
+        className="@container/queued relative data-over:pb-px data-over:scroll-py-4 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
       >
         {children}
       </div>

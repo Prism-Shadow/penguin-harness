@@ -4136,9 +4136,14 @@
     }
   }
 
-  /* A hint is one line in every layout. */
+  /* A hint is one line in every layout, and ends where the text does: past it stands the button. The
+     box has to ask for the ellipsis, too, and the browser leaves it out while the box has the focus. */
   .pk-prompt-input-textarea::placeholder {
-    white-space: nowrap;
+    @apply truncate;
+  }
+
+  .pk-prompt-input-textarea {
+    text-overflow: ellipsis;
   }
 
   /* While the card changes height (`data-moving`) its surface is drawn in two pieces, so its top
@@ -5393,15 +5398,20 @@
   }
 
   /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
-     its name. A row's width and side are utilities of the control's own, hence the "!". */
+     its name, and with the icon, text and gap of the sm buttons beside it. A row's width and side, and
+     a spinner's size, are utilities of the control's own, hence the "!". */
   .pk-page-header-menu {
     @apply w-auto! min-w-48 gap-0.5 p-1;
 
     > :is(.pk-button, .pk-select-trigger), > div > .pk-button:only-child {
       @apply w-full! justify-start! border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
-      &[class*="size-icon"]::after {
-        content: attr(aria-label);
+      &[class*="size-icon"] {
+        @apply gap-1 text-[0.8125rem] [&_svg]:size-3.5!;
+
+        &::after {
+          content: attr(aria-label);
+        }
       }
     }
   }
