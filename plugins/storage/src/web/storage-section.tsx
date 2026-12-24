@@ -341,12 +341,7 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      {/* A column on a phone, up to three beside each other: a name stands under a name, and
-          no column is narrower than its longest word. */}
-      <UsageBarLegend
-        showEmpty
-        className="grid grid-cols-1 @md:grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(3,auto)] [&>li]:min-w-min [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:min-w-min [&>li>span:nth-child(2)]:whitespace-normal"
-      />
+      <UsageBarLegend showEmpty columns />
     </UsageBar>
   );
   return (
