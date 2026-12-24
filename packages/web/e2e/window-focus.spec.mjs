@@ -315,10 +315,12 @@ test("the window that crops a chosen picture has the focus, and Tab stays in it"
   page,
 }) => {
   await open(page, "focuscrop");
+  // Long before the press: the browser hands choosers over only some time after it was asked to, and
+  // one that opens earlier is lost.
+  const chooser = page.waitForEvent("filechooser");
   await page.goto(`${BASE}/settings/account`);
   const change = page.getByRole("button", { name: "Change avatar" });
   await change.focus();
-  const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("Enter");
   const picture = await change.screenshot();
   await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: picture });
