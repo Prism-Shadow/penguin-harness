@@ -231,7 +231,8 @@ export function failedView(opts: {
 }
 
 /* The page's own script: render(view) fills the words in, as text, and moves the bar; a timer keeps
- * the starting view's elapsed time and its slow-start line current. A stage of the bar is dressed as
+ * the starting view's elapsed time and its slow-start line current. failedHeight(width) is the height
+ * a failure needs in a window of that width. A stage of the bar is dressed as
  * the kit draws it finished, under way or still to come (STAGE_LOOKS), so nothing of its look is
  * written here. */
 const SCRIPT = `
@@ -291,6 +292,14 @@ const SCRIPT = `
     say("f-open-log", view.openLog);
     say("f-quit", view.quit);
     output.scrollTop = output.scrollHeight;
+  };
+  window.failedHeight = (width) => {
+    const box = $("failed").firstElementChild;
+    box.style.width = width + "px";
+    box.style.height = "auto";
+    const height = box.offsetHeight;
+    box.style.width = box.style.height = "";
+    return height;
   };
 })();
 `;
