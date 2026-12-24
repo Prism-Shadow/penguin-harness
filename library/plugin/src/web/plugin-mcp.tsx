@@ -23,6 +23,7 @@ import type {
   PluginSetupKeyItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  Hinted,
   Button,
   Dialog,
   DialogContent,
@@ -49,9 +50,6 @@ import {
   SectionTitle,
   Skeleton,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { KeyRoundIcon, LogInIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
 import { toastSuccess, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
@@ -71,24 +69,12 @@ function Mark({
   sentence: string;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            role="img"
-            tabIndex={0}
-            aria-label={sentence}
-            className="inline-flex shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        <Icon
-          aria-hidden
-          className={`size-3.5 ${tone === "warning" ? "text-warning" : "text-muted-foreground"}`}
-        />
-      </TooltipTrigger>
-      <TooltipContent className="max-w-80 break-words">{sentence}</TooltipContent>
-    </Tooltip>
+    <Hinted mark hint={sentence}>
+      <Icon
+        aria-hidden
+        className={`size-3.5 ${tone === "warning" ? "text-warning" : "text-muted-foreground"}`}
+      />
+    </Hinted>
   );
 }
 
@@ -173,21 +159,9 @@ export function PluginMcpSection({ servers }: { servers: readonly PluginMcpServe
                 <ItemDescription className="flex min-w-0 gap-2">
                   <span className="shrink-0 font-mono">{server.transport}</span>
                   {/* The target may be long: cut here, whole on hover and focus. */}
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span
-                          tabIndex={0}
-                          className="min-w-0 truncate rounded-sm font-mono outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        />
-                      }
-                    >
-                      {server.target}
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-96 break-all font-mono">
-                      {server.target}
-                    </TooltipContent>
-                  </Tooltip>
+                  <Hinted hint={server.target} className="min-w-0 truncate font-mono">
+                    {server.target}
+                  </Hinted>
                 </ItemDescription>
               </ItemContent>
               {/* A server that waits for nothing has no marks, and so no end of the row to hold. */}
@@ -435,19 +409,9 @@ export function McpSetUpModal({
 /** "Set", with why the key is not asked for (the value is kept, never shown) on hover and focus. */
 function KeySetNote() {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            tabIndex={0}
-            className="rounded-sm text-muted-foreground underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        }
-      >
-        {S.plugins.setUpKeySet}
-      </TooltipTrigger>
-      <TooltipContent className="max-w-72">{S.plugins.setUpKeySetHint}</TooltipContent>
-    </Tooltip>
+    <Hinted dotted hint={S.plugins.setUpKeySetHint}>
+      {S.plugins.setUpKeySet}
+    </Hinted>
   );
 }
 

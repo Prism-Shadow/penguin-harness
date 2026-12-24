@@ -212,13 +212,19 @@ it("keeps a plugin's own mark in the kit status on both card layouts", () => {
 
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
-    const details = (library: Partial<typeof LIBRARY>) =>
-      sections({ ...libraryRow, library: { ...LIBRARY, ...library } }, { kind: "none" });
+    const tags = (library: Partial<typeof LIBRARY>) =>
+      renderToStaticMarkup(
+        createElement(
+          LocaleProvider,
+          null,
+          pluginTags({ ...libraryRow, library: { ...LIBRARY, ...library } }, { categoryTitle: "" }),
+        ),
+      );
     for (const source of ["builtin", "installed"] as const) {
-      const html = details({ source, workbenches: [{ name: "sample", version: "1.0.0" }] });
+      const html = tags({ source, workbenches: [{ name: "sample", version: "1.0.0" }] });
       expect(html).not.toContain(en.plugins.builtin);
     }
-    expect(details({ source: "builtin" })).toContain(en.plugins.builtin);
+    expect(tags({ source: "builtin" })).toContain(en.plugins.builtin);
   });
 });
 
