@@ -1991,7 +1991,7 @@
   }
 
   .pk-kbd-group {
-    @apply gap-0.75;
+    @apply gap-rim;
   }
 
   /* MARK: Label */
@@ -2007,7 +2007,7 @@
 
   /* MARK: Menubar */
   .pk-menubar {
-    @apply w-fit max-w-full h-8 gap-0.5 rounded-lg border p-0.75;
+    @apply w-fit max-w-full h-8 gap-0.5 rounded-lg border p-rim;
   }
 
   /* The bar's inset and the gap between triggers are narrower than an offset ring's band, so a
@@ -2937,7 +2937,7 @@
   /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar.
      It never shrinks either: while the tabs' box glides to a new panel's height, the panel gives. */
   .pk-tabs-list {
-    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-0.75 group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-rim group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
   }
 
   /* In the pill list the tabs share its width; line tabs keep their label width from the leading
@@ -3132,7 +3132,8 @@
   }
 
   .pk-bubble-content {
-    @apply rounded-3xl border border-transparent px-3 py-2.5 text-sm leading-relaxed text-pretty [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
+    /* ui-allow hand-size: half the height of one line, so a short message has round ends */
+    @apply rounded-[22px] border border-transparent px-3 py-2.5 text-sm leading-relaxed text-pretty [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
   }
 
   .pk-bubble-variant-default {
@@ -3406,7 +3407,8 @@
   /* On the title's baseline, the code face's 20px line box would reach 1px below the row: a
      shorter line keeps the row at the title's 20px. */
   .pk-trace-target {
-    @apply leading-4.5;
+    /* ui-allow hand-size: 2px under the title's 20px line, which is in rem as well */
+    @apply leading-[1.125rem];
   }
 
   /* The title is a word or two and stays whole while the target gives way. On a phone a long title
@@ -3710,7 +3712,7 @@
      component wraps between options (`data-wrap`, even rows of --cols across the full width); only
      an option wider than that whole width breaks its label, between words. */
   .pk-segmented {
-    @apply inline-grid w-fit max-w-full min-w-0 whitespace-nowrap auto-cols-[minmax(auto,1fr)] grid-flow-col bg-muted relative isolate rounded-lg p-0.75 gap-0.75;
+    @apply inline-grid w-fit max-w-full min-w-0 whitespace-nowrap auto-cols-[minmax(auto,1fr)] grid-flow-col bg-muted relative isolate rounded-lg p-rim gap-rim;
   }
 
   .pk-segmented[data-wrap] {
@@ -3814,7 +3816,7 @@
   /* MARK: Tag Input */
   /* The box is the multiple combobox's chips box; a tag is its chip. */
   .pk-tag-input {
-    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent min-h-8 gap-1 px-1 py-0.75 text-sm has-aria-invalid:border-destructive data-disabled:bg-input-fill/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent min-h-8 gap-1 px-1 py-rim text-sm has-aria-invalid:border-destructive data-disabled:bg-input-fill/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
   }
 
   .pk-tag-input-item {
@@ -4569,7 +4571,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bar {
-    @apply w-0.75 shrink-0 rounded-full bg-current;
+    @apply w-rim shrink-0 rounded-full bg-current;
     transition: height var(--duration-press) var(--ease-out);
   }
 
@@ -5815,7 +5817,7 @@
   /* A floating surface, not a dialog: popover's radius step up (xl) with a panel's elevation
      (Fluent: shadow-28, 64 in dark), the overlay ring, and it grows from the corner it is pinned to. */
   .pk-floating-panel-content {
-    @apply bg-popover text-popover-foreground h-112 max-h-[calc(100dvh-(--spacing(8)))] min-h-48 w-96 max-w-[calc(100vw-(--spacing(8)))] min-w-72 overflow-hidden rounded-xl border border-transparent ring-1 ring-foreground/10 text-sm shadow-28 dark:shadow-64 data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none motion-popup;
+    @apply bg-popover text-popover-foreground h-(--container-md) max-h-[calc(100dvh-(--spacing(8)))] min-h-48 w-96 max-w-[calc(100vw-(--spacing(8)))] min-w-72 overflow-hidden rounded-xl border border-transparent ring-1 ring-foreground/10 text-sm shadow-28 dark:shadow-64 data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none motion-popup;
   }
 
   .pk-floating-panel-close {
@@ -6359,15 +6361,18 @@
   }
 
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) > .pk-entity-card-content {
-    @apply min-w-[min(--spacing(56),100%)];
+    /* ui-allow hand-size: room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%)];
   }
 
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
-    @apply min-w-[min(--spacing(56),100%-var(--spacing)*13)];
+    /* ui-allow hand-size: room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%-var(--spacing)*13)];
   }
 
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
-    @apply min-w-[min(--spacing(56),100%-var(--spacing)*19)];
+    /* ui-allow hand-size: room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%-var(--spacing)*19)];
   }
 
   .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
@@ -7324,7 +7329,7 @@
   /* The frame never matches :focus-visible, so the ring is drawn on its wrapper while it has focus;
      the source draws the same inset ring when it has keyboard focus. */
   .pk-html-preview-content {
-    @apply max-h-128 min-h-32 overflow-hidden data-frame-focused:outline-2 data-frame-focused:outline-solid data-frame-focused:-outline-offset-2 data-frame-focused:outline-ring has-[>pre:focus-visible]:outline-2 has-[>pre:focus-visible]:outline-solid has-[>pre:focus-visible]:-outline-offset-2 has-[>pre:focus-visible]:outline-ring;
+    @apply max-h-(--container-lg) min-h-32 overflow-hidden data-frame-focused:outline-2 data-frame-focused:outline-solid data-frame-focused:-outline-offset-2 data-frame-focused:outline-ring has-[>pre:focus-visible]:outline-2 has-[>pre:focus-visible]:outline-solid has-[>pre:focus-visible]:-outline-offset-2 has-[>pre:focus-visible]:outline-ring;
   }
 
   /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the

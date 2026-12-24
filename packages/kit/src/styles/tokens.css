@@ -91,6 +91,8 @@
   /* The least a mouse and a finger can hit, in pixels: a smaller text size shrinks no target. */
   --spacing-click: 24px;
   --spacing-touch: 40px;
+  /* The rim round a control that lies in another: whole pixels at any spacing unit. */
+  --spacing-rim: 3px;
   /* A box to tick keeps its corner in every theme: a rounder one would look like a radio. */
   --radius-mark: 4px;
   --font-sans: var(--font-sans);
