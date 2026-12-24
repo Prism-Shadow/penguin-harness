@@ -694,7 +694,7 @@ describe("the registry routes", () => {
     expect(res.status).toBe(404);
   });
 
-  it("lists a plugin that only earlier builds shipped while it is installed here, and not to install", async () => {
+  it("lists a plugin that only earlier builds shipped while it is here, and not to install", async () => {
     const former = "@penguinharness/agent-state-git";
     const dir = await mkdtemp(path.join(tmpdir(), "penguin-former-"));
     const install = async (place: string) => {
@@ -706,19 +706,15 @@ describe("the registry routes", () => {
       );
       await writeFile(path.join(dest, "index.js"), "export default {};");
     };
-    // An older installation, which a pushed build runs from, has it beside its own program.
-    const [own, program] = [path.join(dir, "own"), path.join(dir, "program")];
-    await install(program);
+    const [own, older] = [path.join(dir, "own"), path.join(dir, "older")];
+    let bases = [{ file: path.join(own, "package.json"), builtin: false }];
     const { registry } = stubRegistry("https://index.test/index.json", [
       VALID_ENTRY,
       { ...VALID_ENTRY, name: former, version: "0.2.23" },
     ]);
     const app = pluginRegistryRoutes({
       registries: [registry],
-      bases: () => [
-        { file: path.join(own, "package.json"), builtin: false },
-        { file: path.join(program, "index.js"), builtin: false, program: true },
-      ],
+      bases: () => bases,
     });
     const names = async (query: string) =>
       ((await (await app.request(`/${query}`)).json()) as PluginIndexResponse).plugins.map(
@@ -733,6 +729,11 @@ describe("the registry routes", () => {
     await install(own);
     expect(await names("?browse=1")).toEqual([VALID_ENTRY.name, former]);
     expect((await readme()).status).toBe(200);
+
+    // Brought by an older installation that a pushed build runs from: it runs there, under its name.
+    await install(older);
+    bases = [{ file: path.join(older, "package.json"), builtin: true }];
+    expect(await names("")).toEqual([VALID_ENTRY.name, former]);
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -1767,15 +1768,6 @@ describe("the build's own server modules in the listing", () => {
     const { registry } = stubRegistry("https://index.test/index.json", [VALID_ENTRY]);
     const { body } = await listing([registry], null);
     expect(body.plugins.map((e) => e.name)).toEqual([VALID_ENTRY.name, "@penguinharness/backup"]);
-  });
-
-  it("does not offer a former plugin that an older installation's bundle still holds", async () => {
-    const former = "@penguinharness/agent-state-git";
-    await ship(former, contentTable(former, { card: { title: "Native Git for Agent State" } }));
-    const { registry } = stubRegistry("https://index.test/index.json", [
-      { ...VALID_ENTRY, name: former },
-    ]);
-    expect((await listing([registry])).body.plugins).toEqual([]);
   });
 
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {

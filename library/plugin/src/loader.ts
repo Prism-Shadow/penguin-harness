@@ -331,8 +331,7 @@ function resolvePlugin(
  * The plugins a set of bases SHIPS: every package under a builtin prefix's node_modules
  * (scoped or not) whose package.json declares `penguin`. Being shipped means installing one
  * needs no download — it does not mean it is installed. Nothing here loads; the list is what
- * marks a catalogue row as available offline and lets an install skip npm. An older installation's
- * bundle may hold a plugin the builds stopped shipping: that one is left out.
+ * marks a catalogue row as available offline and lets an install skip npm.
  */
 export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Promise<string[]> {
   const names: string[] = [];
@@ -348,9 +347,7 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
     }
     const deps = manifest.dependencies;
     if (typeof deps !== "object" || deps === null) continue;
-    for (const name of Object.keys(deps)) {
-      if (!names.includes(name) && !FORMER_BUILTINS.has(name)) names.push(name);
-    }
+    for (const name of Object.keys(deps)) if (!names.includes(name)) names.push(name);
   }
   return names.sort();
 }
@@ -661,21 +658,12 @@ const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-sta
 /**
  * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
  * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
- * same data. One that still resolves runs like any other: a person installed it, or an older
- * installation that a pushed build runs from brought it.
+ * same data. The registry listing leaves it out too: an index that still has it would offer an
+ * install that does nothing here. One that resolves runs like any other: a person
+ * installed it, or an older installation that a pushed build runs from brought it.
  */
 export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
   return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;
-}
-
-/**
- * Whether a name is one the builds stopped shipping and no person installed here, so the registry
- * listing leaves it out. A copy that came with an older installation, in its bundle or beside its
- * program, was installed by nobody.
- */
-export function isRetiredBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
-  const own = bases.filter((base) => !base.builtin && base.program !== true);
-  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, own) === null;
 }
 
 export async function loadPlugins(
