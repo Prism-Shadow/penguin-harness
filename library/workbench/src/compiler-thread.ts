@@ -27,8 +27,9 @@ export interface ThreadData {
   platform: IfaceTable & { hash?: string };
   keys: Parameters<typeof buildWorkbench>[2];
 }
-/** What the thread is sent: what it compiles with, once, then one job at a time. */
-export type ThreadOrder = { data: ThreadData } | { id: number; job: ThreadJob };
+/** What the thread is sent: what it compiles with, once, then one job at a time, or to get ready for one. */
+export type ThreadOrder =
+  { data: ThreadData } | { id: number; job: ThreadJob } | { nodeTypes: string | null };
 export type ThreadAnswer =
   { ready: true } | { id: number; output: BuildOutput } | { id: number; error: string };
 
@@ -137,6 +138,19 @@ export class CompilerThread {
       this.jobs.push({ id: this.next++, job, resolve, reject });
       if (this.jobs.length === 1) this.begin();
     });
+  }
+
+  /** Has a thread ready for a job that is likely to come: it ends like one that has done its last. */
+  warm(nodeTypes: string | null): void {
+    if (this.closed || this.worker !== null) return;
+    try {
+      this.worker = this.start();
+      this.worker.post({ nodeTypes });
+      this.begin();
+    } catch {
+      // The job will find out, and say so.
+      this.stop();
+    }
   }
 
   /** Ends the thread at once; what was asked of it fails. */

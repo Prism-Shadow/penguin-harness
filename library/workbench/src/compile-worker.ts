@@ -10,7 +10,7 @@
 import { parentPort } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
-import { buildWorkbench } from "./build.js";
+import { buildWorkbench, parseDeclarations } from "./build.js";
 import type { ThreadAnswer, ThreadData, ThreadOrder } from "./compiler-thread.js";
 
 let data: ThreadData | null = null;
@@ -24,11 +24,16 @@ const onOrder = (order: ThreadOrder) => {
     data = order.data;
     return;
   }
-  const { id, job } = order;
   const { compiler, platform, keys } = data!;
   ts ??= import(pathToFileURL(compiler).href).then(
     (mod: { default?: TypeScript } & TypeScript) => mod.default ?? mod,
   );
+  if ("nodeTypes" in order) {
+    // What goes wrong here goes wrong again, and is told, in the job that needs it.
+    ts.then((loaded) => parseDeclarations(loaded, order.nodeTypes)).catch(() => undefined);
+    return;
+  }
+  const { id, job } = order;
   ts.then((loaded) => {
     // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
     const web = job.web;

@@ -59,6 +59,8 @@ const recordFile = (agentDir: string, id: string): string =>
 
 interface BuildRecord {
   key: string;
+  /** The server's code, which is in the key as well: {@link WorkbenchBuilds.warm} looks at it alone. */
+  code: string | null;
   pages: boolean;
   files: Record<string, string>;
 }
@@ -197,21 +199,51 @@ export class WorkbenchBuilds {
   }
 
   /**
+   * Gets the compiler ready when one of these workbenches has no output of this server, as after
+   * an install or an update: opening it is about to need it. Never on the server's own thread.
+   */
+  async warm(workbenches: readonly { agentDir: string; id: string }[]): Promise<void> {
+    if (this.closed || this.here) return;
+    const code = await this.code;
+    for (const { agentDir, id } of workbenches) {
+      const record = await fs
+        .readFile(recordFile(agentDir, id), "utf8")
+        .then((text) => JSON.parse(text) as Partial<BuildRecord> | null)
+        .catch(() => null);
+      if (record?.code === code) continue;
+      try {
+        this.compiler()?.warm(nodeTypesRoot(this.host.assets()));
+      } catch {
+        // No compiler here: the load that needs one says so.
+      }
+      return;
+    }
+  }
+
+  /** The compiler off this thread, or null where there is none. */
+  private compiler(): CompilerThread | null {
+    if (this.closed || this.here) return null;
+    if (this.thread !== null) return this.thread;
+    const file = (this.host.thread ?? shippedThread)(this.host.assets());
+    if (file === null) return null;
+    const data = () => ({
+      compiler: compilerIdentity(this.host.assets()).file,
+      platform: this.host.platform(),
+      keys: this.host.keys,
+    });
+    return (this.thread = new CompilerThread(file, data, { apart: this.host.apart }));
+  }
+
+  /**
    * On a thread of its own, so that the server answers meanwhile. Here only where the thread
    * cannot be started: run from its sources, or shipped without the thread's file.
    */
   private async compile(job: BuildJob): Promise<BuildOutput> {
     if (this.closed) throw new Error("the server is stopping");
-    const file = this.here ? null : (this.host.thread ?? shippedThread)(this.host.assets());
-    if (file !== null) {
-      const data = () => ({
-        compiler: compilerIdentity(this.host.assets()).file,
-        platform: this.host.platform(),
-        keys: this.host.keys,
-      });
-      this.thread ??= new CompilerThread(file, data, { apart: this.host.apart });
+    const thread = this.compiler();
+    if (thread !== null) {
       try {
-        return await this.thread.run(job);
+        return await thread.run(job);
       } catch (err) {
         if (!(err instanceof ThreadUnavailable)) throw err;
         this.here = true;
@@ -270,6 +302,7 @@ export class WorkbenchBuilds {
           if (key === null) return await this.forget(agentDir, folder.id);
           await this.record(agentDir, folder.id, {
             key,
+            code: await this.code,
             pages: staging !== null,
             files: Object.fromEntries([...files].map(([rel, text]) => [rel, digest(text)])),
           });

@@ -10,11 +10,13 @@
  * - Given several jobs, when one of them kills the thread or never ends, then it fails alone and
  *   says so, and the others are done on a new thread, in the order they were asked for.
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
+ * - Given a workbench without output of this server, when asked to, then a thread is got ready for
+ *   it and the build uses that one; given output that is kept, or no thread, then nothing starts.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
@@ -111,6 +113,35 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     expect(lines[0]).toContain("compiling on the server's own thread");
   });
 
+  it("gets ready only for a workbench it has not built", async () => {
+    const flag = path.join(shipped, "warmed");
+    const file = path.join(shipped, "says.mjs");
+    await fs.writeFile(
+      file,
+      `import fs from "node:fs";
+fs.appendFileSync(${JSON.stringify(flag)}, "s");
+await import("./${COMPILE_WORKER_FILE}");
+`,
+    );
+    const started = () => fs.readFile(flag, "utf8").catch(() => "");
+    const first = await bench(index("warm"), { thread: () => file });
+    const it = [{ agentDir: first.root, id: "desk" }];
+    await first.builds.warm(it);
+    await vi.waitFor(async () => expect(await started()).toBe("s"), 30_000);
+    // The build uses the one that is ready.
+    await (await first.build()).commit();
+    expect(await started()).toBe("s");
+    first.builds.close();
+
+    // Another server with the same code: what the first one built is there.
+    const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
+    await again.warm(it);
+    const none = new WorkbenchBuilds(hostFor(first.root, { thread: () => null }));
+    await none.warm([{ agentDir: first.root, id: "other" }]);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await started()).toBe("s");
+  });
+
   it("fails the load a dying thread was at, and starts another for the next", async () => {
     const file = path.join(shipped, "dies-once.mjs");
     const flag = path.join(shipped, "died");
@@ -139,8 +170,10 @@ describe.each(forms)("the compiler's jobs, as a process: %s", { timeout: 120_000
   let threads: CompilerThread[] = [];
 
   /** Stands for the compiler: a job's name says what becomes of it, the answer who did it. */
-  const FAKE = `import { parentPort, threadId } from "node:worker_threads";
+  const FAKE = `import { appendFileSync } from "node:fs";
+import { parentPort, threadId } from "node:worker_threads";
 const answer = (m) => (parentPort ? parentPort.postMessage(m) : process.send(m));
+appendFileSync(new URL("./starts", import.meta.url), "s");
 const who = parentPort ? threadId : process.pid;
 (parentPort ?? process).on("message", ({ id, job }) => {
   if (!job) return;
@@ -177,7 +210,7 @@ answer({ ready: true });
         order.push(name);
       }
     };
-    return { run, order };
+    return { run, order, thread };
   }
 
   it("loses only the job that kills it", async () => {
@@ -196,6 +229,19 @@ answer({ ready: true });
     expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
     expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
     expect(order).toEqual(["hangs", "b", "c"]);
+  });
+
+  it("is got ready ahead, and ends when nothing comes", async () => {
+    const { run, thread } = compiler({ idleMs: 3_000 });
+    const starts = () => fs.readFile(path.join(dir, "starts"), "utf8").catch(() => "");
+    await fs.rm(path.join(dir, "starts"), { force: true });
+    thread.warm(null);
+    thread.warm(null);
+    expect(await run("a")).toMatchObject({ name: "a" });
+    expect(await starts()).toBe("s");
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+    expect(await run("b")).toMatchObject({ name: "b" });
+    expect(await starts()).toBe("ss");
   });
 
   it("ends after a while without work", async () => {
