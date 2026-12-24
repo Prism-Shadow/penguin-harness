@@ -251,9 +251,12 @@ export default function DashboardBlock() {
               {/* The figure the page is opened for, in words against before. The rest is a quiet line. */}
               <Stat>
                 <StatValue>{usd(usage.cost)}</StatValue>
-                <StatDescription className="text-foreground">
-                  {(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`, count)}
-                </StatDescription>
+                {/* Only the total is known for the period before. */}
+                {model === "all" ? (
+                  <StatDescription className="text-foreground">
+                    {(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`, count)}
+                  </StatDescription>
+                ) : null}
                 <StatDescription>
                   <MetaLine>
                     <MetaLineItem>{t.tokens(tokensLabel(usage.tokens, lang))}</MetaLineItem>

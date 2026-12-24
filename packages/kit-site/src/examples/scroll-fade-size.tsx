@@ -40,8 +40,8 @@ function ScrollFadeSizeItems() {
     <div className="flex flex-col gap-1.5">
       {sessions.map((session) => (
         <Item key={session} variant="muted" size="sm">
-              <ItemTitle>{session}</ItemTitle>
-            </Item>
+          <ItemTitle>{session}</ItemTitle>
+        </Item>
       ))}
     </div>
   )

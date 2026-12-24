@@ -67,8 +67,8 @@ function ScrollFadeEdgeItems() {
     <div className="flex flex-col gap-1.5">
       {items.map((item) => (
         <Item key={item} variant="muted" size="sm">
-              <ItemTitle>{item}</ItemTitle>
-            </Item>
+          <ItemTitle>{item}</ItemTitle>
+        </Item>
       ))}
     </div>
   )
@@ -79,8 +79,8 @@ function ScrollFadeEdgeTags() {
     <div className="flex w-max gap-1.5">
       {tags.map((tag) => (
         <Item key={tag} variant="muted" size="sm" className="w-max">
-              <ItemTitle>{tag}</ItemTitle>
-            </Item>
+          <ItemTitle>{tag}</ItemTitle>
+        </Item>
       ))}
     </div>
   )

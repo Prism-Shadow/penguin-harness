@@ -16,4 +16,6 @@ The whole screens, the examples and the code in the documentation pages of the k
 - A preview draws the window around a demo itself (`frame`), so that the demo's code holds only what you need.
 - A sidebar button keeps its fill while the menu it opened is there.
 - The words in a `FieldSeparator` bring no ground of their own, so they fit on any surface.
+- On a phone, choosing a page in the sidebar’s sheet closes the sheet.
+- `object-contain` on an `Image` shows the picture whole, and `ScrollArea` has a `fade` prop. Both needed a class that reached inside before.
 - The kit's guide for Agents shows the source of the typography examples.
