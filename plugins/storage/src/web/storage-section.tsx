@@ -333,7 +333,7 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[9ch]" />
+      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[8ch]" />
     </UsageBar>
   );
   return (
