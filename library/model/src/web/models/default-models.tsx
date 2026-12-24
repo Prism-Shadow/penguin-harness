@@ -13,8 +13,8 @@
  *   unchanged.
  *
  * Each picker lists only the models that can serve its row, and commits its pick at once (so the
- * foot holds one button, which closes the dialog); a row nothing can serve says so and points at
- * the Models page, where a provider is connected. A member sees the same rows, read-only. What
+ * foot holds one button, which closes the dialog); a row nothing can serve says only that, and one
+ * notice over all rows points at the Models page, where a provider is connected. A member sees the same rows, read-only. What
  * the defaults are is behind a "?" beside the title; a sentence under it says why the dialog
  * opened on its own, when it did.
  *
@@ -26,6 +26,9 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
   Dialog,
   DialogClose,
@@ -124,10 +127,8 @@ export interface DefaultModelRow {
   title: string;
   /** A line kept under the title: what this default is used for. */
   hint?: string;
-  /** The picker. Absent: nothing can serve the row, and `empty` stands in its place. */
+  /** The picker. Absent: nothing can serve the row, which says so in its place. */
   control?: ReactNode;
-  /** What stands in for the picker when nothing can serve the row. */
-  empty?: { text: string; action?: { label: string; onClick: () => void } };
 }
 
 /** A run of rows under one legend. */
@@ -142,7 +143,7 @@ export interface DefaultModelSection {
 /**
  * Each section as a FieldSet under its legend, a separator between them; a section with no rows
  * is left out. A row is a responsive Field: its name and hint, then its picker (or, when nothing
- * can serve it, why, and the way to the Models page).
+ * can serve it, that there is no model).
  */
 export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
   const shown = sections.filter((section) => section.rows.length > 0);
@@ -167,25 +168,7 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
                     {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
                   </FieldContent>
                   <div className="min-w-0 @md/field-group:max-w-64 @md/field-group:min-w-64">
-                    {row.control ??
-                      (row.empty && (
-                        <FieldDescription>
-                          {row.empty.text}
-                          {row.empty.action && (
-                            <>
-                              {" "}
-                              <Button
-                                variant="link"
-                                size="xs"
-                                className="h-auto p-0"
-                                onClick={row.empty.action.onClick}
-                              >
-                                {row.empty.action.label}
-                              </Button>
-                            </>
-                          )}
-                        </FieldDescription>
-                      ))}
+                    {row.control ?? <FieldDescription>{S.defaultModels.none}</FieldDescription>}
                   </div>
                 </Field>
               ))}
@@ -194,6 +177,30 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
         </Fragment>
       ))}
     </FieldGroup>
+  );
+}
+
+/**
+ * What a row without a model needs, said once over all of them, with the way to the Models page.
+ * Nothing while every row has a picker.
+ */
+export function MissingModels({
+  sections,
+  onOpenModels,
+}: {
+  sections: readonly DefaultModelSection[];
+  onOpenModels: () => void;
+}) {
+  if (sections.every((s) => s.rows.every((row) => row.control !== undefined))) return null;
+  return (
+    <Alert>
+      <AlertDescription>{S.defaultModels.missing}</AlertDescription>
+      <AlertAction>
+        <Button size="sm" variant="outline" onClick={onOpenModels}>
+          {S.defaultModels.missingAction}
+        </Button>
+      </AlertAction>
+    </Alert>
   );
 }
 
@@ -276,10 +283,6 @@ export function useDefaultModelRows({
 
   const models = table?.models ?? [];
   const byKey = new Map(models.map((m) => [refKey(m), m]));
-  const empty: DefaultModelRow["empty"] = {
-    text: S.defaultModels.empty,
-    action: { label: S.defaultModels.emptyAction, onClick: onOpenModels },
-  };
   const pickerRow = (
     key: string,
     title: string,
@@ -302,7 +305,7 @@ export function useDefaultModelRows({
     title,
     ...(options.hint !== undefined ? { hint: options.hint } : {}),
     ...(choices.length === 0 && value === undefined && options.covered !== true
-      ? { empty }
+      ? {}
       : {
           control: (
             <ModelCatalogSelect
@@ -439,6 +442,7 @@ export function ProjectDefaultModelsDialog({
   useEffect(() => {
     if (tableError) toastError(tableError);
   }, [tableError]);
+  const shown = sections ? [sections.chat, sections.multimodal, sections.tools] : [];
   const info = owner ? S.defaultModels.intro : S.defaultModels.introMember;
   return (
     <Dialog
@@ -455,9 +459,8 @@ export function ProjectDefaultModelsDialog({
           </div>
           {intro !== undefined && <DialogDescription>{intro}</DialogDescription>}
         </DialogHeader>
-        <DefaultModelSections
-          sections={sections ? [sections.chat, sections.multimodal, sections.tools] : []}
-        />
+        <MissingModels sections={shown} onOpenModels={onOpenModels} />
+        <DefaultModelSections sections={shown} />
         <DialogFooter>
           <DialogClose render={<Button />}>{S.defaultModels.done}</DialogClose>
         </DialogFooter>

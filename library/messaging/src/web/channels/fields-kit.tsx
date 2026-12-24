@@ -44,12 +44,11 @@ export function ExternalLink({ href, label }: { href: string; label: string }) {
 
 /**
  * One credential field: its label, the control, what to know before typing (the rule, or that a
- * blank keeps the stored value), where the credential is issued, and the error under it all.
+ * blank keeps the stored value), and the error under it all.
  */
 export function CredentialField({
   label,
   htmlFor,
-  link,
   hint,
   error,
   optional = false,
@@ -58,8 +57,6 @@ export function CredentialField({
   label: string;
   /** The control's id, which the label clicks through to. */
   htmlFor: string;
-  /** Where the credential is issued, as an ExternalLink. */
-  link?: ReactNode;
   hint?: string | undefined;
   error?: string | undefined;
   /** Left empty, the field takes a default: its label says (optional). */
@@ -73,7 +70,6 @@ export function CredentialField({
       </FieldLabel>
       {children}
       {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
-      {link !== undefined && <FieldDescription>{link}</FieldDescription>}
       <FieldError>{error}</FieldError>
     </Field>
   );

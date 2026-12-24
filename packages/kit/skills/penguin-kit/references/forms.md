@@ -946,3 +946,35 @@ FileUpload
 ├── FileUploadTrigger
 └── FileUploadOverlay
 ```
+
+## Unsaved Changes
+
+A form’s draft beside its stored value, and one question before the edits are lost.
+
+- Exports: `UnsavedChangesPrompt`, `useFormDraft`, `useGuardedClose`, `useSaving`, `useUnsavedChanges`
+- Types: `FormDraft`, `FormDraftOptions`, `UnsavedChangesOptions`
+- Full page, every example's source inline: `/docs/components/unsaved-changes.md` on the kit site
+
+### Usage
+
+```tsx
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
+
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
+
+Give `close` to Cancel too. After a successful save call `adopt` with the server’s answer, then close the dialog directly. A form that stays open also passes the draft it sent, `adopt(answer, sent)`: the person may have typed on while the save ran, and that text is kept.
