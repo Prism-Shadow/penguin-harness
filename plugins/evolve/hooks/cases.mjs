@@ -190,9 +190,9 @@ function wantSolve(run, step, c, work) {
  * every trial out again, and somebody else settles what is in dispute. For an author whose trials
  * stay too much alike a further one is asked, as long as the batch has room.
  */
-function batch(run, c, nth, { count, asked }) {
+function batch(run, c, nth, { count, asked }, at = c.at) {
   const { criteria } = c;
-  const step = (name) => `${c.at}${name}`;
+  const step = (name) => `${at}${name}`;
   const authors = authorsOf(nth, count);
   for (const n of authors) {
     want(run, step(`trials-${n}`), "trials", { criteria, asked }, (dir, check) =>
@@ -215,7 +215,6 @@ function batch(run, c, nth, { count, asked }) {
   const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
   if (disputes.length > 0) wantSolve(run, step(`dispute-${nth}`), c, { disputes });
   if (pending(run, step(`dispute-${nth}`))) return null;
-  c.batches = nth;
   return {
     written: written.flat().length,
     trials: agreed(pairs, disputes, resultOf(run, step(`dispute-${nth}`))?.solved),
@@ -245,6 +244,7 @@ function tested(run, c) {
   if (!criteria.some((k) => k.run)) return done(criteria);
   const made = batch(run, c, 1, AUTHORS[c === run.cases[0] ? "open" : "other"]);
   if (!made) return false;
+  c.batches = 1;
   const trials = numbered(distinct(made.trials));
   const enough = trials.length >= LEAST_AGREED;
   c.trials = { written: made.written, kept: enough ? trials.length : 0 };
@@ -266,7 +266,8 @@ export function sealed(run, c) {
     if (nth > c.held.until) return false;
     const made = batch(run, c, nth, AUTHORS.sealed);
     if (!made) return null;
-    const open = everOpen(run, c);
+    c.batches = nth;
+    const open = [...everOpen(run, c), ...guards(run, c)];
     const rest = c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : [];
     const fresh = numbered(valued(made.trials), [...open, ...rest]);
     const trials = balanced(distinct([...rest, ...fresh], open));
@@ -274,6 +275,29 @@ export function sealed(run, c) {
     freeze(run, `${c.at}${set}`, { trials });
     c.held = { ...c.held, set, trials: trials.map(({ id, criterion }) => ({ id, criterion })) };
   }
+  return true;
+}
+
+/** The steps of the guard set stand under this name. */
+export const GUARD = "guard-";
+const guards = (run, c) => (c.guard?.set ? trialsNamed(run, c.guard.set) : []);
+
+/**
+ * Whether the guard set is there: more trials, by authors of their own, that whoever improves a
+ * program is never shown. His check runs them and tells him how many come out right. Work that
+ * gets fewer than what it began with goes back, for he can break what the open ones do not show.
+ */
+export function guarded(run, c) {
+  if (c.guard) return true;
+  const made = batch(run, c, 1, AUTHORS.guard, `${c.at}${GUARD}`);
+  if (!made) return false;
+  const sealedNow = c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : [];
+  const known = [...everOpen(run, c), ...sealedNow];
+  const trials = distinct(numbered(valued(made.trials), known), known);
+  if (trials.length < LEAST_AGREED) return Boolean((c.guard = { kept: 0 }));
+  const set = `${c.at}guard`;
+  freeze(run, set, { trials });
+  c.guard = { set, kept: trials.length };
   return true;
 }
 

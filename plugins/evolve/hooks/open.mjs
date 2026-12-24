@@ -9,6 +9,8 @@ import { asRuled, runTrials, trialsFile, valued } from "./trials.mjs";
 
 /** The trials that fail with his files, written anew by every check. */
 export const FAILING = "failing.json";
+/** How many of the inputs he is never shown come out right, with his files and with what he began with. */
+export const COUNT = "guard.json";
 /** The trials as he reads them. */
 export const layOpen = (dir, trials) =>
   writeJson(
@@ -32,12 +34,15 @@ const filesOf = (dir) => ({
 });
 const trialsOf = (runDir, job) =>
   asRuled(valued(job.open.flatMap((name) => readJson(trialsFile(runDir, name)).trials)), job.ruled);
+const guardOf = (runDir, job) =>
+  job.guard ? valued(readJson(trialsFile(runDir, job.guard)).trials) : [];
 const print = (files) => (fs.existsSync(files) ? hashTree(files) : "");
 
 /** Runs them once for every state of the files. */
 export async function tryOpen(dir, runDir, job) {
   const trials = trialsOf(runDir, job);
   const files = filesOf(dir);
+  const guard = guardOf(runDir, job);
   const kept = readJson(keptIn(runDir, job)) ?? {};
   const outputs = {};
   for (const [name, at] of Object.entries(files)) {
@@ -46,8 +51,17 @@ export async function tryOpen(dir, runDir, job) {
     const results = await runTrials(at, trials, path.join(dir, `.trials-${name}`));
     kept[name] = { of, passed: trials.flatMap((t) => (results[t.id].pass ? [t.id] : [])) };
     if (name === "now") for (const t of trials) outputs[t.id] = results[t.id].output;
+    if (name === "first" || guard.length === 0) continue;
+    const more = await runTrials(at, guard, path.join(dir, `.trials-${name}`));
+    kept[name].guard = guard.filter((t) => more[t.id].pass).length;
   }
   writeJson(keptIn(runDir, job), kept);
+  if (guard.length > 0)
+    writeJson(path.join(dir, COUNT), {
+      more_inputs: guard.length,
+      yours_gets_right: kept.now.guard,
+      the_one_you_started_from: kept.best.guard,
+    });
   if (Object.keys(outputs).length === 0) return;
   const right = (name, t) => kept[name].passed.includes(t.id);
   writeJson(
@@ -87,7 +101,7 @@ function wrongObjection(o, trial, job) {
 /**
  * What is against handing the work in, how many trials pass, and which of those that fail he holds
  * to be wrong. `ended`: he has stopped. Work that lost nothing and gets more right than the result
- * it began with is taken as far as it came; the rest is no result.
+ * it began with, without a loss on the guard set, is taken as far as it came; the rest is no result.
  */
 export function openRun(dir, runDir, job, { ended = false } = {}) {
   const kept = readJson(keptIn(runDir, job));
@@ -124,6 +138,12 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
     errors.push(
       `${bare.join(", ")}: ${bare.length === 1 ? "this one still fails" : "these still fail"}. ${FAILING} shows what comes out. Mend the cause; or, where the task's words show that the trial itself is wrong, say so in \`wrong_trials\``,
     );
+  const guard = guardOf(runDir, job).length;
+  const fewer = guard > 0 && now.guard < best.guard;
+  if (fewer)
+    errors.push(
+      `of ${guard} more inputs that nobody shows you, yours gets ${now.guard} right and the one you started from ${best.guard}, so a change has broken something that worked. Take back what you changed last, or make the same change in a smaller way, and run this again. Do not look for these inputs`,
+    );
   // The ones found by breaking the program say nothing about how it does on others.
   const counted = new Set(
     job.open.filter((name) => !name.includes(FOUND)).flatMap((name) => idsIn(runDir, name)),
@@ -134,11 +154,12 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
     first: count(first.passed),
     now: count(now.passed),
   };
-  const further = lost.length === 0 && now.passed.length > best.passed.length;
+  const further = lost.length === 0 && !fewer && now.passed.length > best.passed.length;
   return {
     errors: ended && further ? [] : errors,
     counts,
     objections,
+    ...(guard > 0 ? { guard: { of: guard, from: best.guard, now: now.guard } } : {}),
     ...(bare.length > 0 ? { left: bare } : {}),
   };
 }

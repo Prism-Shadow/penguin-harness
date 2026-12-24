@@ -6,7 +6,7 @@
 // another round needs new ones; they are written while it is worked on.
 import path from "node:path";
 import { countBrief, METHODS } from "./briefs.mjs";
-import { openSets, openTrials, ruled, sealed, shown, textOf, unseal } from "./cases.mjs";
+import { guarded, openSets, openTrials, ruled, sealed, shown, textOf, unseal } from "./cases.mjs";
 import { confirm, usedUp } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
@@ -84,10 +84,12 @@ export function improveProgram(run, c, atLimit) {
     }
     // They take as long as the round does, so they are written from here on.
     sealed(run, c);
+    const guard = guarded(run, c);
     const from = c.next ?? chooseFirst(run, c);
     if (!from) return false;
     // A later round has the trials the one before it was held against, and what those showed.
     if (c.chosen && !shown(run, c, from, c.chosen.of - Math.max(...c.chosen.passed))) return false;
+    if (!guard) return false;
     const n = c.rounds.length + 1;
     const method = METHODS[Math.min(n - 1, METHODS.length - 1)];
     c.rounds.push({ n, step: `${c.at}round-${n}`, method: method.id, from });
@@ -147,7 +149,13 @@ function finish(run, c, round) {
 
 function wantRound(run, c, round) {
   const first_length = lengthOf(answerOf(run, c.base));
-  const spec = { first_length, task_text: textOf(c), open: openSets(c), ruled: c.ruled };
+  const spec = {
+    first_length,
+    task_text: textOf(c),
+    open: openSets(c),
+    ruled: c.ruled,
+    guard: c.guard?.set,
+  };
   return want(run, round.step, "optimize", spec, (dir, check, real) => {
     const best = frozenWork(run, round.from);
     copyWork(best, path.join(real, "best"));
@@ -161,7 +169,7 @@ function wantRound(run, c, round) {
     return programBrief({
       dir,
       check,
-      method: METHODS.find((m) => m.id === round.method),
+      guard: c.guard?.kept,
       again: before.length > 0,
       own: round.from === c.base,
       length: { first: first_length, most: roomFor(first_length) },

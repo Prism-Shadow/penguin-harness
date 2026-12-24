@@ -27,7 +27,7 @@ import {
   writeRecord,
 } from "./agent-state.mjs";
 import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
-import { caseOf, frozenTrials, isMeasured, ownCase, untouched } from "./cases.mjs";
+import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
@@ -307,6 +307,8 @@ function step(run) {
   if (runs) makeOthers(run, own);
   // Both are needed whatever comes of the first result, so nobody waits for the other.
   const settled = caseOf(run, 0);
+  // Nobody waits for these either until somebody improves the result.
+  if (settled && isMeasured(own)) guarded(run, own);
   const second = caseOf(run, 1);
   if (second?.standard && !runs) withoutLesson(run, second);
   if (!doneJob(run, own.base)) return;

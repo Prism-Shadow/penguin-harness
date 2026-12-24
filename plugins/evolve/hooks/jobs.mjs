@@ -591,6 +591,7 @@ const readers = {
         added,
         ...(open ? { open: open.counts, objections: open.objections } : {}),
         ...(open?.left ? { left: open.left } : {}),
+        ...(open?.guard ? { guard: open.guard } : {}),
         ...(pages.length > 0 ? { pages } : {}),
       },
     };

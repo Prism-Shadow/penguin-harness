@@ -124,7 +124,7 @@ const KINDS = {
   rule: "solve",
 };
 /** `case-1-round-2` is the second `round`, whichever task it belongs to. */
-const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
+const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-|guard-/g, "").split("-");
 
 /**
  * What somebody is there for; whoever has several parts is named after the first two kinds. Working

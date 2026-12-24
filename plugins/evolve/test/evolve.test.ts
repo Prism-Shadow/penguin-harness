@@ -893,6 +893,7 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
     with: 16,
     alone: true,
     trials: authors(),
+    guard: authors(300),
     solve: ([line]) => right(Number(line)),
     // The first result knows nothing of the limit: every number from ten on comes out wrong.
     files: (kind) => program(kind === "work" ? "true" : "n < 10"),
@@ -1081,6 +1082,34 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
     expect(objected).toMatch(/NOT DONE YET[^]*`why` is empty/);
   });
 
+  it("goes back when fewer of the inputs nobody shows its author come out right, whatever the open tests say", () => {
+    const told: string[] = [];
+    const shown: string[] = [];
+    const { chat, report } = evolve({
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "optimize") return;
+        // Everything he sees comes out right, and of the rest nothing any more.
+        improve(dir, "(n < 10 && (n * 4) % 1 === 0) || n > 299");
+        told.push(cast.check(dir).text);
+        for (const t of [...json(dir, "trials.json"), ...json(dir, "failing.json")])
+          shown.push(...(t.stdin ?? t.input));
+        improve(dir, "n < 10");
+        told.push(cast.check(dir).text);
+      },
+    });
+    expect(told[0]).toMatch(
+      /NOT DONE YET[^]*of \d\d more inputs that nobody shows you, yours gets \d+/,
+    );
+    expect(told[1]).toContain("OK");
+    const hidden = json(
+      path.join(chat.scratchpad, "evolve", chat.current().run),
+      "trials/guard.json",
+    );
+    for (const { stdin } of hidden.trials) expect(shown).not.toContain(stdin[0]);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(own(chat).guard.kept).toBeGreaterThan(40);
+  });
+
   it("is tried on the sealed tests when its author stops with more open ones right than before", () => {
     const { chat, report } = evolve({
       act: ({ kind, dir }, cast) => {
@@ -1258,8 +1287,8 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
         const known = json(dir, "trials.json").map((t: { stdin: string[] }) => t.stdin[0]);
         if (open.push(known) > 1) return;
         expect(chat0().jobs.some((j: { step: string }) => /with/.test(j.step))).toBe(false);
-        // What it was shown comes out right, and everything else wrong.
-        const code = `([${known}].includes(n) ? n < 10 : n >= 10)`;
+        // What its author was shown or told the number of comes out right, and everything else wrong.
+        const code = `([${known}].includes(n) || n > 299 ? n < 10 : n >= 10)`;
         fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
         fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
         fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program(code)["calc.mjs"]);

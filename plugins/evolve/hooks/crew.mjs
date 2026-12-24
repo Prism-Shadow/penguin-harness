@@ -4,12 +4,13 @@
 // the job; one that is done may be handed another, as long as nothing it has seen can sway it.
 import fs from "node:fs";
 import path from "node:path";
-import { authorsOf, batchOf, isMeasured, needsKey } from "./cases.mjs";
+import { authorsOf, batchOf, GUARD, isMeasured, needsKey } from "./cases.mjs";
 import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
 import { newsOf } from "./report.mjs";
 import { briefOf, doneJob, givenUp } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
+import { AUTHORS } from "./trials.mjs";
 import {
   doneNotices,
   nothingRuns,
@@ -71,6 +72,7 @@ function past(run, name) {
   if (c.none) return true;
   const [kind, n] = step.split("-");
   const over = Boolean(c.gain || c.limit || c.full);
+  if (step.startsWith(GUARD)) return over || Boolean(c.guard);
   const scored = () => over || Boolean(c.rounds?.find((r) => r.n === Number(n))?.scored);
   if (kind === "trials" || kind === "solve") return (c.batches ?? 0) >= batchOf(Number(n));
   if (kind === "dispute") return (c.batches ?? 0) >= Number(n);
@@ -139,6 +141,16 @@ function wanted(run) {
   // Whoever has written trials works out those of the author beside him.
   const author = (at, n) => [`${at}trials-${n}`, `${at}solve-${n % 2 === 1 ? n + 1 : n - 1}`];
   const both = (at, n) => steps(...(runs ? author(at, n) : []), ...key(at, n));
+  // The guard set of a program: each works out those of the next one, the first settles.
+  const guards = AUTHORS.guard.count;
+  const guard = (n) =>
+    runs && c && !c.guard && !c.gain
+      ? steps(
+          `${p}${GUARD}trials-${n}`,
+          `${p}${GUARD}solve-${(n % guards) + 1}`,
+          ...(n === 1 ? [`${p}${GUARD}dispute-1`] : []),
+        )
+      : [];
   const [main, side, late] = [[], [], []];
   // Whether the next message is the last one, so that the trial of the lesson is waited for. On the
   // user's own task a confirmed gain is worth a message before that.
@@ -206,10 +218,10 @@ function wanted(run) {
     (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
   );
   if (!alone) {
-    side.push(steps(`case-${k + 1}`));
-    for (const n of [1, 2]) side.push(both(q, n));
+    side.push([...steps(`case-${k + 1}`), ...guard(1)]);
+    for (const n of [1, 2]) side.push([...guard(n + 1), ...both(q, n)]);
     side.push(settles(q));
-  }
+  } else for (const n of [1, 2, 3]) side.push(guard(n));
   side.push(steps(`${q}without-1`), steps(`${q}without-2`), ...late);
   return [
     ...[...main, ...left.map((j) => steps(j.step))].map((turns) => ({ turns, main: true })),

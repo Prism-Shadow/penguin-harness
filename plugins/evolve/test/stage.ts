@@ -97,6 +97,8 @@ export interface Script {
   alone?: boolean;
   /** The trials each author writes; the first one's come first. */
   trials?: Trial[][];
+  /** What the authors of the set nobody is shown write; without it they write the same as the rest. */
+  guard?: Trial[][];
   /** What those who break a program hand in, one after the other; nothing found when absent. */
   breaks?: Trial[][];
   /** What an optimiser says is wrong with trials that fail, by their inputs and his values. */
@@ -169,6 +171,12 @@ const write = (file: string, text: string) => {
 };
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
 
+/** Which author of the guard set a job folder belongs to, if any. */
+function guardAuthor(dir: string) {
+  const run = JSON.parse(fs.readFileSync(path.join(dir, "../../../EVOLVE.json"), "utf8"));
+  const job = run.jobs.find((j: { id: string }) => j.id === path.basename(dir));
+  return Number(/guard-trials-(\d+)$/.exec(job?.step ?? "")?.[1] ?? 0);
+}
 export class Stage {
   readonly root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-evolve-"));
   readonly agentDir = path.join(this.root, "agents", "a1");
@@ -316,7 +324,10 @@ export class Stage {
     } else if (kind === "count") {
       // Its command does all of it.
     } else if (kind === "trials") {
-      const trials = script.trials![this.counts.authors++ % script.trials!.length]!;
+      const nth = script.guard && guardAuthor(dir);
+      const trials = nth
+        ? script.guard![(nth - 1) % script.guard!.length]!
+        : script.trials![this.counts.authors++ % script.trials!.length]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
     } else if (kind === "solve") {
       const file = path.join(dir, "solved.json");

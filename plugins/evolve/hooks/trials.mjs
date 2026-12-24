@@ -16,6 +16,7 @@ import { randomId } from "./files.mjs";
 export const AUTHORS = {
   open: { count: 2, asked: 18 },
   sealed: { count: 4, asked: 16 },
+  guard: { count: 3, asked: 17 },
   other: { count: 2, asked: 16 },
 };
 /** An author may hand in a quarter less or half as many again. */

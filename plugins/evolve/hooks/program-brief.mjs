@@ -2,7 +2,7 @@
 // part of the set, in full. What decides about his work is the sealed part, which he hears of.
 import { closing, languageRule, RULES, SOURCES, taskSection } from "./briefs.mjs";
 
-export function programBrief({ dir, check, workspace, task, method, lang, again, own, length }) {
+export function programBrief({ dir, check, workspace, task, lang, again, own, length, guard }) {
   return `# Make this program better
 Several people did the task below, each on his own. The result that got most right when it was run lies here${own ? "" : ", and so does the first of all, which the user knows"}. Hand in a better one. It will then be run on many more inputs, which nobody has seen, beside the first result. It takes that one's place only if it gets clearly more of them right.
 
@@ -15,14 +15,18 @@ ${taskSection(task)}
       ? `\n- ${dir}/notes/: what earlier rounds found and changed. They did not bring a gain that could be confirmed.`
       : ""
   }
-- The user's Workspace, if you need it: ${workspace}
+${
+  guard
+    ? `- ${dir}/guard.json, once you have run the check: how many of ${guard} further inputs, which nobody shows you, your program gets right, and how many the one you started from. Work that gets fewer goes back.\n`
+    : ""
+}- The user's Workspace, if you need it: ${workspace}
 
 ## How to work
 1. Run \`${check}\` before you change anything. It runs every trial on ${dir}/files/ and writes the ones that fail, with what was printed, to ${dir}/failing.json. Do this again whenever you like.
 2. Sort the failing ones by cause, not by wording: which assumption in the program is wrong, and what other input does it get wrong as well? Write the causes into ${dir}/plan.md, the most frequent first.
 3. For every cause write at least five inputs of your own into ${dir}/checks/, as different from the listed one as real people would put it, and the values that must come out, worked out from the task and not with the program. A change that makes only the listed input right is worth nothing: the ones that count are others.
-4. Mend cause by cause. Look for the one general way in which the program should understand its input, and replace special cases with it where you can. ${again ? method.text(dir) : "Where a part has become a heap of patches, write that part anew."}
-5. After every change run your own checks and \`${check}\`. Then give ${dir}/${own ? "best" : "first"}/ and yours the same plain, ordinary input, at least forty of them in many wordings, and look at every place where they differ: each has to be better. Something plain that no longer works costs more than something difficult that now does.
+4. Mend cause by cause, one small change at a time: change the place that is wrong, and leave everything that works as it is. Do not write the program anew. One written anew gets right what you see and loses what you do not. Where a change needs room, shorten the place you are changing.${again ? ` What earlier rounds tried stands in ${dir}/notes/; look for causes they left.` : ""}
+5. After every change run your own checks and \`${check}\`${guard ? ", and look at guard.json. When fewer come out right than before the change, take it back and mend that cause in another way" : ""}. Then give ${dir}/${own ? "best" : "first"}/ and yours the same plain, ordinary input, at least forty of them in many wordings, and look at every place where they differ: each has to be better. Something plain that no longer works costs more than something difficult that now does.
 6. Go on until every listed trial passes; the check sends back work with which one still fails. Where the task's words show that what a trial expects is wrong, object to it in log.json, with your reason. Somebody else then decides, who has both values before him and does not know whose they are. The user's limits on form and length still hold.
 7. Only then look at faults.json, and take from it what does not make ordinary input harder.
 
