@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  AppTitleRow,
   Button,
   Empty,
   EmptyContent,
@@ -25,7 +26,6 @@ import type { Draft, Sent } from "./brief-box.js";
 import { Past } from "./past.js";
 import { Stage } from "./stage.js";
 import { S, lang } from "./strings.js";
-import { useTitleRow } from "./title-row.js";
 
 /** Narrower than this the history has no room beside the picture and takes its place. */
 const NARROW = 720;
@@ -197,48 +197,54 @@ function App() {
 
   // One brief is the page itself: a history begins with the second.
   const hasPast = list.length > 1;
-  useTitleRow(S.title, [
-    ...(list.length > 0
-      ? [
-          {
-            id: "new",
-            label: S.new,
-            onPress: () => {
-              choose(null);
-              write();
-            },
-          },
-        ]
-      : []),
-    ...(hasPast
-      ? [
-          {
-            id: "history",
-            label: S.history,
-            icon: "panel" as const,
-            pressed: past,
-            onPress: () => setPast((shown) => !shown),
-          },
-        ]
-      : []),
-  ]);
+  const titled = (page: ReactNode) => (
+    <div className="flex h-dvh flex-col">
+      <AppTitleRow
+        title={S.title}
+        buttons={[
+          ...(list.length > 0
+            ? [
+                {
+                  id: "new",
+                  label: S.new,
+                  onPress: () => {
+                    choose(null);
+                    write();
+                  },
+                },
+              ]
+            : []),
+          ...(hasPast
+            ? [
+                {
+                  id: "history",
+                  label: S.history,
+                  icon: "panel" as const,
+                  pressed: past,
+                  onPress: () => setPast((shown) => !shown),
+                },
+              ]
+            : []),
+        ]}
+      />
+      <div className="flex min-h-0 flex-1">{page}</div>
+    </div>
+  );
 
-  if (setup === null || jobs === null) return null;
+  if (setup === null || jobs === null) return titled(null);
   if (jobs === "unreadable")
-    return (
-      <main className="flex h-dvh">
-        <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setJobs(null);
-              readJobs();
-            }}
-          >
-            {S.retry}
-          </Button>
-        </Middle>
-      </main>
+    return titled(
+      <Middle icon={<UnplugIcon />} title={S.historyUnreadable}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setJobs(null);
+            readJobs();
+          }}
+        >
+          {S.retry}
+        </Button>
+      </Middle>,
     );
 
   const openModels = () => void api.openModels().catch(api.say);
@@ -251,12 +257,10 @@ function App() {
           ? { text: S.unavailable, label: S.retry, go: () => void refreshSetup() }
           : null;
   if (unset && list.length === 0)
-    return (
-      <main className="flex h-dvh">
-        <Middle icon={<ImageIcon />} title={unset.text}>
-          <Button onClick={unset.go}>{unset.label}</Button>
-        </Middle>
-      </main>
+    return titled(
+      <Middle icon={<ImageIcon />} title={unset.text}>
+        <Button onClick={unset.go}>{unset.label}</Button>
+      </Middle>,
     );
 
   const working = typeof outcome === "object" && outcome.working;
@@ -281,8 +285,8 @@ function App() {
     </div>
   );
 
-  return (
-    <div className="flex h-dvh">
+  return titled(
+    <>
       <main
         ref={main}
         className={`min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto p-3 md:px-6 md:py-4 ${
@@ -373,7 +377,7 @@ function App() {
           />
         </nav>
       )}
-    </div>
+    </>,
   );
 }
 
