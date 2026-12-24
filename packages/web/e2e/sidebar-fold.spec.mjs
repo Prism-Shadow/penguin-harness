@@ -8,6 +8,8 @@
  * - And the window's buttons, the page's title and its actions share one line, and the page's
  *   content starts right under it.
  * - And of the content card only the start edge moves: its top, its end and its bottom never do.
+ * - And the page's surface comes up over the whole window with that edge, on every frame, and goes
+ *   with it: hidden, the window is one surface, and open, a card on the chrome.
  * - And every control on screen can be pressed where it stands, in both states, from the frame in
  *   which the card arrives; hidden, nothing of the sidebar is left, and what waits in it is a dot on
  *   its button, in whose name it is said.
@@ -92,6 +94,7 @@ function installRecorder() {
     folded: () => shell().dataset.sidebar === "collapsed",
     sample: () => {
       const card = document.querySelector(".shell-card");
+      const ground = document.querySelector(".shell-ground");
       const nav = box(document.querySelector('[data-slot="window-nav"] button'));
       const top = bar();
       const title = top?.querySelector("h1, [data-slot=chat-header-title]");
@@ -99,6 +102,16 @@ function installRecorder() {
       return {
         fold: Number.parseFloat(getComputedStyle(card).getPropertyValue("--fold")),
         card: box(card),
+        /** The page's surface under everything: how much of it shows, and what it leaves uncovered. */
+        surface: {
+          shown: Number.parseFloat(getComputedStyle(ground).opacity),
+          short: Math.max(
+            box(ground).left,
+            box(ground).top,
+            innerWidth - box(ground).right,
+            innerHeight - box(ground).bottom,
+          ),
+        },
         row: {
           center: (nav.top + nav.bottom) / 2,
           end: Math.max(
@@ -249,7 +262,11 @@ async function holdStill(page, { expected, title = true }) {
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
+    // As much of the page's surface as the edge has come of its way, over the whole window.
+    expect(Math.abs(frame.surface.shown - (1 - frame.fold))).toBeLessThan(0.02);
+    expect(frame.surface.short).toBeLessThanOrEqual(0);
   }
+  expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
   // The card begins under the row.
   expect(Math.abs(rest.card.top - rest.contentTop)).toBeLessThan(1);
   return Math.max(...Object.values(moved));

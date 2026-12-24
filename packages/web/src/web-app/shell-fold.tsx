@@ -169,7 +169,8 @@ class Fold {
 }
 
 /**
- * The content card's surface: the page is laid over it, so its edges move without the page's.
+ * The content card's surface, and over it the one the whole window has while the sidebar is hidden:
+ * the page is laid over both, so the card's edges move without the page's.
  * `alone`: a full page, with no sidebar beside it.
  */
 export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boolean }) {
@@ -194,13 +195,21 @@ export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boole
     if (before.folded !== folded) fold.current?.turn(folded);
   }, [folded, alone]);
   return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      data-slot="shell-card"
-      data-beside-sidebar=""
-      data-recessed={recessed ? "" : undefined}
-      className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
-    />
+    <>
+      <div
+        ref={ref}
+        aria-hidden="true"
+        data-slot="shell-card"
+        data-beside-sidebar=""
+        data-recessed={recessed ? "" : undefined}
+        className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
+      />
+      <div
+        aria-hidden="true"
+        data-slot="shell-ground"
+        data-recessed={recessed ? "" : undefined}
+        className="shell-ground"
+      />
+    </>
   );
 }

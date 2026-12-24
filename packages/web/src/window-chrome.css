@@ -6,8 +6,10 @@
    is laid on it, always under one thin bar that runs over the whole window: the traffic lights, the
    sidebar's button, back, forward and search, then the page's title and its actions, and at the end
    the panels' tabs and their two switches. Hiding the sidebar slides the card's start edge over it
-   to the window's edge. Nothing else of the card moves, nothing goes up or down, and what stands in
-   the bar stays, but for a title, which follows the edge as far as the buttons before it. */
+   to the window's edge, and the page's surface comes up under everything (`.shell-ground`): then
+   the window is that one surface, with no card on it. Nothing else of the card moves, nothing goes
+   up or down, and what stands in the bar stays, but for a title, which follows the edge as far as
+   the buttons before it. */
 
 /* The fold as one number: 1 open, 0 hidden. The content card carries it on a transition, and that
    is the fold's clock. The rules here say where every other part rests, open and hidden; the way
@@ -196,6 +198,7 @@ body {
 }
 
 .shell-card,
+.shell-ground,
 .shell-nav {
   display: none;
 }
@@ -255,6 +258,35 @@ body {
   }
   .ui-shell[data-sidebar="none"] .shell-card {
     inset: var(--card-gap);
+  }
+
+  /* With the sidebar hidden the whole window is the page's surface: no card, no frame. The surface
+     is one box over the card, as large as the window, and only how much of it shows changes, with
+     the card's edge and on its clock (web-app/fold-parts.ts), so the compositor blends it and
+     nothing is painted on the way. It hides the card's line, corners and shadow with the chrome. */
+  .shell-ground {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-color: var(--background);
+    opacity: 0;
+  }
+  .shell-ground[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
+  }
+  .ui-shell[data-sidebar="collapsed"] .shell-ground {
+    opacity: 1;
+  }
+  /* Over a wallpaper the image is that surface: there the card goes, which is the chrome round it. */
+  .ui-shell[data-variant="flat"] .shell-ground {
+    background-color: transparent;
+  }
+  .ui-shell[data-variant="flat"] .shell-ground[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
+  }
+  .ui-shell[data-variant="flat"][data-sidebar="collapsed"] .shell-card {
+    opacity: 0;
   }
 
   /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
