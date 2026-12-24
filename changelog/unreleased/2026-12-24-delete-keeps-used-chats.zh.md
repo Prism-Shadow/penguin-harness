@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `plugins`, `server`, `session`, `machine`, `web`, `docs`
+- **PR:** [#2480](https://github.com/Prism-Shadow/penguin-harness/pull/2480)
 
 [English](2026-12-24-delete-keeps-used-chats.md)
 
