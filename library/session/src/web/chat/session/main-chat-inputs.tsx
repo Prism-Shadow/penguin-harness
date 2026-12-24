@@ -22,6 +22,7 @@ import type {
   SessionProcessInfo,
 } from "@prismshadow/penguin-server/api";
 
+import { createFlag } from "../flag-store";
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
@@ -79,7 +80,8 @@ export function useMainChatInputs() {
   const usageAppliedRef = useRef<string | null>(null);
   const [, bumpUsageStamp] = useState(0);
   const [credentialGuide, setCredentialGuide] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
+  /** Whether the details popover is open. A flag: held as state, opening it renders the page. */
+  const [infoOpen] = useState(() => createFlag());
   /** The permission picked and still being saved, and the conversation it was picked in. */
   const [permissionPick, setPermissionPick] = useState<{
     sessionId: string;
@@ -190,7 +192,6 @@ export function useMainChatInputs() {
     credentialGuide,
     setCredentialGuide,
     infoOpen,
-    setInfoOpen,
     modeSaving,
     permissionPick,
     setPermissionPick,
