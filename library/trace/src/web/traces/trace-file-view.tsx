@@ -599,7 +599,7 @@ export function TraceFileView({
       analysis={analysis}
       currency={currency}
       toolAliases={toolAliases}
-      running={running}
+      running={running || stillGoing}
       expanded={expanded}
       rounds={rounds}
       shownRounds={shownRounds}
@@ -838,7 +838,7 @@ export function TraceFileBody({
                     costParts={analysis.tasks.length === 1 ? analysis.costParts : undefined}
                     currency={currency}
                     toolAliases={toolAliases}
-                    live={(running || stillGoing) && st.taskIndex === newest}
+                    live={running && st.taskIndex === newest}
                     levelChanges={levelChanges}
                     highlight={highlight}
                     hoveredRow={hoveredRow}
