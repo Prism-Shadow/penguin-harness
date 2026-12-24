@@ -913,9 +913,7 @@ describe("every state", () => {
     (_, machine, job) => {
       const reading = machine.local ? null : readMachine(machine, job, IMAGE);
       const mark = machineMark(reading);
-      const html = renderToStaticMarkup(
-        createElement(MachineRow, { ...card(machine, job).props }),
-      );
+      const html = renderToStaticMarkup(createElement(MachineRow, { ...card(machine, job).props }));
       expect(html).toContain(machine.alias);
       const markup = readMarkup(html);
       expect(seenText(markup)).toContain(mark.word);
