@@ -56,8 +56,6 @@ import type {
   MemoryScopeInfo,
 } from "@prismshadow/penguin-library-agent/types";
 import {
-  Alert,
-  AlertDescription,
   Badge,
   Button,
   CodeBlock,
@@ -122,7 +120,6 @@ import {
   PenLineIcon,
   PlusIcon,
   Trash2Icon,
-  TriangleAlertIcon,
   UploadIcon,
 } from "lucide-react";
 import { toastError, toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
@@ -139,7 +136,7 @@ import {
   useAgentLocation,
   toastApiError,
   downloadArchive,
-  failureNode,
+  ReadFailed,
   MENU_KEY,
   ThingMenu,
   ThingMenuButton,
@@ -231,7 +228,13 @@ interface ScopeGroup {
   files: MemoryFileInfo[];
   /** Files in folders no memory keeps. */
   orphanFiles: MemoryFolderFile[];
+  /** Its newest listing failed: the files are the ones listed before, if any. */
+  failed?: { cause: unknown };
 }
+
+/** A group just read; when that failed, the files it had before stay listed. */
+const keepListed = (group: ScopeGroup, before: ScopeGroup | undefined): ScopeGroup =>
+  group.failed === undefined || before === undefined ? group : { ...before, failed: group.failed };
 
 /** The two memory prompts as one draft: the always-injected half and the Workspace addendum. */
 interface MemoryPrompts {
@@ -283,8 +286,7 @@ export function MemoryTab({
   const [templateHasMemory, setTemplateHasMemory] = useState(true);
   const [memoryDir, setMemoryDir] = useState("");
   const [groups, setGroups] = useState<ScopeGroup[] | null>(null);
-  // Tab-level error is the initial load failure only; actions report via toast.
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [switchBusy, setSwitchBusy] = useState(false);
   const collapseKey =
     userId && projectId ? collapsedStoreKey(userId, projectId, agentKey(machineId, agentId)) : null;
@@ -331,11 +333,33 @@ export function MemoryTab({
     setCollapsed(next);
   };
 
+  /**
+   * One scope's files. One that can't be read (a bad hand-made directory name, a raced delete) must
+   * not blank the whole tab: its group says so.
+   */
+  const readScope = useCallback(
+    async (scope: MemoryScopeInfo): Promise<ScopeGroup> => {
+      try {
+        const listed = await api.getMemoryFiles(projectId!, agentId, scope.scopeKey, machineId);
+        return { scope, files: listed.files, orphanFiles: listed.orphanFiles };
+      } catch (e) {
+        return { scope, files: [], orphanFiles: [], failed: { cause: e } };
+      }
+    },
+    [projectId, agentId, machineId],
+  );
+  const readAgain = async (scope: MemoryScopeInfo) => {
+    const group = await readScope(scope);
+    setGroups(
+      (held) =>
+        held?.map((h) => (h.scope.scopeKey === scope.scopeKey ? keepListed(group, h) : h)) ?? null,
+    );
+  };
+
   // A read after a change refreshes in place: the groups on screen stay until the answer
   // replaces them, so a delete or an import never drops the tab back to its wait.
   const load = useCallback(async () => {
     if (!projectId || !agentId) return;
-    setError(null);
     try {
       const [overview, configView] = await Promise.all([
         api.getMemoryOverview(projectId, agentId, machineId),
@@ -359,31 +383,23 @@ export function MemoryTab({
         return next;
       });
       // Files are the source of truth and each scope is one request; fetch them in parallel.
-      setGroups(
-        await Promise.all(
-          overview.scopes.map(async (scope) => {
-            try {
-              const listed = await api.getMemoryFiles(
-                projectId,
-                agentId,
-                scope.scopeKey,
-                machineId,
-              );
-              return { scope, files: listed.files, orphanFiles: listed.orphanFiles };
-            } catch {
-              // One unreadable scope (bad hand-made directory name, raced delete) must not
-              // blank the whole tab; it lists as an empty group instead.
-              return { scope, files: [], orphanFiles: [] };
-            }
-          }),
+      const read = await Promise.all(overview.scopes.map(readScope));
+      setGroups((held) =>
+        read.map((group) =>
+          keepListed(
+            group,
+            held?.find((h) => h.scope.scopeKey === group.scope.scopeKey),
+          ),
         ),
       );
+      setFailed(null);
     } catch (e) {
-      setError(failureNode(e, { what: "an Agent's memory could not be loaded" }));
+      setFailed({ cause: e });
     }
-  }, [projectId, agentId, machineId, collapseKey]);
+  }, [projectId, agentId, machineId, collapseKey, readScope]);
 
   useEffect(() => {
+    setFailed(null);
     void load();
   }, [load]);
 
@@ -660,14 +676,6 @@ export function MemoryTab({
     }
   };
 
-  if (error)
-    return (
-      <Alert variant="destructive">
-        <TriangleAlertIcon aria-hidden />
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
-    );
-
   const scopeTitle = (scope: MemoryScopeInfo): string =>
     scope.kind === "user"
       ? S.memory.userScope
@@ -778,7 +786,8 @@ export function MemoryTab({
   );
 
   /** One scope as a section: a folding title with the count, the group's actions, then its memories. */
-  const scopeSection = ({ scope, files, orphanFiles }: ScopeGroup) => {
+  const scopeSection = ({ scope, files, orphanFiles, failed }: ScopeGroup) => {
+    const none = files.length === 0 && orphanFiles.length === 0;
     const open = !collapsed.has(scope.scopeKey);
     const title = scopeTitle(scope);
     const section = (
@@ -790,9 +799,11 @@ export function MemoryTab({
                 actions sit beside it, outside the toggle, since a button cannot hold another. */}
             <FoldTrigger className="min-w-0 max-w-full">
               <span className="min-w-0 truncate">{title}</span>
-              <Badge variant="secondary" className="font-normal tabular-nums">
-                {S.memory.itemCount(files.length)}
-              </Badge>
+              {!(none && failed) && (
+                <Badge variant="secondary" className="font-normal tabular-nums">
+                  {S.memory.itemCount(files.length)}
+                </Badge>
+              )}
             </FoldTrigger>
           </SectionTitle>
           {scope.kind === "workspace" && scope.workspacePath !== undefined && (
@@ -828,14 +839,24 @@ export function MemoryTab({
           </SectionAction>
         </SectionHeader>
         <FoldContent render={<SectionContent />} className="flex flex-col gap-4">
-          {files.length === 0 && orphanFiles.length === 0 ? (
-            <Empty className="rounded-xl border p-6">
-              <EmptyHeader>
-                <EmptyDescription>
-                  {scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+          {failed && (
+            <ReadFailed
+              title={S.readFailed.memoryScope}
+              cause={failed.cause}
+              context={{ what: "a group of an Agent's memories could not be read" }}
+              onRetry={() => readAgain(scope)}
+            />
+          )}
+          {none ? (
+            !failed && (
+              <Empty className="rounded-xl border p-6">
+                <EmptyHeader>
+                  <EmptyDescription>
+                    {scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )
           ) : (
             <>
               {files.length > 0 &&
@@ -956,8 +977,16 @@ export function MemoryTab({
       {/* The switch, the notice, the groups and the prompts come from one read and arrive
           together; until then the tab's one wait stands under the description, so no switch
           flips and no prompt fills in after it is drawn. */}
+      {failed !== null && (
+        <ReadFailed
+          title={groups === null ? S.readFailed.memory : S.readFailed.stale}
+          cause={failed.cause}
+          context={{ what: "an Agent's memory could not be loaded" }}
+          onRetry={load}
+        />
+      )}
       {groups === null ? (
-        <Loading rows={4} />
+        failed === null && <Loading rows={4} />
       ) : (
         <>
           <FeatureSwitch

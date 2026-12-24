@@ -34,7 +34,6 @@ import {
   CardHeader,
   CardTitle,
   Empty,
-  EmptyContent,
   EmptyHeader,
   EmptyTitle,
   InfoPopover,
@@ -87,7 +86,7 @@ import {
   useTheme,
   type Currency,
   toastApiError,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
 import { TrendChart } from "@prismshadow/penguin-library-observability/web";
@@ -98,7 +97,7 @@ import { liveEmployeeStates } from "./org-sessions";
 import { EmployeeAvatar } from "./employee-avatar";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
-import { ErrorLine, StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
+import { StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
 import {
   formatOrgMoney,
   fromStoredUsd,
@@ -379,7 +378,7 @@ export function FinancePage() {
   const [params, setParams] = useSearchParams();
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.finance}` : S.nav.org.finance);
   const [data, setData] = useState<OrgFinanceResponse | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   /** Ticket owners, joined from the board (best effort: the finance rows carry none). */
   const [owners, setOwners] = useState<ReadonlyMap<string, string>>(new Map());
   /** The org chart's employees (best effort, for the state column). */
@@ -435,10 +434,10 @@ export function FinancePage() {
       const res = await api.getOrgFinance(projectId, orgId, requested ?? undefined);
       if (my !== seq.current) return;
       setData(res);
-      setError(null);
+      setFailed(null);
     } catch (e) {
       if (my !== seq.current) return;
-      setError(failureNode(e, { what: "an organization's finances could not be loaded" }));
+      setFailed({ cause: e });
     }
   }, [projectId, orgId, requested]);
   const { budget: budgetVersion, runs } = company.versions;
@@ -508,17 +507,14 @@ export function FinancePage() {
   if (data === null) {
     return (
       <OrgPage title={S.nav.org.finance} info={S.company.finance.info} actions={periodSwitch}>
-        {error !== null ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{error}</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" onClick={() => void load()}>
-                {S.common.retry}
-              </Button>
-            </EmptyContent>
-          </Empty>
+        {failed !== null ? (
+          <ReadFailed
+            whole
+            title={S.readFailed.orgFinance}
+            cause={failed.cause}
+            context={{ what: "an organization's finances could not be loaded" }}
+            onRetry={load}
+          />
         ) : (
           <OrgPageSkeleton />
         )}
@@ -558,12 +554,13 @@ export function FinancePage() {
 
   return (
     <OrgPage title={S.nav.org.finance} info={S.company.finance.info} actions={periodSwitch}>
-      {error !== null && (
-        <ErrorLine
-          message={S.company.finance.refreshFailed}
-          detail={error}
-          onRetry={() => void load()}
+      {failed !== null && (
+        <ReadFailed
           className="mb-4"
+          title={S.readFailed.stale}
+          cause={failed.cause}
+          context={{ what: "an organization's finances could not be loaded" }}
+          onRetry={load}
         />
       )}
       <div
