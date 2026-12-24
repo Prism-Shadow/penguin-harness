@@ -81,6 +81,7 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
  * The suggestions as rows like the Settings': the drawing, the name, and when it runs with what it
  * does under it. A press anywhere on a row opens the AI dialog on its prompt.
  */
+// ui-allow hand-twin: rows of the kit's InsetGroup and Item; the kit's Suggestions are short chips over a message box
 export function ScheduleSuggestions({
   mode,
   onPick,
