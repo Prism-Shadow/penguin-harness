@@ -44,6 +44,7 @@ import { ModelName, modelLabel, sameModelRef } from "@prismshadow/penguin-web/in
 
 import { FigureRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
+import { useFlag, type Flag } from "../flag-store";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -127,11 +128,19 @@ export function tokensRoom(n: number): number {
   return n < 1000 ? digits : digits + (text.endsWith("k") ? 2.3 : 2.8);
 }
 
+/** Renders alone as it opens and closes: its button and its card are the page's, and unchanged. */
+function DetailsPopover({ flag, children }: { flag: Flag; children: ReactNode }) {
+  return (
+    <Popover open={useFlag(flag)} onOpenChange={(open) => flag.set(open)}>
+      {children}
+    </Popover>
+  );
+}
+
 export function renderMainSessionDetails(scope: MainChatView) {
   const {
     currency,
     infoOpen,
-    setInfoOpen,
     processes,
     procBusy,
     setProcToKill,
@@ -164,7 +173,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
       <LiveNumber value={hs.costUsd} format={money} counting={hs.counting} scope={hs.scope} />
     ) : null;
   return (
-    <Popover open={infoOpen} onOpenChange={setInfoOpen}>
+    <DetailsPopover flag={infoOpen}>
       <PopoverTrigger
         render={
           <Button
@@ -369,7 +378,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
                       // The confirmation replaces the card: a portaled card would otherwise
                       // stay over the dialog it opened.
                       onClick={() => {
-                        setInfoOpen(false);
+                        infoOpen.set(false);
                         setProcToKill(p);
                       }}
                       className="shrink-0 hover:text-destructive"
@@ -409,6 +418,6 @@ export function renderMainSessionDetails(scope: MainChatView) {
           </div>
         )}
       </PopoverContent>
-    </Popover>
+    </DetailsPopover>
   );
 }
