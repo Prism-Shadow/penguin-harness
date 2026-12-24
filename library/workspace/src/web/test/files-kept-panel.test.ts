@@ -4,11 +4,13 @@
  * - A panel is found again by the same person, workspace and files, and by nobody else.
  * - Six panels are kept, the least recently used goes first; one that was closed is forgotten.
  * - A text above 256 KB is not held; the rest of its panel is.
+ * - How far its list was scrolled stays with a panel as it is kept anew.
  */
 import { expect, it } from "vitest";
 import {
   forgetPanel,
   keepPanel,
+  keepTop,
   keptPanelKey,
   readKeptPanel,
   type KeptPanel,
@@ -51,4 +53,15 @@ it("does not hold a long text", () => {
   const key = keptPanelKey("ida", "0:0", "long");
   keepPanel(key, panel("boat", "x".repeat(256 * 1024 + 1)));
   expect(readKeptPanel(key)).toMatchObject({ query: "boat", text: null });
+});
+
+it("keeps how far the list was scrolled", () => {
+  const key = keptPanelKey("ida", "0:0", "scrolled");
+  keepTop(key, 0.5);
+  expect(readKeptPanel(key)).toBeNull();
+  keepPanel(key, panel("boat"));
+  expect(readKeptPanel(key)?.top).toBe(0);
+  keepTop(key, 0.5);
+  keepPanel(key, panel("harbour"));
+  expect(readKeptPanel(key)).toMatchObject({ query: "harbour", top: 0.5 });
 });

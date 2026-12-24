@@ -6,9 +6,9 @@
  *   is unseen, until it has drawn its messages. Then they change places in that frame, with
  *   everything that moved in the arriving one at its end. No page fades.
  * - One that has to fetch its messages is there from the first frame, in one go too.
- * - A panel of it that comes back whole has its list when it is first seen, also when the wait ends
- *   early; the file follows in a later frame and holds up nothing (files/draw-in-steps.ts). Where
- *   nothing stands the panel is whole at once.
+ * - A panel of it that comes back whole draws its open file and the rows out of view only once the
+ *   page is seen, and holds up nothing (files/draw-in-steps.ts). Where nothing stands it is whole at
+ *   once.
  * - A press on the page ends the wait. It lasts a tenth of a second at most, and goes on for the
  *   next one when the reader goes on before that. Going back to the one that stands, or deleting
  *   it, waits for nothing. An app docked beside both stays as it is.
@@ -58,12 +58,12 @@ function Measures({ on }: { on: boolean }) {
   return null;
 }
 
-/** Conversations have a panel that draws its list, then its file. */
+/** Conversations have a panel that draws its file, then the rows out of view. */
 let panel = false;
 function Panel() {
   const ref = useRef<HTMLDivElement>(null);
-  const { list, file, mark } = useDrawnInSteps(ref, true);
-  return h("div", { ref, ...mark, "data-drawn": file ? "file" : list ? "list" : "" });
+  const { file, whole } = useDrawnInSteps(ref, true);
+  return h("div", { ref, "data-drawn": whole ? "whole" : file ? "file" : "" });
 }
 
 /** The pages dropped: a conversation that was deleted. */
@@ -236,36 +236,29 @@ describe("one conversation for another", () => {
   });
 
   const drawn = (id: string) => slot(id).querySelector<HTMLElement>("[data-drawn]")!.dataset.drawn;
-  it("stands until a panel that comes back whole has its list, never for its file", async () => {
+  it("never stands for a panel, which draws its file and its other rows after the page", async () => {
     panel = true;
     await mount("/chat/a");
-    expect(drawn("chat:a")).toBe("file");
+    expect(drawn("chat:a")).toBe("whole");
     await visit("/chat/b");
     expect([waits(), drawn("chat:b")]).toEqual([true, ""]);
-    const seen: unknown[] = [];
-    while (waits()) await frame();
-    seen.push(drawn("chat:b"));
-    for (let i = 0; i < 4; i++) {
+    await frame();
+    // The frame the page is seen in.
+    expect([waits(), drawn("chat:b")]).toEqual([false, ""]);
+    const seen = new Set<string | undefined>();
+    for (let i = 0; i < 8; i++) {
       await frame();
-      seen.push(drawn("chat:b"));
+      seen.add(drawn("chat:b"));
     }
-    expect([seen[0], seen.at(-1)]).toEqual(["list", "file"]);
-    expect(waits()).toBe(false);
+    expect([...seen].filter(Boolean)).toEqual(["file", "whole"]);
   });
 
-  it("has that list when a press ends the wait, and all of it where no page stands", async () => {
+  it("has the panel whole at once where no page stands", async () => {
     panel = true;
     await mount("/chat/a");
-    await visit("/chat/b");
-    await act(async () => {
-      slot("chat:b").dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    });
-    expect([waits(), drawn("chat:b")]).toEqual([false, "list"]);
-    for (let i = 0; i < 4; i++) await frame();
-    expect(drawn("chat:b")).toBe("file");
     await visit("/apps");
     await visit("/chat/c");
-    expect([waits(), drawn("chat:c")]).toEqual([false, "file"]);
+    expect([waits(), drawn("chat:c")]).toEqual([false, "whole"]);
   });
 
   it("is there from its first frame when it has nothing to load", async () => {

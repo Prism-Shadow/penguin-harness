@@ -5,7 +5,8 @@
  * the server takes its time to answer:
  * - The folders are unfolded, the list stands at its place, the panel's head names the chosen file,
  *   and the search has its words and its hits. The file's text may follow in a later frame, as the
- *   conversation doesn't wait for it: at the place it was read, and then it stays. Nothing is grey,
+ *   conversation doesn't wait for it: at the place it was read, and then it stays. So may the rows
+ *   out of view, whose room is there; no row in view moves by a tenth of a pixel. Nothing is grey,
  *   turning or half clear on the way; "Loading…" stands under the list once the answer takes its
  *   time, and moves nothing.
  * - The head of a rendered Markdown file has all its buttons from the first frame, at their places.
@@ -99,6 +100,13 @@ const watchPanels = (page) =>
         while (box && box !== panel && box.scrollHeight <= box.clientHeight)
           box = box.parentElement;
         const head = panel.querySelector('[class*="files-bar"]');
+        const names = [...list.querySelectorAll("[data-tree-path]")];
+        const { top, bottom } = list.getBoundingClientRect();
+        const topOf = (el) => Math.round((el.getBoundingClientRect().top - top) * 10) / 10;
+        const inView = (el) => {
+          const row = el.getBoundingClientRect();
+          return row.bottom > top && row.top < bottom;
+        };
         frame[slot.dataset.workspacePage.slice(5)] = {
           head: head && [
             head.textContent,
@@ -108,7 +116,9 @@ const watchPanels = (page) =>
                 (el.matches(":disabled, [data-disabled], [aria-disabled=true]") ? ", off" : ""),
             ),
           ],
-          rows: [...list.querySelectorAll("[data-tree-path]")].map((el) => el.dataset.treePath),
+          rows: names.filter((el) => inView(el)).map((el) => `${el.dataset.treePath} ${topOf(el)}`),
+          all: names.length,
+          length: list.scrollHeight,
           top: Math.round(list.scrollTop),
           search: panel.querySelector("input")?.value ?? null,
           text: (source?.querySelector(".line") ?? source)?.textContent ?? null,
@@ -134,13 +144,20 @@ async function statesOf(page, id) {
   return states.filter((state, i) => state !== states[i - 1]).map((state) => JSON.parse(state));
 }
 
-/** Every state is `left`, but that the open file may be missing in the first ones, never again. */
+/**
+ * Every state is `left`, but for what follows the page: the open file, at its place, and the rows
+ * out of view, whose room is there. Neither goes away again.
+ */
 function expectWhole(states, left, how) {
-  const has = (state) => state.text !== null || state.editing !== null;
-  const without = states.findIndex(has);
-  expect(without, `${how}: the file is there`).toBeGreaterThan(-1);
+  const file = states.findIndex((state) => state.text !== null || state.editing !== null);
+  const all = states.findIndex((state) => state.all === left.all);
+  expect(Math.min(file, all), `${how}: all of it is there`).toBeGreaterThan(-1);
   expect(states, how).toEqual(
-    states.map((_, i) => (i < without ? { ...left, text: null, at: null, editing: null } : left)),
+    states.map((state, i) => ({
+      ...left,
+      ...(i < file && { text: null, at: null, editing: null }),
+      ...(i < all && { all: state.all }),
+    })),
   );
 }
 
@@ -238,7 +255,8 @@ test("the Files panel is as it was left when one comes back to its conversation"
   const left = await state();
   expect(left).toMatchObject({ text: "part 40", at: 600, busy: 0, clear: 1, top: 300 });
   expect(left.head[0]).toContain("part-40.txt");
-  expect(left.rows).toEqual(expect.arrayContaining(["docs/plan.txt", "src/part-10.txt"]));
+  // Two open folders with what is in them, and the file beside them.
+  expect(left.all).toBe(44);
 
   const toOther = async () => {
     await chat(page, other).click();

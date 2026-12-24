@@ -46,6 +46,12 @@ export interface FileTreeRow {
 
 export interface FileTreeProps<Row extends FileTreeRow> {
   rows: readonly Row[];
+  /**
+   * The rows to draw for now, as a range of `rows`: the first draw of a long list that must not
+   * hold up a page. The others keep their room. Open folders and the selected row are drawn all the
+   * same: a group that came later would grow in, and the tree has its one tab stop from the start.
+   */
+  only?: { from: number; to: number } | null;
   /** The tree's accessible name. */
   label: string;
   /** The row drawn as selected. */
@@ -91,8 +97,15 @@ function subtreeEnd(rows: readonly FileTreeRow[], i: number): number {
   return end;
 }
 
+/**
+ * The room of `count` rows of the kit's tree (`h-7`). A row's height is cut to the browser's 1/64 px
+ * one by one; so is this one's, or the rows after it would move as those are drawn.
+ */
+const roomOf = (count: number) => `calc(${count} * round(down, var(--spacing) * 7, ${1 / 64}px))`;
+
 export function FileTree<Row extends FileTreeRow>({
   rows,
+  only = null,
   label,
   selectedPath,
   loadingDirs,
@@ -199,10 +212,23 @@ export function FileTree<Row extends FileTreeRow>({
     return children;
   };
 
+  const waits = (i: number): boolean => {
+    if (only === null || (i >= only.from && i < only.to)) return false;
+    const row = rows[i]!;
+    return !row.expanded && row.path !== selectedPath;
+  };
+
   const renderRange = (start: number, end: number): ReactNode[] => {
     const out: ReactNode[] = [];
     let i = start;
     while (i < end) {
+      const from = i;
+      while (i < end && waits(i)) i += 1;
+      if (i > from) {
+        const room = { height: roomOf(i - from) };
+        out.push(<li key={`room of ${rows[from]!.path}`} role="none" style={room} />);
+        continue;
+      }
       const row = rows[i]!;
       const stop = row.kind === "dir" ? subtreeEnd(rows, i) : i + 1;
       out.push(

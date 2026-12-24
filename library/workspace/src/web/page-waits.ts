@@ -1,8 +1,5 @@
 /** Whether a page is laid out behind the one that still stands, for those who wait with it. */
 
-/** On a panel that has what it shows, until its list is drawn (files/draw-in-steps.ts). */
-export const UNDRAWN = "data-undrawn";
-
 let waiting = false;
 const listeners = new Set<() => void>();
 /** Told by the change of page itself (page-workspace/page-switch.ts), and by nothing else. */
