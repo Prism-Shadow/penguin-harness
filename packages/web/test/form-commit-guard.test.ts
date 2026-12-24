@@ -26,6 +26,10 @@
  *    scopes (`SHELL_SCOPES`, named in its `useFormDraft` / `useUnsavedChanges` options) and offers
  *    `S.common.save` also calls `useSaving(…, <that scope>)`.
  *
+ * A form's state may be a hook in a file of its own (`use-proxy-settings.ts`), drawn by more than
+ * one page: a `use…` function in a `.ts` file that registers with the model counts for the pages
+ * that call it (check 2), and holds its shell's close itself (check 4).
+ *
  * A new settings form joins check 3 the moment it registers with the model.
  *
  * What the parser cannot follow is on the reviewer: a handler built in a variable, a Save
@@ -240,6 +244,28 @@ const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
 /** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
 const SHELL_SCOPES = new Set(["SETTINGS_SCOPE", "PROJECT_SETTINGS_SCOPE"]);
 
+/** Hooks in files of their own that register a form, by name; the pages that call them draw its Save. */
+const FORM_HOOK_FILES: readonly SourceFile[] = SCAN.files.filter(
+  (f) =>
+    f.rel.endsWith(".ts") &&
+    f.root.startsWith("library:") &&
+    [...REGISTERS].some((hook) => f.text.includes(`${hook}(`)),
+);
+const FORM_HOOKS: ReadonlySet<string> = new Set(
+  FORM_HOOK_FILES.flatMap((file) => {
+    const names: string[] = [];
+    visit(parse(file), (node) => {
+      if (!ts.isFunctionDeclaration(node) || !node.name?.text.startsWith("use")) return;
+      visit(node, (inner) => {
+        if (ts.isCallExpression(inner) && REGISTERS.has(inner.expression.getText())) {
+          names.push(node.name!.text);
+        }
+      });
+    });
+    return names;
+  }),
+);
+
 /** Check 2's trigger: the module offers Save or Create. */
 function offersSave(sf: ts.SourceFile): boolean {
   let hit = false;
@@ -320,16 +346,19 @@ function shellScopeOf(call: ts.CallExpression): string | null {
   return null;
 }
 
-/** Check 4: each component that saves a form in a shell scope, and whether it holds the close. */
-function shellScopeSaves(file: SourceFile): Array<{ where: string; held: boolean }> {
-  if (!mentionsSave(file)) return [];
+/**
+ * Check 4: each component that saves a form in a shell scope, and whether it holds the close. A
+ * form's hook (`hook`) offers its Save through the pages that call it.
+ */
+function shellScopeSaves(file: SourceFile, hook = false): Array<{ where: string; held: boolean }> {
+  if (!hook && !mentionsSave(file)) return [];
   const sf = parse(file);
   const found: Array<{ where: string; held: boolean }> = [];
   visit(sf, (node) => {
     if (!ts.isFunctionDeclaration(node) || node.body === undefined) return;
     const scopes = new Set<string>();
     const holds = new Set<string>();
-    let offers = false;
+    let offers = hook;
     visit(node.body, (inner) => {
       if (ts.isCallExpression(inner)) {
         const callee = inner.expression.getText();
@@ -374,7 +403,7 @@ describe("the settings commit model in the source", () => {
       .filter((f) => {
         if (!mentionsSave(f, true)) return false;
         const sf = parse(f);
-        return offersSave(sf) && !callsAny(sf, REGISTERS);
+        return offersSave(sf) && !callsAny(sf, REGISTERS) && !callsAny(sf, FORM_HOOKS);
       })
       .map(appKey);
     expect(found).toEqual([]);
@@ -391,7 +420,8 @@ describe("the settings commit model in the source", () => {
     const saves = SCAN.files
       .filter(inReach)
       .filter((file) => !listed(SAVED_AT_ONCE, appKey(file)))
-      .flatMap(shellScopeSaves);
+      .flatMap((file) => shellScopeSaves(file))
+      .concat(FORM_HOOK_FILES.flatMap((file) => shellScopeSaves(file, true)));
     // The pages exist and are found: a renamed scope must not turn this check into a no-op.
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.filter((s) => !s.held).map((s) => s.where)).toEqual([]);
