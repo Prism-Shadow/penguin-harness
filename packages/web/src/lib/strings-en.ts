@@ -528,7 +528,7 @@ export const en: Strings = {
     },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -623,12 +623,14 @@ export const en: Strings = {
             : `A new one starts in ${folder}, beside your last conversation.`,
         noConversation: "A terminal opens beside a conversation. Start one first.",
         open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
       },
       "builtin-browser": {
         title: "No open browser pages",
         beside: () => "A new one opens beside your last conversation.",
         noConversation: "A browser page opens beside a conversation. Start one first.",
         open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
       },
     },
     emptySessions: "No matching Sessions.",
@@ -5526,6 +5528,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     openFolderFiles: "Open this folder's files",
     inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "Message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",

@@ -1734,11 +1734,20 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
+    @apply bg-foreground/8 text-foreground/85 in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5.5 w-fit min-w-5.5 gap-1 rounded-sm px-1 text-xs leading-none font-normal [&_svg:not([class*='size-'])]:size-3;
+    /* A picture of a key, not text of the page: the system's own face, in every theme and beside any
+       font of a person's own. Segoe UI stands before system-ui, which is a Chinese face on a Chinese
+       Windows. */
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* On a filled button the ink is the ground: the key takes the button's own ink. */
+  .pk-button-variant-default .pk-kbd {
+    @apply bg-current/16 text-current;
   }
 
   .pk-kbd-group {
-    @apply gap-1;
+    @apply gap-0.75;
   }
 
   /* MARK: Label */
@@ -4407,7 +4416,14 @@
      ink, so the level is a figure and not only a colour: half the hue for the warning, whose
      yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
-    @apply font-normal tabular-nums;
+    @apply font-normal tabular-nums inline-grid text-start;
+
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
+    &::after {
+      content: "00%";
+      height: 0;
+      visibility: hidden;
+    }
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
@@ -4595,10 +4611,14 @@
     @apply justify-end gap-2;
   }
 
-  /* The shortcut key inside a decision button, quieter than the label, and dimmed like a disabled
-     control while it answers nothing. */
+  /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
+     button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-30 pointer-coarse:hidden;
+    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+
+    & > .pk-kbd {
+      @apply h-4.5 min-w-4.5 bg-current/12 text-current;
+    }
   }
 
   /* MARK: Permission rule */
@@ -5522,6 +5542,12 @@
 
   .pk-section-action {
     @apply gap-1.5;
+  }
+
+  /* Options that wrapped take the header's whole width: they are measured again as it changes, and
+     go back to one row, beside the title, once there is the room. */
+  .pk-section-action:has(> .pk-segmented[data-wrap]) {
+    flex-basis: 100%;
   }
 
   /* MARK: TabBar */

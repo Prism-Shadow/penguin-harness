@@ -1,12 +1,15 @@
 import {
+  createContext,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type AnimationEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import {
@@ -23,6 +26,12 @@ type BlockPluginsCache = Map<
   { end: number; sig: string; plugins: NonNullable<MarkdownOptions["rehypePlugins"]> }
 >;
 
+/**
+ * Whether the transcript around a reply has been painted since it came on screen. A reply that
+ * mounts before that was there already and is drawn whole. Null outside a MessageStream.
+ */
+export const TranscriptPaintedContext = createContext<RefObject<boolean> | null>(null);
+
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
   text,
@@ -36,7 +45,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   persistKey?: string;
   children?: ReactNode;
 }) {
-  const { revealed, arrivals } = useStreamReveal(text, streaming);
+  const painted = useContext(TranscriptPaintedContext);
+  const { revealed, arrivals } = useStreamReveal(text, streaming, painted?.current === false);
   const { reveal } = useStreamStyle();
   const live = streaming || revealed.length < text.length;
   const host = useRef<HTMLDivElement>(null);
@@ -66,9 +76,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       : undefined;
   // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
   // setting exact `animation.startTime = at` without scanning untouched elements each frame.
-  // Also re-runs synchronously before paint on `<Activity mode="hidden" -> "visible">` reveal
-  // (draining ancestor display mutations and re-pinning every active arrival before frame 0),
-  // and calls `pinArrivals` once when `arrivals` clears so observers/listeners disconnect (D4).
+  // A reply shown again (`<Activity>`) has no runs left: what was there stands in full ink. Also
+  // calls `pinArrivals` once when `arrivals` clears so observers/listeners disconnect (D4).
   const hadArrivalsRef = useRef(false);
   useLayoutEffect(() => {
     const el = host.current;

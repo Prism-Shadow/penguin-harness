@@ -36,6 +36,7 @@ import {
   useAuth,
   failureNode,
   ModelCatalogSelect,
+  ModelName,
   modelLabel,
   appliedLevel,
   modelDefaultLevel,
@@ -290,7 +291,15 @@ export function ChatDefaultsSection({
               ],
               [
                 S.chat.model,
-                defaultModelInfo ? modelLabel(defaultModelInfo) : S.project.chatDefaultsNotSet,
+                defaultModelInfo ? (
+                  <ModelName
+                    provider={defaultModelInfo.provider}
+                    modelId={defaultModelInfo.modelId}
+                    name={modelLabel(defaultModelInfo)}
+                  />
+                ) : (
+                  S.project.chatDefaultsNotSet
+                ),
               ],
             ] as const
           ).map(([label, value]) => (

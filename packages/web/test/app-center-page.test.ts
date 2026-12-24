@@ -360,10 +360,10 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
   expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);
   // amber has no white-carrying tile of its own: it lands on orange.
   expect(tile("board").style.background).toBe("var(--app-tile-orange)");
-  // An id Lucide does not have draws an app's window on the tile its id picks.
-  await until(() => tile("ghost").querySelector("svg") !== null);
-  expect(tile("ghost").querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true);
-  expect(tile("ghost").style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);
+  // An id Lucide does not have is no icon: the default app icon, on no tile.
+  await until(() => art("ghost") !== "");
+  expect(art("ghost")).toMatch(/default\.svg/);
+  expect(tile("ghost").style.background).toBe("");
   // A monochrome SVG is its mark, white on a tile; a raster icon and none wear the default app icon.
   expect(tile("mono").querySelector<HTMLElement>(":scope > span")!.style.mask).toContain(
     "/api/icon.svg",

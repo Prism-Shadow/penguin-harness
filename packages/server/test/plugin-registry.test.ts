@@ -48,7 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core";
-import type { LibraryContributions } from "@prismshadow/penguin-core";
+import type { LibraryContributions, LibraryPlugin } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
 import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
@@ -692,6 +692,49 @@ describe("the registry routes", () => {
       "/api/plugins/registry/readme?name=" + encodeURIComponent("@someone/not-listed"),
     );
     expect(res.status).toBe(404);
+  });
+
+  it("lists a plugin that only earlier builds shipped while it is here, and not to install", async () => {
+    const former = "@penguinharness/agent-state-git";
+    const dir = await mkdtemp(path.join(tmpdir(), "penguin-former-"));
+    const install = async (place: string) => {
+      const dest = path.join(place, "node_modules", ...former.split("/"));
+      await mkdir(dest, { recursive: true });
+      await writeFile(
+        path.join(dest, "package.json"),
+        JSON.stringify({ name: former, version: "0.2.23", type: "module", main: "index.js" }),
+      );
+      await writeFile(path.join(dest, "index.js"), "export default {};");
+    };
+    const [own, older] = [path.join(dir, "own"), path.join(dir, "older")];
+    let bases = [{ file: path.join(own, "package.json"), builtin: false }];
+    const { registry } = stubRegistry("https://index.test/index.json", [
+      VALID_ENTRY,
+      { ...VALID_ENTRY, name: former, version: "0.2.23" },
+    ]);
+    const app = pluginRegistryRoutes({
+      registries: [registry],
+      bases: () => bases,
+    });
+    const names = async (query: string) =>
+      ((await (await app.request(`/${query}`)).json()) as PluginIndexResponse).plugins.map(
+        (entry) => entry.name,
+      );
+    const readme = () => app.request(`/readme?name=${encodeURIComponent(former)}`);
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name]);
+    expect(await names("")).toEqual([VALID_ENTRY.name]);
+    expect((await readme()).status).toBe(404);
+
+    // Installed by a person: it is there to see, and to uninstall.
+    await install(own);
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name, former]);
+    expect((await readme()).status).toBe(200);
+
+    // Brought by an older installation that a pushed build runs from: it runs there, under its name.
+    await install(older);
+    bases = [{ file: path.join(older, "package.json"), builtin: true }];
+    expect(await names("")).toEqual([VALID_ENTRY.name, former]);
+    await rm(dir, { recursive: true, force: true });
   });
 
   it("requires the name", async () => {
@@ -1642,8 +1685,15 @@ describe("the build's own server modules in the listing", () => {
     await rm(shipped, { recursive: true, force: true });
   });
 
-  const listing = async (registries: PluginRegistry[] = []) => {
-    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+  /** `inLibrary`: the packages the plugin library lists, or null for one that will not read. */
+  const listing = async (registries: PluginRegistry[] = [], inLibrary: string[] | null = []) => {
+    const library = {
+      current: async () => {
+        if (inLibrary === null) throw new Error("a package of the library is missing");
+        return inLibrary.map((packageName) => ({ packageName }) as LibraryPlugin);
+      },
+    };
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases, library });
     return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
   };
 
@@ -1684,6 +1734,42 @@ describe("the build's own server modules in the listing", () => {
     expect(await icon.text()).toBe(ICON);
   });
 
+  it("names a shipped package with a Skill by its own card where the library does not list it", async () => {
+    const name = "@penguinharness/penguin-testing-electron";
+    await ship(
+      name,
+      contentTable(name, {
+        card: { title: "Electron Testing", titleZh: "Electron 测试" },
+        skills: ["penguin-testing-electron"],
+      }),
+      // No server entry: a driver for test code alone.
+      { exports: { "./driver": "./dist/driver.mjs" }, description: "Test in a real shell." },
+    );
+    const { body } = await listing();
+    expect(body.plugins).toHaveLength(1);
+    expect(body.plugins[0]).toMatchObject({
+      name,
+      title: "Electron Testing",
+      titleZh: "Electron 测试",
+      description: "Test in a real shell.",
+    });
+    expect((await listing([], [name])).body.plugins).toEqual([]);
+  });
+
+  it("lists on when the library will not read: the index's rows, and packages of server modules alone", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", { card: { title: "Backup" } }),
+    );
+    const { registry } = stubRegistry("https://index.test/index.json", [VALID_ENTRY]);
+    const { body } = await listing([registry], null);
+    expect(body.plugins.map((e) => e.name)).toEqual([VALID_ENTRY.name, "@penguinharness/backup"]);
+  });
+
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
     await ship(
       "@penguinharness/storage",
@@ -1698,7 +1784,10 @@ describe("the build's own server modules in the listing", () => {
       name: "@penguinharness/sandbox-bwrap",
       title: "Linux Sandbox",
     };
-    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    const { body } = await listing(
+      [stubRegistry("builtin", [indexed]).registry],
+      ["@penguinharness/storage"],
+    );
     expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
     expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });

@@ -610,7 +610,7 @@ export const zh = {
     },
     unbound: "未设置",
     /** The recorder button's tooltip. */
-    rebind: "更改快捷键",
+    rebind: "点按更改",
     record: "按下快捷键…",
     recordHint: "Esc 取消 · Backspace 清除",
     needsModifier: "需要配合 Ctrl 或 Alt（macOS 为 ⌘ 或 ⌃），Shift 只能与它们一起使用；或使用 F 键",
@@ -708,12 +708,14 @@ export const zh = {
             : `新终端会在上次的对话旁打开，位于 ${folder}。`,
         noConversation: "终端在对话旁打开，请先开始一个对话。",
         open: "新建终端",
+        gone: (title: string) => `“${title}”的终端在此期间已经关闭`,
       },
       "builtin-browser": {
         title: "没有打开的浏览器页面",
         beside: () => "浏览器会在上次的对话旁打开。",
         noConversation: "浏览器在对话旁打开，请先开始一个对话。",
         open: "打开浏览器",
+        gone: (title: string) => `“${title}”的浏览器页面在此期间已经关闭`,
       },
     },
     emptySessions: "未找到匹配的会话。",
@@ -5781,6 +5783,8 @@ export const zh = {
     openFolderFiles: "打开这个文件夹的文件",
     inputPlaceholder: "输入消息，/ 使用命令",
     inputPlaceholderShort: "输入消息",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
