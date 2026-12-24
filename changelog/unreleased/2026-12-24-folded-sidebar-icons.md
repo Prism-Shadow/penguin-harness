@@ -10,7 +10,7 @@ When you collapse the sidebar, its icons stay exactly where they are, in a narro
 
 ## Details
 
-- Help, archived chats and Settings move above your avatar, one under the other.
+- Help, archived chats and Settings move above your avatar, one under the other. In a very low window they make room for the lists, and you find them in the menu under your avatar.
 - Point at an icon, or reach it with the Tab key, and its name appears.
 - In company mode the organization's pages, channels and desks keep their icons too.
 - A dot on an icon says that something waits there. A dot on the sidebar button says that a conversation waits for you.

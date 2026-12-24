@@ -145,7 +145,7 @@ class Fold {
 
   /**
    * The keyboard's focus is in a part that is about to be hidden. It goes on to the row that part
-   * belongs to, or to the same control where the other state has it too (the foot's buttons). From
+   * belongs to, or to the same control where the other state has it too (the foot's buttons, but in a low window). From
    * the list of conversations, which only the open sidebar has, it waits on the button that brings
    * the list back, and returns with it.
    */
@@ -171,7 +171,10 @@ class Fold {
       ...this.shell.querySelectorAll<HTMLElement>(
         `.pk-sidebar-container [data-only="${shows}"] button`,
       ),
-    ].find((other) => name !== null && other.getAttribute("aria-label") === name);
+    ].find(
+      (other) =>
+        name !== null && other.getAttribute("aria-label") === name && other.checkVisibility(),
+    );
     const next =
       (row && !going.contains(row) ? row : undefined) ??
       twin ??
