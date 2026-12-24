@@ -20,6 +20,7 @@
 @source inline("*:min-w-0");
 @source inline("*:w-full");
 @source inline("-bottom-12");
+@source inline("-bottom-px");
 @source inline("-end-1");
 @source inline("-left-12");
 @source inline("-ml-4");
@@ -31,6 +32,7 @@
 @source inline("-space-x-1.5");
 @source inline("-top-1");
 @source inline("-top-12");
+@source inline("-top-px");
 @source inline("-translate-x-1/2");
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
@@ -127,6 +129,7 @@
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
 @source inline("[&_p:not(:last-child)]:mb-4");
+@source inline("[&_svg:not([class*='size-'])]:size-3.5");
 @source inline("[&_svg:not([class*='size-'])]:size-4");
 @source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:align-middle");
@@ -218,6 +221,7 @@
 @source inline("bg-info");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-primary");
 @source inline("bg-ring/15");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
@@ -532,6 +536,7 @@
 @source inline("h-(--positioner-height)");
 @source inline("h-(--title-bar-height)");
 @source inline("h-0");
+@source inline("h-0.5");
 @source inline("h-1.5");
 @source inline("h-2");
 @source inline("h-2.5");
@@ -581,6 +586,7 @@
 @source inline("inline-grid");
 @source inline("inset-0");
 @source inline("inset-x-0");
+@source inline("inset-x-2");
 @source inline("inset-x-4");
 @source inline("inset-y-0");
 @source inline("invisible");
@@ -629,6 +635,7 @@
 @source inline("max-w-full");
 @source inline("max-w-max");
 @source inline("max-w-sm");
+@source inline("max-w-xl");
 @source inline("max-w-xs");
 @source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
@@ -739,9 +746,11 @@
 @source inline("px-1");
 @source inline("px-2");
 @source inline("px-2.5");
+@source inline("px-4");
 @source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-3");
+@source inline("py-6");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");

@@ -83,6 +83,8 @@ export const componentZh: Record<string, string> = {
   message: "消息",
   listbox: "列表框",
   "match-text": "命中文本",
+  "icon-text": "图标文字",
+  "covered-pane": "遮盖面板",
   "meta-line": "元信息行",
   "model-selector": "模型选择器",
   "motion-list": "动效列表",
