@@ -1,6 +1,6 @@
 import { AppIcon } from "@prismshadow/penguin-kit"
 
-/** Apps the product ships, by app id: each wears its own crafted drawing. */
+/** Apps the product ships, by app id: each wears its own drawing. */
 const apps = ["models", "plugins", "machines", "usage", "terminal", "use-bento-slides/slides", "multimodal-tools/images", "penguin-support/support"]
 
 export function AppIconDemo() {

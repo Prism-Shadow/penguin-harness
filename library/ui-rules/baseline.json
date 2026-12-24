@@ -36,6 +36,7 @@
       "each page's own accent, which tells it from its neighbours in any theme": [
         "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
         "about: page(InfoIcon, Line.InfoIcon, \"#64748B\"),",
+        "access: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
         "account: page(UserIcon, Line.UserIcon, \"#0EA5E9\"),",
         "agentApi: page(CodeIcon, Line.CodeIcon, \"#8B5CF6\"),",
         "appWindow: page(AppWindowIcon, Line.AppWindowIcon, \"#6366F1\"),",
@@ -43,6 +44,7 @@
         "archived: page(ArchiveIcon, Line.ArchiveIcon, \"#F59E0B\"),",
         "backup: page(DatabaseIcon, Line.DatabaseIcon, \"#3B82F6\"),",
         "broom: page(BroomIcon, Line.BroomSparklesIcon, \"#14B8A6\"),",
+        "chat: page(MessageCircleIcon, Line.MessageCircleIcon, \"#0EA5E9\"),",
         "company: page(BuildingIcon, Line.BuildingIcon, \"#0EA5E9\"),",
         "conversations: page(ArchiveIcon, Line.ArchiveIcon, \"#F97316\"),",
         "defaults: page(SlidersIcon, Line.SlidersIcon, \"#6366F1\"),",
@@ -69,7 +71,9 @@
         "resourceLimits: page(TerminalIcon, Line.TerminalIcon, \"#64748B\"),",
         "sandbox: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
         "security: page(ShieldCheckIcon, Line.ShieldCheckIcon, \"#22C55E\"),",
+        "server: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
         "shortcuts: page(KeyboardIcon, Line.KeyboardIcon, \"#6366F1\"),",
+        "storage: page(HardDriveIcon, Line.HardDriveIcon, \"#F97316\"),",
         "uploads: page(CloudUploadIcon, Line.CloudUploadIcon, \"#3B82F6\"),",
         "usage: page(GaugeIcon, Line.GaugeIcon, \"#0EA5E9\"),",
         "users: page(UsersIcon, Line.UsersIcon, \"#8B5CF6\"),"

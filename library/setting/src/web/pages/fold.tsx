@@ -32,7 +32,8 @@ export function SettingsFold({
   };
   return (
     <Fold open={open} onOpenChange={change} className="flex flex-col gap-2">
-      <FoldTrigger className="h-auto min-h-7 max-w-full self-start whitespace-normal">
+      {/* The chevron stands under the first letter of the cards' headings. */}
+      <FoldTrigger className="ms-2.5 h-auto min-h-7 max-w-full self-start whitespace-normal">
         <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
           <span>{title}</span>
           {holds !== undefined && (

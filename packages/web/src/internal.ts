@@ -19,12 +19,7 @@
  */
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
-export * from "./lib/account-sync/box-draft";
 export * from "./lib/account-sync/cache";
-export { joinText, type Place } from "./lib/account-sync/join-text";
-export { versionsOf, type Versions } from "./lib/account-sync/versions";
-export { watchDraft, type DraftChange } from "./lib/account-sync/sync";
-export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {

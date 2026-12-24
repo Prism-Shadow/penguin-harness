@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Our own apps' icons are inlined (lib/app-icons-inline.ts): the tile and flat forms of every app
- * drawing we ship become `data:` URLs before the first render, so they never wait on a request;
- * our plugins' drawings and the disc form stay files.
+ * Our own apps' icons are inlined (lib/app-icons-inline.ts): every app drawing we ship becomes a
+ * `data:` URL before the first render, so it never waits on a request; our plugins' and the ideas'
+ * drawings stay files.
  */
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,7 +18,7 @@ const src = (props: Parameters<typeof AppIcon>[0]) => {
     .getAttribute("src")!;
 };
 
-it("draws our apps from inlined data, in the tile and the flat form", () => {
+it("draws our apps from inlined data, at every size", () => {
   for (const app of ["models", "terminal", "use-bento-slides/slides"]) {
     expect(src({ app })).toMatch(/^data:image\/svg\+xml,/);
     expect(src({ app, size: 20 })).toMatch(/^data:image\/svg\+xml,/);
@@ -27,7 +27,7 @@ it("draws our apps from inlined data, in the tile and the flat form", () => {
   expect(decodeURIComponent(src({ app: "models" }))).toContain("<svg");
 });
 
-it("keeps our plugins' drawings and the disc form as files", () => {
-  expect(src({ plugin: "@penguinharness/goal" })).toMatch(/@penguinharness--goal\.\w+\.svg/);
-  expect(src({ app: "models", shape: "disc" })).toMatch(/models\.purple\.disc\.svg/);
+it("keeps our plugins' and the ideas' drawings as files", () => {
+  expect(src({ plugin: "@penguinharness/goal" })).toMatch(/@penguinharness--goal\.svg/);
+  expect(src({ app: "idea/rag" })).toMatch(/idea--rag\.svg/);
 });
