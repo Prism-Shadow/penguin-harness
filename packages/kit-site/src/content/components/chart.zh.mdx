@@ -522,6 +522,20 @@ const chartConfig = {
 
 这样图例名称会显示 `This machine` 和 `build-box-02`。
 
+### 放在绘图区外 \{#outside-the-plot\}
+
+`ChartKey` 是单独成列表的图例。图表不是用 Recharts 画的，或图例可能换行时用它：需要多少空间就占多少，不挤占绘图区。
+
+<ComponentPreview name="chart-key" />
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `items` | `{ key, label, color, shape? }[]` | - | 图例条目。`shape: "dash"` 表示虚线。 |
+| `activeKey` | `string \| null` | - | 高亮的条目，其余条目变淡。 |
+| `onItemEnter`、`onItemLeave` | `(key: string) => void` | - | 悬停和聚焦时调用。 |
+
+`ChartSwatch` 只是条目前的标记，用在自己写的工具提示行里。
+
 ## 迷你图 \{#sparklines\}
 
 [迷你图](/charts/sparkline)是放在数字旁边的小型 `LineChart` 或 `AreaChart`，没有坐标轴、网格和工具提示。给 `ChartContainer` 加上 `aspect-auto`、固定高度和 `aria-hidden`。把隐藏的 `YAxis` 的 domain 设为 `["dataMin", "dataMax"]`，让折线贴合数据范围；计数从零开始时设为 `[0, "dataMax"]`。
