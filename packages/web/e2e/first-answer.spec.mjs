@@ -6,6 +6,8 @@
  *   What stood there already doesn't fade. After Retry from the keyboard the page has the focus.
  * - Given a company's overview opened by its address, before the list of organizations is read, then its name, line and
  *   button are only kept places, and the mission comes where the first place under them stood.
+ * - Given a brand-new organization on a phone, when the list comes, then its mission stands in one place from its first
+ *   frame on.
  * - Given an organization at work, when its details come, then nothing above or among the tiles moves, at any width.
  * - Given an Agent before the list and the config say who it is, then its title and tabs are only kept places.
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
@@ -167,6 +169,31 @@ test("an organization at work stands still from the first frame to its details",
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(await overviewTops(page)).toEqual(known);
+});
+
+test("a brand-new organization's mission stands in one place on a phone", async ({ page }) => {
+  const entry = await pageCalled(page, "first_brand_new", "company overview");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const go = await holdBack(
+    page,
+    ({ method, path }) => method === "GET" && /\/organizations(\/|$)/.test(path),
+  );
+  await page.goto(entry.path);
+  await expect(page.locator("h1").filter({ visible: true })).toContainText("加载中");
+  await page.evaluate(() => {
+    window.tops = [];
+    const look = () => {
+      const mission = document.querySelector('[data-slot="clamped-text"]');
+      const top = mission && Math.round(mission.getBoundingClientRect().top);
+      if (mission && window.tops.at(-1) !== top) window.tops.push(top);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  go();
+  await expect(page.getByRole("button", { name: "打开 CEO 工位" })).toBeVisible();
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.tops)).toHaveLength(1);
 });
 
 test("the overview's Retry hands the focus to the page that comes", async ({ page }) => {

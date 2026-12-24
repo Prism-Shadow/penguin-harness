@@ -346,7 +346,9 @@ export function OrgPage({
   const actionsBox = useRef<HTMLDivElement>(null);
   const lastActions = useRef(actions);
   if (actions !== undefined) lastActions.current = actions;
-  const showActions = usePresence(actionsBox, actions !== undefined);
+  // A kept place goes at once: fading, it would hold its row a moment longer and then drop the page.
+  const shown = usePresence(actionsBox, actions !== undefined && !unknown);
+  const showActions = unknown ? actions !== undefined : shown;
   return (
     <PageFrame
       width={wide ? "full" : "default"}
