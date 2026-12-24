@@ -259,6 +259,7 @@ const SCRIPT = `
     const button = event.target.closest("[data-command]");
     if (button) location.href = "${COMMAND_SCHEME}" + button.dataset.command;
   });
+  const toLastLine = () => { $("f-output").scrollTop = $("f-output").scrollHeight; };
   window.render = (view) => {
     current = view;
     $("starting").hidden = view.view !== "starting";
@@ -285,13 +286,12 @@ const SCRIPT = `
     say("f-log", view.logFile);
     $("f-log-row").hidden = $("f-open-log").hidden = view.logFile === null;
     say("f-output-label", view.outputLabel);
-    const output = $("f-output");
-    output.firstElementChild.textContent = view.output.join("\\n");
+    $("f-output").firstElementChild.textContent = view.output.join("\\n");
     $("f-output-block").hidden = view.output.length === 0;
     say("f-retry", view.retry);
     say("f-open-log", view.openLog);
     say("f-quit", view.quit);
-    output.scrollTop = output.scrollHeight;
+    toLastLine();
   };
   window.failedHeight = (width) => {
     const box = $("failed").firstElementChild;
@@ -299,6 +299,8 @@ const SCRIPT = `
     box.style.height = "auto";
     const height = box.offsetHeight;
     box.style.width = box.style.height = "";
+    // Laid out in full, the log lost its place.
+    toLastLine();
     return height;
   };
 })();
