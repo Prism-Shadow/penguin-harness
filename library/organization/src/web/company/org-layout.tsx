@@ -44,6 +44,7 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderDescription,
   PageHeaderTitle,
   Skeleton,
   cn,
@@ -299,14 +300,19 @@ export function OrgLayout() {
  * page title, its "?" (the page's semantics, disclosed on request) and the header actions on
  * the title's row, all at the control height — and the content below. The organization's name
  * is not repeated in the title — the switcher above the sidebar already names it; the
- * overview's own header is the one place it is.
+ * overview's own header is the one place it is, with its `mark` (its state) and `description`.
+ *
+ * A page returns one OrgPage for all its states: a header that was made anew as the data came would
+ * close its open menu and lose the focus.
  *
  * `fill` is for a page whose body is its own scroller (the calendar's grid): the frame stops
  * scrolling and the body takes the height that is left, so the title and the toolbar stay put.
  */
 export function OrgPage({
   title,
+  mark,
   info,
+  description,
   actions,
   wide = false,
   fill = false,
@@ -314,7 +320,11 @@ export function OrgPage({
   children,
 }: {
   title: string;
+  /** What stands beside the title: the organization's state. */
+  mark?: ReactNode;
   info?: string;
+  /** The line under the title. */
+  description?: ReactNode;
   actions?: ReactNode;
   /** Board-shaped pages take the whole width; the rest read better in a column. */
   wide?: boolean;
@@ -341,10 +351,14 @@ export function OrgPage({
     >
       <PageHeader>
         <PageHeaderContent>
-          <PageHeaderTitle className="gap-1.5">
+          <PageHeaderTitle className={mark === undefined ? "gap-1.5" : "gap-2"}>
             {title}
+            {mark}
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
+          {description !== undefined && (
+            <PageHeaderDescription>{description}</PageHeaderDescription>
+          )}
         </PageHeaderContent>
         {showActions && (
           <PageHeaderActions ref={actionsBox}>{actions ?? lastActions.current}</PageHeaderActions>

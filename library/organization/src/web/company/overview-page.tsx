@@ -55,12 +55,6 @@ import {
   ItemTitle,
   MetaLine,
   MetaLineItem,
-  PageFrame,
-  PageHeader,
-  PageHeaderActions,
-  PageHeaderContent,
-  PageHeaderDescription,
-  PageHeaderTitle,
   Section,
   Segmented,
   SegmentedItem,
@@ -68,6 +62,7 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
+  Skeleton,
   Stat,
   StatGroup,
   StatAction,
@@ -110,7 +105,7 @@ import {
 import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
-import { OrgPage, OrgPageSkeleton, OrgEmptyLine, useOrg } from "./org-layout";
+import { OrgPage, OrgEmptyLine, useOrg } from "./org-layout";
 import { ErrorLine, JumpButton, OrgStatusPill, PrincipalChip, principalLabel } from "./shared";
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
@@ -353,10 +348,47 @@ export function OverviewPage() {
     }
   };
 
+  // The shell's list knows the organization before its details come: its name, state and mission are
+  // there from the first frame.
+  const known = detail ?? org;
+  const mission = known !== null && known.mission.trim() !== "" && (
+    <Card key="mission" size="sm">
+      <CardHeader>
+        <CardTitle>{S.company.overview.mission}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ClampedText lines={2}>
+          <ClampedTextContent className="whitespace-pre-line text-pretty text-muted-foreground">
+            {known.mission}
+          </ClampedTextContent>
+          <ClampedTextTrigger />
+        </ClampedText>
+      </CardContent>
+    </Card>
+  );
+  // One frame, whatever stands in it.
+  const frame = (state: "loading" | "error" | "ready", content: ReactNode, actions?: ReactNode) => (
+    <OrgPage
+      title={known?.name ?? S.nav.org.overview}
+      {...(known !== null
+        ? {
+            mark: <OrgStatusPill org={known} />,
+            description: S.company.overview.period(known.spend.period),
+          }
+        : {})}
+      actions={actions}
+      state={state}
+    >
+      <div className="@container flex flex-col gap-6" aria-busy={state === "loading" || undefined}>
+        {content}
+      </div>
+    </OrgPage>
+  );
+
   if (detail === null || chart === null) {
-    return (
-      <OrgPage title={org?.name ?? S.nav.org.overview}>
-        {error !== null ? (
+    return error !== null
+      ? frame(
+          "error",
           <Empty>
             <EmptyHeader>
               <EmptyTitle>{error}</EmptyTitle>
@@ -366,12 +398,34 @@ export function OverviewPage() {
                 {S.common.retry}
               </Button>
             </EmptyContent>
-          </Empty>
-        ) : (
-          <OrgPageSkeleton />
-        )}
-      </OrgPage>
-    );
+          </Empty>,
+        )
+      : frame(
+          "loading",
+          <>
+            {mission}
+            <StatGroup columns={4}>
+              {[
+                S.company.overview.employees,
+                S.company.overview.board,
+                S.company.overview.today,
+                S.company.overview.spend,
+              ].map((label) => (
+                <Skeleton key={label} className="rounded-xl">
+                  <Stat variant="outline">
+                    <StatLabel>{label}</StatLabel>
+                    <StatAction>
+                      <JumpButton label={label} onClick={() => undefined} />
+                    </StatAction>
+                    <StatValue className="tabular-nums">0</StatValue>
+                    <StatDescription className={CAPTION_ROW}>0</StatDescription>
+                  </Stat>
+                </Skeleton>
+              ))}
+            </StatGroup>
+            <Skeleton className="h-64 rounded-xl" />
+          </>,
+        );
   }
 
   // Who is actually working: the session list's live statuses, since the chart's own `state`
@@ -462,309 +516,274 @@ export function OverviewPage() {
         : S.company.overview.budgetLeft(formatOrgMoney(spend.remaining ?? 0, currency));
   const reviewCount = board.segments.find((seg) => seg.status === "review")?.count ?? 0;
 
-  return (
-    <PageFrame>
-      {/* The organization is what this page is about: its name is the page's title, with its
-          state; the period the spend counts is the line under it. */}
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle className="gap-2">
-            {detail.name}
-            <OrgStatusPill org={detail} />
-          </PageHeaderTitle>
-          <PageHeaderDescription>
-            {S.company.overview.period(detail.spend.period)}
-          </PageHeaderDescription>
-        </PageHeaderContent>
-        {/* While the first steps are on screen their step 1 IS this button. */}
-        {!steps.fresh && <PageHeaderActions>{deskButton("outline", "sm")}</PageHeaderActions>}
-      </PageHeader>
+  return frame(
+    "ready",
+    <>
+      {error !== null && (
+        <ErrorLine
+          message={S.company.overview.refreshFailed}
+          detail={error}
+          onRetry={() => void load()}
+        />
+      )}
+      {mission}
 
-      <div className="@container flex flex-col gap-6">
-        {error !== null && (
-          <ErrorLine
-            message={S.company.overview.refreshFailed}
-            detail={error}
-            onRetry={() => void load()}
-          />
-        )}
-
-        {detail.mission.trim() !== "" && (
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle>{S.company.overview.mission}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ClampedText lines={2}>
-                <ClampedTextContent className="whitespace-pre-line text-pretty text-muted-foreground">
-                  {detail.mission}
-                </ClampedTextContent>
-                <ClampedTextTrigger />
-              </ClampedText>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* The dashboard block's stat row: each tile is its value and ONE caption line, the same
+      {/* The dashboard block's stat row: each tile is its value and ONE caption line, the same
             size and on the same baseline in all four, quiet unless something waits on the
             reader (a paused budget, a blocked ticket, a run that did not fire on time, a budget
             near or past its cap), which is a warning word. The kit's StatGroup shares the row:
             four across, two by two where a column would get too narrow (a phone). */}
-        <StatGroup columns={4}>
-          <Stat variant="outline">
-            <StatLabel>{S.company.overview.employees}</StatLabel>
-            <StatAction>
-              <JumpButton label={S.company.overview.openChart} onClick={() => page("chart")} />
-            </StatAction>
-            <StatValue className="tabular-nums">{counts.total}</StatValue>
-            <StatDescription className={CAPTION_ROW}>
-              {counts.paused > 0 ? (
+      <StatGroup columns={4}>
+        <Stat variant="outline">
+          <StatLabel>{S.company.overview.employees}</StatLabel>
+          <StatAction>
+            <JumpButton label={S.company.overview.openChart} onClick={() => page("chart")} />
+          </StatAction>
+          <StatValue className="tabular-nums">{counts.total}</StatValue>
+          <StatDescription className={CAPTION_ROW}>
+            {counts.paused > 0 ? (
+              <Status status="warning" className={CAPTION}>
+                {S.company.overview.pausedCount(counts.paused)}
+              </Status>
+            ) : (
+              S.company.overview.employeesLine(counts.onDesk, counts.running)
+            )}
+          </StatDescription>
+        </Stat>
+
+        <Stat variant="outline">
+          <StatLabel>{S.company.overview.board}</StatLabel>
+          <StatAction>
+            <JumpButton label={S.company.overview.openBoard} onClick={() => page("tickets")} />
+          </StatAction>
+          <StatValue className="tabular-nums">
+            {board.open}
+            <StatUnit>{S.company.overview.boardTotal(board.total)}</StatUnit>
+          </StatValue>
+          <StatDescription className={CAPTION_ROW}>
+            {/* What is stuck opens the board filtered to it; otherwise what waits for review. */}
+            {detail.blockedTickets > 0 ? (
+              <Button
+                variant="link"
+                size="xs"
+                className="flex h-auto min-h-0 w-fit p-0 font-normal"
+                onClick={() => page("tickets", "?blocked=1")}
+              >
                 <Status status="warning" className={CAPTION}>
-                  {S.company.overview.pausedCount(counts.paused)}
+                  {S.company.overview.blockedCount(detail.blockedTickets)}
                 </Status>
-              ) : (
-                S.company.overview.employeesLine(counts.onDesk, counts.running)
-              )}
-            </StatDescription>
-          </Stat>
+              </Button>
+            ) : (
+              S.company.overview.reviewCount(reviewCount)
+            )}
+          </StatDescription>
+        </Stat>
 
-          <Stat variant="outline">
-            <StatLabel>{S.company.overview.board}</StatLabel>
-            <StatAction>
-              <JumpButton label={S.company.overview.openBoard} onClick={() => page("tickets")} />
-            </StatAction>
-            <StatValue className="tabular-nums">
-              {board.open}
-              <StatUnit>{S.company.overview.boardTotal(board.total)}</StatUnit>
-            </StatValue>
-            <StatDescription className={CAPTION_ROW}>
-              {/* What is stuck opens the board filtered to it; otherwise what waits for review. */}
-              {detail.blockedTickets > 0 ? (
-                <Button
-                  variant="link"
-                  size="xs"
-                  className="flex h-auto min-h-0 w-fit p-0 font-normal"
-                  onClick={() => page("tickets", "?blocked=1")}
-                >
-                  <Status status="warning" className={CAPTION}>
-                    {S.company.overview.blockedCount(detail.blockedTickets)}
-                  </Status>
-                </Button>
-              ) : (
-                S.company.overview.reviewCount(reviewCount)
-              )}
-            </StatDescription>
-          </Stat>
+        <Stat variant="outline">
+          <StatLabel>{S.company.overview.today}</StatLabel>
+          <StatAction>
+            <JumpButton label={S.company.overview.openCalendar} onClick={() => page("calendar")} />
+          </StatAction>
+          <StatValue className="tabular-nums">{today.total}</StatValue>
+          <StatDescription className={CAPTION_ROW}>
+            {today.total === 0 ? (
+              S.company.overview.todayEmpty
+            ) : today.failed > 0 ? (
+              <Status status="warning" className={CAPTION}>
+                {S.company.overview.failedCount(today.failed)}
+              </Status>
+            ) : (
+              S.company.overview.upcomingCount(today.upcoming)
+            )}
+          </StatDescription>
+        </Stat>
 
-          <Stat variant="outline">
-            <StatLabel>{S.company.overview.today}</StatLabel>
-            <StatAction>
-              <JumpButton
-                label={S.company.overview.openCalendar}
-                onClick={() => page("calendar")}
-              />
-            </StatAction>
-            <StatValue className="tabular-nums">{today.total}</StatValue>
-            <StatDescription className={CAPTION_ROW}>
-              {today.total === 0 ? (
-                S.company.overview.todayEmpty
-              ) : today.failed > 0 ? (
-                <Status status="warning" className={CAPTION}>
-                  {S.company.overview.failedCount(today.failed)}
-                </Status>
-              ) : (
-                S.company.overview.upcomingCount(today.upcoming)
-              )}
-            </StatDescription>
-          </Stat>
-
-          {/* Spend against the budget: the amount over the budget, and what is left, a warning
+        {/* Spend against the budget: the amount over the budget, and what is left, a warning
               word from 80% (at 100% the budget pauses its employees). */}
-          <Stat variant="outline">
-            <StatLabel>{S.company.overview.spend}</StatLabel>
-            <StatAction>
-              <JumpButton label={S.company.overview.openFinance} onClick={() => page("finance")} />
-            </StatAction>
-            <StatValue className="tabular-nums">
-              {formatOrgMoney(spend.cost, currency, { compact: true })}
-              {spend.budget !== null && (
-                // In a narrow tile (two across on a phone) the budget would wrap the value onto
-                // a second line; the caption's "left" carries it there.
-                <StatUnit className="@max-[12.5rem]/stat:hidden">
-                  / {formatOrgMoney(spend.budget, currency, { compact: true })}
-                </StatUnit>
-              )}
-            </StatValue>
-            {/* One line like its neighbours': what is left. The bar of the budget used is the
+        <Stat variant="outline">
+          <StatLabel>{S.company.overview.spend}</StatLabel>
+          <StatAction>
+            <JumpButton label={S.company.overview.openFinance} onClick={() => page("finance")} />
+          </StatAction>
+          <StatValue className="tabular-nums">
+            {formatOrgMoney(spend.cost, currency, { compact: true })}
+            {spend.budget !== null && (
+              // In a narrow tile (two across on a phone) the budget would wrap the value onto
+              // a second line; the caption's "left" carries it there.
+              <StatUnit className="@max-[12.5rem]/stat:hidden">
+                / {formatOrgMoney(spend.budget, currency, { compact: true })}
+              </StatUnit>
+            )}
+          </StatValue>
+          {/* One line like its neighbours': what is left. The bar of the budget used is the
                 finance page's (one click away through the tile's arrow). */}
-            <StatDescription className={CAPTION_ROW}>
-              {spendTone === "danger" || spendTone === "attention" ? (
-                <Status status="warning" className={CAPTION}>
-                  {spendDetail}
-                </Status>
-              ) : (
-                spendDetail
-              )}
-            </StatDescription>
-          </Stat>
-        </StatGroup>
+          <StatDescription className={CAPTION_ROW}>
+            {spendTone === "danger" || spendTone === "attention" ? (
+              <Status status="warning" className={CAPTION}>
+                {spendDetail}
+              </Status>
+            ) : (
+              spendDetail
+            )}
+          </StatDescription>
+        </Stat>
+      </StatGroup>
 
-        {steps.fresh ? (
-          <OrgSection
-            title={S.company.overview.firstStepsTitle}
-            info={S.company.overview.firstStepsInfo}
-          >
-            <Stepper orientation="vertical" value={FIRST_STEPS.indexOf(steps.next ?? "ceo")}>
-              {FIRST_STEPS.map((step) => {
-                const current = steps.next === step;
-                return (
-                  <StepperItem
-                    key={step}
-                    status={steps.done[step] ? "complete" : current ? "current" : "upcoming"}
-                  >
-                    <StepperIndicator />
-                    <StepperContent className="items-start gap-2 pb-6">
-                      <StepperTitle>{stepText[step].title}</StepperTitle>
-                      <StepperDescription>{stepText[step].body}</StepperDescription>
-                      {stepAction(step, current)}
-                    </StepperContent>
-                  </StepperItem>
-                );
-              })}
-            </Stepper>
-          </OrgSection>
-        ) : (
-          <>
-            {/* The inbox: everything that needs the reader, newest first. Each row opens the
-                ticket or the channel it names. */}
-            <OrgSection
-              title={S.company.overview.inbox}
-              info={S.company.overview.inboxInfo}
-              count={inbox.length}
-              action={
-                <Segmented
-                  aria-label={S.company.overview.inbox}
-                  value={inboxFilter}
-                  onValueChange={(next) => setInboxFilter(next as InboxFilter)}
+      {steps.fresh ? (
+        <OrgSection
+          title={S.company.overview.firstStepsTitle}
+          info={S.company.overview.firstStepsInfo}
+        >
+          <Stepper orientation="vertical" value={FIRST_STEPS.indexOf(steps.next ?? "ceo")}>
+            {FIRST_STEPS.map((step) => {
+              const current = steps.next === step;
+              return (
+                <StepperItem
+                  key={step}
+                  status={steps.done[step] ? "complete" : current ? "current" : "upcoming"}
                 >
-                  {INBOX_FILTERS.map((f) => (
-                    <SegmentedItem key={f} value={f}>
-                      {S.company.overview.inboxFilters[f]}
-                      <span className="tabular-nums text-muted-foreground">{inboxTotals[f]}</span>
-                    </SegmentedItem>
-                  ))}
-                </Segmented>
-              }
-            >
-              <div ref={inboxBox}>
-                {visibleInbox.length === 0 ? (
-                  <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
-                ) : (
-                  // The kit's hover fill for a list of rows that open something (a button-rendered
-                  // Item has none of its own).
-                  <GlideHighlight render={<ItemGroup className="gap-1" />}>
-                    {visibleInbox.map((row) => {
-                      const Icon = INBOX_ICON[row.category];
-                      return (
-                        <OverviewRow
-                          key={row.key}
-                          render={<button type="button" onClick={() => openInboxRow(row.target)} />}
-                          media={<Icon />}
-                          title={row.title}
-                          at={row.time}
-                          timeLabel={relative}
-                          meta={
-                            <>
-                              <MetaLineItem>
-                                {S.company.overview.inboxCategories[row.category]}
-                              </MetaLineItem>
-                              {row.detail !== undefined && (
-                                <MetaLineItem>{row.detail}</MetaLineItem>
-                              )}
-                            </>
-                          }
-                        />
-                      );
-                    })}
-                  </GlideHighlight>
-                )}
-              </div>
-            </OrgSection>
-
-            <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
-              {/* Today's schedule, each instance marked with its outcome's state. */}
-              <OrgSection title={S.company.overview.today} count={today.total}>
-                {today.entries.length === 0 ? (
-                  <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
-                ) : (
-                  <div className="flex flex-col items-start gap-2">
-                    <ItemGroup className="gap-1">
-                      {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
-                        <OverviewRow
-                          key={entry.key}
-                          media={<StatusIcon status={MARK_STATUS[entry.mark]} />}
-                          title={entry.title}
-                          at={entry.at === null ? null : new Date(entry.at).toISOString()}
-                          timeLabel={(iso) => timeLabel(Date.parse(iso))}
-                          meta={
-                            <>
-                              <MetaLineItem>
-                                <PrincipalChip
-                                  principal={agentPrincipal(entry.agentId)}
-                                  names={names}
-                                  size={14}
-                                />
-                              </MetaLineItem>
-                              <MetaLineItem>{markLabel(entry.mark)}</MetaLineItem>
-                            </>
-                          }
-                        />
-                      ))}
-                    </ItemGroup>
-                    {today.entries.length > TIMELINE_ROWS && (
-                      <Button variant="link" size="xs" onClick={() => page("calendar")}>
-                        {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </OrgSection>
-
-              {/* Budget alerts: who was warned or paused, and when. */}
-              <OrgSection title={S.company.overview.alerts} count={detail.alerts.length}>
-                {detail.alerts.length === 0 ? (
-                  <OrgEmptyLine>{S.company.overview.alertsEmpty}</OrgEmptyLine>
-                ) : (
-                  <ItemGroup className="gap-1">
-                    {detail.alerts.map((a) => (
+                  <StepperIndicator />
+                  <StepperContent className="items-start gap-2 pb-6">
+                    <StepperTitle>{stepText[step].title}</StepperTitle>
+                    <StepperDescription>{stepText[step].body}</StepperDescription>
+                    {stepAction(step, current)}
+                  </StepperContent>
+                </StepperItem>
+              );
+            })}
+          </Stepper>
+        </OrgSection>
+      ) : (
+        <>
+          {/* The inbox: everything that needs the reader, newest first. Each row opens the
+                ticket or the channel it names. */}
+          <OrgSection
+            title={S.company.overview.inbox}
+            info={S.company.overview.inboxInfo}
+            count={inbox.length}
+            action={
+              <Segmented
+                aria-label={S.company.overview.inbox}
+                value={inboxFilter}
+                onValueChange={(next) => setInboxFilter(next as InboxFilter)}
+              >
+                {INBOX_FILTERS.map((f) => (
+                  <SegmentedItem key={f} value={f}>
+                    {S.company.overview.inboxFilters[f]}
+                    <span className="tabular-nums text-muted-foreground">{inboxTotals[f]}</span>
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+            }
+          >
+            <div ref={inboxBox}>
+              {visibleInbox.length === 0 ? (
+                <OrgEmptyLine>{S.company.overview.inboxEmpty}</OrgEmptyLine>
+              ) : (
+                // The kit's hover fill for a list of rows that open something (a button-rendered
+                // Item has none of its own).
+                <GlideHighlight render={<ItemGroup className="gap-1" />}>
+                  {visibleInbox.map((row) => {
+                    const Icon = INBOX_ICON[row.category];
+                    return (
                       <OverviewRow
-                        key={`${a.agentId}/${a.period}`}
-                        media={<EmployeeAvatar id={a.agentId} size={16} className="rounded" />}
-                        title={principalLabel(agentPrincipal(a.agentId), names)}
-                        at={a.pausedAt ?? a.warnedAt ?? null}
+                        key={row.key}
+                        render={<button type="button" onClick={() => openInboxRow(row.target)} />}
+                        media={<Icon />}
+                        title={row.title}
+                        at={row.time}
                         timeLabel={relative}
                         meta={
-                          // The tone is the mark's ink; the word keeps the line's muted ink
-                          // (the warning tone is a fill, not a text colour, on a light page).
-                          // flex: an inline Status sits on the line's baseline and grows the
-                          // meta line by its strut (16 -> 18.8px).
-                          <MetaLineItem>
-                            <Status status="warning" className="flex text-xs">
-                              {a.pausedAt !== undefined
-                                ? S.company.finance.paused
-                                : S.company.finance.warned}
-                            </Status>
-                          </MetaLineItem>
+                          <>
+                            <MetaLineItem>
+                              {S.company.overview.inboxCategories[row.category]}
+                            </MetaLineItem>
+                            {row.detail !== undefined && <MetaLineItem>{row.detail}</MetaLineItem>}
+                          </>
+                        }
+                      />
+                    );
+                  })}
+                </GlideHighlight>
+              )}
+            </div>
+          </OrgSection>
+
+          <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
+            {/* Today's schedule, each instance marked with its outcome's state. */}
+            <OrgSection title={S.company.overview.today} count={today.total}>
+              {today.entries.length === 0 ? (
+                <OrgEmptyLine>{S.company.overview.todayEmpty}</OrgEmptyLine>
+              ) : (
+                <div className="flex flex-col items-start gap-2">
+                  <ItemGroup className="gap-1">
+                    {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
+                      <OverviewRow
+                        key={entry.key}
+                        media={<StatusIcon status={MARK_STATUS[entry.mark]} />}
+                        title={entry.title}
+                        at={entry.at === null ? null : new Date(entry.at).toISOString()}
+                        timeLabel={(iso) => timeLabel(Date.parse(iso))}
+                        meta={
+                          <>
+                            <MetaLineItem>
+                              <PrincipalChip
+                                principal={agentPrincipal(entry.agentId)}
+                                names={names}
+                                size={14}
+                              />
+                            </MetaLineItem>
+                            <MetaLineItem>{markLabel(entry.mark)}</MetaLineItem>
+                          </>
                         }
                       />
                     ))}
                   </ItemGroup>
-                )}
-              </OrgSection>
-            </div>
-          </>
-        )}
-      </div>
-    </PageFrame>
+                  {today.entries.length > TIMELINE_ROWS && (
+                    <Button variant="link" size="xs" onClick={() => page("calendar")}>
+                      {S.company.overview.timelineMore(today.entries.length - TIMELINE_ROWS)}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </OrgSection>
+
+            {/* Budget alerts: who was warned or paused, and when. */}
+            <OrgSection title={S.company.overview.alerts} count={detail.alerts.length}>
+              {detail.alerts.length === 0 ? (
+                <OrgEmptyLine>{S.company.overview.alertsEmpty}</OrgEmptyLine>
+              ) : (
+                <ItemGroup className="gap-1">
+                  {detail.alerts.map((a) => (
+                    <OverviewRow
+                      key={`${a.agentId}/${a.period}`}
+                      media={<EmployeeAvatar id={a.agentId} size={16} className="rounded" />}
+                      title={principalLabel(agentPrincipal(a.agentId), names)}
+                      at={a.pausedAt ?? a.warnedAt ?? null}
+                      timeLabel={relative}
+                      meta={
+                        // The tone is the mark's ink; the word keeps the line's muted ink
+                        // (the warning tone is a fill, not a text colour, on a light page).
+                        // flex: an inline Status sits on the line's baseline and grows the
+                        // meta line by its strut (16 -> 18.8px).
+                        <MetaLineItem>
+                          <Status status="warning" className="flex text-xs">
+                            {a.pausedAt !== undefined
+                              ? S.company.finance.paused
+                              : S.company.finance.warned}
+                          </Status>
+                        </MetaLineItem>
+                      }
+                    />
+                  ))}
+                </ItemGroup>
+              )}
+            </OrgSection>
+          </div>
+        </>
+      )}
+    </>,
+    // While the first steps are on screen their step 1 IS this button.
+    steps.fresh ? undefined : deskButton("outline", "sm"),
   );
 }
