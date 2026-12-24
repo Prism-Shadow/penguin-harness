@@ -16,6 +16,7 @@
  */
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useWindowVibrant, windowBridge } from "../lib/window-bridge";
+import { followSidebarClarity } from "../state/sidebar-clarity";
 
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 const REDUCED_TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
@@ -65,6 +66,9 @@ export function useWindowMaterial(allowed: boolean): void {
       for (const query of queries) query.removeEventListener("change", read);
     };
   }, [capable, allowed, followsApp]);
+
+  // How much of it shows is one value for every window of the app.
+  useEffect(followSidebarClarity, []);
 
   // The shell is asked on every change, and told the page no longer needs it on the way out.
   useEffect(() => {

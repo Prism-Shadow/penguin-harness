@@ -796,7 +796,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset":
-        "Theme, accent and fonts go back to the default. Your own themes are kept.",
+        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -1151,6 +1151,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it on another browser and in the desktop app.",
@@ -1162,7 +1169,7 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      transparency: "Transparency",
+      transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
       position: "Alignment",
