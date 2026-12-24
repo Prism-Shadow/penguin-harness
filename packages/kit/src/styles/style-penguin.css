@@ -1854,7 +1854,7 @@
     margin-inline: calc(var(--item-room) * -1);
     min-width: calc(100% + 2 * var(--item-room));
     padding-inline: calc(var(--item-room) - 1px);
-    @apply focus-visible:ring-inset focus-visible:ring-offset-0;
+    @apply focus-visible:ring-inset;
   }
 
   .pk-item-separator {
