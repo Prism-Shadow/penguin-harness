@@ -794,7 +794,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset":
-        "Theme, accent, fonts and the sidebar's transparency go back to the default. Your own themes are kept.",
+        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -1154,7 +1154,7 @@ export const en: Strings = {
       info: "How much of the desktop shows through. This Mac only.",
       opaque: "Opaque",
       default: "Default",
-      saveFailed: "Could not save the sidebar's transparency. Check the free space on this Mac.",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
     },
     background: {
       title: "Background",
