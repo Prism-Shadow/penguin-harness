@@ -206,8 +206,8 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
       }}
     >
       {warns ? <TriangleAlertIcon className="text-warning" /> : <ArrowUpIcon />}
-      {/* A phone's card with large text has room for the mark alone: the two answers stay in one row. */}
-      <span className="@max-2xs:sr-only">
+      {/* A phone's card has room for the mark alone: the two answers stay in one row. */}
+      <span className="@max-sm:sr-only">
         {warns ? S.chat.approvalStartWarns : S.chat.approvalStart}
       </span>
     </Button>
