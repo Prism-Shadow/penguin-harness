@@ -26,7 +26,7 @@
  * The owner's tab ends with Try it (api-try-panel.tsx): one real API run on the owner's sign-in,
  * its stream shown as a program would receive it.
  */
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type {
   AgentApiKeyInfo,
@@ -99,6 +99,7 @@ import {
   useMachineInfo,
   toastApiError,
   failureNode,
+  ReadFailed,
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
@@ -676,7 +677,7 @@ export function ApiTab({
   );
   const [settings, setSettings] = useState<AgentApiSettings | null>(null);
   // Only the initial load failure renders inline; writes report via toast.
-  const [loadError, setLoadError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [serverEnabled, setServerEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
@@ -694,25 +695,28 @@ export function ApiTab({
   // Cancel and Esc drop it without asking — they are the explicit discard, like a Reset.
   useUnsavedChanges((draftName ?? "").trim() !== "", { discard: dropDraft });
 
-  useEffect(() => {
-    let cancelled = false;
-    setSettings(null);
-    setLoadError(null);
-    api.getAgentApi(projectId, agentId, machineId).then(
-      (res) => {
-        if (cancelled) return;
-        setSettings(res.api);
-        setServerEnabled(res.serverEnabled);
-      },
-      (e: unknown) => {
-        if (cancelled) return;
-        setLoadError(failureNode(e, { what: "an Agent's API settings could not be loaded" }));
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
+  /** The newest read: an answer to an older one is not taken. */
+  const asked = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++asked.current;
+    try {
+      const res = await api.getAgentApi(projectId, agentId, machineId);
+      if (asked.current !== mine) return;
+      setSettings(res.api);
+      setServerEnabled(res.serverEnabled);
+      setFailed(null);
+    } catch (e) {
+      if (asked.current === mine) setFailed({ cause: e });
+    }
   }, [projectId, agentId, machineId]);
+  useEffect(() => {
+    setSettings(null);
+    setFailed(null);
+    void load();
+    return () => {
+      asked.current += 1;
+    };
+  }, [load]);
 
   /** One settings write: the stored answer replaces the view, a failure says why. */
   const write = useCallback(
@@ -750,12 +754,14 @@ export function ApiTab({
     }
   };
 
-  if (loadError !== null)
+  if (failed !== null)
     return (
-      <Alert variant="destructive">
-        <TriangleAlertIcon aria-hidden />
-        <AlertDescription>{loadError}</AlertDescription>
-      </Alert>
+      <ReadFailed
+        title={S.readFailed.agentApi}
+        cause={failed.cause}
+        context={{ what: "an Agent's API settings could not be loaded" }}
+        onRetry={load}
+      />
     );
   if (settings === null) return <Loading rows={3} />;
 
