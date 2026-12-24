@@ -190,12 +190,20 @@ export function SchedulesTab({
     if (!projectId) return;
     setBusy(true);
     try {
-      await api.updateSchedule(
+      const saved = await api.updateSchedule(
         projectId,
         agentId,
         item.name,
         toggleBody(item, !item.enabled),
         machineId,
+      );
+      // The answer is the row's: the read after it may fail and leave the table as it stands.
+      setData(
+        (now) =>
+          now && {
+            ...now,
+            schedules: now.schedules.map((one) => (one.name === saved.name ? saved : one)),
+          },
       );
       toastSuccess(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await load();
@@ -212,6 +220,9 @@ export function SchedulesTab({
     setBusy(true);
     try {
       await api.deleteSchedule(projectId, agentId, deleting, machineId);
+      setData(
+        (now) => now && { ...now, schedules: now.schedules.filter((one) => one.name !== deleting) },
+      );
       if (form?.editing?.name === deleting) setForm(null);
       changed();
     } catch (e) {
