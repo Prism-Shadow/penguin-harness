@@ -25,7 +25,9 @@ A pattern page answers how a flow behaves: a delete, a form, a status, a search,
 | `@prismshadow/penguin-kit` | Every Web App screen, plugin panels in `plugins/*/src/web` included. shadcn/ui's API on Base UI |
 | `@prismshadow/penguin-ui` | The docs, landing and gallery sites, and Workbench pages |
 
-A Web App screen takes only helpers that draw nothing from `penguin-ui`: toasts, form drafts, failure reports. A Workbench page can't import the kit: the server gives it `react`, `react-dom` and `penguin-ui`, and refuses the rest.
+**Use a part as it is.** A screen or a page brings no button, field, menu or card box of its own, and changes no part from outside: no `[&…]` into it, no `!`, no CSS over it, no size, colour or shadow that isn't on our scale. **A part or a prop that is missing goes into the library first**, with its page and test, in a commit of its own; then you use it. Never draw a copy in the screen, not for one place and not for now. What stays in the screen: a value that is measured, follows the hand or follows the data (a chart's geometry, the room of a figure), and a variable that the part's page tells you to set.
+
+The app is leaving `penguin-ui`: `library/ui-rules/old-library-limits.json` counts what it still takes from it, name by name, and `check-ui-rules.mjs` refuses one more. Take the kit's `toast`; a helper that is missing in the kit goes there first. A Workbench page can't import the kit: the server gives it `react`, `react-dom` and `penguin-ui`, and refuses the rest.
 
 ## Where a design question is answered
 
