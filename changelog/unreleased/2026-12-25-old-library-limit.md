@@ -10,6 +10,6 @@
 
 ## Details
 
-- `library/ui-rules/old-library-limits.json` holds the counts, 555 in all. `--update-baseline` lowers them; nothing raises them.
+- `library/ui-rules/old-library-limits.json` holds the counts, 551 in all. `--update-baseline` lowers them; nothing raises them.
 - A count holds for the whole app, not for one file, so a screen can still be split or moved.
-- Tests, build scripts and the public sites are not counted.
+- Tests, build scripts, the public sites and the pages of workbenches are not counted: a workbench's page can't use the new library yet.

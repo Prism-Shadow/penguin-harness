@@ -10,6 +10,6 @@
 
 ## 细节
 
-- 数量记在 `library/ui-rules/old-library-limits.json` 里，一共 555 处。`--update-baseline` 会把它调低，没有办法调高。
+- 数量记在 `library/ui-rules/old-library-limits.json` 里，一共 551 处。`--update-baseline` 会把它调低，没有办法调高。
 - 数量按整个应用计算，不按文件，所以拆分或移动界面代码不受影响。
-- 测试、构建脚本和公开网站不计入。
+- 测试、构建脚本、公开网站和工作台页面不计入：工作台页面还用不了新组件库。

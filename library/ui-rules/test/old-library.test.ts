@@ -27,6 +27,18 @@ const core = await import("@prismshadow/penguin-ui/highlighter");
     ]);
   });
 
+  it("reads past the comments between the names", () => {
+    expect(
+      oldNames(`import {
+  Button, // it's a button; "Save"
+  /* Modal, Menu */ toastError,
+} from "@prismshadow/penguin-ui";
+export { a };
+import { b } from "@prismshadow/penguin-kit";
+`),
+    ).toEqual(["Button", "toastError"]);
+  });
+
   it("counts a stylesheet", () => {
     expect(oldNames(`@import "@prismshadow/penguin-ui/theme.css";`)).toEqual(["theme.css"]);
     expect(oldNames(`import "@prismshadow/penguin-ui/fonts.css";`)).toEqual(["fonts.css"]);

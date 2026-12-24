@@ -7,6 +7,8 @@
  */
 export const OLD_LIBRARY = "@prismshadow/penguin-ui";
 
+const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*$/gm;
+
 /** Every name one file takes, once per import: `toastError`, `boot THEME_STORAGE_KEYS`, `theme.css`. */
 export function oldNames(text: string): string[] {
   if (!text.includes(OLD_LIBRARY)) return [];
@@ -14,14 +16,14 @@ export function oldNames(text: string): string[] {
   const part = (path: string | undefined) => (path === undefined ? "" : path.slice(1));
   const from = String.raw`["']@prismshadow/penguin-ui(/[^"']*)?["']`;
   // A statement starts its line: an example in a comment or a string does not count.
-  for (const [, what, path] of text.matchAll(
-    new RegExp(String.raw`^(?:import|export)\s+([^;"']*?)\s*from\s*${from}`, "gm"),
+  // Between the braces anything may stand, comments with quotes and commas in them too.
+  const clause = String.raw`(?:type\s+)?(?:[\w$]+\s*,?\s*)?(?:\*(?:\s+as\s+[\w$]+)?|\{([^}]*)\})?`;
+  for (const [, names, path] of text.matchAll(
+    new RegExp(String.raw`^(?:import|export)\s+${clause}\s*from\s*${from}`, "gm"),
   )) {
-    const names = /\{([^}]*)\}/.exec(what!)?.[1];
-    const all = names === undefined ? ["*"] : names.split(",");
+    const all = names === undefined ? ["*"] : names.replace(COMMENT, "").split(",");
     for (const one of all) {
       const name = one
-        .replace(/\/\/.*$|\/\*.*?\*\//gm, "")
         .trim()
         .replace(/^type\s+/, "")
         .split(/\s+as\s+/)[0]!;

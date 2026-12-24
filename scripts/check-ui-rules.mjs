@@ -178,9 +178,12 @@ if (unused.length > 0) {
 
 const oldLimitsFile = join(root, "library/ui-rules/old-library-limits.json");
 const oldLimits = JSON.parse(readFileSync(oldLimitsFile, "utf8"));
-/** The old library itself and what stands on it on purpose until the migration, tests, programs. */
+/**
+ * The old library itself, what stands on it on purpose until the migration, programs, and the pages
+ * of workbenches: the server gives them that library and refuses the kit.
+ */
 const NOT_THE_APP =
-  /^packages\/(ui|ui-gallery|landing|docs|kit-site)\/|(^|\/)(e2e|scripts)\/|\.config\.\w+$/;
+  /^packages\/(ui|ui-gallery|landing|docs|kit-site)\/|(^|\/)(e2e|scripts|workbenches)\/|\.config\.\w+$/;
 const old = countOld(
   execFileSync(
     "git",
