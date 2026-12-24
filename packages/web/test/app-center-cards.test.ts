@@ -13,9 +13,8 @@
  *
  * Given a card being dragged,
  * When the pointer crosses the others and lets go,
- * Then nothing changes in the grid but the mark on the card it would land by, the gap beside that
- *   card is still that landing, and empty space marks the end after the last card;
- * and the card let go of is held at rest until the pointer moves.
+ * Then nothing changes in the grid but the mark on the card it would go into and the others making
+ *   room; letting go in the room is that landing, and empty space is the end, after the last card.
  *
  * Given a folder open over the grid,
  * When an app of it is let go of on the panel's own title,
@@ -24,11 +23,6 @@
  * Given a page with a folder that is closed,
  * When it opens,
  * Then nothing is measured for the folder's panel until the folder is opened.
- *
- * Given an app that left the list while it was dragged out of its folder, so its drag's end was
- *   never told,
- * When a file is dropped somewhere else on the page,
- * Then the file reaches that place.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -38,7 +32,8 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
-import { click, run, settle, unmountAll } from "./helpers/dom";
+import { click, run, unmountAll } from "./helpers/dom";
+import { carry, layRow, letGo, take } from "./helpers/drag";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 
 const workbench = (id: string): WorkbenchInfo => ({
@@ -90,28 +85,6 @@ async function open(ids: string[], layout?: AppCenterLayout) {
   return { server, router };
 }
 
-const TILE = "application/x-penguin-app-center-tile";
-/** A drag event at `x`, `y` of a tile, or of what `type` says: jsdom has no DragEvent. */
-async function drag(target: Element, kind: string, x = 0, y = 50, type = TILE): Promise<Event> {
-  const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: y });
-  Object.defineProperty(event, "dataTransfer", {
-    value: { setData() {}, types: [type], effectAllowed: "", dropEffect: "" },
-  });
-  await act(async () => {
-    target.dispatchEvent(event);
-  });
-  return event;
-}
-/** Lays the cards named out in one row, 100 px wide each with 12 px between them. */
-function layOut(ids: string[]): void {
-  document.elementFromPoint = (x, y) =>
-    y < 0 || y > 100 || x < 0 || x % 112 > 100 ? grid() : item(ids[Math.floor(x / 112)]!);
-  ids.forEach((id, i) => {
-    const left = i * 112;
-    item(id).getBoundingClientRect = () =>
-      ({ left, right: left + 100, width: 100, top: 0, bottom: 100, height: 100 }) as DOMRect;
-  });
-}
 const marks = () =>
   [...document.querySelectorAll<HTMLElement>("li[data-drop]")].map(
     (li) => `${li.dataset["drop"]} ${li.dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
@@ -154,9 +127,9 @@ it("is there at once on the way back, before the server answers", async () => {
   expect(document.querySelector("ul[aria-busy]")).toBeNull();
 });
 
-it("changes only the marks on the cards concerned while one is dragged over the others", async () => {
+it("changes only the mark and the places of the cards while one is dragged over the others", async () => {
   await open(["alpha", "beta", "gamma"]);
-  layOut(["alpha", "beta", "gamma"]);
+  layRow(["alpha", "beta", "gamma"].map(item));
   const changed = new Set<string>();
   const watch = new MutationObserver((records) => {
     for (const { type, attributeName, target } of records)
@@ -164,27 +137,29 @@ it("changes only the marks on the cards concerned while one is dragged over the 
         `${type} ${attributeName} ${(target as HTMLElement).dataset["app"]?.replace(`${AGENT_ID}/`, "")}`,
       );
   });
-  // From before the drag: the card's own mark comes with the next frame, whenever that is.
-  watch.observe(document.body, { attributes: true, childList: true, subtree: true });
-  await drag(item("alpha"), "dragstart");
-  await drag(item("beta"), "dragover", 112 + 50);
+  watch.observe(grid()!, { attributes: true, childList: true, subtree: true });
+  await take(item("alpha"));
+  await carry(item("beta"), 112 + 50);
+  expect(item("alpha").dataset["lifted"]).toBe("");
   expect(marks()).toEqual(["into beta"]);
-  await drag(item("beta"), "dragover", 112 + 95);
-  expect(marks()).toEqual(["after beta"]);
-  await until(() => item("alpha").dataset["lifted"] === "");
-  await run(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-  watch.disconnect();
-  expect([...changed].sort()).toEqual([
-    "attributes data-drop beta",
-    "attributes data-lifted alpha",
-  ]);
-  await drag(item("alpha"), "dragend");
+  await carry(item("beta"), 112 + 95);
   expect(marks()).toEqual([]);
+  await until(() => item("beta").style.translate !== "");
+  watch.disconnect();
+  expect(item("beta").style.translate).toBe("-112px 0px");
+  expect(item("alpha").style.translate).toBe("112px 0px");
+  const others = [...changed].filter((what) => !what.startsWith("attributes style "));
+  expect(others.sort()).toEqual(["attributes data-drop beta", "attributes data-lifted alpha"]);
+  await run(() =>
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })),
+  );
+  expect(item("alpha").dataset["lifted"]).toBeUndefined();
+  expect(shown()).toEqual(["alpha", "beta", "gamma"]);
 });
 
-it("lands beside the card whose line the pointer is on, and at the end over empty space", async () => {
+it("lands in the room the others made, and at the end over empty space", async () => {
   const { server } = await open(["alpha", "beta", "gamma"]);
-  layOut(["alpha", "beta", "gamma"]);
+  layRow(["alpha", "beta", "gamma"].map(item));
   const stored = () =>
     (
       server.writes(LAYOUT_PATH).at(-1)?.body as { layout: AppCenterLayout } | undefined
@@ -193,33 +168,21 @@ it("lands beside the card whose line the pointer is on, and at the end over empt
       .filter((id) => !id.startsWith("system_agent/"))
       .map((id) => id.replace(`${AGENT_ID}/`, ""));
 
-  // The line between beta and gamma is drawn in the gap: letting go on it is that landing.
-  await drag(item("alpha"), "dragstart");
-  await drag(item("beta"), "dragover", 112 + 50);
-  await drag(grid()!, "dragover", 112 + 106);
-  expect(marks()).toEqual(["after beta"]);
-  await drag(grid()!, "drop", 112 + 106);
-  await settle();
+  // Beta gives way, and the pointer is over the room it made.
+  await take(item("alpha"));
+  await carry(item("beta"), 112 + 95);
+  await until(() => item("beta").style.translate !== "");
+  await carry(item("alpha"), 112 + 50);
+  await letGo();
   expect(stored()).toEqual(["beta", "alpha", "gamma"]);
+  expect(item("beta").style.translate).toBe("");
 
-  // Far from any card, the item goes last, and the last card says so.
-  await drag(item("beta"), "dragstart");
-  await drag(grid()!, "dragover", 900, 400);
-  expect(marks()).toEqual(["after gamma"]);
-  await drag(grid()!, "drop", 900, 400);
-  await settle();
+  // Far from any card, the item goes last.
+  layRow(["beta", "alpha", "gamma"].map(item));
+  await take(item("beta"));
+  await carry(grid()!, 900, 400);
+  await letGo();
   expect(stored()).toEqual(["alpha", "gamma", "beta"]);
-});
-
-it("holds the cards at rest after a drag until the pointer moves", async () => {
-  await open(["alpha", "beta"]);
-  await drag(item("alpha"), "dragstart");
-  await until(() => item("alpha").dataset["lifted"] === "");
-  await drag(item("alpha"), "dragend");
-  expect(item("alpha").dataset["lifted"]).toBeUndefined();
-  expect(grid()!.dataset["lifted"]).toBe("off");
-  await run(() => window.dispatchEvent(new Event("pointermove")));
-  expect(grid()!.dataset["lifted"]).toBeUndefined();
 });
 
 it("leaves an app in its folder when it is let go of on the folder's own panel", async () => {
@@ -232,11 +195,9 @@ it("leaves an app in its folder when it is let go of on the folder's own panel",
   });
   await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
   const title = document.querySelector('#app-center-folder-f1 [data-slot="popover-title"]')!;
-  await drag(item("alpha"), "dragstart");
-  await drag(title, "dragover");
-  await drag(title, "drop");
-  await drag(item("alpha"), "dragend");
-  await settle();
+  await take(item("alpha"));
+  await carry(title, 60);
+  await letGo();
   expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
 });
 
@@ -250,28 +211,4 @@ it("measures the page for a folder's panel only once the folder is opened", asyn
   expect(measured.mock.contexts).not.toContain(page());
   await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
   expect(measured.mock.contexts).toContain(page());
-});
-
-it("leaves a file's drop alone when a drag out of a folder never told its end", async () => {
-  const { server } = await open(["alpha", "beta", "gamma"], {
-    v: 1,
-    items: [
-      { type: "folder", id: "f1", name: "Work", apps: [key("alpha"), key("beta")] },
-      { type: "app", app: key("gamma") },
-    ],
-  });
-  await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
-  await drag(item("alpha"), "dragstart");
-  const reached: string[] = [];
-  const hear = (event: Event) => reached.push(event.type);
-  document.body.addEventListener("dragover", hear);
-  document.body.addEventListener("drop", hear);
-  const over = await drag(document.body, "dragover", 0, 0, "Files");
-  await drag(document.body, "drop", 0, 0, "Files");
-  document.body.removeEventListener("dragover", hear);
-  document.body.removeEventListener("drop", hear);
-  expect(reached).toEqual(["dragover", "drop"]);
-  expect(over.defaultPrevented).toBe(false);
-  await settle();
-  expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
 });
