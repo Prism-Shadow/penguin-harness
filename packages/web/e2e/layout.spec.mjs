@@ -64,8 +64,8 @@ const docWidths = (page) =>
     clientWidth: document.documentElement.clientWidth,
   }));
 
-/** Count of pairwise rectangle intersections among visible leaf text elements (2px tolerance; ancestor-descendant pairs excluded). */
-const textOverlapCount = (page) =>
+/** The pairs of visible leaf text elements whose rectangles intersect, by their words (2px tolerance; ancestor-descendant pairs excluded). */
+const textOverlaps = (page) =>
   page.evaluate(() => {
     const isVisible = (el) => {
       const s = getComputedStyle(el);
@@ -96,7 +96,11 @@ const textOverlapCount = (page) =>
       leaves.push({ el, r });
     }
     const TOL = 2;
-    let count = 0;
+    const words = ({ el, r }) => {
+      const slot = el.closest("[data-slot]")?.dataset.slot ?? el.tagName;
+      return `${slot} "${el.textContent.trim().slice(0, 30)}" at ${Math.round(r.left)},${Math.round(r.top)}`;
+    };
+    const pairs = [];
     for (let i = 0; i < leaves.length; i += 1) {
       for (let j = i + 1; j < leaves.length; j += 1) {
         const a = leaves[i];
@@ -104,10 +108,10 @@ const textOverlapCount = (page) =>
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
         const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > TOL && h > TOL) count += 1;
+        if (w > TOL && h > TOL) pairs.push(`${words(a)} / ${words(b)}`);
       }
     }
-    return count;
+    return pairs;
   });
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
@@ -254,7 +258,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(model).toBeVisible();
   d = await docWidths(page);
   expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlapCount(page), "models @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
@@ -378,7 +382,7 @@ test("models: a group's header keeps its name and its actions at every width", a
       last = box.x;
     }
     await expect(group.getByText("TokenDance"), `the name @${width} is whole`).toBeVisible();
-    expect(await textOverlapCount(page), `no overlapping text @${width}`).toBe(0);
+    expect(await textOverlaps(page), `no overlapping text @${width}`).toEqual([]);
     const d = await docWidths(page);
     expect(d.scrollWidth, `no sideways scroll @${width}`).toBeLessThanOrEqual(d.clientWidth);
     await more.click();
@@ -724,7 +728,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // The words themselves are rendered — not a glyph with an aria-label.
   await expect(allow).toHaveText(/^Allow once/, { useInnerText: true });
   await expect(deny).toHaveText(/^Deny/, { useInnerText: true });
-  expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
@@ -807,7 +811,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-call row stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
   // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
