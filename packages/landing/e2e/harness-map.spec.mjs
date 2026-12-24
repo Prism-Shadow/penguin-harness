@@ -440,6 +440,7 @@ test("what is good to know is closed until it is asked for", async ({ page }) =>
 
 test("the text of a place stays when it cannot be formatted", async ({ page }) => {
   await page.route(/map-markdown/, (route) => route.abort());
-  await open(page, "/map/capabilities/chat/");
+  // Built, the site first loads the page afresh once, in case it was a new release.
+  await page.goto("/map/capabilities/chat/");
   await expect(page.locator(".map-about p").first()).toContainText("Session");
 });
