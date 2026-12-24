@@ -67,7 +67,12 @@ export function MemoryRow({
       render={<Item size="sm" render={<button type="button" onClick={onOpen} />} />}
     >
       <ItemContent>
-        <ItemTitle>{title}</ItemTitle>
+        <ItemTitle>
+          {/* The sentence is all there is to choose by: two lines of it, not one. */}
+          <span className="line-clamp-2" title={title}>
+            {title}
+          </span>
+        </ItemTitle>
         {note !== undefined && <ItemDescription>{note}</ItemDescription>}
       </ItemContent>
       {date !== null && (
@@ -136,7 +141,7 @@ export function MemoryDetail({
             {memory.files.map((file) => (
               <MemoryRow
                 key={file.path}
-                title={file.path}
+                title={file.path.slice(file.path.indexOf("/") + 1)}
                 note={formatBytes(file.size)}
                 date={memoryDate(file, locale)}
                 onOpen={() => onOpenFile(file)}

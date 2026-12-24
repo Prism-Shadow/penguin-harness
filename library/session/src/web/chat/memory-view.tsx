@@ -74,7 +74,7 @@ function Waiting() {
   );
 }
 
-/** List-group title: the User scope's fixed label, or the Workspace directory's basename. */
+/** List-group title: the User scope's fixed label, or the Workspace directory's name (its key without the hash where the path is not known). */
 function groupTitle(group: {
   scope: "user" | "workspace";
   scopeKey: string;
@@ -82,7 +82,8 @@ function groupTitle(group: {
 }): string {
   return group.scope === "user"
     ? S.memory.userScope
-    : (group.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? group.scopeKey);
+    : (group.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ??
+        group.scopeKey.replace(/-[0-9a-f]{8}$/, ""));
 }
 
 export function ChatMemoryView({
@@ -196,7 +197,7 @@ export function ChatMemoryView({
 
   const actions = useMemoryActions({
     onDeleted: () => {
-      setMode(memoryNavBack());
+      setMode((mode) => memoryNavBack(mode, groups));
       onDeleted();
     },
   });
@@ -245,13 +246,14 @@ export function ChatMemoryView({
           : null;
     const { onEdit } = editing(thing);
     const { onDelete } = removing(thing);
+    const back = memoryNavBack(mode, groups);
     const loaded = detail !== null && detail.key === detailKey;
     return (
       <div className="flex h-full min-h-0 flex-col">
         <DockSubBar size="sm" className="gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setMode(memoryNavBack())}>
+          <Button variant="ghost" size="sm" onClick={() => setMode(back)}>
             <ArrowLeftIcon />
-            {S.chat.memoryBack}
+            {back.kind === "list" ? S.chat.memoryBack : S.chat.memoryBackToTopic}
           </Button>
           <span className="flex-1" />
           {onEdit && (
@@ -289,7 +291,9 @@ export function ChatMemoryView({
               }}
               content={detail.content ?? ""}
               facts={[
-                scopeTitle(target.scope, target.scopeKey),
+                target.scope === "user" || group === undefined
+                  ? scopeTitle(target.scope, target.scopeKey)
+                  : S.chat.memoryScopeWorkspace(groupTitle(group)),
                 row ? memoryDate(row, locale) : null,
               ]}
               onOpenFile={(file) =>

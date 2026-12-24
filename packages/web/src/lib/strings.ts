@@ -6403,6 +6403,7 @@ export const zh = {
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "打开记忆列表",
     memoryBack: "返回列表",
+    memoryBackToTopic: "返回这条记忆",
     memoryEmptyAll: "还没有任何记忆——在对话里说「记住……」即可让 agent 保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
