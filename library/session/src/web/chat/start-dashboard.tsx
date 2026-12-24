@@ -58,7 +58,10 @@ export function StartDashboard({
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
     // `ui-start`: the whole start page, the composer included (the theme hook).
-    <div data-prompt-input-room="" className="group/start ui-start relative flex min-h-0 flex-1 flex-col">
+    <div
+      data-prompt-input-room=""
+      className="group/start ui-start relative flex min-h-0 flex-1 flex-col"
+    >
       {/* The conversation's transcript before its first message: the region a conversation
           scrolls in, holding the mark, the one line and the quick starts, centred in the room
           above the composer. They leave with the page once the first message is sent. */}
@@ -231,8 +234,8 @@ function AppPickList({
                 aria-checked={on}
                 onSelect={() => onPick(app)}
               >
-                {/* One drawing for every row: the app's own icon on its tile, or the seeded
-                    default tile (D2), as the sidebar and the App Center draw it. */}
+                {/* One drawing for every row: the app's own icon, or the
+                    default one, as the sidebar and the App Center draw it. */}
                 <span aria-hidden className="flex size-4 shrink-0">
                   <TileIcon shortcut={app} size={16} />
                 </span>

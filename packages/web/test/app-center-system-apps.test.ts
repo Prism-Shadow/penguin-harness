@@ -206,7 +206,7 @@ it("lists a server module's titled app page as a tile, and not one without a tit
   expect(warn).toHaveBeenCalledTimes(1);
 });
 
-it("draws each system app with its crafted drawing, a module's page by its icon name white on a tile", async () => {
+it("draws each system app with its own drawing, a module's page by its icon name white on a tile", async () => {
   const page = (key: string, icon: string) => ({
     id: `backup.${key}`,
     from: "BackupModule",
@@ -228,7 +228,7 @@ it("draws each system app with its crafted drawing, a module's page by its icon 
   await open({ pages: pageTableFor(SYSTEM_APP_PAGES, answer) });
   const icon = (key: string) => tile(key).querySelector<HTMLElement>(".pk-app-icon")!;
   const art = (key: string) => icon(key).querySelector("img")!.getAttribute("src")!;
-  // Our system apps wear upstream main's drawings, by page key.
+  // Our system apps wear our own drawings, by page key.
   expect(art(system("models"))).toMatch(/\/models\.svg/);
   expect(art(system("usage"))).toMatch(/\/usage\.svg/);
   expect(icon(system("models")).querySelector("svg")).toBeNull();

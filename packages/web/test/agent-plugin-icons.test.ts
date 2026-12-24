@@ -3,7 +3,7 @@
  * An Agent's Plugins tab draws plugins and apps by their one icon (one-icon.test.ts has the rule).
  *
  * - Given a plugin of ours in the list, its row wears the market's drawing; given a plugin with no
- *   picture, its row wears the default app icon. Neither is a puzzle piece.
+ *   picture, its row wears the default app icon. Neither is the line-drawn puzzle.
  * - Given a Skill that came with a plugin, the chip naming the plugin wears the plugin's icon.
  * - Given a workbench on the Workbenches sub-page, its row wears the icon the App Center gives it.
  */

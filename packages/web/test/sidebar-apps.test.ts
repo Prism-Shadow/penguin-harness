@@ -350,7 +350,7 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // card and the row draw the same drawing, the row in its small, flat form.
+  // card and the row draw the same drawing.
   expect(art(tile)).toMatch(/default\.svg/);
   expect(art(mark)).toMatch(/default\.svg/);
   expect(mark.textContent).toBe("");

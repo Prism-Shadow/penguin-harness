@@ -7,7 +7,7 @@
  * - Another's wears its full-colour picture, else its raster icon, else its monochrome icon in
  *   white on a tile its name picks, as a mask: nothing of it enters the page as markup.
  * - A plugin with no picture, and one whose picture or mask does not load, wears the default app
- *   icon: one fallback, and never a puzzle piece.
+ *   icon: one fallback, and never the line-drawn puzzle.
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
