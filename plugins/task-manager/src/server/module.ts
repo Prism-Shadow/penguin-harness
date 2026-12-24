@@ -5,9 +5,9 @@
  *
  * It reaches the host only through the plugin face (`@prismshadow/penguin-server/plugin`) and
  * core's plugin subpath, both bundled into the plugin's dist (tsup.config.ts):
- * - the Agent listing, for each Project's Agents and the names they show;
- * - the Workbench listing, which carries each Workbench's page id (`WorkbenchInfo.pageId`) —
- *   the id its Sessions record as their `source`;
+ * - the Agents' names, for each Project's Agents;
+ * - the Workbenches the server already knows, each with its page id — the id its Sessions record
+ *   as their `source`;
  * - the Session listing, every Session (whoever opened it) with its source and state, and the
  *   session runtime, for the tool calls it is executing, the approvals they wait for, and the
  *   background processes it started;
@@ -40,7 +40,7 @@ import {
 import { COLLECT_SYSTEM_USAGE_FIELD, TASK_MANAGER_SETTINGS_GROUP } from "../types.js";
 import { samplerFor } from "./proc.js";
 import { taskRoutes, type AgentSeed, type TaskRouteDeps } from "./routes.js";
-import type { PageSeed, ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from "./tree.js";
+import type { ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from "./tree.js";
 
 /**
  * How far back the usage rows a page's total needs are read: a Session belongs to the page it
@@ -116,15 +116,15 @@ export class TaskManagerModule {
      * manager is a view, and a view that hides one Project is better than none.
      */
     const agentsOf = async (projectId: string): Promise<AgentSeed[]> => {
-      const listed = await agents.listAgents(projectId).catch((err: unknown) => {
+      const listed = await agents.agentNames(projectId).catch((err: unknown) => {
         log.line(
           `[task-manager] ${projectId}: ${err instanceof Error ? err.message : String(err)}`,
         );
         return [];
       });
       return listed.map((row) => {
-        names.set(`${projectId}/${row.agentId}`, row.name ?? row.agentId);
-        return { agentId: row.agentId, name: row.name ?? row.agentId };
+        names.set(`${projectId}/${row.agentId}`, row.name);
+        return { agentId: row.agentId, name: row.name };
       });
     };
 
@@ -136,28 +136,18 @@ export class TaskManagerModule {
           ownerUserId: row.ownerUserId,
         })),
       agentsOf,
-      // Each workbench listed by the server carries its in-memory page id (`WorkbenchInfo.pageId`).
-      pagesOf: async (projectId, agentId) => {
-        const infos = await workbenches.list(projectId, agentId).catch((err: unknown) => {
-          log.line(
-            `[task-manager] ${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
-          );
-          return [];
-        });
-        const out: PageSeed[] = [];
-        for (const info of infos) {
-          if (info.pageId === undefined) continue;
-          out.push({
-            pageId: info.pageId,
-            workbenchId: info.id,
-            workbenchName: info.name,
-            projectId,
-            agentId,
-            agentName: nameOf(projectId, agentId),
-          });
-        }
-        return out;
-      },
+      // The workbenches this server has given a page id, from memory. A Session names its page by
+      // that id, so one missing here has no Session to show; listing them all would compile and
+      // start every app of every Agent for the sake of a name.
+      pagesOf: async (projectId, agentId) =>
+        workbenches.known(projectId, agentId).map((page) => ({
+          pageId: page.pageId,
+          workbenchId: page.id,
+          workbenchName: page.name,
+          projectId,
+          agentId,
+          agentName: nameOf(projectId, agentId),
+        })),
       // Every Session of the Agent, in any listing state: a page's Session stays the page's after
       // it is filed away, and its Tokens are still what the page cost. `listSessions` without a
       // category serves the whole list, each row with the source its Trace recorded.
