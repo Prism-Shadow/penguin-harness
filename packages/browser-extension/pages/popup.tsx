@@ -52,7 +52,7 @@ type PopupState = Awaited<ReturnType<typeof readPopup>>;
 /** What this tab is to the agents, and what the person can do about it. */
 function ThisTab({ state, again }: { state: PopupState; again: () => void }) {
   const strings = useStrings();
-  const { servers, tabSet, control, tab } = state;
+  const { servers, status, tabSet, control, tab } = state;
   const tabId = tab?.id;
   if (tabId === undefined) return null;
   const send = (message: object) => () =>
@@ -91,11 +91,13 @@ function ThisTab({ state, again }: { state: PopupState; again: () => void }) {
     note = strings.popupRestricted;
   } else {
     if (driven?.released !== undefined) note = strings.popupReleased;
-    actions = servers.map((server, i) => (
+    // The main button is a server that can take the tab now.
+    const ready = servers.find((server) => status[server.origin]?.status === "connected");
+    actions = servers.map((server) => (
       <Button
         key={server.origin}
         className="w-full"
-        variant={i === 0 ? "default" : "outline"}
+        variant={server === ready ? "default" : "outline"}
         onClick={send({ type: "adopt", origin: server.origin })}
       >
         {servers.length === 1 ? strings.popupAdd : strings.popupAddTo(server.label)}

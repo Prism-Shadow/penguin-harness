@@ -87,10 +87,11 @@ function Consent() {
           {strings.consentCaution}
         </Text>
         <div className="mt-6 flex flex-wrap gap-2">
-          <Button id="allow" disabled={busy} onClick={() => void allow()}>
+          {/* Allowing gives sign-ins away: neither answer is pushed, and Enter alone says no. */}
+          <Button id="allow" variant="outline" disabled={busy} onClick={() => void allow()}>
             {strings.consentAllow}
           </Button>
-          <Button id="deny" variant="outline" disabled={busy} onClick={() => void deny()}>
+          <Button id="deny" variant="outline" autoFocus disabled={busy} onClick={() => void deny()}>
             {strings.consentDeny}
           </Button>
         </div>

@@ -3,6 +3,7 @@
  *
  * - Given no paired server, it says so and offers to connect, which opens the settings page.
  * - Given an ordinary tab, it offers to hand the tab over; with several servers, to each by name.
+ * - The main button belongs to a connected server; when none is, no button is filled.
  * - Given a tab an agent holds, the person takes control, and once they have it, hands it back.
  * - Given a page Chrome keeps to itself, it offers nothing.
  * - Given a connection another Chrome took over, Reconnect asks the worker for that server.
@@ -95,6 +96,19 @@ describe("the popup", () => {
     const popup = await openPage("popup");
     await popup.press(copy.popupAddTo("work.example.com"));
     expect(sent).toEqual([{ type: "adopt", tabId: 7, origin: WORK }]);
+  });
+
+  it("gives the main button to a server that is connected, and to none when none is", async () => {
+    const main = async () => {
+      const popup = await openPage("popup");
+      return ["ph.example.com", "work.example.com"].filter((label) =>
+        popup.control(copy.popupAddTo(label)).classList.contains("pk-button-variant-default"),
+      );
+    };
+    await connect({ [HOME]: "replaced", [WORK]: "connected" });
+    expect(await main()).toEqual(["work.example.com"]);
+    await connect({ [HOME]: "replaced", [WORK]: "waiting" });
+    expect(await main()).toEqual([]);
   });
 
   it("takes control of a tab an agent holds, and hands it back", async () => {
