@@ -301,17 +301,23 @@
     @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
   }
 
-  /* App Icon (app-icon.tsx): the drawing's own colours and a fixed 22% corner, an identity like an
-     avatar's; the theme gives the shadow. Under 28px (`data-form="flat"`) and as a disc the shadow
-     tightens to the edge alone, as main's small tile does. */
+  /* App Icon (app-icon.tsx): our own drawing stands free; a third party's picture or mark sits on
+     a tile with a fixed 22% corner and the theme's shadow, which under 28px is the edge alone. */
   .pk-app-icon {
     position: relative;
     display: flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
+  }
+
+  .pk-app-icon:not([data-form=drawing]) {
     overflow: hidden;
     border-radius: 22%;
+    box-shadow: 0 0 0 1px var(--edge-soft);
+  }
+
+  .pk-app-icon[data-form=tile] {
     box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
   }
 
@@ -319,14 +325,6 @@
   .pk-app-icon,
   .pk-app-icon * {
     color: white !important;
-  }
-
-  .pk-app-icon:not([data-form=""]) {
-    box-shadow: 0 0 0 1px var(--edge-soft);
-  }
-
-  .pk-app-icon[data-form=disc] {
-    border-radius: 50%;
   }
 
   /* The picture never takes a press or a drag: a drag starts from what holds the icon. */

@@ -40,25 +40,27 @@ function show(node: ReactNode) {
 const icons = () => [...host.querySelectorAll<HTMLElement>('.pk-app-icon')]
 const src = (icon: HTMLElement) => icon.querySelector("img")?.getAttribute("src") ?? null
 
-it("draws our apps and plugins with their own drawing, as a lazy asset, small under 28px", () => {
+it("draws our apps and plugins with their own drawing, free of any tile, one file for every size", () => {
   show(
     <>
       <AppIcon app="models" />
       <AppIcon app="use-bento-slides/slides" />
       <AppIcon plugin="@penguinharness/goal" />
       <AppIcon plugin="goal" size={20} />
-      <AppIcon app="models" shape="disc" />
+      <AppIcon plugin="@penguinharness/task-manager" />
+      <AppIcon app="tasks" />
     </>
   )
-  const [models, slides, goal, goalSmall, disc] = icons()
-  expect(src(models!)).toMatch(/models\.purple\.svg/)
-  expect(src(slides!)).toMatch(/use-bento-slides--slides\.orange\.svg/)
-  expect(src(goal!)).toMatch(/@penguinharness--goal\.\w+\.svg/)
-  // Under 28px: main's same drawing, flat; the disc is the simpler round mark.
-  expect(src(goalSmall!)).toMatch(/@penguinharness--goal\.\w+\.flat\.svg/)
-  expect(src(disc!)).toMatch(/models\.purple\.disc\.svg/)
-  // While the drawing loads, the tile stands in its own colour.
-  expect(models!.style.background).toBe("var(--app-tile-purple)")
+  const [models, slides, goal, goalSmall, taskPlugin, tasks] = icons()
+  expect(src(models!)).toMatch(/\/models\.svg/)
+  expect(src(slides!)).toMatch(/use-bento-slides--slides\.svg/)
+  expect(src(goal!)).toMatch(/@penguinharness--goal\.svg/)
+  // The same file at a small size, and a plugin that is one app wears that app's drawing.
+  expect(src(goalSmall!)).toMatch(/@penguinharness--goal\.svg/)
+  expect(src(taskPlugin!)).toBe(src(tasks!))
+  expect(src(tasks!)).toMatch(/\/tasks\.svg/)
+  expect(models!.style.background).toBe("")
+  expect(models!.dataset.form).toBe("drawing")
   // 48px at the default text size, and more at a larger one.
   expect(models!.style.width).toBe("3rem")
   expect(host.textContent).toBe("")
@@ -74,7 +76,7 @@ it("never borrows our drawing for another scope or an app's for a plugin, and fa
       <AppIcon />
     </>
   )
-  for (const icon of icons()) expect(src(icon)).toMatch(/default\.white\.svg/)
+  for (const icon of icons()) expect(src(icon)).toMatch(/default\.svg/)
 })
 
 it("draws a third party's mark white on its tile, and its picture until it fails", () => {
@@ -104,7 +106,7 @@ it("draws a third party's mark white on its tile, and its picture until it fails
   expect(picture!.querySelector("svg")).not.toBeNull()
   // Our own drawing wins over anything a manifest brings.
   show(<AppIcon app="models" image="/colour.png" mark={HandIcon} />)
-  expect(src(icons()[0]!)).toMatch(/models\.purple\.svg/)
+  expect(src(icons()[0]!)).toMatch(/\/models\.svg/)
 })
 
 it("keeps a mark white on its tile inside a menu row, whose focus recolours all it holds", () => {

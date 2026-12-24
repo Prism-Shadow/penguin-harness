@@ -37,9 +37,9 @@ afterEach(unmountAll);
 describe("a plugin's icon", () => {
   it("is our drawing for ours, whatever pictures its package has, and for no other scope's", async () => {
     const ours = await draw({ package: "@penguinharness/goal", icon: LINE, colorIcon: COLOR });
-    expect(ours.src()).toMatch(/@penguinharness--goal\.\w+\.svg/);
+    expect(ours.src()).toMatch(/@penguinharness--goal\.svg/);
     const namesake = await draw({ package: "@acme/goal" });
-    expect(namesake.src()).toMatch(/default\.white\.svg/);
+    expect(namesake.src()).toMatch(/default\.svg/);
   });
 
   it("is another's full-colour picture, else its raster icon", async () => {
@@ -58,11 +58,11 @@ describe("a plugin's icon", () => {
   });
 
   it("is the default app icon with no picture, and when a picture does not load", async () => {
-    expect((await draw({ package: "@acme/none" })).src()).toMatch(/default\.white\.svg/);
+    expect((await draw({ package: "@acme/none" })).src()).toMatch(/default\.svg/);
     for (const picture of [{ icon: PNG }, { icon: LINE }, { colorIcon: COLOR }]) {
       const drawn = await draw({ package: "@acme/broken", ...picture });
       await drawn.fail();
-      expect(drawn.src()).toMatch(/default\.white\.svg/);
+      expect(drawn.src()).toMatch(/default\.svg/);
     }
   });
 });
