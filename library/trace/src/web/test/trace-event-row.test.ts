@@ -154,6 +154,10 @@ describe("a step of a Trace round", () => {
       expect(status?.querySelector("svg")?.getAttribute("data-status")).toBe(shape);
       await unmountAll();
     }
+    // Its title says it already.
+    const [abort] = await rows([record("event_msg", { type: "abort", error_code: "user_abort" })]);
+    expect(abort!.textContent!.split(S.chat.workStopped)).toHaveLength(2);
+    await unmountAll();
     const [done] = await rows([...CALL, output("completed")], { live: true });
     expect(done!.querySelector('[data-slot="status"]')).toBeNull();
   });

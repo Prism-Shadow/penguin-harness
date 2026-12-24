@@ -32,6 +32,7 @@
     "./web/traces/trace-refresh": "./src/web/traces/trace-refresh.ts",
     "./web/traces/trace-rounds": "./src/web/traces/trace-rounds.ts",
     "./web/traces/trace-steps": "./src/web/traces/trace-steps.ts",
+    "./web/traces/trace-words": "./src/web/traces/trace-words.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

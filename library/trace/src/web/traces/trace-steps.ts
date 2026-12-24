@@ -116,7 +116,6 @@ export function stepState(step: TraceStep, live: boolean): StepState | undefined
   const status = step.records.map((r) => payloadOf(r)["status"]).find((s) => s !== undefined);
   if (status === "completed") return undefined;
   if (status !== undefined) return status === "aborted" ? "stopped" : "failed";
-  if (typeOf(step.records[0]!) === "abort") return "stopped";
   const END_OF: Readonly<Record<StepKind, string | undefined>> = {
     record: undefined,
     tool: "tool_call_output",

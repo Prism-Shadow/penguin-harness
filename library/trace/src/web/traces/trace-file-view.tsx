@@ -1,16 +1,13 @@
 /**
  * Trace file view: one Trace file grouped by **round (Task)**, under the panel's sticky toolbar
  * (trace-toolbar.tsx — the file, the rounds button, the export). Two kit sections follow: the
- * **global summary** as a `StatGroup` of plain stats, then the **rounds** as a kit `Trace` — the
- * shape an agent's steps take in the chat. A round is a collapsible trace line: its number, its
- * compaction badge and four stat chips — tool calls, cache hit rate, cost, duration
- * (round-facts.tsx) — with the **context ring** after it (upper bound = the session's context
- * window, default 128000; the three segments are cacheRead / cacheWrite / output). The ring is
- * the kit's `Context`: its card lists the exact figures (round-readings.tsx), and no token figure
- * is printed on the line or in the round's body. Opened, the round shows its execution timeline
- * (the kit's lanes) and all of its messages, a nested `Trace` of one line per record; the
- * Session's own fields are the `session_meta` line's, the first of round 1. A `request_begin`
- * line where the thinking level changes says so in its summary (trace-levels.ts).
+ * **global summary** (trace-readings.tsx; absent for a file of one round, whose own numbers would
+ * be the same), then the **rounds** as a kit `Trace` — the shape an agent's steps take in the chat.
+ * A round is a collapsible trace line: its number, its compaction badge, what was asked, and while
+ * it is closed its cost and duration. Opened, it shows its execution timeline (the kit's lanes),
+ * its numbers in one place, and its steps (trace-steps.ts), a nested `Trace` with one row for a
+ * call, its approval and its output (trace-event-row.tsx). The Session's own fields are in the
+ * first step of round 1. A request's row says where the thinking level changes (trace-levels.ts).
  *
  * The rounds button names the round in view (round-in-view.ts, re-read on the scroll box's
  * scroll) and opens the navigator over every round (trace-round-nav.tsx); a jump draws, opens
@@ -236,6 +233,9 @@ export function fileAfterAnalysis(prev: FileState, analysis: TraceAnalysisRespon
   };
 }
 
+/** How long after a run's end its last entries may take to be read. */
+const END_READ_MS = 2000;
+
 /** The room above a round's row where it lands, less than the gap to the round before it. */
 const LANDING_ROOM_PX = 8;
 
@@ -307,6 +307,14 @@ export function TraceFileView({
   const [pinnedRow, setPinnedRow] = useState<string | null>(null);
   /** The round in view under the toolbar; null before the panel has scrolled (the newest round, which the file opens on). */
   const [inView, setInView] = useState<number | null>(null);
+  // A run's end is known a moment before its last entries are read: until then what has no end yet
+  // is still going, not cut off.
+  const [stillGoing, setStillGoing] = useState(running);
+  useEffect(() => {
+    if (running) return setStillGoing(true);
+    const timer = window.setTimeout(() => setStillGoing(false), END_READ_MS);
+    return () => window.clearTimeout(timer);
+  }, [running]);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusSeq = useRef(0);
   /** The last focus target landed on: a later commit does not land it again. */
@@ -830,7 +838,7 @@ export function TraceFileBody({
                     costParts={analysis.tasks.length === 1 ? analysis.costParts : undefined}
                     currency={currency}
                     toolAliases={toolAliases}
-                    live={running && st.taskIndex === newest}
+                    live={(running || stillGoing) && st.taskIndex === newest}
                     levelChanges={levelChanges}
                     highlight={highlight}
                     hoveredRow={hoveredRow}

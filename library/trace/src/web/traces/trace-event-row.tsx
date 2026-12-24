@@ -84,6 +84,7 @@ import { updatedModel } from "@prismshadow/amsp";
 import { parseAudioFileReference } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp";
 import { levelChangeText, type LevelChange } from "./trace-levels";
+import { decisionWord } from "./trace-words";
 import {
   beginOf,
   partOf,
@@ -278,19 +279,6 @@ const failureOf = (step: TraceStep): unknown => {
   const end = partOf(step, "request_end");
   return end && (payloadOf(end)["error_message"] ?? payloadOf(end)["error_code"]);
 };
-
-function decisionWord(decision: unknown): string {
-  switch (decision) {
-    case "allow":
-      return S.chat.approved;
-    case "deny":
-      return S.chat.denied;
-    case "forbidden":
-      return S.chat.deniedByRule;
-    default:
-      return String(decision ?? "");
-  }
-}
 
 /** How each state stands on a row and in the opened step: a shape and a word, never a colour alone. */
 function stateLook(state: StepState): { status: RunStatus; word: string } {

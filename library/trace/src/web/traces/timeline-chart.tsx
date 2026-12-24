@@ -61,6 +61,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { S, humanizeDuration, toolDisplayName } from "@prismshadow/penguin-web/internal";
+import { decisionWord, runFailed, runWord } from "./trace-words";
 import { packToolLanes, toolSpanBounds, type PackedLane } from "./lane-packing";
 
 /**
@@ -88,7 +89,8 @@ export interface TraceHighlight {
  * olive and green do not. The model's text and the tools' work wear the colours the chat's context
  * panel gives them (context-parts.ts). Non-tool auxiliary phases (MCP connect) are their own legend
  * category, not tool execution — deliberately muted, since background bookkeeping should not
- * outshine the work.
+ * outshine the work. Whatever failed wears the failure's colour in place of its own kind's, and is
+ * a kind of its own in the legend.
  */
 const KIND_FILL = {
   thinking: "bg-kind-4",
@@ -97,6 +99,7 @@ const KIND_FILL = {
   approvalWait: "bg-warning",
   exec: "bg-kind-1",
   other: "bg-muted-foreground/45",
+  failed: "bg-destructive",
 } as const;
 type BarKind = keyof typeof KIND_FILL;
 
@@ -305,7 +308,7 @@ function buildGroups(
       callMs,
       approvalMs: msOf(t.approvalTs),
       outputMs: msOf(t.outputTs),
-      failed: t.status !== undefined && t.status !== "completed",
+      failed: runFailed(t.status, t.decision),
       ...(t.status !== undefined ? { status: t.status } : {}),
       ...(t.decision !== undefined ? { decision: t.decision } : {}),
     });
@@ -693,10 +696,10 @@ export function TimelineChart({
         const pending = s.approvalMs === null && s.outputMs === null;
         if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs))
           drawn.add("approvalWait");
-        if (!pending) drawn.add("exec");
+        if (!pending) drawn.add(s.failed ? "failed" : "exec");
       }
     }
-    if (g.others.length > 0) drawn.add("other");
+    for (const o of g.others) drawn.add(o.failed ? "failed" : "other");
   }
   const legendItems = (
     [
@@ -710,6 +713,7 @@ export function TimelineChart({
         label: S.traces.legendOther,
         color: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
       },
+      { key: "failed", label: S.chat.workStepsFailed, color: "var(--destructive)" },
     ] satisfies { key: BarKind; label: string; color: string }[]
   ).filter((item) => drawn.has(item.key));
 
@@ -863,7 +867,7 @@ export function TimelineChart({
                           {/* Approval-wait segment (positioned exactly, flush against the execution segment) */}
                           {s.approvalMs !== null && s.approvalMs > s.callMs && (
                             <Bar
-                              hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` (${s.decision})` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
+                              hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` · ${decisionWord(s.decision)}` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
                               kind="approvalWait"
                               place={placeExact(s.callMs, s.approvalMs, g.t0, g.total)}
                               className={dimClass(
@@ -899,9 +903,11 @@ export function TimelineChart({
                               })()
                             : (() => {
                                 // Fade-out and the "running" translucency share the same opacity property: fade-out takes priority to avoid the two overriding each other.
+                                const kind = s.failed ? "failed" : "exec";
+                                const word = runWord(s.status, s.decision);
                                 const dim = dimClass(
                                   isActive(`e-${s.toolCallId}`),
-                                  legendKey === null || legendKey === "exec",
+                                  legendKey === null || legendKey === kind,
                                 );
                                 const running = open && !dim;
                                 return (
@@ -911,12 +917,10 @@ export function TimelineChart({
                                         open
                                           ? S.traces.inProgress
                                           : humanizeDuration(endMs - execStart)
-                                      }${s.failed ? ` · ${s.status}` : ""}`}
-                                      kind="exec"
+                                      }${word === "" ? "" : ` · ${word}`}`}
+                                      kind={kind}
                                       place={placeExact(execStart, endMs, g.t0, g.total)}
-                                      // A failed run is drawn in the failure's colour, on the
-                                      // bar itself: a mark, never an outline.
-                                      className={`${s.failed ? "bg-destructive" : ""} ${running ? "opacity-70" : dim}`}
+                                      className={running ? "opacity-70" : dim}
                                       onEnter={() => enter(`e-${s.toolCallId}`, execTs)}
                                       onLeave={leave}
                                       onJump={() => onJump?.(execTs)}
@@ -934,9 +938,10 @@ export function TimelineChart({
 
               {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
               {g.others.map((o) => {
+                const kind = o.failed ? "failed" : "other";
                 const dim = dimClass(
                   isActive(`o-${o.key}`),
-                  legendKey === null || legendKey === "other",
+                  legendKey === null || legendKey === kind,
                 );
                 return (
                   <TimelineLane key={o.key}>
@@ -945,10 +950,10 @@ export function TimelineChart({
                     </TimelineLaneLabel>
                     <TimelineLaneTrack>
                       <Bar
-                        hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`}
-                        kind="other"
+                        hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}${o.failed ? ` · ${S.chat.workStepsFailed}` : ""}`}
+                        kind={kind}
                         place={placeExact(o.startMs, o.endMs, g.t0, g.total)}
-                        className={`${o.failed ? "bg-destructive" : ""} ${dim}`}
+                        className={dim}
                         onEnter={() => enter(`o-${o.key}`, o.ts)}
                         onLeave={leave}
                         onJump={() => onJump?.(o.ts)}
