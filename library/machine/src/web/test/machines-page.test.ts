@@ -74,10 +74,10 @@ import * as kit from "@prismshadow/penguin-kit";
 import { Button, LogFold } from "@prismshadow/penguin-kit";
 import {
   JobBar,
-  MachineCard,
+  MachineRow,
   machineMark,
   retryStatus,
-  type MachineCardProps,
+  type MachineRowProps,
 } from "@prismshadow/penguin-library-machine/web/machine-card";
 import { RetryRow } from "@prismshadow/penguin-library-machine/web/retry-row";
 import {
@@ -366,7 +366,7 @@ function fold(tree: AnyElement[]): { open: boolean; copy: boolean } | null {
 }
 
 function card(machine: MachineInfo, job: MachineJob | null = null, busy = false) {
-  const props: MachineCardProps = {
+  const props: MachineRowProps = {
     machine,
     job,
     imageVersion: IMAGE,
@@ -381,7 +381,7 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     onRetry: vi.fn(async () => {}),
     onStopRetry: vi.fn(async () => {}),
   };
-  const tree = drawn(MachineCard(props) as AnyElement);
+  const tree = drawn(MachineRow(props) as AnyElement);
   // The row's menu goes around the kit row, which takes a click anywhere on its body.
   const thing = tree.find((el) => el.type === ThingMenu)!.props as {
     render: AnyElement;
@@ -409,7 +409,7 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
           ] as const,
       ),
   ]);
-  const html = renderToStaticMarkup(createElement(MachineCard, props));
+  const html = renderToStaticMarkup(createElement(MachineRow, props));
   const waits = elementsOf(readMarkup(html)).find((el) => "data-use-waits" in el.attrs);
   return {
     props,
@@ -914,7 +914,7 @@ describe("every state", () => {
       const reading = machine.local ? null : readMachine(machine, job, IMAGE);
       const mark = machineMark(reading);
       const html = renderToStaticMarkup(
-        createElement(MachineCard, { ...card(machine, job).props }),
+        createElement(MachineRow, { ...card(machine, job).props }),
       );
       expect(html).toContain(machine.alias);
       const markup = readMarkup(html);

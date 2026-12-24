@@ -41,10 +41,10 @@ import {
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
+  DownloadIcon,
   InfoIcon,
   MessageSquarePlusIcon,
   PlayIcon,
-  PlugIcon,
   ServerIcon,
   SettingsIcon,
   UploadIcon,
@@ -320,7 +320,7 @@ export function machineName(machine: Pick<MachineInfo, "id" | "alias" | "local">
     : machine.alias;
 }
 
-export interface MachineCardProps {
+export interface MachineRowProps {
   machine: MachineInfo;
   /** The machine's job: queued, running, or its last finished one. */
   job: MachineJob | null;
@@ -366,8 +366,7 @@ function rowFacts(machine: MachineInfo): string[] {
   return facts;
 }
 
-// ui-allow hand-twin: a kit Item in the page's InsetGroup; only its name says card
-export function MachineCard({
+export function MachineRow({
   machine,
   job,
   imageVersion,
@@ -381,7 +380,7 @@ export function MachineCard({
   onDelete,
   onRetry,
   onStopRetry,
-}: MachineCardProps) {
+}: MachineRowProps) {
   const reading = machine.local ? null : readMachine(machine, job, imageVersion);
   const mark = machineMark(reading);
   const moving = !machine.local && jobMoving(job);
@@ -397,7 +396,7 @@ export function MachineCard({
         ? {
             id: "enable",
             label: S.machines.detail.toolbar.enable,
-            icon: <PlugIcon />,
+            icon: <DownloadIcon />,
             run: onEnable,
           }
         : null;

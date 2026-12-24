@@ -1186,7 +1186,7 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
         ]
       : []),
   ];
-  // Stacked, every column but the first folds into its row (RowStatus, RowFigures), so the head
+  // Stacked, every column but the first folds into its row (RowStatus, UsageLine), so the head
   // would name one column: it goes, and the header's select sorts.
   return (
     <TableHeader className={WIDE}>
@@ -1242,13 +1242,12 @@ function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null
   );
 }
 
-// ui-allow hand-twin: one muted line of text inside a table's row, no label over a value as a Stat has
 /**
  * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
  * with none to show draws no line at all: a line of dashes would only spend a row on nothing.
  */
-function RowFigures({
+function UsageLine({
   tokens,
   cpu,
   memory,
@@ -1592,7 +1591,7 @@ function SessionGroup({
               </span>
             )}
           </div>
-          <RowFigures
+          <UsageLine
             className="mt-1 ps-6"
             tokens={formatTokens(tokens.total)}
             cpu={formatCpu(resources.cpu, words.unmeasured)}
@@ -1774,7 +1773,7 @@ function SessionRows({
               />
               <RowReadings className="col-start-2">
                 <SessionState session={session} className="text-xs" />
-                <RowFigures
+                <UsageLine
                   tokens={formatTokens(session.tokens.total)}
                   cpu={formatCpu(session.cpu, words.unmeasured)}
                   memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
@@ -2054,7 +2053,7 @@ function ProcessRow({
             </div>
             <RowReadings className="mt-1 ps-8">
               <StateMark status={process.status} className="text-xs" />
-              <RowFigures
+              <UsageLine
                 tokens={words.unmeasured}
                 cpu={formatCpu(process.cpu, words.unmeasured)}
                 memory={formatMemory(process.memory, formatBytes, words.unmeasured)}

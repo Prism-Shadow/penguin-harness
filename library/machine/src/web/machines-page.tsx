@@ -110,7 +110,7 @@ import { probeDelayMs, probeFingerprint } from "./probe-schedule";
 import { SshHostDialog } from "./ssh-host-dialog";
 import { AddMachineDialog, type AddedMachines } from "./add-machine-dialog";
 
-import { MachineCard } from "./machine-card";
+import { MachineRow } from "./machine-card";
 import { MachineDetailDialog, type MachineVerb } from "./machine-detail-dialog";
 
 import { programDirOf } from "./machine-detail-view";
@@ -437,7 +437,7 @@ export function MachinesPage() {
   const noImage = image?.kind === "noImage";
 
   const card = (machine: MachineInfo) => (
-    <MachineCard
+    <MachineRow
       key={machine.id}
       machine={machine}
       job={jobFor(jobs, machine.id)}
