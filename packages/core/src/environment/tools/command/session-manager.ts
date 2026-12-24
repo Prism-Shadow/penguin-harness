@@ -9,7 +9,7 @@
  * injection + hardening).
  * Docs: /docs/tools § "Background session caps".
  */
-import { statSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { ManagedSession } from "./session.js";
 import { mergeEnvLayers, prependPathEnv } from "./path-prepend.js";
 import { bundledRipgrepDir } from "./ripgrep.js";
@@ -170,16 +170,17 @@ function hostEnvForChild(policy: ProxyEnvPolicy | null): NodeJS.ProcessEnv {
  * window still produces the old ENOENT. That is the rare case, and the only alternative is
  * re-reading Node's error after the fact, which is the string this exists to stop trusting.
  */
-function assertUsableCwd(cwd: string): void {
-  let stat;
+async function assertUsableCwd(cwd: string): Promise<void> {
+  let found;
   try {
-    stat = statSync(cwd);
+    // Never the sync call: on a network mount that is gone it would stop the whole server.
+    found = await stat(cwd);
   } catch {
     throw new Error(
       `working directory does not exist: ${cwd}. That is the Session's Workspace unless a workdir was given — restore the directory, or run the command somewhere that exists.`,
     );
   }
-  if (!stat.isDirectory()) {
+  if (!found.isDirectory()) {
     throw new Error(`working directory is not a directory: ${cwd}.`);
   }
 }
@@ -220,6 +221,8 @@ export class CommandSessionManager {
    * `rg` directory when present; injectable for unit tests).
    */
   private readonly pathAppend: () => string[];
+  /** The last look at a command's directory, settled or not (see usableCwd). */
+  private lastLook: Promise<void> = Promise.resolve();
   /** Single change listener (see onChange); null until the Environment subscribes. */
   private changeListener: (() => void) | null = null;
   /**
@@ -286,12 +289,22 @@ export class CommandSessionManager {
     this.vault = vault;
   }
 
+  /**
+   * Settles when a command may start in `cwd`; rejects with the reason when it may not. One look
+   * at a time: commands then start in the order they came, and a disk that does not answer holds
+   * one of Node's four file threads, not one for each command that waits for it.
+   */
+  usableCwd(cwd: string): Promise<void> {
+    const look = this.lastLook.then(() => assertUsableCwd(cwd));
+    this.lastLook = look.catch(() => undefined);
+    return look;
+  }
+
   /** Starts a command, returning an **unregistered** session (no process_id yet). */
   spawn(opts: { cmd: string; cwd: string }): ManagedSession {
     if (this.registry.isDisposed) {
       throw new Error("command session manager disposed");
     }
-    assertUsableCwd(opts.cwd);
     // The host's directories go onto the INHERITED PATH, before the vault is spread over
     // it below: a vault `PATH` is an explicit per-Agent decision and still replaces the
     // whole value, prepended directories included. The same list is handed to the session
