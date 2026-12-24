@@ -44,17 +44,17 @@ function budget(label, actual, limit) {
   process.exitCode = 1;
 }
 // What is in use with the parts that move in from the app's screens in these days (12-25), and 3 %:
-// 268,234 of JavaScript, 73,647 of styles, 353,580 of declarations. The commit that set them names
-// each part's bytes. They go down again after kit/css-diet.
+// 271,829 of JavaScript, 75,225 of styles, 367,484 of declarations, whose room ends at 10 % over the
+// old limit. The commit that set them names each part's bytes. They go down again after kit/css-diet.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  276_281,
+  279_984,
 );
-budget("Kit CSS (gzip)", size(css), 75_856);
+budget("Kit CSS (gzip)", size(css), 77_482);
 // No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  364_187,
+  369_459,
 );
