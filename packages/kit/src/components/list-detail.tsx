@@ -1,0 +1,97 @@
+"use client"
+
+import * as React from "react"
+import { ChevronLeftIcon } from "lucide-react"
+import { part } from "../lib/part"
+import { cn } from "../lib/utils"
+import { Button } from "./button"
+
+const ListDetailContext = React.createContext<() => void>(() => {})
+
+/**
+ * A page of two columns: a list of places at the start and the one chosen beside it. It asks its own
+ * width, not the window's: under 48rem one of the two shows at a time, the list, or with `open` the
+ * detail, whose ListDetailBack leads to the list again. Side by side `open` changes nothing.
+ */
+function ListDetail({
+  open = false,
+  onOpenChange,
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"div">, "ref"> & {
+  /** Narrow, whether the detail shows instead of the list. */
+  open?: boolean
+  /** Asked with `false` when ListDetailBack is pressed. */
+  onOpenChange?: (open: boolean) => void
+}) {
+  const latest = React.useRef(onOpenChange)
+  latest.current = onOpenChange
+  const back = React.useCallback(() => latest.current?.(false), [])
+  // The column that goes takes the focus with it: it lands on the way back, or on the row left from.
+  const ref = React.useRef<HTMLDivElement>(null)
+  const was = React.useRef(open)
+  React.useLayoutEffect(() => {
+    if (was.current === open) return
+    was.current = open
+    const root = ref.current!
+    const button = root.querySelector<HTMLElement>("[data-slot=list-detail-back]")
+    const list = root.querySelector("[data-slot=list-detail-list]")
+    const at = document.activeElement
+    if (open && list?.contains(at) && button?.checkVisibility()) button.focus({ preventScroll: true })
+    else if (!open && at === button) list?.querySelector<HTMLElement>("[data-active]")?.focus()
+  }, [open])
+  return (
+    <ListDetailContext value={back}>
+      <div
+        ref={ref}
+        data-slot="list-detail"
+        data-open={open ? "" : undefined}
+        className={cn("group/list-detail @container/list-detail w-full min-w-0", className)}
+        {...props}
+      >
+        <div className="flex items-start gap-6">{children}</div>
+      </div>
+    </ListDetailContext>
+  )
+}
+
+/**
+ * The list: 13rem beside the detail, where it stays in view while the page scrolls, and scrolls by
+ * itself when it is taller than the window. Its rows are a SidebarMenu's.
+ */
+const ListDetailList = part(
+  "nav",
+  "pk-list-detail-list",
+  "w-full shrink-0 group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:block! @3xl/list-detail:max-h-[calc(100dvh-6rem)] @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:overflow-y-auto",
+)
+
+/** The chosen one: what is left of the width, or all of it. */
+const ListDetailContent = part(
+  "div",
+  "pk-list-detail-content",
+  "hidden min-w-0 flex-1 group-data-open/list-detail:block @3xl/list-detail:block",
+)
+
+/** The way back to the list, there only while the detail stands alone. Its words name the list. */
+function ListDetailBack({ className, onClick, children, ...props }: React.ComponentProps<typeof Button>) {
+  const back = React.useContext(ListDetailContext)
+  return (
+    <Button
+      data-slot="list-detail-back"
+      variant="ghost"
+      size="sm"
+      className={cn("-ms-2 mb-2 text-muted-foreground @3xl/list-detail:hidden", className)}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) back()
+      }}
+      {...props}
+    >
+      <ChevronLeftIcon data-icon="inline-start" />
+      {children}
+    </Button>
+  )
+}
+
+export { ListDetail, ListDetailList, ListDetailContent, ListDetailBack }

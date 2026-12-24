@@ -798,3 +798,45 @@ DestinationGrid
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
 
 The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.
+
+## List Detail
+
+A list of places and the chosen one beside it, or one of the two on a narrow page.
+
+- Exports: `ListDetail`, `ListDetailList`, `ListDetailContent`, `ListDetailBack`
+- Full page, every example's source inline: `/docs/components/list-detail.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ListDetail open={open} onOpenChange={setOpen}>
+  <ListDetailList aria-label="Providers">…</ListDetailList>
+  <ListDetailContent>
+    <ListDetailBack>Providers</ListDetailBack>
+    …
+  </ListDetailContent>
+</ListDetail>
+```
+
+### Composition
+
+```text
+ListDetail
+├── ListDetailList
+│   └── SidebarMenu
+└── ListDetailContent
+    └── ListDetailBack
+```
+
+The two columns depend on the component’s own width, not the window’s. From 48rem they stand side by side, and the list stays in view while the page scrolls.
+
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.

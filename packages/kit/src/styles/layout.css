@@ -22,6 +22,7 @@
 @source inline("-bottom-12");
 @source inline("-left-12");
 @source inline("-ml-4");
+@source inline("-ms-2");
 @source inline("-mt-1");
 @source inline("-mt-4");
 @source inline("-mx-1");
@@ -34,10 +35,21 @@
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
+@source inline("@3xl/list-detail:-m-0.5");
+@source inline("@3xl/list-detail:block");
+@source inline("@3xl/list-detail:block!");
+@source inline("@3xl/list-detail:hidden");
+@source inline("@3xl/list-detail:max-h-[calc(100dvh-6rem)]");
+@source inline("@3xl/list-detail:overflow-y-auto");
+@source inline("@3xl/list-detail:p-0.5");
+@source inline("@3xl/list-detail:sticky");
+@source inline("@3xl/list-detail:top-0");
+@source inline("@3xl/list-detail:w-53");
 @source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
+@source inline("@container/list-detail");
 @source inline("@container/stat");
 @source inline("@container/toast");
 @source inline("@max-[20rem]/toast:basis-[calc(100%-5rem)]");
@@ -408,6 +420,7 @@
 @source inline("gap-2");
 @source inline("gap-3");
 @source inline("gap-4");
+@source inline("gap-6");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("grid");
@@ -480,6 +493,8 @@
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
+@source inline("group-data-open/list-detail:block");
+@source inline("group-data-open/list-detail:hidden");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -590,6 +605,7 @@
 @source inline("max-w-max");
 @source inline("max-w-sm");
 @source inline("max-w-xs");
+@source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
 @source inline("md:flex");
