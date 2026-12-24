@@ -420,7 +420,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           else addSession(session);
           // A Session of an Agent the list has not loaded (company mode creates Agents
           // server-side): fetch the list, or the page has no Agent to render under.
-          if (!agents.some((a) => a.agentId === session.agentId)) void reloadAgents().catch(() => undefined);
+          if (!agents.some((a) => a.agentId === session.agentId))
+            void reloadAgents().catch(() => undefined);
         },
         // Only once the list has settled: a failure while it loads is not a verdict, and
         // this effect re-runs when it settles and asks again.
