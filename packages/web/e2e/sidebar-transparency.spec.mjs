@@ -6,7 +6,9 @@
  * - Given the slider held, the sidebar follows it and nothing is set; given Esc, it goes back.
  * - Given it is let go, the value is this device's: in its storage, not in the account, and on the
  *   page before the app itself starts after a reload.
- * - Given Undo, or the middle of the slider, the sidebar is the theme's own again.
+ * - Given Undo, the middle of the slider or "Restore the default look", the sidebar is the theme's
+ *   own again.
+ * - Given another window of the app, on any page, its sidebar follows.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -80,7 +82,7 @@ test("the sidebar follows the held slider, and only letting go sets it", async (
   await page.mouse.up();
   await expect(knob).toHaveAttribute("aria-valuetext", "Opaque");
   expect(await tint(page)).toBe(1);
-  expect(await kept(page)).toBe("0");
+  await expect.poll(() => kept(page)).toBe("0");
   const { prefs } = await (await page.request.get(`${BASE}/api/me/prefs`)).json();
   expect(JSON.stringify(prefs)).not.toMatch(/clarity/i);
 
@@ -94,10 +96,8 @@ test("what is set is there before the app starts", async ({ page }) => {
   await open(page);
   await hold(page, 0.99);
   await page.mouse.up();
-  const set = await page.evaluate(() =>
-    document.documentElement.style.getPropertyValue("--sidebar-clarity"),
-  );
-  expect(Number(set)).toBeGreaterThan(0.9);
+  await expect.poll(async () => Number(await kept(page))).toBeGreaterThan(95);
+  const set = String(Number(await kept(page)) / 50 - 1);
   // The app's own code never arrives.
   await page.route(/\/assets\/.*\.js/, (route) => route.abort());
   await page.reload({ waitUntil: "commit" });
@@ -120,6 +120,51 @@ test("a dragged knob finds the default again", async ({ page }) => {
   // The keyboard goes on through it.
   await knob.press("ArrowRight");
   await expect(knob).toHaveAttribute("aria-valuetext", "51%");
+});
+
+test("another window follows, and restoring the default look puts both back", async ({ page }) => {
+  await open(page);
+  const rest = await tint(page);
+  const other = await page.context().newPage();
+  await other.addInitScript(standInBridge);
+  await other.goto(`${BASE}/settings/general`);
+  await expect(other.locator("html")).toHaveAttribute("data-vibrancy", "");
+  await page.bringToFront();
+  await hold(page, 0);
+  await page.mouse.up();
+  await expect.poll(() => tint(other)).toBe(1);
+  await other.goto(`${BASE}/settings/appearance`);
+  const there = other.getByRole("slider", { name: "Sidebar transparency" });
+  await expect(there).toHaveAttribute("aria-valuetext", "Opaque");
+
+  await page.bringToFront();
+  await page.keyboard.press("ControlOrMeta+Alt+Shift+Digit0");
+  await expect.poll(() => tint(page)).toBeCloseTo(rest, 2);
+  expect(await kept(page)).toBeNull();
+  await expect(there).toHaveAttribute("aria-valuetext", "Default");
+  await expect.poll(() => tint(other)).toBeCloseTo(rest, 2);
+});
+
+test("the quiet text follows the clear end once the value is set", async ({ page }) => {
+  await open(page);
+  const quiet = () =>
+    page
+      .locator('[data-slot="sidebar"]')
+      .first()
+      .evaluate((el) => {
+        const probe = el.appendChild(document.createElement("i"));
+        probe.style.color = "var(--muted-foreground)";
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return Number(color.match(/srgb ([\d.]+)/)?.[1]);
+      });
+  const rest = await quiet();
+  await page.getByRole("slider", { name: "Sidebar transparency" }).press("End");
+  await expect.poll(quiet).toBeGreaterThan(rest + 0.04);
+  // It came in parts, and none of them is left with a value of its own.
+  await expect(page.locator("[data-ink-part]")).toHaveCount(0);
+  await page.getByRole("slider", { name: "Sidebar transparency" }).press("Home");
+  await expect.poll(quiet).toBeCloseTo(rest, 3);
 });
 
 for (const [name, setup] of [

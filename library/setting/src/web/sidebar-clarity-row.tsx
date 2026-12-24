@@ -2,8 +2,11 @@
  * Settings › Appearance: how much of the desktop shows through the sidebar, on a Mac whose window
  * has the material behind it; elsewhere there is no such row. While the slider is held the sidebar
  * itself follows it, and letting go, or an arrow key, sets it. Esc lets go with nothing changed.
+ *
+ * What setting it takes (storing, this page, the other windows) comes a moment after the last
+ * change, in a frame of its own: a held arrow key changes it thirty times a second.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Slider } from "@prismshadow/penguin-kit";
 import {
   DEFAULT_SIDEBAR_CLARITY,
@@ -16,6 +19,8 @@ import { SettingsRow } from "./settings-kit";
 
 /** The default takes hold of a dragged knob this near it, so it is found again by hand. */
 const CATCH = 2;
+/** How long the slider rests before its value is set. */
+const REST_MS = 150;
 
 export const SidebarClarityRow = memo(function SidebarClarityRow({
   value,
@@ -29,14 +34,29 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
   /** The press now on the slider was given up: what it still says is not taken. */
   const dropped = useRef(false);
   const release = useRef<(() => void) | null>(null);
-  useEffect(
-    () => () => {
+  /** Chosen, and not yet set. */
+  const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; clarity: number } | null>(null);
+  const change = useRef(onChange);
+  change.current = onChange;
+  const settle = useCallback(() => {
+    if (waiting.current === null) return;
+    const { timer, clarity } = waiting.current;
+    clearTimeout(timer);
+    waiting.current = null;
+    setHeld(null);
+    change.current(clarity);
+    showSidebarClarity(null);
+  }, []);
+  useEffect(() => {
+    window.addEventListener("pagehide", settle);
+    return () => {
+      window.removeEventListener("pagehide", settle);
+      settle();
       // Gone while it was held: the sidebar goes back to what is set.
       release.current?.();
       showSidebarClarity(null);
-    },
-    [],
-  );
+    };
+  }, [settle]);
   if (!material) return null;
 
   const words = S.settings.sidebarClarity;
@@ -49,6 +69,7 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
     showSidebarClarity(null);
   };
   const press = () => {
+    settle();
     release.current?.();
     dropped.current = false;
     const key = (event: KeyboardEvent) => {
@@ -91,6 +112,7 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
           onKeyDownCapture={() => {
             dropped.current = false;
           }}
+          onBlur={settle}
         >
           <Slider
             className="min-w-0 flex-1"
@@ -109,9 +131,11 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
             }}
             onValueCommitted={(next, { reason }) => {
               if (dropped.current) return;
-              setHeld(null);
-              onChange(at(next, reason));
-              showSidebarClarity(null);
+              if (waiting.current !== null) clearTimeout(waiting.current.timer);
+              waiting.current = {
+                timer: setTimeout(settle, REST_MS),
+                clarity: at(next, reason),
+              };
             }}
           />
           <span className="w-14 shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground tabular-nums">

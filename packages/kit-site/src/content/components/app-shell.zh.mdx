@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3cc35381a78c */}
+{/* en: sha256:8a6ad1879134 */}
 
 <ComponentPreview name="app-shell-demo" type="block" />
 
@@ -109,7 +109,7 @@ SidebarProvider
 
 主栏、Dock 和所有浮层保持不透明。只在主题给 `--sidebar-vibrant` 指定了颜色时设置它。开启“减少透明度”（`prefers-reduced-transparency`）时这些规则不生效。
 
-使用主题包时，可以让用户决定透出多少：根元素上的 `--sidebar-clarity` 从 -1（不透明的侧边栏）经过 0（主题包自己的填充色，也是默认值）到 1。越接近 1，次要文字的颜色越靠近主要文字，因此在任何桌面上都能看清。
+使用主题包时，可以让用户决定透出多少：根元素上的 `--sidebar-clarity` 从 -1（不透明的侧边栏）经过 0（主题包自己的填充色，也是默认值）到 1。页面已经显示时要改这个值，就改设外壳上的 `--sidebar-held` 和侧边栏上的 `--sidebar-clarity`：改根元素会让整个页面重新计算样式。越接近 1，次要文字的颜色越靠近主要文字，因此在任何桌面上都能看清。
 
 ## API 参考 \{#api-reference\}
 
