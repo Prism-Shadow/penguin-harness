@@ -428,17 +428,17 @@ test("Account: the picture is a circle on the card, its buttons the size of the 
   const seen = await page.locator(PAGE).evaluate((root) => {
     const { box } = window.look;
     const row = root.querySelector("[data-settings-anchor=avatar]");
-    const media = getComputedStyle(row.querySelector("[data-slot=item-media]"));
+    const picture = row.querySelector("[data-slot=item-actions] [data-slot=avatar]");
     const input = root.querySelector("#account-nickname");
     return {
-      tile: media.backgroundColor,
+      round: parseFloat(getComputedStyle(picture).borderRadius) >= box(picture).width / 2,
       heights: [
         ...root.querySelectorAll("[data-slot=inset-group] [data-slot=item-actions] button"),
       ].map((b) => box(b).height),
       typed: getComputedStyle(input).textAlign,
     };
   });
-  expect(seen.tile).toBe("rgba(0, 0, 0, 0)");
+  expect(seen.round).toBe(true);
   expect(seen.heights.length).toBeGreaterThanOrEqual(3);
   expect(Math.max(...seen.heights) - Math.min(...seen.heights)).toBeLessThan(1);
   // Typed text starts where every other field's does.
