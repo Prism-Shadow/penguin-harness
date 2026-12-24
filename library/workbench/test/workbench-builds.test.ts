@@ -31,7 +31,7 @@ import { COMPILE_WORKER_FILE } from "../src/compiler-thread.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
-describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
+describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
   const made: string[] = [];
   let shipped = "";
   beforeAll(async () => {

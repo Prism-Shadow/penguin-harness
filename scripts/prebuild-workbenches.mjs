@@ -13,6 +13,11 @@
  * sources takes it too. An app that does not load, or is not written, stops the packing.
  *
  * The last output stays in node_modules/.cache: what is still the same is not compiled again.
+ *
+ *   node scripts/prebuild-workbenches.mjs <server.js> <web dist> --check
+ *
+ * writes nothing: it fails unless that server opens every one of them from the output it was packed
+ * with. An output that no longer fits is no error to a server, which then compiles.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -23,12 +28,12 @@ import { parseArgs } from "node:util";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { out: { type: "string" } },
+  options: { out: { type: "string" }, check: { type: "boolean" } },
 });
 const [serverFile, webDist] = positionals.map((arg) => path.resolve(arg));
 if (serverFile === undefined || webDist === undefined) {
   console.error(
-    "usage: node scripts/prebuild-workbenches.mjs <server.js> <web dist> [--out <dir>]",
+    "usage: node scripts/prebuild-workbenches.mjs <server.js> <web dist> [--out <dir> | --check]",
   );
   process.exit(2);
 }
@@ -37,7 +42,7 @@ const cache = path.resolve(
   import.meta.dirname,
   "../node_modules/.cache/penguin-prebuilt-workbenches",
 );
-fs.rmSync(out, { recursive: true, force: true });
+if (!values.check) fs.rmSync(out, { recursive: true, force: true });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-prebuild-"));
 const home = path.join(root, "home");
 fs.mkdirSync(home);
@@ -62,8 +67,9 @@ const server = spawn(process.execPath, [serverFile], {
     PENGUIN_SEED_ADMIN_PASSWORD: password,
     HOST: "127.0.0.1",
     PORT: String(port),
-    PENGUIN_PACK_WORKBENCHES_INTO: packed,
-    PENGUIN_PACK_WORKBENCHES_FROM: cache,
+    ...(values.check
+      ? {}
+      : { PENGUIN_PACK_WORKBENCHES_INTO: packed, PENGUIN_PACK_WORKBENCHES_FROM: cache }),
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -113,21 +119,32 @@ try {
     for (const app of (await get(`/${projectId}/agents/${agentId}/workbenches`)).workbenches) {
       if (app.error !== null) throw new Error(`${app.id} does not load: ${app.error}`);
       apps.push(app.id);
+      if (!values.check) continue;
+      const agent = path.join(root, "projects", projectId, "agents", agentId);
+      const record = path.join(agent, "workbench-builds", `${app.id}.json`);
+      if (JSON.parse(fs.readFileSync(record, "utf8")).packed !== true) {
+        throw new Error(`${app.id} was compiled: the output it is packed with does not fit`);
+      }
     }
   }
-  const files = fs.existsSync(packed) ? fs.readdirSync(packed) : [];
-  if (apps.length === 0 || files.length !== apps.length) {
-    throw new Error(`${files.length} of ${apps.length} apps were written (${apps.join(", ")})`);
-  }
-  const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(packed, name)).size, 0);
-  const again = files.filter((name) => fs.existsSync(path.join(cache, name))).length;
-  fs.cpSync(packed, out, { recursive: true });
-  fs.rmSync(cache, { recursive: true, force: true });
-  fs.cpSync(packed, cache, { recursive: true });
   const seconds = Math.round(performance.now() / 1000);
-  console.log(
-    `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s, ${again} as last time`,
-  );
+  if (values.check) {
+    if (apps.length === 0) throw new Error("there is no app to open");
+    console.log(`[prebuild-workbenches] ${apps.join(", ")}: opened as packed in ${seconds} s`);
+  } else {
+    const files = fs.existsSync(packed) ? fs.readdirSync(packed) : [];
+    if (apps.length === 0 || files.length !== apps.length) {
+      throw new Error(`${files.length} of ${apps.length} apps were written (${apps.join(", ")})`);
+    }
+    const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(packed, name)).size, 0);
+    const again = files.filter((name) => fs.existsSync(path.join(cache, name))).length;
+    fs.cpSync(packed, out, { recursive: true });
+    fs.rmSync(cache, { recursive: true, force: true });
+    fs.cpSync(packed, cache, { recursive: true });
+    console.log(
+      `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s, ${again} as last time`,
+    );
+  }
 } catch (err) {
   console.error(`[prebuild-workbenches] ${err.message}\n${log.split("\n").slice(-30).join("\n")}`);
   process.exitCode = 1;
