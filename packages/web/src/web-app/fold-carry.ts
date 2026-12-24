@@ -482,10 +482,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** The card's fold as it runs now: it may have turned. */
   let under = edge;
   let held = false;
-  const go = (el: HTMLElement, at: Path["at"], where?: Pick<Path, "bends" | "jumps">) => {
-    const running = run(el, { at, ...where }, under);
+  const go = (el: HTMLElement, at: Path["at"], { bends = [], jumps }: Omit<Path, "at"> = {}) => {
+    const path = { at, bends: [...bends, now], jumps };
+    const running = run(el, path, under);
     if (held) running.effect!.updateTiming({ fill: "forwards" });
-    parts.push({ el, path: { at, ...where }, running });
+    parts.push({ el, path, running });
   };
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
@@ -494,8 +495,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** With other columns than before, which have no room in the old width: such a table is laid out
    * once, with all its cells, and they are moved. */
   const tables = new Set<Element>();
-  /** How far off a part is with the edge at `fold`, if it is `off` now. */
-  const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
+  /** How far off a part is with the edge at `fold`, if it is `off` now. The edge was on its way
+   * before the page: turned back, it goes on past where the parts began, and they wait there. */
+  const aside = (off: number, fold: number) => off * Math.min(1, (fold - rest) / (now - rest));
   const fadeOn = ({ el, from, to, begin, end }: Fade) => {
     const at = (fold: number) => {
       const left = (fold - rest) / (now - rest);
@@ -526,7 +528,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
           return;
         }
       const before = parts.findLast(
-        (part) => part.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ({ el: part }) =>
+          part.isConnected && part.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
       );
       const x = !whole && column.right - right < 1 ? end : start;
       // One that is taller now shows only the lines it had room for: this stands under those.

@@ -5,7 +5,8 @@
  *   the sidebar folds, unfolds, or folds and is turned back halfway, then in every frame its
  *   paragraphs stand at one edge, also those that came on the way, none lies over the next, no hole
  *   opens between two, and the text ends where it ended.
- * - And none of the text is cut off at the edge of the column it is on its way to.
+ * - And turned back right after it began, no text goes past the place it came from.
+ * - And none of the text is cut off at the edge of the column it is on its way to, nor paler there.
  * - And scrolled up, the text on screen goes to its place the same way: at 1440 px, where its lines
  *   stay the same, no paragraph moves up or down at all.
  * - And with the reply finished, a reader further up has the same text at the same height again once
@@ -121,6 +122,8 @@ const WAYS = [
   { name: "folds", folded: false },
   { name: "unfolds", folded: true },
   { name: "folds and is turned back", folded: false, backAfter: 150 },
+  // The page has only just begun its way, behind the edge.
+  { name: "folds and is turned back at once", folded: false, backAfter: 70 },
   // The browser scrolls after the text when the lines over it wrap anew, but not in every frame.
   { name: "folds and is turned back, not held by the browser,", backAfter: 150, unheld: true },
 ];
@@ -154,6 +157,8 @@ for (const width of [1440, 820])
           const lefts = parts.map((part) => part.left);
           const apart = Math.max(...lefts) - Math.min(...lefts);
           if (apart > STILL) say(`${apart.toFixed()} px between the edges`);
+          const past = Math.max(...lefts) - frames[0][0].left;
+          if (backAfter && past > STILL) say(`${past.toFixed()} px past where the text began`);
           parts.slice(1).forEach((part, k) => {
             const gap = part.top - parts[k].end;
             // Five lines become three without the sidebar: what is under them closes up on the way.
@@ -215,6 +220,49 @@ for (const [name, folded] of [
     );
     expect(ink, "dark pixels in the strip beside the column").toBeGreaterThan(200);
   });
+
+test("text beside its column is as dark at the column's edge as elsewhere", async ({ page }) => {
+  test.setTimeout(120_000);
+  const project = await setUp(page, 1440);
+  const stop = await startWriting(page, project, false);
+  await stop();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  // Written out, and marked as still being written: the two pictures then differ by the veil alone.
+  const clip = await page.evaluate((scroller) => {
+    const view = document.querySelector(scroller).getBoundingClientRect();
+    const column = document.querySelector(`${scroller} [data-slot="markdown"]`);
+    Object.assign(column.dataset, { reveal: "fade", state: "streaming" });
+    document.querySelector(".ui-shell").setAttribute("data-page-folding", "");
+    for (const el of column.children) el.style.translate = "68.4px";
+    return { x: view.left, y: view.top + 40, width: view.width, height: 400 };
+  }, SCROLLER);
+  const veiled = await page.screenshot({ clip, animations: "disabled" });
+  await page.evaluate((scroller) => {
+    document.querySelector(`${scroller} [data-slot="markdown"]`).style.maskImage = "none";
+  }, SCROLLER);
+  const plain = await page.screenshot({ clip, animations: "disabled" });
+  const paler = await page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (png) => {
+          const image = await createImageBitmap(await (await fetch(png)).blob());
+          const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
+          pen.drawImage(image, 0, 0);
+          return pen.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      const columns = new Set();
+      for (let i = 0; i < a.data.length; i += 4)
+        if (Math.abs(a.data[i] - b.data[i]) > 24) columns.add((i / 4) % a.width);
+      return [...columns].sort((x, y) => x - y);
+    },
+    [veiled, plain].map((png) => `data:image/png;base64,${png.toString("base64")}`),
+  );
+  await page.evaluate(() => {
+    document.querySelector(".ui-shell").removeAttribute("data-page-folding");
+  });
+  expect(paler, "where the veil takes from the letters, px from the left").toEqual([]);
+});
 
 test("a reader keeps the place as the sidebar folds and is turned back", async ({ page }) => {
   test.setTimeout(180_000);
