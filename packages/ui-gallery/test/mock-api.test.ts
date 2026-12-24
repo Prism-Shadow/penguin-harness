@@ -29,6 +29,7 @@ import { answerAsResponse } from "../src/app/mock/fetch-shim";
 import { router } from "../src/app/mock/routes";
 import { openMachineEvents, openUserEvents } from "../src/app/mock/sse";
 import { resetStore } from "../src/app/mock/store";
+import { payloadOf } from "../src/app/mock/types";
 import { SURFACES } from "../src/app/surfaces";
 
 type AnyFn = (...args: unknown[]) => unknown;
@@ -717,7 +718,7 @@ describe("the mocked API", () => {
     const store = resetStore({ lang: "en", signedIn: true });
     const shown = SURFACES.flatMap(({ route }) => /^\/chat\/(s-[\w-]+)$/.exec(route)?.[1] ?? []);
     const withRequests = [...new Set(shown)].filter((id) =>
-      store.transcript(id)!.history.some((record) => record.payload.type === "token_usage"),
+      store.transcript(id)!.history.some((record) => payloadOf(record)?.type === "token_usage"),
     );
     expect(withRequests).toContain(IDS.sessions.optimize);
     for (const id of withRequests) {
