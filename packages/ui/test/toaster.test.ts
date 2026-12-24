@@ -5,6 +5,8 @@
  * that carries a problem report holds two presses — its words, which dismiss it, and
  * 「[报告问题]」, which opens the report — and stays longer, so the second can be reached.
  *
+ * Given a default toast and a bottom advisory, each appears in only its own stack.
+ *
  * The portal itself needs a document, which this suite has not; `ToastStack` is what `Toaster`
  * portals, so the markup is asserted on it.
  */
@@ -95,11 +97,22 @@ const STACK: ToastItem[] = [
   { id: 4, kind: "attention", text: "Saved, but 2 fields were truncated", leaving: true },
 ];
 
-const stack = (list: readonly ToastItem[]) =>
-  renderStatic(createElement(ToastStack, { items: list, onDismiss: () => {} }));
+const stack = (list: readonly ToastItem[], placement: "top" | "bottom" = "top") =>
+  renderStatic(createElement(ToastStack, { items: list, onDismiss: () => {}, placement }));
 
 describe("ToastStack", () => {
   const html = stack(STACK);
+
+  it("renders a bottom advisory separately from default toasts", () => {
+    const list: ToastItem[] = [
+      { id: 1, kind: "success", text: "Saved" },
+      { id: 2, kind: "attention", text: "Company mode is in beta", placement: "bottom" },
+    ];
+    expect(stack(list)).toContain("Saved");
+    expect(stack(list)).not.toContain("Company mode is in beta");
+    expect(stack(list, "bottom")).toContain("Company mode is in beta");
+    expect(stack(list, "bottom")).not.toContain("Saved");
+  });
 
   it("is a polite live region, named, and mounted while empty", () => {
     expect(html).toMatch(

@@ -3,16 +3,16 @@
  * below are relative to `/org`. `/org` resolves to an organization (or the empty landing), and
  * an organization opens on its overview — the page that says what the whole organization is
  * doing; its channels are the sidebar's own list beside it. Both fall back to /chat while
- * company mode is unavailable (see OrgLayout); any other `/org/...` path goes where the
- * shell's own catch-all would, the home of the mode the shell stands in.
+ * company mode is unavailable (see OrgLayout). Unknown paths inside an organization open
+ * its overview; other unmatched paths go to the home of the current mode.
  *
  * After the organization's own pages come the company-mode pages a plugin contributes
  * (`nav: "org"`, use-org-pages.ts): their paths are relative to the organization, and the nav
  * row beside them is the sidebar's (sidebar-mode.tsx). The page table has already bound each
  * one's iframe into the shell's FramePage, so a route mounts the page's component as it is.
  */
-import type { ComponentType } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useParams } from "react-router";
+import { orgPagePath } from "@prismshadow/penguin-web/internal";
 import { OrgIndexRedirect, OrgLayout } from "./org-layout";
 import { OverviewPage } from "./overview-page";
 import { OrgChartPage } from "./org-chart-page";
@@ -23,6 +23,11 @@ import { ChannelView } from "./channel-view";
 import { HandbookPage } from "./handbook-page";
 import { useOrgPages } from "./use-org-pages";
 import { useCompany } from "./company-state";
+
+function OrgOverviewRedirect() {
+  const { projectId = "", orgId = "" } = useParams<"projectId" | "orgId">();
+  return <Navigate to={orgPagePath(projectId, orgId, "overview")} replace />;
+}
 
 export function OrgRoutes() {
   const contributed = useOrgPages().filter((page) => page.released);
@@ -42,7 +47,7 @@ export function OrgRoutes() {
         {contributed.map((page) => (
           <Route key={page.id} path={page.path} element={<page.Component />} />
         ))}
-        <Route path="*" element={<Navigate to="overview" replace />} />
+        <Route path="*" element={<OrgOverviewRedirect />} />
       </Route>
       <Route path="*" element={<Navigate to={homePath} replace />} />
     </Routes>
