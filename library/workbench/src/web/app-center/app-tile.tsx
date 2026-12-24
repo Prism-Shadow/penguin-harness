@@ -13,19 +13,17 @@
  *   live by itself when the build ends. An app whose last load failed wears a warning mark there:
  *   it still opens, and its menu shows the error. A system app's card is always ready; its hint
  *   says it is a system app instead of naming an Agent.
- * - A system app with something waiting on its page wears the update dot in the card's corner, and
- *   its hint and accessible name add that trail's sentence (lib/system-app-notes.ts). A folder
- *   holding such an app wears the dot too, with the sentences of the apps inside.
- * - An app running behind the grid (its window minimized) has a small mark in the card's bottom
- *   corner, and says so in its accessible name; a click brings its window back, even while it
- *   builds. A folder holding one has the mark too, and says how many.
+ * - What waits on a system app's page stands beside its icon in words ("3 updates"), and so does that
+ *   an app is running behind the grid, its window minimized: a click brings the window back, even
+ *   while it builds. The card's hint and accessible name carry the whole sentence. A folder says
+ *   what waits in it; how many of its apps run is in its name.
  * - A folder card shows the first four of its apps' icons in a row; it opens the folder in a kit
  *   Popover anchored to it, whose open state is the page's (`?folder=`).
  * - A card is a component of its own that draws again only when what it shows changes, and it sets
  *   up nothing per card: the menu and the drag are the page's, one for every card
  *   (app-center-menu.tsx, tile-drag.ts). They read what a card is off its list item: `data-app`
  *   (`data-app-copy` for a second card of an app the grid has) or `data-folder`, `data-in-folder`
- *   with the folder it is in, and `draggable` for one that belongs to the arrangement.
+ *   with the folder it is in, and `data-arranged` for one that belongs to the arrangement.
  *
  * Which icon an entry wears is app-icon-of.tsx's: our apps' and plugins' crafted drawings by app
  * id; a third party's colour icon, its manifest's Lucide icon or its monochrome SVG as a white mark
@@ -45,9 +43,12 @@ import {
 import {
   AgentAvatar,
   AppIcon,
+  AppIconOwned,
   DestinationCard,
   DestinationCardBadge,
   DestinationCardIcon,
+  DestinationCardNote,
+  DestinationCardSkeleton,
   DestinationCardTitle,
   DestinationItem,
   Popover,
@@ -55,7 +56,6 @@ import {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
-  Skeleton,
   StatusIcon,
   cn,
 } from "@prismshadow/penguin-kit";
@@ -74,10 +74,12 @@ import { PhraseText } from "./phrase-text";
 import { appIdOf, useLucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
-/** Edge of a card's icon, in px: small on the card, with room around it. */
-export const ICON_PX = 40;
-/** A folder card shows up to four of its apps' icons in a row, this size each (1.5rem). */
-const MINI_PX = 24;
+/** Edge of a card's icon, in px. The card's height follows from it. */
+export const ICON_PX = 28;
+/** A folder card shows up to four of its apps' icons in a row, this size each; two beside words. */
+const MINI_PX = 20;
+/** The least an Agent's avatar measures on the corner of an icon. */
+const OWNER_PX = 14;
 
 /**
  * The columns of the cards inside a folder's panel (an arranged folder's, the remote machines'):
@@ -142,91 +144,74 @@ export function TileIcon({
     />
   );
   if (!owner) return icon;
+  const edge = Math.max(OWNER_PX, Math.round(size * 0.4));
   return (
-    <span className="relative flex w-fit">
+    <AppIconOwned
+      data-workbench-owner={owner.id}
+      owner={<AgentAvatar id={owner.id} src={owner.src} size={edge} />}
+    >
       {icon}
-      <span
-        data-workbench-owner={owner.id}
-        className="pointer-events-none absolute -right-1 -bottom-1 flex rounded-md ring-2 ring-(--tile)"
-      >
-        <AgentAvatar id={owner.id} src={owner.src} size={Math.max(10, Math.round(size * 0.4))} />
-      </span>
-    </span>
+    </AppIconOwned>
   );
 }
 
 /**
- * The one mark in a card's top-end corner (the kit's `DestinationCardBadge`): what the card has to
- * say. A failed load outranks a build, and a build the update dot (the sidebar's dot). It fades in
- * and out, and one mark gives way to the next with a fade (DESIGN.md §Motion, presence).
+ * The one mark in a card's top-end corner (the kit's `DestinationCardBadge`): why the app does not
+ * open, or opens on an error. A failed load outranks a build. It fades in and out, and one mark gives
+ * way to the next with a fade (DESIGN.md §Motion, presence).
  */
-type TileBadgeKind = "failed" | "building" | "update";
+type TileBadgeKind = "failed" | "building";
 
 function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef<TileBadgeKind>(kind ?? "update");
+  const last = useRef<TileBadgeKind>(kind ?? "building");
   if (kind !== null) last.current = kind;
   const shown = last.current;
   const mounted = usePresence(ref, kind !== null);
   useSwapFade(ref, shown);
   if (!mounted) return null;
   return (
-    <DestinationCardBadge
-      ref={ref}
-      aria-hidden
-      data-tile-badge={shown}
-      className="pointer-events-none [&_svg]:size-4"
-    >
+    <DestinationCardBadge ref={ref} aria-hidden data-tile-badge={shown}>
       {shown === "failed" ? (
         <TriangleAlertIcon className="text-warning" />
-      ) : shown === "building" ? (
-        <StatusIcon status="running" />
       ) : (
-        <span data-update-dot className="size-2 rounded-full bg-info" />
+        <StatusIcon status="running" />
       )}
     </DestinationCardBadge>
   );
 }
 
+/** The words beside a card's icon (the kit's `DestinationCardNote`), fading in and out. */
+function TileWords({ words }: { words: string | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(words);
+  if (words !== null) last.current = words;
+  const mounted = usePresence(ref, words !== null);
+  useSwapFade(ref, last.current);
+  if (!mounted) return null;
+  return (
+    <DestinationCardNote ref={ref} aria-hidden data-tile-words>
+      {last.current}
+    </DestinationCardNote>
+  );
+}
+
 /** What a card marks: nothing is set up for one that never had a mark, which most never have. */
-function TileMarks({ kind, running }: { kind: TileBadgeKind | null; running: boolean }) {
+function TileMarks({ kind = null, words }: { kind?: TileBadgeKind | null; words: string | null }) {
   const [marked, setMarked] = useState(kind !== null);
-  const [ran, setRan] = useState(running);
+  const [said, setSaid] = useState(words !== null);
   if (kind !== null && !marked) setMarked(true);
-  if (running && !ran) setRan(true);
+  if (words !== null && !said) setSaid(true);
   return (
     <>
       {marked && <TileBadge kind={kind} />}
-      {/* In the card's bottom-end corner while the app (or one in the folder) runs behind the grid. */}
-      {ran && (
-        <span
-          aria-hidden
-          data-running-mark={running || undefined}
-          className={cn(
-            "absolute end-4 bottom-4 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:bg-transparent",
-            running ? "bg-muted-foreground" : "bg-transparent",
-          )}
-        />
-      )}
+      {said && <TileWords words={words} />}
     </>
   );
 }
 
 /** A card whose app is still being asked for: the card itself, empty, so the app's takes its exact place. */
-export function TilePlaceholder() {
-  return (
-    <DestinationItem>
-      <DestinationCard render={<div />} className="pointer-events-none">
-        <DestinationCardTitle>
-          <Skeleton className="mt-0.5 h-4 w-2/3 bg-foreground/7" />
-        </DestinationCardTitle>
-        <DestinationCardIcon>
-          <Skeleton className="size-[2.5rem] rounded-xl bg-foreground/7" />
-        </DestinationCardIcon>
-      </DestinationCard>
-    </DestinationItem>
-  );
-}
+export const TilePlaceholder = () => <DestinationCardSkeleton iconSize={ICON_PX} />;
 
 /** A tile's name with the sentence of what waits on its page, when something does. */
 function withNote(text: string, note: string | null): string {
@@ -243,6 +228,7 @@ export const AppTile = memo(function AppTile({
   arranged = false,
   running,
   note,
+  waiting,
   copy = false,
   onOpen,
 }: {
@@ -256,8 +242,10 @@ export const AppTile = memo(function AppTile({
   arranged?: boolean;
   /** The app is running, its window minimized: a click brings that window back. */
   running: boolean;
-  /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
+  /** What is waiting on the app's page (a system app's trail), as a sentence; null for none. */
   note: string | null;
+  /** The same in a word or two, for the card. */
+  waiting: string | null;
   /**
    * A second tile of an app the grid also shows (recently used, a search result): it carries no
    * trigger id and names its app in `data-app-copy`, so a lookup by the app's key finds the grid's.
@@ -299,7 +287,7 @@ export const AppTile = memo(function AppTile({
       data-app-copy={copy ? app.id : undefined}
       data-build={shortcut.build}
       data-in-folder={folder}
-      draggable={arranged || undefined}
+      data-arranged={arranged || undefined}
     >
       <DestinationCard
         id={copy ? undefined : appTriggerId(app.id)}
@@ -322,8 +310,8 @@ export const AppTile = memo(function AppTile({
           <TileIcon shortcut={shortcut} owner={owner} />
         </DestinationCardIcon>
         <TileMarks
-          kind={failed ? "failed" : building ? "building" : note !== null ? "update" : null}
-          running={running}
+          kind={failed ? "failed" : building ? "building" : null}
+          words={running ? S.appCenter.running : waiting}
         />
       </DestinationCard>
     </DestinationItem>
@@ -427,7 +415,7 @@ export function FolderCard({
     document.getElementById(folderTriggerId(id))?.focus({ preventScroll: true });
   }, [expanded, id]);
   return (
-    <DestinationItem ref={item} data-folder={id} draggable={arranged || undefined}>
+    <DestinationItem ref={item} data-folder={id} data-arranged={arranged || undefined}>
       <Popover
         open={expanded && !left}
         onOpenChange={(open, details) => {
@@ -461,7 +449,7 @@ export function FolderCard({
           <DestinationCardTitle>
             <PhraseText text={name} />
           </DestinationCardTitle>
-          <DestinationCardIcon className="@container">{icons}</DestinationCardIcon>
+          <DestinationCardIcon>{icons}</DestinationCardIcon>
           {marks}
         </PopoverTrigger>
         {last.current !== null && (
@@ -495,6 +483,7 @@ export const FolderTile = memo(function FolderTile({
   ownerOf,
   running,
   note,
+  waiting,
   expanded,
   onExpandedChange,
   panel,
@@ -503,8 +492,9 @@ export const FolderTile = memo(function FolderTile({
   ownerOf: (app: GridApp) => TileOwner | undefined;
   /** How many of its apps are running, their windows minimized. */
   running: number;
-  /** What is waiting on the pages of the apps inside, for the folder's dot; null for none. */
+  /** What is waiting on the pages of the apps inside, as a sentence and in a word; null for none. */
   note: string | null;
+  waiting: string | null;
   expanded: boolean;
   onExpandedChange: (id: string, open: boolean) => void;
   panel: ReactNode;
@@ -516,16 +506,10 @@ export const FolderTile = memo(function FolderTile({
       label={withNote(S.appCenter.folderName(folder.name, folder.apps.length, running), note)}
       hint={note ?? undefined}
       arranged
-      icons={
-        // One line of them: a narrow card shows three or two. Nothing cuts them off, or it would cut
-        // the light behind them.
-        <span className="flex h-[1.5rem] gap-1 @max-[7rem]:[&>:nth-child(4)]:hidden @max-[5.2rem]:[&>:nth-child(3)]:hidden">
-          {folder.apps.slice(0, 4).map((app) => (
-            <TileIcon key={app.id} shortcut={app.shortcut} size={MINI_PX} owner={ownerOf(app)} />
-          ))}
-        </span>
-      }
-      marks={<TileMarks kind={note === null ? null : "update"} running={running > 0} />}
+      icons={folder.apps.slice(0, waiting === null ? 4 : 2).map((app) => (
+        <TileIcon key={app.id} shortcut={app.shortcut} size={MINI_PX} owner={ownerOf(app)} />
+      ))}
+      marks={<TileMarks words={waiting} />}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       panel={panel}
