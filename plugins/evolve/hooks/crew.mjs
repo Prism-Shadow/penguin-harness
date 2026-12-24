@@ -31,6 +31,13 @@ const alive = (run) => crewOf(run).filter((w) => !w.over);
 
 /** The subagents whose end the main Session has not been told yet. */
 export const atWork = (run) => crewOf(run).filter((w) => w.subagent && !w.told);
+/** What the main Agent has to do about those who still work on a run that was cut off. */
+export function leaveOff(run) {
+  const left = atWork(run).filter((w) => !w.over);
+  return left.length === 0
+    ? ""
+    : `First stop the run's subagents that still work: call input_subagent once for each of these, with \`abort: true\` and no prompt, all in one go: ${left.map((w) => w.subagent).join(", ")}. `;
+}
 /** Whether nobody the next message waits for is still at work. */
 export const allHome = (run) => !atWork(run).some((w) => w.main && !w.over);
 

@@ -1,10 +1,11 @@
 // What the main Agent is asked to do when something is due. It speaks to the user and starts the
 // subagents itself; what it says and starts is here, as finished facts. It is called only when
 // there is something to tell: the start, the first result, a new score, the report.
-import { allHome, hire, lostWork } from "./crew.mjs";
+import path from "node:path";
+import { allHome, hire, leaveOff, lostWork } from "./crew.mjs";
+import { visiblePath } from "./files.mjs";
 import {
   answerText,
-  endText,
   evolutionBlock,
   newsOf,
   reportText,
@@ -241,21 +242,35 @@ function handoverText(run) {
   ].join("\n");
 }
 
+/** What the main Agent is asked to do for the user when a run ends without a result. */
+function endText(run) {
+  const over = `The Agent was not changed. ${leaveOff(run)}`.trim();
+  if (run.status === "stopped") {
+    return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
+  }
+  if (run.status === "done")
+    return `Self-evolution run: it is over (${run.cut?.reason ?? run.outcome}). End your turn now and write nothing: you are called with the report for the user.`;
+  if (run.status !== "failed") {
+    return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
+  }
+  const base = run.jobs?.find((j) => j.step === "base" && j.state === "done");
+  const best = base
+    ? `: ${visiblePath(path.join(base.dir, "answer.md"))}`
+    : ": do the task yourself";
+  return `Self-evolution run: it ended without a result: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is${best}.`;
+}
+
 /** What the main Agent has to do when a run ended without a report. */
 export function overText(run) {
   if (run.status !== "stopped" || !stoppedByUser(run)) return endText(run);
   // The first result may be in the chat already.
   const shown = !run.delivered || (run.best === "base" && run.told?.includes("result"));
-  return `Self-evolution run: it was stopped (${run.reason}), and the Agent was not changed. If subagents of the run still work, first stop them with input_subagent and abort: true. Then write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
+  return `Self-evolution run: it was stopped (${run.reason}), and the Agent was not changed. ${leaveOff(run)}Write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
 }
 
 /** The last turn of a run: the report, behind the result where the user has not got it before. */
 export const lastTurn = (run) =>
-  `Self-Evolution Mode: the run is over. ${
-    run.cut
-      ? "If subagents of it still work, first stop them with input_subagent and abort: true. "
-      : ""
-  }${
+  `Self-Evolution Mode: the run is over. ${run.cut ? leaveOff(run) : ""}${
     run.handover?.shown
       ? `Your message to the user now says what became of it. ${exactly(reportText(run))}`
       : `Your message to the user now is the result of his task, followed by the report. ${exactly(answerText(run), reportText(run))}`

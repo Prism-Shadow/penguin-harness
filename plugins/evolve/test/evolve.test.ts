@@ -105,9 +105,11 @@ describe("a task whose result can be made better", () => {
     const before = stage.bytes();
     chat.send(TASK);
     chat.start();
-    while (chat.step(BETTER)) {
-      if (chat.current().status === "running") expect(stage.bytes()).toEqual(before);
-    }
+    chat.until(
+      () => chat.current().status !== "running",
+      BETTER,
+      () => expect(stage.bytes()).toEqual(before),
+    );
     expect(stage.version()).toBe(5);
   });
 
@@ -241,7 +243,7 @@ describe("the better result", () => {
   const upToHandover = (chat: Chat, script = BETTER) => {
     chat.send(TASK);
     chat.start();
-    while (!chat.said.some((text) => text.includes('phase="verify"'))) chat.step(script);
+    chat.until(() => chat.said.some((text) => text.includes('phase="verify"')), script);
     return chat.said.at(-1)!;
   };
 
@@ -334,10 +336,11 @@ describe("the better result", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    while (chat.current().handover === undefined) {
-      chat.cut = Boolean(chat.current().cases[0].gain);
-      chat.step(BETTER);
-    }
+    chat.until(
+      () => chat.current().handover !== undefined,
+      BETTER,
+      () => (chat.cut = Boolean(chat.current().cases[0].gain)),
+    );
     expect(chat.said.join()).not.toContain("quality 12");
     return chat;
   };
@@ -482,7 +485,7 @@ describe("the first result", () => {
     const files = (kind: string) => ({ "note.txt": kind === "optimize" ? "better" : "first" });
     chat.send(TASK);
     chat.start();
-    while (!chat.said.some((text) => text.includes("quality 8"))) chat.step({ ...BETTER, files });
+    chat.until(() => chat.said.some((text) => text.includes("quality 8")), { ...BETTER, files });
     const at = /Its files are in (\S+) for now/.exec(chat.heard)![1]!;
     expect(fs.readFileSync(path.join(at, "note.txt"), "utf8")).toBe("first");
     expect(fs.existsSync(path.join(stage.workspace, "note.txt"))).toBe(false);
@@ -1522,8 +1525,11 @@ describe("the main Agent's part in a run", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    do chat.restartHarness();
-    while (chat.step(BETTER));
+    chat.until(
+      () => chat.event !== null,
+      BETTER,
+      () => chat.restartHarness(),
+    );
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
@@ -1631,7 +1637,7 @@ describe("stopping", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    while (chat.current().phase !== "optimize") chat.step(BETTER);
+    chat.until(() => chat.current().phase === "optimize", BETTER);
     return chat;
   };
 
@@ -1639,7 +1645,7 @@ describe("stopping", () => {
     const before = stage.bytes();
     const chat = midway();
     chat.cut = true;
-    while (chat.cut) chat.step(BETTER);
+    chat.until(() => !chat.cut, BETTER);
     expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
     // He has cut the turn off; the better result there is comes with the next one.
@@ -1702,7 +1708,7 @@ describe("stopping", () => {
       const chat = stage.session();
       chat.send(TASK);
       chat.start();
-      while (!is(chat.current())) if (!chat.step(BETTER)) throw new Error("never got there");
+      chat.until(() => is(chat.current()), BETTER);
       const ids = [...chat.working.keys()];
       chat.stopByHand(many === "one" ? ids.slice(-1) : ids);
       const { status, outcome } = chat.current();
@@ -1713,7 +1719,7 @@ describe("stopping", () => {
       expect(stage.bytes()).toEqual(before);
       const told = chat.said.length;
       // What still ends by itself is no news any more.
-      while (chat.step(BETTER));
+      chat.play(BETTER);
       expect(chat.said).toHaveLength(told);
 
       chat.send(sends(chat.said.at(-1)!, "Keep improving"));
@@ -1763,10 +1769,11 @@ describe("a crash", () => {
     chat.send(TASK);
     chat.start();
     let last = "";
-    while (stage.version() === 4) {
-      last = JSON.stringify(chat.current());
-      chat.step(BETTER);
-    }
+    chat.until(
+      () => stage.version() !== 4,
+      BETTER,
+      () => (last = JSON.stringify(chat.current())),
+    );
     // The Agent has the new version; the run's own state was lost before it said so.
     fs.writeFileSync(path.join(chat.scratchpad, "EVOLVE.json"), last);
     fs.writeFileSync(

@@ -611,22 +611,3 @@ export const answerText = (run) =>
   run.best === "base" && run.told?.includes("result")
     ? TEXT[run.language].stands(run.delivered.files)
     : answerOf(run, run.best);
-
-/** What the main Agent is asked to do for the user when a run ends without a result. */
-export function endText(run) {
-  const over =
-    "The Agent was not changed. If subagents of the run still work, stop them with input_subagent and abort: true.";
-  if (run.status === "stopped") {
-    return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
-  }
-  if (run.status === "done")
-    return `Self-evolution run: it is over (${run.cut?.reason ?? run.outcome}). End your turn now and write nothing: you are called with the report for the user.`;
-  if (run.status !== "failed") {
-    return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
-  }
-  const base = run.jobs?.find((j) => j.step === "base" && j.state === "done");
-  const best = base
-    ? `: ${visiblePath(path.join(base.dir, "answer.md"))}`
-    : ": do the task yourself";
-  return `Self-evolution run: it ended without a result: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is${best}.`;
-}

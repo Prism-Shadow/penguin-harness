@@ -27,4 +27,5 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.
 - A stop hook can answer `hold_notices`, a list of `{ notices, until }`: the completion notices of such a group of background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model. A subagent of the group that the user stops by hand ends the waiting, with a notice of `status: stopped`.
+- Starting several background subagents at once no longer drops one of them when the conversation already has eight: one that had only just been registered was taken for an idle one.
 - The focus ring of the controls in the composer's toolbar is no longer cut off, and in a narrow chat the model's name gives way before a control is cut.

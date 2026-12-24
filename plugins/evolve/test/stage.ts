@@ -556,7 +556,7 @@ export class Chat {
   cut = false;
   /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
   private holds: Hold[] = [];
-  private readonly settled: string[] = [];
+  private settled: string[] = [];
 
   constructor(
     readonly stage: Stage,
@@ -932,10 +932,23 @@ export class Chat {
     return true;
   }
 
+  /**
+   * Plays the run until something is the case, and fails with where it stands when that never
+   * comes: a loop of its own in a test would hang there. `first` happens before every step.
+   */
+  until(is: () => boolean, script: Script, first: () => void = () => {}) {
+    for (let i = 0; i < 160 && !is(); i += 1) {
+      first();
+      if (!this.step(script)) break;
+    }
+    if (is()) return;
+    const { status, phase, outcome } = this.current();
+    throw new Error(`the run never got there: it is ${outcome ?? status} in phase ${phase}`);
+  }
+
   /** Plays the run to its end. */
   play(script: Script) {
-    for (let i = 0; i < 160; i += 1) if (!this.step(script)) return;
-    throw new Error("the run never ended");
+    this.until(() => [...this.working.keys()].every((id) => this.settled.includes(id)), script);
   }
 
   /** A task from the user's message to the end of the run. */

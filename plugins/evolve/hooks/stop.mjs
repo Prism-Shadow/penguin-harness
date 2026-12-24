@@ -66,7 +66,11 @@ function conclude() {
 }
 
 observe(run, records);
-if (run.reported) answer();
+if (run.reported) {
+  if (before)
+    goOn("Self-Evolution Mode: this run is over and the user knows. Write nothing.", "over");
+  answer();
+}
 const end = before ? "completed" : endOf(task);
 if (run.status === "running" && end === "aborted") {
   // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
