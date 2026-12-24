@@ -33,7 +33,7 @@ import {
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
-import { liveServerLock } from "@prismshadow/penguin-server/lock";
+import { isRootOwned, liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -119,22 +119,16 @@ export function cliEntryFor(argv1: string | undefined): string | null {
 }
 
 /**
- * Sets PORT / HOST then starts the service: the server entry point only reads
- * process.env, and its dotenv loading never overrides existing environment variables,
- * so the values written here are the ones that take effect (options take priority over
- * .env and any pre-existing env vars).
+ * Prefer a reachable instance so `web` can open it and `server` can print its URL.
+ * Failing that, check ownership before spawning a child. The server still claims
+ * the root itself, including when several launchers reach a free root together.
  */
-/**
- * Pre-start lock check: the App URL of a live server already owning the data root this
- * process would use (same resolution as the server: PENGUIN_HOME or the default root),
- * or null. The server itself re-checks on startup (the in-process backstop); checking
- * here keeps the friendly path — `penguin server` refuses with the URL, `penguin web`
- * simply opens the existing instance. Locks live per data root, so a second server on a
- * DIFFERENT root is untouched. See @prismshadow/penguin-server/lock.
- */
-async function existingInstanceUrl(): Promise<string | null> {
-  const lock = await liveServerLock(resolveRoot());
-  return lock === null ? null : `http://localhost:${lock.port}/`;
+async function existingInstanceUrl(t: CliMessages): Promise<string | null> {
+  const root = resolveRoot();
+  const lock = await liveServerLock(root);
+  if (lock !== null) return `http://localhost:${lock.port}/`;
+  if (isRootOwned(root)) throw new Error(t.serve.rootBusy);
+  return null;
 }
 
 /** Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process. */
@@ -359,7 +353,7 @@ export function registerServerCommand(server: Command, t: CliMessages): void {
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
     .action(async (opts: { port?: string; host?: string }) => {
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stderr.write(t.serverAlreadyRunning(existing) + "\n");
         process.exitCode = 1;
@@ -379,7 +373,7 @@ export function registerWebCommand(web: Command, t: CliMessages): void {
     .action(async (opts: { port?: string; host?: string; open: boolean; app?: string }) => {
       // Resolved first so a malformed spec fails before anything starts.
       const page = opts.app === undefined ? "" : appPagePath(opts.app);
-      const existing = await existingInstanceUrl();
+      const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stdout.write(t.webAlreadyRunning(existing) + "\n");
         // Nothing is printed when attaching to a server that is already up: a server with

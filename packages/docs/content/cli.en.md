@@ -932,7 +932,7 @@ penguin web [--port <port>] [--host <host>] [--no-open]
 
 Port and host are resolved in this order: the command-line option, then the `PORT` / `HOST` environment variables (including those from `.env`), then the defaults.
 
-If a server is already running on this data root, `penguin server` says so and exits 1, while `penguin web` prints the running instance's URL and opens it (unless `--no-open`) instead of starting a second one.
+If a server already uses this data root, neither command starts another service process. When the CLI can reach that server, `penguin server` prints its URL and exits with code 1. `penguin web` prints the same URL and opens it unless you pass `--no-open`. If the CLI cannot reach the server, both commands report that the data root is in use and exit with code 1.
 
 Both commands run the service as a child process and stay in front of it as its supervisor. Ctrl+C in the terminal reaches the service, and the command exits with the service's exit code. When the service asks to be restarted, as the Web App's **Restart and update** does after `penguin update` has replaced the install, the supervisor starts it again on the new release and prints a line saying so. A development run through `tsx` cannot be relaunched by plain Node, so it runs the service in-process instead, and the Web App then tells the admin to restart by hand.
 

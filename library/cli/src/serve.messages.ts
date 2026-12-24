@@ -16,6 +16,7 @@ export interface ServeText {
     noOpen: string;
     /** Printed by the supervising process as it relaunches the service on a restart request (the web UI's "restart to update"). */
     restarting: string;
+    rootBusy: string;
     app: string;
   };
 
@@ -52,6 +53,8 @@ export const serveEn: ServeText = {
     port: "Listen port (falls back to the PORT env var, default 7364)",
     host: "Listen address (falls back to the HOST env var, default 127.0.0.1)",
     noOpen: "Do not open a browser automatically",
+    rootBusy:
+      "Another server is using this data root. Wait for it to start or stop, or set PENGUIN_HOME to a different directory.",
     restarting: "Restarting the service to apply the update…",
     app: "Open one workbench page as the whole app: <project>/<agent>/<workbench>[/<tab>] (Ctrl+P or Ctrl+Shift+P in the page opens the command palette to leave)",
   },
@@ -100,6 +103,7 @@ export const serveZh: ServeText = {
     port: "监听端口（其次取环境变量 PORT，缺省 7364）",
     host: "监听地址（其次取环境变量 HOST，缺省 127.0.0.1）",
     noOpen: "不自动打开浏览器",
+    rootBusy: "已有服务占用该数据根目录。请等它启动或停止，或用 PENGUIN_HOME 指定其他目录。",
     restarting: "正在重启服务以应用更新…",
     app: "以某个 workbench 页面占满整个应用打开：<project>/<agent>/<workbench>[/<tab>]（页面内按 Ctrl+P 或 Ctrl+Shift+P 打开命令面板可退出）",
   },
