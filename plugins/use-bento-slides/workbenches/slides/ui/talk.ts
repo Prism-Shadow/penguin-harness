@@ -82,7 +82,8 @@ export async function decide({ id, tool_call }: Approval, decision: "allow" | "d
       id,
     });
   } catch (error) {
-    if (followed === sessionId) toast.error(String((error as Error).message || error));
+    console.error(error);
+    if (followed === sessionId) toast.error(S.decisionFailed);
   } finally {
     await readApprovals(sessionId);
     talk.set({ deciding: talk.get().deciding.filter((one) => one !== call) });

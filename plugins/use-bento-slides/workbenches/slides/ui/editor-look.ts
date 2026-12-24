@@ -75,6 +75,7 @@ export function editorLook(): EditorLook {
     .map(([theirs, ours]) => `${theirs}: ${page.getPropertyValue(ours)};`)
     .join(" ");
   return {
+    // ui-allow fixed-font: the font is the page's own, read at this moment for the frame
     css: `:root:root[data-theme] { ${colors} } ${FRAME} { font-family: ${page.fontFamily}; } ${LAYOUT}`,
     theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
   };

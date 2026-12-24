@@ -28,6 +28,7 @@ import {
   SectionHeader,
   SectionTitle,
   Skeleton,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import { createDeck, openDeck, page, refreshDecks } from "./deck.js";
@@ -51,15 +52,21 @@ function Tile({
   picture,
   title,
   about,
+  small = false,
   ...props
 }: {
   picture: ReactNode;
   title: string;
   about?: string;
+  small?: boolean;
   onClick: () => void;
 } & { [data: `data-${string}`]: string }) {
   return (
-    <Item render={<button type="button" />} className="h-full content-start p-1.5" {...props}>
+    <Item
+      render={<button type="button" />}
+      className={cn("h-full content-start p-1.5", small && "w-36")}
+      {...props}
+    >
       <ItemHeader>{picture}</ItemHeader>
       <ItemContent className="px-1 pb-1">
         <ItemTitle>{title}</ItemTitle>
@@ -78,7 +85,7 @@ const Tiles = ({ children }: { children: ReactNode }) => (
 /** One row at every width, a step smaller than the decks people come back for. */
 const Strip = ({ children }: { children: ReactNode }) => (
   <PageFrameBleed aria-label={S.layouts}>
-    <div className="-mx-1.5 flex w-max gap-2 *:w-36">{children}</div>
+    <div className="-mx-1.5 flex w-max gap-2">{children}</div>
   </PageFrameBleed>
 );
 
@@ -131,6 +138,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
       <SectionContent>
         <Strip>
           <Tile
+            small
             data-template="blank"
             title={S.blankDeck}
             onClick={() => onStart("blank")}
@@ -143,6 +151,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
           />
           {deckTemplates(locale).map(({ id, label, title }) => (
             <Tile
+              small
               key={id}
               data-template={id}
               title={label}
@@ -151,6 +160,7 @@ function Layouts({ onStart }: { onStart: (from: Starter) => void }) {
             />
           ))}
           <Tile
+            small
             data-template="sample"
             title={S.sample}
             onClick={() =>

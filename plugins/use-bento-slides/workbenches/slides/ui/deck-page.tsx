@@ -5,6 +5,7 @@ import {
   AlertTitle,
   Button,
   Spinner,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import { ChatPanel } from "./chat-panel.js";
@@ -43,7 +44,7 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
       title={S.present}
       sandbox="allow-scripts"
       srcDoc={html}
-      className="absolute inset-0 z-20 size-full bg-background"
+      className="absolute inset-0 size-full bg-background"
     />
   );
 }
@@ -71,7 +72,12 @@ export function DeckPage({ show, onEndShow }: { show: string | null; onEndShow: 
         </AlertBanner>
       )}
       <div className="relative flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1" aria-label={S.frameTitle} role="region">
+        {/* Without room for both the chat stands in the slides' place. */}
+        <div
+          role="region"
+          aria-label={S.frameTitle}
+          className={cn("relative min-w-0 flex-1", chat && "max-lg:invisible")}
+        >
           <iframe
             key={open.token}
             ref={setEditorFrame}

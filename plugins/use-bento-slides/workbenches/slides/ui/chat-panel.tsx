@@ -301,7 +301,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
   return (
     <aside
       aria-label={S.askAi}
-      className="absolute inset-0 z-10 flex min-w-0 flex-col bg-background lg:static lg:w-88 lg:shrink-0 lg:border-s"
+      className="absolute inset-0 flex min-w-0 flex-col lg:static lg:w-88 lg:shrink-0 lg:border-s"
     >
       <ChatHeader>
         <ChatHeaderContent>

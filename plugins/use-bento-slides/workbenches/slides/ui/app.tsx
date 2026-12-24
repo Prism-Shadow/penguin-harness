@@ -1,6 +1,6 @@
 // The AI PPT page: the decks to open or have made, and the open one, which is the Bento editor in a
 // sandboxed frame with the conversation about it at its side.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AppTitleRow,
@@ -9,7 +9,10 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  FileUpload,
+  FileUploadOverlay,
   toast,
+  useFileUpload,
 } from "@prismshadow/penguin-kit";
 import { captureSave, pressedAround } from "./bridge.js";
 import {
@@ -112,7 +115,7 @@ function App() {
   const asking = useConfirm() !== null;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [show, setShow] = useState<string | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
+  const { open: pickFile } = useFileUpload();
   const endShow = useCallback(() => setShow(null), []);
   useSaveKey();
   useEffect(() => {
@@ -124,7 +127,7 @@ function App() {
   }, [view]);
 
   const close = () => setDialog(null);
-  const importDeck = { label: S.importDeck, onPress: () => picker.current?.click() };
+  const importDeck = { label: S.importDeck, onPress: pickFile };
   async function present() {
     if (!open) return;
     try {
@@ -198,7 +201,7 @@ function App() {
     },
   ];
   return (
-    <div id="app" data-view={view} className="flex h-dvh flex-col overflow-hidden bg-background">
+    <div id="app" data-view={view} className="flex min-h-0 flex-1 flex-col">
       {view !== "deck" ? (
         <AppTitleRow
           title={S.startTitle}
@@ -235,18 +238,6 @@ function App() {
           onRemove={(deck) => setDialog({ kind: "remove", deck })}
         />
       )}
-      <input
-        ref={picker}
-        id="file"
-        type="file"
-        accept=".html,.json,text/html,application/json"
-        hidden
-        onChange={({ target }) => {
-          const file = target.files?.[0];
-          target.value = "";
-          if (file) void importFile(file);
-        }}
-      />
       {dialog?.kind === "create" && <CreateDialog from={dialog.from} onClose={close} />}
       {dialog?.kind === "rename" && <RenameDialog deck={dialog.deck} onClose={close} />}
       {dialog?.kind === "remove" && <RemoveDialog deck={dialog.deck} onClose={close} />}
@@ -257,4 +248,15 @@ function App() {
 }
 
 document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <FileUpload
+    className="h-dvh overflow-hidden"
+    accept=".html,.json"
+    value={[]}
+    onValueChange={([file]) => file && void importFile(file)}
+    onFileReject={() => toast.error(S.importKinds)}
+  >
+    <App />
+    <FileUploadOverlay title={S.dropDeck} />
+  </FileUpload>,
+);

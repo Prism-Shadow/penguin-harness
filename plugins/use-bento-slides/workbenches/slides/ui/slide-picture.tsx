@@ -29,6 +29,7 @@ function Element({ item, cover }: { item: DeckElement; cover: Cover }) {
         className="absolute overflow-hidden wrap-break-word whitespace-pre-wrap"
         style={{
           ...place,
+          // ui-allow fixed-color: the ink Bento gives a text without one; a deck keeps its own colours
           color: item.color ?? cover.theme?.color ?? "#222222",
           fontFamily: item.fontFamily ?? cover.theme?.fontFamily,
           fontSize: cqw(item.fontSize ?? 24),
@@ -72,6 +73,7 @@ export const SlidePicture = memo(function SlidePicture({ cover }: { cover: Cover
         <span
           className="absolute inset-0"
           style={{
+            // ui-allow fixed-color: the paper Bento gives a slide without one
             backgroundColor: cover.slide.background ?? cover.theme?.background ?? "#FFFFFF",
           }}
         >
