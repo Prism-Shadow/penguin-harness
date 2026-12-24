@@ -1,12 +1,9 @@
-/** Feishu's credential section: App ID (console link at its corner), App Secret, API domain. */
+/** Feishu's credential section: App ID, App Secret, API domain. */
 import { Input, PasswordInput } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CredentialField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, StoredSecretRow, errorText } from "../fields-kit";
 import type { FeishuFormFields } from "./form";
-
-/** Where the credential is issued: the developer console's app list. */
-const CREDENTIAL_SOURCE = "https://open.feishu.cn/app";
 
 export function FeishuFields({
   fields,
@@ -15,18 +12,14 @@ export function FeishuFields({
   errors,
   readOnly,
   fieldId,
+  submit,
 }: ChannelFieldsProps<FeishuFormFields>) {
   const appIdError = errorText(errors.appId, S.feishu.appIdRequired);
   const secretError = errorText(errors.appSecret, S.feishu.appSecretRequired);
   const domainError = errorText(errors.baseDomain, S.feishu.invalidDomain);
   return (
     <>
-      <CredentialField
-        label={S.feishu.appId}
-        htmlFor={fieldId("app-id")}
-        error={appIdError}
-        link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
-      >
+      <CredentialField label={S.feishu.appId} htmlFor={fieldId("app-id")} error={appIdError}>
         <Input
           id={fieldId("app-id")}
           disabled={readOnly}
@@ -84,6 +77,7 @@ export function FeishuFields({
           autoComplete="off"
         />
       </CredentialField>
+      {submit}
     </>
   );
 }

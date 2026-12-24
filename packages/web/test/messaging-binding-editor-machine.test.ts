@@ -104,7 +104,7 @@ function connectionSwitch(): HTMLElement {
     l.textContent?.includes(en.messaging.enabled),
   );
   const control = label
-    ?.closest('[data-slot="field"]')
+    ?.closest('[data-slot="item"]')
     ?.querySelector<HTMLElement>('[role="switch"]');
   if (control == null) throw new Error("no connection switch on screen");
   return control;
@@ -116,7 +116,8 @@ const switchDisabled = () => connectionSwitch().hasAttribute("data-disabled");
 const screenText = () => document.body.textContent ?? "";
 
 /** The connection's section: the switch row, then the connection state's label and word. */
-const statusRow = () => connectionSwitch().closest('[data-slot="field-group"]')?.textContent ?? "";
+const statusRow = () =>
+  connectionSwitch().closest("[data-messaging-connection]")?.textContent ?? "";
 
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";

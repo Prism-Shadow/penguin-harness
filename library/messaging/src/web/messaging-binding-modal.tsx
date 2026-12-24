@@ -82,6 +82,7 @@ export function MessagingBindingModal({
           {b.form !== null && (
             <MessagingBindingHelp
               channel={b.form.channel}
+              configured={b.configured}
               machineAlias={b.location?.alias ?? null}
             />
           )}
@@ -90,13 +91,16 @@ export function MessagingBindingModal({
           <Button variant="outline" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
-          <Button
-            id={b.saveButtonId}
-            disabled={b.busy || !b.dirty || !b.access.live}
-            onClick={() => void b.save()}
-          >
-            {b.busy ? S.common.saving : S.common.save}
-          </Button>
+          {/* A first connection has its own button among its steps. */}
+          {b.configured && (
+            <Button
+              id={b.saveButtonId}
+              disabled={b.busy || !b.dirty || !b.access.live}
+              onClick={() => void b.save()}
+            >
+              {b.busy ? S.common.saving : S.common.save}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
