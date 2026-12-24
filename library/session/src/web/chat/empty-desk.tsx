@@ -94,7 +94,7 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
             <p className="text-sm text-muted-foreground wrap-anywhere">{employee.title}</p>
           </div>
           {employee.duties !== undefined && (
-            <ClampedText lines={3} className="text-sm">
+            <ClampedText lines={3} className="items-center text-sm">
               <ClampedTextContent className="text-pretty whitespace-pre-line">
                 {employee.duties}
               </ClampedTextContent>
