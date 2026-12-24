@@ -86,6 +86,7 @@
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
+@source inline("[&[hidden]]:opacity-0");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
 @source inline("[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border");
 @source inline("[&_.recharts-dot[stroke='#fff']]:stroke-transparent");
@@ -661,6 +662,7 @@
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
+@source inline("motion-fit");
 @source inline("motion-reduce:hidden");
 @source inline("motion-reduce:inline");
 @source inline("ms-auto");

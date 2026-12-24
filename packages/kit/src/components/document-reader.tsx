@@ -204,6 +204,7 @@ function DocumentReader({
         <nav
           ref={wiring.rail}
           data-slot="document-reader-rail"
+          data-fits=""
           aria-label={outlineLabel}
           className="relative w-56 shrink-0 overflow-y-auto border-l border-border px-2 py-3"
         >
