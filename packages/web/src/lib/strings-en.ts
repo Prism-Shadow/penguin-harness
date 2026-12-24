@@ -695,12 +695,13 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    deleteStopsRun: " It is running and will be stopped first.",
     deleteUnanswered: (reason: string): string =>
       `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
     stayed: (kept: number, failed: number): string =>
       [
         kept > 0
-          ? `${kept} ${kept === 1 ? "chat is" : "chats are"} in use or were used after you ticked them, and stayed`
+          ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
           : "",
         failed > 0
           ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`

@@ -810,13 +810,15 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
       `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
     /** After a delete that left some: used since they were picked, or not deletable. */
     stayed: (kept: number, failed: number): string =>
       [
-        kept > 0 ? `${kept} 个对话在勾选之后又用过或正在使用，已保留` : "",
+        kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
         failed > 0 ? `${failed} 个对话没能删除，还在` : "",
       ]
         .filter((part) => part !== "")
