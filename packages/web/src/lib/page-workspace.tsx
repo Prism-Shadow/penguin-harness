@@ -374,6 +374,13 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     };
     void navigate(path, { replace: true, state });
   }, [location.key, nativeFullScreen]);
+  // Come back to, an entry that is over stops saying it: a reload there, and Settings opened from it,
+  // lead to the app in its place too.
+  useLayoutEffect(() => {
+    if (!ended.current.has(location.key)) return;
+    const { nativeAppFullScreen: _, returnTo: __, ...state } = location.state ?? {};
+    void navigate(path, { replace: true, state });
+  }, [location.key]);
   const windowFullScreen =
     current?.kind === "window" && location.state?.windowFullScreen === current.id;
   // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One

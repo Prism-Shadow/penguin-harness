@@ -126,9 +126,14 @@ test("a tab pressed inside keeps full screen, and is there after it", async ({ p
   await expect(ball(page)).toHaveCount(0);
   await expect(page).toHaveURL(inside);
   await expect(slot(page, "app:system_agent/plugins")).toHaveAttribute("data-pane", "full");
-  // Full screen is over: Back shows the page in its place.
+  // Full screen is over: Back shows the page in its place, and so does a reload there.
   await page.goBack();
   await expect(slot(page, "app:system_agent/plugins")).toBeVisible();
+  await expect(ball(page)).toHaveCount(0);
+  await page.reload();
+  await expect(slot(page, "app:system_agent/plugins").getByRole("tab").nth(1)).toBeVisible();
+  await expect(slot(page, "app:system_agent/plugins")).toHaveAttribute("data-pane", "full");
+  await expect(row(page, "system_agent/plugins")).toBeVisible();
   await expect(ball(page)).toHaveCount(0);
 });
 
