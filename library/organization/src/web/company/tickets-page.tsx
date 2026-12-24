@@ -346,7 +346,7 @@ export function TicketsPage() {
           <Item
             variant="outline"
             size="sm"
-            // The kit's interactive card: shadow-4, then 8 with the hover wash, the pressed wash.
+            // The kit's interactive card: the hover wash, the pressed wash, no shadow.
             interactive
             render={<button type="button" />}
             data-ticket-card={t.ticketId}
