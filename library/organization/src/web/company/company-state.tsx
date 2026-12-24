@@ -441,16 +441,23 @@ export function createCompanyStore(options: { serverEnabled?: boolean } = {}) {
 
     reloadOrganizations: async (projectIds) => {
       set({ orgsLoading: true });
+      const lists: Array<OrganizationSummary[] | null> = projectIds.map(() => null);
       try {
-        const lists = await Promise.all(
-          projectIds.map((projectId) =>
+        await Promise.all(
+          projectIds.map((projectId, i) =>
             api
               .listOrganizations(projectId)
-              .then((res) => res.organizations)
+              .then((res) => {
+                lists[i] = res.organizations;
+                // The first time, each Project's own as soon as they are there: the open one has a
+                // name before the slowest Project answers. Later the list changes as a whole.
+                if (!get().orgsLoaded)
+                  set({ organizations: lists.filter((list) => list !== null).flat() });
+              })
               // One Project's failure (lost access, a transient error) must not hide the
               // rest — but it is recorded, since the shortened list is not evidence that
               // anything was deleted (forgetMissingOrganizations).
-              .catch(() => null),
+              .catch(() => undefined),
           ),
         );
         set({
