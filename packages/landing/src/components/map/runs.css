@@ -164,7 +164,6 @@
   color: var(--map-muted);
   font-size: 0.6875rem;
   line-height: 1.35;
-  text-wrap: balance;
   /* A list of names in Chinese breaks between two of them, not inside one. */
   word-break: keep-all;
 }
@@ -173,6 +172,7 @@
 }
 [data-name="platform"] {
   padding-block: 0.625rem;
+  text-wrap: balance;
 }
 /* Room for a number on the short lines below these. */
 :is([data-name="app"], .runs-ways, [data-name="server"], [data-name="schedule"]) {
@@ -289,6 +289,9 @@
 .runs-marks [data-state="away"] {
   border-color: var(--map-line);
   color: color-mix(in srgb, var(--map-ink) 35%, var(--map-land));
+}
+.runs-marks [data-state="away"] i {
+  color: inherit;
 }
 .runs-lines [data-state="near"] {
   color: var(--map-lit);
