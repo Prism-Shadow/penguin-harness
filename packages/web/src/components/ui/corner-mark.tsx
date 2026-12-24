@@ -53,7 +53,8 @@ export function CornerCount({
 
 /**
  * Something waits behind it, which its button's name and hint tell. On the drawing's own corner,
- * however large the button is, so the two read as one.
+ * however large the button is, so the two read as one. Its size is whole pixels: any other is
+ * drawn a pixel wider than high, or higher.
  */
 export function CornerDot({
   tone = "neutral",
@@ -72,7 +73,7 @@ export function CornerDot({
       aria-hidden
       data-corner-dot
       className={cn(
-        "pointer-events-none absolute size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+        "pointer-events-none absolute size-[round(calc(var(--spacing)*1.5),1px)] rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
         row
           ? "end-0.5 top-0.5"
           : "start-[calc(50%+var(--spacing)*0.875)] bottom-[calc(50%+var(--spacing)*0.875)]",
