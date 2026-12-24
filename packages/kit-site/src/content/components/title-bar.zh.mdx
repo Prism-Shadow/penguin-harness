@@ -6,10 +6,10 @@ base: base
 component: true
 ---
 
-{/* en: sha256:21af7e7b9170 */}
+{/* en: sha256:34032f4ed9bb */}
 
 
-<ComponentPreview name="title-bar-demo" />
+<ComponentPreview name="title-bar-demo" frame="strip" />
 
 桌面应用自己绘制标题栏时使用，比如隐藏了标题栏或无边框的 Electron 应用。把它放在 [AppShell](/docs/components/app-shell) 的最前面。
 
@@ -67,7 +67,7 @@ TitleBar
 
 ### 平台 \{#platforms\}
 
-Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按钮。
+macOS 会在标题栏开头留出的位置画上自己的三个按钮，网页里这块是空的。Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按钮。
 
 <ComponentPreview name="title-bar-platforms" />
 
@@ -75,7 +75,7 @@ Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按�
 
 如果窗口按钮要在每个页面都在，就把 `TitleBarControls` 固定在窗口角上，放在所有路由之外，并直接给它传 `platform`。各页面的 `TitleBar` 再传 `reserveControls`，为这些按钮留出末尾的空位。
 
-<ComponentPreview name="title-bar-pinned-controls" />
+<ComponentPreview name="title-bar-pinned-controls" frame="strip" />
 
 ```tsx showLineNumbers
 <TitleBarControls platform="windows" className="fixed end-0 top-0 h-(--title-bar-height)">

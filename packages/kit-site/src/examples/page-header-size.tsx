@@ -1,6 +1,8 @@
 import { PuzzleIcon } from "lucide-react"
 
 import {
+  Avatar,
+  AvatarFallback,
   Button,
   PageHeader,
   PageHeaderActions,
@@ -14,12 +16,14 @@ import { plugins } from "../blocks/demo-data"
 
 export default function PageHeaderSize() {
   return (
-    <div className="bg-card w-full max-w-md rounded-xl border p-4">
+    <div className="w-full max-w-md">
       <PageHeader size="sm">
         <PageHeaderMedia>
-          <div className="bg-muted flex size-9 items-center justify-center rounded-lg">
-            <PuzzleIcon className="size-4" />
-          </div>
+          <Avatar>
+            <AvatarFallback>
+              <PuzzleIcon />
+            </AvatarFallback>
+          </Avatar>
         </PageHeaderMedia>
         <PageHeaderContent>
           <PageHeaderTitle render={<h2 />}>{plugins.github.name}</PageHeaderTitle>

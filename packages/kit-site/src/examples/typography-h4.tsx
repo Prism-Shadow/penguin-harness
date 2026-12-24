@@ -1,7 +1,5 @@
+import { Heading } from "@prismshadow/penguin-kit"
+
 export function TypographyH4() {
-  return (
-    <h4 className="scroll-m-20 text-xl font-semibold tracking-tight">
-      Sessions keep their policy
-    </h4>
-  )
+  return <Heading level={4}>Sessions keep their policy</Heading>
 }

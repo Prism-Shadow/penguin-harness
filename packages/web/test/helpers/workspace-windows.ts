@@ -1,10 +1,11 @@
 import { createElement as h, type ReactNode } from "react";
 import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageWorkspace } from "../../src/lib/page-workspace";
+import { addedPaletteActions } from "../../src/lib/palette-actions";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
-import { click, entryWords } from "./dom";
+import { click, entryWords, run } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {
   // The Apps group is built of the kit's Sidebar menu parts, which read the sidebar's context.
@@ -39,4 +40,11 @@ export async function pageAction(title: string, action: string) {
   );
   if (!item) throw new Error("No page action named " + action);
   await click(item);
+}
+
+/** Leaves full screen with the running app's own palette command; the ball is the page area's. */
+export async function leaveFullScreen() {
+  const exit = addedPaletteActions().find(({ id }) => id === "exit-full-page");
+  if (!exit) throw new Error("No app is in full screen");
+  await run(() => exit.run());
 }

@@ -4,7 +4,7 @@
  * UI package's runtime (packages/ui/scripts/build-dist.mjs, which brings React). A page is served
  * without a bundler, so this is the kit for a browser:
  *
- *   manifest.json        { imports, parts, icons, stylesheet, types, classes, hash }
+ *   manifest.json        { imports, parts, needs, icons, stylesheet, types, classes, hash }
  *   penguin-kit.js       the whole kit; lucide-react.js and recharts.js are the packages a kit page
  *                        draws its icons and charts with, sharing the kit's chunks, so there is one
  *                        copy
@@ -39,7 +39,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, Polyfills } from "@tailwindcss/node";
-import { build as esbuild } from "esbuild";
+import { build as esbuild, transform } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
 import {
@@ -216,12 +216,78 @@ async function partsOfTheKit() {
   return parts;
 }
 
-/** Builds the browser modules and returns `parts` of the manifest: exported name to file. */
+/** The entries every page that draws with the kit loads. */
+const EVERY_PAGE = ["page-root.js", "kit-parts/core.js", MAKE_ICON];
+
+/**
+ * Writes esbuild's modules with what every page loads in one file. Each set of entries that share a
+ * module gets a chunk of its own from esbuild, so a page asked for fifty files, six at a time, and on
+ * a busy computer that was most of its opening. Returns `needs` of the manifest: each module a
+ * page's import map names, with the chunks it brings along.
+ */
+async function writeJoined({ outputFiles, metafile }) {
+  const rel = (file) => path.relative(OUT, path.resolve(KIT, file)).split(path.sep).join("/");
+  const code = new Map(outputFiles.map((file) => [rel(file.path), file.text]));
+  const outputs = Object.entries(metafile.outputs).map(([file, output]) => [rel(file), output]);
+  const imports = new Map(outputs.map(([file, output]) => [file, output.imports]));
+  const every = new Set(EVERY_PAGE);
+  for (const file of every) {
+    for (const { path: next, kind, external } of imports.get(file))
+      if (kind === "import-statement" && !external) every.add(rel(next));
+  }
+  const entries = outputs.filter(([, output]) => output.entryPoint !== undefined);
+  const bundle = await rollup({
+    input: Object.fromEntries(
+      // A module loaded on demand has an entry point too, and stays a chunk.
+      entries
+        .filter(([file]) => !file.startsWith("kit-chunks/"))
+        .map(([file]) => [file.replace(/\.js$/, ""), path.join(OUT, file)]),
+    ),
+    external: (id) => isBare(id) || /[\\/]react-dom-client\.js$/.test(id),
+    plugins: [
+      {
+        name: "esbuild-outputs",
+        resolveId: (id, importer) =>
+          importer === undefined ? id : path.resolve(path.dirname(importer), id),
+        load: (id) => code.get(rel(id)),
+      },
+    ],
+    onwarn(warning, warn) {
+      if (warning.code !== "CIRCULAR_DEPENDENCY") warn(warning);
+    },
+  });
+  const { output } = await bundle.generate({
+    format: "es",
+    entryFileNames: "[name].js",
+    chunkFileNames: "kit-chunks/[name]-[hash].js",
+    manualChunks: (id) => (every.has(rel(id)) ? "every-page" : undefined),
+  });
+  await bundle.close();
+  const chunks = new Map(output.map((chunk) => [chunk.fileName, chunk]));
+  for (const [file, chunk] of chunks) {
+    const { code: small } = await transform(chunk.code, { minify: true, target: BROWSER.target });
+    mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
+    writeFileSync(path.join(OUT, file), small);
+  }
+  return Object.fromEntries(
+    output
+      .filter((chunk) => chunk.isEntry)
+      .map(({ fileName }) => {
+        const seen = new Set([fileName]);
+        for (const file of seen)
+          for (const next of chunks.get(file).imports) if (chunks.has(next)) seen.add(next);
+        seen.delete(fileName);
+        return [fileName, [...seen]];
+      }),
+  );
+}
+
+/** Builds the browser modules and returns `parts` of the manifest, exported name to file, and `needs`. */
 async function buildModules() {
   const parts = await partsOfTheKit();
   const lucide = path.join(packageDir("lucide-react"), "dist/esm/createLucideIcon.mjs");
   const makeIcon = `export { default as createLucideIcon } from ${JSON.stringify(lucide)};`;
-  const { metafile } = await esbuild({
+  const built = await esbuild({
     ...BROWSER,
     entryPoints: {
       "penguin-kit": "src/index.ts",
@@ -233,6 +299,7 @@ async function buildModules() {
       [MAKE_ICON.replace(/\.js$/, "")]: "virtual:make-icon",
     },
     splitting: true,
+    write: false,
     metafile: true,
     chunkNames: "kit-chunks/[name]-[hash]",
     plugins: [
@@ -244,7 +311,7 @@ async function buildModules() {
     ],
   });
   const names = {};
-  for (const [file, { exports, entryPoint }] of Object.entries(metafile.outputs)) {
+  for (const [file, { exports, entryPoint }] of Object.entries(built.metafile.outputs)) {
     const part = /kit-parts\/(.*)\.js$/.exec(file)?.[1];
     if (part === undefined || entryPoint === "virtual:make-icon") continue;
     for (const name of exports) names[name] ??= `kit-parts/${part}.js`;
@@ -274,7 +341,7 @@ async function buildModules() {
     if (font.endsWith(".woff2"))
       cpSync(path.join(katex, "fonts", font), path.join(OUT, "assets/fonts", font));
   }
-  return names;
+  return { parts: names, needs: await writeJoined(built) };
 }
 
 async function buildStylesheet() {
@@ -493,7 +560,7 @@ function hashOf(dirs) {
 const started = Date.now();
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const [parts] = await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
+const [{ parts, needs }] = await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
 buildClassSources();
 await buildIcons();
 writeFileSync(
@@ -502,6 +569,7 @@ writeFileSync(
     {
       imports: IMPORTS,
       parts,
+      needs,
       icons: MAKE_ICON,
       stylesheet: "penguin-kit.css",
       types: TYPES_DIR,
