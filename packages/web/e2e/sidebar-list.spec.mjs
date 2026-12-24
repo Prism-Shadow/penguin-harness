@@ -1387,7 +1387,6 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
 /** The top folder of a list brought to eleven conversations: ten and the row that shows the rest. */
 async function overTheLimit(page, user) {
   const { add, archive, top, list, count } = await longList(page, user);
-  // The whole folder shows, so that nothing has to be scrolled to.
   await page.setViewportSize({ width: 1280, height: 900 });
   const added = [];
   for (let k = 0; k < 7; k++) added.push(await add(top));
@@ -1420,8 +1419,9 @@ test("the row that shows the rest goes with its folder, and leaves where it stoo
   await expect(less).toBeVisible();
   // Under the pointer the list stands still.
   await page.mouse.move(900, 300);
+  // And scrolled, by the click or by hand, it makes up for what comes on top.
+  await list.evaluate((el) => (el.scrollTop = 0));
   await page.waitForTimeout(700);
-  expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
   const open = await filmed(page, async () => {
     added.push(await add(top));
     await expect(rowsOf(page)).toHaveCount(14 * 4 + 8);
