@@ -1098,7 +1098,7 @@ function EmployeeEditForm({
           maxLength={64}
           disabled={busy}
           placeholder={employee.agentId}
-          description={chart.employeeNameHint(employee.agentId)}
+          info={chart.employeeNameHint(employee.agentId)}
           onChange={(name) => form.patch({ name })}
         />
         {!ceo && (
@@ -1148,20 +1148,16 @@ function EmployeeEditForm({
               disabled={busy || levels === null}
               items={pickerLevels(levels?.row).map((level) => ({
                 value: level,
-                label: levelName(levels?.row, level),
+                // Nothing set for this employee: the level in effect is the Project's.
+                label:
+                  levels?.own === "" && level === storedLevel
+                    ? chart.thinkingLevelDefault(levelName(levels.row, level))
+                    : levelName(levels?.row, level),
               }))}
               {...(levelsFailed !== undefined ? { error: levelsFailed } : {})}
-              {...(levels === null
-                ? {}
-                : levels.pinned !== ""
-                  ? { description: chart.thinkingLevelPinned(levelName(levels.row, levels.pinned)) }
-                  : levels.own === "" && picked === null
-                    ? {
-                        description: chart.thinkingLevelDefault(
-                          levelName(levels.row, levels.effective),
-                        ),
-                      }
-                    : {})}
+              {...(levels !== null && levels.pinned !== ""
+                ? { description: chart.thinkingLevelPinned(levelName(levels.row, levels.pinned)) }
+                : {})}
               onChange={setPicked}
             />
           ))}

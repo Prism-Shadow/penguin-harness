@@ -242,7 +242,7 @@ export function OrgChartPage() {
     return items.filter((entry) => entry !== false);
   };
 
-  const person = (id: string, offLine = false) => {
+  const person = (id: string) => {
     const employee = byId.get(id)!;
     return (
       <OrgPerson
@@ -252,7 +252,6 @@ export function OrgChartPage() {
         currency={currency}
         warnRatio={chart.budgetWarnRatio}
         pauseRatio={chart.budgetPauseRatio}
-        detached={offLine}
         menu={nodeMenu(employee, id === chart.ceoAgentId)}
         onOpenDesk={employee.agentMissing === true ? undefined : () => void openDesk(employee)}
         onEdit={() => setEditFor(employee)}
@@ -311,13 +310,13 @@ export function OrgChartPage() {
         </OrgChart>
       )}
       {detached.length > 0 && (
-        <Section>
+        <Section className="mt-8">
           <SectionHeader>
             <SectionTitle>{S.company.chart.detached}</SectionTitle>
           </SectionHeader>
           <SectionContent>
             <OrgChart aria-label={S.company.chart.detached} nodes={detached.map((id) => ({ id }))}>
-              {(node) => person(node.id, true)}
+              {(node) => person(node.id)}
             </OrgChart>
           </SectionContent>
         </Section>

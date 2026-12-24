@@ -7961,7 +7961,8 @@ export const zh = {
       hireAction: "招募",
       /** A person's details: the tickets in progress. */
       workingOn: "正在处理",
-      workingOnTicket: (title: string): string => `正在处理：${title}`,
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
       editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
@@ -8025,7 +8026,7 @@ export const zh = {
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "职位",

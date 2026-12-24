@@ -7597,7 +7597,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hireAction: "Hire",
       /** A person's details: the tickets in progress. */
       workingOn: "Working on",
-      workingOnTicket: (title: string): string => `Working on ${title}`,
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `Budget ${percent}`,
       editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
@@ -7665,7 +7666,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       spend: "This period's spend",
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
-        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
+        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "Position",

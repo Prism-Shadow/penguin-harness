@@ -45,6 +45,9 @@ import {
   PopoverTitle,
   PopoverTrigger,
   Status,
+  StatusDot,
+  StatusLabel,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
 import {
@@ -67,7 +70,6 @@ export function OrgPerson({
   currency,
   warnRatio,
   pauseRatio,
-  detached = false,
   menu,
   onOpenDesk,
   onEdit,
@@ -81,8 +83,6 @@ export function OrgPerson({
   currency: Currency;
   warnRatio: number;
   pauseRatio: number;
-  /** The reporting line does not reach the CEO. */
-  detached?: boolean;
   /** Every personnel action, the desk first. */
   menu: readonly RowActionItem[];
   /** Absent when the Agent is gone, and its desk with it. */
@@ -101,9 +101,7 @@ export function OrgPerson({
   const missing = employee.agentMissing === true;
   // The server's sentence is English and names the id; a deleted Agent is said in the reader's
   // language instead.
-  const flag = missing
-    ? chart.agentMissing
-    : (employee.invalid ?? (detached ? chart.detached : undefined));
+  const flag = missing ? chart.agentMissing : employee.invalid;
   const stateWord = S.company.employeeStates[state] ?? state;
   const [ticket] = tickets;
   const working = state === "running" && flag === undefined;
@@ -113,7 +111,9 @@ export function OrgPerson({
     ) : state === "paused" ? (
       <Status status="warning">{stateWord}</Status>
     ) : tone === "attention" || tone === "danger" ? (
-      <Status status={tone === "danger" ? "error" : "warning"}>{spend}</Status>
+      <Status status={tone === "danger" ? "error" : "warning"}>
+        {chart.budgetUsed(formatPercent(employee.spend.ratio ?? 0))}
+      </Status>
     ) : undefined;
   const pick = (then: () => void) => () => {
     setOpen(false);
@@ -139,7 +139,12 @@ export function OrgPerson({
             <ItemDescription>{employee.title}</ItemDescription>
             {working ? (
               <Status variant="dot" status="running">
-                {ticket === undefined ? stateWord : chart.workingOnTicket(ticket.title)}
+                <StatusDot />
+                <StatusLabel>
+                  {/* The dot says it to the eye; a screen reader hears the word. */}
+                  {ticket !== undefined && <span className="sr-only">{chart.workingOn} </span>}
+                  {ticket?.title ?? stateWord}
+                </StatusLabel>
               </Status>
             ) : (
               ticket !== undefined && (
@@ -179,7 +184,11 @@ export function OrgPerson({
               <DescriptionListTerm>{chart.workingOn}</DescriptionListTerm>
               {tickets.map((t) => (
                 <DescriptionListDetails key={t.ticketId}>
-                  <Button variant="link" size="sm" onClick={pick(() => onOpenTicket(t.ticketId))}>
+                  <Button
+                    variant="link"
+                    className="h-auto px-0"
+                    onClick={pick(() => onOpenTicket(t.ticketId))}
+                  >
                     {t.title}
                   </Button>
                 </DescriptionListDetails>
@@ -202,7 +211,9 @@ export function OrgPerson({
           <DescriptionListItem>
             <DescriptionListTerm>{chart.workspace}</DescriptionListTerm>
             <DescriptionListDetails>
-              {employee.resolvedWorkspace ?? employee.workspace}
+              <Truncate position="middle">
+                {employee.resolvedWorkspace ?? employee.workspace ?? ""}
+              </Truncate>
             </DescriptionListDetails>
           </DescriptionListItem>
         </DescriptionList>
