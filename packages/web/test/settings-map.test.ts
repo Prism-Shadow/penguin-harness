@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+/**
+ * The eight pages of Settings (src/lib/settings-map.ts), with the new Settings turned on.
+ *
+ * - Given any address of the old pages — a page, a sub-page, a row, an old page key — it leads to
+ *   its new place in one step, and that place leads to itself.
+ * - Given an administrator and a member, each has their pages, in the sidebar's order.
+ * - Given any word today's search knows, it finds the same setting, whose result opens where the
+ *   table says that setting is now; an old page's name finds its settings too.
+ */
+import { describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
+
+import {
+  LEGACY_SETTINGS_KEYS,
+  SETTINGS_CATEGORIES,
+  settingsPath,
+  settingsRequestPath,
+  visibleSettingsGroups,
+  type SettingsCategoryKey,
+  type SettingsViewer,
+} from "../src/lib/settings-categories";
+import {
+  MOVED,
+  NEW_SETTINGS,
+  SETTINGS_PAGES,
+  isSettingsPage,
+  newPlace,
+} from "../src/lib/settings-map";
+import { zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import {
+  SEARCH_ROWS,
+  searchSettings,
+  type SearchContext,
+} from "@prismshadow/penguin-library-setting/web/settings-search";
+
+const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
+const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
+const pagesOf = (viewer: SettingsViewer) =>
+  visibleSettingsGroups(viewer).flatMap((group) => group.categories);
+const context = (viewer: SettingsViewer): SearchContext => ({
+  viewer,
+  categories: pagesOf(viewer),
+  companyMode: true,
+  brought: new Set(["conversations", "backup", "device"]),
+});
+
+/** An address as `/settings/…` writes it, taken apart. */
+function targetOf(address: string) {
+  const [path = "", anchor] = address.split("#");
+  const [category, ...sub] = path.split("/");
+  return {
+    category: category as SettingsCategoryKey,
+    ...(sub.length > 0 ? { sub } : {}),
+    ...(anchor !== undefined ? { anchor } : {}),
+  };
+}
+
+describe("the table of what moved", () => {
+  it("is on in this suite", () => expect(NEW_SETTINGS).toBe(true));
+
+  const expected: Record<string, string> = {
+    account: "/settings/account",
+    "account#password": "/settings/account#password",
+    usage: "/usage",
+    "usage#currency": "/usage#currency",
+    conversations: "/settings/storage",
+    "conversations#storage": "/settings/storage#storage",
+    "conversations#import-trace": "/settings/storage#import-trace",
+    "conversations/archived": "/settings/storage/archived",
+    "conversations/storage/temporary-files": "/settings/storage/storage/temporary-files",
+    general: "/settings/general",
+    "general#language": "/settings/general#language",
+    "general#send-shortcut": "/settings/chat#send-shortcut",
+    "general#activity-display": "/settings/chat#activity-display",
+    "general#tool-aliases": "/settings/chat#tool-aliases",
+    "general#launcher": "/settings/chat#launcher",
+    "general#company-mode": "/settings/account#company-mode",
+    appearance: "/settings/appearance",
+    "appearance/theme-packs": "/settings/appearance/theme-packs",
+    notifications: "/settings/chat#notifications",
+    "notifications#notification-permission": "/settings/chat#notification-permission",
+    keyboard: "/settings/keyboard",
+    device: "/settings/general#tray-icon",
+    "device#cli": "/settings/general#cli",
+    "device#browserBackend": "/settings/access#browserBackend",
+    users: "/settings/account#users",
+    "users#company": "/settings/account#company",
+    sandbox: "/settings/access",
+    "sandbox/@penguinharness/sandbox-bwrap": "/settings/access/@penguinharness/sandbox-bwrap",
+    network: "/settings/server",
+    "network#uploads": "/settings/server#uploads",
+    backup: "/settings/storage#backup",
+    plugins: "/plugins",
+    "plugins/sources": "/plugins?view=sources",
+    "plugins/requests": "/plugins?view=requests",
+    "plugins/@penguinharness/browser-automation": "/settings/access#browser",
+    "plugins/@penguinharness/browser-automation#chromeExtension":
+      "/settings/access#chromeExtension",
+    "plugins/@penguinharness/task-manager": "/tasks",
+    "plugins/@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
+    developer: "/settings/server#agent-api",
+    "developer#version-engine": "/settings/server#version-engine",
+    about: "/settings/general#version",
+    "about#updates": "/settings/general#updates",
+  };
+
+  it("sends every old address to its new place", () => {
+    for (const [address, path] of Object.entries(expected)) {
+      expect(settingsPath(targetOf(address)), address).toBe(path);
+    }
+    for (const category of SETTINGS_CATEGORIES) expect(expected).toHaveProperty(category);
+  });
+
+  it("carries a machine along, outside Settings too", () => {
+    expect(settingsRequestPath("sandbox", { machine: "m1" })).toBe("/settings/access?machine=m1");
+    expect(settingsRequestPath("plugins", { machine: "m1" })).toBe(
+      "/plugins?view=sources&machine=m1",
+    );
+  });
+
+  it("moves nothing twice", () => {
+    const addresses = [
+      ...Object.keys(MOVED),
+      ...Object.keys(expected),
+      ...SETTINGS_PAGES,
+      ...Object.values(LEGACY_SETTINGS_KEYS).map((t) =>
+        [
+          [t.category, ...("sub" in t ? t.sub : [])].join("/"),
+          ...("anchor" in t ? [t.anchor] : []),
+        ].join("#"),
+      ),
+    ];
+    for (const address of addresses) {
+      const place = newPlace(targetOf(address));
+      if ("outside" in place) continue;
+      expect(isSettingsPage(place.category) || place.category === "plugins", address).toBe(true);
+      expect(newPlace(place), address).toEqual(place);
+    }
+  });
+});
+
+describe("the pages a viewer has", () => {
+  it("lists all eight to an administrator, and a member's seven", () => {
+    expect(visibleSettingsGroups(admin)).toEqual([
+      { key: "personal", categories: ["appearance", "chat", "keyboard", "account"] },
+      { key: "agent", categories: ["access", "storage"] },
+      { key: "server", categories: ["server"] },
+      { key: "rest", categories: ["general"] },
+    ]);
+    expect(pagesOf(member)).toEqual(SETTINGS_PAGES.filter((page) => page !== "server"));
+  });
+});
+
+describe("the search", () => {
+  it("finds every row by its names and by each of its other words", () => {
+    const here = context(admin);
+    const missed: string[] = [];
+    for (const row of SEARCH_ROWS) {
+      if (row.when !== undefined && !row.when(here)) continue;
+      const names = typeof row.label === "function" ? [row.label(zh), row.label(en)] : [];
+      for (const word of [...names, ...(row.also ?? [])]) {
+        if (!searchSettings(word, here).some((found) => found.row.id === row.id)) {
+          missed.push(`${row.id}: ${word}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("finds an old page by its name, and opens where its settings are", () => {
+    const first = (query: string, viewer = admin) => searchSettings(query, context(viewer))[0]?.to;
+    expect(first("网络与限制")).toBe("/settings/server");
+    expect(first("Developer")).toBe("/settings/server#agent-api");
+    expect(first("通知")).toBe("/settings/chat#notifications");
+    expect(first("备份")).toBe("/settings/storage#backup");
+    expect(first("币种")).toBe("/usage#currency");
+    expect(first("插件源")).toBe("/plugins?view=sources");
+  });
+
+  it("finds nothing of the server's for a member", () => {
+    const found = (query: string) => searchSettings(query, context(member)).map((r) => r.row.id);
+    for (const query of ["代理", "沙箱", "备份", "gitoxide", "托盘"]) {
+      expect(found(query), query).toEqual([]);
+    }
+    expect(found("新增用户")).not.toContain("users");
+    expect(found("归档")).toContain("archived");
+  });
+});

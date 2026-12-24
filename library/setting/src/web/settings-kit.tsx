@@ -184,6 +184,11 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   backup: page(DatabaseIcon, Line.DatabaseIcon, "#3B82F6"),
   developer: page(CodeIcon, Line.CodeIcon, "#06B6D4"),
   about: page(InfoIcon, Line.InfoIcon, "#64748B"),
+  // The eight pages (settings-map.ts) not named above
+  chat: page(MessagesSquareIcon, Line.MessagesSquareIcon, "#0EA5E9"),
+  access: page(ShieldIcon, Line.ShieldIcon, "#22C55E"),
+  storage: page(HardDriveIcon, Line.HardDriveIcon, "#F97316"),
+  server: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
   // Registry names a contributed page may carry
   hardDrive: page(HardDriveIcon, Line.HardDriveIcon, "#64748B"),
   globe: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
