@@ -258,6 +258,8 @@ export interface OrgTicketItem {
   blockedBy?: string;
   /** Contributing session ids, in the order they were attached. */
   sessions: string[];
+  /** When it was last moved to `done` or `rejected`; only on a ticket that stands there. */
+  closedAt?: string;
   /** Any contributing session has a Task in progress. */
   running: boolean;
   /** Period cost of the contributing sessions (a session attached to n tickets counts 1/n here). */
@@ -486,7 +488,7 @@ export interface OrganizationDetail extends OrganizationSummary {
 export interface OrgInbox {
   mentions: OrgChannelMessage[];
   blockedTickets: OrgTicketItem[];
-  doneTickets: Array<OrgTicketItem & { closedAt?: string }>;
+  doneTickets: OrgTicketItem[];
 }
 
 export interface OrganizationCreateRequest {

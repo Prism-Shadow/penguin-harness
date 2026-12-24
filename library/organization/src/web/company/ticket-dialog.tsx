@@ -34,7 +34,7 @@ import {
   DialogPresence,
   type DialogPresenceProps,
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type {
   OrgEmployeeItem,
@@ -154,9 +154,7 @@ import { useCompany } from "./company-state";
 import { PathMarkdown, PathText } from "./path-capsule";
 import { EmployeeAvatar } from "./employee-avatar";
 import {
-  BlockedBadge,
   PrincipalChip,
-  PriorityBadge,
   QuietLine,
   TicketStatusBadge,
   TitleButton,
@@ -172,6 +170,7 @@ import {
   moveNeedsReason,
   ticketCreatedDate,
 } from "./ticket-board";
+import { moveTicket } from "./ticket-move";
 import { ticketHistoryRows, ticketSummaryCounts } from "./ticket-history";
 import { dayKey } from "./calendar-geom";
 import { chatPath } from "./temp-session";
@@ -328,8 +327,8 @@ function TicketDialog({
   /** The block form's fields while it is open: why, and on whom the ticket waits. */
   const [blockDraft, setBlockDraft] = useState({ reason: "", by: "" });
   const [progressText, setProgressText] = useState("");
-  const [moveTarget, setMoveTarget] = useState("");
-  const [pendingMove, setPendingMove] = useState<OrgTicketStatus | null>(null);
+  /** Asking why it is refused. */
+  const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const memberIds = useProjectMemberIds(projectId);
   const names = new Map(employees.map((e) => [e.agentId, e.name]));
@@ -388,7 +387,7 @@ function TicketDialog({
     setDetail(null);
     setFailed(null);
     setEditing(null);
-    setMoveTarget("");
+    setRejecting(false);
   }, [ticketId]);
   useEffect(() => {
     void load();
@@ -491,18 +490,19 @@ function TicketDialog({
     });
   };
 
-  /** The move the footer asked for, once its confirmation (a reason, when rejecting) is answered. */
-  const commitMove = (reason: string) => {
-    if (detail === null || pendingMove === null) return;
-    const to = pendingMove;
-    setPendingMove(null);
-    void run(async () => {
-      await api.moveOrgTicket(projectId, orgId, detail.ticketId, {
-        status: to,
-        ...(moveNeedsReason(to) ? { reason: reason.trim() } : {}),
-      });
-      setMoveTarget("");
-    }, S.company.tickets.moved);
+  /** Moves it at once, with Undo in the notice; only a refusal is asked for its reason first. */
+  const move = (to: OrgTicketStatus, reason?: string) => {
+    if (detail === null) return;
+    void run(() =>
+      moveTicket({
+        projectId,
+        orgId,
+        ticket: detail,
+        to,
+        ...(reason !== undefined ? { reason } : {}),
+        changed: onChanged,
+      }),
+    );
   };
 
   const children = (detail?.children ?? []).map(
@@ -613,7 +613,7 @@ function TicketDialog({
     isOverdue(detail.due, todayKey) &&
     detail.status !== "done" &&
     detail.status !== "rejected";
-  const moveItems = TICKET_COLUMNS.filter((s) => s !== detail?.status).map((s) => ({
+  const moveItems = TICKET_COLUMNS.map((s) => ({
     value: s,
     label: S.company.tickets.columns[s] ?? s,
   }));
@@ -644,16 +644,18 @@ function TicketDialog({
           <SheetTitle>{detail?.title ?? S.company.tickets.detail}</SheetTitle>
           {detail !== null && (
             <>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <TicketStatusBadge status={detail.status} />
-                <PriorityBadge priority={detail.priority} />
-                {blocked && (
-                  <BlockedBadge
-                    reason={detail.blocked ?? ""}
-                    {...(detail.blockedBy !== undefined ? { by: detail.blockedBy } : {})}
-                  />
+              <MetaLine className="text-xs text-muted-foreground">
+                <MetaLineItem>{S.company.tickets.columns[detail.status]}</MetaLineItem>
+                <MetaLineItem>{detail.priority}</MetaLineItem>
+                <MetaLineItem className="tabular-nums">
+                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
+                </MetaLineItem>
+                {detail.rolledUpCost !== detail.cost && (
+                  <MetaLineItem className="tabular-nums">
+                    {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
+                  </MetaLineItem>
                 )}
-              </div>
+              </MetaLine>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 {detail.ticketId}
                 <CopyButton
@@ -662,14 +664,6 @@ function TicketDialog({
                   aria-label={S.company.tickets.copyId}
                 />
               </span>
-              <MetaLine className="text-xs text-muted-foreground">
-                <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
-                </MetaLineItem>
-                <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
-                </MetaLineItem>
-              </MetaLine>
             </>
           )}
         </SheetHeader>
@@ -941,7 +935,7 @@ function TicketDialog({
                   ) : (
                     <ItemGroup>
                       {children.map((c) => (
-                        <Item key={c.ticketId} size="sm" variant="outline">
+                        <Item key={c.ticketId} size="sm">
                           <ItemContent>
                             <ItemTitle>
                               <TitleButton
@@ -995,7 +989,7 @@ function TicketDialog({
                   ) : (
                     <ItemGroup>
                       {detail.sessionItems.map((s) => (
-                        <Item key={s.sessionId} size="sm" variant="outline">
+                        <Item key={s.sessionId} size="sm">
                           <ItemMedia>
                             <EmployeeAvatar id={s.agentId} size={24} className="rounded-md" />
                           </ItemMedia>
@@ -1118,45 +1112,39 @@ function TicketDialog({
                 {S.company.tickets.block}
               </Button>
             )}
-            <div className="ms-auto flex items-center gap-2">
-              <Select
-                items={moveItems}
-                value={moveTarget === "" ? null : moveTarget}
-                onValueChange={(v) => setMoveTarget(typeof v === "string" ? v : "")}
-              >
-                <SelectTrigger className="w-36" aria-label={S.company.tickets.moveTitle}>
-                  <SelectValue placeholder={S.company.tickets.moveTo} />
-                </SelectTrigger>
-                <SelectContent>
-                  {moveItems.map((m) => (
-                    <SelectItem key={m.value} value={m.value}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                disabled={busy || moveTarget === ""}
-                onClick={() => {
-                  const to = TICKET_COLUMNS.find((s) => s === moveTarget);
-                  if (to !== undefined) setPendingMove(to);
-                }}
-              >
-                {S.company.tickets.move}
-              </Button>
-            </div>
+            {/* The column it stands in; another choice moves it there. */}
+            <Select
+              items={moveItems}
+              value={detail.status}
+              disabled={busy}
+              onValueChange={(v) => {
+                const to = TICKET_COLUMNS.find((s) => s === v);
+                if (to === undefined || to === detail.status) return;
+                if (moveNeedsReason(to)) setRejecting(true);
+                else move(to);
+              }}
+            >
+              <SelectTrigger className="ms-auto" aria-label={S.company.tickets.columnLabel}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {moveItems.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </SheetFooter>
         )}
 
-        <MoveTicketConfirm
-          move={
-            detail === null || pendingMove === null
-              ? null
-              : { title: detail.title, to: pendingMove }
-          }
-          busy={busy}
-          onClose={() => (busy ? undefined : setPendingMove(null))}
-          onConfirm={commitMove}
+        <RejectTicketDialog
+          title={rejecting && detail !== null ? detail.title : null}
+          onClose={() => setRejecting(false)}
+          onConfirm={(reason) => {
+            setRejecting(false);
+            move("rejected", reason);
+          }}
         />
         <AlertDialog
           open={confirmUnblock}
@@ -1456,89 +1444,67 @@ export function DueField({
   );
 }
 
-/**
- * The confirmation every move goes through, wherever the move was asked for — a card dragged
- * on the board and the sheet's footer — so a card dropped in a column and a ticket moved from
- * its detail ask the same question. Moving into rejected also asks for the one-line reason that
- * is recorded under the ticket's result; the box empties whenever a new move is proposed, so
- * yesterday's wording cannot ride along.
- */
-export function MoveTicketConfirm({
-  move,
-  busy,
+/** A refusal's one question: why. The reason is written under the ticket's result. */
+export function RejectTicketDialog({
+  title,
   onClose,
   onConfirm,
 }: {
-  /** The move waiting for an answer, or null when none is. */
-  move: { title: string; to: OrgTicketStatus } | null;
-  busy: boolean;
+  /** The ticket being refused, or null when none is. */
+  title: string | null;
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState("");
-  // Emptied on the move itself, never on the object carrying it: the callers build that inline,
-  // so a dependency on its identity would clear the box on every keystroke's render.
-  const movedTitle = move?.title ?? null;
-  const movedTo = move?.to ?? null;
-  /** Move was pressed without the reason it needs; cleared with the box. */
+  /** Reject was pressed without the reason it needs; cleared with the box. */
   const [tried, setTried] = useState(false);
+  // What the leaving dialog still says.
+  const lastTitle = useRef("");
   useEffect(() => {
+    if (title === null) return;
+    lastTitle.current = title;
     setReason("");
     setTried(false);
-  }, [movedTitle, movedTo]);
-  const needsReason = move !== null && moveNeedsReason(move.to);
-  const reasonError =
-    tried && needsReason && reason.trim() === ""
-      ? S.company.tickets.rejectReasonMissing
-      : undefined;
+  }, [title]);
+  const missing = reason.trim() === "";
   return (
     <AlertDialog
-      open={move !== null}
+      open={title !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{S.company.tickets.moveTitle}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {move !== null
-              ? S.company.tickets.moveConfirm(
-                  move.title,
-                  S.company.tickets.columns[move.to] ?? move.to,
-                )
-              : ""}
-          </AlertDialogDescription>
+          <AlertDialogTitle>
+            {S.company.tickets.rejectTitle(title ?? lastTitle.current)}
+          </AlertDialogTitle>
         </AlertDialogHeader>
-        {needsReason && (
-          <TicketTextField
-            label={S.company.tickets.rejectReason}
-            required
-            {...(reasonError !== undefined ? { error: reasonError } : {})}
-            value={reason}
-            info={S.company.tickets.rejectReasonHint}
-            autoFocus
-            onChange={setReason}
-          />
-        )}
+        <TicketTextField
+          label={S.company.tickets.rejectReason}
+          required
+          {...(tried && missing ? { error: S.company.tickets.rejectReasonMissing } : {})}
+          value={reason}
+          info={S.company.tickets.rejectReasonHint}
+          autoFocus
+          onChange={setReason}
+        />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            variant={move?.to === "rejected" ? "destructive" : "default"}
-            disabled={busy}
+            variant="destructive"
             onClick={() => {
               // Checked on the press (the kit's Forms pattern): the missing reason is said
               // under its box, and the caret goes there.
-              if (needsReason && reason.trim() === "") {
+              if (missing) {
                 setTried(true);
                 requestAnimationFrame(() => inOpenDialog("textarea, input")?.focus());
                 return;
               }
-              onConfirm(reason);
+              onConfirm(reason.trim());
             }}
           >
-            {busy && <Spinner />}
-            {S.company.tickets.move}
+            {S.company.tickets.reject}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

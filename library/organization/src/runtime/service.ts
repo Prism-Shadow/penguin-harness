@@ -504,11 +504,6 @@ export class OrganizationService {
     const newestFirst = <T extends { ticketId: string }>(a: T, b: T): number =>
       (ticketCreatedDate(b.ticketId) ?? "").localeCompare(ticketCreatedDate(a.ticketId) ?? "") ||
       b.ticketId.localeCompare(a.ticketId);
-    const closedAt = new Map<string, string>();
-    for (const t of tickets) {
-      const at = lastClosedAt(t.doc);
-      if (at !== null) closedAt.set(t.ticketId, at);
-    }
     const inPeriod = (iso: string): boolean => {
       const ms = Date.parse(iso);
       // An unparsable stamp is a hand-edited line, not evidence the ticket closed elsewhen.
@@ -516,10 +511,6 @@ export class OrganizationService {
     };
     const doneTickets = items
       .filter((t) => t.status === "done")
-      .map((t): OrgInbox["doneTickets"][number] => {
-        const at = closedAt.get(t.ticketId);
-        return { ...t, ...(at !== undefined ? { closedAt: at } : {}) };
-      })
       .filter((t) => t.closedAt === undefined || inPeriod(t.closedAt))
       .sort(newestFirst)
       .slice(0, INBOX_PAGE);
@@ -1425,6 +1416,7 @@ export class OrganizationService {
   private ticketItem(t: LoadedTicket, spend: OrgSpend, known: ReadonlySet<string>): OrgTicketItem {
     const d = t.doc;
     const running = d.sessions.some((s) => this.deps.runner.statusOf(s) !== "idle");
+    const closedAt = lastClosedAt(d);
     return {
       ticketId: t.ticketId,
       title: d.title,
@@ -1437,6 +1429,7 @@ export class OrganizationService {
       ...(d.blocked !== undefined && d.blocked !== "" ? { blocked: d.blocked } : {}),
       ...(d.blockedBy !== undefined && d.blockedBy !== "" ? { blockedBy: d.blockedBy } : {}),
       sessions: d.sessions,
+      ...(closedAt !== null ? { closedAt } : {}),
       running,
       cost: spend.ticket.get(t.ticketId) ?? 0,
       ...(d.parent !== undefined && !known.has(d.parent)
@@ -2724,18 +2717,18 @@ function requireHandbookPath(rel: string): void {
 /** How many rows one inbox list carries: a page, the same cap the overview renders. */
 const INBOX_PAGE = 20;
 
-/** The `note` a `moved` history entry carries when a ticket lands in `done`, reason or not. */
-const MOVED_TO_DONE = /^done(?::|$)/;
-
 /**
- * The time a ticket last moved into `done`, from its history. Null when the history has no
+ * The time a closed ticket was moved into the column it stands in, from its history (the entry's
+ * `note` is the column, with or without a reason). Null for an open ticket, and when there is no
  * such entry, which is what a ticket moved by editing its file — or one converted from the
  * format that predates the history — looks like.
  */
 function lastClosedAt(doc: TicketDoc): string | null {
+  if (doc.status !== "done" && doc.status !== "rejected") return null;
   for (let i = doc.history.length - 1; i >= 0; i -= 1) {
     const entry = doc.history[i]!;
-    if (entry.action === "moved" && MOVED_TO_DONE.test(entry.note ?? "")) return entry.at;
+    if (entry.action === "moved" && (entry.note ?? "").split(":", 1)[0] === doc.status)
+      return entry.at;
   }
   return null;
 }
