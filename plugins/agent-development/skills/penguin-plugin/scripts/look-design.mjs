@@ -1,0 +1,232 @@
+// The rules about how a page is designed, measured in the drawn page: library/ui-rules/rules has one
+// file for each id, with its reason, its exceptions and an example of both kinds. Runs in the page,
+// after look-in-page.mjs, whose helpers it takes; it reads the page and changes nothing.
+export function design() {
+  const { style, shown, rgba, name, words, behind, top, forReaders } = window.__look.tools;
+  const found = [];
+  const add = (id, el, text, more = 0) =>
+    found.push({ key: `${id} ${name(el)}`, text: `${name(el)} ${text}`, more });
+  const all = [...top().querySelectorAll("*")]
+    .slice(0, 6000)
+    .filter((el) => !el.closest("svg") && shown(el) && !forReaders(el));
+  const box = (el) => el.getBoundingClientRect();
+  const inWindow = (el) => {
+    const b = box(el);
+    return b.bottom > 0 && b.right > 0 && b.top < innerHeight && b.left < innerWidth;
+  };
+  const light = ([r, g, b]) =>
+    [r, g, b]
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => {
+    const [x, y] = [light(a), light(b)].sort((p, q) => q - p);
+    return (x + 0.05) / (y + 0.05);
+  };
+  const BUTTON = "button, a[href], [role=button], input[type=submit], input[type=button]";
+  const CONTROL = `${BUTTON}, input, textarea, select, summary, [role=tab], [role=switch], [role=checkbox], [role=radio], [role=combobox], [role=slider]`;
+  /** Lies over the page rather than on it. */
+  const floats = (el) => {
+    for (let e = el; e && e !== document.body && e !== top(); e = e.parentElement) {
+      if (e.matches("[popover], [role=tooltip], [role=menu], [role=listbox], [role=dialog]"))
+        return true;
+      if (/fixed|sticky/.test(style(e).position)) return true;
+      if (style(e).position === "absolute" && +style(e).zIndex > 0) return true;
+    }
+    return false;
+  };
+
+  // MARK: one main action
+  /** Filled in a colour that stands out from its ground: the look of a page's main button. */
+  const strong = (el) => {
+    const fill = rgba(style(el).backgroundColor);
+    const b = box(el);
+    return (
+      fill[3] > 0.9 &&
+      b.height >= 20 &&
+      b.height <= 72 &&
+      b.width <= 480 &&
+      contrast(fill, behind(el)) >= 3
+    );
+  };
+  /** Says what is chosen, not what to do: a tab, a filter, the page one is on. */
+  const chosen = (el) =>
+    el.matches(
+      "[aria-pressed], [aria-selected], [aria-checked], [aria-current], [role=tab], [role=option]",
+    ) || !!el.closest("[role=tablist], [role=radiogroup], [role=listbox], [role=grid]");
+  const buttons = all.filter(
+    (el) => el.matches(BUTTON) && !chosen(el) && !floats(el) && words(el) && strong(el),
+  );
+  /** Has words on it; the round Send button of a message box, say, has an icon alone. */
+  const worded = (el) => (el.innerText || el.value || "").trim() !== "";
+  const off = (el) => el.matches(":disabled, [aria-disabled=true], [data-disabled]");
+  const colours = Map.groupBy(
+    buttons.filter((el) => !off(el)),
+    (el) => style(el).backgroundColor,
+  );
+  for (const same of colours.values()) {
+    const [often] = [...Map.groupBy(same, words).values()].toSorted((a, b) => b.length - a.length);
+    const seen = same.filter((el) => inWindow(el) && worded(el));
+    if (often.length > 1) {
+      const other = same.find((el) => !often.includes(el));
+      add(
+        "main-action-repeated",
+        often[0],
+        `is filled like the page's main button, ${often.length} times over${other ? `, beside ${name(other)}` : ""}. An action repeated in rows or cards is quiet: give it an outline or no fill${other ? `, and keep the fill for ${name(other)}` : ""}.`,
+      );
+    } else if (seen.length > 1)
+      add(
+        "main-action-repeated",
+        seen[1],
+        `is filled as strongly as ${name(seen[0])}, in the same view. Keep the fill for the one people came for and give the other an outline.`,
+      );
+  }
+
+  // MARK: a dead main button
+  for (const el of buttons.filter((one) => off(one) && worded(one))) {
+    // At work it says so itself.
+    if (el.matches("[aria-busy=true]") || /(…|\.\.\.)$/.test(words(el))) continue;
+    if (el.getAnimations({ subtree: true }).some((a) => a.playState === "running")) continue;
+    const linked = (el.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .some((id) => document.getElementById(id)?.innerText?.trim());
+    const b = box(el);
+    const beside = all.some((e) => {
+      if (e.children.length > 0 || e.closest(CONTROL) || e.closest("label")) return false;
+      if (words(e).length < 5) return false;
+      const q = box(e);
+      const apart = Math.max(
+        q.left - b.right,
+        b.left - q.right,
+        q.top - b.bottom,
+        b.top - q.bottom,
+      );
+      return apart >= 0 && apart <= 24;
+    });
+    if (!linked && !beside && !el.title)
+      add(
+        "dead-main-button",
+        el,
+        "is off and doesn't say why. Keep it on and let it name what is missing when pressed; if it has to be off, put the reason beside it and link it with `aria-describedby`.",
+      );
+  }
+
+  // MARK: edges, shadows and boxes
+  /** The shadows of an element: offset, blur, spread in px and their strength. */
+  const shadows = (el) =>
+    (style(el).boxShadow.match(/(?:[a-z-]+\([^)]*\)|#\w+)[^,]*/g) ?? [])
+      .filter((one) => !/\binset\b/.test(one))
+      .map((one) => {
+        const colour = /^(?:[a-z-]+\([^)]*\)|#\w+)/.exec(one)[0];
+        const [x, y, blur, spread] = [...one.slice(colour.length).matchAll(/-?[\d.]+(?=px)/g)].map(
+          Number,
+        );
+        return { x, y, blur, spread, alpha: rgba(colour)[3] };
+      })
+      .filter((s) => s.alpha > 0.02);
+  const SIDES = ["Top", "Right", "Bottom", "Left"];
+  /** A line round it, drawn as a border or as a ring; a dashed one marks a place to drop into. */
+  const edge = (el) => {
+    const s = style(el);
+    const sides = SIDES.filter(
+      (side) =>
+        parseFloat(s[`border${side}Width`]) > 0 &&
+        s[`border${side}Style`] === "solid" &&
+        rgba(s[`border${side}Color`])[3] > 0.04,
+    );
+    return (
+      sides.length === 4 ||
+      shadows(el).some((one) => one.blur === 0 && one.spread > 0 && one.spread <= 3)
+    );
+  };
+  /** A box that holds content: no control, no picture, no table, and not the window's own frame. */
+  const holds = (el) => {
+    const b = box(el);
+    return (
+      b.width >= 120 &&
+      b.height >= 44 &&
+      b.width * b.height < innerWidth * innerHeight * 0.6 &&
+      !el.matches(
+        `${CONTROL}, label, table, pre, code, kbd, img, video, canvas, iframe, fieldset`,
+      ) &&
+      !el.querySelector(":scope > input, :scope > textarea") &&
+      !el.closest("table, pre, label")
+    );
+  };
+  const cards = all.filter(
+    (el) =>
+      (holds(el) ||
+        (el.matches("button, a[href]") && box(el).height >= 60 && box(el).width >= 120)) &&
+      !floats(el) &&
+      edge(el),
+  );
+  const raised = cards.filter((el) =>
+    shadows(el).some((one) => one.blur > 0 && one.blur <= 12 && one.y > 0),
+  );
+  if (raised.length)
+    add(
+      "edge-and-shadow",
+      raised[0],
+      "has a line round it and a small shadow under it. A card is a quiet fill or a line, never a line with a small shadow: take the shadow away. Under the pointer its ground may change.",
+      raised.length - 1,
+    );
+  const inner = cards.filter((el) => cards.some((other) => other !== el && other.contains(el)));
+  if (inner.length)
+    add(
+      "box-in-box",
+      inner[0],
+      `is a box with a line round it inside another, ${name(cards.findLast((other) => other !== inner[0] && other.contains(inner[0])))}. One level is enough: part what is inside with space or one line between.`,
+      inner.length - 1,
+    );
+
+  // MARK: the same on every card
+  const own = (el) =>
+    [...el.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));
+  const path = (el, card) => {
+    const steps = [];
+    for (let e = el; e !== card; e = e.parentElement) steps.push(`${e.tagName}.${e.className}`);
+    return steps.join(" ");
+  };
+  const lists = new Set();
+  for (const el of all) {
+    const list = el.parentElement;
+    if (!list || lists.has(list) || el.closest("table, [role=grid], nav, select")) continue;
+    lists.add(list);
+    const items = [...list.children].filter((e) => shown(e) && box(e).height >= 40 && words(e));
+    if (items.length < 4) continue;
+    const kind = Map.groupBy(items, (e) => `${e.tagName}|${Math.round(box(e).width)}`);
+    const [rows] = [...kind.values()].toSorted((a, b) => b.length - a.length);
+    if (rows.length < 4) continue;
+    const texts = new Map();
+    for (const row of rows)
+      for (const e of [row, ...row.querySelectorAll("*")]) {
+        if (!own(e) || !shown(e) || forReaders(e) || e.closest(CONTROL) !== row.closest(CONTROL))
+          continue;
+        const key = `${path(e, row)}|${e.innerText.replace(/\s+/g, " ").trim()}`;
+        texts.set(key, [...(texts.get(key) ?? []), { e, row }]);
+      }
+    for (const same of texts.values()) {
+      const on = new Set(same.map((one) => one.row)).size;
+      const { e, row } = same[0];
+      if (on < 4 || on < rows.length * 0.8 || words(e).length < 2) continue;
+      // A name in front of a value, or a unit behind it, is no fact of its own.
+      const b = box(e);
+      const chip = rgba(style(e).backgroundColor)[3] > 0.03 || edge(e);
+      const partner = [...row.querySelectorAll("*")].some((o) => {
+        if (o === e || o.contains(e) || e.contains(o) || !own(o) || !shown(o)) return false;
+        const q = box(o);
+        const level = q.top < b.bottom && q.bottom > b.top;
+        const under =
+          q.top >= b.bottom - 1 && q.top - b.bottom < 10 && Math.abs(q.left - b.left) < 4;
+        return level || under;
+      });
+      if (partner && !chip) continue;
+      add(
+        "same-on-every-card",
+        e,
+        `stands on ${on} of ${rows.length} cards. What is the same everywhere hides what differs: say it once above the list, or only where it differs.`,
+      );
+    }
+  }
+  return found;
+}
