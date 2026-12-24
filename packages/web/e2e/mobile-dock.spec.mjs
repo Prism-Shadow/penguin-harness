@@ -188,15 +188,15 @@ test("an empty conversation keeps to its own room in a low window", async ({ pag
   await expect(words).toBeVisible();
   for (const height of [667, 420, 360, 320]) {
     await page.setViewportSize({ width: 375, height });
-    // What scrolls the words may not reach out of the place it was given, over the box and the panel.
+    // The words may not reach out of the place they were given, over the box and the panel.
     await expect
       .poll(
         () =>
           words.evaluate((el) => {
-            let box = el;
-            while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-            const room = box.parentElement.getBoundingClientRect();
-            return box.getBoundingClientRect().bottom - room.bottom;
+            const { bottom, height } = el.getBoundingClientRect();
+            const boxes = [...document.querySelectorAll('[data-slot="composer"]')];
+            const box = boxes.find((other) => other.checkVisibility());
+            return height === 0 ? 0 : bottom - box.getBoundingClientRect().top;
           }),
         `px it hangs out of its room, ${height} px high`,
       )

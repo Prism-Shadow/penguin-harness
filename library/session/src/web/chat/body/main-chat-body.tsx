@@ -43,7 +43,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
-import { StartBrand } from "../start-brand";
+import { EmptyChatBrand } from "../start-brand";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -325,15 +325,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            // The new-chat page's brand. Whole or not at all: with too little room over
-                            // the message box it goes, instead of standing cut. The padding keeps it
-                            // clear of the app launcher's tab at the edge.
-                            <div className="@container-[size]/start flex h-full items-center justify-center px-8">
-                              <StartBrand
-                                as="p"
-                                className="[@container_start_(height<5rem)]:hidden"
-                              />
-                            </div>
+                            <EmptyChatBrand />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a
