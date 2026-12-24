@@ -59,7 +59,7 @@ const el = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!
 const fire = (on: EventTarget, type: string, x: number, y: number, more: PointerEventInit = {}) =>
   act(() => {
     on.dispatchEvent(
-      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", clientX: x, clientY: y, ...more })
+      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, ...more })
     )
   })
 const lift = () => {
@@ -109,6 +109,27 @@ describe("useDrag", () => {
     expect(heard.click).toHaveBeenCalledOnce()
   })
 
+  it("drops also when the drop takes the area off the page", () => {
+    act(() => root.render(<Area onDrop={({ item }) => (heard.drop(item), root.render(null))} />))
+    lift()
+    fire(window, "pointerup", 50, 60)
+    expect(host.childElementCount).toBe(0)
+    expect(heard.drop).toHaveBeenCalledOnce()
+    expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", true)
+    expect(picture()).toBeNull()
+  })
+
+  it.each([
+    ["rgba(0, 0, 0, 0)", true],
+    ["rgba(20, 20, 20, 0.4)", true],
+    ["rgb(20, 20, 20)", false],
+  ])("a thing on %s gets a ground of its own: %s", (background, ground) => {
+    el("a").style.background = background
+    lift()
+    expect(picture()!.dataset.ground !== undefined).toBe(ground)
+    fire(window, "pointercancel", 0, 0)
+  })
+
   it("leaves a press that stays put a click", () => {
     fire(el("a"), "pointerdown", 10, 10)
     fire(window, "pointermove", 14, 12)
@@ -130,6 +151,37 @@ describe("useDrag", () => {
     expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
     expect(picture()).toBeNull()
     expect(el("a").dataset.lifted).toBeUndefined()
+  })
+
+  it("swallows the click of a button let go long after Escape", () => {
+    vi.useFakeTimers()
+    lift()
+    act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
+    act(() => vi.advanceTimersByTime(700))
+    fire(window, "pointerup", 14, 12)
+    act(() => el("a").click())
+    expect(heard.click).not.toHaveBeenCalled()
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
+  it("puts it back when the button was let go out of hearing, and hears the next click", () => {
+    vi.useFakeTimers()
+    lift()
+    fire(window, "pointermove", 50, 60, { buttons: 0 })
+    expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
+    expect(picture()).toBeNull()
+    act(() => vi.advanceTimersByTime(700))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
+  it("hears a key's click right after a drag", () => {
+    lift()
+    act(() => void window.dispatchEvent(new Event("blur")))
+    act(() => void el("a").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
   })
 
   it("drags nothing with another button, with Control, or from a field", () => {
