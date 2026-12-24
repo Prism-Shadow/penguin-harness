@@ -44,24 +44,19 @@ describe("titleBarWindowOptions", () => {
     const options = titleBarWindowOptions("darwin");
     expect(options.titleBarStyle).toBe("hiddenInset");
     if (options.titleBarStyle !== "hiddenInset") return;
-    // The row (window-chrome.css): a gap of 2 spacing units, then a pane header of 12.
+    // The row (window-chrome.css), in spacing units.
     const css = (file: string) =>
       fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     const unit =
       16 *
       Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("ui/src/themes/modern/tokens.css"))?.[1]);
-    const gap = Number(
-      /--window-top-gap: calc\(var\(--spacing\) \* (\d+)\)/.exec(
+    const row = Number(
+      /--window-top-row: calc\(var\(--spacing\) \* (\d+)\)/.exec(
         css("web/src/window-chrome.css"),
       )?.[1],
     );
-    const header = Number(
-      /--pane-header-height: calc\(var\(--spacing\) \* (\d+)\)/.exec(
-        css("kit/src/styles/style-penguin.css"),
-      )?.[1],
-    );
-    expect(options.trafficLightPosition).toEqual(trafficLightPosition((gap + header / 2) * unit));
-    expect(options.titleBarOverlay).toEqual({ height: Math.round((gap + header) * unit) });
+    expect(options.trafficLightPosition).toEqual(trafficLightPosition((row / 2) * unit));
+    expect(options.titleBarOverlay).toEqual({ height: Math.round(row * unit) });
   });
 
   it("starts the traffic lights where a page last had its row", () => {

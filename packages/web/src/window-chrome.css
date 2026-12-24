@@ -105,8 +105,7 @@
 
 /* The desktop window. `data-window-controls` is set on <html> only inside the desktop shell. */
 :root[data-window-controls] body {
-  --window-top-gap: calc(var(--spacing) * 2);
-  --window-top-row: calc(var(--window-top-gap) + var(--pane-header-height));
+  --window-top-row: calc(var(--spacing) * 10);
   /* What an overlay pinned to the window's top keeps clear of (the find bar, the sign-in page). */
   --window-band-height: var(--window-top-row);
   --window-controls-width: 0px;
@@ -119,7 +118,7 @@
 }
 @media (width < 48rem) {
   :root[data-window-controls] body {
-    --window-top-gap: 0px;
+    --window-top-row: var(--pane-header-height);
   }
 }
 
@@ -129,22 +128,21 @@
   position: fixed;
   inset-block-start: 0;
   width: 0;
-  height: calc(var(--window-top-gap) + var(--pane-header-height) / 2);
+  height: calc(var(--window-top-row) / 2);
   visibility: hidden;
 }
 
 .ui-shell {
-  /* The row: the window edge's gap, then one pane header, the line every header stands on. */
-  --shell-gap: calc(var(--spacing) * 2);
-  --shell-row: calc(var(--shell-gap) + var(--pane-header-height));
-  --card-gap: var(--shell-gap);
-  /* The row's buttons: the sidebar's own on the icon column, and where the last one ends. */
-  --shell-nav-start: calc(var(--sidebar-width-icon) / 2 - var(--spacing) * 3.5);
-  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 7);
+  --card-gap: calc(var(--spacing) * 2);
+  /* Where the card starts while the sidebar is hidden: the gap it keeps from every edge. */
+  --sidebar-width-icon: var(--card-gap);
+  /* The row's buttons: the sidebar's own over the icons of its rows, and where the last one ends. */
+  --shell-nav-start: calc(var(--spacing) * 1.75);
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 15);
   --card-radius: var(--radius-xl);
 }
 :root[data-window-controls] .ui-shell {
-  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 23);
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 31);
 }
 /* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
    lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
@@ -183,6 +181,15 @@
 }
 
 @media (width >= 48rem) {
+  /* The window's top row: little more than its buttons, which stand on its middle line. A page's own
+     header, a right dock's and every bar under them have its height. */
+  .ui-shell {
+    --pane-header-height: calc(var(--spacing) * 10);
+  }
+  .ui-shell :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    border-block-end-width: 0;
+  }
+
   /* The clock, and a right dock's header, which has more than one thing to follow. */
   .ui-shell :is(.shell-card, .pk-dock-header),
   .ui-shell .pk-dock-header::before {
@@ -213,8 +220,7 @@
     display: block;
     position: absolute;
     pointer-events: none;
-    inset-block: calc(var(--card-gap) + (var(--shell-row) - var(--card-gap)) * (1 - var(--fold)))
-      var(--card-gap);
+    inset-block: var(--pane-header-height) var(--card-gap);
     inset-inline: var(--fold-x) var(--card-gap);
   }
   .shell-card[data-recessed] {
@@ -246,12 +252,9 @@
     z-index: var(--layer-sticky);
   }
   .ui-shell [data-slot="sidebar-container"] {
-    inset-block-start: var(--shell-row);
+    inset-block-start: var(--pane-header-height);
     width: var(--sidebar-width);
     transition: none;
-  }
-  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container {
-    width: var(--sidebar-width-icon);
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     background-color: transparent;
@@ -270,7 +273,7 @@
   }
   /* The page, over the card and clear, so what it stands on is the card or the chrome. */
   .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
-    margin-block: var(--shell-gap) var(--card-gap);
+    margin-block: 0 var(--card-gap);
     margin-inline: 0 var(--card-gap);
     border-radius: 0 0 var(--card-radius) var(--card-radius);
     background-color: transparent;
@@ -290,11 +293,7 @@
   .ui-shell .pk-dock[data-side="right"] {
     border-inline-start: 0;
   }
-  .ui-shell .pk-dock[data-side="right"] [data-slot="dock-header"] {
-    border-color: color-mix(in oklab, var(--border) calc(var(--fold) * 100%), transparent);
-  }
-  .ui-shell .pk-dock[data-side="right"][data-state="open"]::before,
-  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
+  .ui-shell .pk-dock[data-side="right"][data-state="open"]::before {
     content: "";
     position: absolute;
     z-index: var(--layer-sticky);
@@ -304,10 +303,6 @@
     width: 1px;
     background-color: var(--border);
   }
-  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
-    inset-block: 0 -1px;
-    opacity: var(--fold);
-  }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
      its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
      needs no fill where the card or the chrome shows. */
@@ -316,8 +311,7 @@
       max(0px, max(var(--fold-x), var(--shell-nav-end)) - var(--dock-left)) + var(--spacing) * 2
     );
   }
-  .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before,
-  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"]::before {
+  .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before {
     display: none !important;
   }
   .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
@@ -326,7 +320,7 @@
   .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen="full"]) > [data-session-column] {
     visibility: hidden;
   }
-  .ui-shell[data-sidebar="collapsed"]
+  .ui-shell
     .pk-dock[data-side="right"]
     [data-fullscreen]:not([data-fullscreen="full"])
     > [data-dock-content] {
@@ -336,9 +330,7 @@
       background: var(--background);
     }
   }
-  .ui-shell[data-sidebar="collapsed"]
-    [data-dock-row]:has(> .pk-dock[data-fullscreen])
-    [data-top-row] {
+  .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen]) [data-top-row] {
     visibility: hidden;
   }
   /* Its corners are the card's, where it reaches them. */
@@ -352,20 +344,14 @@
     > [data-dock-content] {
     border-end-end-radius: var(--card-radius);
   }
-  .ui-shell[data-sidebar="collapsed"]
-    .pk-dock[data-side="bottom"]
-    [data-fullscreen]
-    > [data-dock-content],
-  .ui-shell[data-sidebar="collapsed"]
-    .pk-dock[data-side="right"]
-    [data-fullscreen]
-    [data-dock-body],
-  .ui-shell[data-sidebar="collapsed"]
+  .ui-shell .pk-dock[data-side="bottom"] [data-fullscreen] > [data-dock-content],
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-dock-body],
+  .ui-shell
     [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
     > [data-pane="right"] {
     border-start-start-radius: var(--card-radius);
   }
-  .ui-shell[data-sidebar="collapsed"]
+  .ui-shell
     [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
     .pk-dock[data-side="bottom"]
     [data-fullscreen]
@@ -381,7 +367,7 @@
     > [data-pane="right"] {
     overflow: clip;
   }
-  .ui-shell[data-sidebar="collapsed"]
+  .ui-shell
     [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
     > [data-pane="right"] {
     border-start-end-radius: var(--card-radius);
@@ -405,7 +391,7 @@
     overflow: clip;
     border-end-start-radius: var(--card-radius);
   }
-  .ui-shell[data-page-beside="rail"]
+  .ui-shell[data-page-beside]
     :is(
       [data-slot="page-bar"]:not([data-disabled])
         > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
@@ -414,7 +400,7 @@
     border-start-start-radius: var(--card-radius);
     border-start-end-radius: var(--card-radius);
   }
-  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-side="right"] [data-dock-body] {
+  .ui-shell .pk-dock[data-side="right"] [data-dock-body] {
     border-start-end-radius: var(--card-radius);
     overflow: clip;
   }
@@ -607,14 +593,14 @@
     content: "";
     position: absolute;
     pointer-events: none;
-    inset-block-end: -1px;
+    inset-block-end: 0;
     inset-inline: calc(var(--sidebar-width) - var(--shell-bar-start)) 0;
     height: 1px;
     background-color: var(--shell-line, var(--border));
+    opacity: var(--row-rule, 0);
   }
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
-    opacity: var(--row-rule, 0);
   }
   /* Under an open find bar with a line of its own, the rule is on the card in both states (beside the
      rail, see `--find-line`). */
@@ -651,73 +637,12 @@
     padding-block-start: calc(var(--spacing) * 6);
   }
 
-  /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
-     fades as the edge passes over it; what only the rail shows fades in as that has gone. Either is
-     there for as long as the fold runs, and hidden at rest in the other state. */
-  .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
-    width: var(--sidebar-width);
-  }
-  /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
-     so its fill and its focus ring are the rail's when folded. */
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
-    width: var(--sidebar-width);
-  }
-  [data-resizing] > .ui-shell [data-fold-rows] {
-    --row-open: 0px;
-  }
-  .ui-shell [data-fold-rows] .sidebar-row {
-    width: 100%;
-    transition-property: color, background-color;
-    transition-duration: var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-effects-fast);
-  }
-  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
-    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
-  }
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
-    width: auto;
-  }
-  /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
-     them, so none of a list's own lies under one. */
-  .ui-shell {
-    --rail-foot: calc(var(--spacing) * 19.5);
-  }
-  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
-    margin-block-end: var(--rail-foot);
-  }
-  .sidebar-foot-rail {
-    position: absolute;
-    inset-block-end: calc(100% - var(--spacing) * 1.5);
-    inset-inline-start: calc(var(--spacing) * 2);
-    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
-  }
-  .ui-shell[data-folding] .sidebar-search {
-    overflow: clip;
-    border-radius: var(--radius-md);
-  }
-  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"]
-    .pk-sidebar-container
-    [data-only="open"]:not(.sidebar-foot > *) {
-    opacity: 0;
-  }
-  /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
-  .ui-shell[data-sidebar="expanded"]
-    .pk-sidebar-container
-    [data-only="rail"]:not(.sidebar-foot-rail) {
+  /* Hidden, the column is skipped where it lies: out of the tab order and of a screen reader's
+     tree, at the price of one box, and with its scroll kept. */
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container {
     pointer-events: none;
   }
-  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
-    .pk-sidebar-container
-    [data-only="open"]:not(.pk-sidebar-content) {
-    visibility: hidden;
-  }
-  /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
-     element there. Skipping them hides them as well, from the keyboard and from a screen reader
-     too, and touches the one box. It keeps their scroll. */
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-content[data-only="open"] {
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) [data-sidebar-layout] {
     content-visibility: hidden;
   }
 
@@ -848,10 +773,10 @@
   padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
 }
 
+[data-only="rail"] {
+  display: none;
+}
 @media (width < 48rem) {
-  [data-only="rail"] {
-    display: none;
-  }
   /* In the sheet nothing folds: the icon stands where the lists' own do. */
   .sidebar-row-icon {
     width: calc(var(--spacing) * 4 + 16px);
@@ -875,7 +800,7 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline: 0;
-  height: var(--shell-row);
+  height: var(--pane-header-height);
 }
 .shell-nav-line {
   position: relative;
@@ -883,7 +808,6 @@
   z-index: var(--layer-sticky-head);
   width: fit-content;
   height: var(--pane-header-height);
-  margin-block-start: var(--shell-gap);
   padding-inline-start: var(--shell-nav-start);
 }
 @media (width >= 48rem) {
@@ -935,7 +859,6 @@
 @media (width < 48rem) {
   :root[data-window-controls] .ui-shell {
     --card-gap: 0px;
-    --shell-gap: 0px;
   }
   /* The bar's buttons stand centred above its hairline. */
   .window-row-line {
@@ -965,16 +888,13 @@
   }
 }
 
-/* What drags the window: the gap above everything (index.html's strip), the row
+/* What drags the window: the row's height across every page (index.html's strip), the row
    (`data-window-drag`) and the page's top bar, minus every control on them. Electron folds the
    page's app regions in document order, a later region over an earlier one, whatever paints on
    top; the page's bar starts after the row's buttons, so it never takes their clicks. A drag region
    swallows the pointer, so anything floating over one is marked no-drag too: a menu, a popover or
    a dialog opened over the row stays usable. The window's own buttons on Windows and Linux are kept
    by the kit (pk-title-bar-controls). A dock's header is dragged itself, to move the dock. */
-:root[data-window-controls] .window-drag-strip {
-  height: var(--window-top-gap);
-}
 :root[data-window-controls]
   .ui-shell
   :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {

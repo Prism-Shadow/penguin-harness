@@ -209,7 +209,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               },
             )}
           {navEntries.map(renderNavEntry)}
+          {/* From `md` up the search is a button on the window's top row (window-chrome.tsx). */}
           {!inCompany &&
+            onNavigate !== undefined &&
             controlRow(
               "search",
               SearchIcon,
@@ -218,7 +220,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               () => {
                 // Opens the search palette on All; a second click leaves it open (never a toggle).
                 openPalette();
-                onNavigate?.();
+                onNavigate();
               },
               { opensWindow: true },
             )}

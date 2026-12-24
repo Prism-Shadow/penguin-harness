@@ -415,7 +415,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           />
         </>
       )}
-      {!fullScreen && <WindowNav />}
+      {!fullScreen && <WindowNav note={column.menuNote} />}
       <AppShellBody>
         <ShellCard recessed={recessed} alone={fullScreen} />
         {!fullScreen && (
@@ -657,7 +657,6 @@ function FoldingShell({
             sidebarWidth === null
               ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
               : `${Math.max(sidebarMin, sidebarWidth)}px`,
-          "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }
     >

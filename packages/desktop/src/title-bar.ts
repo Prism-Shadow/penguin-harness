@@ -27,16 +27,10 @@ export const TITLE_BAR_HEIGHT = 36;
 
 /**
  * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
- * at its text size (a spacing unit of 4.48px): the window edge's gap above the content pane, 2
- * units, plus a pane header of 12.
+ * at its text size: 10 spacing units of 4.48px, with everything on its middle line.
  */
-const DEFAULT_TOP_ROW_HEIGHT = 63;
-
-/**
- * Where that row's buttons are centred: on the pane header's line, below the gap. Half the row's
- * height would put the lights above it, and they would drop as the first page loads.
- */
-const DEFAULT_ROW_CENTER = 35.84;
+const DEFAULT_TOP_ROW_HEIGHT = 45;
+const DEFAULT_ROW_CENTER = 22.4;
 
 /** The traffic lights' left edge, in points from the window's left, whatever the page's zoom. */
 export const TRAFFIC_LIGHT_X = 16;
