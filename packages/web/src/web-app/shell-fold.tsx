@@ -178,9 +178,7 @@ class Fold {
     const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
     if (!at || !going || !this.shell.contains(going)) return;
     const name = at.getAttribute("aria-label");
-    const row = at
-      .closest('[data-sidebar="menu-item"]')
-      ?.querySelector<HTMLElement>(".sidebar-row");
+    const row = at.closest('[data-sidebar="menu-item"]')?.querySelector<HTMLElement>("[data-cell]");
     const twin = [
       ...this.shell.querySelectorAll<HTMLElement>(
         `.pk-sidebar-container [data-only="${shows}"] button`,

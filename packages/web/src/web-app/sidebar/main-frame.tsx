@@ -52,7 +52,7 @@ import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/ses
 import { opensInOwnWindow } from "../../lib/account-menu";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
+import { OpenOnly } from "./fold-row";
 
 /** The New chat page. */
 const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
@@ -152,8 +152,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   ) => {
     const button = (
       <SidebarMenuButton
+        icon={<ControlIcon icon={icon} />}
         size="compact"
-        className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
+        className={ROW_MENU_MARK}
         isActive={active}
         aria-current={active ? "page" : undefined}
         aria-haspopup={opensWindow ? "dialog" : undefined}
@@ -168,11 +169,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         onClick={onClick}
       />
     );
-    const content = (
-      <RowFill icon={<ControlIcon icon={icon} />}>
-        <span>{label}</span>
-      </RowFill>
-    );
+    const content = <span>{label}</span>;
     return page === undefined ? (
       <SidebarMenuItem key={key}>{cloneElement(button, undefined, content)}</SidebarMenuItem>
     ) : (

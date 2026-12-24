@@ -381,6 +381,9 @@ On a touch screen, every row and its action grow to a size a finger can hit.
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
 | `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
+| `icon`     | `ReactNode`                         | —           |
+
+`icon` puts the row's icon in a cell that stays where it is while the sidebar folds. See [Folding without reflow](#folding-without-reflow).
 
 ### Filled
 
@@ -590,6 +593,16 @@ With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`
 
 ```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
+  <div data-sidebar-layout="expanded">
+    <SidebarMenu compact>
+      <SidebarMenuItem>
+        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="Inbox">
+          <span>Inbox</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </div>
 </Sidebar>
 ```
+
+A row of that column takes its icon as `icon`, not as a child. The icon stands in a cell 6.5 units wide, the same in both states, and the rest of the row is laid out once and cut at the row's end. Set `--sidebar-row-width` on the column to the row's length in the open sidebar, and a folded row keeps its label's layout: `calc(var(--sidebar-width) - var(--spacing) * 4)` with the usual padding. `SidebarMenuIcon` is that cell by itself, for a row that is no button, such as a search field.

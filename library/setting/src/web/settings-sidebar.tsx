@@ -22,6 +22,7 @@ import {
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
+  SidebarMenuIcon,
   SidebarMenuItem,
   SearchInput,
   cn,
@@ -30,10 +31,7 @@ import {
 import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";
 import {
   ControlIcon,
-  RowFill,
-  RowIcon,
   S,
-  SIDEBAR_ROW,
   parseSettingsPath,
   settingsPath,
   useAuth,
@@ -115,9 +113,10 @@ export function SettingsNavList({
           ...group.categories.map((category) => (
             <SidebarMenuItem key={category}>
               <SidebarMenuButton
+                icon={<PageIconMark name={category} line />}
                 variant="filled"
                 size="compact"
-                className={cn(SIDEBAR_ROW, touch && "h-11 text-base")}
+                className={touch ? "h-11 text-base" : undefined}
                 tooltip={titleOf(category)}
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
@@ -126,9 +125,7 @@ export function SettingsNavList({
                   : { "aria-describedby": `settings-group-${group.key}` })}
                 render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
               >
-                <RowFill icon={<PageIconMark name={category} line />}>
-                  <span>{titleOf(category)}</span>
-                </RowFill>
+                <span>{titleOf(category)}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )),
@@ -154,7 +151,7 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
       {folded && (
         <SidebarMenuButton
           size="compact"
-          className={`absolute inset-0 ${SIDEBAR_ROW}`}
+          className="absolute inset-0"
           aria-label={S.settingsPage.searchLabel}
           tooltip={S.settingsPage.searchLabel}
           onClick={() => {
@@ -163,9 +160,9 @@ function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
           }}
         />
       )}
-      <RowIcon>
+      <SidebarMenuIcon className="pointer-events-none absolute start-0 top-0 text-muted-foreground peer-hover/menu-button:text-inherit">
         <ControlIcon icon={SearchIcon} />
-      </RowIcon>
+      </SidebarMenuIcon>
     </div>
   );
 }
@@ -180,23 +177,19 @@ export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+              icon={
+                <span className="flex rtl:-scale-x-100">
+                  <ControlIcon icon={ArrowLeftIcon} />
+                </span>
+              }
               size="compact"
-              className={SIDEBAR_ROW}
               tooltip={{ hidden: false, children: S.settingsPage.exitHint }}
               onClick={() => {
                 leave();
                 onNavigate?.();
               }}
             >
-              <RowFill
-                icon={
-                  <span className="flex rtl:-scale-x-100">
-                    <ControlIcon icon={ArrowLeftIcon} />
-                  </span>
-                }
-              >
-                <span>{S.settingsPage.exit}</span>
-              </RowFill>
+              <span>{S.settingsPage.exit}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
