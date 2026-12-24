@@ -34,7 +34,7 @@
  * Card, with sortable heads and ContextMenus on the rows.
  *
  * The table answers the width the page is given, not the window's (the PageFrame's container): under
- * 42rem — a phone, or a tablet with the navigation open — the status and figure columns fold into
+ * 56rem — a phone, a small window, or the largest text in a usual one — the status and figure columns fold into
  * each row (STACKED / WIDE below), so nothing the row is for is ever off-screen.
  */
 import {
@@ -156,9 +156,9 @@ import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
 /** Shown only while the page is narrower than the table's columns need (stacked rows). */
-const STACKED = "@2xl/page-frame:hidden";
+const STACKED = "@4xl/page-frame:hidden";
 /** Shown only while the page holds the table's columns. */
-const WIDE = "@max-2xl/page-frame:hidden";
+const WIDE = "@max-4xl/page-frame:hidden";
 
 const DEFAULT_IDLE_LIMIT = 5;
 const IDLE_LIMIT_STEP = 10;
@@ -1146,7 +1146,7 @@ function SessionTable({
     <Kind.Provider value={kind}>
       <Card size="sm">
         <CardContent>
-          <Table className="@max-2xl/page-frame:table-fixed">
+          <Table className="@max-4xl/page-frame:table-fixed">
             <SessionTableHeader sort={sort} onSort={onSort} />
             <TableBody>{children}</TableBody>
           </Table>
@@ -1242,6 +1242,7 @@ function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null
   );
 }
 
+// ui-allow hand-twin: one muted line of text inside a table's row, no label over a value as a Stat has
 /**
  * A row's figures as one muted line with their units and no label row ("12.6k Token · 8.1% CPU ·
  * 96 MB"), shown only while the rows are stacked. A figure nobody could take is left out, and a row
@@ -1492,7 +1493,7 @@ function UserCard({
         <CardDescription>{words.userSessions(sessionCount)}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Table className="@max-2xl/page-frame:table-fixed">
+        <Table className="@max-4xl/page-frame:table-fixed">
           <SessionTableHeader sort={sort} onSort={onSort} />
           <TableBody>
             {user.apps.map((app) => (
@@ -1585,7 +1586,7 @@ function SessionGroup({
               {words.userSessions(sessions.length)}
             </span>
             {(meta !== undefined || id !== undefined) && (
-              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-2xl/page-frame:basis-full @max-2xl/page-frame:ps-6">
+              <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground @max-4xl/page-frame:basis-full @max-4xl/page-frame:ps-6">
                 {meta !== undefined && <Truncate className="min-w-0">{meta}</Truncate>}
                 {id !== undefined && <span className="shrink-0">{id}</span>}
               </span>
@@ -1884,14 +1885,14 @@ function activityOf(session: TaskSessionInfo): string {
   return `${label} ${code}`;
 }
 
-/** The line under a session's title: only what differs from row to row. */
+/** The line under a session's title: only what differs from row to row. What it does now is cut last. */
 function SessionFacts({ facts }: { facts: readonly (string | false | null)[] }) {
   const shown = facts.filter((fact): fact is string => typeof fact === "string");
   if (shown.length === 0) return null;
   return (
-    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-2xl/page-frame:flex-wrap">
+    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-4xl/page-frame:flex-wrap">
       {shown.map((fact, i) => (
-        <Truncate key={i} className={i === 0 ? "min-w-0" : "min-w-0 shrink-0 max-w-1/2"}>
+        <Truncate key={i} className={i === 0 ? "min-w-0" : "min-w-0 shrink-[4]"}>
           {fact}
         </Truncate>
       ))}
@@ -2016,7 +2017,7 @@ function ProcessRow({
                 as the kit's TraceTarget cuts one, so its program and first arguments stay. Stacked, the command takes a line of its own and
                 the pid drops under it: the command is what the row is for, so it is set at the
                 figures' 14px and the words around it at 12px. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @2xl/page-frame:flex-nowrap">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8 @4xl/page-frame:flex-nowrap">
               <span className="shrink-0 text-xs font-medium text-muted-foreground">
                 {display.label}
               </span>
@@ -2025,13 +2026,13 @@ function ProcessRow({
                   label={words.openSession}
                   shown={isSelected}
                   onOpen={openSubagentSession}
-                  className="@2xl/page-frame:order-last"
+                  className="@4xl/page-frame:order-last"
                 />
               )}
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="flex min-w-0 items-center gap-2 @max-2xl/page-frame:basis-full" />
+                    <span className="flex min-w-0 items-center gap-2 @max-4xl/page-frame:basis-full" />
                   }
                 >
                   <code className="flex min-w-0 font-mono text-sm text-foreground">
@@ -2040,7 +2041,7 @@ function ProcessRow({
                     </Truncate>
                   </code>
                   {display.subtitle !== undefined && (
-                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-2xl/page-frame:hidden">
+                    <span className="min-w-0 shrink-[2] truncate text-xs text-muted-foreground @max-4xl/page-frame:hidden">
                       {display.subtitle}
                     </span>
                   )}

@@ -73,6 +73,7 @@ import {
   MotionItem,
   MotionList,
   Skeleton,
+  toast,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -85,7 +86,6 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   api,
   useProject,
@@ -306,7 +306,7 @@ export function MachinesPage() {
     setError(refused);
     const landed = count - answer.refused.length;
     if (landed > 0) {
-      toastSuccess(
+      toast.success(
         verb === "use"
           ? S.machines.addDialog.addedInstalling(landed)
           : S.machines.addDialog.added(landed),

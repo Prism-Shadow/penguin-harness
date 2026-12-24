@@ -366,6 +366,7 @@ function rowFacts(machine: MachineInfo): string[] {
   return facts;
 }
 
+// ui-allow hand-twin: a kit Item in the page's InsetGroup; only its name says card
 export function MachineCard({
   machine,
   job,
