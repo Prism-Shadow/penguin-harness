@@ -336,6 +336,21 @@
     pointer-events: none;
   }
 
+  .pk-app-icon-owned {
+    position: relative;
+    display: flex;
+    width: fit-content;
+  }
+
+  .pk-app-icon-owner {
+    position: absolute;
+    inset: auto --spacing(-1) --spacing(-1) auto;
+    display: flex;
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 2px var(--tile);
+    pointer-events: none;
+  }
+
   /* A third party's mark, white over its tile, at its own size where a row sizes the icons in it. */
   .pk-app-icon > :not(img) {
     position: relative;
@@ -343,11 +358,66 @@
     height: 58% !important;
   }
 
+  /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
+  .pk-drag-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--layer-drag-preview, 140);
+    cursor: grabbing;
+    touch-action: none;
+    user-select: none;
+
+    &[data-settling] {
+      pointer-events: none;
+    }
+  }
+
+  .pk-drag-picture {
+    position: absolute;
+    display: grid;
+    grid-template: 100% / 100%;
+    list-style: none;
+    scale: 1.03;
+    will-change: translate, scale;
+    transition: scale var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+
+    @starting-style {
+      scale: 1;
+    }
+
+    &[data-ground] {
+      background: var(--popover);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: 0 18px 48px -12px var(--shadow-key), 0 0 0 1px var(--edge-soft);
+      transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+
+      @starting-style {
+        opacity: 0;
+      }
+    }
+
+    & > * {
+      position: relative;
+      margin: 0;
+    }
+  }
+
+  .pk-drag-layer[data-settling] > .pk-drag-picture::before {
+    opacity: 0;
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
     gap: --spacing(3);
     grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
+    grid-auto-rows: 1fr;
   }
 
   /* A grid of one cell, so its card stretches to the row's height (the tallest card's). The cell
@@ -413,38 +483,28 @@
   }
 
 
-  .pk-destination-item[data-lifted=""] {
-    opacity: 0.4;
-  }
+  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
+  .pk-destination-item[data-lifted] {
+    border-radius: var(--radius-3xl);
+    background: oklch(from var(--foreground) l c h / 0.035);
 
-  /* A drag's landing line, in the middle of the gap beside the item. */
-  .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
-    content: "";
-    position: absolute;
-    inset-block: --spacing(4);
-    inset-inline-start: --spacing(-1.75);
-    width: 2px;
-    background: var(--primary);
-  }
-
-  .pk-destination-item[data-drop=after]::before {
-    inset-inline: auto --spacing(-1.75);
+    & > .pk-destination-card {
+      opacity: 0;
+    }
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
-     the page. It stretches to its row (its item is a one-cell grid) and keeps two lines for its name,
-     so every icon in a grid sits on one line; 3:2 is its least height, and a narrow card grows to its
-     content. The name and the badge share the first row, so a name never runs under a badge, whatever
+     the page. It is as high as its name and its icon, and every card of a grid as the highest one
+     (its item is a one-cell grid in rows of one height), so the icons of a row sit on one line. The name and the badge share the first row, so a name never runs under a badge, whatever
      its width. The clear outline is its edge in forced colours, where no shadow is drawn. */
   .pk-destination-card {
     position: relative;
     isolation: isolate;
     display: grid;
     grid-template: auto 1fr / minmax(0, 1fr) auto;
-    row-gap: --spacing(3);
+    row-gap: --spacing(4);
     width: 100%;
     align-self: stretch;
-    aspect-ratio: 3 / 2;
     padding: --spacing(4);
     overflow: clip;
     border-radius: var(--radius-3xl);
@@ -455,7 +515,7 @@
     transition: scale var(--duration-press) var(--ease-out);
   }
 
-  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
+  .pk-destination-card:active:not(:focus-visible) {
     background: oklch(from var(--tile) calc(l - 0.04) c h);
     scale: 0.98;
   }
@@ -472,7 +532,6 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    min-height: 2lh;
     font-size: var(--text-base);
     line-height: var(--leading-snug);
     font-weight: var(--font-weight-medium);
@@ -483,6 +542,7 @@
   .pk-destination-card-icon {
     z-index: -1;
     display: flex;
+    gap: --spacing(1);
     grid-area: 2 / 1;
     align-self: end;
     transform-origin: 0 100%;
@@ -505,8 +565,7 @@
     transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
   }
 
-  .pk-destination-card:is([data-popup-open], :focus-visible),
-  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:is(:hover, :active) {
+  .pk-destination-card:is([data-popup-open], :focus-visible, :hover, :active) {
     & .pk-app-icon::before {
       opacity: 1;
     }
@@ -517,12 +576,42 @@
   }
 
   /* On the name's first line. */
+  .pk-destination-card-skeleton {
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+
+    .pk-destination-card-title > & {
+      width: 66%;
+      height: --spacing(4);
+      margin-block: calc((1lh - --spacing(4)) / 2);
+    }
+  }
+
+  /* Over the icon's row, from its other end; it is cut before it reaches the icon. */
+  .pk-destination-card-note {
+    grid-area: 2 / 1 / auto / -1;
+    align-self: end;
+    justify-self: end;
+    max-width: calc(100% - --spacing(9));
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   .pk-destination-card-badge {
     display: flex;
     grid-area: 1 / 2;
     align-items: center;
     height: calc(var(--text-base) * var(--leading-snug));
     margin-inline-start: --spacing(1);
+
+    & svg {
+      width: --spacing(4);
+      height: --spacing(4);
+    }
   }
 
   /* MARK: Badge */
@@ -776,13 +865,13 @@
     @apply gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
-  /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
-     filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
-     pressed, back to shadow-4 with the pressed wash. The change fades on effects.fast (the wash is an
-     inset shadow, MOTION below). A flat card keeps the ring alone. An EntityCard with a stretched
-     title and an interactive Item are interactive cards too. */
+  /* An interactive card (one target as a whole: a stretched link or button inside) answers with its
+     ground: the hover wash over the fill, the pressed wash while pressed, faded on effects.fast (an
+     inset shadow, MOTION below). It keeps the ring alone and never lifts: no edge with a small
+     shadow (DESIGN.md, Elevation). An EntityCard with a stretched title and an interactive Item are
+     interactive cards too. */
   .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
-    @apply relative shadow-4 hover:shadow-8 active:shadow-4 has-focus-visible:ring-2 has-focus-visible:ring-ring;
+    @apply relative shadow-none has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 
   .pk-card-header {
@@ -1709,6 +1798,10 @@
 
   .pk-item-variant-default {
     @apply border-transparent;
+  }
+
+  .pk-item-variant-default[data-interactive] {
+    @apply border-border;
   }
 
   .pk-item-variant-outline {
@@ -7441,9 +7534,8 @@
     transition-property: translate, scale, opacity, background-color, color !important;
   }
 
-  /* An interactive card's hover and press: shadow-4 to shadow-8 and the wash over its fill, drawn
-     as an inset shadow so both are one interpolable box-shadow (a background-image wash cannot
-     fade). The muted shapes in it take the same wash (MARK: Entity Card). */
+  /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which
+     fades (a background-image wash cannot). The muted shapes in it take the same wash (MARK: Entity Card). */
   :is(.pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]) {
     --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
     transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);

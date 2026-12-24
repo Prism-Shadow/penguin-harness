@@ -1,32 +1,30 @@
 /**
- * Where the full-page workbench's exit ball rests and whether it is tucked away: one browser
- * preference, shared by every full-page workbench and never carried to the account
+ * Where the full-page workbench's exit ball rests: one browser preference, shared by every full-page workbench and never carried to the account
  * (lib/install-scope.ts registers the key as this browser's). The value is one JSON object,
- * `{"side":"right","ratio":1,"tucked":false}` (`ratio` from 0 at the top of the page to 1 at the
- * bottom: the kit `FloatingBall`'s `y`). Reading falls back to the corner on anything unusable, and
+ * `{"side":"right","ratio":1}` (`ratio` from 0 at the top of the page to 1 at the bottom: the kit
+ * `FloatingBall`'s `y`). The ball could be put away once, and a value stored then also says
+ * `tucked`: that is not read, as the ball is the way out and always in sight. Reading falls back to the corner on anything unusable, and
  * neither reading nor writing ever throws: blocked or full storage only costs persistence.
  */
-/** Which edge the ball rests on, how far down (0 top, 1 bottom), and whether it is tucked away. */
+/** Which edge the ball rests on, and how far down (0 top, 1 bottom). */
 export interface FloatingBallPlacement {
   side: "left" | "right";
   ratio: number;
-  tucked: boolean;
 }
 
 /** A stored value read as a placement; null for anything that is not one. */
 function coerceFloatingBallPlacement(value: unknown): FloatingBallPlacement | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const { side, ratio, tucked } = value as Record<string, unknown>;
+  const { side, ratio } = value as Record<string, unknown>;
   if (side !== "left" && side !== "right") return null;
   if (typeof ratio !== "number" || !Number.isFinite(ratio)) return null;
-  if (tucked !== undefined && typeof tucked !== "boolean") return null;
-  return { side, ratio: Math.min(1, Math.max(0, ratio)), tucked: tucked ?? false };
+  return { side, ratio: Math.min(1, Math.max(0, ratio)) };
 }
 
 export const EXIT_BALL_KEY = "penguin.workbench.exitBall";
 
 /** The bottom-right corner, where the text button used to be. */
-export const DEFAULT_EXIT_BALL: FloatingBallPlacement = { side: "right", ratio: 1, tucked: false };
+export const DEFAULT_EXIT_BALL: FloatingBallPlacement = { side: "right", ratio: 1 };
 
 /** The storage the ball reads and writes — localStorage, or a stub in tests. */
 export type ExitBallStorage = Pick<Storage, "getItem" | "setItem">;
@@ -64,9 +62,9 @@ export function writeExitBall(
   placement: FloatingBallPlacement,
   storage: ExitBallStorage | null = defaultStorage(),
 ): void {
-  const { side, ratio, tucked } = placement;
+  const { side, ratio } = placement;
   try {
-    storage?.setItem(EXIT_BALL_KEY, JSON.stringify({ side, ratio, tucked }));
+    storage?.setItem(EXIT_BALL_KEY, JSON.stringify({ side, ratio }));
   } catch {
     // Private-mode or full storage only costs persistence; this page still follows the ball.
   }

@@ -9,6 +9,7 @@
  * - Given an ordinary range, the ticks read as every other amount does (at most three decimals).
  * - Given the keyboard on a tiny range, a point's bubble keeps the amounts' format, not the axis's.
  * - Given a range that cost nothing, the axis is a single plain zero, in dollars and in yuan.
+ * - Given a cost line, the ground under it is as faint as Recharts' own area: 60 % of its gradient.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,5 +132,13 @@ describe("the cost trend chart's y axis", () => {
   it("labels a range that cost nothing with a single zero", async () => {
     expect(yLabels(await chart([0, 0]))).toEqual(["$0"]);
     expect(yLabels(await chart([0, 0, 0], "CNY"))).toEqual(["¥0"]);
+  });
+});
+
+describe("the ground under the cost line", () => {
+  it("is as faint as an area of Recharts", async () => {
+    const area = (await chart([3, 12, 7])).querySelector('[data-mark="area"]')!;
+    expect(area.getAttribute("fill")).toMatch(/^url\(#/);
+    expect(area.getAttribute("fill-opacity")).toBe("0.6");
   });
 });

@@ -1,0 +1,60 @@
+---
+title: Create Menu
+description: One button with a plus that makes a new thing, and a menu of the ways to make it.
+descriptionZh: "一个带加号的新建按钮，点开是新建的几种方式。"
+base: base
+component: true
+---
+
+<ComponentPreview name="create-menu-demo" previewClassName="h-72" />
+
+- One thing, one button: the ways to make it stand in its menu, not beside each other in the bar. With a single way, use a [Button](/docs/components/button).
+- The button names what it makes. Each way names what happens ("Import a file") and says in one short line what a person gets or needs.
+- The likeliest way comes first. No icons and no lines between the ways.
+- Filled where creating is the page's main action, `outline` where something else is.
+- An empty list can show the ways as buttons in its [Empty](/docs/components/empty) state: there they are the only thing to do.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { CreateMenu } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<CreateMenu
+  label="New agent"
+  ways={[
+    { key: "form", title: "Fill in a form", hint: "Name, description and plugins", onSelect: () => {} },
+    { key: "import", title: "Import a file", hint: "An agent exported elsewhere", onSelect: () => {} },
+  ]}
+/>
+```
+
+## API Reference
+
+### CreateMenu
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `string` | - | What the button makes. |
+| `ways` | `CreateWay[]` | - | The ways to make it, the likeliest first. |
+| `variant` | `"default" \| "outline"` | `"default"` | `outline` on a page whose main action is another one. |
+| `size` | `"sm" \| "default"` | `"sm"` | The button's height: `sm` in a page's bar. |
+| `align` | `"start" \| "center" \| "end"` | `"end"` | Which edge of the button the menu lines up with. |
+
+Every other `Button` prop goes to the button; `disabled` closes all the ways.
+
+### CreateWay
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `key` | `string` | - | Stable within the menu. |
+| `title` | `string` | - | What happens. |
+| `hint` | `string` | - | One short line under it. |
+| `hotkey` | `string` | - | The letter that runs it while the menu is open. |
+| `disabled` | `boolean` | `false` | This way can't be used now. |
+| `onSelect` | `() => void` | - | Runs it. |
