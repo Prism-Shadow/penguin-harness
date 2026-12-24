@@ -177,7 +177,7 @@ const look = (page, gauges) =>
     };
 
     const label = [...row.lastElementChild.querySelectorAll("*")].find(
-      (el) => /^\d+%$|^—$/.test(el.textContent.trim()) && el.children.length === 0,
+      (el) => /^\d+%$|^–$/.test(el.textContent.trim()) && el.children.length === 0,
     );
     const before = label?.textContent;
     const beside = row.lastElementChild.previousElementSibling;
@@ -229,7 +229,7 @@ const look = (page, gauges) =>
     };
   }, gauges);
 
-const FIGURES = ["0%", "9%", "24%", "100%"];
+const FIGURES = ["–", "0%", "9%", "24%", "100%"];
 
 function judge(seen, name, narrowest) {
   const wrong = seen

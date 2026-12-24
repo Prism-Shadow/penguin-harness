@@ -4409,7 +4409,7 @@
   .pk-context-trigger-percent {
     @apply font-normal tabular-nums inline-grid text-start;
 
-    /* Room for two digits from the start: neither the figure nor its neighbours move as it grows. */
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
     &::after {
       content: "00%";
       height: 0;
