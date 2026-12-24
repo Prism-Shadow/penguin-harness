@@ -19,16 +19,21 @@
  * line, so a new fault under an old comment, or in place of an old one, is found. Advice is printed
  * and never fails.
  *
+ * What the screens draw by hand beside the component library is counted too, by file and kind
+ * (scripts/scan-kit-use.mjs shows the places). library/ui-rules/hand-limits.json says how many a
+ * file may still have; more fails the check, and no option raises a number.
+ *
  * Usage: node scripts/check-ui-rules.mjs [options]
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
- *   --update-baseline   takes out of the baseline what is no longer found; nothing comes in
+ *   --update-baseline   takes out of the baseline and the limits what is no longer found; nothing comes in
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tsImport } from "tsx/esm/api";
+import { HAND_KINDS, openHands, readKitUse } from "./lib/kit-use.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
@@ -171,4 +176,37 @@ if (unused.length > 0) {
   );
   for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule || "names no rule"}`);
 }
-process.exitCode = failed + unlisted.length + stale.length + unused.length > 0 ? 1 : 0;
+
+const limitsFile = join(root, "library/ui-rules/hand-limits.json");
+const limits = JSON.parse(readFileSync(limitsFile, "utf8"));
+const hands = openHands(readKitUse(root));
+const count = (files) =>
+  Object.values(files)
+    .flatMap((kinds) => Object.values(kinds))
+    .reduce((sum, n) => sum + n, 0);
+const more = Object.entries(hands).flatMap(([path, kinds]) =>
+  Object.entries(kinds)
+    .map(([kind, n]) => ({ path, kind, n, limit: limits[path]?.[kind] ?? 0 }))
+    .filter(({ n, limit }) => n > limit),
+);
+console.log(
+  `Drawn by hand beside the component library: ${count(hands)} places, at most ${count(limits)}`,
+);
+if (more.length > 0) {
+  console.log(
+    "\nMore drawn by hand than before. Use the library's part, or put the missing part or prop into the library first. What has to stay says why on the line above it: ui-allow hand-<kind>: <reason>. To see the places: node scripts/scan-kit-use.mjs --kind=<kind> --file=<path>",
+  );
+  for (const { path, kind, n, limit } of more)
+    console.log(`  ${path}: ${kind} (${HAND_KINDS[kind]}), ${n} instead of ${limit}`);
+}
+if (flags.has("--update-baseline")) {
+  const lower = {};
+  for (const [path, kinds] of Object.entries(limits))
+    for (const [kind, limit] of Object.entries(kinds)) {
+      const n = Math.min(limit, hands[path]?.[kind] ?? 0);
+      if (n > 0) (lower[path] ??= {})[kind] = n;
+    }
+  writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
+}
+process.exitCode =
+  failed + unlisted.length + stale.length + unused.length + more.length > 0 ? 1 : 0;
