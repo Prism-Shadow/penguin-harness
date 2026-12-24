@@ -12,6 +12,8 @@ const zh = {
     addresses: "点「测速」时才会请求这些地址，不带密钥：",
     idle: "还没有测过",
     running: "测速中",
+    /** The request for this one failed: this server measured nothing. */
+    unmeasured: "未测到",
     allReached: (n: number): string => `${n} 家都连得上`,
     someReached: (reached: number, n: number): string => `${n} 家里 ${reached} 家连得上`,
     noneReached: "一家也连不上",
@@ -37,6 +39,7 @@ const en: typeof zh = {
     addresses: "Only when you press Test are these addresses requested, without a key:",
     idle: "Not tested yet",
     running: "Testing",
+    unmeasured: "Not measured",
     allReached: (n) => `All ${n} answered`,
     someReached: (reached, n) => `${reached} of ${n} answered`,
     noneReached: "None answered",

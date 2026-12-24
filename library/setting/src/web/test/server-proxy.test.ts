@@ -6,7 +6,7 @@
  * - A password is nowhere on the page, while Save sends the address with it.
  * - Nobody is asked, and no provider is listed, before the test is pressed; then every provider is
  *   asked once, and each result stands beside its provider, a failure in words. One whose request
- *   failed says nothing.
+ *   failed was not measured, and says so; when all of them failed, nobody is listed.
  * - Results stay when the commands' switch is flipped, which is not their way, and go when the
  *   app's is.
  */
@@ -40,14 +40,14 @@ const TARGETS = (["openai", "gemini", "deepseek"] as const).map((provider) => ({
   url: `https://${provider}.example/models`,
 }));
 
-/** `lost`: the provider whose request never reaches this server. */
-async function openPage({ lost }: { lost?: string } = {}) {
+/** `lost`: the providers whose request never reaches this server. */
+async function openPage({ lost = [] }: { lost?: readonly string[] } = {}) {
   const server = adminSettingsServer(
     { ...STORED_SETTINGS, proxyUrl: "http://me:secret@10.0.0.2:3128", proxyForAgent: true },
     {
       targets: TARGETS,
       answer: (provider) => {
-        if (provider === lost) throw new TypeError("Failed to fetch");
+        if (lost.includes(provider)) throw new TypeError("Failed to fetch");
         return {
           ...TARGETS.find((t) => t.provider === provider)!,
           ...(provider === "gemini"
@@ -175,12 +175,21 @@ describe("the test", () => {
     expect(document.body.textContent).toContain("2 of 3 answered");
   });
 
-  it("says nothing at a provider whose request failed", async () => {
-    await openPage({ lost: "deepseek" });
+  it("says that a provider whose request failed was not measured", async () => {
+    await openPage({ lost: ["deepseek"] });
     await click(button("Test"));
     await waitFor(() => !document.body.textContent!.includes("Testing"));
-    expect(providers()).toEqual(["OpenAI187 ms", "GeminiTimed out", "DeepSeek"]);
+    expect(providers()).toEqual(["OpenAI187 ms", "GeminiTimed out", "DeepSeekNot measured"]);
     expect(document.body.textContent).toContain("1 of 3 answered");
+  });
+
+  it("lists nobody when every request failed", async () => {
+    const server = await openPage({ lost: TARGETS.map((t) => t.provider) });
+    await click(button("Test"));
+    await waitFor(() => !document.body.textContent!.includes("Testing"));
+    expect(probed(server)).toHaveLength(3);
+    expect(providers()).toEqual([]);
+    expect(document.body.textContent).toContain("Not tested yet");
   });
 
   it("keeps its results for the commands' switch and drops them for the app's", async () => {

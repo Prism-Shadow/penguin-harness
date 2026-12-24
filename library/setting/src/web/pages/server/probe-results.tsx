@@ -14,7 +14,7 @@ const Result = memo(function Result({
   waiting,
 }: {
   id: ProxyProbeProvider;
-  /** Undefined too when the request for it failed: then nothing was measured, and nothing is said. */
+  /** Undefined too when the request for it failed: then nothing was measured, and it says so. */
   answer: ProxyProbeDto | undefined;
   waiting: boolean;
 }) {
@@ -25,11 +25,9 @@ const Result = memo(function Result({
       </span>
       <span className="flex-auto">{PROVIDER_LABEL[id]}</span>
       {answer === undefined ? (
-        waiting && (
-          <Status status="running" className="text-xs">
-            {T.probe.running}
-          </Status>
-        )
+        <Status status={waiting ? "running" : "idle"} className="text-xs">
+          {waiting ? T.probe.running : T.probe.unmeasured}
+        </Status>
       ) : answer.outcome === "reachable" ? (
         <Status status="success" className="text-xs tabular-nums">
           {S.settings.proxyProbeLatency(answer.ms)}
