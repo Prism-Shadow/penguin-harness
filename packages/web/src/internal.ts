@@ -60,6 +60,7 @@ export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/report";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";

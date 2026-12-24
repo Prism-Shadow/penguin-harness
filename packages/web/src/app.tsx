@@ -19,11 +19,8 @@ import { useEffect, useLayoutEffect, type ComponentType } from "react";
 
 import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
 
-import {
-  ClipboardWriterProvider,
-  CodeHighlighterProvider,
-  ReportHost,
-} from "@prismshadow/penguin-ui";
+import { ReportHost } from "./lib/report";
+import { ClipboardWriterProvider, CodeHighlighterProvider } from "@prismshadow/penguin-ui";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";

@@ -42,7 +42,7 @@ import { useLocation } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
-import { closeReport, reportStore } from "@prismshadow/penguin-ui";
+import { closeReport, reportStore } from "../src/lib/report";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";

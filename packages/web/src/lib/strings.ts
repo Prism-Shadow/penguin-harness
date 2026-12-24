@@ -8473,7 +8473,7 @@ export const zh = {
     },
   },
   /**
-   * The problem report (the UI package's `ReportStrings`): 「[报告问题]」 after a failure, the
+   * The problem report (lib/report): 「[报告问题]」 after a failure, the
    * report dialog it opens, and the notice a crashed part of the page shows.
    */
   report: {

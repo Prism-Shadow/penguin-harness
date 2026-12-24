@@ -37,7 +37,7 @@ import type {
   MachineJob,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import type { ToldFailure } from "@prismshadow/penguin-ui";
+import type { ToldFailure } from "@prismshadow/penguin-web/internal";
 import {
   Alert,
   AlertAction,

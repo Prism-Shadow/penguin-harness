@@ -81,7 +81,7 @@
  * - Given a reconnect, rebuilding the tail preserves its updates without duplicating them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isReportable } from "@prismshadow/penguin-ui";
+import { isReportable } from "../src/lib/report";
 import {
   approvalDecision,
   assistantText,

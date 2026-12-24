@@ -3,7 +3,7 @@
  *
  * A plugin's web half is TypeScript source the Web App compiles with itself (its package's
  * `exports["./web"]`, under `src/web/`). Besides this package it imports only
- * `@prismshadow/penguin-ui`, React and the kernel's decorators; it never imports the Web App, and
+ * `@prismshadow/penguin-kit`, React and the kernel's decorators; it never imports the Web App, and
  * the Web App never imports it except through the generated list of shipped plugins. The host
  * abilities here forward to the Web App's own (bridge.ts); the slot types are the ones the Web
  * App declares its slots with (slots.ts); the string tables follow the language on screen
@@ -16,6 +16,7 @@ export {
   currentDockScope,
   failureNode,
   failureOf,
+  failureWords,
   formatBytes,
   formatDateTime,
   formatRelativeLong,
@@ -50,6 +51,14 @@ export type {
   Tone,
   UserChannelEvent,
 } from "./bridge";
+export type {
+  ErrorReport,
+  Failure,
+  InstallKind,
+  ReportEnvironment,
+  ReportFact,
+  ReportMask,
+} from "./failure";
 export { defineStrings, webLocale } from "./strings";
 export type { WebLocale } from "./strings";
 export type {
