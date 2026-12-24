@@ -124,7 +124,7 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
  * and below, are in `em`, as the words grow with the text's size.
  */
 export const ANSWERS =
-  "@container/answers @max-[25em]/answers:[&_[data-slot=confirmation-action-key]]:hidden";
+  "@container/answers @max-[28em]/answers:[&_[data-slot=confirmation-action-key]]:hidden";
 
 /**
  * In the buttons' row while the start of `card` is above what is in sight: says so, and brings it.
