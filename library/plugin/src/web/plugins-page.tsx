@@ -1586,13 +1586,14 @@ export function PluginsPage() {
       showPackageUpdates: ownPackage && (allMachines || viewingHere),
       onModuleApply: (install, version) => {
         if (row.module !== undefined && projectId !== null && rowMachine !== undefined) {
+          const release = ownPackage && version ? packageUpdate(row.module.entry) : null;
           setPendingApply({
             specifier: row.module.specifier,
-            name: row.name,
+            name: release ? rowTitle(row, locale) : row.name,
             install,
             shipped: row.module.shipped,
             version,
-            ...(ownPackage && version ? { release: packageUpdate(row.module.entry) } : {}),
+            release,
             projectId,
             machineId: rowMachine,
           });

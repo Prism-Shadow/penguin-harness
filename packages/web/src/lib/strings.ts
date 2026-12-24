@@ -4214,8 +4214,9 @@ export const zh = {
     marketServerInstalled: "服务端已装",
     quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
-    packageUpdateBody: (name: string, from: string, to: string) =>
-      cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
+    packageUpdateBody: "将更新服务端所有 Project 共用的插件库。",
+    packageUpdateAgents: "Agent 上的副本需另行更新。",
+    packageUpdateReload: "服务端会重载插件，不影响运行中的 Agent。",
     /** The market explains quick start using the selected Agent’s installation. */
     quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
