@@ -532,14 +532,14 @@ export function OrgChartPage() {
       !isCeo && item("reportsTo", "move", MENU_KEY.move, chart.changeReportsTo, edit("reportsTo")),
       !missing &&
         item("renewDesk", "move", MENU_KEY.renew, chart.renewDesk, () => setRenewFor(employee)),
-      {
+      // The CEO never leaves.
+      !isCeo && {
         id: "leave",
         label: chart.leave,
         icon: <LogOutIcon aria-hidden />,
         group: "remove",
         hotkey: MENU_KEY.remove,
         danger: true,
-        ...(isCeo ? { disabled: chart.ceoCannotLeave } : {}),
         onSelect: () => setLeaveFor(employee),
       },
     ];

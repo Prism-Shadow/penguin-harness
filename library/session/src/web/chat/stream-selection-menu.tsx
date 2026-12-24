@@ -311,8 +311,9 @@ export function useStreamSelectionMenu(
   items: readonly ChatItem[],
   ctx: StreamRenderContext,
 ): StreamSelectionMenu {
-  // The anchor the menu hangs from, and the stream it belongs to: a scroll of the stream moves
-  // the point the menu hangs off, so it closes the menu.
+  // The anchor the menu hangs from, and the stream it belongs to. A person who goes to scroll closes
+  // the menu, which lies over the page and takes the wheel from the stream. A scroll of the page's
+  // own doesn't: it keeps the text where it is while a reply grows, or is the last step after its end.
   const host = useRef<HTMLElement | null>(null);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const [captured, setCaptured] = useState<CapturedMenu | null>(null);
@@ -323,11 +324,18 @@ export function useStreamSelectionMenu(
     close: () => setAnchor(null),
   };
   useEffect(() => {
-    const el = host.current;
-    if (anchor === null || el === null) return;
-    const close = () => setAnchor(null);
-    el.addEventListener("scroll", close, { passive: true });
-    return () => el.removeEventListener("scroll", close);
+    if (anchor === null) return;
+    const controller = new AbortController();
+    const close = ({ target }: Event) => {
+      if (!(target instanceof Element && target.closest('[role="menu"]'))) setAnchor(null);
+    };
+    for (const type of ["wheel", "touchmove"])
+      document.addEventListener(type, close, {
+        capture: true,
+        passive: true,
+        signal: controller.signal,
+      });
+    return () => controller.abort();
   }, [anchor]);
   // On the elements themselves: the stream renders nothing for its menu.
   useLayoutEffect(() => {

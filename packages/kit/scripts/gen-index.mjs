@@ -30,6 +30,8 @@ const lines = [
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What a host that keeps its pages in memory gives each of them: where its overlays hang.
+  'export { useDrag, type DragHandlers, type DragOptions, type DragOver, type DragSource, type DragSettle } from "./lib/drag"',
+  'export { DragRoom, type RoomSpot } from "./lib/drag-room"',
   'export { EscapeStep } from "./lib/escape-step"',
   'export { PageOverlays, PageOverlaysProvider, useCloseWithPage } from "./lib/page-overlays"',
   'export { mouseInHand, useFieldReturnFocus } from "./lib/return-focus"',
