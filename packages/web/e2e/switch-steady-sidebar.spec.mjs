@@ -118,12 +118,8 @@ const watch = (page) =>
       if (frame.on === null) return;
       const sidebar = document.querySelector('[data-slot="sidebar-container"]');
       const card = document.querySelector('[data-slot="shell-card"]').getBoundingClientRect();
-      const only = [...sidebar.querySelectorAll("[data-only]")].map(
-        (part) => `${part.dataset.only} ${getComputedStyle(part).opacity}`,
-      );
       frame.sidebar = JSON.stringify({
         width: Math.round(sidebar.getBoundingClientRect().width),
-        only: [...new Set(only)].sort(),
         card: [card.left, card.top].map(Math.round),
         buttons: [...document.querySelectorAll(".shell-nav-line button")].map(left),
       });

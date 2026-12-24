@@ -46,6 +46,7 @@
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -350,7 +351,7 @@ for (const [width, height, panels] of [
       const pane = page.locator("[data-pane]");
       await pane.getByTestId("dock-toggle-bottom").click();
       await pane.getByTestId("dock-pick-workspace").click();
-      await pane.getByTestId("dock-move").click();
+      await moveDock(pane);
       await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
       await page.goto(`${BASE}/chat/${sessions.long}`);
       await pane.getByTestId("dock-toggle-right").click();

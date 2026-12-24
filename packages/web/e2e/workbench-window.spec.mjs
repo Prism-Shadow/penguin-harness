@@ -47,6 +47,7 @@ const MANIFEST = {
 const INDEX = `/// <reference no-default-lib="true" />
 /// <reference lib="es2022" />
 import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
+import { moveDock } from "./move-dock.mjs";
 export default {
   modules: { Workbench: { create() { return { api: { main: { async handle() { return { body: null }; } } } }; } } },
 } satisfies WorkbenchPackage;
@@ -185,7 +186,7 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   // A Trace panel tab on the right, put away: the bottom dock's start page opens it, and the
   // whole dock moves over.
   await openDock(page, "bottom", "trace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
 

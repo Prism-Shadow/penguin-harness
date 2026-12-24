@@ -36,6 +36,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -580,7 +581,7 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await input.press("Enter");
   await expect(page.getByText("Auth restored; hello again.", { exact: true })).toBeVisible();
   await openViaPicker(page, "right", "workspace");
-  await dockAt(page, "right").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "right"));
   const bottom = dockAt(page, "bottom");
   expect((await bottom.boundingBox()).height).toBeGreaterThan(24);
   await bottom.getByTestId("dock-fullscreen").click();
@@ -691,8 +692,8 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   const traceTab = `[data-tab-id=":app:session-tool/trace/${projectId}//${sessionId}"]`;
   await expect(right.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Header button: the whole dock (both tabs) onto the bottom edge.
-  await right.getByTestId("dock-move").click();
+  // From the "+" menu: the whole dock (both tabs) onto the bottom edge.
+  await moveDock(right);
   await expect(dockAt(page, "right")).toHaveCount(0);
   const bottom = dockAt(page, "bottom");
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
@@ -733,7 +734,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
 
   // Files from the bottom dock's start page, moved to the right edge, then Trace at the bottom.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(
     dockAt(page, "right").locator('[data-tab-id="workspace"][aria-selected="true"]'),
   ).toBeVisible();
@@ -799,7 +800,7 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
   await page.getByPlaceholder(/输入消息/).waitFor();
   // A Files panel tab on the right, which the stored arrangement keeps across the reloads below.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(dockAt(page, "right").locator('[data-tab-id="workspace"]')).toBeVisible();
   await page.keyboard.press("Control+Backquote");
   await expect(

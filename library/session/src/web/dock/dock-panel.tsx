@@ -46,7 +46,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Maximize2Icon, Minimize2Icon, PlusIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
+import {
+  Maximize2Icon,
+  Minimize2Icon,
+  PanelBottomIcon,
+  PanelRightIcon,
+  PlusIcon,
+  Volume2Icon,
+  VolumeXIcon,
+} from "lucide-react";
 import {
   ContextMenuTrigger,
   DockActions,
@@ -59,6 +67,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
   EmptyHeader,
@@ -293,7 +302,6 @@ export function DockPanel({
   const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
-  const [addOpen, setAddOpen] = useState(false);
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
@@ -555,6 +563,15 @@ export function DockPanel({
             {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
           </DropdownMenuItem>
         ))}
+        {tabs.length > 0 && !merged && !fullscreen && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="dock-move" onClick={() => moveDock(position, other)}>
+              {horizontal ? <PanelRightIcon /> : <PanelBottomIcon />}
+              {horizontal ? S.dock.moveAllToRight : S.dock.moveAllToBottom}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

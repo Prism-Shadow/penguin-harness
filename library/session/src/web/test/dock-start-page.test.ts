@@ -100,7 +100,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(menu).toEqual(["test-notes", "test-board", "test-log"]);
   expect(tileKeys()).toEqual(menu);
 
-  await click(document.querySelector('[data-testid="dock-close"]')!);
+  await run(() => dock.toggleDock("right"));
   expect(rightDockOpen()).toBe(false);
   expect(dock.isDockVisible("right")).toBe(false);
 });

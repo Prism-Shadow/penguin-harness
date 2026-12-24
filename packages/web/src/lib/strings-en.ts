@@ -649,6 +649,8 @@ export const en: Strings = {
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
+    moveAllToRight: "Move whole panel to the right",
+    moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
     rightDockKept: "open here, hidden while the window is narrow",

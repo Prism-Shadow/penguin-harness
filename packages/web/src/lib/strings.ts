@@ -738,6 +738,9 @@ export const zh = {
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
+    /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
+    moveAllToRight: "整个面板移到右侧",
+    moveAllToBottom: "整个面板移到下方",
     /** Boundary drag handle between a dock and the chat content (double-click resets). */
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
