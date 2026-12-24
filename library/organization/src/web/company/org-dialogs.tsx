@@ -445,12 +445,7 @@ function ModelField({
         <span className="flex flex-wrap items-baseline gap-x-2">
           {stale && <span className="text-xs text-muted-foreground">{S.company.modelStale}</span>}
           {/* The way back to the Project default, as the action that carries it out. */}
-          <Button
-            variant="link"
-            size="xs"
-            disabled={disabled}
-            onClick={() => onChange(null)}
-          >
+          <Button variant="link" size="xs" disabled={disabled} onClick={() => onChange(null)}>
             {S.company.modelClear}
           </Button>
         </span>
