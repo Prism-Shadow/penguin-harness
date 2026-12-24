@@ -3,8 +3,7 @@
  *
  *   node scripts/record-evolution.ts --run <EVOLVE.json> --traces <dir> --case <id> --out <file>
  *                                    [--checked "<how the final answer was checked>"]
- *                                    [--acceptance <passed>/<total>]
- *                                    [--fixed-tests <first>-<final>/<total>]
+ *                                    [--pool <file> --outputs <file>]
  *
  * `--traces` is the Agent's `traces/` folder or any folder that holds the Session's Trace files. The
  * run's own folder `evolve/<run>/` has to lie beside its EVOLVE.json, as the mode left it.
@@ -18,13 +17,15 @@
  *
  * A file under `src/recordings/` is on the page, so writing one there needs `--checked`: someone
  * has compared the final answer with the case's known answer. The refund bot has no single right
- * answer; its recording says instead how many of the check conversations the delivered bot passed,
- * and needs `--acceptance`. A program also has to have become better on tests that the run neither
- * wrote nor saw: `--fixed-tests` says how many the first and the final one passed.
+ * answer; its recording says instead how many of the hidden conversations the delivered bot passed.
+ * That count comes from `--pool` and `--outputs` (see `measure-program.ts`), and so does the reason
+ * to turn a program down that is not really better than the first one.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { measure, runFolder } from "./measure-program.ts";
+import type { Gain } from "./measure-program.ts";
 import type { RecordedMessage, Recording, Standing } from "../src/lib/replay";
 
 interface TraceRecord {
@@ -77,8 +78,8 @@ export interface EvolveRun {
   }[];
 }
 
-/** Cases whose result is run against prepared checks instead of compared with one answer. */
-const ACCEPTANCE_CASES: readonly string[] = ["refund-bot"];
+/** Cases whose result is a program: it is run on fixed trials instead of compared with one answer. */
+const PROGRAM_CASES: readonly string[] = ["refund-bot"];
 
 /** What a public page must not carry: a home folder, an address, a key. */
 const PRIVATE = [
@@ -257,44 +258,17 @@ export function readTraces(dir: string, session: string): TraceRecord[] {
     .map((line) => JSON.parse(line) as TraceRecord);
 }
 
-/** `10/12` as numbers. */
-export function parseAcceptance(value: string): { passed: number; total: number } {
-  const [, passed, total] = (/^(\d+)\/(\d+)$/.exec(value) ?? []).map(Number);
-  if (passed === undefined || !total || passed > total) {
-    throw new Error(`--acceptance takes "<passed>/<total>", not "${value}"`);
-  }
-  return { passed, total };
-}
-
-/** `56-70/74`: how many of the fixed tests the first program passed, and how many the final one. */
-export function parseFixedTests(value: string): { first: number; final: number; total: number } {
-  const [, first, final, total] = (/^(\d+)-(\d+)\/(\d+)$/.exec(value) ?? []).map(Number);
-  if (first === undefined || final === undefined || !total || Math.max(first, final) > total) {
-    throw new Error(`--fixed-tests takes "<first>-<final>/<total>", not "${value}"`);
-  }
-  return { first, final, total };
-}
-
 /** Why this recording may not go onto the page, if it may not. */
 export function missingCheck(
   id: string,
   checked: string | undefined,
-  acceptance: string | undefined,
-  fixedTests: string | undefined,
+  gain: Gain | undefined,
 ): string | undefined {
   if (!checked) return "a recording on the page needs --checked: compare its final answer first";
-  if (ACCEPTANCE_CASES.includes(id) && !acceptance) {
-    return `a "${id}" recording on the page needs --acceptance: run the delivered bot first`;
-  }
-  if (ACCEPTANCE_CASES.includes(id)) {
-    if (!fixedTests)
-      return `a "${id}" recording on the page needs --fixed-tests: run both bots first`;
-    const { first, final, total } = parseFixedTests(fixedTests);
-    if (final <= first) {
-      return `the final bot is no better on the fixed tests: ${first}, then ${final} of ${total}`;
-    }
-  }
-  return undefined;
+  if (!PROGRAM_CASES.includes(id)) return undefined;
+  if (!gain)
+    return `a "${id}" recording on the page needs --pool and --outputs: run its bots first`;
+  return gain.refused.length > 0 ? `no real gain: ${gain.refused.join("; ")}` : undefined;
 }
 
 function main(): void {
@@ -305,20 +279,22 @@ function main(): void {
       case: { type: "string" },
       out: { type: "string" },
       checked: { type: "string" },
-      acceptance: { type: "string" },
-      "fixed-tests": { type: "string" },
+      pool: { type: "string" },
+      outputs: { type: "string" },
     },
   });
-  const { run: runFile, traces, case: id, out, checked, acceptance } = values;
+  const { run: runFile, traces, case: id, out, checked, pool, outputs } = values;
   if (!runFile || !traces || !id || !out) {
     throw new Error("--run, --traces, --case and --out are required");
   }
+  const gain = pool && outputs ? measure({ pool, run: runFile, outputs }) : undefined;
+  if (gain && gain.case !== id) throw new Error(`the pool is for "${gain.case}", not for "${id}"`);
   if (resolve(out).includes(`${sep}src${sep}recordings${sep}`)) {
-    const missing = missingCheck(id, checked, acceptance, values["fixed-tests"]);
+    const missing = missingCheck(id, checked, gain);
     if (missing) throw new Error(missing);
   }
   const run = JSON.parse(readFileSync(runFile, "utf8")) as EvolveRun;
-  const frozen = join(dirname(runFile), "evolve", run.run, "frozen");
+  const frozen = join(runFolder(runFile, run.run), "frozen");
   const answers = Object.fromEntries(
     ["base", run.best ?? "base"].map((step) => [
       step,
@@ -334,7 +310,7 @@ function main(): void {
   );
   const recording: Recording = {
     ...facts,
-    ...(acceptance ? { acceptance: parseAcceptance(acceptance) } : {}),
+    ...(gain ? { acceptance: { passed: gain.hidden.final, total: gain.hidden.total } } : {}),
     messages,
   };
   writeFileSync(out, `${JSON.stringify(recording, null, 2)}\n`);
