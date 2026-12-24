@@ -310,6 +310,7 @@ function App() {
             pictures={pictures}
             ratio={ratioOf(job.ratio)}
             alt={job.prompt}
+            since={job.created}
             waiting={
               !working
                 ? null

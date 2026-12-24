@@ -123,7 +123,7 @@ const words = (frame) => frame.getByRole("textbox", { name: "描述想要的图�
 
 test("without an image model the page says so, and its button opens Models", async ({ page }) => {
   const frame = await open(page, { model: false });
-  await expect(frame.getByText("本项目还没有图像模型")).toBeVisible({ timeout: 60_000 });
+  await expect(frame.getByText("本 Project 还没有图像模型")).toBeVisible({ timeout: 60_000 });
   await expect(frame.getByRole("button")).toHaveCount(1);
   await frame.getByRole("button", { name: "选择图像模型" }).click();
   await expect(page).toHaveURL(/\/models/);

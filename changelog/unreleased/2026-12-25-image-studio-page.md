@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Type:** feature
-- **Scope:** `plugins/multimodal-tools`, `packages/kit`
+- **Scope:** `plugins/multimodal-tools`, `packages/kit`, `packages/web`
 
 [中文版](2026-12-25-image-studio-page.zh.md)
 
@@ -12,6 +12,8 @@ Image Studio was a long form beside an empty grey field. Without an image model 
 
 - The aspect ratio and the reference images are controls in the message box. Reference images can also be pasted or dropped on the page.
 - While a picture is being made, a sheet in the chosen ratio stands in its place, and the send button cancels it.
+- After ten seconds the sheet also says how long the image has taken so far.
+- On the window's top row an app's switch, such as **History**, now looks pressed while what it shows is open, and can carry a hint.
 - **Use as reference** takes a finished picture as the reference of the next one.
 - Several pictures of one description stand side by side. A press on a picture opens it large.
 - The history is a list with small pictures instead of a menu of descriptions. It appears with the second picture.

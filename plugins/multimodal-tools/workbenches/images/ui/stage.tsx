@@ -6,16 +6,18 @@ import { useState } from "react";
 import type { CSSProperties } from "react";
 import {
   Button,
+  ElapsedTime,
   Image,
   ImageGrid,
   ImageLightbox,
   ImageLightboxContent,
   ImageLightboxTrigger,
   ShimmerText,
+  formatDuration,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon, ImagePlusIcon } from "lucide-react";
 import type { Picture } from "./api.js";
-import { S } from "./strings.js";
+import { S, lang } from "./strings.js";
 
 /**
  * The largest box of these proportions that fits the room, a size container, with the row of
@@ -30,12 +32,15 @@ export function Stage({
   pictures,
   ratio,
   alt,
+  since,
   waiting,
   onGoOn,
 }: {
   pictures: readonly Picture[];
   ratio: number;
   alt: string;
+  /** When the brief was sent. */
+  since: string;
   /** What is being waited for, in words; null when nothing is. */
   waiting: string | null;
   /** Takes a picture as the reference of the next brief; null when the model takes none. */
@@ -53,9 +58,12 @@ export function Stage({
         <div className="relative" style={boxOf(each)}>
           {/* An Image without a source is the kit's own waiting frame. */}
           <Image alt="" className="size-full" />
-          <p role="status" className="absolute inset-0 grid place-items-center">
-            <ShimmerText>{waiting ?? ""}</ShimmerText>
-          </p>
+          <div className="absolute inset-0 grid place-content-center justify-items-center gap-1">
+            <p role="status">
+              <ShimmerText>{waiting ?? ""}</ShimmerText>
+            </p>
+            <Elapsed since={since} />
+          </div>
         </div>
       ) : (
         <ImageGrid style={boxOf((each * columns) / rows)}>
@@ -87,12 +95,28 @@ export function Stage({
       <div className="flex min-h-8 items-center justify-center gap-1">
         {alone && <Actions picture={alone} onGoOn={onGoOn} variant="ghost" />}
         {pictures.length > 0 && waiting !== null && (
-          <span role="status">
-            <ShimmerText>{waiting}</ShimmerText>
-          </span>
+          <>
+            <span role="status">
+              <ShimmerText>{waiting}</ShimmerText>
+            </span>
+            <Elapsed since={since} />
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+/** From the tenth second on, how long the brief has taken. Its line is there from the start. */
+function Elapsed({ since }: { since: string }) {
+  return (
+    <ElapsedTime
+      startTime={since}
+      className="min-h-5 text-sm text-muted-foreground"
+      format={(ms) =>
+        ms < 10_000 ? "" : S.elapsed(formatDuration(ms, "short", { live: true, locale: lang }))
+      }
+    />
   );
 }
 
