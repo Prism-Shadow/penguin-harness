@@ -5524,6 +5524,12 @@
     @apply gap-1.5;
   }
 
+  /* Options that wrapped take the header's whole width: they are measured again as it changes, and
+     go back to one row, beside the title, once there is the room. */
+  .pk-section-action:has(> .pk-segmented[data-wrap]) {
+    flex-basis: 100%;
+  }
+
   /* MARK: TabBar */
   .pk-tab-bar {
     @apply bg-background border-t px-1 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))];
