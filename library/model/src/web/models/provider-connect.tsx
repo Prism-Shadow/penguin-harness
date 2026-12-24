@@ -137,27 +137,24 @@ export function ProviderConnect({
               </ItemDescription>
             )}
           </ItemContent>
-          <ItemActions>
-            <PasswordInput
-              ref={field}
-              autoComplete="off"
-              className="w-60"
-              value={draft}
-              onChange={(e) => onDraft(e.target.value)}
-              aria-labelledby={label}
-              aria-invalid={missing || undefined}
-              aria-describedby={missing ? problem : undefined}
-            />
+          <ItemActions className="items-start">
+            <div className="flex w-60 max-w-full flex-col gap-2">
+              <PasswordInput
+                ref={field}
+                autoComplete="off"
+                value={draft}
+                onChange={(e) => onDraft(e.target.value)}
+                aria-labelledby={label}
+                aria-invalid={missing || undefined}
+                aria-describedby={missing ? problem : undefined}
+              />
+              {missing && <FieldError id={problem}>{S.models.apiKeyRequired}</FieldError>}
+            </div>
             <Button type="submit" variant={flow ? "outline" : "default"} disabled={busy || saving}>
               {saving && <Spinner />}
               {S.models.oauthKey}
             </Button>
           </ItemActions>
-          {missing && (
-            <FieldError id={problem} className="basis-full">
-              {S.models.apiKeyRequired}
-            </FieldError>
-          )}
         </Item>
       </InsetGroupContent>
     </InsetGroup>
