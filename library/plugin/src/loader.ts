@@ -659,19 +659,23 @@ export async function loadPluginSpecifiers(
 const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-state-git"]);
 
 /**
- * Whether a name is one the builds stopped shipping and nobody installed here. A copy in the bundle
- * of an older installation, which a pushed build still runs from, does not count. That is no fault
- * anyone could mend, so nothing loads, reports, ships or offers it; a Project's entry stays for an
- * older build that opens the same data. One a person installed loads like any other.
+ * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
+ * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
+ * same data. One that still resolves runs like any other: a person installed it, or an older
+ * installation that a pushed build runs from brought it.
  */
 export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
-  return (
-    FORMER_BUILTINS.has(specifier) &&
-    resolvePlugin(
-      specifier,
-      bases.filter((base) => !base.builtin),
-    ) === null
-  );
+  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;
+}
+
+/**
+ * Whether a name is one the builds stopped shipping and no person installed here, so the registry
+ * listing leaves it out. A copy that came with an older installation, in its bundle or beside its
+ * program, was installed by nobody.
+ */
+export function isRetiredBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
+  const own = bases.filter((base) => !base.builtin && base.program !== true);
+  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, own) === null;
 }
 
 export async function loadPlugins(

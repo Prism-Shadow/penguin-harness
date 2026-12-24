@@ -107,7 +107,7 @@ import { indexMirrorRules } from "../mirror-settings.js";
 import type { OfflineArchive } from "../offline-archives.js";
 import {
   discoverBuiltinPlugins,
-  isFormerBuiltin,
+  isRetiredBuiltin,
   PACKAGE_NAME,
   resolvePluginPackage,
   type PluginBase,
@@ -664,7 +664,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
       owners,
     } = await mergeIndexesWithOwners(registries(), { waitForNetwork: false });
     const here = bases();
-    const entries = indexed.filter((entry) => !isFormerBuiltin(entry.name, here));
+    const entries = indexed.filter((entry) => !isRetiredBuiltin(entry.name, here));
     const listed = new Set(entries.map((e) => e.name));
     const own = await prefixEntries(prefix(), listed);
     for (const entry of own) {

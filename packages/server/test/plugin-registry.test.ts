@@ -697,13 +697,28 @@ describe("the registry routes", () => {
   it("lists a plugin that only earlier builds shipped while it is installed here, and not to install", async () => {
     const former = "@penguinharness/agent-state-git";
     const dir = await mkdtemp(path.join(tmpdir(), "penguin-former-"));
+    const install = async (place: string) => {
+      const dest = path.join(place, "node_modules", ...former.split("/"));
+      await mkdir(dest, { recursive: true });
+      await writeFile(
+        path.join(dest, "package.json"),
+        JSON.stringify({ name: former, version: "0.2.23", type: "module", main: "index.js" }),
+      );
+      await writeFile(path.join(dest, "index.js"), "export default {};");
+    };
+    // An older installation, which a pushed build runs from, has it beside its own program.
+    const [own, program] = [path.join(dir, "own"), path.join(dir, "program")];
+    await install(program);
     const { registry } = stubRegistry("https://index.test/index.json", [
       VALID_ENTRY,
       { ...VALID_ENTRY, name: former, version: "0.2.23" },
     ]);
     const app = pluginRegistryRoutes({
       registries: [registry],
-      bases: () => [{ file: path.join(dir, "package.json"), builtin: false }],
+      bases: () => [
+        { file: path.join(own, "package.json"), builtin: false },
+        { file: path.join(program, "index.js"), builtin: false, program: true },
+      ],
     });
     const names = async (query: string) =>
       ((await (await app.request(`/${query}`)).json()) as PluginIndexResponse).plugins.map(
@@ -715,13 +730,7 @@ describe("the registry routes", () => {
     expect((await readme()).status).toBe(404);
 
     // Installed by a person: it is there to see, and to uninstall.
-    const dest = path.join(dir, "node_modules", ...former.split("/"));
-    await mkdir(dest, { recursive: true });
-    await writeFile(
-      path.join(dest, "package.json"),
-      JSON.stringify({ name: former, version: "0.2.23", type: "module", main: "index.js" }),
-    );
-    await writeFile(path.join(dest, "index.js"), "export default {};");
+    await install(own);
     expect(await names("?browse=1")).toEqual([VALID_ENTRY.name, former]);
     expect((await readme()).status).toBe(200);
     await rm(dir, { recursive: true, force: true });
