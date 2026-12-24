@@ -154,11 +154,16 @@ function RowsBelow({
   );
 }
 
+/** The line read last: a changed line is drawn in many parts, one after the other. */
+let lastRead: { line: string; pieces: VisibleLine } | undefined;
+
 /** The characters `from` to `to` of a line, read with the whole of it: an ending blank is one only there. */
 function drawExact(line: string, from: number, to: number) {
+  if (lastRead?.line !== line) lastRead = { line, pieces: visibleLines(line)[0]! };
   const part: (string | VisibleLine[number])[] = [];
   let at = 0;
-  for (const piece of visibleLines(line)[0]!) {
+  for (const piece of lastRead.pieces) {
+    if (at >= to) break;
     const start = at;
     at += typeof piece === "string" ? piece.length : piece.char.length;
     if (typeof piece === "string") {

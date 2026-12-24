@@ -201,9 +201,11 @@ export function SessionStepGroup({
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />
   );
-  // A retry that is all there is so far says it alone.
+  // A retry that is all there is so far says it alone. A group may have no steps at all: a compaction.
   const bare =
-    after.length === 0 && steps.every((item) => item.kind === "reconnect" && needsAction(item));
+    steps.length > 0 &&
+    after.length === 0 &&
+    steps.every((item) => item.kind === "reconnect" && needsAction(item));
   return (
     <>
       {!bare && group}

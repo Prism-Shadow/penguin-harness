@@ -695,7 +695,7 @@ const DrawnItem = memo(
           </>
         ) : undefined;
         // The person stopped it and the line over this one says so: what is left are the presses.
-        if (told && item.errorCode === "user_abort") {
+        if (told && item.errorCode === "user_abort" && !item.errorMessage) {
           return actions && <div className="mt-2 mb-4 flex flex-wrap gap-2">{actions}</div>;
         }
         return (

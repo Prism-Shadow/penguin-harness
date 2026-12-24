@@ -11,6 +11,7 @@
  *   opening it draws every line; a command is drawn whole, however long.
  * - Given a character nobody would see below the box's edge, then the box is open from the start, a
  *   command's as well as a change's, and a person can fold it. Above the edge, it opens nothing.
+ * - Given one long line with many changes, then every part of it is there, each mark once.
  * - Given marks, then they are told apart from the text's own characters, and a tab keeps its width.
  */
 import { act, createElement as h } from "react";
@@ -143,4 +144,20 @@ describe("a character nobody would see", () => {
     await unmountAll();
     expect(open((await mount(draw[kind](3))).container)).toBe("false");
   });
+});
+
+it("draws a long line with many changed words without reading it again for each", async () => {
+  Object.assign(rows, { full: 2, shown: 2 });
+  const line = (changed: boolean) =>
+    Array.from({ length: 4000 }, (_, i) =>
+      i % 20 === 0
+        ? `"k${i}":"${changed ? "new" : "old"}\u200b${i}"`
+        : `"key${i}":"some value ${i}"`,
+    ).join(",");
+  const drawn = await mount(
+    h(ExactDiff, { before: line(false), after: line(true), label: "change" }),
+  );
+  const added = drawn.container.querySelector('[data-kind="add"]')!;
+  expect(added.querySelectorAll("[data-exact-mark]")).toHaveLength(200);
+  expect(added.textContent).toContain('"key3999":"some value 3999"');
 });

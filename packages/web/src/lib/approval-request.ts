@@ -36,10 +36,10 @@ const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 /** The model's own words get a box from here on, some three rows of the card. */
 const LONG_SAID = { lines: 3, characters: 240 };
 
-/** The arguments that hold what a file has or gets: long by nature, and read by their start. */
 /** A change of more lines than this is shown as its two texts, each drawn as far as it is read. */
 const LONG_EDIT = 1000;
 
+/** The arguments that hold what a file has or gets: long by nature, and read by their start. */
 const FILE_CONTENT: Readonly<Record<string, readonly string[]>> = {
   edit_file: ["old_string", "new_string"],
   write_file: ["content"],
