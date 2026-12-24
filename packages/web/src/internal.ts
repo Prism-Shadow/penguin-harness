@@ -286,6 +286,7 @@ export * from "./lib/file-path";
 export { FindSlot } from "./components/find/find-slot";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
+export { useAssistiveTechnology } from "./lib/window-bridge";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";

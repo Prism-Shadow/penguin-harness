@@ -5318,7 +5318,7 @@
     @apply border-t;
   }
 
-  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-has-title-bar] > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ .pk-sidebar-inset {
     @apply border-t-0;
   }
 
@@ -5339,7 +5339,7 @@
     @apply bg-background md:m-2 md:rounded-xl md:border-t-0 md:shadow-sheet md:ring-1 md:ring-edge-soft;
   }
 
-  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ [data-slot="sidebar-inset"] {
+  .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar"] ~ .pk-sidebar-inset {
     @apply md:ms-0;
   }
 

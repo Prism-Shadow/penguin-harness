@@ -64,10 +64,10 @@
 @source inline("[&>[data-has-trace-line]]:w-full");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
 @source inline("[&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit");
-@source inline("[&>[data-slot]~[data-slot]]:border-l-0");
-@source inline("[&>[data-slot]~[data-slot]]:border-t-0");
-@source inline("[&>[data-slot]~[data-slot]]:rounded-l-none");
-@source inline("[&>[data-slot]~[data-slot]]:rounded-t-none");
+@source inline("[&>[data-slot]:not(:first-child)]:border-l-0");
+@source inline("[&>[data-slot]:not(:first-child)]:border-t-0");
+@source inline("[&>[data-slot]:not(:first-child)]:rounded-l-none");
+@source inline("[&>[data-slot]:not(:first-child)]:rounded-t-none");
 @source inline("[&>a:hover]:text-primary");
 @source inline("[&>a]:underline");
 @source inline("[&>a]:underline-offset-4");
