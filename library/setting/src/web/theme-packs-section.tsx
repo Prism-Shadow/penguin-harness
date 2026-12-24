@@ -1,8 +1,8 @@
 /**
  * Settings → Appearance → More → Theme packs: every theme pack this server offers, the
  * built-in ones first, one kit Item each (its colours in the current mode, its name, its version
- * and what it builds on), with Export on every row and Remove on an imported pack's. The last row
- * is Import (an admin's), and the whole list takes a dropped pack.
+ * and what it builds on), with Export on every row and Remove on an imported pack's. An admin has
+ * Import in a card of its own under them, and both cards take a dropped pack.
  *
  * An admin imports per server, and every account picks from what is installed. So importing and
  * removing are an admin's: a member sees the rows, exports any of them, and reads a line saying
@@ -249,25 +249,13 @@ export function ThemePacksSection() {
       footnote={admin ? undefined : T.adminOnly}
     >
       {rows}
-      {admin && (
-        <SettingsRow
-          icon={ImportIcon}
-          label={T.importTitle}
-          description={T.importHint}
-          error={refused ?? undefined}
-        >
-          <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
-            {importing && <Spinner />}
-            {importing ? T.importing : T.importPick}
-          </FileUploadTrigger>
-        </SettingsRow>
-      )}
     </SettingsCard>
   );
   return (
     <>
       {admin ? (
-        // The whole card is the drop target; its Import row browses.
+        // Both cards are the drop target; the Import row browses. It has its own card: its icon is a
+        // line drawing, and the packs above wear their pictures.
         <FileUpload
           value={[]}
           accept=".zip"
@@ -278,8 +266,22 @@ export function ThemePacksSection() {
           onFileReject={(_file, reason) =>
             setRefused(reason === "size" ? T.tooLarge : T.importHint)
           }
+          className="flex flex-col gap-3"
         >
           {card}
+          <SettingsCard>
+            <SettingsRow
+              icon={ImportIcon}
+              label={T.importTitle}
+              description={T.importHint}
+              error={refused ?? undefined}
+            >
+              <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+                {importing && <Spinner />}
+                {importing ? T.importing : T.importPick}
+              </FileUploadTrigger>
+            </SettingsRow>
+          </SettingsCard>
         </FileUpload>
       ) : (
         card
