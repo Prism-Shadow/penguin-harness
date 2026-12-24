@@ -25,6 +25,9 @@ export function design() {
   };
   const BUTTON = "button, a[href], [role=button], input[type=submit], input[type=button]";
   const CONTROL = `${BUTTON}, input, textarea, select, summary, [role=tab], [role=switch], [role=checkbox], [role=radio], [role=combobox], [role=slider]`;
+  /** Has words of its own, not only through what is in it. */
+  const own = (el) =>
+    [...el.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));
   /** Lies over the page rather than on it. */
   const floats = (el) => {
     for (let e = el; e && e !== document.body && e !== top(); e = e.parentElement) {
@@ -145,8 +148,14 @@ export function design() {
   const holds = (el) => {
     const b = box(el);
     // A code block: what it says is mostly code, whatever its padding or its Copy button.
-    const code = [...el.querySelectorAll("pre")].reduce((sum, e) => sum + words(e).length, 0);
-    if (code > 0 && code > words(el).length / 2) return false;
+    // Its text, not its name: a block that scrolls is named for a screen reader.
+    const length = (e) => (e.innerText ?? "").trim().length;
+    const code = [...el.querySelectorAll("pre, code:not(pre code)")];
+    if (code.length && code.reduce((sum, e) => sum + length(e), 0) > length(el) / 2) return false;
+    // A field with its icon or its Send button in one frame is a control.
+    const typed = el.querySelector("input:not([type=hidden]), textarea, [contenteditable=true]");
+    if (typed && ![el, ...el.querySelectorAll("*")].some((e) => own(e) && !e.closest(CONTROL)))
+      return false;
     return (
       b.width >= 120 &&
       b.height >= 44 &&
@@ -186,8 +195,6 @@ export function design() {
     );
 
   // MARK: the same on every card
-  const own = (el) =>
-    [...el.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));
   const path = (el, card) => {
     const steps = [];
     for (let e = el; e !== card; e = e.parentElement) steps.push(`${e.tagName}.${e.className}`);
