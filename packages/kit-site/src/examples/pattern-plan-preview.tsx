@@ -3,6 +3,7 @@ import { FilePenIcon, PencilIcon } from "lucide-react"
 import {
   Button,
   Kbd,
+  KbdGroup,
   Plan,
   PlanContent,
   PlanFooter,
@@ -66,7 +67,7 @@ export function PatternPlanPreview() {
             <Button size="sm" variant="ghost" className="-ms-3.25 rounded-full px-3">
               <PencilIcon data-icon="inline-start" />
               Edit
-              <Kbd aria-hidden="true">⌃G</Kbd>
+              <KbdGroup aria-hidden="true"><Kbd>⌃</Kbd><Kbd>G</Kbd></KbdGroup>
             </Button>
             <Button size="sm" variant="outline" className="rounded-full px-3">
               Keep planning

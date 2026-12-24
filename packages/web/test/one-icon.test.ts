@@ -91,6 +91,7 @@ const APP_ICON_USERS: Listed = {
   "library/session/src/web/dock/tool-icon.tsx": "a dock tool",
   "library/workbench/src/web/app-center/app-tile.tsx": "an app",
   "library/workbench/src/web/app-center/remote-apps-folder.tsx": "the Machines app, on its folder",
+  "packages/web/src/web-app/sidebar/nav-icon.tsx": "a page of the sidebar and the search",
   "library/organization/src/web/company/org-switcher.tsx": "an organization's mark",
   "library/agent/src/web/ai-create/ai-create-panel.tsx": "an example's idea",
   "library/session/src/web/schedules/schedule-suggestions.tsx": "a suggested schedule's idea",

@@ -525,6 +525,9 @@ for (const scale of [1, 2])
         const left = at / scale;
         await transcript.evaluate((el) => (el.scrollTop = 0));
         await page.mouse.move(left, 560);
+        // The scrollbar takes a press where it was last painted.
+        await frame(page);
+        await frame(page);
         await page.mouse.down();
         const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
         const held = async () => (await resizing(page).count()) > 0;

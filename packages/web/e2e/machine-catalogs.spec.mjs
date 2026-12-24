@@ -25,6 +25,8 @@ import { watchSocket } from "./api-socket.mjs";
 const project = "/api/projects/default_project";
 const machinesPath = project + "/machines";
 const apps = project + "/app-center";
+/** The list as any page asks for it; the App Center says that an app may be opened next. */
+const appList = new RegExp(`^${apps}(\\?opening)?$`);
 const agents = project + "/agents";
 const ok = (body) => ({ status: 200, body });
 const shortcut = {
@@ -86,7 +88,7 @@ test("a slow, offline or returning machine only affects its own App Center tiles
   const slow = machine("slow", "Laptop");
   const machines = [fast, slow];
   frame.answer("GET", machinesPath, () => ok({ machines, imageVersion: "1", job: null, jobs: [] }));
-  frame.answer("GET", apps, ok({ shortcuts: [shortcut], layout: null }));
+  frame.answer("GET", appList, ok({ shortcuts: [shortcut], layout: null }));
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
@@ -429,7 +431,7 @@ test("workbench avatars identify distinct Agents on the same machine", async ({ 
     machinesPath,
     ok({ machines: [office], imageVersion: "1", job: null, jobs: [] }),
   );
-  frame.answer("GET", apps, ok({ shortcuts: [desk, otherDesk, notes, unique], layout: null }));
+  frame.answer("GET", appList, ok({ shortcuts: [desk, otherDesk, notes, unique], layout: null }));
   frame.answer("GET", agents, ok({ agents: [penguin, writer] }));
   frame.answer(
     "GET",

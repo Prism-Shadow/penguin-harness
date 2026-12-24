@@ -835,6 +835,7 @@
 @source inline("top-0");
 @source inline("top-1/2");
 @source inline("top-1/3");
+@source inline("top-[0.14em]");
 @source inline("top-[60%]");
 @source inline("top-full");
 @source inline("touch-manipulation");

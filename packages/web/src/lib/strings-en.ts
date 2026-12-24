@@ -526,7 +526,7 @@ export const en: Strings = {
     },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -621,12 +621,14 @@ export const en: Strings = {
             : `A new one starts in ${folder}, beside your last conversation.`,
         noConversation: "A terminal opens beside a conversation. Start one first.",
         open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
       },
       "builtin-browser": {
         title: "No open browser pages",
         beside: () => "A new one opens beside your last conversation.",
         noConversation: "A browser page opens beside a conversation. Start one first.",
         open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
       },
     },
     emptySessions: "No matching Sessions.",

@@ -997,20 +997,20 @@ body {
   pointer-events: none;
 }
 [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
-  gap: calc(var(--spacing) * 4.25 - 8px);
-  padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
+  gap: calc(var(--spacing) * 4.25 - 0.5rem);
+  padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
 }
 
 @media (width < 48rem) {
   /* In the sheet the icon stands where the lists' own do. */
   .sidebar-row-icon {
-    width: calc(var(--spacing) * 4 + 16px);
+    width: calc(var(--spacing) * 4 + 1rem);
   }
   .sidebar-row-fill > .sidebar-row-icon {
     margin-inline-end: 0;
   }
   .sidebar-search [data-slot="input-group-control"] {
-    padding-inline-start: calc(var(--spacing) * 4 + 15px);
+    padding-inline-start: calc(var(--spacing) * 4 + 1rem - 1px);
   }
 }
 
@@ -1139,6 +1139,17 @@ body {
 @media (width < 48rem) {
   .ui-shell {
     --switches-edge: calc(var(--spacing) * 2) !important;
+  }
+  /* On the start page the one bar is the shell's own, above the page: the switch stands in it, as
+     it does in a conversation's. `fixed`, since the page is cut where it starts; and the bar gives
+     up its layer, which would cover it. */
+  .ui-shell [data-slot="sidebar-inset"]:not([data-has-phone-bar], [data-has-banner]) {
+    & .panel-switches {
+      position: fixed;
+    }
+    & > .pk-app-shell-header {
+      z-index: auto;
+    }
   }
 }
 /* A conversation's row keeps their room, and a right dock's, which is then between the two. */

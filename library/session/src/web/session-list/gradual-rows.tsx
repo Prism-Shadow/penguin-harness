@@ -26,7 +26,7 @@ const AT_ONCE = 12;
 /** The rows that wait, of every list in the sidebar: four per frame. */
 const queue = drawQueue(4);
 
-/** For a list that does not glide. */
+/** For a list that a search filters: nothing glides, neither then nor as the search ends. */
 const NO_ORDER: readonly string[] = [];
 
 /** What is left of a list's `AT_ONCE` in the render under way; the rows mounting in it draw on it. */
@@ -68,7 +68,8 @@ export function GradualRows({
     list.addEventListener("contentvisibilityautostatechange", note);
     return () => list.removeEventListener("contentvisibilityautostatechange", note);
   }, []);
-  const still = instant || skipped.current;
+  const unseen = skipped.current;
+  const still = instant || unseen;
   return (
     <div
       ref={box}
@@ -83,7 +84,11 @@ export function GradualRows({
       className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
     >
       <Allowance.Provider value={allowance.current}>
-        <GlidingRows order={still ? NO_ORDER : order} push={!manyLeave && !manyCome}>
+        <GlidingRows
+          order={instant ? NO_ORDER : order}
+          still={unseen}
+          push={!manyLeave && !manyCome}
+        >
           <MotionList animate={!still && !manyLeave}>{children}</MotionList>
         </GlidingRows>
       </Allowance.Provider>
