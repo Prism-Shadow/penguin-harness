@@ -332,7 +332,12 @@ describe("the Task Manager's rows", () => {
       const button = sessionRow(page, id).querySelector<HTMLElement>('[data-testid="task-stop"]')!;
       await act(async () => button.focus());
       user.sessions = user.sessions.map((s) => (s.sessionId === id ? session(id) : s));
-      await click(button);
+      // By Enter, of which the browser makes a click before the key is up again.
+      await press(button, "Enter");
+      await act(async () => {
+        button.click();
+        button.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+      });
       await waitFor(() => page.querySelector(`[data-session-id="${id}"]`) === null);
     };
     await stop("session-a");
