@@ -3,10 +3,12 @@
  *
  * The panel beside a conversation, left for a conversation of its own panel and come back to while
  * the server takes its time to answer:
- * - The folders are unfolded, the list stands at its place, the chosen file is open with its text,
- *   and the search has its words and its hits. Nothing is grey, turning or half clear on the way;
- *   "Loading…" stands under the list once the answer takes its time, and moves nothing.
- * - Text typed into a file and not saved is in the editor from the first frame, and nothing is said.
+ * - The folders are unfolded, the list stands at its place, the panel's head names the chosen file,
+ *   and the search has its words and its hits. The file's text may follow in a later frame, as the
+ *   conversation doesn't wait for it: at the place it was read, and then it stays. Nothing is grey,
+ *   turning or half clear on the way; "Loading…" stands under the list once the answer takes its
+ *   time, and moves nothing.
+ * - Text typed into a file and not saved is in the editor, and nothing is said.
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
  * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
  *   not, and the open file that is gone says so. A deleted folder that was open closes.
@@ -91,11 +93,18 @@ const watchPanels = (page) =>
         let clear = 1;
         for (let el = list; el && el !== panel; el = el.parentElement)
           clear *= Number(getComputedStyle(el).opacity);
+        const source = panel.querySelector('[data-slot="source-code"]');
+        let box = source;
+        while (box && box !== panel && box.scrollHeight <= box.clientHeight)
+          box = box.parentElement;
+        const head = panel.querySelector('[class*="files-bar"]');
         frame[slot.dataset.workspacePage.slice(5)] = {
+          head: head && `${head.textContent}, ${head.querySelectorAll("button").length} buttons`,
           rows: [...list.querySelectorAll("[data-tree-path]")].map((el) => el.dataset.treePath),
           top: Math.round(list.scrollTop),
           search: panel.querySelector("input")?.value ?? null,
-          text: panel.querySelector('[data-slot="source-code"] .line')?.textContent ?? null,
+          text: source?.querySelector(".line")?.textContent ?? null,
+          at: source ? Math.round(box.scrollTop) : null,
           editing: panel.querySelector("textarea")?.value ?? null,
           busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
             .length,
@@ -117,23 +126,35 @@ async function statesOf(page, id) {
   return states.filter((state, i) => state !== states[i - 1]).map((state) => JSON.parse(state));
 }
 
+/** Every state is `left`, but that the open file may be missing in the first ones, never again. */
+function expectWhole(states, left, how) {
+  const has = (state) => state.text !== null || state.editing !== null;
+  const without = states.findIndex(has);
+  expect(without, `${how}: the file is there`).toBeGreaterThan(-1);
+  expect(states, how).toEqual(
+    states.map((_, i) => (i < without ? { ...left, text: null, at: null, editing: null } : left)),
+  );
+}
+
 /** Whole from the first frame; under the list, once the answer takes its time, "Loading…". */
 async function expectBack(page, id, left, how) {
   await expect(pane(page, id).getByText(/^Loading/)).toBeVisible();
   await page.waitForTimeout(200);
   const states = await statesOf(page, id);
-  expect(states[0], how).toEqual(left);
+  expect(states[0].said, how).toBeNull();
   expect(states.at(-1).said, how).toMatch(/^Loading/);
-  expect(
+  expectWhole(
     states.map((state) => ({ ...state, said: null })),
+    left,
     how,
-  ).toEqual(states.map(() => left));
+  );
 }
 
 /** Both conversations with files of their own, the panel of the first arranged. */
 async function arranged(page, name) {
   const { files, other } = await setUp(page, name, ["files", "other"]);
   for (let i = 10; i < 50; i += 1) await write(page, files, `src/part-${i}.txt`, `part ${i}\n`);
+  await write(page, files, "src/part-40.txt", `part 40\n${"a line of it\n".repeat(200)}`);
   await write(page, files, "docs/plan.txt", "the plan\n");
   await write(page, files, "notes.txt", "the notes\n");
   await write(page, other, "elsewhere.txt", "of the other one\n");
@@ -158,6 +179,12 @@ async function arranged(page, name) {
   await pane(page, files)
     .locator("[data-tree-scroll]")
     .evaluate((list) => (list.scrollTop = 300));
+  await pane(page, files)
+    .locator('[data-slot="source-code"]')
+    .evaluate((box) => {
+      while (box.scrollHeight <= box.clientHeight) box = box.parentElement;
+      box.scrollTop = 600;
+    });
   await page.waitForTimeout(400);
   const state = async () => {
     await watchPanels(page);
@@ -201,7 +228,8 @@ test("the Files panel is as it was left when one comes back to its conversation"
   test.setTimeout(150_000);
   const { files, other, state, slow } = await arranged(page, "filesback");
   const left = await state();
-  expect(left).toMatchObject({ text: "part 40", busy: 0, clear: 1, top: 300 });
+  expect(left).toMatchObject({ text: "part 40", at: 600, busy: 0, clear: 1, top: 300 });
+  expect(left.head).toContain("part-40.txt");
   expect(left.rows).toEqual(expect.arrayContaining(["docs/plan.txt", "src/part-10.txt"]));
 
   const toOther = async () => {
@@ -245,8 +273,11 @@ test("text that is not saved is still in the editor", async ({ page }) => {
   await expect(editor).toHaveValue("my own words\n");
   await page.waitForTimeout(400);
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
-  // Nothing of the way back stood without it.
-  for (const { editing } of await statesOf(page, files)) expect(editing).toBe("my own words\n");
+  // The words as they are on the disk never stood in their place.
+  const typed = (await statesOf(page, files)).map(({ editing, text }) => editing ?? text);
+  expect(typed.slice(typed[0] === null ? 1 : 0)).toEqual(
+    typed.slice(typed[0] === null ? 1 : 0).map(() => "my own words\n"),
+  );
 });
 
 test("a failure to read it all again takes nothing away", async ({ page }) => {
@@ -266,14 +297,18 @@ test("a failure to read it all again takes nothing away", async ({ page }) => {
   await expect(said).toBeVisible();
   await page.waitForTimeout(600);
   const states = await statesOf(page, files);
-  expect(states.map((is) => ({ ...is, said: null }))).toEqual(states.map(() => left));
+  expectWhole(
+    states.map((is) => ({ ...is, said: null })),
+    left,
+    "with every read failing",
+  );
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
 
   await mend();
   await back();
   await page.waitForTimeout(900);
   await expect(said).toHaveCount(0);
-  expect((await statesOf(page, files))[0]).toEqual(left);
+  expectWhole(await statesOf(page, files), left, "once the server answers again");
   expect(await state()).toEqual(left);
 });
 
