@@ -98,7 +98,8 @@ const PICTURE_BREAKS = [
     name: "the headings no longer bold",
     parts: 'main :is(h1, h2, h3, [data-slot$="title"])',
     style: { "font-weight": "400" },
-    shows: (surface) => !framed(surface),
+    // The product's name on an empty chat is in regular weight.
+    shows: (surface) => !framed(surface) && surface.id !== "chat-new",
   },
   {
     name: "the quiet text at half its contrast",
@@ -164,7 +165,14 @@ export async function breakPage(page, { parts, only, style = {}, onto, swap, rul
             box.left < innerWidth
           );
         });
-      const taken = shown(parts).slice(...(only ?? []));
+      // One that looks so already is not broken by it.
+      const already = (el) =>
+        Object.entries(style).some(
+          ([name, is]) => getComputedStyle(el).getPropertyValue(name) === is,
+        );
+      const taken = shown(parts)
+        .filter((el) => !already(el))
+        .slice(...(only ?? []));
       const at = onto && shown(onto)[0]?.getBoundingClientRect();
       const from = taken[0]?.getBoundingClientRect();
       if (at && from) style = { translate: `${at.x - from.x}px ${at.y - from.y}px` };
