@@ -98,13 +98,12 @@ function Strip({
       <Separator />
       <ScrollArea className="group/strip pt-3">
         {/* Room for the bar under the figures, only when there is one. */}
-        <div className="min-w-max group-data-has-overflow-x/strip:pb-4">
-          {/* The line asks for no width of its own: the columns say how wide the strip is. */}
+        <div
+          className="group-data-has-overflow-x/strip:pb-4"
+          style={{ minWidth: `${columns.length * 3}rem` }}
+        >
           {course !== undefined && course.length > 1 && (
-            <div
-              className="w-0 min-w-full pb-2"
-              style={{ paddingInline: `${50 / columns.length}%` }}
-            >
+            <div className="pb-2" style={{ paddingInline: `${50 / columns.length}%` }}>
               <Sparkline values={course} label={label} aria-hidden className="h-8" />
             </div>
           )}
@@ -112,7 +111,7 @@ function Strip({
             {columns.map((column) => (
               <li
                 key={column.key}
-                className="relative flex min-w-12 flex-1 flex-col items-center gap-1 tabular-nums"
+                className="relative flex min-w-0 flex-1 flex-col items-center gap-1 tabular-nums"
               >
                 <span className="text-muted-foreground">{column.time}</span>
                 {column.condition !== undefined && (
