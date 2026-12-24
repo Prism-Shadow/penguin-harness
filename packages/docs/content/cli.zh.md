@@ -53,7 +53,7 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace 目录。相对路径相对 CLI 的工作目录解析。目录必须存在于服务器所在的机器上；默认的本地部署中，服务器就在本机。 | 工作目录 |
 | `--model-id <id>` | 要使用的模型的上游 id。需要配合 `--provider`。 | Project 的默认模型 |
 | `--provider <group>` | 模型所属的供应商分组。与 `--model-id` 搭配时必填。 | — |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
@@ -71,6 +71,8 @@ penguin run -m <message> [options]
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
+审批在终端里询问。输入不是终端（脚本、CI 任务）、没有给出 `--approve`、而 Session 又会询问（`always-ask` 或 `read-only`，例如由 Project 设置）时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取。带 `--background` 或 `--timeout 0` 时，如果 Project 的模式会询问，`run` 不会启动新 Session，除非用 `--approve` 指定模式：没有人会看到它的询问。
+
 ```bash
 penguin run -m "Summarize the code structure of this directory"
 penguin run -m "keep going" --session 402a2e24        # reuse a session by fragment
@@ -87,6 +89,8 @@ penguin chat [options]
 
 新的对话在你发出第一条消息时才创建 Session，而不是在启动时。在此之前，开场横幅显示这个 Session 将使用的 Agent、Workspace 和模型；这时离开对话（`/exit`、Ctrl-C、输入结束）不会在服务器上留下任何东西：没有 Session，没有 Trace，侧栏里也没有条目。第一条消息之前输入的 `/thinking` 与 `/switch-model` 决定 Session 创建时的设置，`/compact` 与 `/clear` 会说明还没有对话。如果创建 Session 失败，例如服务器没有运行或登录已失效，消息不会丢失：错误照常显示，消息回到输入行（从管道输入时，空行即重新发送），按回车即可再次发送。
 
+没有给出 `--approve` 时，新的对话不会把管道或文件里的一行当作对审批的回答。Session 会询问（`always-ask` 或 `read-only`）时，第一次需要审批的调用会停止 Task，对话打印一条提到 `--approve` 的错误并退出 1。输入结束也不改变这一点：对话仍会跟随 Task，直到它结束或遇到这样的调用。
+
 新对话打开时会读取 Project 的模型表，检查 Session 将使用的模型。Project 没有默认模型、模型不在 Project 的模型里，或者没有任何 API key 能用于这个模型时，横幅下会有一行说明，并给出修复它的 `penguin config model` 命令，例如分组没有 key 时的 `penguin config model add --provider deepseek --api-key <key>`，以及服务器可以从中读取 key 的环境变量。第一条消息之前用 `/switch-model` 选的模型也会同样检查。第一条消息照常发出，服务器拒绝时 CLI 给出同样的命令。`penguin config` 修改的是它所在机器上的 Project，所以连接远端 `--server` 时，这行说明会提示到那台机器上执行。
 
 | 选项 | 说明 | 默认值 |
@@ -94,7 +98,7 @@ penguin chat [options]
 | `--project-id <id>` / `--agent-id <id>` | 要使用的 Project 和 Agent，同 `run`。 | 见[全局约定](#全局约定) |
 | `--workspace <path>` | Workspace 目录，同 `run`。 | 工作目录 |
 | `--model-id <id>` / `--provider <group>` | 模型对，同 `run`。 | Project 的默认模型 |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--resume [sessionId]` | 恢复一个 Session（完整 id 或唯一片段）。不带 id 时，恢复 Agent 最近的 Session。 | — |
 | `--verbose` | 显示完整工具输出，而不是折叠长输出；见[工具输出折叠](#工具输出折叠)。 | 长输出折叠 |
@@ -214,11 +218,13 @@ penguin session input [session_id] [options]
 
 带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。与 `run` 一样，命令会等完这一轮仍欠着的后台回报，渲染它们开启的 Task，并按最后一个 Task 报告；等待期间按 Ctrl+C 立即结束等待，以已有的答案返回，不停止任何工作。
 
+输入不是终端、而 Session 又会询问（`always-ask` 或 `read-only`）时，第一次需要审批的调用会让命令报错并退出 1。由这条消息启动的运行会被停止，与 `run` 相同；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`，此后 Session 会一直使用该模式。消息只是插话的运行会继续，这次调用留待在 Web App 中作答。
+
 不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）；这一轮结束时仍欠着的后台回报也一并等完。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
 
 `--json` 下：
 
-- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。`--timeout 0` 的结构没有 `text`。
+- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时附带代码为 `approval_no_terminal` 的 `error`：运行被停止时 `status` 为 `aborted`，继续时为 `running`。`--timeout 0` 的结构没有 `text`。
 - 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
 
 ```bash
@@ -800,7 +806,7 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 
 | 模式 | 行为 |
 | --- | --- |
-| `allow-all` | 自动批准每一次工具调用（默认） |
+| `allow-all` | 自动批准每一次工具调用（默认，除非 Project 的[新对话默认值](/configuration#新对话默认值)另有设置） |
 | `deny-all` | 自动拒绝每一次工具调用 |
 | `read-only` | 自动批准只读工具，其余逐一询问 |
 | `always-ask` | 每一次工具调用都询问 |

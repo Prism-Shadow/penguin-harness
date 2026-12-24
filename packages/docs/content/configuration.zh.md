@@ -220,7 +220,7 @@ output = 30
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
-| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
+| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask`。创建时未指定模式的新 Session（包括 `penguin run` 与 `penguin chat`）也以它开始 |
 | `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
