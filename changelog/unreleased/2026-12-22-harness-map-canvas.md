@@ -1,4 +1,4 @@
-# The Harness Map is seven diagrams
+# The Harness Map is one page of trees
 
 - **Date:** 2026-12-22
 - **Type:** feature
@@ -7,14 +7,15 @@
 
 [中文版](2026-12-22-harness-map-canvas.zh.md)
 
-[Harness Map](https://penguin.ooo/map/) is a page with seven tabs. Each answers one question with a kind of diagram many people already know.
+[Harness Map](https://penguin.ooo/map/) shows PenguinHarness on one page, as plain trees like a file listing. The features stand in the middle, and a line joins each of them with everything made for it.
 
 ## Details
 
-- **Architecture** opens first: the scenarios, the ways in, the 16 capabilities, the libraries, the engine and the system as a stack of layers, with the extensions beside it.
-- **Runtime** shows what runs on your computer and what runs outside. **One Task** follows a message from top to bottom as a sequence diagram.
-- **Code** shows the packages, the libraries and the command tree, with how many there are and the limits CI holds them to. **Ecosystem** shows plugins and repositories as tiles in categories. **Release** is a run graph of the steps from a change to the user. **Conventions** holds tables of defaults, version numbers and kinds of documents.
-- One click on a box marks it and what it is connected with, and opens its text, its numbers with a link to the line each was read from, its CLI commands and its code beside the diagram. A second click, Escape or the empty page lets go of it.
-- Every place and every tab has its own address, and Back returns to the one before.
-- Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language. Worked examples number their steps in the Architecture diagram.
-- What has not shipped yet is marked as planned. In **Release** it appears, dashed, once **Planned** is checked.
+- **Four trees** stand round the features: the CLI's commands, the repository's packages and libraries, the data folder, and the plugins with their Skills. Entries every feature uses are grey, and entries that serve no feature have a dashed line under their name.
+- Sizes stand beside the entries, as a number and a bar: lines of code, or subcommands. The number of entries is shown with the limit CI holds it to.
+- Pointing at a feature marks what is made for it, and pointing at an entry marks the features it is for. A click keeps the choice and opens its details. A second click, Escape or the empty page lets go of it.
+- **How it runs** is one drawing of a message's way, on your computer and on a remote machine, with chat apps and schedules.
+- **Repositories** lists every public repository by purpose. For the core ones it says what goes in, which Skill to develop with and how a change reaches users, and it has a prompt to copy.
+- **Which Skill for what** has three lists by reader and tells similar Skills apart. **Good to know** holds the defaults to watch, the versions and releases, and the three kinds of documents, closed until you open them.
+- **Copy setup prompt** gives your coding agent all it needs to set up a development copy.
+- Every place has its own address, and Back returns to the one before. Ctrl+K (Cmd+K on a Mac) finds a place by its name in either language. On a phone the trees stand one below the other, without lines.
