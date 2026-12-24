@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { siAnthropic, siNvidia, siQwen } from "simple-icons";
 import { ModelMark, ModelName, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
+import { ImportPickList } from "../models/group-import-picker";
 import { ModelWords } from "../model-picker/model-select";
 
 function logo(id: string, label: string) {
@@ -92,6 +93,21 @@ describe("the provider mark shared by chat and the model picker", () => {
     expect(renderToStaticMarkup(grouped)).toBe(
       renderToStaticMarkup(neutral).replace(/llm-x$/, "llm-x (My GPT proxy)"),
     );
+  });
+
+  it("stands in the list of models to import, before each id", () => {
+    const html = renderToStaticMarkup(
+      createElement(ImportPickList, {
+        ids: ["qwen/qwen3-max", "llm-x"],
+        picked: new Set<string>(),
+        onChange: () => undefined,
+        disabled: false,
+      }),
+    );
+    const [, known, unknown] = html.split("data-pick-row=");
+    expect(known).toContain(`d="${siQwen.path}"`);
+    expect(unknown).toContain('data-slot="model-selector-logo"');
+    expect(unknown).not.toContain(siQwen.path);
   });
 
   it("shifts a colour that is too faint on one theme, and leaves a near-black one to the text", () => {
