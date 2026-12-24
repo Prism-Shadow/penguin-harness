@@ -59,6 +59,7 @@ import {
   createArchiveStore,
   groupKey,
   isChosen,
+  rowTime,
   selectedCount,
   shownGroups,
   shownRows,
@@ -83,6 +84,10 @@ interface PendingDelete {
   /** One conversation's title, when the delete names one row: the confirm then reads like the chat's own. */
   title?: string;
 }
+
+/** Whether a row's own delete stops a run: one shown running goes without a time (see rowDelete). */
+const stopsRun = (target: ArchiveTarget): boolean =>
+  target.kind === "ids" && target.until === undefined;
 
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
@@ -290,7 +295,8 @@ export function ArchivedSessionsSection() {
           {pendingDelete === null
             ? ""
             : pendingDelete.title !== undefined
-              ? S.chat.deleteSessionConfirm(pendingDelete.title)
+              ? S.chat.deleteSessionConfirm(pendingDelete.title) +
+                (stopsRun(pendingDelete.target) ? S.archivedSessions.deleteStopsRun : "")
               : S.archivedSessions.deleteConfirm(pendingDelete.count)}
         </p>
       </ConfirmModal>
@@ -337,6 +343,11 @@ function ArchiveGroup({
     ids: [sessionId],
     ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
   });
+  /** A row's own delete, of the row as it stands here; one shown running is stopped and deleted. */
+  const rowDelete = (s: SessionInfo): ArchiveTarget => {
+    const until = rows !== undefined && s.status === "idle" ? rowTime(rows, s) : undefined;
+    return { ...rowTarget(s.sessionId), ...(until !== undefined ? { until } : {}) };
+  };
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
   return (
@@ -392,9 +403,7 @@ function ArchiveGroup({
               busy={busy}
               onToggle={() => onToggle(s.sessionId)}
               onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-              onDelete={() =>
-                onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-              }
+              onDelete={() => onDelete(rowDelete(s), s.title ?? S.chat.defaultSessionTitle)}
             />
           ))}
         </ul>

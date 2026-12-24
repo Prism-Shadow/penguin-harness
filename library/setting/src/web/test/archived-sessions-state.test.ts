@@ -59,6 +59,7 @@ import {
   ARCHIVE_REFRESH_DELAY_MS,
   createArchiveStore,
   groupKey,
+  rowTime,
   isChosen,
   selectedCount,
   shownGroups,
@@ -660,6 +661,49 @@ describe("the archive page", () => {
       await store.getState().remove({ kind: "selection" });
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
     });
+
+    it("stays when its row's own Delete was pressed on the row as it was", async () => {
+      const { store, until } = await pickedThenUsed();
+      const rowsHeld = store.getState().rows.get(groupKey({ projectId: "p", workspace: "/a" }))!;
+      const shown = rowsHeld.sessions.find((s) => s.sessionId === "a-01")!;
+      expect(rowTime(rowsHeld, shown)).toBe(until);
+      // The page reads itself again while the question stands open.
+      await store.getState().refresh();
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "ids", ids: ["a-01"], until });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-01"], until });
+      expect(ids(rows)).toContain("a-01");
+      // Unarchiving loses nothing, and takes no time.
+      await store.getState().unarchive({ kind: "ids", ids: ["a-01"], until });
+      expect(ids(rows)).not.toContain("a-01");
+    });
+
+    // The counts are read before the rows: until those land, or when they fail, the rows shown are old.
+    for (const [name, rowsAnswer] of [
+      ["were not read again", () => apiError(503, "unavailable")],
+      ["are still on their way", () => new Promise<Response>(() => {})],
+    ] as const) {
+      it(`stays when it was picked, or its group chosen, from rows that ${name}`, async () => {
+        for (const whole of [false, true]) {
+          asOf = "2026-10-11T10:00:00.000Z";
+          fetch = stubFetch(serve);
+          const { store, until } = await pickedThenUsed();
+          store.getState().clearSelection();
+          fetch = stubFetch((request) =>
+            request.path === "/api/me/archived-sessions" ? rowsAnswer() : serve(request),
+          );
+          void store.getState().refresh();
+          await vi.waitFor(() => expect(store.getState().asOf).toBe(asOf));
+          const key = groupKey({ projectId: "p", workspace: "/a" });
+          if (whole) store.getState().toggleGroup(key);
+          else store.getState().toggle(key, "a-01");
+          void store.getState().remove({ kind: "selection" });
+          const sent = () => fetch.requests.find((r) => r.path.endsWith("/delete"));
+          await vi.waitFor(() => expect(sent()).toBeDefined());
+          expect(sent()!.body).toMatchObject(whole ? { filter: { until } } : { until });
+        }
+      });
+    }
 
     it("says that a delete without an answer may go on, and not so of one that was refused", async () => {
       const said: Array<boolean | undefined> = [];

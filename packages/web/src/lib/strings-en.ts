@@ -619,10 +619,11 @@ export const en: Strings = {
     running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    deleteStopsRun: " It is running and will be stopped first.",
     deleteUnanswered: (reason: string): string =>
       `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
     kept: (n: number): string =>
-      `${n} ${n === 1 ? "chat is" : "chats are"} in use or were used after you ticked them, and stayed`,
+      `${n} ${n === 1 ? "chat" : "chats"} stayed: changed since ${n === 1 ? "it was" : "they were"} listed, or in use`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
