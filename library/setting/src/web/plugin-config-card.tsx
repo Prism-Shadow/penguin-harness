@@ -13,8 +13,9 @@
  *   added rows exist only in the draft). Save is live while the card differs from what is
  *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
  *   does not says so under it, and nothing is sent until it does); it sends only the fields
- *   that changed. Reset puts the stored values back. A rejected field renders under that field; a
- *   save that fails keeps the draft. Where the group holds others, each has a Save and a Reset of
+ *   that changed. Reset puts the stored values back. A rejected field renders under that field,
+ *   which takes the focus (a list's, the line the server names); a save that fails keeps the
+ *   draft. Where the group holds others, each has a Save and a Reset of
  *   its own at the foot of its card, there while something typed in that card is unsaved.
  *   Such a card stays when the group's `switch` goes off, until it is saved or reset.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
@@ -28,7 +29,7 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as the footer of what they save.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -51,6 +52,7 @@ import { AdvancedFold } from "./advanced-fold";
 import {
   baselineOf,
   drawnFields,
+  fieldAnchor,
   sameValue,
   switchedOff,
   typedDraftOf,
@@ -59,6 +61,7 @@ import {
 } from "./plugin-config-draft";
 
 import { ConfigField } from "./plugin-config-field";
+import { listLinesOf } from "./plugin-config-list-editor";
 import { ConfigNotices } from "./plugin-config-heading";
 import { PluginGroupPage } from "./plugin-group-page";
 import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
@@ -173,10 +176,13 @@ export interface PluginCardProps {
   layout?: "page";
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
+  /** On a page: whether its options have a heading (plugin-group-page.tsx). */
+  headed?: boolean;
 }
 
 export function PluginCard({
   titled = false,
+  headed = true,
   members,
   machine,
   busy,
@@ -199,6 +205,22 @@ export function PluginCard({
   );
   /** Fields the server refused at the last save, by `<plugin>\0<field>` (a table's cells by `.row.column`). */
   const [refused, setRefused] = useState<Record<string, string>>({});
+  /** Where the focus goes once the controls are live again after a refusal. */
+  const refusedAt = useRef<{ anchor: string; line: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = refusedAt.current;
+    if (busy !== null || at === null) return;
+    refusedAt.current = null;
+    // Save let the focus go as it was held; focus that is somewhere else by now stays there.
+    const active = document.activeElement;
+    if (active !== null && active !== document.body && !root.current!.contains(active)) return;
+    const row = root.current!.querySelector(`[data-settings-anchor="${CSS.escape(at.anchor)}"]`);
+    const controls = (row?.closest("[data-plugin-field]") ?? row)?.querySelectorAll<HTMLElement>(
+      'input:not([type="hidden"], [aria-hidden="true"]), textarea, [role="combobox"]',
+    );
+    (controls?.[at.line] ?? controls?.[0])?.focus();
+  });
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
@@ -311,6 +333,14 @@ export function PluginCard({
           : undefined;
       if (named !== undefined) {
         setRefused((prev) => ({ ...prev, [keyOf(entry.name, named)]: apiErrorText(e) }));
+        // The message ends with the line it refuses.
+        const { message } = e as ApiError;
+        refusedAt.current = {
+          anchor: fieldAnchor(entry.name, named.split(".")[0]!),
+          line: listLinesOf(draft.drafts[entry.name]?.[named]).findIndex(
+            (line) => line.trim() !== "" && message.endsWith(line.trim()),
+          ),
+        };
       } else toastApiError(e);
     } finally {
       setBusy(null);
@@ -466,9 +496,11 @@ export function PluginCard({
   );
   return (
     <PluginGroupPage
+      ref={root}
       entry={card}
       live={live}
       titled={titled}
+      headed={headed}
       drawn={drawnFields(card, viewOf(card))}
       control={(name, field) => control(card, name, field)}
       disabled={busy !== null}

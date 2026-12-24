@@ -79,6 +79,7 @@ import {
   PenLineIcon,
   RotateCwIcon,
   SendIcon,
+  SettingsIcon,
   Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
@@ -374,6 +375,8 @@ export interface PluginCardProps {
    * absent, the detail offers no "Open".
    */
   onOpenApp?: (appId: string) => void;
+  /** Opens the plugin's own options; absent for a plugin that has none for this viewer. */
+  onOpenOptions?: () => void;
   /** The surrounding group owns the card surface when false. */
   framed?: boolean;
   row: PluginRow;
@@ -1107,6 +1110,18 @@ export function PluginCard(props: PluginCardProps) {
         />,
       );
     }
+    if (where === "hero" && props.onOpenOptions !== undefined) {
+      out.push(
+        <CardAction
+          key="options"
+          glyph={SettingsIcon}
+          label={S.plugins.options}
+          name={`${S.plugins.options} · ${row.name}`}
+          words={words}
+          onClick={props.onOpenOptions}
+        />,
+      );
+    }
     if (props.onRepair != null && row.module?.unsatisfied !== undefined) {
       out.push(
         <CardAction
@@ -1683,6 +1698,7 @@ export function PluginCard(props: PluginCardProps) {
           cover={cover ? <PluginCover row={row} art={props.art ?? null} /> : null}
           icon={cover ? null : <PluginTile row={row} art={props.art ?? null} />}
           onOpen={() => setDetailOpen(true)}
+          {...(props.onOpenOptions !== undefined ? { onOptions: props.onOpenOptions } : {})}
           action={
             state.kind === "pending" && !batch
               ? "pending"

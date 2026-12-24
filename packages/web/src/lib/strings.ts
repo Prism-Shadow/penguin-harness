@@ -823,16 +823,23 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** In the confirm while a long delete runs, and once Stop is pressed. */
+    stop: "停止",
+    deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+    stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
+    /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
+    cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
     /** After the question about one conversation that is running. */
     deleteStopsRun: "它正在运行，会先被停止。",
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
-      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
-    /** After a delete that left some: used since they were picked, or not deletable. */
-    stayed: (kept: number, failed: number): string =>
+      `没有回应：部分对话可能已删除，或还在删除。${reason}`,
+    /** After a delete that left some: used since they were picked, not deletable, or out of the archive by then. */
+    stayed: (kept: number, failed: number, gone = 0): string =>
       [
         kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
         failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+        gone > 0 ? `${gone} 个对话已不在归档里，没有动` : "",
       ]
         .filter((part) => part !== "")
         .join("。"),
@@ -909,8 +916,6 @@ export const zh = {
     updates: "软件更新",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
-    /** Conversations: the Trace import's file row. */
-    traceFile: "Trace 文件",
     /** Notifications: what this device lets the app do. */
     permission: "系统权限",
     permissionGranted: "已允许",
@@ -942,9 +947,6 @@ export const zh = {
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
-      traceProject: "只列出你拥有的 Project。",
-      traceAgent: "导入的对话归到这个 Agent 名下。",
-      traceFile: "一个 .jsonl 文件，选好就开始导入。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
       cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
       costCenter: "查看用量和费用的明细。",
@@ -997,7 +999,7 @@ export const zh = {
       },
       conversations: {
         title: "对话与存储",
-        description: "不在侧栏的对话、它们在服务端占的空间，以及导入 Trace。",
+        description: "数据占的空间、不在侧栏的对话，以及导入对话记录。",
       },
       general: {
         title: "通用",
@@ -1100,15 +1102,18 @@ export const zh = {
     /** After it in a browser tab only. */
     shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
-    /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "导入 Trace",
-    importTraceInfo:
-      "从其他部署导出的 .jsonl Trace 文件，会成为所选 Project 中所选 Agent 的一个对话。",
-    importTraceProject: "导入到 Project",
-    importTraceAgent: "导入到 Agent",
-    importTracePick: "选择文件",
+    /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
+    importTrace: "导入对话记录",
+    importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",
+    importTracePick: "选择文件…",
+    importTraceTo: "放进哪里？",
+    importTraceProject: "Project",
+    importTraceProjectHint: "只列出你拥有的 Project。",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "这个 Project 里没有可以放进去的 Agent。",
+    importTraceRun: "导入",
     importTraceRunning: "导入中…",
-    importTraceDone: (target: string) => `Trace 已导入到 ${target}`,
+    importTraceDone: (target: string) => `已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
@@ -1156,6 +1161,9 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -4732,8 +4740,12 @@ export const zh = {
     machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
+    /** A sub-page's way back (plugin sources, module requests). */
+    backToMarket: "回到插件市场",
+    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
+    cardMenu: (title: string) => cjk`${title} 的操作`,
+    details: "详情",
+    options: "选项",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7464,6 +7476,9 @@ export const zh = {
 
   usage: {
     title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",

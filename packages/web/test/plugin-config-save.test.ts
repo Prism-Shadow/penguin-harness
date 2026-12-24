@@ -15,9 +15,11 @@
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
  * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
  *   edited and are for that card alone; what is typed in another stays typed.
+ * - Its options have a heading, except on a page that is about them alone.
+ * - A field the server refuses is named under that field, which has the focus, and the card keeps
+ *   its draft; of a list, the line the server names has it.
  * - A card inside a group that is switched off stays while something typed in it is unsaved.
  * - A stored list that has an entry twice is no change.
- * - A field the server refuses is named under that field, and the card keeps its draft.
  * - An address that is none is said in the page's language, Chinese or English, with the address.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
@@ -92,14 +94,17 @@ const page: { reload: (entries: PluginConfigEntry[]) => void } = { reload: () =>
 function Page({
   onSwitchedOn = () => {},
   entries: first = [ENTRY],
+  headed = true,
 }: {
   onSwitchedOn?: (e: PluginConfigEntry) => void;
   entries?: PluginConfigEntry[];
+  headed?: boolean;
 }) {
   const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
   page.reload = setEntries;
   return h(PluginCard, {
+    headed,
     members: entries,
     machine: null,
     busy,
@@ -211,6 +216,7 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(field("Note").value).toBe("far too long");
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
   });
 
@@ -236,6 +242,33 @@ describe("a plugin settings card", () => {
     } finally {
       setActiveStrings(en);
     }
+  });
+
+  it("leaves the heading of the options out where the page says what they are", async () => {
+    pluginServer();
+    const enabled = [{ ...ENTRY, values: { ...ENTRY.values, enabled: true } }];
+    const { container } = await mount(h(Page, { entries: enabled }));
+    expect(container.textContent).toContain(en.settings.pluginPage.options);
+    await unmountAll();
+    const bare = await mount(h(Page, { entries: enabled, headed: false }));
+    expect(bare.container.textContent).toContain("Note");
+    expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
+  });
+
+  it.each([
+    ["plugin_config_invalid", undefined],
+    ["invalid_http_url", { field: "index", value: "not a url" }],
+  ])("puts the focus on the refused line of a list (%s)", async (code, details) => {
+    const message = '"index" must be a URL: not a url';
+    stubFetch(() => json({ error: { code, message, details } }, 400));
+    const properties = { index: { type: "list" as const, title: "Index" } };
+    const values = { index: ["https://one.example", "https://two.example"] };
+    await mount(
+      h(Page, { entries: [{ name: "plugin-index", configuration: { properties }, values }] }),
+    );
+    await type(field("Index 2"), "not a url");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
   });
 
   it("follows a reload while clean, and keeps the typing while dirty", async () => {
