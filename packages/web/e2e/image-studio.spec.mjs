@@ -5,7 +5,8 @@
  * - Given a model, when a description is sent with another ratio, then a sheet of that ratio stands
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
  * - And a request that fails keeps the words and the reference images for another try.
- * - And a picture taken as a reference goes with the next description.
+ * - And a picture taken as a reference goes with the next description, beside the words there are.
+ * - And what a person wrote over a brief, or in a new one, is there again when they come back.
  * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus,
  *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
@@ -179,13 +180,64 @@ test("a picture is taken as the reference of the next one", async ({ page }) => 
   const world = { jobs: [briefOf(1)] };
   const frame = await open(page, world);
   await frame.getByRole("button", { name: "用作参考图" }).click({ timeout: 60_000 });
-  await expect(words(frame)).toHaveValue("");
+  await expect(frame.getByText("第 1 张参考图")).toBeVisible();
+  await expect(words(frame)).toHaveValue("灯塔 1");
   await expect(words(frame)).toBeFocused();
   await words(frame).fill("加一艘渡轮");
   await words(frame).press("Enter");
   await expect(frame.getByRole("img", { name: "加一艘渡轮" })).toBeVisible();
   expect(world.sent).toMatchObject([{ prompt: "加一艘渡轮", ratio: "16:9" }]);
   expect(world.sent[0].references).toHaveLength(1);
+});
+
+test("what is written over a brief or in a new one is there again on the way back", async ({
+  page,
+}) => {
+  const world = { jobs: [briefOf(2), briefOf(1)] };
+  const frame = await open(page, world);
+  const past = frame.getByRole("navigation", { name: "历史记录" });
+  const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
+  const fresh = row.getByRole("button", { name: "新建创作" });
+  await expect(words(frame)).toHaveValue("灯塔 2", { timeout: 60_000 });
+
+  // A picture taken as a reference goes beside the words.
+  await words(frame).fill("灯塔 2，加一艘渡轮");
+  await frame.getByRole("button", { name: "用作参考图" }).click();
+  await expect(frame.getByText("第 1 张参考图")).toBeVisible();
+  await expect(words(frame)).toHaveValue("灯塔 2，加一艘渡轮");
+
+  // A new brief leaves the open one's words, ratio and pictures where they were.
+  await fresh.click();
+  await expect(words(frame)).toHaveValue("");
+  await expect(frame.getByText("第 1 张参考图")).toHaveCount(0);
+  await words(frame).fill("一只浮标");
+  await frame.getByRole("combobox", { name: "画幅比例" }).click();
+  await frame.getByRole("option", { name: /^3:4/ }).click();
+  await frame
+    .locator("input[type=file]")
+    .setInputFiles({ name: "buoy.png", mimeType: "image/png", buffer: PNG });
+  await expect(frame.getByText("buoy.png")).toBeVisible();
+
+  // So does another brief of the history, which has its own.
+  await past.getByRole("button", { name: /灯塔 1/ }).click();
+  await expect(words(frame)).toHaveValue("灯塔 1");
+  await expect(frame.getByText("buoy.png")).toHaveCount(0);
+  await past.getByRole("button", { name: /灯塔 2/ }).click();
+  await expect(words(frame)).toHaveValue("灯塔 2，加一艘渡轮");
+  await expect(frame.getByText("第 1 张参考图")).toBeVisible();
+  await fresh.click();
+  await expect(words(frame)).toHaveValue("一只浮标");
+  await expect(frame.getByText("buoy.png")).toBeVisible();
+  await expect(frame.getByRole("combobox", { name: "画幅比例" })).toContainText("3:4");
+
+  // Once it is sent, the next new brief begins empty.
+  await words(frame).press("Enter");
+  await expect(frame.getByRole("img", { name: "一只浮标" })).toBeVisible();
+  expect(world.sent).toMatchObject([{ prompt: "一只浮标", ratio: "3:4" }]);
+  expect(world.sent[0].references).toEqual([{ data: PNG.toString("base64") }]);
+  await fresh.click();
+  await expect(words(frame)).toHaveValue("");
+  await expect(frame.getByText("buoy.png")).toHaveCount(0);
 });
 
 test("one of several pictures is taken with the mouse or the keyboard", async ({ page }) => {
@@ -224,7 +276,6 @@ test.describe("touch", () => {
       await expect(cell.getByRole("button", { name: "用作参考图" })).toBeInViewport({ ratio: 1 });
     }
     await cells.nth(2).getByRole("button", { name: "用作参考图" }).tap();
-    await expect(words(frame)).toHaveValue("");
     await expect(frame.getByText("第 1 张参考图")).toBeVisible();
   });
 });
