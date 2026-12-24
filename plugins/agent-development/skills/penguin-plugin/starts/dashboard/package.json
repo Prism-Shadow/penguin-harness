@@ -1,0 +1,37 @@
+{
+  "name": "dashboard",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.01.01.1",
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "penguin#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "dashboard.main",
+              "key": "main",
+              "title": "Sales",
+              "titleZh": "销售",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
