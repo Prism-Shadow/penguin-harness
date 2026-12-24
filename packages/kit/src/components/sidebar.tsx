@@ -293,6 +293,11 @@ function Sidebar(
           // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
           // and would cover the rows beside it before anyone asked.
           initialFocus={sheetRef}
+          // A place chosen in the sheet lies behind it. A row that opens a menu or folds stays.
+          onClick={(event) => {
+            const row = (event.target as Element).closest("[data-destination]")
+            if (row && !row.matches("[aria-haspopup], [aria-expanded]")) setOpenMobile(false)
+          }}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t.sidebar}</SheetTitle>
@@ -683,7 +688,7 @@ function SidebarMenuButton(
       tooltip?: string | React.ComponentProps<typeof TooltipContent>
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
-  let { render, isActive = false, variant = "default", size = "default", tooltip, className, ...props } = allProps
+  let { render, isActive, variant = "default", size = "default", tooltip, className, ...props } = allProps
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
   // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
   // native title would only show a second one: asked as the pointer arrives, so that collapsing
@@ -709,7 +714,8 @@ function SidebarMenuButton(
       slot: "sidebar-menu-button",
       sidebar: "menu-button",
       size,
-      active: isActive,
+      active: Boolean(isActive),
+      destination: isActive !== undefined,
     },
   })
 
@@ -911,7 +917,7 @@ function SidebarMenuSubItem({
 function SidebarMenuSubButton({
   render,
   size = "md",
-  isActive = false,
+  isActive,
   className,
   ...props
 }: useRender.ComponentProps<"a"> &
@@ -935,7 +941,8 @@ function SidebarMenuSubButton({
       slot: "sidebar-menu-sub-button",
       sidebar: "menu-sub-button",
       size,
-      active: isActive,
+      active: Boolean(isActive),
+      destination: isActive !== undefined,
     },
   })
 }
