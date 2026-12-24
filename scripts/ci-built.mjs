@@ -40,9 +40,9 @@ import { fileURLToPath } from "node:url";
 const NOT_BUILT = [
   /^(changelog|docs|\.agents|\.claude)(\/|$)/,
   /^packages\/(desktop|kit-site|landing|ui-gallery)\//,
-  // Not those of the libraries and plugins: the server's interface table is made of every file in
-  // library/ (tsconfig.ifaces.json), tests included, and a plugin's docs come from its tests too.
-  /^packages\/[^/]+\/(test|e2e)\//,
+  // Not those of the libraries, the server and the plugins: the interface tables of the server and the
+  // CLI are made of them too (their gen:ifaces), and so are a plugin's docs.
+  /^packages\/(?!server\/)[^/]+\/(test|e2e)\//,
   /^library\/[^/]+\/src\/web\/test\//,
   /^scripts\/test\//,
   // The workflows but the one that says how these builds are made.

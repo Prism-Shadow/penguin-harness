@@ -1,9 +1,9 @@
 /**
  * A build is taken from an earlier job only when nothing that goes into it differs (scripts/ci-built.mjs).
  *
- * - Given a change to the lockfile, a build script, a Web App source, a library's or plugin's test, a
- *   Skill's text, any file nobody has named, or the workflow and the action that make the build, then
- *   the name is another one.
+ * - Given a change to the lockfile, a build script, a Web App source, a test of a library, the server
+ *   or a plugin, a Skill's text, any file nobody has named, or the workflow and the action that make
+ *   the build, then the name is another one.
  * - Given another selection, or a build with declarations, then it is another one too.
  * - Given a change to a test, a changelog entry, a site or another workflow, then it stays.
  * - Given the artifacts of a pull request's run, of a fork, or expired ones, or an origin that can't
@@ -35,8 +35,9 @@ const INPUTS = [
   "scripts/ci-build.mjs",
   "scripts/lib/plugin-packs.mjs",
   "library/session/src/web/page.tsx",
-  // The server's interface table is made of these too.
+  // The interface tables of the server and the CLI are made of these too.
   "library/session/test/session.test.ts",
+  "packages/server/test/routes.test.ts",
   "plugins/plan/src/web/panel.tsx",
   "plugins/goal/skills/goal/SKILL.md",
   "plugins/goal/test/goal.test.ts",
