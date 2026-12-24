@@ -658,7 +658,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await expect(panel.locator('[data-slot="skeleton"], [data-slot="spinner"]')).toHaveCount(0);
 });
 
-test("a whole dock moves to the other edge; a single tab moves by drag onto the drop target", async ({
+test("a whole dock moves to the other edge; a single tab moves by drag, onto the place drawn for it", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -684,24 +684,51 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   // The shown tab (trace, active before the move) stays the shown tab after it.
   await expect(bottom.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Drag the workspace tab out of the strip: the edge overlay appears; dropping on the
-  // RIGHT target splits it back out into its own right dock.
+  // Out of the strip the tab goes with the hand, and the one place it can go to is drawn.
   const wsTab = toolTab(bottom, "workspace");
-  const wb = await wsTab.boundingBox();
-  await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(wb.x + wb.width / 2 + 10, wb.y - 120, { steps: 5 });
-  await expect(page.getByTestId("dock-layout-widget")).toBeVisible();
-  const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
-  const tb = await target.boundingBox();
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
-  await expect(page.locator('[data-testid="dock-layout-preview"][data-pos="right"]')).toBeVisible();
+  const picture = page.locator(".pk-drag-picture");
+  const landing = page.getByTestId("dock-landing");
+  const lift = async () => {
+    const tab = await wsTab.boundingBox();
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(tab.x + tab.width / 2 - 40, tab.y - 60, { steps: 5 });
+    await expect(landing).toBeVisible();
+    return landing.boundingBox();
+  };
+  const place = await lift();
+  await expect(landing).toHaveText("移到右侧");
+  await expect(landing).not.toHaveAttribute("data-over");
+  await expect(picture).toContainText("文件");
+  // Let go outside it, or given up with Escape over it, everything stays.
+  await page.mouse.up();
+  await expect(landing).toHaveCount(0);
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  await lift();
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.keyboard.press("Escape");
+  await expect(landing).toHaveCount(0);
+  await page.mouse.up();
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  // Let go over it, the panel stands exactly there.
+  await lift();
+  await page.mouse.move(place.x + 20, place.y + 40, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
   await page.mouse.up();
   await expect(toolTab(dockAt(page, "right"), "workspace")).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(bottom.locator(traceTab)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await dockAt(page, "right").boundingBox();
+      return Math.max(...["x", "y", "width", "height"].map((k) => Math.abs(box[k] - place[k])));
+    })
+    .toBeLessThanOrEqual(1);
 });
 
 test("sizes and the arrangement survive a reload; hidden stays hidden", async ({ page }) => {
