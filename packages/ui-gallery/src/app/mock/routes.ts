@@ -2419,10 +2419,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2431,10 +2436,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
     // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row

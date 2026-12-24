@@ -173,7 +173,8 @@
     "isomorphic-git": "1.44.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.5.3"
+    "react-router": "^8.5.3",
+    "tailwindcss": "4.3.2"
   },
   "devDependencies": {
     "@penguinharness/agent-state-gitcl": "workspace:*",

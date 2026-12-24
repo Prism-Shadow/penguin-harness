@@ -135,11 +135,14 @@ export function QQScanConnect({
   sessionId,
   /** The channel's connection is enabled: a scan would rebind a live connector, so it is gated. */
   enabled,
+  /** Nothing is stored yet: the scan is the step at hand, so its button is the main one. */
+  first,
   /** Fired when a scan stored a binding, so the editor refreshes its facts and baseline. */
   onBound,
 }: {
   sessionId: string;
   enabled: boolean;
+  first: boolean;
   onBound: (binding: MessagingBindingInfo) => void;
 }) {
   const [phase, setPhase] = useState<ScanPhase>({ kind: "idle" });
@@ -262,6 +265,7 @@ export function QQScanConnect({
       <ScanStartButton
         disabled={phase.kind === "starting" || enabled}
         reason={enabled ? S.qq.scanDisableFirst : null}
+        main={first}
         onClick={() => void start(false)}
       >
         {phase.kind === "starting" ? S.qq.scanStarting : S.qq.scanStart}
@@ -336,12 +340,15 @@ export function ScanCard({
 export function ScanStartButton({
   disabled,
   reason,
+  main,
   onClick,
   children,
 }: {
   disabled: boolean;
   /** Why it is off, when that is something the reader can change; null otherwise. */
   reason: string | null;
+  /** The panel's main action: a first connection, with nothing stored to replace. */
+  main: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -349,7 +356,7 @@ export function ScanStartButton({
   return (
     <div className="flex flex-col items-start gap-2">
       <Button
-        variant="outline"
+        variant={main ? "default" : "outline"}
         disabled={disabled}
         {...(reason !== null ? { "aria-describedby": reasonId } : {})}
         onClick={onClick}

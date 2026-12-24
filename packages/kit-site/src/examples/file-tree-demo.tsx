@@ -68,7 +68,7 @@ function FileTreeNode({
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-full justify-start font-normal aria-expanded:bg-transparent aria-expanded:hover:bg-muted dark:aria-expanded:hover:bg-muted/50"
+                className="w-full justify-start font-normal aria-expanded:bg-transparent"
               />
             }
           >
@@ -93,11 +93,9 @@ function FileTreeNode({
     case "file":
       return (
         <Button
-          variant="ghost"
+          variant={selected === node.path ? "secondary" : "ghost"}
           size="sm"
-          className={`w-full justify-start font-normal ${
-            selected === node.path ? "bg-accent text-accent-foreground" : ""
-          }`}
+          className="w-full justify-start font-normal"
           aria-current={selected === node.path ? "true" : undefined}
           onClick={() => onSelect(node.path)}
         >

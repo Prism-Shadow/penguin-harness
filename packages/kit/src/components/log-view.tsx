@@ -10,6 +10,9 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { CopyButton } from "./copy-button"
+import { Fold, FoldContent, FoldTrigger } from "./fold"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 import { part } from "../lib/part"
 
 /** A command's output, a job's log or a terminal transcript: a surface with an optional header. */
@@ -210,4 +213,64 @@ function LogViewContent({
   )
 }
 
-export { LogView, LogViewHeader, LogViewTitle, LogViewActions, LogViewContent }
+/**
+ * A log behind a toggle, for a step list or an error that already says what matters. The button
+ * that copies the whole log stands beside the toggle while it is open. The lines stay in the page
+ * while folded, so find-in-page and a test can read them.
+ */
+function LogFold({
+  children,
+  lines,
+  running = false,
+  copyLabel,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  className,
+  "aria-label": ariaLabel,
+  ...props
+}: Omit<React.ComponentProps<typeof Fold>, "children" | "className"> & {
+  /** The toggle's words: "Show log". */
+  children: React.ReactNode
+  /** The output, one string per line. */
+  lines: readonly string[]
+  /** The job still writes: its last line stands out. */
+  running?: boolean
+  /** What the copy button is called. Default "Copy". */
+  copyLabel?: string
+  className?: string
+}) {
+  const t = useKitStrings()
+  const [openState, setOpenState] = React.useState(defaultOpen)
+  const open = openProp ?? openState
+  const label = copyLabel ?? t.copy
+  return (
+    <Fold
+      data-slot="log-fold"
+      open={open}
+      onOpenChange={(next, details) => {
+        setOpenState(next)
+        onOpenChange?.(next, details)
+      }}
+      className={cn("flex min-w-0 flex-col", className)}
+      {...props}
+    >
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <FoldTrigger>{children}</FoldTrigger>
+        {open && (
+          <Tooltip>
+            <TooltipTrigger render={<CopyButton value={() => lines.join("\n")} aria-label={label} />} />
+            <TooltipContent>{label}</TooltipContent>
+          </Tooltip>
+        )}
+      </div>
+      <FoldContent keepMounted>
+        <LogView className="mt-2">
+          <LogViewContent lines={lines} highlightLast={running} aria-label={ariaLabel} className="max-h-60" />
+        </LogView>
+      </FoldContent>
+    </Fold>
+  )
+}
+
+export { LogView, LogViewHeader, LogViewTitle, LogViewActions, LogViewContent, LogFold }

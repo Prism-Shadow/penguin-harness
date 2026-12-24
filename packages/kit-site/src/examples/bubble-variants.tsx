@@ -1,4 +1,4 @@
-import { Bubble, BubbleContent, BubbleReactions, useKitLocale } from "@prismshadow/penguin-kit"
+import { Bubble, BubbleContent, BubbleReactions, InlineCode, useKitLocale } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions, testRun, uploadStory } from "../blocks/demo-data"
 
@@ -38,21 +38,21 @@ export function BubbleVariantsDemo() {
           {locale === "zh" ? (
             <p>
               测试失败是因为{" "}
-              <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{spec}</code>{" "}
+              <InlineCode>{spec}</InlineCode>{" "}
               在输入框挂载前就点了<strong>上传</strong>。
             </p>
           ) : (
             <p>
               The test failed because{" "}
-              <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{spec}</code>{" "}
+              <InlineCode>{spec}</InlineCode>{" "}
               clicks <strong>Upload</strong> before the input is attached.
             </p>
           )}
           <p>
             I added a wait for{" "}
-            <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+            <InlineCode>
               input[type=file]
-            </code>{" "}
+            </InlineCode>{" "}
             before the click.
           </p>
         </BubbleContent>

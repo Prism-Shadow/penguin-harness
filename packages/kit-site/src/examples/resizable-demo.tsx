@@ -1,36 +1,29 @@
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@prismshadow/penguin-kit"
+import * as React from "react"
+
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@prismshadow/penguin-kit"
 
 export default function ResizableDemo() {
   return (
-    <ResizablePanelGroup
-      orientation="horizontal"
-      className="max-w-sm rounded-lg border"
-    >
+    <ResizablePanelGroup orientation="horizontal">
       <ResizablePanel defaultSize="50%">
-        <div className="flex h-[200px] items-center justify-center p-6">
-          <span className="font-semibold">Chats</span>
-        </div>
+        <Pane>Chats</Pane>
       </ResizablePanel>
       <ResizableHandle withHandle />
       <ResizablePanel defaultSize="50%">
         <ResizablePanelGroup orientation="vertical">
           <ResizablePanel defaultSize="25%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Conversation</span>
-            </div>
+            <Pane>Conversation</Pane>
           </ResizablePanel>
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize="75%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Terminal</span>
-            </div>
+            <Pane>Terminal</Pane>
           </ResizablePanel>
         </ResizablePanelGroup>
       </ResizablePanel>
     </ResizablePanelGroup>
   )
+}
+
+function Pane({ children }: { children: React.ReactNode }) {
+  return <div className="flex h-full items-center justify-center text-sm">{children}</div>
 }
