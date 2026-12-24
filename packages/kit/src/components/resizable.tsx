@@ -4,6 +4,13 @@ import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import * as ResizablePrimitive from "react-resizable-panels"
 
+type PanelSizing = "share" | "whole" | "none" | "own"
+
+// Over the shares that the library writes inline, which stay as they are for when a panel takes them
+// up again. Beside a panel with its own width the others have the rest.
+const SIZING =
+  "[&>[data-sizing=whole]]:grow! [&>[data-sizing=none]]:grow-0! [&>[data-sizing=none]]:overflow-hidden! [&>[data-sizing=none]]:[content-visibility:hidden] [&>[data-sizing=own]]:grow-0! [&>[data-sizing=own]]:shrink-0! [&>[data-sizing=own]]:basis-auto! [&>[data-sizing=own]~[data-panel]]:grow!"
+
 function ResizablePanelGroup({
   className,
   ...props
@@ -13,6 +20,7 @@ function ResizablePanelGroup({
       data-slot="resizable-panel-group"
       className={cn(
         "pk-resizable-panel-group flex h-full w-full aria-[orientation=vertical]:flex-col",
+        SIZING,
         className
       )}
       {...props}
@@ -20,8 +28,13 @@ function ResizablePanelGroup({
   )
 }
 
-function ResizablePanel({ ...props }: ResizablePrimitive.PanelProps) {
-  return <ResizablePrimitive.Panel data-slot="resizable-panel" {...props} />
+/**
+ * One panel. `sizing` sets its share of the group aside while keeping it: `whole` and `none` for a
+ * narrow window that shows one panel at a time, `own` for a panel as wide as its own `width`. As
+ * the attribute `data-sizing` it can also be set by hand, without a render.
+ */
+function ResizablePanel({ sizing, ...props }: ResizablePrimitive.PanelProps & { sizing?: PanelSizing }) {
+  return <ResizablePrimitive.Panel data-slot="resizable-panel" data-sizing={sizing} {...props} />
 }
 
 // A press with the mouse is no visit: the library focuses the divider for it, unlit, and blurs it
