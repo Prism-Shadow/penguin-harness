@@ -40,7 +40,7 @@ export class Snapshot extends Map<HTMLElement, Place> {
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
 const OWN =
-  '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
+  '[data-top-row] > :first-child, .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
 /** A page's top row. It rests where the stylesheet says, and its rule goes a way of its own (fold-parts.ts). */
 const ROW = "[data-top-row]";
@@ -56,13 +56,18 @@ const BESIDE = `${DOCK}[data-state="open"]`;
 const BELOW = '.pk-dock[data-side="bottom"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
+/** A dock in full screen: its box covers the page and is one of its frames. */
+export const GROWN = '[data-fullscreen="full"] > [data-dock-content]';
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
-const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
+const PLACED = '[data-pane="right"]';
 const LATE_FRAMES = 6;
 /** A dock may take its width by measuring the page, once that is laid out. */
 const MEASURES = '.pk-dock[data-state="open"]';
-/** And a document its table of contents, once the pane it is in has measured itself. */
-const MEASURES_LAST = '[data-slot="document-reader"]';
+/** And a document its table of contents, once the pane it is in has measured itself; and a dock in
+ * full screen the place of the app that lies over it (session-app-dock.tsx). */
+const MEASURES_LAST = '[data-slot="document-reader"], [data-fullscreen="full"] [aria-owns]';
+/** The page of an app over a dock. */
+const OVER_DOCK = '[data-pane="right"] [data-slot="page-bar-content"]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
@@ -156,6 +161,8 @@ export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => bool
 export function snapshot(shell: HTMLElement): Snapshot {
   const places = new Snapshot();
   const read = (el: HTMLElement) => {
+    // Under a dock in full screen nobody sees it move.
+    if (el.matches(COLUMN) && !el.checkVisibility({ visibilityProperty: true })) return;
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
@@ -284,6 +291,9 @@ function compare(
   const holding = new Set<Element>();
   const hold = (el: Element) => above(el, holding);
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
+  // A box that is `fixed` would go by whatever is moved around it.
+  const grown = [...before.keys()].find((el) => el.matches(GROWN));
+  if (grown) hold(grown.parentElement!);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
   // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried. A
@@ -392,7 +402,9 @@ function compare(
     if (inside) {
       let away: HTMLElement[] = [];
       let last = el;
-      const within = live && !el.matches(TRANSCRIPT) && !tables.has(el);
+      // What covers the page can hold as much as a page does: it is laid out once.
+      const covers = el.matches(GROWN) || (grown !== undefined && el.matches(OVER_DOCK));
+      const within = live && !covers && !el.matches(TRANSCRIPT) && !tables.has(el);
       for (const part of partsOf(el)) {
         const found = visit(part, x, y, within);
         if (found !== null) {

@@ -13,7 +13,7 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
-import { carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { GROWN, carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
 
@@ -34,6 +34,8 @@ class Fold {
   private carried: Carried | null = null;
   /** The page came late and is on a clock of its own. */
   private late = false;
+  /** The edge and its parts wait for the page. */
+  private waits = false;
   /** The page stands, and the fold is let go of in a moment. */
   private arrived = false;
   /** Where everything on the page stood when the press was answered. */
@@ -101,6 +103,13 @@ class Fold {
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
+    // A panel in full screen begins right at the edge: a page that follows a frame or two later would
+    // leave a gap beside it, or lie over the sidebar. There all of it begins with the page.
+    this.waits =
+      edge !== null &&
+      this.carried === null &&
+      [...this.shell.querySelectorAll(GROWN)].some((el) => el.checkVisibility());
+    if (this.waits) for (const one of [edge!.animation, ...this.parts]) one.pause();
     if (this.late) this.carried?.hold();
     else if (edge !== null) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
@@ -128,6 +137,11 @@ class Fold {
     this.carried?.end();
     this.shell.setAttribute("data-page-folding", "");
     this.place();
+    if (this.waits) {
+      this.waits = false;
+      for (const one of [edge.animation, ...this.parts])
+        one.startTime = document.timeline.currentTime;
+    }
     const now = edgeNow(edge);
     const onTime = now !== null && (now.now - now.to) / (now.from - now.to) >= LATE;
     this.late = !onTime;

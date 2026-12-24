@@ -1,6 +1,6 @@
 /**
  * What the sidebar's fold moves beside the card, in the shell's own frame: the surface the window
- * becomes, how much of the sidebar's column is seen, and the title in the top bar. The stylesheet (window-chrome.css) says where each
+ * becomes, how much of the sidebar's column is seen, and the title or the tabs in the top bar. The stylesheet (window-chrome.css) says where each
  * rests, shown and hidden; this is the way between.
  */
 import { run, type Edge, type Path } from "./fold-edge";
@@ -102,6 +102,21 @@ function ways({
     [
       "[data-fold-title]",
       { at: (fold) => ({ marginInlineStart: title(fold) }), bends: titleBends },
+    ],
+    // A dock in full screen has its tabs in the row. Its box has its last place at once: as the
+    // sidebar comes back its header starts before it, at the edge that is still on its way.
+    [
+      '.pk-dock[data-side="right"] [data-fullscreen="full"] [data-slot="dock-header"]',
+      {
+        at: (fold) => {
+          const off = `${Math.max(edge(fold), stop)}px - var(--dock-left)`;
+          return {
+            paddingInlineStart: `calc(max(0px, ${off}) + ${gap}px)`,
+            marginInlineStart: `min(0px, ${off})`,
+          };
+        },
+        bends: titleBends,
+      },
     ],
     [
       '.pk-page-bar-row:not(:empty), [data-top-row]:not([data-top-row="blank"])',

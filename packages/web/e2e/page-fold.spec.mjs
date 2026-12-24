@@ -10,6 +10,9 @@
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
+ * - And beside a panel in full screen, on the right or at the bottom, its body and its tabs go with
+ *   the sidebar's edge all the way: no jump at the end, nothing over the sidebar's lists, and at
+ *   once with reduced motion.
  * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
  *   another, and in a grid of a few cards no place ever shows two names.
@@ -642,6 +645,143 @@ test("a panel that has just made room for the sidebar comes back from the edge",
     await page.waitForTimeout(400);
   }
 });
+
+/**
+ * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, and tells
+ * of each frame, as it was painted, where the card's edge stood, the panel's first tab and what its
+ * body shows first, and whether the tab is seen there.
+ */
+const foldBesideGrown = (page, side, turnAt) =>
+  page.evaluate(
+    async ({ side, turnAt }) => {
+      const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
+      const shown = (el) => el.getClientRects().length > 0;
+      const app = document.querySelector('[data-pane="right"] h1');
+      const [card, tab, body] = [
+        document.querySelector(".shell-card"),
+        dock.querySelector('[data-testid="dock-tab"]'),
+        app ?? [...dock.querySelectorAll("[data-dock-body] button")].find(shown),
+      ];
+      const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+      const frames = [];
+      // An observer tells the places of the frame itself: by the time it is read the app may have
+      // put right what that frame still showed.
+      const read = () => {
+        const painted = new IntersectionObserver((entries) => {
+          painted.disconnect();
+          const x = (el) => entries.find(({ target }) => target === el).boundingClientRect.x;
+          const at = tab.getBoundingClientRect();
+          const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+          frames.push({ card: x(card), tab: x(tab), body: x(body), seen: tab.contains(top) });
+        });
+        for (const el of [card, tab, body]) painted.observe(el);
+      };
+      read();
+      await new Promise(requestAnimationFrame);
+      const start = performance.now();
+      press();
+      let turned = turnAt === undefined;
+      while (performance.now() - start < 1200) {
+        await new Promise(requestAnimationFrame);
+        read();
+        if (!turned && performance.now() - start >= turnAt) {
+          turned = true;
+          press();
+        }
+      }
+      return frames;
+    },
+    { side, turnAt },
+  );
+
+for (const [name, side, pick] of [
+  ["files beside the conversation", "right", "dock-pick-workspace"],
+  ["an app beside the conversation", "right", "应用中心"],
+  ["files under the conversation", "bottom", "dock-pick-workspace"],
+]) {
+  test(`a panel in full screen goes with the sidebar's edge: ${name}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await page.addInitScript(standInBridge, "darwin");
+    const pages = await shellPages(page, "still_grown", "password123");
+    await openShellPage(
+      page,
+      pages.find((entry) => entry.name === `${side} dock`),
+    );
+    const dock = page.locator(`.pk-dock[data-side="${side}"]`);
+    await (
+      pick.startsWith("dock-") ? dock.getByTestId(pick) : dock.getByRole("button", { name: pick })
+    )
+      .first()
+      .click();
+    await expect(dock.getByTestId("dock-tab").first()).toBeVisible();
+    await dock.getByTestId("dock-fullscreen").click();
+    await expect(dock).toHaveAttribute("data-fullscreen", "full");
+    await page.waitForTimeout(1000);
+    // Where all stands at rest, beside the open sidebar and the folded one.
+    const open = (await foldBesideGrown(page, side))[0];
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    const folded = (await foldBesideGrown(page, side))[0];
+    expect(open.card - folded.card, "the edge's way").toBeGreaterThan(150);
+    // Between the two it stands by how far the edge has gone: what is centred goes half as far.
+    const bodyAt = ({ card }) =>
+      folded.body + ((open.body - folded.body) * (card - folded.card)) / (open.card - folded.card);
+    const tabAt = ({ card }) => Math.max(folded.tab, card + open.tab - open.card);
+
+    for (const [way, isFolded, turnAt] of [
+      ["folding", false],
+      ["unfolding", true],
+      ["folding, turned back", false, 100],
+      ["unfolding, turned back", true, 100],
+    ]) {
+      await foldSidebar(page, isFolded);
+      await page.waitForTimeout(600);
+      const frames = await foldBesideGrown(page, side, turnAt);
+      const rest = (turnAt === undefined) === isFolded ? open : folded;
+      expect.soft(frames.length, `${way}: frames`).toBeGreaterThan(10);
+      expect.soft(frames.at(-1), `${way}: the end`).toEqual({
+        card: expect.closeTo(rest.card, 0),
+        tab: expect.closeTo(rest.tab, 0),
+        body: expect.closeTo(rest.body, 0),
+        seen: true,
+      });
+      // From the first frame to the last: no strip of nothing between them, nothing over the sidebar.
+      const off = frames.map((frame) => frame.body - bodyAt(frame));
+      expect
+        .soft(
+          off.filter((px) => Math.abs(px) > 1),
+          `${way}: the body is off the edge, in px`,
+        )
+        .toEqual([]);
+      // The tab is the window's top row: it goes with the edge itself, to the end of the buttons.
+      if (side === "right")
+        expect
+          .soft(
+            frames.filter((frame) => Math.abs(frame.tab - tabAt(frame)) > STILL),
+            `${way}: the tab is off the edge`,
+          )
+          .toEqual([]);
+      expect
+        .soft(
+          frames.filter(({ seen }) => !seen),
+          `${way}: the tab is cut or covered`,
+        )
+        .toEqual([]);
+    }
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const isFolded of [false, true]) {
+      await foldSidebar(page, isFolded);
+      await page.waitForTimeout(600);
+      const frames = await foldBesideGrown(page, side);
+      const between = frames.filter(({ body }) =>
+        [open.body, folded.body].every((x) => Math.abs(body - x) > STILL),
+      );
+      expect.soft(between, "reduced motion: nothing on its way").toEqual([]);
+      expect.soft(frames.at(-1).body).toBeCloseTo((isFolded ? open : folded).body, 0);
+    }
+  });
+}
 
 test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {
   test.setTimeout(600_000);
