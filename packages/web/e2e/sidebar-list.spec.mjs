@@ -27,6 +27,8 @@
  *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
  *   elsewhere goes then. The search finds a conversation that still waits.
  * - A row that rises from the top of a scrolled list leaves the others where they are.
+ * - In the middle of a long list, a conversation that comes or goes above it moves nothing on
+ *   screen; at the top, the folder that stood just under the view glides into it.
  * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
  *   motion, whatever stands below that folder.
  */
@@ -1173,4 +1175,111 @@ test("an archive here takes only its own row, and a deletion leaves the list whe
   await expect(rowsOf(page).first()).toHaveAttribute("aria-current", "page");
   await page.waitForTimeout(1500);
   expect(await scrolled()).toBe(at);
+});
+
+/** Where every part of the list stands in each drawn frame while `act` is taken up. */
+async function filmed(page, act) {
+  await page.evaluate(() => {
+    const list = document.querySelector('[data-sidebar="content"]');
+    const film = (window.__film = { on: true, frames: 0, parts: new Map() });
+    const parts = '[data-session-group-head], [data-testid="session-row"], [data-list-more]';
+    // A message from inside a frame comes once that frame is laid out and drawn.
+    const drawn = new MessageChannel();
+    drawn.port1.onmessage = () => {
+      const view = list.getBoundingClientRect();
+      for (const el of list.querySelectorAll(parts)) {
+        const { top, bottom, height } = el.getBoundingClientRect();
+        if (height === 0) continue;
+        const id = el.dataset.sessionId ?? el.textContent.trim();
+        if (!film.parts.has(id)) film.parts.set(id, []);
+        film.parts.get(id).push([top, bottom > view.top && top < view.bottom]);
+      }
+      film.frames++;
+      if (film.on) requestAnimationFrame(() => drawn.port2.postMessage(0));
+    };
+    drawn.port2.postMessage(0);
+  });
+  await act();
+  await page.waitForTimeout(900);
+  return page.evaluate(() => {
+    window.__film.on = false;
+    const { frames, parts } = window.__film;
+    return { frames, parts: [...parts].map(([id, seen]) => ({ id, seen })) };
+  });
+}
+
+test("a long list stands still for what comes or goes above the view, and glides into it from below", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await provisionAndLogin(page.request, `${U}g`, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+  const api = `${BASE}/api/projects/${await projectOf(page.request)}/agents`;
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (workspace) => {
+    const made = await page.request.post(`${api}/default_agent/sessions`, { data: { workspace } });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    return (await made.json()).session.sessionId;
+  };
+  const archive = async (id) => {
+    const done = await page.request.patch(`${BASE}/api/sessions/${id}`, {
+      data: { archived: true },
+    });
+    expect(done.ok(), await done.text()).toBeTruthy();
+  };
+  const FOLDERS = 14;
+  let top = null;
+  for (let i = FOLDERS; i > 0; i--) {
+    top = join(root, `folder-${String(i).padStart(2, "0")}`);
+    await mkdir(top);
+    for (let k = 0; k < 4; k++) await add(top);
+  }
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.goto(`${BASE}/chat`);
+  await expect(rowsOf(page)).toHaveCount(FOLDERS * 4);
+  await page.mouse.move(900, 300);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+
+  await list.evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) / 2));
+  await page.waitForTimeout(800);
+  let came = null;
+  const comes = await filmed(page, async () => {
+    came = await add(top);
+    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4 + 1);
+  });
+  const leaves = await filmed(page, async () => {
+    await archive(came);
+    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4);
+  });
+  for (const [what, { frames, parts }] of Object.entries({ comes, leaves })) {
+    expect(frames, what).toBeGreaterThan(5);
+    const seen = parts.filter((part) => part.seen.some(([, inView]) => inView));
+    expect(seen.length, what).toBeGreaterThan(8);
+    for (const { id, seen: tops } of seen) {
+      const all = tops.map(([y]) => y);
+      expect(Math.max(...all) - Math.min(...all), `${what}: ${id}`).toBeLessThanOrEqual(1);
+    }
+  }
+
+  // The window ends just above a folder's name, which comes in as a row leaves the first folder.
+  await list.evaluate((el) => (el.scrollTop = 0));
+  const below = await list.evaluate((el) => {
+    const end = el.getBoundingClientRect().bottom;
+    const head = [...el.querySelectorAll("[data-session-group-head]")]
+      .filter((one) => one.getBoundingClientRect().top < end - 40)
+      .at(-1);
+    return { id: head.textContent.trim(), by: end - head.getBoundingClientRect().top };
+  });
+  await page.setViewportSize({ width: 1280, height: Math.floor(620 - below.by - 6) });
+  await page.waitForTimeout(800);
+  const first = await rowsOf(page).first().getAttribute("data-session-id");
+  const { parts } = await filmed(page, async () => {
+    await archive(first);
+    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4 - 1);
+  });
+  const { seen } = parts.find((part) => part.id === below.id);
+  expect([seen[0][1], seen.at(-1)[1]], "from under the view into it").toEqual([false, true]);
+  const steps = seen.slice(1).map(([y], i) => y - seen[i][0]);
+  expect(Math.max(...steps), "in one direction").toBeLessThanOrEqual(0.5);
+  expect(steps.filter((by) => by < -0.5).length, "over several frames").toBeGreaterThan(3);
 });

@@ -354,6 +354,8 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   expect(art(tile)).toMatch(/default\.svg/);
   expect(art(mark)).toMatch(/default\.svg/);
   expect(mark.textContent).toBe("");
+  // Its icon takes the same slot as the rows of the lists below (ICON_BOX), so their words line up.
+  expect(mark.parentElement!.parentElement!.style.width).toBe("1rem");
 });
 
 it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
