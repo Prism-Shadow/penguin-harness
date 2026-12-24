@@ -94,7 +94,14 @@ export function ConfigListEditor({
         {lines.map((line, index) => (
           // A choice is read by its whole name: where the row is too narrow for it, its buttons go
           // under it. A typed line scrolls in its box and keeps them beside it.
-          <div key={index} className="flex flex-wrap items-start justify-end gap-1">
+          <div
+            key={index}
+            className={cn(
+              "flex flex-wrap justify-end gap-1",
+              // The buttons stay beside the box, not beside the box and the words under it.
+              index === errorLine ? "items-start" : "items-center",
+            )}
+          >
             <div className={cn("min-w-0 grow", options === undefined ? "basis-32" : "basis-72")}>
               {options === undefined ? (
                 <Input
@@ -141,7 +148,7 @@ export function ConfigListEditor({
               )}
             </div>
             {/* Together, on the line or under it: never one arrow left beside the name. */}
-            <div className="flex gap-1">
+            <div className="flex min-h-8 items-center gap-1">
               {lines.length > 1 && (
                 <>
                   <IconAction
