@@ -71,7 +71,7 @@ import {
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
 import { CARD } from "./card-focus";
 import { PhraseText } from "./phrase-text";
-import { appIdOf, lucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
+import { appIdOf, useLucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 /** Edge of a card's icon, in px: small on the card, with room around it. */
@@ -125,10 +125,8 @@ export function TileIcon({
       : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
   // A third party's mark: its manifest's Lucide icon, else its monochrome SVG, else (a system
   // page a server module contributes) its registry glyph.
-  const mark =
-    shortcut.lucide !== undefined
-      ? lucideMark(shortcut.lucide.name)
-      : (image ?? system ?? undefined);
+  const lucide = useLucideMark(shortcut.lucide?.name);
+  const mark = lucide ?? image ?? system ?? undefined;
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a

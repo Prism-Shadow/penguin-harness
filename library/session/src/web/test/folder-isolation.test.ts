@@ -104,6 +104,7 @@ const STEADY = {
   go: nothing,
   openRenameWorkspace: nothing,
   setDeletingWorkspace: deleting,
+  rowNow: (s: SessionInfo) => s,
   avatarSrc: () => undefined,
 };
 
@@ -314,5 +315,14 @@ describe("the menu of a folder that was not drawn again", () => {
     expect(newChat).toHaveBeenCalledWith({ workspace: "/a" });
     await pick("delete");
     expect(deleting).toHaveBeenCalledWith(expect.objectContaining({ key: "/a", count: 3 }));
+  });
+
+  it("says of its conversations what goes on by then, which the list is not drawn for", async () => {
+    const rowNow = (s: SessionInfo) =>
+      s.sessionId === "a1" ? { ...s, pendingApprovalCount: 1 } : s;
+    await mount(page({ rows: withRow("a1", { status: "running" }), over: { rowNow } }));
+    const entries = block("/a").menu!({} as never);
+    await run(() => entries.find((item) => item.id === "delete")!.onSelect!());
+    expect(deleting).toHaveBeenCalledWith(expect.objectContaining({ running: 0, waiting: 1 }));
   });
 });

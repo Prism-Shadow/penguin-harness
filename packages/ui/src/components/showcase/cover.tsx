@@ -10,6 +10,8 @@
  * icon's own key colour — the way an app store fronts an app with no screenshot by its icon, never
  * by a monochrome glyph. Which icon, in order:
  *
+ * - **a drawing** (`drawing`, the URL of a finished full-colour picture that needs no tile, such as
+ *   the ones our apps wear in the Web App): it stands free on the calm untinted field;
  * - **our artwork** (`art`, a plugin we ship, from the icon registry): the full-colour icon on
  *   its tile, the field tinted with its hue;
  * - **the subject's full-colour icon** (`colorIcon`, the one its maker drew to fill a tile): it
@@ -42,6 +44,8 @@ import { markTileHue, markTileOf, type MarkTile } from "../icons/app-tile-icon/m
 import { ColorIconPicture, type ColorIconSource } from "../icons/app-tile-icon/color-icon-picture";
 
 export interface CoverProps {
+  /** A finished drawing that stands on the field without a tile: before every other icon. */
+  drawing?: string | null | undefined;
   /** Our artwork for the subject (`pluginArtOf`): drawn in preference to any image. */
   art?: AppArt | null | undefined;
   /** The subject's own icon, when it has no artwork of ours; absent, null or broken, the default. */
@@ -91,7 +95,15 @@ function MarkTileArt({ tile, image }: { tile: MarkTile; image: ImageIconSource }
   );
 }
 
-export function Cover({ art, icon, colorIcon, shot, wrapTile, className = "" }: CoverProps) {
+export function Cover({
+  drawing,
+  art,
+  icon,
+  colorIcon,
+  shot,
+  wrapTile,
+  className = "",
+}: CoverProps) {
   // The src that failed, not a flag: a new screenshot or picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   // Apart, so a colour icon that failed stays failed while the picture after it is tried.
@@ -126,27 +138,30 @@ export function Cover({ art, icon, colorIcon, shot, wrapTile, className = "" }: 
   const markTile = mark === null ? null : markTileOf(mark.url);
   const hue = markTile === null ? appArtHue(drawn) : markTileHue(markTile);
   const field: CSSProperties | undefined =
-    picture === null ? ({ "--showcase-cover-hue": hue } as CSSProperties) : undefined;
-  const tile =
-    picture !== null ? (
-      // A picture icon is already a finished mark: it fills the tile, as an app icon does.
-      <span className="showcase-art-tile" data-part="tile" data-kind="picture">
-        <ColorIconPicture
-          key={picture.url}
-          icon={picture}
-          onError={() => failPicture(picture.url)}
-        />
-      </span>
-    ) : markTile !== null && mark !== null ? (
-      <MarkTileArt tile={markTile} image={mark} />
-    ) : (
-      <ArtTile art={drawn} />
-    );
+    picture === null && !drawing ? ({ "--showcase-cover-hue": hue } as CSSProperties) : undefined;
+  const tile = drawing ? (
+    <img
+      className="showcase-art-drawing"
+      data-part="tile"
+      data-kind="drawing"
+      src={drawing}
+      alt=""
+    />
+  ) : picture !== null ? (
+    // A picture icon is already a finished mark: it fills the tile, as an app icon does.
+    <span className="showcase-art-tile" data-part="tile" data-kind="picture">
+      <ColorIconPicture key={picture.url} icon={picture} onError={() => failPicture(picture.url)} />
+    </span>
+  ) : markTile !== null && mark !== null ? (
+    <MarkTileArt tile={markTile} image={mark} />
+  ) : (
+    <ArtTile art={drawn} />
+  );
   return (
     <div
       className={`showcase showcase-cover ui-showcase ${className}`}
       data-part="cover"
-      data-kind={picture === null ? "icon" : "picture"}
+      data-kind={drawing ? "drawing" : picture === null ? "icon" : "picture"}
       style={field}
     >
       <div className="showcase-art" data-part="art" aria-hidden>

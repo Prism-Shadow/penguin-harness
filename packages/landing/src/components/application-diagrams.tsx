@@ -2,14 +2,10 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { SiteGlyph, type SiteGlyphName } from "@prismshadow/penguin-ui/site";
 import { AppIconShape } from "../../../ui/src/components/icons/app-icon-shape/app-icon-shape";
 import { Spinner } from "../../../ui/src/components/icons/spinner/spinner";
-import {
-  AppTileIcon,
-  appTileArtPx,
-} from "../../../ui/src/components/icons/app-tile-icon/app-tile-icon";
-import { appArtOf } from "../../../ui/src/components/icons/app-tile-icon/app-art-registry";
+import { appTileArtPx } from "../../../ui/src/components/icons/app-tile-icon/app-tile-icon";
 import { appTileMaterial } from "../../../ui/src/components/icons/app-tile-icon/app-tile-material";
 import { markTileOf } from "../../../ui/src/components/icons/app-tile-icon/mark-tile";
-import type { AppArt } from "../../../ui/src/components/icons/app-tile-icon/app-art";
+import { appDrawing } from "../lib/app-drawings";
 import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import { useVisibleActivity } from "../lib/visible-activity";
 import { useWidth } from "../lib/use-width";
@@ -27,16 +23,16 @@ export function ScreenBar({ icon, title }: { icon: SiteGlyphName; title: string 
   );
 }
 
-/** The artwork the product draws for one of the apps it ships, by its App Center id. */
-function shipped(appId: string): { art: AppArt } {
-  const art = appArtOf(appId);
-  if (art === undefined) throw new Error(`no app art for ${appId}`);
-  return { art };
+/** The drawing the product shows for one of the apps it ships, by its App Center id. */
+function shipped(appId: string): { drawing: string } {
+  const drawing = appDrawing(appId);
+  if (drawing === undefined) throw new Error(`no drawing for ${appId}`);
+  return { drawing };
 }
 
 /**
  * Every app the demo project holds, drawn as the App Center draws it: the system apps, the
- * session tools and the workbenches our plugins ship wear their own full-colour artwork; every
+ * session tools and the workbenches our plugins ship wear their own drawing, without a tile; every
  * other app is one an agent built, so it wears its monochrome line icon in white on the saturated
  * tile its key picks (`markTileOf`), as the product draws a third party's monochrome SVG.
  */
@@ -73,7 +69,7 @@ const appTiles = {
   alerts: { glyph: "bell" },
   tutor: { glyph: "lightbulb" },
   contracts: { glyph: "rectangleCheck" },
-} satisfies Record<string, { art: AppArt } | { glyph: SiteGlyphName }>;
+} satisfies Record<string, { drawing: string } | { glyph: SiteGlyphName }>;
 
 export type AppKey = keyof typeof appTiles;
 
@@ -137,8 +133,9 @@ const SMALL_TILE_PX = 28;
 
 /** An app's icon as the App Center draws it, at the home screen's size unless `size` says otherwise. */
 export function AppMark({ app, size = ICON_PX }: { app: AppKey; size?: number }) {
-  const tile: { art: AppArt } | { glyph: SiteGlyphName } = appTiles[app];
-  if ("art" in tile) return <AppTileIcon art={tile.art} size={size} className="scene-app-mark" />;
+  const tile: { drawing: string } | { glyph: SiteGlyphName } = appTiles[app];
+  if ("drawing" in tile)
+    return <img src={tile.drawing} width={size} height={size} alt="" className="scene-app-mark" />;
   const glyph = appTileArtPx(size);
   return (
     <AppIconShape
