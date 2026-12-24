@@ -47,7 +47,7 @@ A different problem may appear when the *window* shrinks. Compare desktop (1440 
 
 ## Measure the page
 
-For a Workbench, run the penguin-plugin Skill's `scripts/look.mjs`. For any other page it takes the address: `node <that skill's directory>/scripts/look.mjs --url <address> --do <fill.js>`. It draws the page at three sizes, light and dark, under the pointer and with Tab, and names what is cut, outside, hard to read, out of line or without a focus ring, with the element and the repair. Write no measuring script of your own for these. What it can't judge is yours: which action a person sees first, whether the result is right, and what a virtual keyboard covers.
+If the penguin-plugin Skill is among your Skills, one command does this for any page: `node <that skill's directory>/scripts/look.mjs --url <address> --do <fill.js>`; for a Workbench its own guide says how. It draws the page at three sizes, light and dark, under the pointer and with Tab, and names what is cut, outside, hard to read, out of line or without a focus ring, with the element and the repair. Write no measuring script of your own for these. Without that Skill, look at the same states yourself with one of the [browser options](#browser-options). What it can't judge is yours: which action a person sees first, whether the result is right, and what a virtual keyboard covers.
 
 ## Interrupt a refresh
 
@@ -100,6 +100,6 @@ penguin browser cdp Emulation.clearDeviceMetricsOverride
 penguin browser cdp Emulation.setEmulatedMedia --params '{"features":[]}'
 ```
 
-Alternatively use the project's Playwright or an installed Chromium. For one picture of a Workbench or a local page, `look.mjs` has `--picture`.
+Alternatively use the project's Playwright or an installed Chromium. With the penguin-plugin Skill, its `look.mjs` takes one picture with `--picture`.
 
 Open each capture with `read_file`. If the Project's vision model describes it, ask where the eye lands, whether labels clip and what looks unfinished. Check the console and the tail of the dev server log and fix errors. If rendering is unavailable, review the code, name the specific unverified interaction and say what remains to be seen.
