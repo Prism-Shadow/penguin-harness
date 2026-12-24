@@ -142,9 +142,7 @@ test("a group of memories that can't be read isn't called empty", async ({ page 
   ).toBeVisible();
 });
 
-test("a calendar that can't be read never says that nothing is planned", async ({
-  page,
-}) => {
+test("a calendar that can't be read never says that nothing is planned", async ({ page }) => {
   const { socket, path } = await start(page, { of: "company calendar" });
   const works = socket.answer("GET", new RegExp(`${ORG}/calendar`), REFUSED);
   await page.goto(path);
@@ -155,12 +153,6 @@ test("a calendar that can't be read never says that nothing is planned", async (
   works();
   await retryIn(alert).click();
   await expect(nothing).toBeVisible();
-});
-  await expect(employee).toBeVisible();
-  await expect(employee).not.toContainText("还没有日程");
-  works();
-  await retryIn(alert).click();
-  await expect(employee).toContainText("还没有日程");
 });
 
 test("a switched schedule shows the server's answer when the list can't be read after it", async ({
