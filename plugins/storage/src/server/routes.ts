@@ -5,6 +5,7 @@
  *
  *   GET  /           the figures: by category, per Project and Agent, and for an admin the server
  *   POST /refresh    measure every unit in scope again
+ *   GET  /freeable   how much room the cleanup and the old chats can give back, by the last figures
  *   GET  /cleanup    the review: what can be removed safely now (`olderThanDays=` for idle ones)
  *   POST /cleanup    remove the chosen items, each judged again (a person's sign-in only)
  *   GET  /sessions   the Sessions by size and age (deleting them is the archive page's batch)
@@ -23,14 +24,22 @@ import {
   requireHuman,
 } from "@prismshadow/penguin-server/plugin";
 import type { Access, AppEnv, DataLayout, FileReveal } from "@prismshadow/penguin-server/plugin";
-import type { StorageSessionListing, StorageSessionSort, StorageSessionsQuery } from "../types.js";
-import { CLEANUP_BATCH_MAX, parseIdleDays } from "./cleanup.js";
+import type {
+  StorageFreeable,
+  StorageSessionListing,
+  StorageSessionSort,
+  StorageSessionsQuery,
+} from "../types.js";
+import { CLEANUP_BATCH_MAX, IDLE_DAYS_DEFAULT, parseIdleDays } from "./cleanup.js";
 import type { StorageCleanupService } from "./cleanup.js";
 import type { StorageSessionsService } from "./sessions.js";
 import type { StorageCaller, StorageUsageService } from "./usage.js";
 
 const LISTINGS: readonly StorageSessionListing[] = ["all", "active", "archived"];
 const SORTS: readonly StorageSessionSort[] = ["size", "age"];
+
+/** Idle this long, a chat counts as old: what Clean up old chats opens on. */
+const OLD_CHATS_DAYS = 30;
 
 /** What the route group reaches. */
 export interface StorageRouteDeps {
@@ -100,6 +109,23 @@ export function storageRoutes(deps: StorageRouteDeps): Hono<AppEnv> {
   );
 
   app.post("/refresh", async (c) => c.json(await deps.usage.usage(callerOf(c), { refresh: true })));
+
+  app.get("/freeable", async (c) => {
+    try {
+      const { items } = await deps.cleanup.review(callerOf(c), IDLE_DAYS_DEFAULT, Infinity);
+      const old = await deps.sessions.list(
+        c.var.user.userId,
+        { olderThanDays: OLD_CHATS_DAYS },
+        listingViewOfRequest(c),
+      );
+      return c.json({
+        temporary: { count: items.length, bytes: items.reduce((n, item) => n + item.bytes, 0) },
+        oldChats: { olderThanDays: OLD_CHATS_DAYS, count: old.total, bytes: old.totalBytes },
+      } satisfies StorageFreeable);
+    } catch (err) {
+      throw measureFailed(err);
+    }
+  });
 
   app.get("/cleanup", async (c) => {
     const days = parseIdleDays(c.req.query("olderThanDays"));

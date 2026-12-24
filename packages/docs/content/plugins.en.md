@@ -97,6 +97,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Bento Slides | `@penguinharness/use-bento-slides` | Yes |
 | Continual Learning | `@penguinharness/continual-learning` | No |
 | PenguinHarness Q&A Assistant | `@penguinharness/penguin-support` | No |
+| Electron Testing | `@penguinharness/penguin-testing-electron` | No |
 | Firecrawl Search | `@penguinharness/use-firecrawl` | No |
 
 - `default_agent` gets its plugins once, when it is created; updating PenguinHarness later adds or removes none. Multimodal tools arrived in 0.2.19, so a `default_agent` created before that does not have it: install it from the **Plugins** page. A plugin that is no longer preinstalled, such as Firecrawl Search, stays on an older `default_agent` until you uninstall it.

@@ -6,7 +6,7 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -59,6 +59,15 @@ const FAULTY = page(
    .go:hover{background:#eee} button:focus{outline:none} select{width:600px}`,
 );
 
+/** Three rows of a bar and its value; the value's column is as wide as its text, or one for all. */
+const bars = (row: string): string =>
+  `<ul>${["¥1,234.00", "¥4", "¥12.5"]
+    .map((v) => `<li class="${row}"><div class="t"><i></i></div><span>${v}</span></li>`)
+    .join("")}</ul>`;
+const BARS = `ul{list-style:none;padding:0} li{gap:8px;align-items:center} .loose{display:flex}
+  .even{display:grid;grid-template-columns:1fr 90px} .t{flex:1;height:8px;background:#ddd}
+  .t i{display:block;width:40%;height:8px;background:#36c} .line{line-height:1.5}`;
+
 describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 240_000 }, () => {
   it("finds nothing on a sound page", async () => {
     const seen = await look(["--url", SOUND]);
@@ -86,6 +95,35 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       ).toHaveLength(1);
   });
 
+  it("names a torn value and bars that can't be compared, and leaves what only looks like them", async () => {
+    // Each line is just wide enough for its first part, so that the rest stands on the next one.
+    const cut = (first: string, rest: string) =>
+      `<p class="cut"><span>${first}</span></p><p>${first}${rest}</p>`;
+    const fit = `<script>for (const p of document.querySelectorAll(".cut")) {
+      const next = p.nextElementSibling;
+      next.style.width = Math.ceil(p.firstChild.getBoundingClientRect().width) + 3 + "px";
+      p.remove();
+    }</script>`;
+    const bad = await look([
+      "--url",
+      page(`<h1>Stock</h1>${bars("loose")}${cut("现在只剩 12", " 件了")}${fit}`, BARS),
+    ]);
+    expect(bad.out).toMatch(/<div\.t>.*can't be compared/);
+    expect(bad.out).toMatch(/breaks “12 件” in two/);
+    const sound = await look([
+      "--url",
+      page(
+        `<h1>Stock</h1>${bars("even")}
+         <section style="width:800px;max-width:100%"><div class="t"><i></i></div></section>
+         <section style="width:300px"><div class="t"><i></i></div><div class="t"><i></i></div></section>
+         ${cut("12/24", " 周四")}${cut("14:30", " 本机时间")}${cut("10:30", " 次日送达")}
+         ${cut("只剩 10", " 本周送到")}${cut("最近 7", " 日志")}${fit}`,
+        BARS,
+      ),
+    ]);
+    expect(sound.out).toContain("Nothing wrong found.");
+  });
+
   it("runs the script it is given first, and waits for it", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
@@ -98,6 +136,40 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const { out } = await look(["--url", SOUND, "--do", file]);
       expect(out).toMatch(/<p#late>.*hard to read/);
       expect(out).not.toContain("Seen only as it opens");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("saves its four pictures in one run, and says which one it could not take", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    try {
+      const form = page(
+        `<h1>Stock</h1><button id="add" onclick="box.showModal()">Add</button>
+         <dialog id="box"><label>Name <input type="text" maxlength="24"></label><button>Save</button></dialog>`,
+        "button:focus-visible,input:focus-visible{outline:2px solid #06c;outline-offset:2px}",
+      );
+      const [opens, fails] = [path.join(dir, "open.js"), path.join(dir, "fail.js")];
+      await writeFile(opens, `document.querySelector("#add").click()`);
+      await writeFile(fails, `document.querySelector("#gone").click()`);
+      const all = await look(["--url", form, "--dialog", opens, "--pictures", `${dir}/all`]);
+      expect((await readdir(`${dir}/all`)).sort()).toEqual([
+        "dark.png",
+        "dialog.png",
+        "phone.png",
+        "wide.png",
+      ]);
+      expect(all.out).not.toMatch(/ No \w+\.png/);
+      // The form's own fields are typed into as well.
+      expect(all.out).toMatch(/\[typing\] <input>.*after 24 characters/);
+      const width = async (name: string) =>
+        (await readFile(path.join(dir, "all", name))).readUInt32BE(16);
+      expect([await width("wide.png"), await width("phone.png")]).toEqual([1080, 390]);
+      const some = await look(["--url", form, "--dialog", fails, "--pictures", `${dir}/some`]);
+      expect((await readdir(`${dir}/some`)).sort()).toEqual(["dark.png", "phone.png", "wide.png"]);
+      expect(some.out).toMatch(/The dialog was not looked at: .*fail\.js opened none/);
+      expect(some.out).toMatch(/ No dialog\.png: /);
+      expect(some.code).toBe(0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

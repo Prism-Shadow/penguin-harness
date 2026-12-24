@@ -60,27 +60,19 @@ export interface CategorySegment {
   color: string;
 }
 
-/** The bar's parts for a breakdown by category, in stacking order (a zero part takes no room). */
-export function categorySegments(categories: StorageBytes): CategorySegment[] {
-  return STORAGE_CATEGORIES.map((category) => ({
-    key: category,
-    label: S.storage.categories[category],
-    value: categories[category] ?? 0,
-    color: categoryColor(category),
-    display: formatSize(categories[category] ?? 0),
-  }));
-}
-
 /**
- * Every category at the widest size `formatSize` prints: the legend that takes the most room. A
- * line breaks later with fewer or shorter parts, so the legend of any measurement fits in it.
+ * The bar's parts for a breakdown by category, in stacking order (a zero part takes no room).
+ * Before anything is measured (null) every part has its name and no size.
  */
-export function widestSegments(): CategorySegment[] {
-  return STORAGE_CATEGORIES.map((category) => ({
-    key: category,
-    label: S.storage.categories[category],
-    value: 1,
-    color: categoryColor(category),
-    display: "999.9 MB",
-  }));
+export function categorySegments(categories: StorageBytes | null): CategorySegment[] {
+  return STORAGE_CATEGORIES.map((category) => {
+    const bytes = categories?.[category] ?? 0;
+    return {
+      key: category,
+      label: S.storage.categories[category],
+      value: bytes,
+      color: categoryColor(category),
+      display: categories === null ? "" : formatSize(bytes),
+    };
+  });
 }

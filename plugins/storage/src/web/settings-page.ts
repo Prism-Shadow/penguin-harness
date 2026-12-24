@@ -1,11 +1,12 @@
 /**
- * What the plugin adds to Settings (`SettingsModule.sections`): Conversations & storage's part on
- * what the data root holds and the cleanup of what can be regenerated (storage-section.tsx), and
- * under it a page per review, where what is about to go is checked before it goes.
+ * What the plugin adds to Settings › Storage & backup (`SettingsModule.sections`), both parts drawn
+ * by storage-section.tsx: what the data takes and the ways to make room, with a page per review
+ * under it, where what is about to go is checked before it goes; and what each Project and folder
+ * takes.
  */
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { StorageCleanupReview } from "./storage-cleanup-dialog";
-import { StorageSection, type StorageReview } from "./storage-section";
+import { StorageByProject, StorageSection, type StorageReview } from "./storage-section";
 import { StorageAllChatsReview, StorageOldChatsReview } from "./storage-sessions-dialog";
 import { S, bilingual } from "./strings";
 
@@ -54,6 +55,18 @@ export const storageSettingsPage: SettingsSectionCode = {
       label: bilingual((d) => d.storage.manageSessions),
       page: "all-chats",
       also: ["delete", "sessions", "删除", "批量", "会话"],
+    },
+  ],
+};
+
+/** The second part, which the page puts further down. */
+export const storageByProjectPage: SettingsSectionCode = {
+  label: () => S.storage.byProjectAndFolder,
+  Body: StorageByProject,
+  search: [
+    {
+      label: bilingual((d) => d.storage.byProjectAndFolder),
+      also: ["disk", "space", "path", "磁盘", "空间", "路径", "文件夹"],
     },
   ],
 };

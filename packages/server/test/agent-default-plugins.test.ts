@@ -46,6 +46,14 @@ describe("plugin selection for ordinary new Agents", () => {
     expect(await skillsOf("picked_one")).toContain("trace-lookup");
   });
 
+  it("installs Electron Testing, a tool for developing plugins, on an Agent that asks for it", async () => {
+    await create({ agentId: "tester_one" });
+    const name = "penguin-testing-electron";
+    const res = await admin.post(`${AGENTS}/tester_one/plugins`, { names: [name] });
+    expect(res.status).toBeLessThan(300);
+    expect(await skillsOf("tester_one")).toEqual([name]);
+  });
+
   it("installs exactly the named plugins with defaultPlugins: false, and none for none", async () => {
     await create({ agentId: "chosen_one", plugins: ["goal"], defaultPlugins: false });
     expect(await hooksOf("chosen_one")).toEqual(["goal"]);
