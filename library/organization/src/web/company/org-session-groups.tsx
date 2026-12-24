@@ -67,6 +67,7 @@ import {
   XIcon,
 } from "kubai-icons-react/line";
 import {
+  CornerStatus,
   api,
   OpenOnly,
   RowFill,
