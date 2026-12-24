@@ -78,8 +78,9 @@
  * |                    | `FormPickerTrigger`, `Checkbox`, `CheckboxBox`, `Radio`, |                                                       |
  * |                    | `RadioDisc`, `Switch`, `MessageBubble`, `AgentSelect`,   |                                                       |
  * |                    | `WorkspaceSelect`                                        |                                                       |
- * | `ui-start`         | the start page (/chat/new) as a whole; host:             | descendants carry `data-slot="brand" \| "title" \| "version" \| "composer" \| "examples" \| "suggestion" \| "saved-prompt"`; a chosen prompt uses `aria-current="true"` |
- * |                    | `StartDashboard`                                         |                                                       |
+ * | `ui-start`         | the start page (/chat/new) as a whole, and the brand over | descendants carry `data-slot="brand" \| "brand-mark" \| "title" \| "version" \| "composer" \| "examples" \| "suggestion" \| "saved-prompt"`; a chosen prompt uses `aria-current="true"` |
+ * |                    | an empty conversation; hosts: `StartDashboard`,          |                                                       |
+ * |                    | `EmptyChatBrand`                                         |                                                       |
  * | `ui-library`       | the model library's groups and their model cards; host:  | descendants carry `data-slot="group" \| "head" \| "cards" \| "card" \| "name" \| "count" \| "tags" \| "meta" \| "price" \| "state"` (a group's head holds its `name` and `count`, a card its `name`), the bar folding the rest of the groups away `"fold"` and Add group `"add"`; a pinned group `data-pinned="true"` |
  * |                    | `ModelsPage`                                             |                                                       |
  * | `ui-ledger`        | a reading of numbers set apart as a ledger; hosts:       | its readings are `data-slot="row"` (a label beside its figure) or `data-slot="tile"` (the two stacked), each holding a `data-slot="label"` and a `data-slot="figure"`; a score label marks its change with `data-tone="muted" \| "success" \| "danger"` |

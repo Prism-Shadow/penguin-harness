@@ -1,7 +1,7 @@
 /**
  * The App Center's cards: the kit's destination card (`DestinationCard`), as a phone's app library
  * draws its places — the app's name at the top-left and its full-colour icon (the kit's `AppIcon`,
- * upstream main's crafted drawings) at the bottom-left, on a soft raised fill, nothing else. The
+ * our own drawings) at the bottom-left, on a soft raised fill, nothing else. The
  * whole title and the Agent that owns the app are the card's accessible name. The card's `hint`
  * says only what the card does not show: why a building card does not open, what a failed card's
  * mark means, what waits on its page. A name too long for its card is the kit's to show whole.
@@ -71,7 +71,7 @@ import {
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
 import { CARD } from "./card-focus";
 import { PhraseText } from "./phrase-text";
-import { appIdOf, lucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
+import { appIdOf, useLucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 /** Edge of a card's icon, in px: small on the card, with room around it. */
@@ -103,19 +103,17 @@ export type TileIconSource = Pick<LocatedShortcut, "workbenchId" | "system"> & {
 /**
  * An entry's icon (the kit's `AppIcon`), the one icon every App Center surface draws for an app:
  * the cards, a folder's previews, the new-folder dialog's rows, the sidebar's app rows. `size` is
- * the tile's edge; `shape` "disc" is the round form a row may wear.
+ * the icon's edge.
  */
 export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
-  shape,
 }: {
   shortcut: TileIconSource;
   /** Accepted for the callers that still pass it; the icon never draws the name. */
   title?: string;
   size?: number;
-  shape?: "tile" | "disc";
   owner?: TileOwner | undefined;
 }) {
   const systemApps = useSystemApps();
@@ -127,10 +125,8 @@ export function TileIcon({
       : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
   // A third party's mark: its manifest's Lucide icon, else its monochrome SVG, else (a system
   // page a server module contributes) its registry glyph.
-  const mark =
-    shortcut.lucide !== undefined
-      ? lucideMark(shortcut.lucide.name)
-      : (image ?? system ?? undefined);
+  const lucide = useLucideMark(shortcut.lucide?.name);
+  const mark = lucide ?? image ?? system ?? undefined;
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a
@@ -140,7 +136,6 @@ export function TileIcon({
     <AppIcon
       {...(ours && { app })}
       size={size}
-      {...(shape !== undefined && { shape })}
       {...(shortcut.system === undefined &&
         shortcut.colorIcon !== undefined && { image: shortcut.colorIcon.url })}
       {...(mark !== undefined && { mark, hue })}

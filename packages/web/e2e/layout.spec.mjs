@@ -9,6 +9,8 @@
  *   left edge at every width, in both languages, and is one line wherever the counts sit beside
  *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
  *   after "Last updated");
+ * - a press beside the goal's open budget field, which saves the field, reaches the x it is on: the
+ *   goal's own and the one of a skill after it, though the budget's text changes its width;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -32,18 +34,17 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the folded sidebar shows the open one's rows as icons, in the same order: Project / new chat /
- *   Agents / App Center (the system apps open from the App Center, which stays lit on their
- *   pages) / Search, then its own way back to the last conversation; each labeled by a localized
- *   (en + zh) styled tooltip on hover and by no native `title` (two tooltips would stack); "last
- *   conversation" targets the most recently active non-archived session and is disabled while none
- *   exists; unfolding brings the lists back;
+ * - the sidebar's rows stand in one order in both languages, Project / new chat / Agents / App
+ *   Center (the system apps open from the App Center, which stays lit on their pages), with no
+ *   native `title`; hidden, none of them is left on screen or in the tab order, and the top bar's
+ *   button brings them back;
  * - login page: a single brand penguin logo above the form (part of the form area; the
  *   background still only has the trace animation), the trace animation grows in after a
  *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
  *   an endpoint with its parent line), the language / theme controls work, and English sits
  *   left of 中文.
  */
+import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
@@ -61,8 +62,8 @@ const docWidths = (page) =>
     clientWidth: document.documentElement.clientWidth,
   }));
 
-/** Count of pairwise rectangle intersections among visible leaf text elements (2px tolerance; ancestor-descendant pairs excluded). */
-const textOverlapCount = (page) =>
+/** The pairs of visible leaf text elements whose rectangles intersect, by their words (2px tolerance; ancestor-descendant pairs excluded). */
+const textOverlaps = (page) =>
   page.evaluate(() => {
     const isVisible = (el) => {
       const s = getComputedStyle(el);
@@ -93,7 +94,11 @@ const textOverlapCount = (page) =>
       leaves.push({ el, r });
     }
     const TOL = 2;
-    let count = 0;
+    const words = ({ el, r }) => {
+      const slot = el.closest("[data-slot]")?.dataset.slot ?? el.tagName;
+      return `${slot} "${el.textContent.trim().slice(0, 30)}" at ${Math.round(r.left)},${Math.round(r.top)}`;
+    };
+    const pairs = [];
     for (let i = 0; i < leaves.length; i += 1) {
       for (let j = i + 1; j < leaves.length; j += 1) {
         const a = leaves[i];
@@ -101,10 +106,10 @@ const textOverlapCount = (page) =>
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
         const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > TOL && h > TOL) count += 1;
+        if (w > TOL && h > TOL) pairs.push(`${words(a)} / ${words(b)}`);
       }
     }
-    return count;
+    return pairs;
   });
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
@@ -251,7 +256,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(model).toBeVisible();
   d = await docWidths(page);
   expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlapCount(page), "models @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
@@ -375,7 +380,7 @@ test("models: a group's header keeps its name and its actions at every width", a
       last = box.x;
     }
     await expect(group.getByText("TokenDance"), `the name @${width} is whole`).toBeVisible();
-    expect(await textOverlapCount(page), `no overlapping text @${width}`).toBe(0);
+    expect(await textOverlaps(page), `no overlapping text @${width}`).toEqual([]);
     const d = await docWidths(page);
     expect(d.scrollWidth, `no sideways scroll @${width}`).toBeLessThanOrEqual(d.clientWidth);
     await more.click();
@@ -385,7 +390,9 @@ test("models: a group's header keeps its name and its actions at every width", a
   }
 });
 
-test("layout: collapsed rail — order, bilingual tooltips, last conversation", async ({ page }) => {
+test("layout: the sidebar — order, bilingual names, and nothing left of it once hidden", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "railuser", P);
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -398,34 +405,12 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail shows all its entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The sidebar's own rows above the lists, the one entry that stands in the lists' place, and the
-  // foot's three, which sit beside the account while the column is open. An app that is open has
-  // its own icon between them, in the Apps' own nav.
-  const rail = page.locator('[data-slot="sidebar-container"]');
-  const entries = rail.locator(
-    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row])), [data-only="rail"]) :is(a, button)',
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const entries = sidebar.locator(
+    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row]))) :is(a, button):visible',
   );
-  await expect(entries).toHaveCount(9);
-  await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
-
-  // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
-  // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
-  // panel switcher. ---
-  const EN = [
-    "Project",
-    "New chat",
-    "Agents",
-    "App Center",
-    "Search",
-    "Last chat",
-    "Help",
-    "Archived chats",
-    "Settings",
-  ];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
@@ -436,94 +421,36 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
         els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
       )
     ).map((name) => name.split(" · ")[0]);
-  expect(await names(), "rail order (en)").toEqual(EN);
-  // No native title anywhere on the rail: it would open a second, slower tooltip under the
-  // styled one, which is the whole reason the styled one exists.
-  expect(await attrs("title"), "rail carries no native tooltips (en)").toEqual(EN.map(() => null));
-  const tooltip = page.locator('[data-slot="tooltip-content"]');
-  await rail.getByRole("link", { name: "App Center" }).hover();
-  await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
-  // (Last chat is disabled here, and a disabled row takes no pointer.)
-  await rail.getByRole("button", { name: "New chat" }).hover();
-  await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText(/^New chat/);
+  for (const [lang, order, hide, show] of [
+    ["en", ["Project", "New chat", "Agents", "App Center"], "Collapse sidebar", "Expand sidebar"],
+    ["zh", ["Project", "新建对话", "Agent", "应用中心"], "收起侧栏", "展开侧栏"],
+  ]) {
+    await setAccountPrefs(page.request, { lang });
+    await page.reload();
+    await expect(entries).toHaveCount(order.length);
+    expect(await names(), `order (${lang})`).toEqual(order);
+    // A native title would open a second, slower tooltip.
+    expect(await attrs("title"), `no native tooltips (${lang})`).toEqual(order.map(() => null));
+    await page.getByRole("button", { name: hide }).first().click();
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    await expect(sidebar.locator(":is(a, button):visible")).toHaveCount(0);
+    await page.getByRole("button", { name: show }).first().click();
+    await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
+  }
 
-  // --- Three sessions via the API (distinct createdAt, so distinct lastActiveAt — a row starts
-  // out last-active at its creation), newest archived: the rail must target the most recently
-  // active *non-archived* one ---
-  const mkSession = async () => {
-    const res = await page.request.post(
-      `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
-      { data: { provider: "custom", modelId: "claude-4-8" } },
-    );
-    expect(res.ok(), "create session").toBeTruthy();
-    return (await res.json()).session.sessionId;
-  };
-  await mkSession();
-  await page.waitForTimeout(25);
-  const target = await mkSession();
-  await page.waitForTimeout(25);
-  const archived = await mkSession();
-  const patched = await page.request.patch(`${BASE}/api/sessions/${archived}`, {
-    data: { archived: true },
-  });
-  expect(patched.ok(), "archive newest session").toBeTruthy();
-  await page.reload(); // the session store loads on mount; the collapsed state persists via localStorage
-
-  // A click during the fetch window is a graceful no-op (the entry stays enabled while the
-  // list loads), so retry click+assert until the store has settled.
-  await expect(async () => {
-    await rail.getByRole("button", { name: "Last chat" }).click();
-    await expect(page, "last conversation → newest non-archived session").toHaveURL(
-      `${BASE}/chat/${target}`,
-      { timeout: 1000 },
-    );
-  }).toPass({ timeout: 15_000 });
-  // The current entry is the kit's active row (`data-active`), the rail's soft fill.
+  // --- Entries navigate and light as "you are here"; a system app the App Center opened has a row
+  // of its own, which is lit in its place ---
   const lit = (locator) => expect(locator).toHaveAttribute("data-active");
-  const unlit = (locator) => expect(locator).not.toHaveAttribute("data-active");
-  // On a conversation, the entry lights as "you are here" (any non-draft /chat/:id).
-  await lit(rail.getByRole("button", { name: "Last chat" }));
-
-  // --- New chat enters the draft page and shows the rail's gray active fill there ---
-  await rail.getByRole("button", { name: "New chat" }).click();
+  await sidebar.getByRole("button", { name: "新建对话" }).first().click();
   await expect(page).toHaveURL(`${BASE}/chat/new`);
-  await lit(rail.getByRole("button", { name: "New chat" }));
-  // The draft belongs to the new-chat entry: the last-conversation one must not stay lit here.
-  await unlit(rail.getByRole("button", { name: "Last chat" }));
-
-  // --- Page entries navigate and highlight like the pinned nav; the App Center stays lit on a
-  // system app it opened ---
-  await rail.getByRole("link", { name: "App Center" }).click();
+  await lit(sidebar.getByRole("button", { name: "新建对话" }).first());
+  await sidebar.getByRole("link", { name: "应用中心" }).click();
   await expect(page).toHaveURL(`${BASE}/apps`);
-  await lit(rail.getByRole("link", { name: "App Center" }));
+  await lit(sidebar.getByRole("link", { name: "应用中心" }));
   await page.locator('li[data-app="system_agent/plugins"] button').first().click();
   await expect(page).toHaveURL(`${BASE}/plugins`);
-  await lit(rail.getByRole("link", { name: "App Center" }));
-
-  // --- zh: tooltips follow the product-specified wording ---
-  await setAccountPrefs(page.request, { lang: "zh" });
-  await page.reload();
-  await expect(entries).toHaveCount(9);
-  const ZH = [
-    "Project",
-    "新建对话",
-    "Agent",
-    "应用中心",
-    "搜索",
-    "最近一次对话",
-    "帮助",
-    "已归档对话",
-    "设置",
-  ];
-  expect(await names(), "rail order (zh)").toEqual(ZH);
-  expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
-  await rail.getByRole("link", { name: "应用中心" }).hover();
-  await expect(tooltip, "rail tooltip (zh)").toHaveText(/^应用中心/);
-
-  // --- Unfold: the row's button (localized) brings the lists back ---
-  await page.getByRole("button", { name: "展开侧栏" }).first().click();
-  await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "收起侧栏" }).first()).toBeVisible();
+  await lit(sidebar.locator('[data-app-row="system_agent/plugins"]'));
+  await expect(sidebar.getByRole("link", { name: "应用中心" })).not.toHaveAttribute("data-active");
 });
 
 test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {
@@ -557,6 +484,32 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
     });
     for (const gap of gaps) expect(gap, path).toBeGreaterThan(0);
   }
+});
+
+test("layout: the phone's start page has its panel switch in the one bar", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutswitch", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  // A keyed model, or the question for a key lies over the page.
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/chat/new`);
+  const toggle = page.getByTestId("dock-toggle-bottom");
+  await expect(toggle).toHaveCount(1, { timeout: 60_000 });
+  const button = await toggle.boundingBox();
+  const bar = await page.locator("header", { hasText: "PenguinHarness" }).first().boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(bar.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height);
+  // The bar lies over nothing of it: the press arrives.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
 });
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
@@ -721,7 +674,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // The words themselves are rendered — not a glyph with an aria-label.
   await expect(allow).toHaveText(/^Allow once/, { useInnerText: true });
   await expect(deny).toHaveText(/^Deny/, { useInnerText: true });
-  expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
@@ -804,7 +757,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-call row stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
   // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
@@ -910,9 +863,9 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   // The other way to grow the document: content that cannot shrink. The sidebar's own chrome
   // (Project switcher, New chat, eight nav entries, user row) used to be fixed height and
   // stopped fitting below ~412px — a window that short is reachable by browser zoom or docked
-  // devtools. The nav now scrolls with the session list, and the collapsed rail scrolls its
-  // icons the same way, so both states shrink to nothing instead of pushing the page out.
-  const railToggle = page.getByRole("button", { name: "收起侧栏" });
+  // devtools. The nav now scrolls with the session list, so it shrinks to nothing instead of
+  // pushing the page out.
+  const toggle = page.getByRole("button", { name: "收起侧栏" });
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.goto(`${BASE}/chat`);
@@ -921,11 +874,11 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${BASE}/chat`);
-  await railToggle.click();
+  await toggle.click();
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.waitForTimeout(700);
-    expect(await grewBy(page), `collapsed rail @${height}`).toBe(0);
+    expect(await grewBy(page), `sidebar hidden @${height}`).toBe(0);
   }
 });
 
@@ -950,4 +903,56 @@ test("layout: login — one form, and the language and appearance beside it", as
   await page.getByRole("combobox", { name: "Language" }).click();
   await page.getByRole("option", { name: "中文" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+});
+
+test("a press beside the open budget field reaches the x it is on", async ({ page }) => {
+  const user = `layoutgoal${randomUUID().slice(0, 8)}`;
+  await provisionAndLogin(page.request, user, P);
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  // Without a model, a dialog stands over New chat.
+  const project = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0];
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${project.projectId}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/chat/new`);
+  const box = page.locator('[data-slot="composer"]').filter({ visible: true });
+  const goalX = box.getByRole("button", { name: "Exit goal mode" });
+  const skillX = box.getByRole("button", { name: "Remove skill agent-initialization" });
+  const budget = page.getByRole("textbox", { name: "Token budget" });
+
+  /**
+   * Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. The
+   * menu, and the field Enter closed, are gone before the field opens: each hands the caret back to
+   * the message as it goes, and a press saves the field as it goes down only if the field has it.
+   */
+  const pressWith = async (words, x) => {
+    await box.getByRole("button", { name: "More input options" }).click();
+    await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget unlimited" }).click();
+    await budget.fill("500k");
+    await budget.press("Enter");
+    await expect(budget).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget 500k" }).click();
+    await budget.fill(words);
+    await x.hover();
+    await page.mouse.down();
+    await expect(budget).toHaveCount(0);
+    await page.mouse.up();
+  };
+  for (const words of ["", "5"]) {
+    await pressWith(words, goalX);
+    await expect(goalX, `"${words}" in the field`).toHaveCount(0);
+  }
+
+  await box.locator("textarea").fill("/agent-initialization");
+  await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
+  await pressWith("", skillX);
+  await expect(skillX).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Budget unlimited" })).toHaveText(
+    "Budget unlimited",
+  );
 });

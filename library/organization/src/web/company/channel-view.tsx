@@ -5,8 +5,8 @@
  * ticket and session references as chips that open them, an unread divider at the read
  * cursor — and the composer beneath it. The view follows the stream while it is at the bottom;
  * scrolled up, new messages collect behind a pill that returns to the latest. Sitting at the
- * bottom of today marks this channel read, which is what clears its badge in the sidebar and
- * the rail. Nothing here delivers to an employee unless it is @-mentioned, and only inside
+ * bottom of today marks this channel read, which is what clears its badge in the
+ * sidebar. Nothing here delivers to an employee unless it is @-mentioned, and only inside
  * this channel's membership; the empty state and the header's "?" say so.
  *
  * Opening a channel assembles its whole first screen before the first render — today's day
@@ -763,7 +763,6 @@ export function ChannelView() {
                     names={names}
                     initialText={draft.initial}
                     onTextChange={draft.onTextChange}
-                    outsideWords={draft.outside}
                     onSend={send}
                   />
                 ) : detail !== null && detail.archived ? (

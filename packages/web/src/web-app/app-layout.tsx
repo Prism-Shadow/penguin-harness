@@ -4,22 +4,21 @@ import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/backgr
  *
  *   SidebarProvider
  *   └── AppShell
- *       ├── WindowNav            the row's buttons: the sidebar's own and, in the desktop window,
- *       │                        back and forward after the traffic lights (window-chrome.tsx)
+ *       ├── WindowNav            the top bar's buttons: the sidebar's own, in the desktop window
+ *       │                        back and forward, and Search (window-chrome.tsx)
  *       └── AppShellBody
  *           ├── ShellCard        the content card's surface, and the fold (shell-fold.tsx)
  *           ├── Sidebar + SidebarResizeHandle
- *           │     one column, open or folded; on a phone, the kit's sheet
+ *           │     one column, shown or hidden; on a phone, the kit's sheet
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
  *               ├── the notices                (the initial password, the host's suggestion)
  *               ├── ServerAwayNotice           (over the page: PenguinHarness out of reach)
- *               └── the page, its title and actions on the top row
+ *               └── the page, its title and actions in the top bar
  *
- * One row runs across the top. While the sidebar is open the content card holds the title's part of
- * it; folding slides the card over the sidebar's labels and down behind the title, and nothing on
- * the row or in the icon column moves (window-chrome.css has the rules). The app's keymap owns the
- * fold's shortcut.
+ * One thin bar runs over the whole window, and the content card always lies under it. Hiding the
+ * sidebar slides the card's start edge to the window's edge; nothing in the bar moves but a title
+ * (window-chrome.css has the rules). The app's keymap owns the shortcut.
  */
 import {
   useCallback,
@@ -106,7 +105,7 @@ const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 480;
 
 /**
- * Whether the pinned sidebar (or its rail) is on screen: the shell's navigation column is
+ * Whether the window is wide enough to have the sidebar beside the page: the shell's navigation column is
  * `hidden md:block`, and Tailwind's `md` is 768px at the browser's default font size — a media
  * query ignores the app's root size. Below it the sheet's own sidebar answers the commands while
  * it is open.
@@ -415,13 +414,13 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           />
         </>
       )}
-      {!fullScreen && <WindowNav />}
+      {!fullScreen && <WindowNav note={column.hiddenNote} />}
       <AppShellBody>
         <ShellCard recessed={recessed} alone={fullScreen} />
         {!fullScreen && (
           <KitSidebar collapsible="icon" layout="expanded">
             <SidebarColumn />
-            {/* The rail has no edge to drag, and hides the handle: it stays mounted, since taking
+            {/* The hidden column has no edge to drag, and hides the handle: it stays mounted, since taking
                   it out would restyle the whole column on the press. A double click drops the kept
                   width, so the column follows the app's own again. */}
             <SidebarResizeHandle
@@ -540,8 +539,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 }
 
 /**
- * The shell's box and the sidebar's state: open, folded to its rail, or stepped to it beside a
- * dock. The state lives here, under everything it holds, so that folding renders this component
+ * The shell's box and the sidebar's state: shown, hidden, or stepped aside for a dock. The state lives here, under everything it holds, so that folding renders this component
  * and the few parts that read the state, never the page or the sidebar's lists.
  */
 function FoldingShell({
@@ -564,12 +562,12 @@ function FoldingShell({
   inDefaultMode: boolean;
   children: ReactNode;
 }) {
-  // Desktop sidebar collapse (persisted): collapsed state leaves a narrow rail to expand from.
+  // Whether the reader hid the sidebar (persisted). The top bar's button brings it back.
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
   );
   // Decision DD: while a right dock would leave the chat under its reading width beside the
-  // expanded column, the column steps to its rail, and comes back when the dock closes. The step is
+  // expanded column, the column steps aside, and comes back when the dock closes. The step is
   // never persisted, so the stored preference stays the reader's own. A reader who unfolds the
   // column beside the dock holds both open in that conversation (`held`) until the dock closes:
   // back there the column stands as it is, and does not step.
@@ -582,7 +580,7 @@ function FoldingShell({
   });
   const stepped = dockCrowds && !collapsed && !(crowding.held && !fold.collapsed);
   // A page without a dock brings the column back in its first frame, and not before: while the
-  // conversation on screen stands in for the next one, the rail stands too, and the next one is
+  // conversation on screen stands in for the next one, the column stays away too, and the next one is
   // laid out for the column (`data-column-next`, window-chrome.css). Every other fold has its
   // motion.
   const next = collapsed || stepped;
@@ -603,7 +601,7 @@ function FoldingShell({
   const room = useRef(askRoom);
   room.current = askRoom;
   useEffect(() => dock.keepDockBack(() => room.current()), []);
-  // The reader's fold control acts on what they see: from a stepped rail it unfolds; otherwise it
+  // The reader's fold control acts on what they see: a column that stepped aside comes back; otherwise it
   // flips the stored preference.
   const toggleShown = useCallback(() => {
     dock.holdBoth(shownCollapsed && dockCrowds);
@@ -618,7 +616,7 @@ function FoldingShell({
   // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
   // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
   // contributed mode has no session search.
-  // That search is the column's own field: with the sidebar folded the command unfolds it first,
+  // That search is the column's own field: with the sidebar hidden the command shows it first,
   // then declines so the column's handler opens the field in the same commit.
   useEffect(() => {
     const offs = [
@@ -649,15 +647,12 @@ function FoldingShell({
       keyboardShortcut={false}
       // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
       // conversation's title in the Session list keeps its words beside its marks and its age.
-      // The rail is a row's height (6.5 units) between the column's padding (2 each side), so a
-      // folded row is a square around its icon, in the theme pack's spacing unit like the rest.
       style={
         {
           "--sidebar-width":
             sidebarWidth === null
               ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
               : `${Math.max(sidebarMin, sidebarWidth)}px`,
-          "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }
     >
@@ -680,8 +675,7 @@ function FoldingShell({
 
 /**
  * What the kit's Sidebar holds: one column in every state. On a phone (its sheet) it closes the
- * sheet as a row is followed; from `md` up its rows stay the same elements in the same places,
- * open and folded (web-app/sidebar/fold-row.tsx).
+ * sheet as a row is followed; from `md` up it stays where it is, and the card passes over it.
  */
 function SidebarColumn() {
   const { sidebar } = webAppDeps.useDeps();
@@ -713,7 +707,7 @@ function SidebarColumn() {
  */
 function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
-    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
+    <AppShellHeader className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
       <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
         <ControlIcon icon={PanelLeftOpenIcon} />
         {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any

@@ -105,14 +105,14 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 | PUT | `/api/me/profile` | Sets the avatar and nickname: `{displayName?, avatar?}` → `{user}` |
 | GET | `/api/me/prefs` | Reads UI preferences |
 | PUT | `/api/me/prefs` | Writes UI preferences (shallow merge); `browserBackend` is refused (`400`), since it is chosen through [`PUT /api/builtin-browser/backend`](#agent-browser), and so is `backgroundImageId`, which only the background image route writes |
-| GET | `/api/me/drafts` | Your unsent drafts: `{drafts: {<kind>:<id>: value}, emptied}`; `emptied` names the ones that were sent or emptied last. `?key=` reads one alone |
-| PATCH | `/api/me/drafts` | Writes drafts by key, `null` removes one: `{drafts, known?}`, at most 50 per request; answers `204`. With `known`, a list of marks by key of the states the client has seen, a draft that holds another state is left as it is: the answer is then `200` with `{held}`, what those drafts hold (`null` for an emptied one), for the client to join its own text to and write again. A mark is `draftMark` of the draft's JSON text, and an empty string stands for no draft |
+| GET | `/api/me/drafts` | Your unsent drafts: `{drafts: {<kind>:<id>: value}}` |
+| PATCH | `/api/me/drafts` | Writes drafts by key, `null` removes one: `{drafts}`, at most 50 per request; answers `204` |
 | GET | `/api/me/background-image` | Your background image: `{image, imageId}`, both `null` when there is none |
 | PUT | `/api/me/background-image` | Sets the background image (a PNG, JPEG or WebP data URL up to 1 MiB) or removes it with `null`: `{image}` → `{imageId}` |
 | GET | `/api/me/archived-sessions/groups` | The groups of [Settings › Archived chats](/settings#archived-chats): `?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
 | GET | `/api/me/archived-sessions` | One group's archived Sessions: `?projectId=&workspace=&limit=&before=&q=&source=` → `{sessions, hasMore}` |
 | POST | `/api/me/archived-sessions/unarchive` | Unarchives Sessions: `{sessionIds}` or `{filter}` → `{done, missing}` |
-| POST | `/api/me/archived-sessions/delete` | Deletes Sessions: `{sessionIds}` or `{filter}` → `{done, missing}` |
+| POST | `/api/me/archived-sessions/delete` | Deletes Sessions: `{sessionIds}` or `{filter}` → `{done, missing}`; with `until` beside `sessionIds`, Sessions used since then or in use now stay and are named in `kept`, and ones that could not be deleted in `failed` |
 | GET | `/api/me/storage` | The figures of [Settings › Storage](/settings#storage): bytes by category, per Project and agent, and the whole data root for an admin |
 | POST | `/api/me/storage/refresh` | Measures again; answers as `GET /api/me/storage` does |
 | GET | `/api/me/storage/cleanup` | What can be removed safely now: `?olderThanDays=` → `{measuredAt, olderThanDays, items}` |
@@ -137,7 +137,7 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
   - `categories` gives the bytes of `traces`, `agentState`, `workspaces`, `scratchpads`, `caches`, `logs`, `plugins` and `other`, and every byte is in exactly one of them. `bytes` and `categories` sum the Projects the caller owns or is a member of, which `projects` lists with their agents. An admin also gets `server`: the whole root's `bytes` and `categories`, the Projects they cannot open as `otherProjects: {count, bytes}`, and each top-level entry that is not a Project in `entries`.
   - `GET /api/me/storage/cleanup` measures first, unless the figures are under a minute old, and lists `items`. Each has an opaque `id`, a `kind` (`scratchpad`, `workspace`, `agentCache` or `serverCache`), a `reason` (`orphan` or `idle`), its size, and whether it is `selected` to begin with. A Session's scratchpad is offered when the Session is gone and nothing under the folder changed for a day, or when the Session is not in use and was last active more than `olderThanDays` days ago (1–3650, default 7). A temporary Workspace is offered only when no Session of any Project has it, or a folder inside it, as its Workspace, and nothing under it changed for a day. An agent's `shared_env/<name>/` is offered while none of its Sessions is in use, and the root's `.cache/<name>/` is offered to an admin.
   - `POST /api/me/storage/cleanup` takes a person's sign-in: the local API token is refused `403` `human_required`, as for the other writes only a person makes. It judges each item again and moves each one that passes aside in the same step, so a Task that starts afterwards never writes into a folder being removed. The contents are removed in the background, and the figures are measured again once they are gone. `skipped` names each item left behind and why: `in_use`, `gone` (which is also the answer for an item the caller may not clean) or `failed`. A member cleans the Projects they can open; an admin can clean anything on the root.
-  - `GET /api/me/storage/sessions` lists the Sessions of the caller's Projects that are in a list (a subagent Session goes with its parent), largest first or least recently active first (`sort=size|age`), at most 500. `listing` is `all`, `active` or `archived`, and `olderThanDays` keeps the ones last active before then. A row's `traceBytes` is the size of its Trace files, `scratchpadBytes` its scratchpad as last measured, and `running` marks one in use. Delete them with `POST /api/me/archived-sessions/delete` and `{sessionIds}`.
+  - `GET /api/me/storage/sessions` lists the Sessions of the caller's Projects that are in a list (a subagent Session goes with its parent), largest first or least recently active first (`sort=size|age`), at most 500. `listing` is `all`, `active` or `archived`, and `olderThanDays` keeps the ones last active before then. A row's `traceBytes` is the size of its Trace files, `scratchpadBytes` its scratchpad as last measured, and `running` marks one in use. `asOf` is when the list was read. Delete them with `POST /api/me/archived-sessions/delete` and `{sessionIds, until}`, `until` being that `asOf`, so a Session used since stays.
   - `POST /api/me/storage/reveal` works only from the desktop app's own window, like the Workspace files' reveal, and only an admin may show the data root.
 
 ## User Administration (admin only)
@@ -1498,7 +1498,7 @@ Real-time delivery uses Server-Sent Events, not WebSocket, on two kinds of chann
 | --- | --- | --- |
 | Per Session | `GET /api/sessions/:sessionId/stream` | The Session's message stream and run events, including `session_created` for its subagent Sessions and the goal-mode events |
 | Per Session, as AMSP | `GET /api/sessions/:sessionId/amsp` | The Session's records and `ping` only, as the Agent API serves them; see [The Session stream](/amsp#the-session-stream) |
-| Per user | `GET /api/events` | The `hello` handshake and notifications across Sessions: `session_created`, `session_archived`, `session_deleted`, `session_state`, `session_background`, `session_approvals`, `session_unsaved`, `session_title`, `schedule_fired`, `schedule_queued`, `web_updated`, `themes_changed`, `drafts_changed`, company mode's `org_*` events, and for admins `machines_changed` |
+| Per user | `GET /api/events` | The `hello` handshake and notifications across Sessions: `session_created`, `session_archived`, `session_deleted`, `session_state`, `session_background`, `session_approvals`, `session_unsaved`, `session_title`, `schedule_fired`, `schedule_queued`, `web_updated`, `themes_changed`, company mode's `org_*` events, and for admins `machines_changed` |
 | Per Project's machines | `GET /api/projects/:projectId/machines/events` | Every connected machine's own events, each tagged with the machine it came from, merged from the hub's one subscription per machine (**One event stream per machine within the socket hub**) |
 
 ### Wire Format
@@ -1530,7 +1530,6 @@ export type ServerEvent =
   | { type: "heartbeat" }
   | { type: "web_updated"; rev: string }
   | { type: "themes_changed" }
-  | { type: "drafts_changed"; drafts: Record<string, string> }
   | { type: "machines_changed" }
   | { type: "machine_event"; machineId: string; event: ServerEvent }
   | { type: "session_created"; projectId: string; agentId: string; sessionId: string; source: SessionSource }
@@ -1563,7 +1562,6 @@ export type ServerEvent =
 | `heartbeat` | The stream's own beat, every 20 s: on `/api/events` and on the machines' aggregate, so a reader can tell a live stream from a silent one |
 | `web_updated` | A hot update replaced the served web assets; clients reload |
 | `themes_changed` | A theme pack was imported, replaced or removed; clients read `GET /api/themes` again |
-| `drafts_changed` | Unsent drafts of yours changed on the account: the mark of each one's present state by its key. A client that shows one in another state reads `GET /api/me/drafts?key=` |
 | `session_created` | A Session now exists: created by the Web App, the CLI, a schedule, or an agent spawning a child |
 | `session_archived` | A Session was archived or unarchived |
 | `session_deleted` | A Session was deleted |

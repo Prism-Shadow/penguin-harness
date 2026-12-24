@@ -44,6 +44,7 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderDescription,
   PageHeaderTitle,
   Skeleton,
   cn,
@@ -299,22 +300,32 @@ export function OrgLayout() {
  * page title, its "?" (the page's semantics, disclosed on request) and the header actions on
  * the title's row, all at the control height — and the content below. The organization's name
  * is not repeated in the title — the switcher above the sidebar already names it; the
- * overview's own header is the one place it is.
+ * overview's own header is the one place it is, with its `mark` (its state) and `description`.
+ *
+ * A page returns one OrgPage for all its states: a header that was made anew as the data came would
+ * close its open menu and lose the focus.
  *
  * `fill` is for a page whose body is its own scroller (the calendar's grid): the frame stops
  * scrolling and the body takes the height that is left, so the title and the toolbar stay put.
  */
 export function OrgPage({
   title,
+  mark,
   info,
+  description,
   actions,
   wide = false,
   fill = false,
   state,
+  unknown = false,
   children,
 }: {
   title: string;
+  /** What stands beside the title: the organization's state. */
+  mark?: ReactNode;
   info?: string;
+  /** The line under the title. */
+  description?: ReactNode;
   actions?: ReactNode;
   /** Board-shaped pages take the whole width; the rest read better in a column. */
   wide?: boolean;
@@ -324,6 +335,11 @@ export function OrgPage({
    * contents in under the header that stays, so a skeleton gives way to the page without a cut.
    */
   state?: string;
+  /**
+   * Whose page it is isn't known. While it is read (`loading`) the title and the line under it are grey
+   * places without a word; after a failure (`failed`) the title stands, and the line's place is empty.
+   */
+  unknown?: "loading" | "failed" | false;
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -333,7 +349,9 @@ export function OrgPage({
   const actionsBox = useRef<HTMLDivElement>(null);
   const lastActions = useRef(actions);
   if (actions !== undefined) lastActions.current = actions;
-  const showActions = usePresence(actionsBox, actions !== undefined);
+  // A kept place goes at once: fading, it would hold its row a moment longer and then drop the page.
+  const shown = usePresence(actionsBox, actions !== undefined && !unknown);
+  const showActions = unknown ? actions !== undefined : shown;
   return (
     <PageFrame
       width={wide ? "full" : "default"}
@@ -341,10 +359,33 @@ export function OrgPage({
     >
       <PageHeader>
         <PageHeaderContent>
-          <PageHeaderTitle className="gap-1.5">
-            {title}
+          <PageHeaderTitle className={mark === undefined ? "gap-1.5" : "gap-2"}>
+            {unknown === "loading" ? (
+              <>
+                <span className="sr-only">{S.common.loading}</span>
+                <Skeleton aria-hidden className="w-32">
+                  A
+                </Skeleton>
+              </>
+            ) : (
+              title
+            )}
+            {mark}
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
+          {unknown ? (
+            <PageHeaderDescription render={<div />}>
+              {unknown === "loading" ? (
+                <Skeleton className="w-24">A</Skeleton>
+              ) : (
+                <span className="invisible">A</span>
+              )}
+            </PageHeaderDescription>
+          ) : (
+            description !== undefined && (
+              <PageHeaderDescription>{description}</PageHeaderDescription>
+            )
+          )}
         </PageHeaderContent>
         {showActions && (
           <PageHeaderActions ref={actionsBox}>{actions ?? lastActions.current}</PageHeaderActions>

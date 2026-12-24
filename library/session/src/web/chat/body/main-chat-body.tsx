@@ -1,6 +1,6 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button } from "@prismshadow/penguin-kit";
-import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
+import { MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { RunningSubagentsProvider } from "../running-subagents";
@@ -17,7 +17,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { KeptBackToggle } from "../dock-toggles";
+import { PanelSwitches } from "../dock-toggles";
 import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
@@ -43,6 +43,7 @@ import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
 import { Arrival } from "../arrival";
+import { EmptyChatBrand } from "../start-brand";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -226,6 +227,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               />
             )
           }
+          switches={showDocks && <PanelSwitches agents={subagentQuestions} />}
         >
           <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
@@ -234,7 +236,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 it (terminal panes included) are all outside, where a file drop is inert (see
                 drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-              {draft && <KeptBackToggle />}
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
                 // selection panel; the Session is only created once the first message is sent. Keyed
@@ -324,15 +325,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            // Whole or not at all: with too little room over the message box the
-                            // mark goes first, then the words, instead of standing cut.
-                            <div className="@container-[size]/empty-chat h-full">
-                              <PaneState
-                                className="[@container_empty-chat_(height<4.5rem)]:hidden [@container_empty-chat_(height<8rem)]:[&_[data-slot=empty-icon]]:hidden"
-                                icon={<MessageSquareIcon />}
-                                title={S.chat.emptyGreeting}
-                              />
-                            </div>
+                            <EmptyChatBrand />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a

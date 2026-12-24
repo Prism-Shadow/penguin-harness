@@ -4,18 +4,16 @@
  * Markdown with its code block, the message box) and wearing what the page wears, wallpaper
  * included. So it shows a choice the moment the page takes it, and needs nothing of its own for it.
  *
- * It stands at the top of the page and stays there while the choices scroll under it, except in a
- * window too low to spare the room. Pinned it is the same whole card, a little under the bar: a
- * strip of the page's ground (`Ground`) keeps what passes from showing above it and in its two
- * upper corners. It is one picture: a screen reader hears what it shows in one line, and nothing
- * in it can be pressed or reached by the keyboard.
+ * It is the first thing on the page and scrolls away with it, like any other part of it. It is one
+ * picture: a screen reader hears what it shows in one line, and nothing in it can be pressed or
+ * reached by the keyboard.
  *
  * It is as high at every text size and in every theme: larger text shows less of the conversation,
  * as it does in the window itself, and nothing under it moves for a choice. While the text size is
  * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
  * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
  */
-import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, type CSSProperties, type RefObject } from "react";
 import {
   Bubble,
   BubbleContent,
@@ -35,40 +33,6 @@ import {
 } from "@prismshadow/penguin-kit";
 import { S, backgroundStyle, useBackground } from "@prismshadow/penguin-web/internal";
 import { CircleCheckIcon, PlusIcon, SquarePenIcon } from "lucide-react";
-
-/**
- * What the page's scroller needs for a picture that covers its top. The picture is pinned only in
- * a window at least 640 px high: under it the choices then have about as much room as it takes.
- * Rows fade out in the 8 px over the picture, and what the keyboard or a link lands on stops below
- * it, with room for the title of a card's first row.
- */
-export const PREVIEW_EDGES = cn(
-  "[@media(min-height:640px)]:[--scroll-fade-t-size:8px]",
-  "[@media(min-height:640px)]:scroll-pt-[calc(296px+4rem)]",
-);
-
-/** True while the element is held at the top of the page's scroller, over what passes under it. */
-function useStuck() {
-  const held = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
-  useEffect(() => {
-    const el = held.current;
-    const root = el?.closest("[data-slot=page-frame]");
-    if (!el || !root || typeof IntersectionObserver === "undefined") return;
-    // Held, its first pixel lies outside a page that begins one pixel lower.
-    const seen = new IntersectionObserver(
-      ([entry]) => {
-        if (entry === undefined) return;
-        const top = entry.rootBounds?.top ?? Number.NEGATIVE_INFINITY;
-        setStuck(entry.intersectionRatio < 1 && entry.boundingClientRect.top < top);
-      },
-      { root, rootMargin: "-1px 0px 0px", threshold: [0, 1] },
-    );
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, []);
-  return { held, stuck };
-}
 
 /** How far down the window's picture the preview looks, by the picture's own alignment. */
 const PART: Readonly<Record<string, string>> = { top: "0%", center: "50%", bottom: "100%" };
@@ -111,6 +75,7 @@ const KIT_TOKENS: Readonly<Record<string, string>> = {
 export function AppearancePreview({
   label,
   stage,
+  card,
   values,
 }: {
   label: string;
@@ -118,30 +83,25 @@ export function AppearancePreview({
   values?: Readonly<Record<string, string>> | undefined;
   /** What the window is drawn on. While the text size is dragged, the page sets its `zoom`. */
   stage: RefObject<HTMLDivElement | null>;
+  /** What wears `values`: the page sets one of them on it while its slider is held. */
+  card?: RefObject<HTMLDivElement | null>;
 }) {
   const { image, settings } = useBackground();
-  const { held, stuck } = useStuck();
   const share = PART[settings.position.split(" ")[1] ?? "center"] ?? "50%";
   return (
     <div
-      ref={held}
       role="img"
       aria-label={label}
       data-slot="appearance-preview"
-      data-stuck={stuck ? "" : undefined}
-      // 8 px of its own over the card, taken back from the gap before it.
-      className="group/preview @container relative z-sticky-head -mt-[8px] pt-[8px] [@media(min-height:640px)]:sticky [@media(min-height:640px)]:top-0"
+      // Its text changes size while a slider is held: the browser must not hold the page to it, or
+      // the slider would move away under the hand.
+      className="@container [overflow-anchor:none]"
     >
-      <Ground stuck={stuck} />
       <div
+        ref={card}
         inert
         {...(values !== undefined ? { style: { ...values, ...KIT_TOKENS } as CSSProperties } : {})}
-        className={cn(
-          "text-foreground relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]",
-          // Pinned it lies over the rows that pass under it; at rest it lies on the page.
-          "transition-shadow duration-(--duration-state) ease-(--ease-out)",
-          "[@media(min-height:640px)]:group-data-stuck/preview:shadow-16",
-        )}
+        className="text-foreground relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]"
       >
         {image !== null && (
           <div className="absolute inset-0 bg-background [container-type:size]">
@@ -162,25 +122,6 @@ export function AppearancePreview({
           <Exchange wallpaper={image !== null} />
         </div>
       </div>
-    </div>
-  );
-}
-
-/**
- * The page's ground from the scroller's edge to past the card's upper corners, while the card is
- * pinned: what passes under it ends at its top edge. Over a wallpaper it is a pinned head like any
- * other, and paints the image again (wallpaper.css).
- */
-function Ground({ stuck }: { stuck: boolean }) {
-  return (
-    <div
-      data-sticky-head=""
-      data-stuck={stuck ? "" : undefined}
-      // Cut at its own edge: what it paints of the wallpaper reaches a pixel past it.
-      className="absolute -inset-x-px top-0 isolate hidden h-[32px] overflow-clip bg-background [@media(min-height:640px)]:data-stuck:block"
-    >
-      {/* The tone a Settings page stands on (settings-route.tsx). */}
-      <div className="absolute inset-0 bg-surface/40" />
     </div>
   );
 }

@@ -108,8 +108,6 @@ export const en: Strings = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last chat",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
@@ -123,7 +121,7 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -528,7 +526,7 @@ export const en: Strings = {
     },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -623,12 +621,14 @@ export const en: Strings = {
             : `A new one starts in ${folder}, beside your last conversation.`,
         noConversation: "A terminal opens beside a conversation. Start one first.",
         open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
       },
       "builtin-browser": {
         title: "No open browser pages",
         beside: () => "A new one opens beside your last conversation.",
         noConversation: "A browser page opens beside a conversation. Start one first.",
         open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
       },
     },
     emptySessions: "No matching Sessions.",
@@ -651,6 +651,8 @@ export const en: Strings = {
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
+    moveAllToRight: "Move whole panel to the right",
+    moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
     rightDockKept: "open here, hidden while the window is narrow",
@@ -5305,7 +5307,7 @@ export const en: Strings = {
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
-      greeting: "What's next?",
+      tagline: "Create your first self-evolving Harness OS.",
       thisMachine: "This machine",
       machine: "Machine",
       machinePill: (machine: string) => `${machine}, choose machine`,
@@ -5510,6 +5512,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     openFolderFiles: "Open this folder's files",
     inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "Message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -6137,7 +6141,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
-    emptyGreeting: "Start a new conversation",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP connect",
     mcpServerList: (servers: string[]): string => servers.join(", "),
@@ -7425,7 +7428,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
       temporary: "Temporary",
-      temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
       agentMissing: "Agent deleted; its desk cannot be opened",

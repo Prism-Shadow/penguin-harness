@@ -1,8 +1,8 @@
 /**
- * What an icon wears on its corner where there is no room for a word: a folded sidebar row, a dock's
- * button, a card (and beside the phone's menu button, too small to wear it). It is a count, or a
- * state as an icon with a shape of its own; a bare dot says nothing but its colour, and stands only
- * on a folded sidebar row, where a number would cover the icon (`CornerDot`). It is hidden from
+ * What an icon wears on its corner where there is no room for a word: a dock's button, a card (and
+ * beside the phone's menu button, too small to wear it). It is a count, or a state as an icon with a
+ * shape of its own; a bare dot says only that something waits, and stands only on the button of a
+ * hidden sidebar, where a number would cover the icon (`CornerDot`). It is hidden from
  * assistive technology: what wears it says the same in its own name and its tooltip.
  */
 import type { ComponentType, Ref, SVGProps } from "react";
@@ -51,28 +51,14 @@ export function CornerCount({
   );
 }
 
-/**
- * Something waits behind a folded sidebar row. Such a row has its icon and nothing beside it, so how
- * much waits is in the row's hint and name, and at the open row's end.
- */
-export function CornerDot({
-  tone = "neutral",
-  ref,
-}: {
-  /** `attention`: someone asks for the reader (a mention). */
-  tone?: "neutral" | "attention";
-  ref?: Ref<HTMLSpanElement>;
-}) {
+/** Something waits behind it, which its button's name and hint tell. On the drawing's own corner,
+ * however large the button is, so the two read as one. */
+export function CornerDot() {
   return (
     <span
-      ref={ref}
       aria-hidden
       data-corner-dot
-      className={cn(
-        // Clear of the row's own rounded corner, which would cut it.
-        "pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-        tone === "attention" ? "bg-warning" : "bg-info",
-      )}
+      className="pointer-events-none absolute start-[calc(50%+var(--spacing)*0.875)] bottom-[calc(50%+var(--spacing)*0.875)] size-1.5 rounded-full bg-info"
     />
   );
 }

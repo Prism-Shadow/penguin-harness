@@ -120,8 +120,6 @@ export const zh = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "最近一次对话",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
@@ -136,7 +134,7 @@ export const zh = {
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -610,7 +608,7 @@ export const zh = {
     },
     unbound: "未设置",
     /** The recorder button's tooltip. */
-    rebind: "更改快捷键",
+    rebind: "点按更改",
     record: "按下快捷键…",
     recordHint: "Esc 取消 · Backspace 清除",
     needsModifier: "需要配合 Ctrl 或 Alt（macOS 为 ⌘ 或 ⌃），Shift 只能与它们一起使用；或使用 F 键",
@@ -708,12 +706,14 @@ export const zh = {
             : `新终端会在上次的对话旁打开，位于 ${folder}。`,
         noConversation: "终端在对话旁打开，请先开始一个对话。",
         open: "新建终端",
+        gone: (title: string) => `“${title}”的终端在此期间已经关闭`,
       },
       "builtin-browser": {
         title: "没有打开的浏览器页面",
         beside: () => "浏览器会在上次的对话旁打开。",
         noConversation: "浏览器在对话旁打开，请先开始一个对话。",
         open: "打开浏览器",
+        gone: (title: string) => `“${title}”的浏览器页面在此期间已经关闭`,
       },
     },
     emptySessions: "未找到匹配的会话。",
@@ -740,6 +740,9 @@ export const zh = {
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
+    /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
+    moveAllToRight: "整个面板移到右侧",
+    moveAllToBottom: "整个面板移到下方",
     /** Boundary drag handle between a dock and the chat content (double-click resets). */
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
@@ -5561,8 +5564,8 @@ export const zh = {
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
       appsNoMatch: "没有匹配的应用",
-      /** The start page's heading under the mark. */
-      greeting: "今天要做什么？",
+      /** The line under the product's name, on the start page and in an empty conversation. */
+      tagline: "创建你的第一个自进化 Harness OS",
       /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
@@ -5762,6 +5765,8 @@ export const zh = {
     openFolderFiles: "打开这个文件夹的文件",
     inputPlaceholder: "输入消息，/ 使用命令",
     inputPlaceholderShort: "输入消息",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -6474,7 +6479,6 @@ export const zh = {
       if (status === "stopped") return `${what}已停止`;
       return status === "completed" ? `${what}完成` : `${what}失败`;
     },
-    emptyGreeting: "开始一段新对话",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP 连接",
     mcpServerList: (servers: string[]): string => servers.join("、"),
@@ -7784,8 +7788,6 @@ export const zh = {
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
       temporary: "临时",
-      /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
-      temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
       /** The Temporary group header's action: removes every entry at once; the sessions themselves are kept. */
       closeAllTemporary: "全部关闭",

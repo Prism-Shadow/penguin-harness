@@ -121,8 +121,13 @@ function withSame(next: AppCenterShortcut[], last: AppCenterShortcut[] = []): Ap
   });
 }
 
-async function askServer(projectId: string, hidden: boolean): Promise<Answer> {
-  const { shortcuts, layout, unavailable } = await api.getAppCenter(projectId, null, hidden);
+async function askServer(projectId: string, hidden: boolean, opening = false): Promise<Answer> {
+  const { shortcuts, layout, unavailable } = await api.getAppCenter(
+    projectId,
+    null,
+    hidden,
+    opening,
+  );
   return { projectId, shortcuts, layout, unavailable };
 }
 
@@ -192,6 +197,8 @@ export function useAppCenter(
   hidden = false,
   /** False: no machine is asked anything yet (the App Center before its remote folder opens). */
   remote = true,
+  /** The page itself, where an app is likely to be opened next: the server gets ready for it. */
+  opening = false,
 ): AppCenterData {
   const userId = useAuth().user?.userId ?? null;
   /** Where the answer is kept; the restore dialog's, with the hidden apps, is not. */
@@ -237,7 +244,7 @@ export function useAppCenter(
     try {
       await writes.current;
       if (ask !== asked.current) return;
-      const answer = await askServer(projectId, hidden);
+      const answer = await askServer(projectId, hidden, opening);
       if (ask !== asked.current) return;
       take(answer);
       setError(null);
@@ -246,7 +253,7 @@ export function useAppCenter(
         setError(failureNode(err, { what: "the App Center could not be read" }));
       }
     }
-  }, [projectId, hidden, take]);
+  }, [projectId, hidden, opening, take]);
 
   // An Agent added or removed adds or removes its tiles.
   useEffect(() => {

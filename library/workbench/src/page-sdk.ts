@@ -70,7 +70,7 @@ export function followSession(sessionId, options = {}) {
 
 /**
  * Opens the app's chat model picker over this page. Resolves to { provider, modelId, label, mark? }
- * (mark: { path, color } as the picker draws it, for ModelSelect), or null when the person closes it
+ * (mark: { path, color } for ModelSelect; color null is the text's own), or null when the person closes it
  * without choosing.
  */
 export function chooseChatModel(current = null) {

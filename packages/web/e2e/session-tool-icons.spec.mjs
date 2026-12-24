@@ -17,9 +17,9 @@ import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
-/** A row's or a tab's drawing: under 28px each is the same flat file, so the same address. */
+/** A row's or a tab's drawing: one file at every size, so the same address. */
 const drawing = (root) => root.locator(".pk-app-icon > img").first().getAttribute("src");
-// An app's own picture, on its tile and on its row in the sidebar.
+// An app's own picture, on its card and on its row in the sidebar.
 const mark = (root, kind) =>
   root.locator(
     ["data-app", "data-app-row"]
@@ -125,7 +125,7 @@ for (const [name, width, themeId, themeMode] of [
           await page.keyboard.press("Escape");
           await closeCatalog.click();
           // The dock without a tab stays open on its start page, and the ball tucked away.
-          await page.getByTestId("dock-close").filter({ visible: true }).click();
+          await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
           await (await shortcutsButton(page)).click();
         }
         const terminal = page.getByTestId("dock-launcher-open-terminal");

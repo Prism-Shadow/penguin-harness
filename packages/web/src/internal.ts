@@ -19,12 +19,7 @@
  */
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
-export * from "./lib/account-sync/box-draft";
 export * from "./lib/account-sync/cache";
-export { joinText, type Place } from "./lib/account-sync/join-text";
-export { versionsOf, type Versions } from "./lib/account-sync/versions";
-export { watchDraft, type DraftChange } from "./lib/account-sync/sync";
-export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
@@ -79,14 +74,8 @@ export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
-export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
-export {
-  OpenOnly,
-  SIDEBAR_ROW,
-  RowFill,
-  RowIcon,
-  useSidebarFolded,
-} from "./web-app/sidebar/fold-row";
+export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
+export { SIDEBAR_ROW, RowFill, RowIcon } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -420,6 +409,7 @@ export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers"
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";
+export { asItWasLast, isAtWork, stillRows, type LaidOutSession } from "./lib/still-rows";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";

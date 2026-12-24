@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:86eebae86b16 */}
+{/* en: sha256:cf56e3a2c0f7 */}
 
 <ComponentPreview name="kbd-demo" />
 
@@ -37,7 +37,7 @@ KbdGroup
 
 ## 分组 \{#group\}
 
-用 `KbdGroup` 把几个按键组合在一起。
+快捷键的每个键各用一个 `Kbd`，一起放进 `KbdGroup`，中间什么都不加。符号放在方块里；Ctrl 这样的单词让键变宽，但不变高。想让屏幕阅读器念出一个快捷键而不是几个符号，就给这一组加上 `role="img"` 和 `aria-label`。
 
 <ComponentPreview name="kbd-group" />
 
