@@ -134,3 +134,25 @@ it("the lines kept are coloured anew when the worker has learned a language sinc
   expect(lines()).toEqual([["# one", "# one"], ["let a", "let a"], ["let b", "let b"]])
   expect(colours()).toEqual(["blue", "blue", "blue"])
 })
+
+it("blocks that are written beside others keep their own colours", async () => {
+  const both = (a: string, b: string, more: string[] = []) =>
+    act(async () => root!.render([a, b, ...more].map((code, i) => <Code key={i} code={code} />)))
+  const plain = () => lines().filter(([coloured, text]) => coloured === "" && text !== "").map(([, text]) => text)
+  await show("")
+  await act(async () => answer())
+
+  // Two with the same first line, written in turns.
+  await both("use kit\nlet a", "use kit\nlet b")
+  while (asked.length) await act(async () => answer())
+  await both("use kit\nlet a\nend a", "use kit\nlet b\nend b")
+  expect(plain()).toEqual(["end a", "end b"])
+  while (asked.length) await act(async () => answer())
+
+  // And with many others opened beside them, all coloured before the next piece is asked for.
+  const others = Array.from({ length: 30 }, (_, i) => `other ${i}`)
+  await both("use kit\nlet a\nend a", "use kit\nlet b\nend b", others)
+  while (asked.length) await act(async () => answer())
+  await both("use kit\nlet a\nend a\nmore a", "use kit\nlet b\nend b\nmore b", others)
+  expect(plain()).toEqual(["more a", "more b"])
+})

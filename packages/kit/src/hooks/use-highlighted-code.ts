@@ -21,6 +21,18 @@ function continueColoured(start: ColouredCode, code: string): React.ReactNode[] 
   return lines.concat(more)
 }
 
+type Answer = Omit<ColouredCode, "lines"> & { lines: React.ReactNode[] | null }
+
+/**
+ * The longest coloured text `code` goes on from: one drawn lately in any view, or the block's own
+ * last answer, which stays however many others are drawn beside it.
+ */
+function longestStart(lang: string, code: string, own: Answer | null): ColouredCode | undefined {
+  const shared = colouredStart(lang, code)
+  if (!own?.lines || own.lang !== lang || !code.startsWith(own.code)) return shared
+  return shared && shared.code.length >= own.code.length ? shared : (own as ColouredCode)
+}
+
 export function useHighlightedCode(value: string, language: string, enabled = true): React.ReactNode[] {
   const code = value.endsWith("\n") ? value.slice(0, -1) : value
   const lang = resolveHighlightLanguage(language)
@@ -30,7 +42,7 @@ export function useHighlightedCode(value: string, language: string, enabled = tr
   // One question at a time: text written while the worker is at it is asked for after its answer,
   // so a long block never waits behind the texts it has outgrown.
   const asking = React.useRef(false)
-  const [answer, setAnswer] = React.useState<{ lang: string; code: string; lines: React.ReactNode[] | null } | null>(null)
+  const [answer, setAnswer] = React.useState<Answer | null>(null)
   const answered = answer !== null && answer.lang === lang && answer.code === code
 
   React.useEffect(() => {
@@ -43,7 +55,7 @@ export function useHighlightedCode(value: string, language: string, enabled = tr
     highlightCodeOffThread(code, lang).then(settle, () => settle(null))
   }, [enabled, lang, code, cached, answered, answer])
 
-  const start = lang && !cached && !(answered && answer.lines) ? colouredStart(lang, code) : undefined
+  const start = lang && !cached && !(answered && answer.lines) ? longestStart(lang, code, answer) : undefined
   const plainOrStarted = React.useMemo(
     () => (start ? continueColoured(start, code) : code.split("\n")),
     [start, code]
