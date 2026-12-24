@@ -32,6 +32,7 @@ import {
   ChoiceDialog,
   CreateDialog,
   HistoryDialog,
+  LeaveDialog,
   RemoveDialog,
   RenameDialog,
 } from "./dialogs.js";
@@ -112,7 +113,8 @@ function App() {
   const ready = page.use((s) => s.ready);
   const gone = page.use((s) => s.gone);
   const side = page.use((s) => s.side);
-  const asking = useConfirm() !== null;
+  const leaving = page.use((s) => s.leaving !== null);
+  const asking = useConfirm() !== null || leaving;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [show, setShow] = useState<string | null>(null);
   const { open: pickFile } = useFileUpload();
@@ -243,6 +245,7 @@ function App() {
       {dialog?.kind === "remove" && <RemoveDialog deck={dialog.deck} onClose={close} />}
       {dialog?.kind === "history" && open && <HistoryDialog deck={open} onClose={close} />}
       <ChoiceDialog />
+      <LeaveDialog />
     </div>
   );
 }

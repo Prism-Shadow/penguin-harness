@@ -97,3 +97,52 @@ test("the arrow keys turn the slides while presenting, and Escape ends it", asyn
   await expect(app.locator('[data-press="present"]')).toBeVisible();
   await expect(app.locator("#editor")).toBeFocused();
 });
+
+test("words not sent and edits to a removed deck are not lost on the way out", async ({ page }) => {
+  await provisionAndLogin(page.request, "bentokeepuser", "password123");
+  const { projects } = await (await page.request.get(BASE + "/api/projects")).json();
+  const project = projects[0].projectId;
+  const agent = BASE + "/api/projects/" + project + "/agents/default_agent";
+  const installed = await page.request.post(agent + "/plugins", {
+    data: { names: ["use-bento-slides"] },
+  });
+  expect(installed.ok(), await installed.text()).toBeTruthy();
+  const decks = agent + "/workbenches/slides/api/decks";
+  const list = async () => (await (await page.request.get(decks)).json()).decks;
+  await page.goto(BASE + "/app/" + project + "/default_agent/slides/main");
+  const app = page.frameLocator("iframe[src*='/workbenches/slides/ui/']:visible");
+  const thumbs = app.frameLocator("#editor").locator(".ed-thumb");
+  const box = app.getByRole("textbox").filter({ visible: true });
+  const back = app.locator('[data-press="show-decks"]');
+  await box.fill("Tide tables");
+  await app.locator('[data-template="brief"]').click();
+  await app.locator("#create-form [type=submit]").click();
+  await expect(thumbs).toHaveCount(4);
+  const chat = app.locator('[data-press="rail-toggle"]');
+  if ((await chat.getAttribute("aria-pressed")) !== "true") await chat.click();
+  await expect(box).toHaveValue("");
+  await box.fill("Shorter titles");
+  await back.click();
+  await expect(box).toHaveValue("Tide tables");
+  await app.locator("[data-open-deck]").click();
+  await expect(thumbs).toHaveCount(4);
+  await expect(box).toHaveValue("Shorter titles");
+
+  const [{ id }] = await list();
+  await expect(await page.request.delete(decks + "/" + id)).toBeOK();
+  await expect(app.getByText(/文件已被删除|file was removed/)).toBeVisible();
+  await app
+    .frameLocator("#editor")
+    .getByText(/^(新建幻灯片|New slide)$/)
+    .click();
+  await expect(thumbs).toHaveCount(5);
+  const leave = app.locator("#leave-confirm");
+  await back.click();
+  await leave.getByRole("button", { name: /^(取消|Cancel)$/ }).click();
+  await expect(thumbs).toHaveCount(5);
+  expect(await list()).toHaveLength(0);
+  await back.click();
+  await leave.getByRole("button", { name: /^(另存为新文稿|Keep as a new deck)$/ }).click();
+  await expect(app.locator("[data-open-deck]")).toHaveCount(1);
+  expect((await list())[0].slides).toBe(5);
+});

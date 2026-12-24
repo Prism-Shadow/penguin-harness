@@ -37,7 +37,7 @@ import { takeStartChoice } from "./models.js";
 import { SlidePicture } from "./slide-picture.js";
 import { blankDeck, sampleDeck } from "./starters.js";
 import { S, locale } from "./strings.js";
-import { ask, setDraft } from "./talk.js";
+import { ask, setDraft, talk } from "./talk.js";
 import { type TemplateId, deckTemplates, templateDeck } from "./templates.js";
 import type { Cover, DeckDoc, DeckRow } from "./types.js";
 
@@ -90,7 +90,8 @@ const Strip = ({ children }: { children: ReactNode }) => (
 );
 
 function Compose() {
-  const [text, setText] = useState("");
+  const text = talk.use((s) => s.startDraft);
+  const setText = (startDraft: string) => talk.set({ startDraft });
   const [busy, setBusy] = useState(false);
   async function create(about: string) {
     if (busy) return;
@@ -103,6 +104,7 @@ function Compose() {
       setBusy(false);
       return;
     }
+    setText("");
     try {
       const model = await takeStartChoice();
       await ask(about, model);

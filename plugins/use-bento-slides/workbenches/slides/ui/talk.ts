@@ -2,7 +2,7 @@
 import { toast } from "@prismshadow/penguin-kit";
 import { type Approval, type Reader, getJson, loadSdk, send, sessionPath } from "./api.js";
 import { type Conversation, newConversation, readConversation } from "./conversation.js";
-import { page, saveNow } from "./deck.js";
+import { type OpenDeck, page, saveNow } from "./deck.js";
 import * as models from "./models.js";
 import { createStore } from "./store.js";
 import { S } from "./strings.js";
@@ -18,6 +18,8 @@ export const talk = createStore<{
   deciding: readonly string[];
   /** What is written in the message box and not sent. */
   draft: string;
+  /** The same on the start page. */
+  startDraft: string;
 }>({
   talk: nothing,
   trace: newConversation(),
@@ -25,6 +27,7 @@ export const talk = createStore<{
   approvals: [],
   deciding: [],
   draft: "",
+  startDraft: "",
 });
 export const setDraft = (draft: string) => talk.set({ draft });
 
@@ -232,16 +235,18 @@ export async function newTalk() {
   await refreshTalk();
 }
 
-let last: unknown = null;
-/** Another deck, or none: its own conversation comes with it. */
+const drafts = new Map<string, string>();
+let last: OpenDeck | null = null;
+/** Another deck, or none: its own conversation comes with it, and the words not sent there. */
 page.listen(() => {
   const deck = openDeck();
   if (deck === last) return;
+  if (last) drafts.set(last.id, talk.get().draft);
   last = deck;
   clearTimeout(timer);
   ++revision;
   stopFollowing();
-  talk.set({ talk: nothing, draft: "" });
+  talk.set({ talk: nothing, draft: (deck && drafts.get(deck.id)) ?? "" });
   models.newDeck();
   void refreshTalk();
 });

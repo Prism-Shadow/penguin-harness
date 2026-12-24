@@ -87,6 +87,8 @@ export const page = createStore<{
   selection: string[];
   /** What stands beside the slide: the conversation, the editor's own settings, or nothing. */
   side: "chat" | "format" | null;
+  /** Asked before the edits to a removed deck are given up; null: stay. */
+  leaving: ((answer: "keep" | "drop" | null) => void) | null;
 }>({
   view: "loading",
   decks: [],
@@ -99,6 +101,7 @@ export const page = createStore<{
   slide: { index: 0, id: null, total: 0 },
   selection: [],
   side: roomy.matches ? "chat" : null,
+  leaving: null,
 });
 
 const current = () => page.get().open;
@@ -462,9 +465,32 @@ function deckGone(o: OpenDeck) {
   clearTimeout(o.timer);
   page.set({ gone: true, sync: "" });
 }
-export function keepCopy(): Promise<void> {
+export async function keepCopy(): Promise<void> {
   const o = current();
-  return o ? createDeck(o.mine.title || S.untitled, o.mine) : Promise.resolve();
+  if (o) await openDeck(await addCopy(o));
+}
+async function addCopy(o: OpenDeck): Promise<string> {
+  const doc = await currentDocument(o);
+  const id = await addDeck(doc.title || S.untitled, doc);
+  forgetEdits(o);
+  return id;
+}
+/** What the person did to it is kept elsewhere, or given up. */
+function forgetEdits(o: OpenDeck) {
+  o.shown = o.mine;
+  o.carry = [];
+}
+
+/** Whether a removed deck may be left: edits that are only in the editor are asked about first. */
+async function mayLeave(o: OpenDeck): Promise<boolean> {
+  o.mine = await currentDocument(o);
+  if (unsaved(o).length === 0) return true;
+  const answer = await new Promise<"keep" | "drop" | null>((leaving) => page.set({ leaving }));
+  page.set({ leaving: null });
+  if (answer === null) return false;
+  if (answer === "keep") await addCopy(o);
+  else forgetEdits(o);
+  return true;
 }
 
 // ---- opening and closing ------------------------------------------------------------------
@@ -473,7 +499,8 @@ let opening = 0;
 /** Leaves the open deck with its edits saved; false when they could not be, or a later call won. */
 async function settle(next: number): Promise<boolean> {
   const previous = current();
-  if (previous?.ready && !previous.gone) {
+  if (previous?.gone) return (await mayLeave(previous)) && next === opening;
+  if (previous?.ready) {
     const latest = await currentDocument(previous);
     if (next !== opening) return false;
     previous.mine = latest;
@@ -527,17 +554,24 @@ export async function openDeck(id: string): Promise<void> {
   await refreshDecks();
 }
 
-export async function createDeck(title: string, doc: DeckDoc): Promise<void> {
+async function addDeck(title: string, doc: DeckDoc): Promise<string> {
   const res = await send("/decks", "POST", { id: title, text: formatDeck(doc) });
   if (!res.ok) throw new Error(`${res.status}`);
-  await openDeck((await res.json()).id);
+  return (await res.json()).id;
+}
+export async function createDeck(title: string, doc: DeckDoc): Promise<void> {
+  const previous = current();
+  if (previous?.gone && !(await mayLeave(previous))) return;
+  await openDeck(await addDeck(title, doc));
 }
 
 export async function showFiles(): Promise<void> {
   const next = ++opening;
   const previous = current();
   try {
-    if (previous?.ready && !previous.gone) await savedSnapshot(previous);
+    if (previous?.gone) {
+      if (!(await mayLeave(previous))) return;
+    } else if (previous?.ready) await savedSnapshot(previous);
   } catch (error) {
     toast.error(S.saveFailed(reason(error)));
     return;

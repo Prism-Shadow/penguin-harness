@@ -35,7 +35,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { getJson } from "./api.js";
-import { type OpenDeck, createDeck, removeDeck, renameDeck, restore } from "./deck.js";
+import { type OpenDeck, createDeck, page, removeDeck, renameDeck, restore } from "./deck.js";
 import { answerConfirm, useConfirm } from "./models.js";
 import { SlidePicture } from "./slide-picture.js";
 import { blankDeck } from "./starters.js";
@@ -337,6 +337,29 @@ export function ChoiceDialog() {
         <AlertDialogFooter>
           <AlertDialogCancel variant="outline">{S.choiceCancel}</AlertDialogCancel>
           <AlertDialogAction onClick={() => answerConfirm(true)}>{S.choiceApply}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** Before the edits to a deck whose file was removed are given up. */
+export function LeaveDialog() {
+  const answer = page.use((s) => s.leaving);
+  if (!answer) return null;
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && answer(null)}>
+      <AlertDialogContent id="leave-confirm">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{S.leaveTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{S.leaveBody}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel variant="outline">{S.cancel}</AlertDialogCancel>
+          <AlertDialogAction variant="outline" onClick={() => answer("drop")}>
+            {S.leaveDrop}
+          </AlertDialogAction>
+          <AlertDialogAction onClick={() => answer("keep")}>{S.leaveKeep}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
