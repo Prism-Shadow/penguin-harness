@@ -46,7 +46,7 @@ import type {
   ToolDetachResult,
 } from "../../../interfaces/index.js";
 import type { ToolResult } from "../types.js";
-import { CappedTextBuffer, WakeSignal } from "../background/index.js";
+import { CappedTextBuffer, reportLabel, WakeSignal } from "../background/index.js";
 
 /** Message buffer count cap: overflow drops the oldest (only frontend replay is affected — the child Session has its own Trace). */
 const MESSAGE_BUFFER_CAP = 4096;
@@ -72,7 +72,7 @@ interface PendingApproval {
 }
 
 export class ManagedSubagentSession {
-  /** Timestamp of the last access (used for the eviction policy). */
+  /** When a round last started or ended here, or the model last reached the child: what eviction goes by. */
   lastUsed: number = Date.now();
 
   private readonly handle: SubagentHandle;
@@ -177,6 +177,7 @@ export class ManagedSubagentSession {
     if (this.killed) throw new Error("subagent session disposed");
     if (this.isRunning) throw new Error("subagent is still running");
     this.isRunning = true;
+    this.lastUsed = Date.now();
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.roundText = roundInputText(messages);
@@ -213,13 +214,33 @@ export class ManagedSubagentSession {
   }
 
   /**
+   * Messages for the round in flight that its Session does not take yet: its context still
+   * opens (MCP servers connect), or its Task ended an instant ago. The pump hands them on.
+   */
+  private undelivered: AmspRecord[][] = [];
+  /** Held messages the child has taken since, and has not sent its model yet. */
+  private handedOn: AmspRecord[][] = [];
+
+  /**
    * Queues a steering message for the current run (the same channel a user steers the main
-   * session with — see SubagentHandle.steer). False when idle, killed, or the handle predates
+   * session with — see SubagentHandle.steer), at any moment of it: what the child cannot take
+   * yet is held for it (see `undelivered`). False when idle, killed, or the handle predates
    * steering: the caller then falls back to a follow-up run or reports "not running".
    */
   steer(messages: AmspRecord[]): boolean {
-    if (this.killed || !this.isRunning) return false;
-    return this.handle.steer?.(messages) ?? false;
+    if (this.killed || !this.isRunning || !this.handle.steer) return false;
+    this.deliverSteering();
+    if (this.undelivered.length > 0 || !this.handle.steer(messages)) {
+      this.undelivered.push(messages);
+    }
+    return true;
+  }
+
+  /** Hands the held messages to the child in the order they were sent, as far as it takes them. */
+  private deliverSteering(): void {
+    while (this.undelivered.length > 0 && this.handle.steer?.(this.undelivered[0]!)) {
+      this.handedOn.push(this.undelivered.shift()!);
+    }
   }
 
   /**
@@ -430,8 +451,17 @@ export class ManagedSubagentSession {
     this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
-    if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
+    if (!this.isRunning) this.settled = this.release();
     this.wakeSignal.notify();
+  }
+
+  /** Releases the child Session. A release that fails leaves nothing to do, and nobody may be waiting for it (an eviction). */
+  private async release(): Promise<void> {
+    try {
+      await this.handle.dispose();
+    } catch {
+      // The child is gone either way.
+    }
   }
 
   /** Synchronous hard-kill path: the child Session runs in-process with no separate OS resources, so this is equivalent to `kill`. */
@@ -443,7 +473,15 @@ export class ManagedSubagentSession {
   // Internal: pump and buffering
   // -------------------------------------------------------------------------
 
-  /** Drives one round of `handle.run`: buffers messages and text, settling the terminal state when it ends. */
+  /**
+   * Drives one round: buffers messages and text, settling the terminal state when it ends. The
+   * round is one `handle.run`, and one more for a message that came as its Task ended.
+   *
+   * A round can fail before a held message got to the child's model. The round's note then
+   * names it, and with the note the report or tool result that carries it. A round a person
+   * started reports to nobody: there the message opens the next round, as it would have a moment
+   * later. A stop drops it.
+   */
   private async pump(messages: AmspRecord[], runCtrl: AbortController): Promise<void> {
     let wroteAny = false;
     // Whether the round was cut off early (a user abort, a terminal LLM failure, a
@@ -454,19 +492,21 @@ export class ManagedSubagentSession {
       // Either scope ends the round: the session-lifetime kill, or this run's own abort.
       // Manual iteration (not for-await) so the handle's return value — whether the round
       // was cut off — is read; a child session failure doesn't throw.
-      const it = this.handle.run({
-        messages,
-        signal: AbortSignal.any([this.abortCtrl.signal, runCtrl.signal]),
-        approve: this.childApprove,
-      });
+      const signal = AbortSignal.any([this.abortCtrl.signal, runCtrl.signal]);
+      const run = (input: AmspRecord[]) =>
+        this.handle.run({ messages: input, signal, approve: this.childApprove });
+      let it = run(messages);
       for (;;) {
         const res = await it.next();
         if (res.done) {
           // Older embedders' handles may return nothing: that counts as ran-to-completion.
           cut = res.value ?? null;
-          break;
+          if (cut !== null || signal.aborted || this.undelivered.length === 0) break;
+          it = run(this.undelivered.splice(0).flat());
+          continue;
         }
         const msg = res.value;
+        this.deliverSteering();
         this.bufferMessage(msg);
         if ((msg.origin?.length ?? 0) === 1) {
           const p = msg.payload as {
@@ -493,6 +533,13 @@ export class ManagedSubagentSession {
             // snapshot rather than an incremental delta drain.
             wroteAny = true;
             this.lastAnswer = p.text;
+          } else if (
+            p.type === "text" &&
+            this.handedOn.length > 0 &&
+            p.text?.includes(firstLine(this.handedOn[0]!))
+          ) {
+            // The child's input on its way to the model, with the oldest message handed on in it.
+            this.handedOn.shift();
           }
         }
         this.wakeSignal.notify();
@@ -516,17 +563,32 @@ export class ManagedSubagentSession {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.exitInfo = { status: "failed", note: `[subagent error: ${message}]` };
-    } finally {
-      try {
-        // The round is over only once the killed child's own release (its children's) is.
-        if (this.killed) await this.handle.dispose();
-      } finally {
-        this.isRunning = false;
-        this.wakeSignal.notify();
-        this.notifyState();
-        this.fireSettleWatcher();
-      }
     }
+    // The round is over only once the killed child's own release (its children's) is.
+    if (this.killed) await this.release();
+    const stopped = this.killed || runCtrl.signal.aborted || cut?.kind === "abort";
+    const held = [...this.handedOn.splice(0), ...this.undelivered.splice(0)];
+    const failure = this.exitInfo;
+    const lost = stopped || failure?.status !== "failed" ? [] : held;
+    this.isRunning = false;
+    this.lastUsed = Date.now();
+    if (lost.length > 0 && !this.reportCurrentRun) {
+      this.startRun(lost.flat(), { suppressDoneReport: true });
+      return;
+    }
+    if (lost.length > 0) {
+      const named = lost.map((input) => {
+        const line = firstLine(input);
+        return line === "" ? "a message without text" : `"${reportLabel(line)}"`;
+      });
+      this.exitInfo = {
+        status: "failed",
+        note: `${failure?.note} [not delivered to the subagent: ${named.join(", ")}]`,
+      };
+    }
+    this.wakeSignal.notify();
+    this.notifyState();
+    this.fireSettleWatcher();
   }
 
   private bufferMessage(msg: AmspRecord): void {
@@ -621,6 +683,15 @@ function roundInputText(messages: readonly AmspRecord[]): string {
     if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
   }
   return parts.join("\n");
+}
+
+/**
+ * The first line of a message that has text: what it is recognized by in the child's input,
+ * whichever way that wraps and joins it, and what a report quotes of it.
+ */
+function firstLine(messages: readonly AmspRecord[]): string {
+  const lines = roundInputText(messages).split("\n");
+  return lines.find((line) => line.trim() !== "")?.trim() ?? "";
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */

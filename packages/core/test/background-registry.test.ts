@@ -53,6 +53,23 @@ describe("BackgroundRegistry idle reaping", () => {
     registry.dispose();
   });
 
+  it("makes room by ending the ended task nobody has used for longest, and no other", () => {
+    const registry = new BackgroundRegistry<FakeTask>({ idPrefix: "proc", maxTasks: 3 });
+    const [running, first, second] = [fakeTask(), fakeTask(), fakeTask()];
+    registry.register(running);
+    const firstId = registry.register(first);
+    first.running = false;
+    vi.advanceTimersByTime(1000);
+    registry.register(second);
+    second.running = false;
+    vi.advanceTimersByTime(1000);
+    registry.get(firstId);
+
+    expect(registry.makeRoom(false)).toBe(true);
+    expect([running, first, second].map((task) => task.killed)).toEqual([false, false, true]);
+    registry.dispose();
+  });
+
   it("stops the reap timer on dispose", () => {
     const registry = new BackgroundRegistry<FakeTask>({ idPrefix: "proc", maxTasks: 4 });
     const task = fakeTask();

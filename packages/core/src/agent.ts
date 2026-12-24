@@ -17,7 +17,6 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseYaml } from "yaml";
 import {
   assertValidId,
   assembleSystemPrompt,
@@ -96,6 +95,7 @@ import {
 } from "./internal/session-support.js";
 import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
+import { parseSystemConfigText } from "./internal/state-parse.js";
 import {
   compactionEnd,
   isSessionMeta,
@@ -110,12 +110,14 @@ import {
 import type {
   MessageOrigin,
   AmspRecord,
+  CompleteModelMessage,
   SessionMetaPayload,
   SessionSource,
 } from "@prismshadow/amsp/records";
 import { SUBAGENT_NAME } from "./environment/tools/run-subagent.js";
 import { INPUT_SUBAGENT_NAME } from "./environment/tools/input-subagent.js";
 import type { CompactionSettings, OpenContextOptions } from "./engine/context-engine.js";
+import type { EngineInitialState } from "./engine/types.js";
 import type {
   ApproveFn,
   CommandPolicyConfig,
@@ -335,8 +337,8 @@ interface SessionSpec {
 }
 
 /**
- * A Session's runtime components, assembled once by `buildRuntime` (shared by createSession
- * and resumeSession) around the context the Session starts in.
+ * A Session's runtime components, assembled once by `buildRuntime` around the context the
+ * Session starts in.
  */
 interface SessionRuntime {
   /** Session-lifetime Environment, equipped with the initial context's toolset and vault (a later context re-equips it — see openNextContext). */
@@ -367,6 +369,19 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
+}
+
+/** What a resumed Session opens with beside what every Session does: what its Trace holds. */
+interface ResumedOpening {
+  /** The system prompt its open context recorded; undefined when the context was closed, and the next one assembles its own. */
+  systemPrompt: string | undefined;
+  /** Why no client can be built for its model, when none can: the Session opens to be switched away from it. */
+  unreachable: string | undefined;
+  /** The committed history the model is given, injected once when the context opens. */
+  history: CompleteModelMessage[];
+  /** The records a host renders the conversation from (see SessionConfig.resumedHistory). */
+  renderMessages: AmspRecord[];
+  engineState: EngineInitialState;
 }
 
 /**
@@ -486,6 +501,66 @@ function checkEntryClient(
     ...entryCredential(entry, config, opts),
     tools: [],
   });
+}
+
+/**
+ * What a resumed Session is given on top of, or instead of, what a new one is.
+ *
+ * Its history is injected into the freshly built LLM object when the first context opens, which
+ * is on the first run: a resume does not wait for MCP connects. Records that cannot be converted
+ * (truncated tool-argument JSON a third-party endpoint wrote, say) therefore surface there, as a
+ * corrupted Trace rather than the SyntaxError they throw.
+ *
+ * A model that cannot be reached is sent nothing: its context opens on a stand-in (no MCP
+ * connect, no history), and so does a bare request (a title) until the Session moves off it.
+ */
+function resumedConfig(
+  resumed: ResumedOpening,
+  rt: SessionRuntime,
+  resumedOn: ModelRef,
+  session: () => Session,
+): Partial<SessionConfig> {
+  const { unreachable, history } = resumed;
+  const onResumedModel = (): boolean =>
+    sameModelRef({ provider: session().provider, model_id: session().modelId }, resumedOn);
+  return {
+    ...(unreachable === undefined
+      ? {
+          bootstrap: async (opts: OpenContextOptions) => {
+            const opened = await rt.bootstrap(opts);
+            if (history.length === 0) return opened;
+            try {
+              opened.llm.setHistory(history);
+            } catch (err) {
+              const detail = err instanceof Error ? err.message : String(err);
+              throw new Error(
+                `Resume failed: the Trace history could not be injected (records may be corrupted, e.g. invalid tool-argument JSON): ${detail}`,
+              );
+            }
+            return opened;
+          },
+        }
+      : {
+          bootstrap: async () => ({ llm: unreachableModel(unreachable) }),
+          createBareLLM: () =>
+            onResumedModel() ? unreachableModel(unreachable) : rt.createBareLLM(),
+        }),
+    // session_meta is already in the original Trace file, so it isn't rewritten; on the first
+    // write after a compaction-triggered rotation, the file is split first.
+    metaAlreadyWritten: true,
+    initialEngineState: resumed.engineState,
+    resumedHistory: resumed.renderMessages,
+  };
+}
+
+/** Throws the caller's words for it when `dir` does not exist or is not a directory. */
+async function assertDirectory(
+  dir: string,
+  otherwise: { missing: string; notDirectory: string },
+): Promise<void> {
+  const stat = await fs.stat(dir).catch(() => null);
+  if (stat === null) throw new Error(otherwise.missing);
+  if (!stat.isDirectory()) throw new Error(otherwise.notDirectory);
 }
 
 /** The message for a model reference that names no entry in the Project config. */
@@ -609,7 +684,7 @@ export class Agent {
    * inject metadata (name and description) and the model reads the body on demand via shell;
    * Memory likewise injects only its index; Schedules inject only task names.
    *
-   * `systemPrompt`, when given, is used instead of assembling it: a
+   * `recordedPrompt`, when given, is used instead of assembling one: a
    * resume of an open context keeps the prompt its Trace recorded, since the history
    * replayed into it was produced under that request prefix.
    * Docs: /docs/agent-loop § "Compaction".
@@ -617,55 +692,27 @@ export class Agent {
   private async assembleContext(
     spec: SessionSpec,
     modelEntry: ModelEntry,
-    opts: { systemPrompt?: string } = {},
+    recordedPrompt?: string,
   ): Promise<AssembledContext> {
     const { root, projectId, agentId } = this.state;
-    const state = await loadAgentState({ root, projectId, agentId });
-    const vault = await loadAgentVault(root, projectId, agentId);
-    // Strict-tier alongside the Agent State even though it is Project-owned: the command
-    // policy this context runs under (and the Project half of the thinking-level chain) is
-    // the one on disk at its open.
-    const projectConfig = await loadProjectConfig(root, projectId);
+    const [state, vault, projectConfig] = await Promise.all([
+      loadAgentState({ root, projectId, agentId }),
+      loadAgentVault(root, projectId, agentId),
+      // Strict-tier alongside the Agent State even though it is Project-owned: the command
+      // policy this context runs under (and the Project half of the thinking-level chain) is
+      // the one on disk at its open.
+      loadProjectConfig(root, projectId),
+    ]);
     const commandPolicy = projectConfig.command_policy;
-    // Hook packages are not part of the request prefix, and are read on the same schedule
-    // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
-    const hookPackages =
+    const [hookPackages, systemPrompt] = await Promise.all([
+      // Hook packages are not part of the request prefix, and are read on the same schedule
+      // all the same: a package the model wrote during one context is consulted from the next.
       child || state.systemConfig.hooks?.enabled === false
         ? []
-        : await listInstalledHooks(root, projectId, agentId);
-    let systemPrompt = opts.systemPrompt;
-    if (systemPrompt === undefined) {
-      const installedSkills = await listInstalledSkills(root, projectId, agentId);
-      // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
-      // the server-side scheduler's concern).
-      const scheduleNames = await listScheduleNames(root, projectId, agentId);
-      // Memory for this Session: null when the Agent has Memory off; a temporary Workspace
-      // gets the user scope only (nothing written against it could ever be read back).
-      const memory = await resolveSessionMemory({
-        root,
-        projectId,
-        agentId,
-        workspaceDir: spec.workspaceDir,
-        enabled: state.systemConfig.memory?.enabled !== false,
-      });
-      systemPrompt = withPromptSections(
-        assembleSystemPrompt(
-          state,
-          sessionEnvironment(spec.workspaceDir, spec.sessionId, {
-            agentId,
-            projectDir: projectDir(root, projectId),
-            provider: modelEntry.provider,
-            modelId: modelEntry.model_id,
-          }),
-          Object.keys(vault),
-          installedSkills,
-          memory,
-          scheduleNames,
-        ),
-        this.assembly?.promptSections?.() ?? [],
-      );
-    }
+        : listInstalledHooks(root, projectId, agentId, { icons: false }),
+      recordedPrompt ?? this.assemblePrompt(spec, modelEntry, state, Object.keys(vault)),
+    ]);
 
     // Tool exposure is capped by depth: a (leaf) child Agent that has reached the max spawn
     // depth no longer gets run_subagent or input_subagent (the latter depends on the
@@ -757,6 +804,45 @@ export class Agent {
   }
 
   /**
+   * The system prompt of a context that opens on `state`: what the rest of the Agent State
+   * contributes to it is read here, side by side. Called with a State that was loaded, since
+   * resolving the Memory creates its directories: a deleted Agent must not come back that way.
+   */
+  private async assemblePrompt(
+    spec: SessionSpec,
+    modelEntry: ModelEntry,
+    state: AgentState,
+    vaultKeys: string[],
+  ): Promise<string> {
+    const { root, projectId, agentId } = this.state;
+    const [skills, scheduleNames, memory] = await Promise.all([
+      listInstalledSkills(root, projectId, agentId, { icons: false }),
+      // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
+      // the server-side scheduler's concern).
+      listScheduleNames(root, projectId, agentId),
+      // Memory for this Session: null when the Agent has Memory off; a temporary Workspace
+      // gets the user scope only (nothing written against it could ever be read back).
+      resolveSessionMemory({
+        root,
+        projectId,
+        agentId,
+        workspaceDir: spec.workspaceDir,
+        enabled: state.systemConfig.memory?.enabled !== false,
+      }),
+    ]);
+    const environment = sessionEnvironment(spec.workspaceDir, spec.sessionId, {
+      agentId,
+      projectDir: projectDir(root, projectId),
+      provider: modelEntry.provider,
+      modelId: modelEntry.model_id,
+    });
+    return withPromptSections(
+      assembleSystemPrompt(state, environment, vaultKeys, skills, memory, scheduleNames),
+      this.assembly?.promptSections?.() ?? [],
+    );
+  }
+
+  /**
    * The entry `ref` names in the Project config **as it is on disk**, or undefined: the user
    * picks a switch target from the models configured now, and a long-lived Agent must not
    * answer from the ones configured when it loaded. The Agent's own copy follows the read, so
@@ -815,17 +901,10 @@ export class Agent {
     let workspaceDir: string;
     if (opts.workspaceDir) {
       workspaceDir = path.resolve(opts.workspaceDir);
-      let stat;
-      try {
-        stat = await fs.stat(workspaceDir);
-      } catch {
-        throw new Error(
-          `Workspace does not exist: ${workspaceDir}. Specify an existing directory, or omit the Workspace to use a temporary workspace.`,
-        );
-      }
-      if (!stat.isDirectory()) {
-        throw new Error(`Workspace is not a directory: ${workspaceDir}.`);
-      }
+      await assertDirectory(workspaceDir, {
+        missing: `Workspace does not exist: ${workspaceDir}. Specify an existing directory, or omit the Workspace to use a temporary workspace.`,
+        notDirectory: `Workspace is not a directory: ${workspaceDir}.`,
+      });
     } else {
       workspaceDir = await createTempWorkspace(
         this.state.root,
@@ -843,32 +922,14 @@ export class Agent {
       subagentDepth: opts.subagentDepth ?? 0,
       source: opts.source ?? "user",
     };
-    // The first context: assembled from the Agent State on disk now (never from this Agent
-    // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
-    // instance, would otherwise start Sessions on stale configuration).
-    const context = await this.assembleContext(spec, modelEntry);
-    // The level is written at creation, never left to resolve later: the config default read
-    // now, or the level asked for, as it applies on this model — so the Session holds what its
-    // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
-    // An explicit `null` stays "no level".
-    const pinned =
-      context.thinkingLevel === undefined
-        ? undefined
-        : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
-    if (pinned !== undefined) {
-      spec.thinkingLevel = pinned;
-      context.thinkingLevel = pinned;
-    }
-    const rt = this.buildRuntime(spec, context);
-
-    const trace = new Writer({
-      tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
-      sessionId,
+    return this.openSession({
+      spec,
+      modelEntry,
+      trace: new Writer({
+        tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
+        sessionId,
+      }),
     });
-
-    const session = this.newSession(spec, context, rt, trace);
-    if (pinned !== undefined) session.thinkingLevel = pinned;
-    return session;
   }
 
   /**
@@ -941,19 +1002,10 @@ export class Agent {
 
     // The Workspace carries over from the original Session and must still exist (throw if missing, never auto-create).
     const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
-    let stat;
-    try {
-      stat = await fs.stat(workspaceDir);
-    } catch {
-      throw new Error(
-        `The original Session's Workspace no longer exists: ${workspaceDir}; cannot resume.`,
-      );
-    }
-    if (!stat.isDirectory()) {
-      throw new Error(
-        `The original Session's Workspace is not a directory: ${workspaceDir}; cannot resume.`,
-      );
-    }
+    await assertDirectory(workspaceDir, {
+      missing: `The original Session's Workspace no longer exists: ${workspaceDir}; cannot resume.`,
+      notDirectory: `The original Session's Workspace is not a directory: ${workspaceDir}; cannot resume.`,
+    });
 
     // The Model carries over from the Trace (the latest file's paired reference, or the target
     // of a completed switch whose session_update is still pending there — the next context
@@ -994,14 +1046,17 @@ export class Agent {
     // resumed subagent / scheduled / CLI Session stays what it was); the on-disk value is
     // untrusted and is narrowed (a Trace from before the source was required reads as
     // `user`, the retired `benchmark` as `cli`, junk as `user`).
+    const source = normalizeSessionSource(meta.source);
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
       thinkingLevel: undefined,
-      subagentDepth: 0,
-      source: normalizeSessionSource(meta.source),
+      // The Trace does not say how deep a child was spawned, and need not: it comes back with
+      // the tools its history was produced with, which are those of a leaf.
+      subagentDepth: source === "subagent" ? MAX_SUBAGENT_DEPTH : 0,
+      source,
     };
     // The context follows the Trace. A closed context (a completed compaction, or a switch
     // whose session_update is pending) is opened here for the first time — nothing was produced under any configuration yet — so it is
@@ -1013,37 +1068,9 @@ export class Agent {
     // executable configuration (tool definitions travel with every Request and are not part
     // of the history). The thinking level is a per-request parameter, not part of the
     // recorded prefix: it resolves from the pin and the config like on any other open.
-    const context = await this.assembleContext(
-      spec,
-      modelEntry,
-      resumed.contextClosed
-        ? {}
-        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
-    );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
-
-    // History is injected once into the freshly built context object as part of the lazy
-    // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
-    // over the same way. The wrap keeps the descriptive error: bad tool arguments in the
-    // history (e.g. truncated JSON written by a third-party OpenAI-compatible endpoint)
-    // throw a raw SyntaxError during conversion, and the message must indicate Trace
-    // history corruption rather than a regular runtime error. With the bootstrap being
-    // lazy, that corruption now surfaces on the first run instead of at resume time —
-    // the price of a resume that no longer blocks on MCP connects.
-    const bootstrap: typeof rt.bootstrap = async (opts) => {
-      const r = await rt.bootstrap(opts);
-      if (resumed.history.length > 0) {
-        try {
-          r.llm.setHistory(resumed.history);
-        } catch (err) {
-          const detail = err instanceof Error ? err.message : String(err);
-          throw new Error(
-            `Resume failed: the Trace history could not be injected (records may be corrupted, e.g. invalid tool-argument JSON): ${detail}`,
-          );
-        }
-      }
-      return r;
-    };
+    const systemPrompt = resumed.contextClosed
+      ? undefined
+      : relocatedSystemPrompt(this.state.root, meta.system_prompt);
 
     // Continue writing to the original Trace file (the Trace only records real messages; synthesized paired placeholders are re-emitted in memory alongside carry-over).
     const trace = new Writer({
@@ -1051,6 +1078,36 @@ export class Agent {
       sessionId,
       dateDir: located.dateDir,
       startIndex: located.index,
+    });
+
+    const session = await this.openSession({
+      spec,
+      modelEntry,
+      trace,
+      resumed: {
+        systemPrompt,
+        unreachable,
+        history: resumed.history,
+        renderMessages: resumed.renderMessages,
+        engineState: {
+          carryOver: resumed.carryOver,
+          ...(resumed.pendingSummary ? { pendingSummary: resumed.pendingSummary } : {}),
+          ...(resumed.openingSummary ? { openingSummary: resumed.openingSummary } : {}),
+          sessionTurns: resumed.sessionTurns,
+          sessionTokens: resumed.sessionTokens,
+          lastRequestTotal: resumed.lastRequestTotal,
+          pendingTraceRotation: resumed.contextClosed,
+          // A closed context is one a completed compaction (or switch) opened: the same fact
+          // drives the deferred Trace rotation above and the "just compacted" compaction reason,
+          // but they are separate meanings and stay separate fields. A file past the first was
+          // opened by a compaction too, so one with no completed turn yet — a file an older
+          // harness opened eagerly for a switch, or any new context the process died in before
+          // its first answer — is just as freshly compacted (read structurally, from the index,
+          // never from its records).
+          fromCompaction:
+            resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
+        },
+      },
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
@@ -1061,8 +1118,9 @@ export class Agent {
     // what keeps the rest of the conversation visible: readers treat messages between the
     // paired events as compaction-internal, so an unclosed span would hide everything the
     // user sends afterwards, and tool outputs whose calls it swallowed would render as
-    // "unknown tool" cards (issue #288). Best-effort like every Trace write: a failure here
-    // must not block the resume itself.
+    // "unknown tool" cards (issue #288). Written once the Session is open, so a resume that fails
+    // leaves the Trace as it was. Best-effort like every Trace write: a failure here must not
+    // block the resume itself.
     if (resumed.danglingCompaction) {
       try {
         await trace.write(compactionEnd({ ...resumed.danglingCompaction, status: "retryable" }));
@@ -1071,44 +1129,6 @@ export class Agent {
         process.stderr.write(`[trace] interrupted-compaction closure failed: ${detail}\n`);
       }
     }
-
-    // A model that cannot be reached is sent nothing: its context opens on the stand-in (no MCP
-    // connect, no history), and so does a bare request (a title) until the Session moves off it.
-    const reason = unreachable;
-    const standIn: Partial<SessionConfig> =
-      reason === undefined
-        ? {}
-        : {
-            bootstrap: async () => ({ llm: unreachableModel(reason) }),
-            createBareLLM: () =>
-              sameModelRef({ provider: session.provider, model_id: session.modelId }, ref)
-                ? unreachableModel(reason)
-                : rt.createBareLLM(),
-          };
-    const session = this.newSession(spec, context, rt, trace, {
-      bootstrap,
-      ...standIn,
-      // session_meta is already in the original Trace file, so it isn't rewritten; on the first write after a compaction-triggered rotation, the file is split first.
-      metaAlreadyWritten: true,
-      initialEngineState: {
-        carryOver: resumed.carryOver,
-        ...(resumed.pendingSummary ? { pendingSummary: resumed.pendingSummary } : {}),
-        ...(resumed.openingSummary ? { openingSummary: resumed.openingSummary } : {}),
-        sessionTurns: resumed.sessionTurns,
-        sessionTokens: resumed.sessionTokens,
-        lastRequestTotal: resumed.lastRequestTotal,
-        pendingTraceRotation: resumed.contextClosed,
-        // A closed context is one a completed compaction (or switch) opened: the same fact drives
-        // the deferred Trace rotation above and the "just compacted" compaction reason, but they
-        // are separate meanings and stay separate fields. A file past the first was opened by
-        // a compaction too, so one with no completed turn yet — a file an older harness opened
-        // eagerly for a switch, or any new context the process died in before its first
-        // answer — is just as freshly compacted (read structurally, from the index, never from
-        // its records).
-        fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
-      },
-      resumedHistory: resumed.renderMessages,
-    });
     return session;
   }
 
@@ -1149,7 +1169,7 @@ export class Agent {
       const window = contextWindow();
       const key = `${stat.mtimeNs}:${stat.size}:${stat.ino}:${window ?? "unknown"}`;
       if (cached !== null && key === cachedKey) return cached;
-      const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+      const parsed = parseSystemConfigText(await fs.readFile(configPath, "utf8"));
       if (parsed === null || typeof parsed !== "object") {
         throw new Error(`Invalid Agent State config: ${configPath} is empty or corrupted.`);
       }
@@ -1160,21 +1180,38 @@ export class Agent {
   }
 
   /**
-   * Constructs the Session for `spec` running on `context` — the one assembly behind
-   * createSession and resumeSession, so initialization and resumption cannot drift apart.
-   * `extras` carries the resume-only fields (its history-injecting bootstrap wrapper, the
-   * replay-derived engine state); spread last, so an override there wins.
+   * Opens a Session: its first context, its runtime around it, and the Session itself — the one
+   * path behind createSession and resumeSession, so the two cannot drift apart. What a resume
+   * adds is data (see {@link ResumedOpening}).
    */
-  private newSession(
-    spec: SessionSpec,
-    context: AssembledContext,
-    rt: SessionRuntime,
-    trace: Writer,
-    extras: Partial<SessionConfig> = {},
-  ): Session {
+  private async openSession(opening: {
+    spec: SessionSpec;
+    modelEntry: ModelEntry;
+    trace: Writer;
+    resumed?: ResumedOpening;
+  }): Promise<Session> {
+    const { spec, modelEntry, trace, resumed } = opening;
+    // Assembled from the Agent State on disk now, never from this Agent object's load-time
+    // snapshot: a long-lived Agent, a self-spawned subagent's for instance, would otherwise
+    // start Sessions on stale configuration.
+    const context = await this.assembleContext(spec, modelEntry, resumed?.systemPrompt);
+    // The level is written at creation, never left to resolve later: the config default read
+    // now, or the level asked for, as it applies on this model — so the Session holds what its
+    // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
+    // An explicit `null` stays "no level", and a resumed Session's level is its host's to apply.
+    const pinned =
+      resumed !== undefined || context.thinkingLevel === undefined
+        ? undefined
+        : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
+    if (pinned !== undefined) {
+      spec.thinkingLevel = pinned;
+      context.thinkingLevel = pinned;
+    }
+
+    const rt = this.buildRuntime(spec, context);
     const { root, projectId, agentId } = this.state;
     const scratchpad = sessionScratchpadDir(root, projectId, agentId, spec.sessionId);
-    return new Session({
+    const session: Session = new Session({
       meta: context.meta,
       bootstrap: rt.bootstrap,
       cancelBootstrap: () => rt.environment.cancelMcpConnect(),
@@ -1202,8 +1239,10 @@ export class Agent {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
-      ...extras,
+      ...(resumed ? resumedConfig(resumed, rt, spec.creationRef, () => session) : {}),
     });
+    if (pinned !== undefined) session.thinkingLevel = pinned;
+    return session;
   }
 
   /** Id of the most recent Session under the current Agent (determined by the timestamp in session_id); returns null if there is no Session. */
@@ -1214,14 +1253,9 @@ export class Agent {
   }
 
   /**
-   * Assembles a Session's runtime components (shared by createSession and resumeSession)
-   * around the context it starts in — see {@link SessionRuntime} for what each part does.
+   * Assembles a Session's runtime components around the context it starts in — see {@link SessionRuntime} for what each part does.
    */
-  private buildRuntime(
-    spec: SessionSpec,
-    initial: AssembledContext,
-    opts: { validateClient?: boolean } = {},
-  ): SessionRuntime {
+  private buildRuntime(spec: SessionSpec, initial: AssembledContext): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
     // The context the Session is running: the initial one, then whatever `openNextContext` last
     // opened (or a never-run Session's model switch re-assembled, see `modelSwitch` below). Its
@@ -1278,13 +1312,12 @@ export class Agent {
     // errors (depth limit exceeded / agent doesn't exist) are expressed as throws, which
     // the Environment collapses to failed.
     // Docs: /docs/interfaces § "Subagent interfaces"
-    const parentAgent = this;
     const { root, projectId, agentId: parentAgentId } = this.state;
     const subagentRunner: SubagentRunner = {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
       // consolidated in handle.dispose (called by the managing ManagedSubagentSession).
-      async spawn({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) {
+      spawn: async ({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) => {
         if (subagentDepth >= MAX_SUBAGENT_DEPTH) {
           throw new Error(
             `subagent depth limit ${MAX_SUBAGENT_DEPTH} reached; not spawning another subagent`,
@@ -1300,24 +1333,7 @@ export class Agent {
             );
           }
         }
-        const childAgent =
-          agentId !== undefined && agentId !== parentAgentId
-            ? await createAgent({
-                root,
-                projectId,
-                agentId,
-                // A child Agent loads its own vault/config, but the proxy-env, control-env
-                // and spawn-confinement getters are host policy, not Agent state: the
-                // subagent's commands run in the same serving process, so they follow the
-                // same settings as the parent's — controlEnv is then evaluated with the
-                // child Session's own coordinates.
-                ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
-                ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
-                ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
-                ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
-                ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-              })
-            : parentAgent;
+        const childAgent = await this.agentOfChild(agentId);
         // The child Session follows the PARENT Session, never the Project default: with the
         // model pair fully omitted it reuses the parent's CURRENT (provider, model_id) — the
         // model the parent's running context is on, after any in-session switch — the same
@@ -1353,21 +1369,9 @@ export class Agent {
       // id alike. The owning Agent comes from the caller's record (the host's session
       // registry, or the spawn-time tombstone); omitted or self-owned reuses the parent
       // Agent instance.
-      async resume({ agentId, sessionId }) {
+      resume: async ({ agentId, sessionId }) => {
         if (agentId !== undefined) assertValidId("agent_id", agentId);
-        const childAgent =
-          agentId === undefined || agentId === parentAgentId
-            ? parentAgent
-            : await createAgent({
-                root,
-                projectId,
-                agentId,
-                ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
-                ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
-                ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
-                ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
-                ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-              });
+        const childAgent = await this.agentOfChild(agentId);
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
       },
@@ -1765,16 +1769,6 @@ export class Agent {
       });
     };
 
-    // Credential validation stays at Session-creation time even though the session LLM is
-    // built lazily now: provider SDKs throw at **client construction** when a credential
-    // is missing (e.g. OpenAI-protocol models without apiKey/OPENAI_API_KEY), and hosts
-    // map that into their clean "credential missing" error before any Session or Trace
-    // exists. Constructing the bare LLM (same credentials, no tools, no network) keeps
-    // that throw here; the instance is discarded. A resume that was allowed an unreachable
-    // model (see ResumeSessionOptions.allowUnreachableModel) is the one runtime built on a
-    // context whose client cannot be built: it never builds one.
-    if (opts.validateClient !== false) createBareLLM();
-
     // The composition layer's half of an in-session model switch (see Session.switchModel):
     // the target is validated exactly as a creation model is — configured on disk, credential
     // present at client construction — before anything is sent or recorded, and the model the
@@ -1820,6 +1814,31 @@ export class Agent {
       createBareLLM,
       subagentRunner,
     };
+  }
+
+  /**
+   * The Agent a child Session belongs to: this one when `agentId` names none or this one, else
+   * the named Agent as it is on disk. It loads its own vault and config, while the proxy-env,
+   * control-env, PATH and spawn-confinement getters are host policy, not Agent state: the
+   * child's commands run in the same serving process, so they follow the same settings as the
+   * parent's (controlEnv is then evaluated with the child Session's own coordinates).
+   */
+  private async agentOfChild(agentId: string | undefined): Promise<Agent> {
+    if (agentId === undefined || agentId === this.state.agentId) return this;
+    const { root, projectId } = this.state;
+    const [state, projectConfig] = await Promise.all([
+      loadAgentState({ root, projectId, agentId }),
+      loadProjectConfig(root, projectId),
+    ]);
+    return new Agent(
+      state,
+      projectConfig,
+      this.proxyEnv,
+      this.controlEnv,
+      this.pathPrepend,
+      this.confineSpawn,
+      this.assembly,
+    );
   }
 
   /**

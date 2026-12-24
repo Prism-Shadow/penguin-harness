@@ -7,7 +7,7 @@
  *   `releasedInfo` and `localTarget` resolve the child, an exact legacy alias wins over a shared
  *   suffix, and ambiguous eight-character suffixes are rejected under both forms.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Environment } from "../src/environment/index.js";
 import { createSubagentTool } from "../src/environment/tools/run-subagent.js";
 import { createInputSubagentTool } from "../src/environment/tools/input-subagent.js";
@@ -18,6 +18,7 @@ import {
 import {
   abortEvent,
   assistantText,
+  imageUrlMessage,
   partialText,
   sessionMeta,
   toolCall,
@@ -28,6 +29,7 @@ import { collectWindow } from "../src/environment/tools/subagent/collect.js";
 import type { MessageOrigin, AmspRecord } from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
+  BackgroundTaskDoneEvent,
   RunCutoff,
   EnvironmentServices,
   SubagentHandle,
@@ -666,6 +668,232 @@ describe("run_subagent backgrounding + input_subagent", () => {
     const { out, result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
     expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("too many background subagents");
+  });
+
+  describe("a message that comes when the child's Task is over and its round is not", () => {
+    /** A child whose Task takes no steering any more, while its round still waits to end. */
+    async function endingRound() {
+      const rounds: string[][] = [];
+      let end!: () => void;
+      const session = new ManagedSubagentSession({
+        sessionId: HOP,
+        steer: () => false,
+        // eslint-disable-next-line require-yield
+        async *run({ messages }) {
+          rounds.push(messages.map((m) => (m.payload as { text: string }).text));
+          if (rounds.length === 1) await new Promise<void>((resolve) => (end = resolve));
+          return null;
+        },
+        dispose() {},
+      });
+      let reports = 0;
+      session.startRun([userText("work")]);
+      session.onSettled(() => (reports += 1));
+      await until(() => rounds.length === 1);
+      return { session, rounds, end, reports: () => reports };
+    }
+
+    it("is run next, in the same round, which reports once", async () => {
+      const { session, rounds, end, reports } = await endingRound();
+      expect(session.steer([userText("one more thing")])).toBe(true);
+      expect(session.steer([userText("and another")])).toBe(true);
+      end();
+      await session.whenSettled();
+      expect(rounds).toEqual([["work"], ["one more thing", "and another"]]);
+      expect(reports()).toBe(1);
+      expect(session.steer([userText("too late")])).toBe(false);
+    });
+
+    it("is dropped with the round when that is stopped", async () => {
+      const { session, rounds, end, reports } = await endingRound();
+      session.steer([userText("one more thing")]);
+      session.abortRun();
+      end();
+      await session.whenSettled();
+      expect(rounds).toEqual([["work"]]);
+      expect(reports()).toBe(0);
+      session.startRun([userText("a new round")]);
+      await session.whenSettled();
+      expect(rounds.slice(1)).toEqual([["a new round"]]);
+    });
+  });
+
+  describe("a message for a child that fails while it is still starting", () => {
+    /** A child that takes no message yet: each of its rounds opens, or fails to, when the test says so. */
+    function startingChild() {
+      const rounds: string[][] = [];
+      let open!: () => void;
+      let fail!: (err: Error) => void;
+      const handle: SubagentHandle = {
+        sessionId: HOP,
+        steer: () => false,
+        // eslint-disable-next-line require-yield
+        async *run({ messages }) {
+          rounds.push(messages.map((m) => (m.payload as { text: string }).text));
+          await new Promise<void>((resolve, reject) => {
+            open = resolve;
+            fail = reject;
+          });
+          return null;
+        },
+        dispose() {},
+      };
+      return {
+        handle,
+        rounds,
+        open: () => open(),
+        fail: () => fail(new Error("the toolset is gone")),
+      };
+    }
+
+    it("is named in the round's report and to whoever polls it", async () => {
+      const child = startingChild();
+      const { services, manager } = makeServices({ spawn: async () => child.handle });
+      const reports: BackgroundTaskDoneEvent[] = [];
+      services.backgroundDone = (event) => void reports.push(event);
+      const { result: started } = await collectWithReturn(
+        createSubagentTool(DEF, services).execute({ prompt: "work", run_in_background: true }, CTX),
+      );
+      const input = createInputSubagentTool(INPUT_DEF, services);
+      const subagent_id = extractSubagentId(started);
+      await collectWithReturn(input.execute({ subagent_id, prompt: "go left" }, CTX));
+      expect(manager.bySessionId(HOP)!.steer([userText("\n\na person's line")])).toBe(true);
+      expect(manager.bySessionId(HOP)!.steer([imageUrlMessage("file:///tmp/shot.png")])).toBe(true);
+
+      child.fail();
+      await until(() => reports.length === 1);
+      const { result: polled } = await collectWithReturn(input.execute({ subagent_id }, CTX));
+      expect(reports[0]!.status).toBe("failed");
+      for (const told of [reports[0]!.detail, polled?.note]) {
+        expect(told).toContain("the toolset is gone");
+        expect(told).toContain("go left");
+        expect(told).toContain("a person's line");
+        expect(told).toContain("a message without text");
+      }
+      expect(child.rounds).toEqual([["work"]]);
+    });
+
+    it("opens the next round when a person started this one, which reports to nobody", async () => {
+      const child = startingChild();
+      const reports: BackgroundTaskDoneEvent[] = [];
+      const env = new Environment({
+        workspaceDir: "/tmp/ws",
+        toolConfig: { customTools: [DEF], mcpServers: [] },
+        services: { subagentRunner: { spawn: async () => child.handle } },
+      });
+      env.setBackgroundTaskListener((event) => void reports.push(event));
+      const idle = () => until(() => env.listBackgroundSubagents()[0]?.running === false);
+      try {
+        for await (const _ of env.executeTool({
+          toolCall: toolCall({
+            name: "run_subagent",
+            arguments: JSON.stringify({ prompt: "work", run_in_background: true }),
+            toolCallId: "c_env",
+          }),
+        }));
+        child.open();
+        await until(() => reports.length === 1);
+
+        expect(await env.sendToBackgroundSubagent(HOP, [userText("first")])).toBe("started");
+        expect(await env.sendToBackgroundSubagent(HOP, [userText("second")])).toBe("steered");
+        child.fail();
+        await until(() => child.rounds.length === 3);
+        expect(child.rounds).toEqual([["work"], ["first"], ["second"]]);
+        child.fail();
+        await idle();
+        expect(child.rounds).toHaveLength(3);
+        expect(reports).toHaveLength(1);
+      } finally {
+        env.dispose();
+      }
+    });
+
+    it.each([
+      ["the model", false],
+      ["a person", true],
+    ])("is dropped when a round %s started is stopped", async (_who, suppressDoneReport) => {
+      const child = startingChild();
+      const session = new ManagedSubagentSession(child.handle);
+      session.startRun([userText("work")], { suppressDoneReport });
+      session.steer([userText("go left")]);
+      session.abortRun();
+      child.fail();
+      await session.whenSettled();
+      expect(session.running).toBe(false);
+      expect(child.rounds).toEqual([["work"]]);
+      expect(session.exit?.note).not.toContain("go left");
+    });
+  });
+
+  it("a new subagent takes the slot of the idle one unused for longest, not of the one just messaged", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      let spawned = 0;
+      const { services, manager } = makeServices({
+        async spawn() {
+          spawned += 1;
+          return {
+            sessionId: `session-child-0000000${spawned}`,
+            run: asHandleRun(async function* () {}),
+            dispose() {},
+          };
+        },
+      });
+      const run = createSubagentTool(DEF, services);
+      const input = createInputSubagentTool(INPUT_DEF, services);
+      const launch = async () => {
+        vi.advanceTimersByTime(1000);
+        await collectWithReturn(run.execute({ prompt: "x", run_in_background: true }, CTX));
+        await until(() => manager.listLive().every((child) => !child.running));
+      };
+      for (let i = 0; i < 8; i += 1) await launch();
+
+      vi.advanceTimersByTime(1000);
+      await collectWithReturn(input.execute({ subagent_id: "00000001", prompt: "go on" }, CTX));
+      await until(() => manager.listLive().every((child) => !child.running));
+      await launch();
+      const live = manager.listLive().map((child) => child.subagentId);
+      expect(live).toHaveLength(8);
+      expect(live).toContain("00000001");
+      expect(live).not.toContain("00000002");
+
+      // Reading a child is use too.
+      vi.advanceTimersByTime(1000);
+      await collectWithReturn(input.execute({ subagent_id: "00000003" }, CTX));
+      await launch();
+      const after = manager.listLive().map((child) => child.subagentId);
+      expect(after).toContain("00000003");
+      expect(after).not.toContain("00000004");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a child whose release fails still ends: its stop and its parent's disposal both resolve", async () => {
+    const { manager } = makeServices(runnerOf(async function* () {}));
+    const child = (
+      sessionId: string,
+      run: Parameters<typeof asHandleRun>[0],
+    ): ManagedSubagentSession => {
+      const session = new ManagedSubagentSession({
+        sessionId,
+        run: asHandleRun(run),
+        dispose: () => Promise.reject(new Error("the child's files are gone")),
+      });
+      manager.track(session);
+      return session;
+    };
+    const idle = child("session-idle-00000001", async function* () {});
+    const running = child("session-running-00000002", async function* ({ signal }) {
+      await aborted(signal);
+    });
+    running.startRun([userText("work")]);
+
+    idle.kill();
+    await expect(idle.whenSettled()).resolves.toBeUndefined();
+    await manager.dispose();
+    await expect(running.whenSettled()).resolves.toBeUndefined();
+    expect(running.running).toBe(false);
   });
 
   it("aborts background subagents and denies pending approvals on dispose", async () => {

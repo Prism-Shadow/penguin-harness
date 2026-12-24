@@ -21,7 +21,6 @@ import type { HookCommand } from "../plugin/library.js";
 import { readInstalledIcon } from "../plugin/icon.js";
 import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
-import { parseSkillFrontmatter } from "../plugin/skill-frontmatter.js";
 import type { SkillMetadata } from "../plugin/skill-frontmatter.js";
 import type { MCPServerConfig, ToolConfig, ToolDefinitionConfig } from "../interfaces/index.js";
 import {
@@ -32,6 +31,7 @@ import {
   readsVaultReferences,
 } from "../environment/mcp/config.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { parseSkillText, parseSystemConfigText } from "../internal/state-parse.js";
 import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
@@ -146,8 +146,7 @@ export async function readAgentsMd(
   projectId: string,
   agentId: string,
 ): Promise<string> {
-  const mdPath = agentsMdPath(root, projectId, agentId);
-  return (await fileExists(mdPath)) ? await fs.readFile(mdPath, "utf8") : defaultAgentsMd();
+  return (await readFileIfPresent(agentsMdPath(root, projectId, agentId))) ?? defaultAgentsMd();
 }
 
 /**
@@ -182,9 +181,13 @@ export async function loadAgentState(opts?: {
   const stateDir = agentStateDir(root, projectId, agentId);
   const configPath = systemConfigPath(root, projectId, agentId);
 
-  if (await fileExists(configPath)) {
+  const [config, storedAgentsMd] = await Promise.all([
+    readFileIfPresent(configPath),
+    readAgentsMd(root, projectId, agentId),
+  ]);
+  if (config !== null) {
     // Load path: the State as it is on disk.
-    const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+    const parsed = parseSystemConfigText(config);
     // Defensive check: if the file is empty/corrupted, parseYaml may return null/a non-object,
     // or system_prompt may be missing — otherwise "undefined" would get spliced into the system
     // Prompt. Throw a clear error when validation fails.
@@ -202,8 +205,9 @@ export async function loadAgentState(opts?: {
       projectId,
       agentId,
       stateDir,
-      systemConfig: parsed as SystemConfig,
-      agentsMd: await readAgentsMd(root, projectId, agentId),
+      // A copy: the parse is shared by every load of the same text, and a State is its holder's.
+      systemConfig: structuredClone(parsed as SystemConfig),
+      agentsMd: storedAgentsMd,
     };
   }
 
@@ -649,11 +653,48 @@ export interface InstalledSkill extends SkillMetadata {
   icon?: IconImage;
 }
 
+interface InstalledListOptions {
+  /** `false` reads no icons: a model context shows none, and they are most of what a listing reads. */
+  icons?: boolean;
+}
+
+/** How many package directories of one listing are read at a time: each read holds a file open. */
+const PACKAGES_AT_ONCE = 16;
+
+/**
+ * What `read` makes of each package directory in `base`, by name (a stable order for prompt
+ * injection and API responses alike); one it answers null for is left out, and a missing `base`
+ * holds none. A package name never starts with a dot (assertValidId), so a dot-prefixed
+ * directory is a staging directory, mid-install or left behind by an interrupted one.
+ */
+async function readPackages<T>(
+  base: string,
+  read: (name: string, dir: string) => Promise<T | null>,
+): Promise<T[]> {
+  let entries;
+  try {
+    entries = await fs.readdir(base, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const names = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+  const packages: T[] = [];
+  for (let at = 0; at < names.length; at += PACKAGES_AT_ONCE) {
+    const batch = names.slice(at, at + PACKAGES_AT_ONCE);
+    const results = await Promise.all(batch.map((name) => read(name, path.join(base, name))));
+    packages.push(...results.filter((result) => result !== null));
+  }
+  return packages;
+}
+
 /**
  * Lists the metadata of Skills installed on the target Agent: scans `skills/<name>/SKILL.md` and
  * parses its frontmatter (optional fields like short_description(_zh) pass through as parsed),
- * also reading the icon in the directory (readInstalledIcon). Tolerant: a directory whose
- * frontmatter fails to parse or is missing `name` falls back to
+ * also reading the icon in the directory (readInstalledIcon) unless `icons` is false. Tolerant: a
+ * directory whose frontmatter fails to parse or is missing `name` falls back to
  * `{ name: <directory name>, description: "", version: 1, updated: "" }`; a directory with no
  * SKILL.md doesn't count as a Skill; returns [] if skills/ doesn't exist. Results are sorted by
  * name (a stable order for both Prompt injection and API responses).
@@ -663,42 +704,29 @@ export async function listInstalledSkills(
   root: string,
   projectId: string,
   agentId: string,
+  opts: InstalledListOptions = {},
 ): Promise<InstalledSkill[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  const dir = skillsDir(root, projectId, agentId);
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const skills: InstalledSkill[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed directory is
-    // this Agent's staging directory, mid-install or left behind by an interrupted one.
-    if (entry.name.startsWith(".")) continue;
+  return readPackages(skillsDir(root, projectId, agentId), async (name, dir) => {
     let raw: string;
     try {
-      raw = await fs.readFile(path.join(dir, entry.name, "SKILL.md"), "utf8");
+      raw = await fs.readFile(path.join(dir, "SKILL.md"), "utf8");
     } catch {
-      continue;
+      return null;
     }
-    const icon = await readInstalledIcon(path.join(dir, entry.name));
+    const icon = opts.icons === false ? undefined : await readInstalledIcon(dir);
     // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
     // address by directory name): frontmatter only supplies display fields like description; when
     // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
     // directory name always wins — otherwise the model would read a nonexistent path using the
     // injected name, and the API couldn't uninstall it either.
-    const parsed = parseSkillFrontmatter(raw);
-    skills.push({
-      ...(parsed ?? { description: "", version: "" }),
-      name: entry.name,
+    return {
+      ...(parseSkillText(raw) ?? { description: "", version: "" }),
+      name,
       ...(icon !== undefined ? { icon } : {}),
-    });
-  }
-  return skills.sort((a, b) => a.name.localeCompare(b.name));
+    };
+  });
 }
 
 /**
@@ -1101,8 +1129,8 @@ export interface InstalledHook extends HookManifest {
 
 /**
  * Lists the hook packages installed on the target Agent: scans `hooks/<name>/hooks.json` and
- * reads the icon beside it (readInstalledIcon). A package is whatever directory carries a manifest —
- * an installer's output or one written by hand — so the manifest is read tolerantly (see
+ * reads the icon beside it (readInstalledIcon) unless `icons` is false. A package is whatever
+ * directory carries a manifest — an installer's output or one written by hand — so the manifest is read tolerantly (see
  * readHookManifest); a directory without a readable hooks.json is not a hook package, and
  * the directory name is the identity (a manifest naming something else is corrected).
  * Sorted by name; [] when hooks/ doesn't exist.
@@ -1111,26 +1139,16 @@ export async function listInstalledHooks(
   root: string,
   projectId: string,
   agentId: string,
+  opts: InstalledListOptions = {},
 ): Promise<InstalledHook[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  const base = hooksDir(root, projectId, agentId);
-  let entries;
-  try {
-    entries = await fs.readdir(base, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const hooks: InstalledHook[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const dir = path.join(base, entry.name);
+  return readPackages(hooksDir(root, projectId, agentId), async (name, dir) => {
     const manifest = await readHookManifest(dir);
-    if (manifest === null) continue;
-    const icon = await readInstalledIcon(dir);
-    hooks.push({ ...manifest, name: entry.name, dir, ...(icon !== undefined ? { icon } : {}) });
-  }
-  return hooks.sort((a, b) => a.name.localeCompare(b.name));
+    if (manifest === null) return null;
+    const icon = opts.icons === false ? undefined : await readInstalledIcon(dir);
+    return { ...manifest, name, dir, ...(icon !== undefined ? { icon } : {}) };
+  });
 }
 
 /**
@@ -1384,6 +1402,17 @@ export function buildToolConfig(state: AgentState): ToolConfig {
     customTools: builtin.map(applyCallDescriptionToggle),
     mcpServers: systemTools?.mcpServers ?? [],
   };
+}
+
+/** The text of a file, or null when there is no such file. */
+async function readFileIfPresent(filePath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(filePath, "utf8");
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
+  }
 }
 
 async function fileExists(filePath: string): Promise<boolean> {

@@ -63,11 +63,13 @@ import {
 import { metaMaxTokens } from "../src/agent.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
+import { ManagedSubagentSession } from "../src/environment/tools/subagent/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
 import type {
   EnvironmentConfig,
   EnvironmentServices,
+  SubagentHandle,
   SubagentRunner,
 } from "../src/interfaces/index.js";
 
@@ -101,17 +103,19 @@ const capturedLLMConfigs = vi.hoisted(() => ({ list: [] as { thinkingLevel?: str
  * The provider stream, scripted for the few tests that run a Session for real: while `replies`
  * is set, every GenerativeModel constructed has its provider client's stream replaced by one
  * that answers each request with the next reply, as a text-only response, and keeps the
- * messages it was sent. Everything above the provider client runs for real. A request past the
- * script is answered with a text that says so, which the test's assertions then name.
+ * messages it was sent. A reply that is an Error fails its request. Everything above the
+ * provider client runs for real. A request past the script is answered with a text that says
+ * so, which the test's assertions then name.
  */
 const scriptedProvider = vi.hoisted(() => {
-  const state = { replies: null as string[] | null, requests: [] as unknown[] };
+  const state = { replies: null as (string | Error)[] | null, requests: [] as unknown[] };
   const install = (model: unknown): void => {
     const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
       .client._client;
     client._streamingResponseInternal = async function* (options: { messages: unknown[] }) {
       state.requests.push(JSON.parse(JSON.stringify(options.messages)) as unknown);
       const text = state.replies?.shift() ?? "(a request the script did not expect)";
+      if (text instanceof Error) throw text;
       // MMSP's usage buckets, each a modality split; text only here.
       const textBucket = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
       const usage = (prompt: number | null, response: number | null) => ({
@@ -891,6 +895,116 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       }
     } finally {
       parent.dispose();
+    }
+  });
+
+  it("a resumed child has the tools it was spawned with: no way to spawn a child of its own", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-tools");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const toolsOf = async (handle: SubagentHandle): Promise<string[]> => {
+      scriptedProvider.state.replies = ["done"];
+      const names: string[] = [];
+      for await (const msg of handle.run({ messages: [userText("go")] })) {
+        const p = msg.payload as { type?: string; tools?: { name: string }[] };
+        if (p.type === "tool_list_ready") names.push(...p.tools!.map((tool) => tool.name));
+      }
+      await handle.dispose();
+      return names;
+    };
+    try {
+      const spawned = await runner.spawn({});
+      const before = await toolsOf(spawned);
+      const after = await toolsOf(await runner.resume!({ sessionId: spawned.sessionId }));
+      expect(before).toContain("exec_command");
+      expect(before).not.toContain("run_subagent");
+      expect(after).toEqual(before);
+    } finally {
+      await parent.dispose();
+    }
+  });
+
+  it("a message sent while a child still opens its first context is read at its next step", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-early-message");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    scriptedProvider.state.replies = ["first answer", "second answer"];
+    const child = new ManagedSubagentSession(await lastSpawnedRunner().spawn({}));
+    try {
+      child.startRun([userText("look at A", "parent_agent")]);
+      // No request yet, so no Task its Session could steer.
+      expect(scriptedProvider.state.requests).toHaveLength(0);
+      expect(child.steer([userText("also look at B", "parent_agent")])).toBe(true);
+      expect(child.steer([userText("and at C", "parent_agent")])).toBe(true);
+      await child.whenSettled();
+      expect(child.exit).toEqual({ status: "completed" });
+      expect(scriptedProvider.state.requests).toHaveLength(2);
+      const second = JSON.stringify(scriptedProvider.state.requests[1]);
+      expect(second.indexOf("also look at B")).toBeGreaterThan(0);
+      expect(second.indexOf("and at C")).toBeGreaterThan(second.indexOf("also look at B"));
+      expect(child.lastAssistantText).toBe("second answer");
+    } finally {
+      child.kill();
+      await child.whenSettled();
+      await parent.dispose();
+    }
+  });
+
+  const refused = () => Object.assign(new Error("the key was revoked"), { status: 401 });
+  it.each([
+    [
+      "a message a starting child's model never got is named in the round's failure",
+      () => [refused()],
+      true,
+    ],
+    [
+      "a message a starting child's model was sent is not, although that request failed",
+      () => ["first answer", refused()],
+      false,
+    ],
+  ])("%s", async (_title, replies, named) => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-early-message-lost");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    scriptedProvider.state.replies = replies();
+    const child = new ManagedSubagentSession(await lastSpawnedRunner().spawn({}));
+    try {
+      child.startRun([userText("look at A", "parent_agent")]);
+      expect(child.steer([userText("also look at B", "parent_agent")])).toBe(true);
+      await child.whenSettled();
+      expect(scriptedProvider.state.replies).toEqual([]);
+      expect(child.exit?.status).toBe("failed");
+      expect(child.exit?.note).toContain("the key was revoked");
+      expect(child.exit?.note?.includes("also look at B")).toBe(named);
+    } finally {
+      child.kill();
+      await child.whenSettled();
+      await parent.dispose();
+    }
+  });
+
+  it("resuming a child of an Agent that was deleted fails and does not bring the Agent back", async () => {
+    const helper = await createAgent({ agentId: "helper_agent" });
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-deleted");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    try {
+      const spawned = await runner.spawn({ agentId: "helper_agent" });
+      await spawned.dispose();
+      const helperDir = path.dirname(helper.state.stateDir);
+      await fs.rm(helperDir, { recursive: true });
+      await expect(
+        runner.resume!({ agentId: "helper_agent", sessionId: spawned.sessionId }),
+      ).rejects.toThrow(/not initialized/);
+      await expect(fs.access(helperDir)).rejects.toThrow();
+    } finally {
+      await parent.dispose();
     }
   });
 

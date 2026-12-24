@@ -178,6 +178,7 @@ export function createInputSubagentTool(
         return { status: "fatal" };
       }
       ctx.onSubagentSession?.(session.sessionId);
+      session.lastUsed = Date.now();
 
       if (signal?.aborted) return { status: "aborted" };
 
