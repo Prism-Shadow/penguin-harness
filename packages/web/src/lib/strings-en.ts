@@ -611,7 +611,7 @@ export const en: Strings = {
     },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -5613,6 +5613,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     openFolderFiles: "Open this folder's files",
     inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "Message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",

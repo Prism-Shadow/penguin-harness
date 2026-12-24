@@ -21,6 +21,7 @@ import {
   CommandSeparator,
   CommandShortcut,
   Kbd,
+  KbdGroup,
 } from "@prismshadow/penguin-kit"
 
 export function CommandDialogDemo() {
@@ -42,7 +43,7 @@ export function CommandDialogDemo() {
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         Open command menu
-        <Kbd className="hidden pointer-fine:inline-flex">⌘J</Kbd>
+        <KbdGroup className="hidden pointer-fine:inline-flex"><Kbd>⌘</Kbd><Kbd>J</Kbd></KbdGroup>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandInput placeholder="Type a command or search…" />

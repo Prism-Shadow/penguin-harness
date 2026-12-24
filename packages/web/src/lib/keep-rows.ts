@@ -35,3 +35,12 @@ export function keepRows<T>(held: readonly T[], rows: readonly T[], idOf: (row: 
     return old === undefined ? row : keepSame(old, row);
   });
 }
+
+/** `next`, or `held` where both have the same keys with values that say the same. */
+export function keepMap<K, V>(held: ReadonlyMap<K, V>, next: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  if (held === next) return held;
+  if (held.size !== next.size) return next;
+  for (const [key, value] of next)
+    if (!held.has(key) || !saysTheSame(held.get(key), value)) return next;
+  return held;
+}

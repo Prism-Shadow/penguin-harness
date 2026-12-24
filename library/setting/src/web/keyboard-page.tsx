@@ -29,6 +29,7 @@ import {
 import { RotateCcwIcon } from "kubai-icons-react/line";
 import { InfoIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import {
+  COARSE_POINTER_QUERY,
   COMMAND_ICONS,
   S,
   currentHost,
@@ -83,15 +84,26 @@ function KeyRow({
   icon,
   children,
   keys,
+  onTap,
 }: {
   anchor: string;
   icon: RowIcon;
   children: ReactNode;
   keys: ReactNode;
+  /**
+   * A finger on the row, beside its own controls. There is no pointer to show that the keys are a
+   * button, so the row does what they do.
+   */
+  onTap?: () => void;
 }) {
   return (
     <Item
       size="sm"
+      onClick={(event) => {
+        const own = (event.target as Element).closest("button, [tabindex]");
+        if (own !== null && event.currentTarget.contains(own)) return;
+        if (window.matchMedia(COARSE_POINTER_QUERY).matches) onTap?.();
+      }}
       data-settings-anchor={anchor}
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
@@ -131,6 +143,10 @@ function ShortcutRow({
     <KeyRow
       anchor={`shortcut-${cmd.id}`}
       icon={COMMAND_ICONS[cmd.id]}
+      onTap={() => {
+        recorder.current?.focus();
+        recorder.current?.click();
+      }}
       keys={
         <>
           {overridden ? (

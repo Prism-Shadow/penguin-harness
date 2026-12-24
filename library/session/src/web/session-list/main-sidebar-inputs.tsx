@@ -5,7 +5,8 @@ import {
   useConversationId,
   useLocale,
   useProject,
-  useSessions,
+  useSessionList,
+  useSessionRowNow,
   useUpdateBadges,
 } from "@prismshadow/penguin-web/internal";
 import { parseOrgKey, useCompany } from "@prismshadow/penguin-web/internal-hub";
@@ -55,7 +56,8 @@ export function useMainSidebarInputs(
     remove,
     archiveGroup,
     replace,
-  } = useSessions();
+  } = useSessionList();
+  const rowNow = useSessionRowNow();
   const activeSessionId = useConversationId();
 
   /** The badges over the update and to-do trails (use-update-badges.ts). */
@@ -108,6 +110,7 @@ export function useMainSidebarInputs(
     remove,
     archiveGroup,
     replace,
+    rowNow,
     activeSessionId,
     badges,
     sections,

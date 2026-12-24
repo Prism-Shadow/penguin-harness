@@ -32,11 +32,6 @@ const keybindings = (doc?: object) =>
   memoryStorage(doc === undefined ? {} : { [KEYBINDINGS_KEY]: JSON.stringify(doc) });
 
 const render = (): string => renderToStaticMarkup(createElement(ShortcutsSection));
-/** The list alone: the drawn keyboard over it says the same of one command at a time. */
-const renderList = (): string => {
-  const html = render();
-  return html.slice(html.indexOf(`>${S.shortcuts.groups.general}<`));
-};
 const count = (html: string, needle: string): number => html.split(needle).length - 1;
 
 beforeEach(() => {
@@ -56,7 +51,7 @@ describe("ShortcutsSection", () => {
   it("lists every command under its group with its icon and what it does, in both dictionaries", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
-      const html = renderList();
+      const html = render();
       // A marked command's last word shares an unbreakable span with its mark, so read the text.
       const text = html.replace(/<[^>]*>/g, "").replace(/\u00A0/g, " ");
       for (const cmd of SHORTCUT_COMMANDS) {
@@ -72,7 +67,7 @@ describe("ShortcutsSection", () => {
   });
 
   it("draws the chord the platform writes", () => {
-    const linux = renderList();
+    const linux = render();
     // One kit Kbd per key (its own data-slot and classes on the tag).
     const key = (name: string) => new RegExp(`<kbd[^>]*>${name}</kbd>`);
     expect(linux).toMatch(key("Ctrl"));
@@ -80,10 +75,11 @@ describe("ShortcutsSection", () => {
     expect(linux).toMatch(key("P"));
     setPlatformForTests("mac");
     configureKeybindingsStoreForTests({});
-    const mac = renderList();
-    expect(mac).toContain("⇧⌘P");
-    expect(mac).toContain("⌃⌥`");
-    expect(mac).toContain("⌘S");
+    const mac = render();
+    // A square for each, and one shortcut to a screen reader.
+    for (const sign of ["⇧", "⌥", "⌘", "P", "S"]) expect(mac).toMatch(key(sign));
+    expect(mac).toContain('role="img" aria-label="⇧⌘P"');
+    expect(mac).not.toMatch(key("⇧⌘P"));
     expect(mac).not.toContain("Ctrl");
   });
 
@@ -92,14 +88,14 @@ describe("ShortcutsSection", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, mac: { "editor.save": null } }),
     });
-    const html = renderList();
+    const html = render();
     const { commands, unbound } = S.shortcuts;
     expect(html).toContain(`aria-label="${commands["palette.toggle"]}: ⇧⌘P"`);
     expect(html).toContain(`aria-label="${commands["editor.save"]}: ${unbound}"`);
   });
 
   it("offers the per-row reset only on an overridden row, and Reset all only when something is", () => {
-    const clean = renderList();
+    const clean = render();
     expect(count(clean, `aria-label="${S.shortcuts.resetRow}: `)).toBe(0);
     const resetAll = new RegExp(
       `<button(?=[^>]* aria-disabled="true")[^>]* aria-label="${S.shortcuts.resetAll}"`,
@@ -109,20 +105,20 @@ describe("ShortcutsSection", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { "editor.save": null } }),
     });
-    const one = renderList();
+    const one = render();
     expect(count(one, `aria-label="${S.shortcuts.resetRow}: `)).toBe(1);
     expect(one).toContain(S.shortcuts.unbound);
     expect(one).not.toMatch(resetAll);
   });
 
   it("puts no default on a chord the browser keeps, and marks a binding on one in the browser and names its desktop menu equivalent", () => {
-    expect(renderList()).not.toContain(S.shortcuts.browserReserved);
+    expect(render()).not.toContain(S.shortcuts.browserReserved);
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { "terminal.close": "Mod+KeyW" } }),
     });
     for (const host of ["browser", "desktop"] as const) {
       setHostForTests(host);
-      const html = renderList();
+      const html = render();
       expect(count(html, S.shortcuts.browserReserved), host).toBe(host === "browser" ? 1 : 0);
       if (host === "desktop") expect(html).toContain(S.shortcuts.desktopMenuReserved);
     }
@@ -131,7 +127,7 @@ describe("ShortcutsSection", () => {
   it("notes a chord the browser also uses, and names the desktop menu's claim first in the desktop app", () => {
     // Whatever defaults already share a chord with the browser, binding a command whose default
     // shares none onto the browser's Reload adds one note.
-    const atDefaults = count(renderList(), S.shortcuts.browserCommon);
+    const atDefaults = count(render(), S.shortcuts.browserCommon);
     const quiet = SHORTCUT_COMMANDS.find((cmd) => {
       const chord = defaultChord(cmd, "linux");
       return cmd.scope === "global" && chord !== null && !browserCommon(chord, "linux");
@@ -139,9 +135,9 @@ describe("ShortcutsSection", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { [quiet.id]: "Mod+KeyR" } }),
     });
-    expect(count(renderList(), S.shortcuts.browserCommon)).toBe(atDefaults + 1);
+    expect(count(render(), S.shortcuts.browserCommon)).toBe(atDefaults + 1);
     setHostForTests("desktop");
-    const desktop = renderList();
+    const desktop = render();
     // A desktop menu shortcut is relevant on this host, while browser-only claims are not.
     expect(count(desktop, S.shortcuts.desktopMenuReserved)).toBe(1);
     expect(count(desktop, S.shortcuts.browserCommon)).toBe(0);
@@ -154,20 +150,20 @@ describe("ShortcutsSection", () => {
       const chord = defaultChord(cmd, "linux");
       return chord !== null && browserCommon(chord, "linux");
     });
-    expect(count(renderList(), S.shortcuts.browserCommon)).toBe(shared.length - 1);
+    expect(count(render(), S.shortcuts.browserCommon)).toBe(shared.length - 1);
   });
 
   it("shows a binding's note as soon as the binding lands", () => {
-    expect(count(renderList(), S.shortcuts.browserReserved)).toBe(0);
+    expect(count(render(), S.shortcuts.browserReserved)).toBe(0);
     setBinding("palette.toggle", parseChord("Mod+KeyT"));
-    expect(count(renderList(), S.shortcuts.browserReserved)).toBe(1);
+    expect(count(render(), S.shortcuts.browserReserved)).toBe(1);
   });
 
   it("says which command shadows a global one", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { "palette.toggle": "Ctrl+Alt+Backquote" } }),
     });
-    const html = renderList();
+    const html = render();
     expect(
       count(
         html,
@@ -183,7 +179,7 @@ describe("ShortcutsSection", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
       const kept = [
-        ...renderList()
+        ...render()
           .replaceAll("&quot;", "”")
           .matchAll(/data-room="([^"]*)"/g),
       ].map((m) => m[1]!.length);
@@ -200,8 +196,9 @@ describe("ShortcutsSection", () => {
   });
 
   it("keeps the place of the browser's mark after every name that has none", () => {
-    const html = renderList();
-    const marks = count(html, 'role="img"');
+    const html = render();
+    // The keys of a row are a picture to a screen reader too.
+    const marks = count(html, 'role="img"') - count(html, 'data-slot="kbd-group"');
     expect(marks).toBeGreaterThan(0);
     expect(marks + count(html, "inline-block size-3.5")).toBe(SHORTCUT_COMMANDS.length);
   });
@@ -210,7 +207,7 @@ describe("ShortcutsSection", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { "palette.toggle": "Ctrl+Backquote" } }),
     });
-    const html = renderList();
+    const html = render();
     // The one a person chose opens, and the other says who has its keys.
     expect(html).toContain(S.shortcuts.conflictWins(S.shortcuts.commands["terminal.toggle"]));
     expect(html).toContain(S.shortcuts.conflictLoses(S.shortcuts.commands["palette.toggle"]));

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { parseChord } from "../src/lib/shortcuts/chord";
-import { formatBinding, formatChord, keyLabel } from "../src/lib/shortcuts/format";
+import { chordKeys, formatBinding, formatChord, keyLabel } from "../src/lib/shortcuts/format";
 import type { Chord, CommandId } from "../src/lib/shortcuts/types";
 
 const chord = (text: string): Chord => parseChord(text)!;
@@ -47,6 +47,20 @@ describe("Windows and Linux", () => {
     expect(formatChord(chord("Mod+PageUp"), "linux")).toBe("Ctrl+PgUp");
     expect(formatChord(chord("Mod+ArrowUp"), "linux")).toBe("Ctrl+↑");
     expect(formatChord(chord("Alt+F4"), "windows")).toBe("Alt+F4");
+  });
+});
+
+describe("the keys one by one", () => {
+  it("gives each key by itself, in the platform's order", () => {
+    expect(chordKeys(chord("Mod+Shift+KeyP"), "mac")).toEqual(["⇧", "⌘", "P"]);
+    expect(chordKeys(chord("Mod+Shift+KeyP"), "windows")).toEqual(["Ctrl", "Shift", "P"]);
+    expect(chordKeys(chord("F12"), "linux")).toEqual(["F12"]);
+  });
+
+  it("gives the held ones while there is no key yet", () => {
+    const held: Chord = { code: "", mod: true, ctrl: false, alt: false, shift: true };
+    expect(chordKeys(held, "mac")).toEqual(["⇧", "⌘"]);
+    expect(chordKeys(held, "linux")).toEqual(["Ctrl", "Shift"]);
   });
 });
 

@@ -15,7 +15,7 @@
  *   does.
  *
  * Run as a program, it prints the filters for Playwright; with `1/2`, those of the first of two
- * machines.
+ * machines; with names of specs after that, of those alone, whether they stand in the list or not.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ export const OWNER_SEES = [
   // Going from one page or conversation to another.
   {
     spec: "switch-steady",
-    minutes: 5.1,
+    minutes: 5.7,
     breaks: "Opening another conversation makes something jump or blink",
   },
   {
@@ -61,7 +61,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "page-fold",
-    minutes: 4.0,
+    minutes: 4.8,
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
   },
   {
@@ -93,7 +93,7 @@ export const OWNER_SEES = [
   // What lies over what.
   {
     spec: "sticky-heads",
-    minutes: 0.7,
+    minutes: 1.5,
     breaks: "A row of the sidebar is drawn over a pinned heading",
   },
   {
@@ -104,13 +104,13 @@ export const OWNER_SEES = [
   // Right-click menus.
   {
     spec: "context-menus",
-    minutes: 1.5,
+    minutes: 1.2,
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
   },
   // The message box.
   {
     spec: "composer-box",
-    minutes: 2.5,
+    minutes: 2.8,
     breaks: "The message box jumps, or loses the keyboard or typed text",
   },
   {
@@ -137,7 +137,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "window-focus",
-    minutes: 1.2,
+    minutes: 0.9,
     breaks: "The keyboard is on the wrong thing once a window has closed",
   },
   // Pictures.
@@ -152,7 +152,7 @@ export const OWNER_SEES = [
     minutes: 2.3,
     breaks: "An edge can't be taken, or something lies over it",
   },
-  { spec: "mobile-dock", minutes: 1.1, breaks: "On a phone something of a panel can't be reached" },
+  { spec: "mobile-dock", minutes: 0.7, breaks: "On a phone something of a panel can't be reached" },
   { spec: "open-pages-overflow", minutes: 0.4, breaks: "An open page can't be reached on a phone" },
   {
     spec: "server-away",
@@ -196,7 +196,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`${process.argv[2]}: which machine of how many, such as 1/2`);
     process.exit(1);
   }
-  const present = OWNER_SEES.filter(({ spec }) => here(spec));
+  const named = process.argv.slice(3);
+  const present = (
+    named.length === 0
+      ? OWNER_SEES
+      : named.map(
+          (name) => OWNER_SEES.find(({ spec }) => spec === name) ?? { spec: name, minutes: 1 },
+        )
+  ).filter(({ spec }) => here(spec));
   const mine = dealt(present, Number(machines))[machine - 1];
   // Playwright reads each as a pattern over the whole path: "dock" alone would also be mobile-dock.
   console.log(mine.map(({ spec }) => `e2e/${spec}.spec`).join(" "));

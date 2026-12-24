@@ -176,7 +176,6 @@ import {
   Item,
   ItemContent,
   ItemDescription,
-  Kbd,
   MotionItem,
   Popover,
   PopoverContent,
@@ -207,6 +206,7 @@ import {
 import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
+  ChordKbd,
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
@@ -224,7 +224,7 @@ import {
   longPasteFileName,
   onCommand,
   readPaste,
-  sendShortcutLabel,
+  sendShortcutChord,
   skillSlashItems,
   splitDroppedFiles,
   TEXT_ONLY_BOX,
@@ -256,6 +256,7 @@ import {
   toggleSkillName,
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
+  Chord,
   ComposerReference,
   DraftUploads,
   IntakeRefusal,
@@ -590,6 +591,8 @@ function SteerModeMenu({
   );
 }
 
+const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
+
 /** A toolbar control named only by its icon: the accessible name, and the same words on hover. */
 function ToolbarTip({
   label,
@@ -598,7 +601,7 @@ function ToolbarTip({
 }: {
   label: string;
   /** The key that does the same, after the label (Send's Enter). */
-  keys?: string;
+  keys?: Chord;
   children: ReactElement;
 }) {
   return (
@@ -606,7 +609,7 @@ function ToolbarTip({
       <TooltipTrigger render={children} />
       <TooltipContent>
         {label}
-        {keys !== undefined && <Kbd>{keys}</Kbd>}
+        {keys !== undefined && <ChordKbd chord={keys} />}
       </TooltipContent>
     </Tooltip>
   );
@@ -3587,7 +3590,7 @@ export function ChatInput({
         : running && onSteer
           ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
           : [S.chat.inputPlaceholder];
-  const hints = [...mode, S.chat.inputPlaceholderShort];
+  const hints = [...mode, S.chat.inputPlaceholderShort, S.chat.inputPlaceholderShortest];
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -4259,7 +4262,7 @@ export function ChatInput({
           </span>
           <ToolbarTip
             label={actionLabel}
-            {...(stopAction || onItsWay ? {} : { keys: sendShortcutLabel(sendShortcut) })}
+            {...(stopAction || onItsWay ? {} : { keys: sendShortcutChord(sendShortcut) })}
           >
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
@@ -4456,7 +4459,7 @@ export function ChatInput({
     () => (
       <ToolbarTip
         label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
-        {...(expanded ? { keys: "Esc" } : {})}
+        {...(expanded ? { keys: ESCAPE } : {})}
       >
         <PromptInputExpand />
       </ToolbarTip>

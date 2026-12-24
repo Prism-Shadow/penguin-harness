@@ -92,6 +92,8 @@ export interface OrganizationSummary {
   /** proposed + in_progress + review. */
   openTickets: number;
   blockedTickets: number;
+  /** All of them, the closed ones too. Absent from a server older than this field. */
+  ticketCount?: number;
   createdBy: string;
   spend: OrgSpendSummary;
   /** Present when `org_config.toml` / `org_chart.yaml` fail validation: the organization is listed but every automatic trigger is held until it is fixed. */

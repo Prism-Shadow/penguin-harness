@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import { ListNote, ListWaiting } from "./list-parts";
 import { CrossFade, rowSet } from "./list-motion";
 import {
@@ -38,7 +38,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     revealOf,
   } = scope;
 
-  const orderRows = (rows: SessionInfo[]) =>
+  const orderRows = (rows: LaidOutSession[]) =>
     orderSessionRows(rows, (s) => s.sessionId, {
       pinned: pinnedSessions,
       sortMode: effectiveSortMode,
@@ -48,7 +48,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
   /** What a group shows under its row. */
   const groupBody = (
     groupKey: string,
-    rows: SessionInfo[],
+    rows: LaidOutSession[],
     withAgentHint: boolean,
     total: number | undefined,
     activeAgents: string[],

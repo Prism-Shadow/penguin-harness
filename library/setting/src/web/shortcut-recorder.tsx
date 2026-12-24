@@ -47,7 +47,7 @@ export function ShortcutRecorder({
   let said: string;
   if (state.phase === "recording") {
     said = state.preview !== null ? `${formatChord(state.preview, platform)}…` : S.shortcuts.record;
-    content = state.preview !== null ? <span className="font-mono">{said}</span> : said;
+    content = state.preview !== null ? <ChordKbd chord={state.preview} /> : said;
   } else if (chord !== null) {
     said = formatChord(chord, platform);
     content = <ChordKbd chord={chord} />;
@@ -73,7 +73,7 @@ export function ShortcutRecorder({
             <Button
               ref={buttonRef}
               size="sm"
-              variant="outline"
+              variant="ghost"
               aria-label={`${name}: ${said}`}
               aria-pressed={recording}
               {...(recording && { [KEEPS_RECORDING]: "" })}
@@ -88,7 +88,8 @@ export function ShortcutRecorder({
               }}
               // Recording, it wears the focused field's ring: the next keys pressed land here.
               className={cn(
-                "min-w-32 font-normal @max-md:min-w-20 @max-2xs:min-w-16",
+                // At rest there are only the keys, and the last ends where the row does.
+                "-me-1.25 min-w-32 justify-end px-1 font-normal @max-xs:-ms-1.25 @max-xs:me-0 @max-xs:justify-start @max-md:min-w-20 @max-2xs:min-w-16",
                 recording && "border-ring text-muted-foreground ring-3 ring-ring/30",
               )}
             />

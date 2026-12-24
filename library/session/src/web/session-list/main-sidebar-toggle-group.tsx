@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
   cutAtWatermark,
   groupSessionsByTime,
@@ -73,7 +73,7 @@ export function useMainSidebarToggleGroup(
   const effectiveSortMode: SessionSortMode = sortMode === "manual" && canDrag ? "manual" : "recent";
 
   /** Title filter of one group's rows: the loaded ones at once, and what the search holds from the servers as it lands (main-sidebar-search.tsx). */
-  const filterRows = (rows: SessionInfo[]) =>
+  const filterRows = (rows: LaidOutSession[]) =>
     searching ? rows.filter((s) => matchesSessionQuery(s, searchQuery)) : rows;
 
   /**
