@@ -64,6 +64,8 @@ import {
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
+  InstalledPluginsResponse,
+  PluginGroupItem,
   PluginHoldersResponse,
   PluginItem,
   QuickStartItem,
@@ -441,7 +443,6 @@ function Market({ shown }: { shown: boolean }) {
     () => (groups === null ? null : groups.flatMap((g) => g.plugins)),
     [groups],
   );
-  const openOptions = useOpenPluginOptions(pickLibrary);
   // A return to the same Project is a new visit, not permission for an old reply: a write that
   // answers in a later visit is not taken (its Project's list is read again on entry anyway).
   const projectVisit = useRef({ projectId, userId, generation: 0 });
@@ -613,6 +614,19 @@ function Market({ shown }: { shown: boolean }) {
   const selfId = deployment?.machineId;
   /** Each machine's library, index and running modules, read on that machine (machine-markets.ts). */
   const machineMarkets = useMachineMarkets(projectId);
+  /** What each server holds and runs: as it changes, so do the plugins that have options. */
+  const held = useMemo(() => {
+    const packages = (of: PluginGroupItem[] | null) =>
+      of?.flatMap((g) => g.plugins.map((p) => [p.package, p.version])) ?? null;
+    const running = (of: InstalledPluginsResponse | null) =>
+      of?.plugins.map((p) => [p.specifier, p.active]) ?? null;
+    return JSON.stringify([
+      packages(groups),
+      running(deployment),
+      ...machineMarkets.map((m) => [m.machineId, packages(m.library), running(m.running)]),
+    ]);
+  }, [groups, deployment, machineMarkets]);
+  const openOptions = useOpenPluginOptions({ library: pickLibrary, held });
   const allMachines = pickedMachine === null;
   /** The machines whose cards on screen stand as last answered: named in a note under the header. */
   const offlineMarkets = machineMarkets.filter(

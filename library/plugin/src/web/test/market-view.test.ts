@@ -11,12 +11,15 @@
  * - Given requests that wait, the market says how many, and its action opens them.
  * - Given a plugin with settings of its own, its card has a menu whose Options open its page in
  *   Settings, and so does its detail; a plugin without any has no such entry.
+ * - Given a plugin just installed that brings settings, its card has the menu without the market
+ *   being left.
  */
 import { createElement as h } from "react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   PluginConfigEntry,
+  PluginIndexEntry,
   PluginItem,
   PluginModuleRequest,
 } from "@prismshadow/penguin-library-plugin/types";
@@ -24,7 +27,9 @@ import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-pag
 import { en, setActiveStrings } from "@prismshadow/penguin-web/internal";
 import {
   agentServer,
+  buttonIn,
   mountAgentApp,
+  topDialog,
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
@@ -208,4 +213,39 @@ describe("a plugin's own options", () => {
     await click(button(name));
     expect(again.state.location.pathname).toBe("/settings/plugins/@penguinharness/charts");
   });
+});
+
+it("has the options of a plugin as soon as it is installed", async () => {
+  const entry: PluginIndexEntry = {
+    name: "@acme/maps",
+    version: "1.0.0",
+    title: "Maps",
+    description: "Maps",
+    authors: ["Acme"],
+    license: "MIT",
+    categories: ["office-productivity"],
+  };
+  const pluginSettings: PluginConfigEntry[] = [];
+  agentServer(undefined, {
+    admin: true,
+    registry: [entry],
+    serverInstalls: { "@acme/maps": { ...plugin("maps", "Maps"), package: "@acme/maps" } },
+    pluginSettings,
+  });
+  await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+  const action = () =>
+    document.querySelector<HTMLButtonElement>('[data-plugin="maps"] [data-market-action]');
+  await waitFor(() => action()?.dataset.marketAction === "install" && !action()!.disabled, 60);
+  await click(action()!);
+  pluginSettings.push({ ...CHART_SETTINGS, name: "maps", plugin: "@acme/maps" });
+  const install = () => topDialog().querySelector<HTMLButtonElement>("[data-guide-install]")!;
+  await waitFor(() => !install().disabled, 60);
+  await click(install());
+  const done = () => {
+    const steps = [...topDialog().querySelectorAll<HTMLElement>("li[data-step]")];
+    return steps.length > 0 && steps.every((step) => step.dataset.state === "done");
+  };
+  await waitFor(done, 60);
+  await click(buttonIn(topDialog(), en.plugins.installModel.finish)!);
+  await waitFor(() => row("maps")!.querySelector('[aria-haspopup="menu"]') !== null, 60);
 });

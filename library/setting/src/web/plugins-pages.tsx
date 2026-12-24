@@ -27,9 +27,8 @@ import {
   settingsRequestPath,
   useSessionsIfAny,
 } from "@prismshadow/penguin-web/internal";
-import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { entryPlugin, isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
-import { usePluginPagesIndex } from "./plugin-pages-index";
+import { usePluginPagesIndex, type MarketHoldings } from "./plugin-pages-index";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
 import { PluginPageBody, PluginPageIcon, pluginVersionLabel } from "./plugin-page";
 import { PluginsSection, SettingsUnread } from "./plugins-section";
@@ -40,6 +39,8 @@ import { contributedVisible, useSettingsModel, type SettingsModel } from "./sett
 import { SubPageHero } from "./settings-heroes";
 import { settingsReturnPath } from "./settings-runtime";
 
+export type { MarketHoldings };
+
 type Page = PluginPage<SettingsSectionCode>;
 
 /**
@@ -48,7 +49,7 @@ type Page = PluginPage<SettingsSectionCode>;
  */
 function usePluginPages(
   model: SettingsModel,
-  library?: PluginItem[],
+  market?: MarketHoldings,
 ): {
   pages: Page[] | null;
   failed?: string | undefined;
@@ -59,7 +60,12 @@ function usePluginPages(
   const locale = webLocale();
   const isAdmin = model.viewer.isAdmin;
   const machineIds = useSessionsIfAny()?.machineIds;
-  const index = usePluginPagesIndex(true, isAdmin, machineIds, library);
+  const index = usePluginPagesIndex(
+    market === undefined || market.library !== null,
+    isAdmin,
+    machineIds,
+    market,
+  );
   const pages = useMemo(
     () =>
       index === null
@@ -83,12 +89,12 @@ function usePluginPages(
 /**
  * The address of a plugin's own options for this viewer, on this server or (`machineId`) on a
  * connected machine; null for a plugin that has none there, and until the plugin pages are known.
- * `library`: this server's plugins, which the caller has read (one array for one answer).
+ * `market`: what the plugin market has read of the servers.
  */
 export function usePluginOptionPaths(
-  library: PluginItem[],
+  market: MarketHoldings,
 ): (pkg: string, machineId: string | null) => string | null {
-  const { pages, machines } = usePluginPages(useSettingsModel(), library);
+  const { pages, machines } = usePluginPages(useSettingsModel(), market);
   return useCallback(
     (pkg, machineId) => {
       const here = pages?.some((p) => p.package === pkg && p.machine === undefined) === true;
