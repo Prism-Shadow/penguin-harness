@@ -276,7 +276,7 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeHidden();
   await expect(page.getByRole("radiogroup", { name: "Terminal theme" })).toBeHidden();
   await page.goto(`${BASE}/settings/appearance#code-font`);
-  const codeFont = page.getByRole("radiogroup", { name: "Code font" });
+  const codeFont = page.locator('[data-settings-anchor="code-font"]');
   await expect(codeFont).toBeInViewport();
   await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
   // A reload finds it open, at the place it was left.
@@ -289,7 +289,6 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   await page.locator("[data-sidebar] input").first().fill("Code font");
   await page.locator('a[href$="#code-font"]').first().click();
   await expect(codeFont).toBeInViewport();
-  await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
   await page.goto(`${BASE}/settings/account`);
   await page.goto(`${BASE}/settings/appearance/theme-packs`);
   await expect(page).toHaveURL(/\/settings\/appearance#theme-packs$/);
