@@ -87,6 +87,9 @@ const answers = (column: number) =>
     (row) => row.querySelectorAll("td")[column]!.textContent,
   );
 
+// Whole renders and many clicks: well under a second each, much longer on a loaded machine.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => {
   setActiveStrings(en);
   localStorage.setItem("penguin.locale", "en");
