@@ -2702,5 +2702,11 @@
  "{0}, update available": "{0}，有可用更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "All documents": "全部文档",
+ "Session list plan": "会话列表方案",
+ "Version history": "历史版本",
+ "AI chat": "AI 对话",
+ "Present": "放映",
+ "Saved": "已保存"
 }
