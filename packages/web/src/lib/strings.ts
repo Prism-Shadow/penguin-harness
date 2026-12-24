@@ -834,11 +834,12 @@ export const zh = {
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
       `没有回应：部分对话可能已删除，或还在删除。${reason}`,
-    /** After a delete that left some: used since they were picked, or not deletable. */
-    stayed: (kept: number, failed: number): string =>
+    /** After a delete that left some: used since they were picked, not deletable, or out of the archive by then. */
+    stayed: (kept: number, failed: number, gone = 0): string =>
       [
         kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
         failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+        gone > 0 ? `${gone} 个对话已不在归档里，没有动` : "",
       ]
         .filter((part) => part !== "")
         .join("。"),

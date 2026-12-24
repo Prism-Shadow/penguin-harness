@@ -694,7 +694,7 @@ describe("the archive page", () => {
     });
     expect(await store.getState().remove({ kind: "selection" })).toBe(true);
     expect(counted).toEqual([0, 10, 20]);
-    expect(left).toEqual([{ kept: 0, failed: 0, stopped: { done: 20, left: 25 } }]);
+    expect(left).toEqual([{ kept: 0, failed: 0, gone: 0, stopped: { done: 20, left: 25 } }]);
     expect(rows).toHaveLength(25);
     expect(selectedCount(store.getState())).toBe(25);
     expect(store.getState().run).toBeNull();
@@ -720,9 +720,22 @@ describe("the archive page", () => {
     const sent = fetch.requests.filter((r) => r.path.endsWith("/delete"));
     expect(sent).toHaveLength(5);
     for (const { body } of sent) expect(body).toMatchObject({ filter: { until } });
-    expect(left).toEqual([{ kept: 1, failed: 0 }]);
+    expect(left).toEqual([{ kept: 1, failed: 0, gone: 0 }]);
     expect(shownIds(store, "/a")).toEqual(["a-01"]);
     expect(selectedCount(store.getState())).toBe(0);
+  });
+
+  it("says that a chat of the group left the archive meanwhile, which no answer names", async () => {
+    rows = run("a", "/a", 25);
+    const left: unknown[] = [];
+    const store = createArchiveStore(undefined, (what) => left.push(what));
+    await store.getState().load(ALL);
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    // Restored after Select all.
+    rows = rows.filter((s) => s.sessionId !== "a-20");
+    expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+    expect(left).toEqual([{ kept: 0, failed: 0, gone: 1 }]);
+    expect(rows).toEqual([]);
   });
 
   describe("a chat used after it was picked", () => {
@@ -749,7 +762,7 @@ describe("the archive page", () => {
       expect(await store.getState().remove({ kind: "selection" })).toBe(true);
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00", "a-01"], until });
       expect(ids(rows).sort()).toEqual(["a-01", "a-02"]);
-      expect(stayed).toEqual([{ kept: 1, failed: 0 }]);
+      expect(stayed).toEqual([{ kept: 1, failed: 0, gone: 0 }]);
       expect(shownIds(store, "/a")).toEqual(["a-01", "a-02"]);
       expect(selectedCount(store.getState())).toBe(0);
     });

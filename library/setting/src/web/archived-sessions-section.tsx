@@ -148,10 +148,10 @@ export function ArchivedSessionsSection() {
           how?.action === "delete" && how.done > 0 ? words.cameTo(how.done, how.left) : "";
         toastApiError(err, { text: `${before}${why}` });
       },
-      ({ kept, failed, stopped }) => {
+      ({ kept, failed, gone, stopped }) => {
         const words = S.archivedSessions;
         const before = stopped !== undefined ? words.cameTo(stopped.done, stopped.left) : "";
-        const said = `${before}${words.stayed(kept, failed)}`.trim();
+        const said = `${before}${words.stayed(kept, failed, gone)}`.trim();
         if (failed > 0) toastError(said);
         else toastInfo(said);
       },

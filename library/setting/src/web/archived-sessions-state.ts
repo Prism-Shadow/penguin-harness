@@ -323,6 +323,8 @@ export function touchesArchive(ev: ServerEvent): boolean {
 export interface ActionLeft {
   kept: number;
   failed: number;
+  /** No longer in the archive when their turn came: restored or deleted meanwhile, by someone else. */
+  gone: number;
   /** When it was stopped: how many went, and how many were not reached. */
   stopped?: { done: number; left: number };
 }
@@ -704,8 +706,10 @@ export function createArchiveStore(
         }
         const left = Math.max(0, asked - done - kept.size - failed);
         const stopped = stopping() && left > 0 ? { done, left } : undefined;
-        if (kept.size + failed > 0 || stopped) {
-          onStayed({ kept: kept.size, failed, ...(stopped && { stopped }) });
+        // Asked about, and no answer named it: restored meanwhile, or deleted elsewhere.
+        const gone = action === "delete" && !stopped ? left : 0;
+        if (kept.size + failed + gone > 0 || stopped) {
+          onStayed({ kept: kept.size, failed, gone, ...(stopped && { stopped }) });
         }
         return true;
       } catch (err) {

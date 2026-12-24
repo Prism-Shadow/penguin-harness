@@ -713,13 +713,16 @@ export const en: Strings = {
     deleteStopsRun: " It is running and will be stopped first.",
     deleteUnanswered: (reason: string): string =>
       `No answer: some chats may be gone, or still going. ${reason}`,
-    stayed: (kept: number, failed: number): string =>
+    stayed: (kept: number, failed: number, gone = 0): string =>
       [
         kept > 0
           ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
           : "",
         failed > 0
           ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+        gone > 0
+          ? `${gone} ${gone === 1 ? "chat is" : "chats are"} no longer in the archive and ${gone === 1 ? "was" : "were"} left alone`
           : "",
       ]
         .filter((part) => part !== "")
