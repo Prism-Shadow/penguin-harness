@@ -13,7 +13,7 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { useSidebar } from "@prismshadow/penguin-kit";
-import { carry, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
 
@@ -67,9 +67,12 @@ class Fold {
     this.folded = folded;
     this.stop();
     // At once with the page that brings the sidebar back (app-layout.tsx), too.
-    if (reducedMotion() || this.shell.hasAttribute("data-column-at-once")) {
+    const atOnce = this.shell.hasAttribute("data-column-at-once");
+    if (atOnce || reducedMotion()) {
       this.rest();
+      const hold = atOnce ? null : holdReading(this.shell, (el) => el.checkVisibility());
       this.place();
+      hold?.();
       return;
     }
     this.shell.setAttribute("data-folding", "");

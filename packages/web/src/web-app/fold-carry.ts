@@ -25,9 +25,7 @@ import { rerow } from "./fold-rows";
 export class Snapshot extends Map<HTMLElement, Place> {
   /** What was out of the window, and where: nothing in it is told. */
   readonly away = new Map<HTMLElement, Place>();
-  /** The transcripts that were read to their end. */
-  readonly atEnd: HTMLElement[] = [];
-  /** Puts the others back on the line they were read at. */
+  /** Puts the transcripts back at their end, or on the line they were read at. */
   holdPlace: () => void = () => undefined;
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
@@ -131,6 +129,20 @@ function* partsOf(el: HTMLElement): Generator<HTMLElement> {
         if (!child.matches(OWN)) yield child as HTMLElement;
 }
 
+/** Keeps the reader's place in the transcripts over a change of width: call the answer after it. */
+export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => boolean): () => void {
+  const atEnd: HTMLElement[] = [];
+  const between: HTMLElement[] = [];
+  for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
+    if (shown(el) && el.querySelector(HELD) === null)
+      (el.scrollHeight - el.scrollTop - el.clientHeight <= 1 ? atEnd : between).push(el);
+  const lines = holdLines(between);
+  return () => {
+    for (const el of atEnd) el.scrollTop = el.scrollHeight;
+    lines();
+  };
+}
+
 /** Where every part of the pages on screen stands, in tree order. */
 export function snapshot(shell: HTMLElement): Snapshot {
   const places = new Snapshot();
@@ -149,11 +161,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
   for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
-  const between: HTMLElement[] = [];
-  for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-    if (places.has(el) && el.querySelector(HELD) === null)
-      (el.scrollHeight - el.scrollTop - el.clientHeight <= 1 ? places.atEnd : between).push(el);
-  places.holdPlace = holdLines(between);
+  places.holdPlace = holdReading(shell, (el) => places.has(el));
   places.columns = readColumns(shell);
   places.forms = readForms(pages, places);
   places.seen = readSeen(shell);
@@ -459,7 +467,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // frame later, and elsewhere on the line being read: what is on screen is compared where it
     // will stand.
     const look = () => {
-      for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
       before.holdPlace();
       return compare(before, roots, resized, grids, tables);
     };
