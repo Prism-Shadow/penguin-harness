@@ -1845,6 +1845,18 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
+  /* In a card, the rows of a list without a frame start where the card's text starts: a row moves
+     out by the room it keeps for its ground under the pointer, so only that ground reaches further. */
+  .pk-card-content > .pk-item-group:not([data-variant="outline"], .border) .pk-item-variant-default:not([data-interactive]) {
+    --item-room: calc(--spacing(3) + 1px);
+    margin-inline: calc(var(--item-room) * -1);
+    min-width: calc(100% + 2 * var(--item-room));
+
+    &[data-size="xs"] {
+      --item-room: calc(--spacing(2.5) + 1px);
+    }
+  }
+
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
   }

@@ -57,7 +57,7 @@ Card
 
 ### Flush
 
-Use `flush` for a list or a table that reaches the card’s edges. The card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room. This differs from shadcn/ui.
+Use `flush` for a list or a table that reaches the card’s edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room.
 
 ```tsx
 <Card flush>
@@ -122,6 +122,10 @@ ItemGroup
     ├── ItemActions
     └── ItemFooter
 ```
+
+### Group
+
+Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Take no padding off them.
 
 ## Glide Highlight
 

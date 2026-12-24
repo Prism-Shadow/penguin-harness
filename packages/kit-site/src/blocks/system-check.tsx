@@ -138,7 +138,7 @@ export default function SystemCheck() {
                 <div key={c.title}>
                   {i > 0 ? <ItemSeparator /> : null}
                   <Collapsible>
-                    <Item size="sm" className="flex-wrap px-0 sm:flex-nowrap">
+                    <Item size="sm" className="flex-wrap sm:flex-nowrap">
                       <ItemMedia>
                         <Tooltip>
                           <TooltipTrigger
