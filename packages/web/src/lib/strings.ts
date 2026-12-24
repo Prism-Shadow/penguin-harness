@@ -3181,14 +3181,14 @@ export const zh = {
         `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          p === undefined ? "" : `${p} 个插件`,
-          `${s} 个技能`,
+          !p ? "" : `${p} 个插件`,
+          s > 0 ? `${s} 个技能` : "",
           h > 0 ? `${h} 个钩子包` : "",
           w > 0 ? `${w} 个工作台` : "",
           u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
-          .join("、"),
+          .join("、") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
       /** The two rows in a card too narrow for the whole of it. */
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,

@@ -2960,14 +2960,14 @@ export const en: Strings = {
         `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          p === undefined ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
-          `${s} ${s === 1 ? "Skill" : "Skills"}`,
+          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
+          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
           h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
           w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
           u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
         ]
           .filter(Boolean)
-          .join(", "),
+          .join(", ") || (p === undefined ? "" : "None"),
       appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
       /** The two rows in a card too narrow for the whole of it. */
       pluginsShort: (p: number, u: number): string =>

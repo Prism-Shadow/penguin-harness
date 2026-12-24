@@ -211,6 +211,10 @@ describe("the system Agent's settings page", () => {
     );
     expect(parts).toEqual(["plugins", "workbenches"]);
     expect(document.body.textContent).toContain(en.agent.systemDescription);
+    // This server doesn't report the number of plugins: the row doesn't call it none.
+    expect(document.querySelector('a[href$="tab=plugins"]')?.textContent).toBe(en.agent.tabPlugins);
+    expect(en.agent.home.pluginsHint(undefined, 0, 0, 0, 0)).toBe("");
+    expect(en.agent.home.pluginsHint(0, 0, 0, 0, 0)).toBe("None");
   });
 
   it("names it from the dictionary on a read-only overview", async () => {

@@ -136,6 +136,24 @@ export function AgentHome({
 
   const thinking = config.model?.thinkingLevel;
   const instructions = data.agentsMd.trim();
+  const parts =
+    summary &&
+    T.pluginsHint(
+      summary.pluginCount,
+      summary.skillCount,
+      summary.hookCount,
+      summary.workbenchCount,
+      summary.pluginUpdates.length,
+    );
+  const plugins =
+    parts !== undefined && summary?.pluginCount ? (
+      <ByRoom
+        whole={parts}
+        short={T.pluginsShort(summary.pluginCount, summary.pluginUpdates.length)}
+      />
+    ) : (
+      parts
+    );
   const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
     <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
   );
@@ -194,23 +212,7 @@ export function AgentHome({
           S.agent.tabTools,
           T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length),
         )}
-        {row(
-          "plugins",
-          BlocksIcon,
-          S.agent.tabPlugins,
-          summary && (
-            <ByRoom
-              whole={T.pluginsHint(
-                summary.pluginCount,
-                summary.skillCount,
-                summary.hookCount,
-                summary.workbenchCount,
-                summary.pluginUpdates.length,
-              )}
-              short={T.pluginsShort(summary.pluginCount ?? 0, summary.pluginUpdates.length)}
-            />
-          ),
-        )}
+        {row("plugins", BlocksIcon, S.agent.tabPlugins, plugins)}
         {row(
           "runtime",
           GaugeIcon,
