@@ -198,6 +198,8 @@ async function importApp(request, base, title, id = title.toLowerCase()) {
 }
 
 test.beforeAll(async ({ browser }) => {
+  // One request per app that is hidden: on a busy machine more than the usual minute and a half.
+  test.setTimeout(240_000);
   const seed = await browser.newPage();
   await provisionAndLogin(seed.request, U, P);
   const projectId = (await (await seed.request.get(`${BASE}/api/projects`)).json()).projects[0]
