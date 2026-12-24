@@ -13,8 +13,8 @@
  *
  * Closed and finished, nothing is rendered. A body that mounts open is `settled` and does not
  * tween, so a page load moves nothing. Closing keeps the body mounted and `inert` until the
- * track's own transition ends — or at once when its computed duration is zero, or when it is not
- * rendered at all (a hidden ancestor runs no transition, so no event would ever come).
+ * track's own transition ends or is cancelled — or lets it go at once when none runs: a zero
+ * duration, a hidden ancestor, or a fold turned back before its entrance has moved the track.
  *
  * The body is held to the box's width (`min-w-0`). The grid's one column is `auto`, and an `auto`
  * column grows to its item's minimum width — which, left automatic, is the body's min-content
@@ -35,8 +35,8 @@
  * something to build when it is folded away (a session group's rows).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode, TransitionEvent } from "react";
-import { foldStart, foldStep, instantDuration } from "./fold-phase";
+import type { ReactNode } from "react";
+import { foldStart, foldStep } from "./fold-phase";
 import type { FoldPhase } from "./fold-phase";
 
 export interface FoldProps {
@@ -58,6 +58,13 @@ export interface FoldProps {
 
 /** The track's transition: the one the phase machine waits on. */
 const TRACK = "grid-template-rows";
+
+/** The track's transition, when one runs. Asking has the browser apply the new style first. */
+function trackTransition(track: HTMLElement): Animation | undefined {
+  return track
+    .getAnimations?.()
+    .find((animation) => (animation as Partial<CSSTransition>).transitionProperty === TRACK);
+}
 
 export function Fold({
   open,
@@ -85,16 +92,24 @@ export function Fold({
     setPhase((current) => foldStep(current, { open, duration }));
   }, [open]);
 
-  // An entrance with nothing to run (reduced motion, no tokens, not rendered) is over at once.
+  // A phase that moves is over when the track's transition is, and at once when none runs. The
+  // transition itself is asked, not its events: until the browser has drawn a first frame of it,
+  // which can take a while on a busy page, it is dropped without one. A fold turned back that
+  // early is at its end already and gets no other transition; a page hidden that early just
+  // loses it.
   useLayoutEffect(() => {
     const track = trackRef.current;
-    if (phase !== "open" || track === null) return;
-    if (
-      track.getClientRects().length === 0 ||
-      instantDuration(getComputedStyle(track).transitionDuration)
-    ) {
-      setPhase((current) => foldStep(current, { ended: true }));
-    }
+    if (track === null || (phase !== "open" && phase !== "closing")) return;
+    let waiting = true;
+    const over = () => {
+      if (waiting) setPhase((current) => foldStep(current, { ended: true }));
+    };
+    const transition = trackTransition(track);
+    if (transition === undefined) over();
+    else transition.finished.then(over, over);
+    return () => {
+      waiting = false;
+    };
   }, [phase]);
 
   useEffect(() => {
@@ -105,10 +120,6 @@ export function Fold({
 
   if (phase === "closed") return null;
 
-  const ended = (event: TransitionEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || event.propertyName !== TRACK) return;
-    setPhase((current) => foldStep(current, { ended: true }));
-  };
   const trackClass = ["grid", phase === "settled" ? "" : "overflow-clip", className]
     .filter((part) => part !== "")
     .join(" ");
@@ -120,8 +131,6 @@ export function Fold({
       data-fold={phase}
       {...(slot !== undefined ? { "data-slot": slot } : {})}
       className={trackClass}
-      onTransitionEnd={ended}
-      onTransitionCancel={ended}
     >
       <div
         className={bodyClass}
