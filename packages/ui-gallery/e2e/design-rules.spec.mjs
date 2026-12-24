@@ -3,9 +3,11 @@
  * its picture shows it: the same program that looks at an Agent's page, look-design.mjs.
  *
  * design-rules.json holds what is there today, by surface, and only gets shorter: what isn't in it
- * fails here, with the element and what to do. An entry nothing matches any more is printed, to be
- * taken out. Now in it: Save buttons that lack the kit's `unchanged` until their forms move to it,
- * and the Benchmark page, whose source is another repository's. `DESIGN_RULES=write` writes the file anew; a reviewer reads what came in.
+ * fails here, with the element and what to do, and so does an entry nothing matches any more. A
+ * surface that can't be judged says so and fails too, unless "not-judged" stands in its list. Now in
+ * it: Save buttons that lack the kit's `unchanged` until their forms move to it, and the Benchmark
+ * page, whose source is another repository's. `DESIGN_RULES=write` writes the file anew; a reviewer
+ * reads what came in.
  */
 import { test as base, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
@@ -24,16 +26,26 @@ const list = new URL("design-rules.json", import.meta.url);
 const known = JSON.parse(await readFile(list, "utf8"));
 const writes = process.env.DESIGN_RULES === "write";
 
-/** What the rules say about a page and the apps framed in it: by name, with the whole sentence. */
+/**
+ * What the rules say about a page and the apps framed in it: by name, with the whole sentence. With
+ * it, how much each rule had before it and why a page can't be judged: silence alone proves nothing.
+ */
 async function read(page) {
   const found = new Map();
+  const looked = { filled: 0, boxes: 0, lists: 0 };
+  const waits = [];
   for (const frame of page.frames()) {
     const own = frame === page.mainFrame() ? null : await frame.frameElement();
     if (own && !(await own.isVisible())) continue;
-    for (const { key, text, more } of await frame.evaluate(`(${inPage})(), (${design})()`))
+    const seen = await frame.evaluate(`(${inPage})(), (${design})()`);
+    for (const { key, text, more } of seen.found)
       found.set(key, more > 0 ? `${text} The same for ${more} more.` : text);
+    for (const kind of Object.keys(looked)) looked[kind] += seen.looked[kind];
+    if (!seen.waiting) continue;
+    waits.push(seen.waiting);
+    found.set("not-judged", `This page was not judged: ${seen.waiting}.`);
   }
-  return found;
+  return { found, looked, waits };
 }
 
 for (const surface of SURFACES)
@@ -41,7 +53,10 @@ for (const surface of SURFACES)
     const page = await open("desktop");
     await holdStill(page, CAPTURE_CLOCK.time);
     await openSurface(page, new URL("app.html", baseURL), surface, { mode: "light", lang: "zh" });
-    const found = await read(page);
+    const { found, looked, waits } = await read(page);
+    console.log(
+      `${surface.id}: ${waits.length ? `NOT JUDGED, ${waits.join("; ")}` : `${looked.filled} filled buttons, ${looked.boxes} boxes, ${looked.lists} lists, ${found.size} found`}`,
+    );
     await page.close();
     if (writes) {
       const all = JSON.parse(await readFile(list, "utf8"));
@@ -53,8 +68,10 @@ for (const surface of SURFACES)
       return;
     }
     const agreed = known[surface.id] ?? [];
-    for (const key of agreed.filter((one) => !found.has(one)))
-      console.log(`${surface.id}: gone, take it out of design-rules.json: ${key}`);
+    expect(
+      agreed.filter((one) => !found.has(one)),
+      "Mended, or no longer seen: take it out of e2e/design-rules.json",
+    ).toEqual([]);
     expect(
       [...found].filter(([key]) => !agreed.includes(key)).map(([, text]) => text),
       "Mend it, or say in the review why it stays and add it to e2e/design-rules.json",

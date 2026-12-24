@@ -370,10 +370,14 @@ const IDS = {
   typed: "typed-text-changed",
   emptied: "typing-empties-page",
 };
+/** What the rules about design had before them, for each time they looked. */
+const judged = [];
 /** Measures the design of the page as it stands. */
 const designed = async (state, inFrame) => {
   if (!designToo) return;
-  for (const { key, text, more } of await inFrame(`(${design})()`)) add(state, key, text, more);
+  const { found, looked, waiting } = await inFrame(`(${design})()`);
+  judged.push({ state, looked, waiting });
+  for (const { key, text, more } of found) add(state, key, text, more);
 };
 /** One line per problem, however many sizes and elements of one kind show it. */
 const add = (state, key, text, more = 0) => {
@@ -863,6 +867,12 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${others > 0 ? ` The same for ${others} more like it.` : ""} [${IDS[id] ?? id}]`,
     );
   });
+  for (const { state, looked, waiting } of judged)
+    console.log(
+      waiting
+        ? `Design not judged [${state}]: ${waiting}.`
+        : `Design [${state}]: ${looked.filled} filled buttons, ${looked.boxes} boxes with a line, ${looked.lists} lists.`,
+    );
   if (note) console.log(note);
   for (const said of typing.notes) console.log(said);
   if (typing.tried < typing.fields)
