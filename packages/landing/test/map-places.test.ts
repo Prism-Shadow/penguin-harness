@@ -1,77 +1,70 @@
 /**
- * The Harness Map's views against the repository's own atlas: what a view names exists, what
- * matters is drawn, and every address opens on a box that answers it.
+ * The Harness Map's page against the repository's own atlas: what the page names exists, every
+ * feature has something made for it, and every address marks something the reader can see.
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent } from "../../docs/map/src/atlas";
-import type { Journey, NodeSummary } from "../../docs/map/src/types";
-import { standIn } from "../src/lib/map/thread";
-import { architecture } from "../src/lib/map/views/architecture";
-import { code } from "../src/lib/map/views/code";
-import { conventions } from "../src/lib/map/views/conventions";
-import { ecosystem } from "../src/lib/map/views/ecosystem";
-import { homeOf } from "../src/lib/map/views/home";
-import { release } from "../src/lib/map/views/release";
-import { runtime } from "../src/lib/map/views/runtime";
-import { task } from "../src/lib/map/views/task";
-import type { ViewData, ViewId } from "../src/lib/map/views/types";
+import type { Atlas, NodeSummary } from "../../docs/map/src/types";
+import { DOC_KINDS, VERSION_RULE, VERSIONS } from "../src/lib/map/know";
+import { MAP_ITEMS } from "../src/lib/map/items";
+import { RELEASE_RUNS } from "../src/lib/map/release";
+import { arrange, featureGroups, Wiring } from "../src/lib/map/wiring";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const VIEWS: Record<ViewId, ViewData> = {
-  architecture,
-  runtime,
-  task,
-  code,
-  ecosystem,
-  release,
-  conventions,
-};
 
-const isArea = ({ kind }: NodeSummary) => kind === "region" || kind === "group";
-
-describe("the views of the Harness Map", () => {
+describe("the page of the Harness Map", () => {
+  let atlas: Atlas;
   let nodes: ReadonlyMap<string, NodeSummary>;
-  let journeys: readonly Journey[];
-  const drawnBy = (view: ViewId) => new Set(VIEWS[view].places(nodes));
+  let features: string[];
+  let wiring: Wiring;
   beforeAll(async () => {
     const content = await loadContent(path.join(REPO, "packages/docs/map/content"));
-    const { atlas } = buildAtlas(REPO, content);
-    journeys = atlas.journeys;
+    atlas = buildAtlas(REPO, content).atlas;
     nodes = new Map(atlas.nodes.map((node) => [node.id, node]));
+    features = featureGroups(nodes.values()).flatMap((group) => group.features.map(({ id }) => id));
+    wiring = new Wiring(arrange(atlas.trees, atlas.wires, features), atlas.wires);
   }, 120_000);
 
-  it.each(Object.keys(VIEWS) as ViewId[])("%s names only places that exist", (view) => {
-    const { items = {} } = VIEWS[view];
-    const named = [...drawnBy(view), ...Object.values(items).flatMap(({ places }) => places ?? [])];
-    expect(named.length).toBeGreaterThan(0);
-    expect(named.filter((id) => !nodes.has(id))).toEqual([]);
+  /** The place itself or the nearest one above it that a tree or the features show. */
+  const shown = (id: string): string | null => {
+    for (let at: string | null = id; at !== null; at = nodes.get(at)?.parent ?? null)
+      if (features.includes(at) || wiring.entries.has(at)) return at;
+    return null;
+  };
+
+  it("names only places that exist, in every part", () => {
+    const named = [
+      ...Object.values(MAP_ITEMS).flatMap(({ places }) => places ?? []),
+      ...RELEASE_RUNS.flatMap(({ steps }) => steps.flat()).filter((id) => !(id in MAP_ITEMS)),
+      ...VERSIONS.map(({ id }) => id),
+      ...DOC_KINDS.map(({ id }) => id),
+      VERSION_RULE,
+      ...(atlas.repositories?.groups.flatMap(({ repositories }) => repositories) ?? []),
+      ...atlas.guide.flatMap(({ skills }) => skills.flatMap(({ id }) => id ?? [])),
+    ];
+    expect([...new Set(named)].filter((id) => !nodes.has(id))).toEqual([]);
   });
 
-  it("draw every place that matters", () => {
-    const drawn = new Set((Object.keys(VIEWS) as ViewId[]).flatMap((view) => [...drawnBy(view)]));
-    const missing = [...nodes.values()].filter(
-      (node) => node.weight === 1 && !isArea(node) && !drawn.has(node.id),
+  it("joins every feature with an entry made for it", () => {
+    expect(features.length).toBeGreaterThan(0);
+    expect(features.filter((id) => wiring.entriesOf(id).length === 0)).toEqual([]);
+  });
+
+  it("marks a feature or an entry for every command, library, plugin, Skill and ability", () => {
+    const kinds = ["capability", "command", "library", "package", "plugin", "skill"];
+    const lost = [...nodes.values()].filter(
+      ({ id, kind, status }) => kinds.includes(kind) && status !== "planned" && shown(id) === null,
     );
-    expect(missing.map(({ id }) => id)).toEqual([]);
+    expect(lost.map(({ id }) => id)).toEqual([]);
   });
 
-  it("mark a box for every address, in the view it opens", () => {
-    const lost = [...nodes.values()].filter((node) => {
-      if (isArea(node)) return false;
-      const at = standIn(nodes, drawnBy(homeOf(node)), node.id);
-      return at === null;
-    });
-    expect(lost.map(({ id }) => `${id} in ${homeOf(nodes.get(id)!)}`)).toEqual([]);
-  });
-
-  it("mark a box in Architecture for every step of every example", () => {
-    const drawn = drawnBy("architecture");
-    const steps = journeys.flatMap(({ id, steps }) => steps.map(({ node }) => `${id}: ${node}`));
+  it("marks something for every step of every example", () => {
+    const steps = atlas.journeys.flatMap(({ id, steps: all }) =>
+      all.map(({ node }) => ({ step: `${id}: ${node}`, at: shown(node) })),
+    );
     expect(steps.length).toBeGreaterThan(0);
-    expect(steps.filter((step) => standIn(nodes, drawn, step.split(": ")[1]!) === null)).toEqual(
-      [],
-    );
+    expect(steps.filter(({ at }) => at === null).map(({ step }) => step)).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import landing from "./playwright.config.mjs";
 
 export default defineConfig({
   ...landing,
-  testMatch: "harness-map.spec.mjs",
+  testMatch: "harness-map*.spec.mjs",
   outputDir: "../test-results",
   // One retry in CI, on a runner that shares its two cores with the dev server.
   retries: process.env.CI ? 1 : 0,

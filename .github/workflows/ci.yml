@@ -414,9 +414,9 @@ jobs:
           path: packages/ui-gallery/test-results/
           if-no-files-found: ignore
           retention-days: 7
-      # The Harness Map in a real engine: text that is cut, covered or crossed by a line at some
-      # zoom, the keyboard, the addresses, the phone. Run by the job that tests the landing (the
-      # plan's `map`) when the landing, the UI package or the map's content changed.
+      # The Harness Map in a real engine: text that is cut, covered or crossed by a line, lines
+      # that miss their entry, the keyboard, the addresses, the phone. Run by the job that tests
+      # the landing (the plan's `map`) when the landing, the UI package or the map's content changed.
       - name: Harness Map browser checks (landing)
         if: matrix.map
         run: pnpm --filter @prismshadow/penguin-landing test:e2e:map
