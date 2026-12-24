@@ -48,7 +48,6 @@ import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
-  CornerDot,
   RowFill,
   S,
   SIDEBAR_ROW,

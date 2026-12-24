@@ -759,7 +759,7 @@ export function DockPanel({
     };
   }, [leaving]);
 
-  // The bar's actions change with fullscreen (the move button goes, the toggle's corners turn
+  // The bar's actions change with fullscreen (the toggle's corners turn
   // round) and with a first tab (the move and fullscreen buttons come): they fade their new set
   // in. A last tab's going is the whole surface's swap, which the frame fades.
   const actionsRef = useRef<HTMLDivElement | null>(null);

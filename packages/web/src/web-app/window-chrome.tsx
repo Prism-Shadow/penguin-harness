@@ -225,12 +225,7 @@ function SidebarToggle({ note }: { note: NavNote | null }) {
       >
         {/* The set has the plain panel on the right only: mirrored, it is the sidebar's. */}
         <ControlIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
-        {waits !== null && (
-          // On the button's corner: over the icon it would hide what the button is.
-          <span className="absolute -inset-0.5">
-            <CornerDot />
-          </span>
-        )}
+        {waits !== null && <CornerDot />}
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {label} <CommandKbd id="sidebar.toggle" />

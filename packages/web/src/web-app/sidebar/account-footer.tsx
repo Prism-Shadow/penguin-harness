@@ -22,9 +22,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   SidebarFooter,
-  SidebarMenu,
   SidebarMenuButton,
-  SidebarMenuItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -41,7 +39,7 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
-import { CornerCount, CornerDot } from "../../components/ui/corner-mark";
+import { CornerCount } from "../../components/ui/corner-mark";
 import { requestSettings } from "../../lib/settings-request";
 import { marksFor, type BadgeEntry } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";

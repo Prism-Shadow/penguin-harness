@@ -1,9 +1,4 @@
-import {
-  cloneElement,
-  type ComponentProps,
-  type MouseEvent as ReactMouseEvent,
-  type ReactElement,
-} from "react";
+import { cloneElement, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { Link } from "react-router";
 import {
   ContextMenuTrigger,

@@ -29,7 +29,6 @@ import {
   toggleDock,
   toggleMergedView,
   type DockPosition,
-  panelLabel,
   useOwnDocks,
 } from "../dock";
 import type { SubagentQuestions } from "../lib/waiting-subagents";

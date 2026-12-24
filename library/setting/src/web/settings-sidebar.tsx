@@ -10,8 +10,7 @@
  * field is its icon, which opens the sidebar with the field focused. On a phone the column is the
  * sheet's, closing as a row is followed.
  */
-import { useRef, type ComponentProps } from "react";
-import { flushSync } from "react-dom";
+import { type ComponentProps } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   Avatar,
@@ -25,7 +24,6 @@ import {
   SidebarMenuItem,
   SearchInput,
   cn,
-  useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";
 import {
