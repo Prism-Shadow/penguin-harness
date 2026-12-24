@@ -259,7 +259,7 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `use-keenable` | 通过 Keenable 搜索网页、以 markdown 读取页面：无需 key 的 MCP 服务器加一个 curl Skill，可选在 Vault 中放 key 以提高限额（不预装：由 [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps) 仓库发布，需要时从插件市场安装） |
 | | `multimodal-tools` | 把项目的模型当作工具使用，包含两个 Skill：`multimodal-tools`（用 `penguin tools` 生成文字、理解图片、搜索网页、读取网页、生成图像、视频或语音，以及转写录音）和 `deep-research`（深入调研一个问题：子问题交给子 Agent，按来源本身的语言搜索，用 `penguin tools fetch` 阅读一手来源，记录来源日志，并在工作区保存附编号来源的 Markdown 报告）。只要答案取决于网上的信息，Agent 就先用它搜索、读取网页，而不是凭记忆回答。预装：它的服务端模块为每个 Project 提供 `penguin tools`，每个工具使用项目设置 › 多模态模型中为它绑定的模型 |
 | | `browser-automation` | 用 `penguin browser` 驱动 Agent 浏览器，即桌面应用的[内置浏览器](/builtin-browser)或[你自己的 Chrome](/builtin-browser#使用你自己的-chrome)：以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击和输入操作页面，提取亚马逊订单这样的数据，登录用的是你自己的账号。你要求 Agent 在浏览器或某个网站上操作，或者任务离不开你的登录状态时，Agent 才使用它；查资料走网页搜索。预装；浏览器本身也由它提供——每个 Project 都列入的服务端模块、应用里的面板与设置，以及 `penguin browser` 命令 |
-| | `computer-use` | [电脑操作](/computer-use)：用 `penguin computer` 和一个 Skill 查看并操作服务端所在机器桌面上的应用，支持 macOS、Windows 与 Linux。真实的鼠标键盘、剪贴板与通知默认关闭，由管理员开启。预装 |
+| | `computer-use` | [电脑操作](/computer-use)：用 `penguin computer` 和一个 Skill 查看并操作服务端所在机器桌面上的应用，支持 macOS、Windows 与 Linux。真实的鼠标键盘，以及读取剪贴板与通知，默认关闭，由管理员开启。预装 |
 | | `storage` | [设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
 | | `backup` | 设置 › 备份与迁移，以及 [`penguin backup`](/cli#penguin-backup)：分别备份 Project、插件列表、Agent 和对话，或一次备份成一个文件，再在本机或另一台电脑上恢复。备份中不含 API key 与 Vault 的值。预装：每个 Project 都列入的服务端模块、页面与命令，没有要装到 Agent 上的内容 |
 | | `use-bento-slides` | Bento 幻灯片，含 `bento-slides` Skill 与幻灯片[工作台](#workbench-插件)（AI PPT）：你在 Bento 编辑器里修改文稿的同时，Agent 修改同一份文稿，双方的修改都会保留。该 Skill 也编写单文件 `.bento.html` 文稿，支持素材到图表的映射、morph 过渡和状态幻灯片（预装） |
@@ -270,7 +270,7 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `trace-lookup` | 在会话的 Trace 文件里查回更早的内容：先搜出某个细节所在的行，再只读这几行；用于压缩摘要或模型切换指向 Agent 所接续的上一段上下文的 Trace 时（新初始化的 `default_agent` 预装；已有的 Agent 从插件库安装） |
 | | `agent-company` | [公司模式](/company-mode)的完整工具包，包含七个 Skill：`company-setup`（与用户一起创建组织：一次问一个问题、给出摘要供确认，然后执行 `penguin org create`；从不招聘，也不提交工单）、`company-employee`（每个工位 Session 和工单 Session 都要遵循的协议：触发块、工单看板、阻塞、重负载或不可逆的工作先向董事会请示、频道礼仪、预算）、`company-ceo`（把使命拆解为工单、招聘、划分 Workspace、审查、向董事会汇报）、`company-hr`（日历排班、招聘与离职、评估）、`company-finance`（预算、每日审计、告警与暂停）、`company-research`（科研组织的作者与审稿人：先固定评测脚本与指标，在董事会批准的资源额度内跑实验循环、只保留能提升指标的改动，每个结论都交给一个设法推翻它的审稿人）和 `company-mirror`（数字分身公司：每位真实同事对应一个分身，绑定到这位同事的机器人，只传话、不开工单）。组织在创建 CEO、招聘员工时会安装它；需要能创建组织的 Agent 则从插件库安装 |
 | | `penguin-support` | PenguinHarness 产品客服，包含 `penguin-support` Skill（依据官方文档和源码解答产品问题、排查故障）和客服[工作台](#workbench-插件)：问题列表、新建问题弹窗，以及支持追问的对话详情。默认 Project 的内置客服 Agent「PenguinHarness Support」自带该插件，其他 Agent 可从插件库安装 |
-| 实用工具 | `task-manager` | 你的页面此刻在运行什么：每个页面、它开出的 Session 与其中的进程，以及 Token、费用、CPU 与内存。预装：每个 Project 都列入的服务端模块、应用中心里的**任务管理器**页，以及让 Agent 读到同一棵树的 Skill |
+| 实用工具 | `task-manager` | 你的页面此刻在运行什么：每个页面、它开出的 Session 与其中的进程，以及 Token 与费用；管理员开启采集后还有 CPU 与内存。预装：每个 Project 都列入的服务端模块、应用中心里的**任务管理器**页，以及让 Agent 读到同一棵树的 Skill |
 | | `fridge-keeper` | 按位置、数量和保质期记录食材。 |
 | | `action-minutes` | 记录会议决定、跟进行动项并导出纪要。 |
 | 娱乐 | `tabletop-desk` | 管理出场顺序、掷骰并记录场景笔记。 |
