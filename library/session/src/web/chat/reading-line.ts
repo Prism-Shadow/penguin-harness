@@ -5,8 +5,6 @@
  *
  * - A line inside a group that has folded is gone. The head of that group stands for it, where the
  *   reader last saw it: at the top edge if it was above, since an open group's head sticks there.
- *   With the group's end on screen it gets there as the group folds, and until then what comes
- *   after the group stands still.
  * - A head that sticks says nothing about where the text is, so it is never the line itself.
  */
 
@@ -21,18 +19,12 @@ const isFolded = (head: Element): boolean => head.getAttribute("aria-expanded") 
 const topIn = (scroller: Element, el: Element): number =>
   el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
-const bottomIn = (scroller: Element, el: Element): number =>
-  el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top;
-
 export interface ReadingLine {
   line: Element;
   /** Its top edge, from that of the transcript. */
   top: number;
-  /**
-   * The groups it is in, the outermost first, each with the place on screen of its head and of its
-   * end: Infinity for an end below the screen, which nobody sees and nothing is held by.
-   */
-  groups: ReadonlyArray<{ fold: Element; head: Element; top: number; bottom: number }>;
+  /** The groups it is in, the outermost first, each with the place its head has on screen. */
+  groups: ReadonlyArray<{ head: Element; top: number }>;
 }
 
 /** The first line on screen, or the one `at` is in when that is on screen: a hit the reader went to. */
@@ -54,18 +46,14 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
     for (let inner = line; inner !== undefined; inner = next(inner.children)) line = inner;
   }
   if (line === undefined) return null;
-  const groups: ReadingLine["groups"][number][] = [];
+  const groups: { head: Element; top: number }[] = [];
   for (
     let fold = line.closest(FOLD);
     fold !== null && scroller.contains(fold);
     fold = fold.parentElement?.closest(FOLD) ?? null
   ) {
     const head = headOf(fold);
-    if (head !== null) {
-      const top = Math.max(0, topIn(scroller, head));
-      const end = bottomIn(scroller, fold);
-      groups.unshift({ fold, head, top, bottom: end < screen.height ? end : Infinity });
-    }
+    if (head !== null) groups.unshift({ head, top: Math.max(0, topIn(scroller, head)) });
   }
   return { line, top: topIn(scroller, line), groups };
 }
@@ -76,13 +64,7 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
  */
 export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): number | null {
   const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
-  if (folded !== undefined) {
-    const { fold, head, top: seen, bottom } = folded;
-    const drift = topIn(scroller, head) - seen;
-    // Still above its place, with the group's end on screen: going to it at once would throw what
-    // comes after the group off the screen, and bring it back as the group folds.
-    return drift < 0 ? Math.max(drift, bottomIn(scroller, fold) - bottom) : drift;
-  }
+  if (folded !== undefined) return topIn(scroller, folded.head) - folded.top;
   return line.isConnected ? topIn(scroller, line) - top : null;
 }
 
