@@ -26,7 +26,7 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as a card's footer.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -58,7 +58,7 @@ import {
 
 import { ConfigField } from "./plugin-config-field";
 import { ConfigNotices } from "./plugin-config-heading";
-import { PluginGroupPage } from "./plugin-group-page";
+import { PluginGroupPage, type PluginGroupPageProps } from "./plugin-group-page";
 import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
@@ -147,6 +147,15 @@ function withSaved(draft: CardDraft, saved: readonly PluginConfigEntry[]): CardD
   };
 }
 
+/** What a page that lays a group out by itself is given: the group's page, and a write of its own. */
+export interface GroupLayout extends PluginGroupPageProps {
+  /**
+   * Stores `values` of the group at once, as a switch does, and puts them in the draft too, so a
+   * form beside the control isn't left behind. Resolves with whether they were stored.
+   */
+  apply: (values: Record<string, unknown>) => Promise<boolean>;
+}
+
 export interface PluginCardProps {
   /** The card's own entry, then the entries drawn inside it. */
   members: readonly PluginConfigEntry[];
@@ -164,13 +173,14 @@ export interface PluginCardProps {
   onAction: (entry: PluginConfigEntry, action: string) => void;
   /** An entry's `switch` was turned on (and stored). */
   onSwitchedOn: (entry: PluginConfigEntry) => void;
-  /** Kept for callers: every group is laid out as the route's sections now. */
-  layout?: "page";
+  /** Lays the group out in place of its page (plugin-group-page.tsx). */
+  layout?: ((group: GroupLayout) => ReactNode) | undefined;
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
 }
 
 export function PluginCard({
+  layout,
   titled = false,
   members,
   machine,
@@ -231,32 +241,53 @@ export function PluginCard({
       clearing: on ? [...new Set([...prev.clearing, key])] : prev.clearing.filter((k) => k !== key),
     }));
 
+  /** Writes `values` to their entry now; the answer is the new truth. Whether it was stored. */
+  const write = async (
+    entry: PluginConfigEntry,
+    key: string,
+    values: Record<string, unknown>,
+  ): Promise<boolean> => {
+    setBusy(key);
+    try {
+      const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
+      const stored = res.plugins.find((e) => e.name === entry.name);
+      if (stored !== undefined) onStored(stored);
+      else onStoredAll(res.plugins);
+      dispatchPluginConfigSaved({ group: entry.name, card: card.name });
+      const on = entry.configuration.switch;
+      if (on !== undefined && values[on] === true) onSwitchedOn(stored ?? entry);
+      return true;
+    } catch (e) {
+      toastApiError(e);
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /** A switch: its own value, to its own entry, now. */
   const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
     if (busy !== null) return;
     const key = keyOf(entry.name, name);
     setFlipping((prev) => ({ ...prev, [key]: next }));
-    setBusy(key);
-    try {
-      const res = await api.adminPutPluginConfig(
-        { name: entry.name, values: { [name]: next } },
-        machine,
-      );
-      const stored = res.plugins.find((e) => e.name === entry.name);
-      if (stored !== undefined) onStored(stored);
-      else onStoredAll(res.plugins);
-      dispatchPluginConfigSaved({ group: entry.name, card: card.name });
-      if (next && name === entry.configuration.switch) onSwitchedOn(stored ?? entry);
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setFlipping((prev) => {
-        const rest = { ...prev };
-        delete rest[key];
-        return rest;
-      });
-      setBusy(null);
+    await write(entry, key, { [name]: next });
+    setFlipping((prev) => {
+      const rest = { ...prev };
+      delete rest[key];
+      return rest;
+    });
+  };
+
+  /** `GroupLayout.apply`: the card's own entry, now. */
+  const apply = async (values: Record<string, unknown>): Promise<boolean> => {
+    if (busy !== null) return false;
+    const stored = await write(card, keyOf(card.name, "apply"), values);
+    if (stored) {
+      for (const [name, field] of typedFields(card)) {
+        if (name in values && field.type !== "secret") patch(card.name, name, values[name]);
+      }
     }
+    return stored;
   };
 
   /** Saves the card: each changed entry in its own PUT, stopping at the first refusal. */
@@ -441,18 +472,17 @@ export function PluginCard({
     />
   ) : null;
 
-  return (
-    <PluginGroupPage
-      entry={card}
-      live={!switchedOff(card, viewOf(card))}
-      titled={titled}
-      drawn={drawnFields(card, viewOf(card))}
-      control={(name, field) => control(card, name, field)}
-      disabled={busy !== null}
-      onAction={(action) => onAction(card, action)}
-      locale={locale}
-      nested={nested.length > 0 ? nested : null}
-      footer={footer}
-    />
-  );
+  const page: PluginGroupPageProps = {
+    entry: card,
+    live: !switchedOff(card, viewOf(card)),
+    titled,
+    drawn: drawnFields(card, viewOf(card)),
+    control: (name, field) => control(card, name, field),
+    disabled: busy !== null,
+    onAction: (action) => onAction(card, action),
+    locale,
+    nested: nested.length > 0 ? nested : null,
+    footer,
+  };
+  return layout === undefined ? <PluginGroupPage {...page} /> : layout({ ...page, apply });
 }

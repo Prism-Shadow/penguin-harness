@@ -370,6 +370,7 @@ export {
   withPick,
 } from "./lib/permission-level";
 export type {
+  LevelBlock,
   PermissionLevel,
   PermissionMenuRow,
   PermissionPick,
