@@ -182,8 +182,8 @@ test("opens the installed workbenches without navigating away from the homepage"
       await workbench.locator("#ideas button").first().click();
       await expect(workbench.locator("#prompt")).not.toHaveValue("");
     } else {
-      await workbench.locator("[data-ticket]").first().click();
-      await expect(workbench.locator("#messages")).toContainText("sidebar");
+      await workbench.getByRole("button", { name: /earlier conversation/ }).click();
+      await expect(workbench.getByRole("log")).toContainText("sidebar");
     }
     await expect(page.getByRole("button", { name: "Play demo", exact: true })).toBeVisible();
     await catalog.click();
