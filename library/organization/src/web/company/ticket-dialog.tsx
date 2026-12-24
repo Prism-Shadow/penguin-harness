@@ -207,17 +207,17 @@ function draftOf(detail: OrgTicketDetail): TicketDraft {
  * What the draft changed, as the update body: empty when nothing did. A ticket always has an owner
  * and a title, so an emptied one is not sent (and holds Save, see the dialog).
  */
-function draftUpdate(detail: OrgTicketDetail, d: TicketDraft): OrgTicketUpdateRequest {
+function draftUpdate(base: OrgTicketDetail, d: TicketDraft): OrgTicketUpdateRequest {
   const body: OrgTicketUpdateRequest = {};
-  if (d.title.trim() && d.title.trim() !== detail.title) body.title = d.title.trim();
-  if (d.owner !== "" && d.owner !== detail.owner) body.owner = d.owner;
-  if (d.parent !== (detail.parent ?? "")) body.parent = d.parent === "" ? null : d.parent;
+  if (d.title.trim() && d.title.trim() !== base.title) body.title = d.title.trim();
+  if (d.owner !== "" && d.owner !== base.owner) body.owner = d.owner;
+  if (d.parent !== (base.parent ?? "")) body.parent = d.parent === "" ? null : d.parent;
   const notify = splitPrincipalList(d.notify);
-  if (notify.join(",") !== detail.notify.join(",")) body.notify = notify;
-  if (d.priority !== detail.priority) body.priority = d.priority;
-  if (d.due !== (detail.due ?? "")) body.due = d.due === "" ? null : d.due;
+  if (notify.join(",") !== base.notify.join(",")) body.notify = notify;
+  if (d.priority !== base.priority) body.priority = d.priority;
+  if (d.due !== (base.due ?? "")) body.due = d.due === "" ? null : d.due;
   for (const text of ["goal", "acceptanceCriteria", "result"] as const)
-    if (d[text] !== detail[text]) body[text] = d[text];
+    if (d[text] !== base[text]) body[text] = d[text];
   return body;
 }
 
@@ -291,6 +291,8 @@ function TicketDialog({
   const [contextOrg, setContextOrg] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [draft, setDraft] = useState<TicketDraft | null>(null);
+  /** The ticket as it stood when the form opened: what others write meanwhile is not a change of it. */
+  const [base, setBase] = useState<OrgTicketDetail | null>(null);
   const [confirmUnblock, setConfirmUnblock] = useState(false);
   /** The block form's fields while it is open: why, and on whom the ticket waits. */
   const [blockDraft, setBlockDraft] = useState({ reason: "", by: "" });
@@ -306,7 +308,7 @@ function TicketDialog({
   const { tickets: ticketsVersion, runs: runsVersion } = company.versions;
   /** What Save would send; empty while nothing changed. */
   const pendingUpdate =
-    detail === null || editing !== "ticket" || draft === null ? {} : draftUpdate(detail, draft);
+    base === null || editing !== "ticket" || draft === null ? {} : draftUpdate(base, draft);
   const titleEmpty = editing === "ticket" && draft?.title.trim() === "";
   /** Something is typed that closing would lose; an emptied title is too, though it holds Save. */
   const dirty =
@@ -392,6 +394,7 @@ function TicketDialog({
 
   const startEdit = () => {
     if (detail === null) return;
+    setBase(detail);
     setDraft(draftOf(detail));
     setEditing("ticket");
   };

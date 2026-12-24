@@ -4,6 +4,7 @@
  * fields and texts in place, under the settings commit model, against a fake of the ticket routes.
  *
  * - Save waits for an edit and writes it at once, with no second question.
+ * - What an employee writes while the form is open is not written over: only the edit is sent.
  * - An emptied title is named under it when Save is pressed, and nothing is sent.
  * - Leaving with unsaved edits asks first — its Cancel, and the dialog's close —
  *   "keep editing" keeps the text; an untouched form closes without a question.
@@ -37,6 +38,8 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
+  settle,
   type,
   unmountAll,
   waitFor,
@@ -65,9 +68,11 @@ const TICKET: OrgTicketDetail = {
 
 const ORG = "/api/projects/p1/organizations/acme";
 
+let ticket: OrgTicketDetail;
+
 /** The ticket's routes: GET reads it, PUT merges the update into it and answers it. */
 function ticketServer(): FakeFetch {
-  let ticket = { ...TICKET };
+  ticket = { ...TICKET };
   return stubFetch((req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
@@ -103,9 +108,13 @@ function ticketServer(): FakeFetch {
   });
 }
 
+/** What the server says when a ticket was written elsewhere. */
+let writtenElsewhere: () => void;
+
 /** Opens the ticket the way every company surface does: by naming it in the shell state. */
 function OpenTicket() {
   const company = useCompany();
+  writtenElsewhere = company.ticketsChanged;
   useEffect(() => {
     company.openTicket("p1", "acme", "T-1");
     // Once, on mount.
@@ -168,6 +177,24 @@ describe("editing a ticket", () => {
     expect(network.requests.find((r) => r.method === "PUT")!.body).toEqual({
       goal: "Ship the guide and the FAQ",
     });
+  });
+
+  it("sends only the edit when an employee wrote the result meanwhile", async () => {
+    const network = await openTicket();
+    await edit();
+    await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
+    ticket = { ...ticket, result: "The guide is in docs/install.md" };
+    const reads = () => network.requests.filter((r) => r.path === `${ORG}/tickets/T-1`).length;
+    const before = reads();
+    await run(writtenElsewhere);
+    await waitFor(() => reads() > before);
+    await settle();
+    await click(button(en.common.save));
+    await waitFor(() => network.requests.some((r) => r.method === "PUT"));
+    expect(network.requests.find((r) => r.method === "PUT")!.body).toEqual({
+      goal: "Ship the guide and the FAQ",
+    });
+    expect(ticket.result).toBe("The guide is in docs/install.md");
   });
 
   it("names an emptied title on Save, and sends nothing", async () => {
