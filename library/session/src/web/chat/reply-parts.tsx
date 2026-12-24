@@ -489,10 +489,13 @@ export function useReplyParts({
     scroller.addEventListener("focusout", look);
     for (const type of ["wheel", "pointerdown", "touchstart"])
       scroller.addEventListener(type, letGo, { passive: true });
+    // Asked of the range: the selection leaves out what has no text to see at its ends.
     const reachesOver = () => {
       const picked = document.getSelection();
+      if (picked === null || picked.isCollapsed || picked.rangeCount === 0) return false;
+      const range = picked.getRangeAt(0);
       const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
-      return picked !== null && [...spacers].some((spacer) => picked.containsNode(spacer, true));
+      return [...spacers].some((spacer) => range.intersectsNode(spacer));
     };
     const ask = () => {
       askedUntil.current = performance.now() + KEY_MS;

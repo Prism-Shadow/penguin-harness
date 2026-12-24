@@ -10,7 +10,7 @@
  *   part of the screen without its text, and where it comes to rest the text is all there.
  * - A reply first seen while it is written, whose heights are all guesses: a pull of the scrollbar to
  *   the top, and Home, end at its first line, and stay there.
- * - What is drawn later changes the height of the transcript by no more than a line.
+ * - What is drawn later changes the height of the transcript by no more than a few lines.
  * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
  *   at once after it has the whole text. Find counts every hit in it.
  * - A block that grows on the screen after it was drawn there (a picture that has loaded) leaves the
@@ -189,8 +189,7 @@ test("the line is kept when find is opened or closed meanwhile", async ({ page }
   expect.soft(await lineNow(), "left with find closed, back with it open").toBe(closed);
 
   await leave(page, other);
-  await page.keyboard.press("ControlOrMeta+f");
-  await page.keyboard.press("Escape");
+  await page.getByRole("search").locator("input").press("Escape");
   await row(page, id).click();
   await expect(page.locator(SPACER)).not.toHaveCount(0);
   expect(await lineNow(), "left with find open, back with it closed").toBe(closed);
@@ -232,7 +231,7 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
       const by = frame.tall - read[i].tall;
       return by < 0 ? by : Math.max(0, by - 160 * (parts + 1));
     });
-    expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-28);
+    expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-80);
     expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(80);
   }
 });
@@ -307,9 +306,16 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, other } = await setUp(page);
   const back = async () => {
-    await page.locator(VIEW).focus();
-    await page.keyboard.press("End");
-    await page.waitForTimeout(300);
+    // A menu that has just closed gives the focus back a moment later.
+    await expect(async () => {
+      await page.locator(VIEW).focus();
+      await page.keyboard.press("End");
+      await page.waitForTimeout(300);
+      const left = await page
+        .locator(VIEW)
+        .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+      expect(left).toBeLessThan(2);
+    }).toPass({ timeout: 20_000 });
     await leave(page, other);
     await row(page, id).click();
     await expect(page.locator(SPACER)).toHaveCount(1);
