@@ -46,7 +46,6 @@ import type { ModelRefDto, UsageBucket, UsageResponse } from "@prismshadow/pengu
 import {
   Alert,
   AlertAction,
-  AlertDescription,
   AlertTitle,
   Button,
   Card,
@@ -104,7 +103,7 @@ import {
   rangeDays,
   type EntityCounts,
   type RangePreset,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 import { ModelMark, ModelName } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -284,7 +283,8 @@ export function UsagePage() {
    * changes nothing (the panel's fetch effect depends on that identity).
    */
   const [loaded, setLoaded] = useState<LoadedRange>(() => ({ preset, from, to }));
-  const [error, setError] = useState<ReactNode>(null);
+  /** Why the newest read failed; it stands until one succeeds. */
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
 
   /** Dashboard reads so far: only the newest one's answer is applied. */
   const asked = useRef(0);
@@ -294,7 +294,6 @@ export function UsagePage() {
     // The notice must acknowledge the errors fetched for this visit, not the timestamp
     // cached when the app started; otherwise those errors return as unread after a reload.
     refreshProjectTodos(projectId);
-    setError(null);
     try {
       // The trailing presets recompute their window at load time, so a reload
       // keeps trailing "now"; the calendar presets use the stored date pair.
@@ -315,15 +314,15 @@ export function UsagePage() {
       setData(scoped(projectId, res));
       setModels(scoped(projectId, res.models));
       setLoaded({ preset, ...range });
+      setFailed(null);
     } catch (e) {
-      if (ask === asked.current) {
-        setError(failureNode(e, { what: "the Cost Center could not be loaded" }));
-      }
+      if (ask === asked.current) setFailed({ cause: e });
     }
   }, [projectId, preset, from, to, agentFilter, modelFilter?.provider, modelFilter?.modelId]);
 
   useEffect(() => {
     setData(null);
+    setFailed(null);
     void load();
   }, [load]);
 
@@ -587,35 +586,31 @@ export function UsagePage() {
         </Alert>
       )}
 
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertTitle>{S.usage.title}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="sm" onClick={() => void load()}>
-              {S.common.retry}
-            </Button>
-          </AlertAction>
-        </Alert>
+      {failed !== null && (
+        <ReadFailed
+          title={S.readFailed.usage}
+          cause={failed.cause}
+          context={{ what: "the Cost Center could not be loaded" }}
+          onRetry={load}
+        />
       )}
 
       {/* The three periods: today, the last 7 days, all time. Their descriptions rewrap as the page
           widens or narrows (a sidebar fold): the block follows its height so the charts glide. */}
-      <SettledHeight swapKey={data ? "data" : "loading"}>
+      <SettledHeight swapKey={data ? "data" : failed ? "failed" : "loading"}>
         {data ? (
           <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
             <SummaryStat title={S.usage.today} bucket={data.summary.today} currency={currency} />
             <SummaryStat title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
             <SummaryStat title={S.usage.total} bucket={data.summary.total} currency={currency} />
           </StatGroup>
-        ) : (
+        ) : failed === null ? (
           <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
             <Skeleton className="h-28" />
             <Skeleton className="h-28" />
             <Skeleton className="h-28" />
           </StatGroup>
-        )}
+        ) : null}
       </SettledHeight>
 
       {/* Time-series charts over the shared range and precision: requests and success rate by
@@ -676,9 +671,9 @@ export function UsagePage() {
             />
           </ChartCard>
         </div>
-      ) : (
+      ) : failed === null ? (
         <Skeleton aria-busy className="h-72" />
-      )}
+      ) : null}
 
       {/* Tool requests over the range, by what they were for (only while there are any). */}
       {data && data.tools.length > 0 && (
