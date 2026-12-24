@@ -87,6 +87,8 @@ export function design() {
     // At work it says so itself.
     if (el.matches("[aria-busy=true]") || /(…|\.\.\.)$/.test(words(el))) continue;
     if (el.getAnimations({ subtree: true }).some((a) => a.playState === "running")) continue;
+    // An edit form's Save waits for a change, and what it waits for can't be read off the page.
+    if (/^(save|保存)/i.test(words(el))) continue;
     const linked = (el.getAttribute("aria-describedby") ?? "")
       .split(/\s+/)
       .some((id) => document.getElementById(id)?.innerText?.trim());
@@ -142,6 +144,9 @@ export function design() {
   /** A box that holds content: no control, no picture, no table, and not the window's own frame. */
   const holds = (el) => {
     const b = box(el);
+    // A code block: what it says is mostly code, whatever its padding or its Copy button.
+    const code = [...el.querySelectorAll("pre")].reduce((sum, e) => sum + words(e).length, 0);
+    if (code > 0 && code > words(el).length / 2) return false;
     return (
       b.width >= 120 &&
       b.height >= 44 &&
@@ -150,7 +155,8 @@ export function design() {
         `${CONTROL}, label, table, pre, code, kbd, img, video, canvas, iframe, fieldset`,
       ) &&
       !el.querySelector(":scope > input, :scope > textarea") &&
-      !el.closest("table, pre, label")
+      // Hidden from a screen reader is a drawing of a box, not one that holds anything.
+      !el.closest("table, pre, label, [aria-hidden=true]")
     );
   };
   const cards = all.filter(
@@ -200,7 +206,14 @@ export function design() {
     const texts = new Map();
     for (const row of rows)
       for (const e of [row, ...row.querySelectorAll("*")]) {
-        if (!own(e) || !shown(e) || forReaders(e) || e.closest(CONTROL) !== row.closest(CONTROL))
+        // The words inside a drawing, a chart's axis say, are the drawing's.
+        if (
+          e.closest("svg") ||
+          !own(e) ||
+          !shown(e) ||
+          forReaders(e) ||
+          e.closest(CONTROL) !== row.closest(CONTROL)
+        )
           continue;
         const key = `${path(e, row)}|${e.innerText.replace(/\s+/g, " ").trim()}`;
         texts.set(key, [...(texts.get(key) ?? []), { e, row }]);

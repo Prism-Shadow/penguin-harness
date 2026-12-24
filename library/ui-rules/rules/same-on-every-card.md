@@ -19,6 +19,7 @@ ruled: 2026-12-25, the same fact on every card was refused
 
 - It is a unit, the name of a value beside it, or a column of a table.
 - It is a button.
+- It is a word in a chart or a drawing, such as its axis.
 
 ## Bad
 
@@ -31,5 +32,5 @@ ruled: 2026-12-25, the same fact on every card was refused
 
 ```html
 <style>body{font:16px sans-serif;margin:24px;color:#222;background:#fff} ul{list-style:none;padding:0} button{background:#fff;border:1px solid #bbb;border-radius:8px;padding:8px 12px} .main{background:#222;color:#fff} :focus-visible{outline:2px solid #06c;outline-offset:2px} li{height:90px;width:300px;border-bottom:1px solid #ddd} .far{margin-top:24px}</style>
-<h1>Stock</h1><ul><li><b>Tea</b><div class="far">In stock <i>12</i></div></li><li><b>Milk</b><div class="far">In stock <i>7</i></div></li><li><b>Rice</b><div class="far">In stock <i>30</i></div></li><li><b>Salt</b><div class="far">In stock <i>4</i></div></li></ul>
+<h1>Stock</h1><ul><li><b>Tea</b><div class="far">In stock <i>12</i></div><svg width="80" height="20"><text x="0" y="14">Mon</text></svg></li><li><b>Milk</b><div class="far">In stock <i>7</i></div><svg width="80" height="20"><text x="0" y="14">Mon</text></svg></li><li><b>Rice</b><div class="far">In stock <i>30</i></div><svg width="80" height="20"><text x="0" y="14">Mon</text></svg></li><li><b>Salt</b><div class="far">In stock <i>4</i></div><svg width="80" height="20"><text x="0" y="14">Mon</text></svg></li></ul>
 ```
