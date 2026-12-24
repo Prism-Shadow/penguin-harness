@@ -28,6 +28,7 @@ const PAGES = [
   {
     path: "/models?projectSettings=multimodal",
     read: /\/voice-polish\/settings/,
+    http: true,
     says: "无法加载语音输入设置",
   },
   { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥保险柜" },
@@ -51,6 +52,17 @@ const PAGES = [
   },
 ];
 
+/** Refuses a read, over the socket or, for the few that go beside it, over HTTP; ends it when called. */
+async function refuse(page, socket, { read, http }) {
+  if (!http) return socket.answer("GET", read, REFUSED);
+  const refused = (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: REFUSED.status, json: REFUSED.body })
+      : route.fallback();
+  await page.route(read, refused);
+  return () => page.unroute(read, refused);
+}
+
 /** Signs in as the administrator, whose pages these all are, with the socket whose calls a case refuses. */
 async function start(page, { of, path }) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -72,7 +84,7 @@ for (const one of PAGES) {
     page,
   }) => {
     const { socket, path } = await start(page, one);
-    const works = socket.answer("GET", one.read, REFUSED);
+    const works = await refuse(page, socket, one);
     await page.goto(path);
     const alert = failed(page, one.says);
     await expect(alert).toBeVisible({ timeout: 30_000 });
@@ -84,7 +96,7 @@ for (const one of PAGES) {
     await expect(retry).toHaveAttribute("aria-disabled", "true");
     await expect(retry).not.toHaveAttribute("aria-disabled", "true");
     await expect(retry).toBeFocused();
-    works();
+    await works();
     await page.keyboard.press("Enter");
     await expect(alert).toHaveCount(0);
     await expect(grey(page)).toHaveCount(0);
