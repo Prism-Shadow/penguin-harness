@@ -117,7 +117,7 @@ describe("picking a Session's sandbox from the composer", () => {
       noNetworkSupported: false,
       localNetworkSupported: false,
       maskPathsSupported: false,
-  closedTempSupported: false,
+      closedTempSupported: false,
       unavailableBackends: [],
     });
   });
