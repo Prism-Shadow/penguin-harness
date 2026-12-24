@@ -21,7 +21,7 @@ import {
 import { CircleStopIcon, ImageIcon, ImageOffIcon, UnplugIcon } from "lucide-react";
 import * as api from "./api.js";
 import type { Job, Outcome, Picture, Ratio, Setup } from "./api.js";
-import { BriefBox, SetupNotice } from "./brief-box.js";
+import { BRIEF_FORM, BriefBox, SetupNotice } from "./brief-box.js";
 import type { Draft, Sent } from "./brief-box.js";
 import { Past } from "./past.js";
 import { Stage } from "./stage.js";
@@ -36,8 +36,6 @@ const ratioOf = (ratio: Ratio) => {
   const [width, height] = ratio.split(":").map(Number) as [number, number];
   return width / height;
 };
-const referencesOf = (job: Job) =>
-  (job.references ?? []).map(({ name }) => api.referenceUrl(job, name));
 
 /** What the message box holds, and a number that changes with each brief that is opened in it. */
 type Open = Draft & { turn: number; references: readonly string[]; goingOn: boolean };
@@ -52,7 +50,7 @@ const reopened = (turn: number, job: Job): Open => ({
   turn,
   prompt: job.prompt,
   ratio: job.ratio,
-  references: referencesOf(job),
+  references: (job.references ?? []).map(({ name }) => api.referenceUrl(job, name)),
   goingOn: false,
 });
 
@@ -64,7 +62,6 @@ function App() {
   const [outcomes, setOutcomes] = useState<Record<string, Outcome | "unreadable">>({});
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
   const [stopping, setStopping] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState(false);
   const [past, setPast] = useState(() => window.innerWidth >= WIDE);
   const main = useRef<HTMLElement>(null);
 
@@ -159,18 +156,9 @@ function App() {
       started,
       ...(Array.isArray(all) ? all : []).filter((j) => j.id !== started.id),
     ]);
-    choose(started);
-  };
-  const retry = async ({ prompt, ratio, ...again }: Job) => {
-    setRetrying(true);
-    try {
-      const files = await Promise.all(referencesOf({ prompt, ratio, ...again }).map(api.readFile));
-      await send({ prompt, ratio, files });
-    } catch (error) {
-      api.say(error);
-    } finally {
-      setRetrying(false);
-    }
+    // The box stays as it is: it holds this very brief.
+    setCurrent(started.id);
+    setOpen((now) => ({ ...now, prompt, goingOn: false }));
   };
   const stop = async (stopped: Job) => {
     setStopping(stopped.id);
@@ -294,66 +282,62 @@ function App() {
         }`}
       >
         {!job ? (
-          <div className="my-auto flex w-full flex-col items-center gap-4">
-            <Empty className="flex-none">
-              <EmptyHeader>
-                <EmptyTitle>{S.ask}</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
-            {box}
-            <Suggestions className="max-w-full flex-wrap justify-center">
-              {S.ideas.map(({ name, prompt }) => (
-                <Suggestion
-                  key={name}
-                  suggestion={prompt}
-                  onClick={() => {
-                    setOpen((now) => ({ ...now, prompt }));
-                    write();
-                  }}
-                >
-                  {name}
-                </Suggestion>
-              ))}
-            </Suggestions>
-          </div>
-        ) : (
-          <>
-            {outcome === undefined ? (
-              <div className="flex-1" />
-            ) : outcome === "unreadable" ? (
-              <Middle icon={<UnplugIcon />} title={S.retrieval} description={S.retrievalText} />
-            ) : pictures.length === 0 && !working ? (
-              <Middle
-                icon={outcome.stopped ? <CircleStopIcon /> : <ImageOffIcon />}
-                title={outcome.stopped ? S.cancelled : S.failed}
-                description={outcome.stopped ? "" : outcome.reason}
-              >
-                {ready && (
-                  <Button variant="outline" disabled={retrying} onClick={() => void retry(job)}>
-                    {S.retry}
-                  </Button>
-                )}
-              </Middle>
-            ) : (
-              <Stage
-                key={job.id}
-                pictures={pictures}
-                ratio={ratioOf(job.ratio)}
-                alt={job.prompt}
-                waiting={
-                  !working
-                    ? null
-                    : stopping === job.id
-                      ? S.stopping
-                      : pictures.length > 0
-                        ? S.more
-                        : S.running
-                }
-                onGoOn={ready?.takesReferences ? goOn : null}
-              />
+          <Empty className="mt-auto flex-none">
+            <EmptyHeader>
+              <EmptyTitle>{S.ask}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : outcome === undefined ? (
+          <div className="flex-1" />
+        ) : outcome === "unreadable" ? (
+          <Middle icon={<UnplugIcon />} title={S.retrieval} description={S.retrievalText} />
+        ) : pictures.length === 0 && !working ? (
+          <Middle
+            icon={outcome.stopped ? <CircleStopIcon /> : <ImageOffIcon />}
+            title={outcome.stopped ? S.cancelled : S.failed}
+            description={outcome.stopped ? "" : outcome.reason}
+          >
+            {ready && (
+              <Button variant="outline" type="submit" form={BRIEF_FORM}>
+                {S.retry}
+              </Button>
             )}
-            {box}
-          </>
+          </Middle>
+        ) : (
+          <Stage
+            key={job.id}
+            pictures={pictures}
+            ratio={ratioOf(job.ratio)}
+            alt={job.prompt}
+            waiting={
+              !working
+                ? null
+                : stopping === job.id
+                  ? S.stopping
+                  : pictures.length > 0
+                    ? S.more
+                    : S.running
+            }
+            onGoOn={ready?.takesReferences ? goOn : null}
+          />
+        )}
+        {/* One place for both layouts: the box keeps its text, its files and the caret as a brief is sent. */}
+        {box}
+        {!job && (
+          <Suggestions className="mb-auto max-w-full flex-wrap justify-center pt-2">
+            {S.ideas.map(({ name, prompt }) => (
+              <Suggestion
+                key={name}
+                suggestion={prompt}
+                onClick={() => {
+                  setOpen((now) => ({ ...now, prompt }));
+                  write();
+                }}
+              >
+                {name}
+              </Suggestion>
+            ))}
+          </Suggestions>
         )}
       </main>
       {past && hasPast && (

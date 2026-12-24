@@ -37,6 +37,9 @@ const MAX_REFERENCES = 8;
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_ALL_BYTES = 36 * 1024 * 1024;
 
+/** The box is this form: a button elsewhere on the page can send it. */
+export const BRIEF_FORM = "brief";
+
 export type Draft = { prompt: string; ratio: Ratio };
 export type Sent = Draft & { files: File[] };
 
@@ -71,8 +74,9 @@ export function BriefBox({
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
   const [loaded, setLoaded] = useState(references.length === 0);
-  // The files the box started with, to tell them from those a person added.
-  const given = useRef(new WeakSet<File>());
+  // The files of the brief as it was drawn, to tell when a person changed them.
+  const [drawn, setDrawn] = useState<readonly File[]>([]);
+  const blocked = model === null || !loaded || draft.prompt.trim() === "";
 
   return (
     <div className="flex flex-col gap-2">
@@ -82,6 +86,7 @@ export function BriefBox({
         </Alert>
       )}
       <PromptInput
+        id={BRIEF_FORM}
         variant="raised"
         globalDrop
         accept={TYPES}
@@ -94,7 +99,9 @@ export function BriefBox({
               : S.referenceCount,
           )
         }
+        // Always false: the box goes on holding the brief whose picture stands over it.
         onSubmit={async ({ text, files }) => {
+          if (blocked || sending) return false;
           setProblem("");
           setSending(true);
           try {
@@ -105,22 +112,21 @@ export function BriefBox({
             )
               throw new Told(S.referenceSize);
             await onSend({ prompt: text.trim(), ratio: draft.ratio, files });
-            return true;
+            setDrawn(files);
           } catch (error) {
             setProblem(words(error));
-            // The words and the reference images stay for another try.
-            return false;
           } finally {
             setSending(false);
           }
+          return false;
         }}
       >
         <Given
           urls={references}
-          given={given.current}
-          onDone={(whole) => {
+          onDone={(files) => {
             setLoaded(true);
-            if (!whole) setProblem(S.referenceMissing);
+            setDrawn(files);
+            if (files.length < references.length) setProblem(S.referenceMissing);
           }}
         />
         <PromptInputHeader>
@@ -173,11 +179,11 @@ export function BriefBox({
               original === null ||
               draft.prompt.trim() !== original.prompt ||
               draft.ratio !== original.ratio ||
-              files.length !== references.length ||
-              files.some((file) => !given.current.has(file))
+              files.length !== drawn.length ||
+              files.some((file) => !drawn.includes(file))
             }
             sending={sending}
-            blocked={model === null || !loaded || draft.prompt.trim() === ""}
+            blocked={blocked}
             onStop={onStop}
           />
         </PromptInputFooter>
@@ -189,12 +195,11 @@ export function BriefBox({
 /** Reads the pictures the box starts with from the server and stages them. */
 function Given({
   urls,
-  given,
   onDone,
 }: {
   urls: readonly string[];
-  given: WeakSet<File>;
-  onDone: (whole: boolean) => void;
+  /** Those that could be read. */
+  onDone: (files: readonly File[]) => void;
 }) {
   const { addFiles } = usePromptInput();
   const add = useRef(addFiles);
@@ -212,14 +217,13 @@ function Given({
     ).then((read) => {
       if (over) return;
       const files = read.filter((file) => file !== null);
-      for (const file of files) given.add(file);
       if (files.length) add.current(files);
-      done.current(files.length === read.length);
+      done.current(files);
     });
     return () => {
       over = true;
     };
-  }, [given]);
+  }, []);
   return null;
 }
 
