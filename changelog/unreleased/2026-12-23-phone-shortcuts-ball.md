@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feature
 - **Scope:** `web`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2472](https://github.com/Prism-Shadow/penguin-harness/pull/2472)
 
 [中文版](2026-12-23-phone-shortcuts-ball.zh.md)
 
