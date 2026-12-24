@@ -4,6 +4,8 @@ A short label for a control, shown on hover or keyboard focus.
 
 Import from `@prismshadow/penguin-kit`: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `useTooltipArea`, `TooltipHints`.
 
+**On an app's page the server has set up `KitProvider`, `TooltipProvider` and `Toaster` already.** Leave them out of yours.
+
 ## Props
 
 - **Tooltip** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disableHoverablePopup?: boolean`, `trackCursorAxis?: "both" | "none" | "x" | "y"`, `disabled?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`

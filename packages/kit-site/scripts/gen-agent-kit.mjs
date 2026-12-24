@@ -127,6 +127,9 @@ function exampleOf(slug) {
   return fits.find((e) => e.lines >= 12) ?? fits[0]
 }
 
+/** What a page of an app must leave out of the kit's own examples. */
+const SET_UP = "**On an app's page the server has set up `KitProvider`, `TooltipProvider` and `Toaster` already.** Leave them out of yours."
+
 const files = new Map()
 
 for (const p of site.components) {
@@ -147,6 +150,7 @@ for (const p of site.components) {
         "",
         `Import from \`@prismshadow/penguin-kit\`: ${names.map((n) => `\`${n}\``).join(", ")}.`,
         "",
+        ...(/<(KitProvider|Toaster|TooltipProvider)\b/.test(keep.map((k) => k.text).join("") + (example?.src ?? "")) ? [SET_UP, ""] : []),
         ...(props.length ? ["## Props", "", ...props.map(([n, text]) => `- **${n}** ${text}`), ""] : []),
         ...keep.flatMap((s) => [`## ${s.heading}`, "", mdxToMarkdown(s.text, { examples: "omit", kitStrings, link: linkFrom("") }), ""]),
         ...(example ? ["## A whole example", "", "```tsx", example.src.trim(), "```", ""] : []),

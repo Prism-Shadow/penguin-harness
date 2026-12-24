@@ -4,6 +4,8 @@ A short message about something that just happened, which goes away on its own.
 
 Import from `@prismshadow/penguin-kit`: `Toaster`, `Toast`, `ToastAction`, `ToastClose`, `ToastContent`, `ToastDescription`, `ToastPortal`, `ToastProvider`, `ToastTitle`, `ToastViewport`, `createToastManager`, `toast`, `useToastManager`, `PROGRESS_REVEAL_MS`, `PROGRESS_DONE_STAY_MS`, `startProgress`.
 
+**On an app's page the server has set up `KitProvider`, `TooltipProvider` and `Toaster` already.** Leave them out of yours.
+
 ## Props
 
 - **Toaster** `timeout?: number`, `limit?: number`, `toastManager?: ToastManager<any>`, `position?: "bottom-center" | "bottom-left" | "bottom-right" | "top-center" | "top-left" | "top-right"`, `closeButton?: boolean`, `duration?: number`
