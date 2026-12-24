@@ -247,7 +247,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sidebarCollapsed",
     scope: "browser",
-    why: "Whether the sidebar is a narrow rail; chrome layout, holds no entity.",
+    why: "Whether the sidebar is hidden; chrome layout, holds no entity.",
   },
   {
     kind: "exact",

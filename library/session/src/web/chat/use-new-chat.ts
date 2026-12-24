@@ -1,6 +1,6 @@
 /**
- * The generic "New chat" as one hook, so every entry point that names nothing — the collapsed
- * rail's entry, the `chat.new` shortcut — does what the sidebar's pinned button does: park any
+ * The generic "New chat" as one hook, so every entry point that names nothing — the
+ * `chat.new` shortcut — does what the sidebar's pinned button does: park any
  * typed-but-unsent draft text and release a text-less draft's leftover selections
  * (prepareNewChatDraft, which says why every entry point must), then open the draft page, which
  * starts on the Project's new-chat defaults.
