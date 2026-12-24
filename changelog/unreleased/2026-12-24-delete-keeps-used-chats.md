@@ -12,6 +12,7 @@ Clean up old chats and Manage chats in Settings › Storage, and Archived chats,
 
 - `POST /api/me/archived-sessions/delete` takes `until` beside `sessionIds`. Sessions active, archived or unarchived after that time, or in use, stay and are named in `kept`. Without `until` it works as before.
 - A Session counts as in use from the moment a message to it is accepted, also while it is still being loaded.
+- A message to a subagent counts as activity of its conversation, which moves up in the lists by last activity. A delete keeps a Session while a subagent below it is in use or was used since.
 - A Session another request is deleting counts as done once it is gone.
 - A delete by filter with `until` also leaves alone what is used or unarchived while it goes on.
 - `GET /api/me/storage/sessions` answers with `asOf`, the time the list was read. From a server without it, the page deletes nothing and says why.
