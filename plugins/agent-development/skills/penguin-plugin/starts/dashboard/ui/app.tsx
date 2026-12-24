@@ -232,7 +232,8 @@ function App() {
               </SectionHeader>
               <SectionContent>
                 <ChartContainer config={chart} className="aspect-auto h-64 w-full">
-                  <BarChart data={daily}>
+                  {/* Room on the right for half of the last date, also in large text. */}
+                  <BarChart data={daily} margin={{ right: 20 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis
                       dataKey="day"
