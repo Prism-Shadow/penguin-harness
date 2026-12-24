@@ -124,10 +124,11 @@ function NewChannelButton({
         orgId={orgId}
         taken={taken}
         onClose={() => setOpen(false)}
-        onCreated={(channel) => {
-          setOpen(false);
+        onCreated={(channel, away) => {
           toast.success(S.company.channels.created);
           void company.reloadChannels();
+          if (away) return;
+          setOpen(false);
           navigate(orgChannelPath(projectId, orgId, channel.channelId));
           onNavigate?.();
         }}

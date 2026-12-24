@@ -399,7 +399,17 @@ export function AgentsPage() {
    * The dialog created an Agent: close it, and land on the new Agent's settings — on the machine
    * it was created on, whose list is read again for its card.
    */
-  const onCreated = async (createdId: string, machineId: string | null) => {
+  const onCreated = async (
+    createdId: string,
+    machineId: string | null,
+    _agent: AgentSummary,
+    away: boolean,
+  ) => {
+    if (away) {
+      if (machineId !== null) reloadMachine(machineId);
+      else await reloadAgents();
+      return;
+    }
     setCreateOpen(false);
     if (machineId !== null) {
       reloadMachine(machineId);

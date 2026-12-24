@@ -45,14 +45,18 @@ import {
 import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
-  ApiError,
   S,
   apiErrorText,
   failureNode,
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
-import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
@@ -175,12 +179,8 @@ function FormDialog({
   );
 }
 
-/** The error codes that are about the id the user typed; every other failure is the form's. */
-const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
-
 /** What the id field says about what was typed, in the reader's language. */
-function idProblemText(problem: ChannelIdProblem): string {
-  if (problem === "required") return S.company.channels.idRequired;
+function idProblemText(problem: Exclude<ChannelIdProblem, "required">): string {
   if (problem === "reserved") return S.company.channels.idReserved;
   if (problem === "taken") return S.company.channels.idTaken;
   return S.company.channels.idHint;
@@ -193,7 +193,8 @@ interface NewChannelDialogProps {
   /** Every channel id the listing holds, so a duplicate is refused before it collides. */
   taken: readonly string[];
   onClose: () => void;
-  onCreated: (channel: OrgChannelItem) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes to the channel. */
+  onCreated: (channel: OrgChannelItem, away: boolean) => void;
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
@@ -218,10 +219,16 @@ function NewChannelForm({
   /** What the server refused about the id; cleared by the next edit of it. */
   const [refusedId, setRefusedId] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
+  const ids = useSemanticId({ typed: channelId, name, kind: "channel", taken });
   const id = channelId.trim();
-  const problem = channelIdProblem(id, taken);
+  // The id is made from the name; a typed one is checked.
+  const found = channelIdProblem(id, taken);
+  const problem = found === "required" ? null : found;
+  const nameMissing = name.trim() === "" && id === "";
   // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
   const [submitted, setSubmitted] = useState(false);
   const idError = refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
@@ -229,28 +236,36 @@ function NewChannelForm({
   const submit = async () => {
     if (busy) return;
     setSubmitted(true);
-    if (problem !== null) {
-      // The id field marks itself invalid on this render; put the caret in it.
+    if (problem !== null || nameMissing) {
+      // The field marks itself invalid on this render; put the caret in it.
       focusFirstInvalid();
       return;
     }
-    setBusy(true);
+    const current = run.start();
     setFormError(null);
     try {
-      const created = await api.createOrgChannel(projectId, orgId, {
-        channelId: id,
-        ...(name.trim() !== "" ? { name: name.trim() } : {}),
-        ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
-      });
+      const created = await ids.create(
+        (made) =>
+          api.createOrgChannel(projectId, orgId, {
+            channelId: made,
+            ...(name.trim() !== "" ? { name: name.trim() } : {}),
+            ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
+          }),
+        current,
+      );
       // Saved: forget the form now, not at unmount. The sidebar opens the new channel next, and the
       // leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(created);
+      if (!current.left) discardUnsaved(form.scope);
+      onCreated(created, current.left);
     } catch (e) {
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) setRefusedId(apiErrorText(e));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "a channel could not be created");
+        return;
+      }
+      if (ids.refusesTyped(e)) setRefusedId(apiErrorText(e));
       else setFormError(failureNode(e, { what: "a channel could not be created" }));
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
@@ -260,7 +275,7 @@ function NewChannelForm({
       requestClose={requestClose}
       footer={
         <>
-          <Button variant="outline" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button disabled={busy} onClick={() => void submit()}>
@@ -271,31 +286,14 @@ function NewChannelForm({
       }
     >
       <FieldGroup className="gap-4">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the channel is where anyone starts anyway. */}
+        {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
         <TextField
           label={S.company.channels.nameField}
-          optional
           value={name}
-          info={S.company.channels.nameHint}
+          error={submitted && nameMissing ? S.company.channels.nameRequired : undefined}
           autoFocus
           disabled={busy}
           onChange={(next) => form.patch({ name: next })}
-        />
-        <SemanticIdField
-          projectId={projectId}
-          kind="channel"
-          label={S.company.channels.idField}
-          hint={S.company.channels.idHint}
-          value={channelId}
-          source={name}
-          taken={taken}
-          error={idError}
-          disabled={busy}
-          onChange={(next) => {
-            form.patch({ channelId: next });
-            setRefusedId(undefined);
-          }}
         />
         <TextField
           label={S.company.channels.purpose}
@@ -305,6 +303,22 @@ function NewChannelForm({
           info={S.company.channels.purposeHint}
           disabled={busy}
           onChange={(next) => form.patch({ purpose: next })}
+        />
+        <SemanticIdDetails
+          projectId={projectId}
+          kind="channel"
+          label={S.company.channels.idField}
+          hint={S.company.channels.idHint}
+          value={channelId}
+          made={ids.value}
+          source={name}
+          taken={taken}
+          error={idError}
+          disabled={busy}
+          onChange={(next) => {
+            form.patch({ channelId: next });
+            setRefusedId(undefined);
+          }}
         />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
       </FieldGroup>

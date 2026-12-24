@@ -207,10 +207,12 @@ describe("the create Project dialog", () => {
     await waitFor(() => dialogs().length === 1);
     expect(button(en.common.create).disabled).toBe(false);
     await click(button(en.common.create));
-    expect(dialogs()[0]!.textContent).toContain(en.project.idRequired);
-    expect(idField().getAttribute("aria-invalid")).toBe("true");
+    expect(dialogs()[0]!.textContent).toContain(en.project.nameRequired);
+    // The id is folded away, under Details.
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.id);
+    await click(button(en.semanticId.details));
     await type(idField(), "Bad Id");
-    expect(dialogs()[0]!.textContent).not.toContain(en.project.idRequired);
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.nameRequired);
     expect(idField().getAttribute("aria-invalid")).toBe("true");
     await type(idField(), "lab_notes");
     expect(idField().getAttribute("aria-invalid")).toBeNull();
