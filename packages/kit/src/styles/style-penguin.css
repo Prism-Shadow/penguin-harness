@@ -2332,7 +2332,7 @@
   }
 
   .pk-usage-bar-swatch {
-    /* ui-allow hand-size: as round as the bar's own ends beside it */
+    /* ui-allow hand-size: a square of 10px, where the smallest named corner already looks like a dot */
     @apply size-2.5 rounded-[3px];
   }
 
