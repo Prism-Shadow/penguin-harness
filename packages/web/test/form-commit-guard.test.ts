@@ -28,7 +28,7 @@
  *
  * A form's state may be a hook in a file of its own (`use-proxy-settings.ts`), drawn by more than
  * one page: a `use…` function in a `.ts` file that registers with the model counts for the pages
- * that call it (check 2), and holds its shell's close itself (check 4).
+ * that call it (checks 2 and 3), and holds its shell's close itself (check 4).
  *
  * A new settings form joins check 3 the moment it registers with the model.
  *
@@ -232,15 +232,6 @@ const callsAny = (sf: ts.SourceFile, names: ReadonlySet<string>): boolean => {
 const REGISTERS = new Set(["useFormDraft", "useUnsavedChanges"]);
 const TAKES_PART = new Set(["useFormDraft", "useUnsavedChanges", "useGuardedClose"]);
 
-/** The web modules taking part in the model, keyed by {@link appKey}; check 3 runs on each. */
-const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
-  (f) =>
-    inReach(f) &&
-    !EXCUSED_FILES.some(([key]) => key === appKey(f)) &&
-    [...TAKES_PART].some((hook) => f.text.includes(`${hook}(`)) &&
-    callsAny(parse(f), TAKES_PART),
-);
-
 /** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
 const SHELL_SCOPES = new Set(["SETTINGS_SCOPE", "PROJECT_SETTINGS_SCOPE"]);
 
@@ -264,6 +255,15 @@ const FORM_HOOKS: ReadonlySet<string> = new Set(
     });
     return names;
   }),
+);
+
+/** The web modules taking part in the model, keyed by {@link appKey}; check 3 runs on each. */
+const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
+  (f) =>
+    inReach(f) &&
+    !EXCUSED_FILES.some(([key]) => key === appKey(f)) &&
+    [...TAKES_PART, ...FORM_HOOKS].some((hook) => f.text.includes(`${hook}(`)) &&
+    (callsAny(parse(f), TAKES_PART) || callsAny(parse(f), FORM_HOOKS)),
 );
 
 /** Check 2's trigger: the module offers Save or Create. */
