@@ -44,7 +44,7 @@ async function selectReply(page, runOut = false) {
 
 /**
  * A secondary click on `target`, scrolled into view beforehand: a scroll that is still on its way
- * when the menu opens moves what it hangs from, and closes it.
+ * would move it from under the press.
  */
 async function rightClick(page, target) {
   await target.scrollIntoViewIfNeeded();
@@ -215,9 +215,8 @@ test("an open selection menu holds a live reply's auto-follow, and closing it ca
   await expect.poll(async () => (await metrics()).fromBottom).toBeLessThanOrEqual(1);
 
   // Select the prompt of the live round and right-click it with the mouse alone — a locator
-  // click would first scroll the target into view. Retried: a snap's scroll event from just
-  // before the click can still land after the menu opened, and a scroll that moves the menu's
-  // anchor closes it, which is the behaviour the hold must not take away from the user.
+  // click would first scroll the target into view. Retried: the prompt goes up as chunks arrive, and
+  // the press can come where it stood a moment ago.
   const quoteRow = page.getByRole("menuitem", { name: "引用" });
   await expect(async () => {
     const at = await page.evaluate(() => {
