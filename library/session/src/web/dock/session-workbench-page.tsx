@@ -313,12 +313,12 @@ function SessionPicker({
     );
   }, [conversations?.sessions, lists]);
   useEffect(() => {
-    const asked = [sources, resource, project, needle, pages, refresh];
     let current = true;
     let reading = false;
     let requested = false;
     let timer: ReturnType<typeof setTimeout>;
     let hasLaterSessions = false;
+    const asked = [sources, resource, project, needle, pages, refresh];
     const listErrors: string[] = [];
     const hosts = new Map<string | null, string>([[null, S.dock.here]]);
     for (const source of sources)
