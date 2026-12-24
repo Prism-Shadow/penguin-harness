@@ -402,7 +402,7 @@ export default function ChatBlock() {
       <SidebarInset className="min-h-0">
         <ChatHeader>
           <SidebarTrigger className="-ms-1">
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
           <ChatHeaderContent>
