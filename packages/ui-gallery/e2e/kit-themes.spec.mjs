@@ -187,23 +187,18 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app.html?route=/chat/s-hooks-index&mode=light&lang=en");
   await page.locator("html[data-gallery-ready]").waitFor();
-  // The page starts where the sidebar ends: the conversation's room is the page's.
+  // The content card starts where the sidebar ends: the conversation's room is the card's.
   const card = page.locator(".shell-card");
   const width = () => card.evaluate((node) => node.getBoundingClientRect().left);
   const open = await width();
   expect(open).toBeGreaterThan(200);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // Folded, the sidebar leaves its icons' column, whose width follows the theme pack's spacing unit
-  // rather than the root font size.
-  const column = await page.locator("html").evaluate((el) => {
-    const probe = document.createElement("div");
-    probe.style.width = "var(--sidebar-width-icon)";
-    el.querySelector(".ui-shell").append(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width;
-  });
-  await expect.poll(width).toBeCloseTo(column, 0);
+  // Folded, the sidebar keeps its column of icons, and the card starts where that ends.
+  await expect.poll(width).toBeLessThan(60);
+  await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+  const column = await page.locator('[data-slot="sidebar-container"]').boundingBox();
+  expect(column.width).toBeGreaterThan(30);
+  expect(await width()).toBeCloseTo(column.x + column.width, 0);
   await page.getByRole("button", { name: "Expand sidebar" }).click();
   await expect.poll(width).toBeCloseTo(open, 0);
 });

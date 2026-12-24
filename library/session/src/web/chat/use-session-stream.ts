@@ -47,6 +47,7 @@ import type {
   StreamModel,
   ThinkingItem,
   ToolCallItem,
+  UnreadHistory,
   WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
@@ -145,6 +146,8 @@ export interface SessionStreamState {
   error: string | null;
   /** What the failed load threw, for judging whether it is a defect worth a report; null with no failure. */
   errorCause: unknown;
+  /** The transcript stays on screen though the newest state could not be read (see UnreadHistory). */
+  unread: UnreadHistory | null;
   /** Re-fetch history (only meaningful after a load failure). */
   retry: () => void;
   /** Start fresh subscriptions when a remote machine returns. */
@@ -1243,6 +1246,7 @@ export function useSessionStream(
     resolveApproval,
     error,
     errorCause,
+    unread: activeController?.unread ?? null,
     retry,
     reconnect,
     held,

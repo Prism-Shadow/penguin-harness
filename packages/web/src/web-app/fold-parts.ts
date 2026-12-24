@@ -16,11 +16,12 @@ interface Lengths {
   gap: number;
   /** The page's surface, a colour. */
   ground: string;
-  /** How high the foot's column of icons stands over the account's picture. */
+  /** How high the foot's column of icons stands over the account's picture; nothing in a
+   * company's low window, which does without them. */
   foot: number;
 }
 
-function lengthsOf(card: HTMLElement, ground: Element): Lengths {
+function lengthsOf(card: HTMLElement, ground: Element, footIcons: Element | null): Lengths {
   const style = getComputedStyle(card);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
   return {
@@ -29,7 +30,7 @@ function lengthsOf(card: HTMLElement, ground: Element): Lengths {
     stop: px("--fold-stop"),
     gap: px("--fold-gap"),
     ground: getComputedStyle(ground).backgroundColor,
-    foot: px("--fold-foot"),
+    foot: footIcons?.checkVisibility() ? px("--fold-foot") : 0,
   };
 }
 
@@ -118,8 +119,9 @@ function ways({
 /** Starts every part on screen on its way with the card's edge. */
 export function runParts(shell: HTMLElement, card: HTMLElement, edge: Edge): Animation[] {
   const ground = shell.querySelector(".shell-ground") ?? card;
+  const footIcons = shell.querySelector(".sidebar-foot-rail");
   // Every part is found before the first starts, so the browser works out their style once.
-  const found = ways(lengthsOf(card, ground)).flatMap(([selector, path]) =>
+  const found = ways(lengthsOf(card, ground, footIcons)).flatMap(([selector, path]) =>
     [...shell.querySelectorAll(selector)]
       .filter((el) => el.checkVisibility())
       .map((el) => ({ el, path })),

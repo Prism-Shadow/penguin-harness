@@ -14,6 +14,7 @@
  * that, and none in a transcript.
  */
 import { fitPageHeaders, fitPromptInputDetails } from "@prismshadow/penguin-kit";
+import { panelMinWidth } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import { run, type Edge, type Path } from "./fold-edge";
 import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
 import { readForms, reform, type Forms } from "./fold-forms";
@@ -47,7 +48,8 @@ const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 /** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
-const BESIDE = '.pk-dock[data-side="right"][data-state="open"]';
+const DOCK = '.pk-dock[data-side="right"]';
+const BESIDE = `${DOCK}[data-state="open"]`;
 /** The dock under it, which ends where the one beside it starts. */
 const BELOW = '.pk-dock[data-side="bottom"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
@@ -152,7 +154,9 @@ export function snapshot(shell: HTMLElement): Snapshot {
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
-      if (outside(at)) return void places.away.set(el, at);
+      // A dock that has gone for the sidebar stands at the window's edge, a hair past it while the
+      // fold's spring is: it comes back from there.
+      if (outside(at) && !el.matches(DOCK)) return void places.away.set(el, at);
     } else if (getComputedStyle(el).display !== "contents") return;
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
@@ -401,6 +405,10 @@ interface Part {
 export interface Carried {
   /** The card has turned back: every part turns with it, in the page as it is laid out now. */
   turn(edge: Edge): void;
+  /** The card has turned back before the page, which is late, was there. Every part goes on, and stays
+   * at the end of its way until the page is carried anew: let go of, a dock that comes back would
+   * stand in its place at once. */
+  hold(): void;
   /** Lets go of every part. */
   end(): void;
 }
@@ -465,11 +473,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       }
     };
     // The conversation ends where the dock beside it starts, which goes from where it stood to where
-    // it is now. Read before anything is carried.
+    // it is now, also on its way out for the sidebar. Read before anything is carried.
     const columns = roots
       .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
       .flatMap((el) => {
-        const dock = el.parentElement!.querySelector<HTMLElement>(BESIDE);
+        const dock = el.parentElement!.querySelector<HTMLElement>(DOCK);
         const was = dock && before.get(dock);
         return was ? [{ el, over: placeOf(dock).x - was.x }] : [];
       });
@@ -496,9 +504,16 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         const { marginInlineEnd, marginBlockEnd, table } = ends[i]!;
         const taller = was.height - now.height;
         const words = el.matches(WORDS);
+        // A dock that comes or goes slides whole past the page's end, which cuts it.
+        const whole = Math.max(was.width, now.width);
+        const slides = el.matches(DOCK) && Math.min(was.width, now.width) < panelMinWidth() - 1;
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number): ReturnType<Path["at"]> => {
-          const wider = aside(was.width - now.width, fold);
+          // The fold's spring goes a little past its end, and a size under nothing is no size: the
+          // browser would leave it out, and the box would have its final one at once.
+          const wider = slides
+            ? whole - now.width
+            : Math.max(-now.width, aside(was.width - now.width, fold));
           // An item of a row has its final words, which show as far as it has opened.
           if (words) return { clipPath: `inset(-4px ${-wider}px -4px -4px)` };
           const width = `${now.width + wider}px`;
@@ -508,7 +523,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
             marginInlineEnd: `calc(${marginInlineEnd} - ${wider}px)`,
           };
           if (Math.abs(taller) < STILL || table) return across;
-          const higher = aside(taller, fold);
+          const higher = Math.max(-now.height, aside(taller, fold));
           return {
             ...across,
             height: `${now.height + higher}px`,
@@ -665,6 +680,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       const turned = parts.map((part) => ({ ...part, running: run(part.el, part.path, back) }));
       for (const { running } of parts) running.cancel();
       parts = turned;
+    },
+    hold() {
+      for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
     },
     end() {
       stop();

@@ -1012,20 +1012,25 @@ export class ApiSocket {
       } else {
         // Answered without streaming: the endpoint refused (fatal) or is not ready (retry).
         const status = frame.status as number;
-        if (fatal(status)) {
+        const error = (frame.body as { error?: { code?: string; message?: string } } | null)?.error;
+        const reason = error?.message;
+        const final = fatal(status);
+        const refusal = { status, code: error?.code ?? null, message: reason ?? null, final };
+        if (final) {
           console.warn(`[api-socket] stream ${stream.path} refused with ${status}; not retried`);
           this.#streams.delete(id);
           stream.id = null;
+          stream.handlers.onRefused?.(refusal);
           stream.handlers.onError?.(true);
         } else {
           // Not ready — for a machine's stream, the hub saying why no socket carried it. Each
           // stream backs off on its own: one unreachable machine must neither slow the others
           // nor the page's reconnects, and none of them is ever moved onto HTTP.
           const delay = this.#streamBackoff(stream);
-          const reason = (frame.body as { error?: { message?: string } } | null)?.error?.message;
           console.warn(
             `[api-socket] stream ${stream.path} answered ${status}${reason === undefined ? "" : ` (${reason})`}; issuing it again in ${delay} ms`,
           );
+          stream.handlers.onRefused?.(refusal);
           stream.handlers.onError?.(false);
           this.#reissue(stream, delay);
         }

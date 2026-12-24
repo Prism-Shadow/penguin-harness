@@ -172,15 +172,9 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   const buttons = await actions.boundingBox();
   expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
   expect({ title: await left(title), actions: Math.round(buttons.x) }).toEqual(shut);
-  // It stands as far under the window's bar as over the rule that ends it.
-  const top = await page.locator(".ui-shell").evaluate((el) => {
-    const probe = document.createElement("div");
-    probe.style.cssText = "position: fixed; top: var(--shell-row)";
-    el.append(probe);
-    const { top } = probe.getBoundingClientRect();
-    probe.remove();
-    return top;
-  });
+  // That line is on the card: at its inset, as far under the top row, whose buttons stand in its
+  // middle, as over the rule that ends it.
+  const top = 2 * buttons.y + buttons.height;
   const row = await header.boundingBox();
   expect(await uneven()).toBeLessThanOrEqual(1);
   const below = row.y + row.height - (bar.y + bar.height);
@@ -372,6 +366,17 @@ test("what a sidebar entry says at its end stands at the row's end", async ({ pa
     expect(gap).toBeGreaterThan(4);
     expect(gap).toBeLessThan(12);
   }
+});
+
+test("a long name in a sidebar row leaves what follows it on the row", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/tickets&company=1", 1440, "m");
+  const row = page.locator(".sidebar-row", { hasText: "Docs team" });
+  await expect(row).toBeVisible();
+  const [end, last] = await row.evaluate((el) => [
+    el.getBoundingClientRect().right,
+    el.querySelector(".sidebar-row-fill").lastElementChild.getBoundingClientRect().right,
+  ]);
+  expect(last).toBeLessThanOrEqual(end);
 });
 
 test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
