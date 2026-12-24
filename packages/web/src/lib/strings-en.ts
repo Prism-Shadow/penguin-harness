@@ -666,7 +666,7 @@ export const en: Strings = {
     moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
-    rightDockKept: "open here, hidden while the window is narrow",
+    rightDockKept: "Open in this chat, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -8116,6 +8116,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

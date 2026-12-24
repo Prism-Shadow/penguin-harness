@@ -5,7 +5,7 @@
  * hidden sidebar, where a number would cover the icon (`CornerDot`). It is hidden from
  * assistive technology: what wears it says the same in its own name and its tooltip.
  */
-import type { ComponentType, Ref, SVGProps } from "react";
+import type { Ref } from "react";
 import { cn, StatusIcon, type RunStatus } from "@prismshadow/penguin-kit";
 
 /** A count, up to the `most` shown in full; past it the exact number is in the name and the hint. */
@@ -63,32 +63,18 @@ export function CornerDot() {
   );
 }
 
-const CORNER_ICON = "pointer-events-none absolute end-0 top-0 flex rounded-full bg-background p-px";
-
 /** A state on the corner, by its shape: an hourglass waits for someone, a turning ring runs. */
 export function CornerStatus({ status, className }: { status: RunStatus; className?: string }) {
   return (
-    <span aria-hidden data-corner-status={status} className={cn(CORNER_ICON, className)}>
-      <StatusIcon status={status} className="size-2.75" />
-    </span>
-  );
-}
-
-/** What else an icon says on its corner, in the quiet tone. */
-export function CornerIcon({
-  icon: Icon,
-  className,
-}: {
-  icon: ComponentType<SVGProps<SVGSVGElement>>;
-  className?: string;
-}) {
-  return (
     <span
       aria-hidden
-      data-corner-icon
-      className={cn(CORNER_ICON, "text-muted-foreground", className)}
+      data-corner-status={status}
+      className={cn(
+        "pointer-events-none absolute end-0 top-0 flex rounded-full bg-background p-px",
+        className,
+      )}
     >
-      <Icon className="size-2.75" />
+      <StatusIcon status={status} className="size-2.75" />
     </span>
   );
 }

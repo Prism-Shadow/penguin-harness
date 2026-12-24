@@ -761,7 +761,7 @@ export const zh = {
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
     /** Appended to it where this conversation has it open but the window has no room for it. */
-    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
+    rightDockKept: "此对话已打开，窗口较窄时暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
@@ -8480,6 +8480,12 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

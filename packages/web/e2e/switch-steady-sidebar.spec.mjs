@@ -17,13 +17,14 @@
  *   sidebar's own 320), in the desktop window and in a browser.
  * - A reload shows the panel as it was; a wider window brings one that is kept back.
  * - A panel that opens by itself (a subagent at work) is kept back in the same way.
- * - The panel and the sidebar, both held open by hand, are so again when one comes back, after the
- *   window was wider for a while, and after a reload.
+ * - The sidebar opened by hand where there is no room for both takes the panel's place, after a
+ *   reload too. The panel comes back with a wider window, with its button, or as the sidebar goes
+ *   by hand, and is never drawn under its least width.
  * - New chat has the button too, and it says that its panel is kept back.
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
  * - A window dragged narrower and wider with the panel open folds the sidebar once on the way down
- *   and brings it back once on the way up, and not at all for a width that lasts a moment.
+ *   and brings it back once on the way up, and not for a wider window that lasts a moment.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  * - The list is where it was left when the sidebar comes back, or as much further as shows the row
  *   of the conversation, in its first frame.
@@ -201,7 +202,8 @@ for (const [where, size] of [
       rest[name] = (await during(page, async () => {})).at(-1);
     };
     const agents = page.locator('[data-slot=sidebar] a[href="/agents"]').first();
-    await agents.click();
+    // The panel beside it, the sidebar is hidden where there is no room for both.
+    await goTo(page, "/agents");
     await read("agents");
     await row(page, plain).click();
     await read("plain");
@@ -257,7 +259,8 @@ for (const [where, size] of [
       expect(last.sidebar, what).toBe(rest[at].sidebar);
     };
     await byHand("the panel by its button", () => toggle.click(), "panel");
-    await check("from the panel to a page without docks", () => agents.click(), "panel", "agents");
+    const toAgents = () => goTo(page, "/agents");
+    await check("from the panel to a page without docks", toAgents, "panel", "agents");
     await check("back from it", () => move(page, -1), "agents", "chosen");
     await page.setViewportSize({ width: 1440, height: HEIGHT });
     await expect(dock, "a wider window brings it").toBeVisible();
@@ -266,14 +269,12 @@ for (const [where, size] of [
     await byHand("the window narrower, with both open", narrower, "panel");
     const unfold = page.getByRole("button", { name: "展开侧栏" });
     await byHand("unfolded by hand", () => unfold.click(), "plain");
-    // Held open together, they are so again there.
-    await read("both");
-    expect(width(rest.both), "the list beside the panel").toBe(width(rest.plain));
-    await check("from both", () => row(page, plain).click(), "both", "plain");
-    await check("back to both", () => row(page, panel).click(), "plain", "both");
-    await toggle.click();
+    // The panel went for it, and is away there still after a visit elsewhere.
+    await expect(toggle).toHaveAccessibleName(/此对话已打开/);
     await page.waitForTimeout(900);
-    await byHand("the panel opened by hand", () => toggle.click(), "panel");
+    await check("from the sidebar's turn", () => row(page, plain).click(), "chosen", "plain");
+    await check("back to it", () => row(page, panel).click(), "plain", "chosen");
+    await byHand("the panel by its button again", () => toggle.click(), "panel");
     await byHand("the panel closed by hand", () => toggle.click(), "plain");
   });
 
@@ -455,24 +456,11 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
       const step = Math.sign(to - from) * 20;
       for (let width = from; width !== to + step; width += step) {
         await page.setViewportSize({ width, height: HEIGHT });
-        // As slow as a hand: the sidebar answers a width that lasts (WIDTH_LASTS_MS, 150), and the
-        // five without room for it would be over sooner.
+        // As slow as a hand: the sidebar comes back for a width that lasts (WIDTH_LASTS_MS, 150).
         await page.waitForTimeout(50);
       }
     });
   const [open] = await during(page, async () => {});
-
-  const moment = await during(page, () =>
-    page.evaluate(async () => {
-      const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
-      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1080 });
-      dispatchEvent(new Event("resize"));
-      await new Promise((done) => setTimeout(done, 50));
-      Object.defineProperty(window, "innerWidth", own);
-      dispatchEvent(new Event("resize"));
-    }),
-  );
-  expect(moment.at(-1).motions, "a width that lasts a moment").toBe(0);
 
   // Past the width where the sidebar has no room, and the one where both docks become one.
   const down = (await drag(1440, 1000)).at(-1);
@@ -480,6 +468,21 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   const up = (await drag(1000, 1440)).at(-1);
   expect([up.motions, width(up)], "wider").toEqual([1, width(open)]);
   await expect(dock).toBeVisible();
+
+  // A wider window has to last before the sidebar comes back.
+  await drag(1440, 1080);
+  const moment = await during(page, () =>
+    page.evaluate(async () => {
+      const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
+      dispatchEvent(new Event("resize"));
+      await new Promise((done) => setTimeout(done, 50));
+      Object.defineProperty(window, "innerWidth", own);
+      dispatchEvent(new Event("resize"));
+    }),
+  );
+  expect(moment.at(-1).motions, "a wider window for a moment").toBe(0);
+  await drag(1080, 1440);
 
   // At once where both docks are one, the sidebar has room; on the way back the panel waits for it.
   await page.setViewportSize({ width: 1000, height: HEIGHT });
@@ -489,26 +492,40 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   expect([wider.motions, width(wider)], "from the one dock").toEqual([0, width(open)]);
   await expect(dock).toBeVisible();
 
-  // Unfolded by hand beside the panel, both stay: over a wider window and back, and a reload.
+  // Unfolded by hand where there is no room for both, the sidebar takes the panel's place, over a
+  // reload too; a wider window brings the panel beside it.
+  const shell = page.locator(".ui-shell");
+  const kept = pane(page, panel).getByRole("button", { name: /此对话已打开/ });
+  const unfold = async () => {
+    await page.getByRole("button", { name: "展开侧栏" }).click();
+    await expect(kept).toBeVisible();
+    await expect(dock).toHaveCount(0);
+    await page.waitForTimeout(900);
+  };
   await drag(1440, 1080);
-  await page.getByRole("button", { name: "展开侧栏" }).click();
-  await page.waitForTimeout(900);
-  for (const [from, to] of [
-    [1080, 1200],
-    [1200, 1080],
-  ]) {
-    const held = (await drag(from, to)).at(-1);
-    expect([held.motions, width(held)], `held, ${from} to ${to}`).toEqual([0, width(open)]);
-  }
+  await unfold();
   await page.reload();
-  await expect(dock).toBeVisible();
+  await expect(kept).toBeVisible();
   await page.waitForTimeout(900);
   expect(width((await during(page, async () => {})).at(-1)), "after a reload").toBe(width(open));
-  // Until the panel closes: opened again, it takes the sidebar's room as any does.
-  await toggle.click();
   await expect(dock).toHaveCount(0);
+  const both = (await drag(1080, 1200)).at(-1);
+  expect([both.motions, width(both)], "room for both").toEqual([0, width(open)]);
+  await expect(dock).toBeVisible();
+  expect((await dock.boundingBox()).width).toBeGreaterThanOrEqual(320);
+
+  // The last press wins: the sidebar's, the panel's, and the sidebar's again, which gives it back.
+  await drag(1200, 1080);
+  await expect(shell).toHaveAttribute("data-sidebar", "collapsed");
+  await unfold();
   await toggle.click();
-  await expect(page.locator(".ui-shell")).toHaveAttribute("data-sidebar", "collapsed");
+  await expect(dock).toBeVisible();
+  await expect(shell).toHaveAttribute("data-sidebar", "collapsed");
+  await page.waitForTimeout(900);
+  await unfold();
+  await page.getByRole("button", { name: "收起侧栏" }).click();
+  await expect(dock).toBeVisible();
+  await expect(shell).toHaveAttribute("data-sidebar", "collapsed");
 });
 
 test("New chat says that its panel is kept back", async ({ page }) => {
@@ -521,6 +538,8 @@ test("New chat says that its panel is kept back", async ({ page }) => {
   await expect(page).toHaveURL(/\/chat\/new/);
   const button = page.getByTestId("dock-toggle-right");
   const shown = button.filter({ visible: true });
+  // The conversation stands in until New chat is drawn, with a button of its own.
+  await expect(shown).toHaveCount(1);
   await expect(shown).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("ControlOrMeta+Alt+2");
   const dock = page.locator('[data-position="right"][data-open="true"]');
