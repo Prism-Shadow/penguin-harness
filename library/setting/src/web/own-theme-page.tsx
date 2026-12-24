@@ -264,10 +264,24 @@ export function OwnThemePage() {
     const { [key]: _was, ...rest } = draft[mode];
     change({ ...draft, [mode]: color === undefined ? rest : { ...rest, [key]: color } });
   };
+  /**
+   * What Adjust came to for the text, in each mode: until that mode's colours change, or how the
+   * text reads on them, another press would change nothing. What the other mode does leaves it be.
+   */
+  const [best, setBest] = useState<
+    Partial<Record<ModeName, { colors: OwnTheme[ModeName]; ratio: number }>>
+  >({});
+  const pickers = useRef<Partial<Record<OwnThemeColor, HTMLButtonElement | null>>>({});
   const adjust = (key: OwnThemeColor) => {
     if (shown === null || base === undefined) return;
-    if (key === "text") change(withReadableText(draft, mode, base));
-    else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
+    if (key === "text") {
+      const mended = withReadableText(draft, mode, base);
+      const { text: ratio } = checkColors(mended, mode, base);
+      setBest((now) => ({ ...now, [mode]: { colors: mended[mode], ratio } }));
+      change(mended);
+    } else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
+    // The button goes with what it mended: the keyboard's place moves to the colour beside it.
+    pickers.current[key]?.focus({ preventScroll: true });
   };
   const nameField = useRef<HTMLInputElement>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -304,18 +318,21 @@ export function OwnThemePage() {
     if (checks === null || (key !== "text" && key !== "accent")) return undefined;
     const ratio = checks[key];
     if (ratio >= CONTRAST_WANTED) return undefined;
+    const done = key === "text" && best[mode]?.colors === draft[mode] && best[mode].ratio === ratio;
     return (
       <>
         {key === "text" ? words.textFaint(ratio, checks.on) : words.accentFaint(ratio)}{" "}
-        <Button
-          ref={key === "text" ? adjustText : undefined}
-          variant="link"
-          size="xs"
-          className="h-auto p-0 align-baseline"
-          onClick={() => adjust(key)}
-        >
-          {words.adjust}
-        </Button>
+        {!done && (
+          <Button
+            ref={key === "text" ? adjustText : undefined}
+            variant="link"
+            size="xs"
+            className="h-auto p-0 align-baseline"
+            onClick={() => adjust(key)}
+          >
+            {words.adjust}
+          </Button>
+        )}
       </>
     );
   };
@@ -456,6 +473,9 @@ export function OwnThemePage() {
                   onValueChange={(hex) => paint(key, hex)}
                 >
                   <ColorPickerTrigger
+                    ref={(el: HTMLButtonElement | null) => {
+                      pickers.current[key] = el;
+                    }}
                     aria-label={words.color[key]}
                     {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
                   />

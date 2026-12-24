@@ -213,37 +213,46 @@ export function mix(a: string, b: string, share: number): string {
     .join("")}`;
 }
 
+/** The light each of a channel's 256 values gives. */
+const LIGHT = Array.from({ length: 256 }, (_, v) => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+});
+
 function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as unknown as Rgb;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [r, g, b] = rgb(hex);
+  return 0.2126 * LIGHT[r]! + 0.7152 * LIGHT[g]! + 0.0722 * LIGHT[b]!;
 }
+
+const between = (x: number, y: number) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 
 /** WCAG's contrast, 1 to 21. */
-export function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
+export const contrast = (a: string, b: string): number => between(luminance(a), luminance(b));
 
-/** The lowest contrast `color` has over any of the grounds. */
-const least = (color: string, grounds: readonly string[]): number =>
-  Math.min(...grounds.map((ground) => contrast(color, ground)));
+/** The lowest contrast a colour has over any of the grounds, whose luminances are taken once. */
+function over(grounds: readonly string[]): (color: string) => number {
+  const lights = grounds.map(luminance);
+  return (color) => {
+    const own = luminance(color);
+    return Math.min(...lights.map((light) => between(own, light)));
+  };
+}
+const least = (color: string, grounds: readonly string[]): number => over(grounds)(color);
 
 /**
  * The colour moved toward black or white by the least that brings it to `want` over every ground;
  * where nothing does, black or white, whichever reads better.
  */
 export function readable(color: string, grounds: readonly string[], want: number): string {
-  if (least(color, grounds) >= want) return color;
+  const lowest = over(grounds);
+  if (lowest(color) >= want) return color;
   for (let share = 0.02; share < 1; share += 0.02) {
     for (const end of ["#000000", "#ffffff"]) {
       const moved = mix(color, end, share);
-      if (least(moved, grounds) >= want) return moved;
+      if (lowest(moved) >= want) return moved;
     }
   }
-  return least("#000000", grounds) >= least("#ffffff", grounds) ? "#000000" : "#ffffff";
+  return lowest("#000000") >= lowest("#ffffff") ? "#000000" : "#ffffff";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -355,6 +364,7 @@ export const unreadableIn = (theme: OwnTheme, base: BaseLook): ModeName[] =>
  */
 export function withReadableText(theme: OwnTheme, mode: ModeName, base: BaseColors): OwnTheme {
   const { main, sidebar } = shownColors(theme, mode, base);
+  let best: { ratio: number; theme: OwnTheme } | null = null;
   for (let share = 0; share <= 1; share += 0.1) {
     let next = theme;
     if (share > 0) {
@@ -370,8 +380,10 @@ export function withReadableText(theme: OwnTheme, mode: ModeName, base: BaseColo
       if (text === shown.text) break;
       next = { ...next, [mode]: { ...next[mode], text } };
     }
-    if (checkColors(next, mode, base).text >= CONTRAST_LEAST) return next;
+    const ratio = checkColors(next, mode, base).text;
+    if (ratio >= CONTRAST_LEAST && ratio > (best?.ratio ?? 0)) best = { ratio, theme: next };
   }
+  if (best !== null) return best.theme;
   const { accent } = theme[mode];
   return { ...theme, [mode]: accent === undefined ? {} : { accent } };
 }
@@ -425,6 +437,8 @@ export function ownThemeValues(
   if (own.main !== undefined || own.text !== undefined || own.sidebar !== undefined) {
     const { card: raised, code: recessed, filled, edge } = surfacesOf(theme, mode, base[mode]);
     const grounds = [main, sidebar, raised, filled, recessed];
+    // Where nothing quieter reads on every ground, it is the text's own colour.
+    const quiet = readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED);
     const mark = besideText(base[mode].mark, text, [main, raised, recessed]);
     const tone = (color: string) => readable(color, [main, recessed], CONTRAST_WANTED);
     // The base's own surfaces stay under a new text or sidebar colour alone.
@@ -458,7 +472,10 @@ export function ownThemeValues(
       own.main === undefined ? {} : surfaces,
       own.main === undefined && own.text === undefined ? {} : inks,
       // Quiet text stands on the sidebar too.
-      { "--ui-fg-muted": readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED) },
+      {
+        "--ui-fg-muted":
+          least(quiet, grounds) >= Math.min(least(text, grounds), CONTRAST_WANTED) ? quiet : text,
+      },
     );
   }
   if (theme.radius !== undefined) {
