@@ -1,5 +1,5 @@
+import { Text } from "@prismshadow/penguin-kit"
+
 export function TypographyMuted() {
-  return (
-    <p className="text-sm text-muted-foreground">Applies to sessions started after you save.</p>
-  )
+  return <Text variant="muted">Applies to sessions started after you save.</Text>
 }

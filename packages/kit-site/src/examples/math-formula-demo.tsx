@@ -2,7 +2,7 @@ import { MathFormula } from "@prismshadow/penguin-kit"
 
 export function MathFormulaDemo() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-4 text-[15px]">
+    <div className="flex w-full max-w-md flex-col gap-4">
       <p>
         The softmax of a score <MathFormula>{"z_i"}</MathFormula> is
       </p>

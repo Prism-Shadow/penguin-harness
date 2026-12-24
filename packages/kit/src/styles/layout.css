@@ -587,6 +587,7 @@
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
+@source inline("max-h-60");
 @source inline("max-h-72");
 @source inline("max-md:me-0");
 @source inline("max-md:w-[calc(--spacing(4)+1rem)]");
@@ -613,6 +614,7 @@
 @source inline("min-h-11");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-8");
 @source inline("min-h-[1lh]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");

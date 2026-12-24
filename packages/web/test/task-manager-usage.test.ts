@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The Task Manager's switch for collecting CPU and memory (the task-manager plugin's web half): one
- * control at a time, for on and for off.
+ * The Task Manager's entry for collecting CPU and memory (the task-manager plugin's web half): one
+ * entry of the header's "…" menu, for on and for off.
  *
- * - Given an administrator and collection off, a card has the switch: it shows the new value at once,
- *   writes the plugin's own setting, and leaves the page once the figures are there. Stopping is then
- *   in the header's "…" menu, and brings the card back. The focus goes to the one that is there.
- * - Given a write the server refuses, the switch goes back.
- * - Given `/tasks#collect`, the focus is on the switch, or on the "…" menu while collection is on.
- * - Given a member, there is no switch: a line says who has it while collection is off, and nothing
- *   while it is on.
+ * - Given an administrator, the entry says what it would do now, writes the plugin's own setting, and
+ *   says the other thing once the server has it. The focus stays with the menu's button.
+ * - Given a write the server refuses, the entry says what it said.
+ * - Given `/tasks#collect`, the menu it is in is open.
+ * - Given a member, there is no entry; the title's "?" says who has it, only while collection is off.
  * - Given a server older than the setting, there is neither.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
@@ -51,18 +49,29 @@ async function open(systemUsage: TaskSystemUsage | undefined) {
   const { container } = await mount(
     h(LocaleProvider, null, h(ThemeProvider, null, h(TaskManagerPage))),
   );
-  await waitFor(() => container.querySelector('[data-slot="stat"]') !== null);
+  await waitFor(() => container.querySelector("[data-task-rows]") !== null);
   return container;
 }
 
-const toggle = (page: Element) => page.querySelector<HTMLElement>('[role="switch"]');
-const isOn = (page: Element) => toggle(page)?.getAttribute("aria-checked");
 /** The header's "…" button; undefined while the menu would be empty. */
 const more = (page: Element) =>
   [...page.querySelectorAll<HTMLElement>("button")].find(
     (el) =>
       el.getAttribute("aria-label") === "更多操作" ||
       el.getAttribute("aria-label") === "More actions",
+  );
+const START = "采集 CPU 与内存";
+const STOP = "停止采集 CPU 与内存";
+/** The open menu's entries, by their words. */
+const entries = () =>
+  [...document.querySelectorAll<HTMLElement>(".pk-page-header-menu button")].map(
+    (el) => el.textContent,
+  );
+const press = (words: string) =>
+  click(
+    [...document.querySelectorAll<HTMLElement>(".pk-page-header-menu button")].find(
+      (el) => el.textContent === words,
+    )!,
   );
 const NOTE = "未采集 CPU 与内存";
 
@@ -82,83 +91,89 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("turns collection on from the card and off from the header's menu", async () => {
+it("turns collection on and off from the header's menu", async () => {
   const page = await open({ collecting: false, canChange: true });
-  expect(isOn(page)).toBe("false");
-  expect(more(page)).toBeUndefined();
-  toggle(page)!.focus();
-  await click(toggle(page)!);
-  await waitFor(() => toggle(page) === null);
-  expect(document.activeElement).toBe(more(page));
   await click(more(page)!);
-  const stop = [...document.querySelectorAll<HTMLElement>(".pk-page-header-menu button")].find(
-    (el) => el.textContent === "停止采集 CPU 与内存",
-  )!;
-  await click(stop);
-  await waitFor(() => isOn(page) === "false");
-  expect(more(page)).toBeUndefined();
-  await waitFor(() => document.activeElement === toggle(page));
+  expect(entries()).toEqual([START]);
+  await press(START);
+  await waitFor(() => writes.length === 1 && document.activeElement === more(page));
+  await click(more(page)!);
+  await waitFor(() => entries().includes(STOP));
+  await press(STOP);
+  await waitFor(() => writes.length === 2);
+  await click(more(page)!);
+  await waitFor(() => entries().includes(START));
   expect(writes).toEqual([
     { name: "task-manager", values: { collectSystemUsage: true } },
     { name: "task-manager", values: { collectSystemUsage: false } },
   ]);
 });
 
-it("takes the focus when the address names it", async () => {
+it("opens its menu when the address names it", async () => {
   window.history.replaceState(null, "", "/tasks#collect");
-  const off = await open({ collecting: false, canChange: true });
-  expect(document.activeElement).toBe(toggle(off));
+  await open({ collecting: false, canChange: true });
+  await waitFor(() => entries().includes(START));
   await unmountAll();
-  const on = await open({ collecting: true, canChange: true });
-  expect(document.activeElement).toBe(more(on));
+  await open({ collecting: true, canChange: true });
+  await waitFor(() => entries().includes(STOP));
   window.history.replaceState(null, "", "/tasks");
 });
 
-it("takes the focus when the address comes to name it on the page itself", async () => {
-  const page = await open({ collecting: false, canChange: true });
-  expect(document.activeElement).not.toBe(toggle(page));
+it("opens its menu when the address comes to name it on the page itself", async () => {
+  await open({ collecting: false, canChange: true });
+  expect(entries()).toEqual([]);
   window.history.replaceState(null, "", "/tasks#collect");
   await run(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
-  expect(document.activeElement).toBe(toggle(page));
+  await waitFor(() => entries().includes(START));
   window.history.replaceState(null, "", "/tasks");
 });
 
-it("takes the focus when a link of the app leads to it on the page itself", async () => {
+it("opens its menu when a link of the app leads to it on the page itself", async () => {
   // The router pushes its entry, which the Navigation API alone tells.
   const navigation = new EventTarget();
   vi.stubGlobal("navigation", navigation);
-  const page = await open({ collecting: false, canChange: true });
+  await open({ collecting: false, canChange: true });
   const go = (navigationType: string) =>
     run(() =>
       navigation.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType })),
     );
   window.history.pushState({ key: "a" }, "", "/tasks#collect");
   await go("replace");
-  expect(document.activeElement).not.toBe(toggle(page));
+  expect(entries()).toEqual([]);
   await go("push");
-  expect(document.activeElement).toBe(toggle(page));
+  await waitFor(() => entries().includes(START));
   window.history.replaceState(null, "", "/tasks");
 });
 
-it("goes back when the server refuses", async () => {
+it("says what it said when the server refuses", async () => {
   refuse = true;
   const page = await open({ collecting: false, canChange: true });
-  await click(toggle(page)!);
-  await waitFor(() => writes.length === 1 && isOn(page) === "false");
+  await click(more(page)!);
+  await press(START);
+  await waitFor(() => writes.length === 1);
+  await click(more(page)!);
+  await waitFor(() => entries().includes(START));
 });
 
-it("tells a member who has the switch, only while collection is off", async () => {
+/** What the "?" beside the title says. */
+async function told(page: Element): Promise<string> {
+  await click(page.querySelector('[data-slot="info-popover-trigger"]')!);
+  await waitFor(() => document.querySelector('[data-slot="info-popover-content"]') !== null);
+  return document.querySelector('[data-slot="info-popover-content"]')!.textContent!;
+}
+
+it("tells a member who has it, only while collection is off", async () => {
   const off = await open({ collecting: false, canChange: false });
-  expect(toggle(off)).toBeNull();
-  expect(off.textContent).toContain(NOTE);
+  expect(more(off)).toBeUndefined();
+  expect(await told(off)).toContain(NOTE);
   await unmountAll();
   const on = await open({ collecting: true, canChange: false });
-  expect(toggle(on)).toBeNull();
-  expect(on.textContent).not.toContain(NOTE);
+  expect(more(on)).toBeUndefined();
+  expect(await told(on)).not.toContain(NOTE);
 });
 
 it("offers nothing on a server without the setting", async () => {
   const page = await open(undefined);
-  expect(toggle(page)).toBeNull();
-  expect(page.textContent).not.toContain(NOTE);
+  expect(more(page)).toBeUndefined();
+  expect(await told(page)).not.toContain(NOTE);
 });

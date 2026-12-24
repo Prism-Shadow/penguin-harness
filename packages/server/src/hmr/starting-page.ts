@@ -9,15 +9,20 @@
  * desktop start window's are (packages/desktop/src/start-window-page.ts), and follow them.
  */
 
-/** The Web App's own keys in the browser's storage (theme and language). */
+import { STARTING_BODY, STARTING_STYLE } from "./starting-page.generated.js";
+
+/** The Web App's own keys in the browser's storage (look, text size and language). */
 const THEME_KEY = "penguin.theme";
 const LANG_KEY = "penguin.lang";
+const THEME_ID_KEY = "penguin.themeId";
+const TEXT_SIZE_KEY = "penguin.textSize";
 
 const WORDS = {
   en: {
     heading: "Starting PenguinHarness…",
     wait: "The page opens by itself in a moment.",
     elapsed: "{n} s so far",
+    elapsedLong: "{m} min {n} s so far",
     slow: "The first start after an update can take a few minutes. If it takes longer, quit PenguinHarness and open it again.",
     gone: "PenguinHarness isn’t answering",
     goneWait: "Start it again, and this page goes on by itself.",
@@ -26,38 +31,12 @@ const WORDS = {
     heading: "正在启动 PenguinHarness…",
     wait: "页面稍后会自动打开。",
     elapsed: "已用时 {n} 秒",
+    elapsedLong: "已用时 {m} 分 {n} 秒",
     slow: "更新后的首次启动可能需要几分钟。如果一直没好，请退出 PenguinHarness 再重新打开。",
     gone: "PenguinHarness 没有回应",
     goneWait: "请重新启动它，页面会自动继续。",
   },
 };
-
-const STYLE = `
-:root { color-scheme: light; --bg: oklch(1 0 0); --fg: oklch(0.145 0 0);
-  --muted: oklch(0.54 0 0); --line: oklch(0.922 0 0); }
-:root.dark { color-scheme: dark; --bg: oklch(0.239 0 0); --fg: oklch(0.985 0 0);
-  --muted: oklch(0.785 0 0); --line: oklch(1 0 0 / 0.1); }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased;
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif; }
-/* Hung from above, not centred: what comes to stand under the bar moves nothing over it. */
-main { display: flex; flex-direction: column; align-items: center; padding: 36vh 32px 24px;
-  text-align: center; text-wrap: balance; }
-h1 { font-size: 16px; font-weight: 600; margin: 0; }
-p { margin: 6px 0 0; color: var(--muted); max-width: 26rem; }
-#bar { width: 180px; height: 2px; margin: 18px 0 10px; overflow: hidden; border-radius: 1px;
-  background: var(--line); }
-#bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 1px;
-  background: var(--muted); animation: slide 1.4s ease-in-out infinite; }
-#bar.still::after { visibility: hidden; }
-@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) {
-  #bar::after { animation: none; transform: translateX(75%); }
-}
-#time { font-variant-numeric: tabular-nums; }
-`;
 
 /**
  * Runs in the browser. Any answer but the starting one means that the App is up, except a proxy's
@@ -73,6 +52,11 @@ const SCRIPT = `
     theme === "dark" || (theme !== "light" && system.matches));
   paint();
   system.addEventListener("change", paint);
+  const pack = read("${THEME_ID_KEY}");
+  if (["github", "geek", "doodle"].includes(pack)) root.dataset.theme = pack;
+  if (["github", "geek"].includes(pack)) delete root.dataset.themeBase;
+  const size = { xs: 14, s: 15, l: 18, xl: 20 }[read("${TEXT_SIZE_KEY}")];
+  if (size) root.style.fontSize = size + "px";
   const lang = read("${LANG_KEY}");
   const zh = lang === "zh" || (lang !== "en" && /^zh\\b/i.test(navigator.language));
   root.lang = zh ? "zh-CN" : "en";
@@ -88,9 +72,12 @@ const SCRIPT = `
     };
     put("heading", gone ? words.gone : words.heading);
     put("wait", gone ? words.goneWait : words.wait);
-    put("time", gone || seconds < 10 ? "" : words.elapsed.replace("{n}", String(seconds)));
+    put("time", gone || seconds < 10 ? "" : seconds < 60
+      ? words.elapsed.replace("{n}", String(seconds))
+      : words.elapsedLong.replace("{m}", String(Math.floor(seconds / 60)))
+          .replace("{n}", String(seconds % 60)));
     put("slow", gone || seconds < 30 ? "" : words.slow);
-    document.getElementById("bar").classList.toggle("still", gone);
+    document.getElementById("turning").style.visibility = gone ? "hidden" : "";
   };
   const ask = async () => {
     try {
@@ -115,23 +102,16 @@ const SCRIPT = `
 
 /** The page, as a whole document. Without scripts it still reloads itself. */
 export const STARTING_PAGE = `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="modern" data-theme-base="modern">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>PenguinHarness</title>
-<style>${STYLE}</style>
+<style>${STARTING_STYLE}</style>
 <script>${SCRIPT}</script>
 <noscript><meta http-equiv="refresh" content="2"></noscript>
 </head>
-<body>
-<main role="status">
-<h1 id="heading">${WORDS.en.heading}</h1>
-<p id="wait">${WORDS.en.wait}</p>
-<div id="bar" aria-hidden="true"></div>
-<p id="time" aria-live="off"></p>
-<p id="slow"></p>
-</main>
-</body>
+<body class="style-penguin">${STARTING_BODY.replace("{{heading}}", WORDS.en.heading).replace("{{wait}}", WORDS.en.wait)}</body>
 </html>
 `;
