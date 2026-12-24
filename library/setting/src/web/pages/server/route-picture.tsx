@@ -6,7 +6,7 @@
  *
  * A provider's test result stands beside its mark, and only what was measured (`resultOf`).
  *
- * It is a drawing while the card is 42rem wide or more. Below that it is a plain list in the same
+ * It is a drawing while the card is 36rem wide or more. Below that it is a plain list in the same
  * words: how each of the two goes out, then the providers with their results. The lines are drawn
  * in per cents of the room (`preserveAspectRatio="none"`), which the grid's own shares match, so
  * nothing is measured; they run on behind the proxy's box, which covers them. To the providers
@@ -23,7 +23,7 @@ import type { RowIcon } from "../../settings-kit";
 import { T } from "./strings";
 
 /** The columns' edges side by side, in per cent; the grid below has the same shares. */
-const COLUMNS = "@2xl:grid-cols-[27fr_7fr_23fr_7fr_36fr]";
+const COLUMNS = "@xl:grid-cols-[27fr_7fr_23fr_7fr_36fr]";
 const X = { from: 27, bend: 30.5, hubEnd: 57, commands: 59, app: 61, to: 64 };
 
 /**
@@ -71,7 +71,7 @@ function Lines({ rows, through }: { rows: number; through: Through }) {
       preserveAspectRatio="none"
       fill="none"
       strokeWidth={1.5}
-      className="pointer-events-none absolute inset-0 hidden size-full @2xl:block"
+      className="pointer-events-none absolute inset-0 hidden size-full @xl:block"
     >
       {(["app", "agents"] as const).flatMap((who) =>
         (["proxied", "direct"] as const).map((way) => (
@@ -95,7 +95,7 @@ function Lines({ rows, through }: { rows: number; through: Through }) {
 }
 
 /** A box of the drawing; in the list a row of its own, without one. */
-const BOX = "@2xl:rounded-lg @2xl:border @2xl:bg-card";
+const BOX = "@xl:rounded-lg @xl:border @xl:bg-card";
 
 function Who({
   icon,
@@ -114,7 +114,7 @@ function Who({
     <li
       data-box
       className={cn(
-        "flex min-w-0 flex-col gap-0.5 py-2 text-xs @max-2xl:first:pt-0 @2xl:self-center @2xl:px-3",
+        "flex min-w-0 flex-col gap-0.5 py-2 text-xs @max-xl:first:pt-0 @xl:self-center @xl:px-3",
         BOX,
       )}
     >
@@ -130,7 +130,7 @@ function Who({
   );
 }
 
-const PLACE = "flex min-h-8 w-full min-w-0 flex-wrap items-center gap-x-2 py-1 text-sm @2xl:px-2.5";
+const PLACE = "flex min-h-8 w-full min-w-0 flex-wrap items-center gap-x-2 py-1 text-sm @xl:px-2.5";
 
 function Place({
   mark,
@@ -172,8 +172,8 @@ export function RoutePicture({
     // The list has no box for the proxy, so it names it here.
     return (
       <>
-        <span className="hidden @2xl:inline">{words.proxied}</span>
-        <span className="wrap-anywhere @2xl:hidden">
+        <span className="hidden @xl:inline">{words.proxied}</span>
+        <span className="wrap-anywhere @xl:hidden">
           {proxy === null ? words.proxiedBySystem : words.proxiedAt(proxy)}
         </span>
       </>
@@ -182,8 +182,8 @@ export function RoutePicture({
   const unused = through !== null && !through.app && !through.agents;
   return (
     <div data-slot="proxy-route" className="px-4 pt-4 pb-3">
-      <div className={cn("relative flex flex-col @2xl:grid", COLUMNS)}>
-        <ul className="divide-y @2xl:grid @2xl:grid-rows-2 @2xl:divide-y-0">
+      <div className={cn("relative flex flex-col @xl:grid", COLUMNS)}>
+        <ul className="divide-y @xl:grid @xl:grid-rows-2 @xl:divide-y-0">
           <Who
             icon={ServerIcon}
             name={words.app}
@@ -199,7 +199,7 @@ export function RoutePicture({
             tone="text-kind-2"
           />
         </ul>
-        <div className="hidden items-center @2xl:col-start-3 @2xl:flex">
+        <div className="hidden items-center @xl:col-start-3 @xl:flex">
           {through !== null && <Lines rows={providers.length + 1} through={through} />}
           <div
             data-box
@@ -218,15 +218,15 @@ export function RoutePicture({
           </div>
         </div>
         <div
-          className="relative border-t pt-2 @2xl:col-start-5 @2xl:grid @2xl:grid-rows-(--places) @2xl:border-t-0 @2xl:pt-0"
+          className="relative border-t pt-2 @xl:col-start-5 @xl:grid @xl:grid-rows-(--places) @xl:border-t-0 @xl:pt-0"
           style={{ "--places": `${providers.length}fr 1fr` } as CSSProperties}
         >
-          <p aria-hidden className="text-xs text-muted-foreground @2xl:hidden">
+          <p aria-hidden className="text-xs text-muted-foreground @xl:hidden">
             {words.providers}
           </p>
           <ul aria-label={words.providers} className="grid auto-rows-fr">
             {providers.map((id) => (
-              <li key={id} className="flex items-center @2xl:py-0.75">
+              <li key={id} className="flex items-center @xl:py-0.75">
                 <Place
                   mark={<ProviderMark id={MODEL_GROUP[id]} label={PROVIDER_LABEL[id]} />}
                   name={PROVIDER_LABEL[id]}
@@ -237,7 +237,7 @@ export function RoutePicture({
               </li>
             ))}
           </ul>
-          <div className="hidden items-center py-0.75 @2xl:flex">
+          <div className="hidden items-center py-0.75 @xl:flex">
             <Place mark={<ControlIcon icon={GlobeIcon} />} name={words.sites} className={BOX} />
           </div>
         </div>

@@ -21,7 +21,7 @@ const zh = {
     /** Under the system proxy: the server doesn't know whether there is one. */
     systemNone: "没有设置时直接连接",
     unused: "未使用",
-    providers: "模型提供方",
+    providers: "模型服务商",
     sites: "命令访问的网站",
     note: "本机和内网的地址总是直接连接。",
   },
