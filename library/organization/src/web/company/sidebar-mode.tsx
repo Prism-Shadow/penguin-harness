@@ -11,6 +11,7 @@ import {
 import type {
   ModeNavItem,
   ModeState,
+  NavBadge,
   SidebarMode,
   SidebarSection,
 } from "@prismshadow/penguin-web/internal";
@@ -86,6 +87,19 @@ export const companyMode: SidebarMode = {
   useMode: useCompanyMode,
   listName: () => S.company.channels.drawerLabel,
   badge: { Node: CompanyBetaBadge, name: () => S.company.beta },
+};
+
+/** Messages wait in a channel of the list: what the organization's row says, for a hidden sidebar. */
+export const companyUnread: NavBadge = {
+  useNote: () => {
+    const { available, workMode, channelMentions, channelUnread } = useCompany();
+    if (!available || workMode !== "company" || channelUnread === 0) return null;
+    const text =
+      channelMentions > 0
+        ? S.company.channels.badgeMentions(channelMentions)
+        : S.company.channels.badgeUnread(channelUnread);
+    return { text, count: channelUnread, updates: false };
+  },
 };
 
 export const companySwitcher: SidebarSection = { Full: OrgSwitcher };

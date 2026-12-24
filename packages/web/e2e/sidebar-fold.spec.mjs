@@ -765,7 +765,8 @@ test("what waits in the hidden sidebar is a dot on its button, and in the button
   const [at, around] = [await dot.boundingBox(), await button.boundingBox()];
   expect(at.y).toBeGreaterThan(around.y);
   expect(at.x + at.width).toBeLessThan(around.x + around.width);
-  // What the dot means is in words, for the eye too.
+  // What the dot means is in words, for the eye too. The pointer is on the button since its press.
+  await page.mouse.move(600, 400);
   await button.hover();
   await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(/ · .*3/);
 });

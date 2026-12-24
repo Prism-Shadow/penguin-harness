@@ -154,7 +154,12 @@ beforeAll(async () => {
       sidebarSlots = contributions;
       sidebar.sidebar = {
         Column: () => null,
-        useColumnState: () => ({ inDefaultMode: true, listName: "", menuNote: null }),
+        useColumnState: () => ({
+          inDefaultMode: true,
+          listName: "",
+          menuNote: null,
+          hiddenNote: null,
+        }),
       };
     },
   });
