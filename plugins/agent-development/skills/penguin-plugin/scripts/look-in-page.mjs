@@ -197,6 +197,8 @@ export function inPage() {
     return [];
   };
 
+  /** What a script keeps moving, found out once. */
+  const restless = new WeakSet();
   let focused = null;
   let field = null;
   /** The words on screen, but for what stands in the field itself. */
@@ -206,17 +208,33 @@ export function inPage() {
   window.__look = {
     /**
      * Waits for the page to come to rest: nothing on its way, and every box in one place for half a
-     * second, since a chart is often drawn anew only some time after the window changed. At most
-     * four seconds; what moves for ever isn't waited for.
+     * second, since a chart is often drawn anew only some time after the window changed. What moves
+     * for ever isn't waited for: a spinner is left out at once, and what a script keeps moving costs
+     * four seconds the first time and none after that.
      */
     async still() {
-      const places = () => {
-        let sum = "";
+      const running = document
+        .getAnimations()
+        .filter((a) => a.playState === "running" && a.effect?.target);
+      const endless = running
+        .filter((a) => !Number.isFinite(a.effect.getComputedTiming().endTime))
+        .map((a) => a.effect.target);
+      const places = new Map();
+      const moved = new Map();
+      /** How many boxes stand elsewhere than at the last reading. */
+      const changes = () => {
+        let count = 0;
         for (const el of [...document.querySelectorAll("body *")].slice(0, 3000)) {
+          if (restless.has(el)) continue;
           const b = el.getBoundingClientRect();
-          sum += `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)};`;
+          const place = [b.left, b.top, b.right, b.bottom].map(Math.round).join();
+          if (places.get(el) === place) continue;
+          places.set(el, place);
+          if (endless.some((e) => e.contains(el))) continue;
+          moved.set(el, performance.now());
+          count++;
         }
-        return sum;
+        return count;
       };
       const moving = () =>
         document
@@ -226,10 +244,12 @@ export function inPage() {
               a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime),
           );
       const end = performance.now() + 4000;
-      for (let same = 0, before = ""; same < 3 && performance.now() < end;) {
-        const now = places();
-        same = now === before && !moving() ? same + 1 : 0;
-        before = now;
+      for (let same = 0; same < 3;) {
+        same = changes() === 0 && !moving() ? same + 1 : 0;
+        if (performance.now() > end) {
+          for (const [el, when] of moved) if (when > end - 1000) restless.add(el);
+          break;
+        }
         await new Promise((resolve) => setTimeout(resolve, 170));
       }
       return 0;
