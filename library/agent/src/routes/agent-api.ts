@@ -19,12 +19,9 @@
  * Moved from the server (http/routes/agent-api.ts); the server's AgentRoutes component still
  * wires these and supplies the key mint and the approval modes (services/agent-routes.ts).
  */
-import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
-import type {
-  ModelRefDto,
-  AgentApi,
-  AgentApiKeyInfo,
-} from "@prismshadow/penguin-library-agent-api";
+import { DEFAULT_API_CONCURRENT_RUNS } from "../agent-api.js";
+import type { AgentApi, AgentApiKeyInfo, AgentApiKeyRow } from "../agent-api.js";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import { Hono } from "hono";
 import { THINKING_LEVEL_NAMES, resolveModelRef } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core";
@@ -47,7 +44,6 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { ApprovalMode } from "@prismshadow/penguin-library-session";
-import type { AgentApiKeyRow } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "../contract.js";
 import type { ProjectConfigStore, Access } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";

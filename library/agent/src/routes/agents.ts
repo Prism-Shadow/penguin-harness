@@ -43,7 +43,7 @@ import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "../agent-api.js";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { AgentEmploymentCensus, AgentRoutesSessions } from "../ports.js";
 import { deleteAgentEverywhere } from "../agent-deletion.js";

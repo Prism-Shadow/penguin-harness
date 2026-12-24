@@ -35,7 +35,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { formatFrontmatter } from "@prismshadow/skills";
+import { formatFrontmatter } from "@prismshadow/penguin-library-toolchain/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";

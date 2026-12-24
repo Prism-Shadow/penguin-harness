@@ -49,7 +49,7 @@ import type { ModelRef, ProjectConfig, ThinkingLevelName } from "@prismshadow/pe
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 
 /** The ledger's name for this migration. */
 export const THINKING_LEVEL_MIGRATION = "2026-12-14-thinking-levels";

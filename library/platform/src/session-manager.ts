@@ -104,7 +104,7 @@ import type {
   ToolCallListing,
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import { agentNoProxy, cliShimDir } from "./agent-env.js";
 import {
   HttpError,

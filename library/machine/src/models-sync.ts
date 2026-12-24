@@ -30,6 +30,7 @@ import type {
   ModelsUpdateRequest,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { MachineApi } from "./machine-api.js";
 import { answeredWhenAsked } from "./answer-reason.js";
 import {
@@ -40,7 +41,6 @@ import {
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 
 /** This side's half of the merge: a Project's configured models and groups, keys in plaintext. */
 export interface LocalModels {

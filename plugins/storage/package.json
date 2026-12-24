@@ -58,7 +58,7 @@
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
-    "@prismshadow/skills": "workspace:*",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

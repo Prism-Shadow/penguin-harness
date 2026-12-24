@@ -63,7 +63,6 @@ export interface CommandPolicyRuleDto {
 import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
 export type { ProjectRole };
 
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
 import type {
   SessionSandbox,
@@ -101,6 +100,7 @@ import type {
   ModelPromotion,
   ModelProviderAuthToken,
 } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 
 /** From packages/server (services/project-config-service.ts): the raw config table shape. */
 export type RawTable = Record<string, unknown>;

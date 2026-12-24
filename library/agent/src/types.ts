@@ -10,7 +10,7 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
-import type { AgentApiKeyInfo, AgentApiSettings } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApiKeyInfo, AgentApiSettings } from "./agent-api.js";
 import type { AgentPackage } from "./contract.js";
 
 export type { AgentAuthor };

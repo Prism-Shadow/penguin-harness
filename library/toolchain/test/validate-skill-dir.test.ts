@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { validateSkillDir } from "../src/index.js";
+import { validateSkillDir } from "../src/skills/index.js";
 
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "prismshadow-skills-"));
 afterAll(() => fs.rm(scratch, { recursive: true, force: true }));

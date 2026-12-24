@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-agent",
   "version": "0.2.23",
-  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
+  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing, the Agent API's settings and keys (./agent-api, ./agent-api-repo) and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -76,6 +76,14 @@
     "./agent-vocab": {
       "types": "./dist/agent-vocab.d.ts",
       "import": "./dist/agent-vocab.js"
+    },
+    "./agent-api": {
+      "types": "./dist/agent-api.d.ts",
+      "import": "./dist/agent-api.js"
+    },
+    "./agent-api-repo": {
+      "types": "./dist/agent-api-repo.d.ts",
+      "import": "./dist/agent-api-repo.js"
     },
     "./agent-service": {
       "types": "./dist/agent-service.d.ts",
@@ -190,9 +198,9 @@
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",

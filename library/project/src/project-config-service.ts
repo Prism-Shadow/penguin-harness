@@ -72,6 +72,7 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -149,7 +150,6 @@ import type {
   ProviderConnectionShape,
   ProviderTable,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";

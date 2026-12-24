@@ -22,7 +22,7 @@
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { settleWithin } from "@prismshadow/penguin-library-http/settle";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "./agent-api.js";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";

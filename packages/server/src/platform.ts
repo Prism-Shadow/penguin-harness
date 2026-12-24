@@ -184,7 +184,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";

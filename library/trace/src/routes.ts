@@ -16,7 +16,7 @@ import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   optionalPagingQuery,
@@ -378,7 +378,7 @@ export function historyLinesRoutes(deps: HistoryLinesRouteDeps): Hono<AppEnv> {
         try {
           plan = await planHistoryLines(deps, row, query);
         } catch (err) {
-          if (!(err instanceof HttpError)) throw err;
+          if (!isHttpError(err)) throw err;
           await sendHistoryLinesError(sink, err);
           return;
         }

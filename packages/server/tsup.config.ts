@@ -149,7 +149,6 @@ export default defineConfig({
     "@prismshadow/penguin-library-platform",
     "@prismshadow/penguin-library-plugin",
     "@prismshadow/penguin-library-agent",
-    "@prismshadow/penguin-library-agent-api",
     "@prismshadow/penguin-library-http",
     "@prismshadow/penguin-library-machine",
     "@prismshadow/penguin-library-model",

@@ -23,6 +23,7 @@ import type {
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
 import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
@@ -326,16 +327,6 @@ export interface SessionBackgroundTasks {
   processes: number;
   /** Background subagent sessions (promoted to a `subagent_id`) currently mid-round. */
   subagents: number;
-}
-
-/**
- * A complete (provider, modelId) model reference (the agent API contract names it). The
- * definition lives with the session contract (SessionInfo and the runtime port name it); the
- * agent API domain re-exports it unchanged.
- */
-export interface ModelRefDto {
-  provider: string;
-  modelId: string;
 }
 
 /**

@@ -2,8 +2,7 @@
  * The models domain as a library package: the model/credential plumbing vocabulary (the
  * DTOs the models routes return and take), the ModelOAuth mechanism and its flow vocabulary,
  * and the promotions / provider auth token repos their contracts name. One package, no
- * server dependencies - the repos take the Db capability from @prismshadow/penguin-library-db
- * and the model reference from @prismshadow/penguin-library-agent-api.
+ * server dependencies - the repos take the Db capability from @prismshadow/penguin-library-db.
  *
  * Subpaths:
  * - `.` - the vocabulary plus the mechanisms.

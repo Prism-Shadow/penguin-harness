@@ -17,8 +17,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { ModelInfo, ModelsResponse } from "../src/model.js";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import { toolModelBindingsOver, validBindings } from "../src/tool-model-bindings.js";
 import type {
   DeclaredBinding,

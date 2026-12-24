@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/skills": "workspace:*",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "vitest": "^4.1.12"
   }
 }

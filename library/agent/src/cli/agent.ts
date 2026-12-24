@@ -56,10 +56,7 @@ import type {
   AgentSummary,
   ServerSettingsResponse,
 } from "../types.js";
-import type {
-  AgentApiSettings,
-  AgentApiUpdateRequest,
-} from "@prismshadow/penguin-library-agent-api";
+import type { AgentApiSettings, AgentApiUpdateRequest } from "../agent-api.js";
 import { resolveApprovalMode } from "@prismshadow/penguin-library-session/cli";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";

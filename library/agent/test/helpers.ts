@@ -24,7 +24,7 @@ import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-i
 import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
 import { TraceService } from "@prismshadow/penguin-library-trace/trace-service";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
+import { AgentApiRepo } from "../src/agent-api-repo.js";
 import { AgentConfigService } from "../src/agent-config-service.js";
 import { AgentService } from "../src/agent-service.js";
 import { MemoryService } from "../src/memory-service.js";

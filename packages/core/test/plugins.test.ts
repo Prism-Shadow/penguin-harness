@@ -83,7 +83,7 @@ import {
   workspacePluginRoot,
   type LibraryPlugin,
 } from "../src/index.js";
-import { formatFrontmatter } from "@prismshadow/skills";
+import { formatFrontmatter } from "@prismshadow/penguin-library-toolchain/skills";
 import {
   libraryHost,
   pluginPackage,

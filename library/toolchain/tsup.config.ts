@@ -6,6 +6,7 @@ export default defineConfig({
     "gen-ifaces/index": "src/gen-ifaces/index.ts",
     "gen-docs/index": "src/gen-docs/index.ts",
     "penguin-kit": "src/penguin-kit.ts",
+    "skills/index": "src/skills/index.ts",
   },
   format: ["esm"],
   target: "node24",

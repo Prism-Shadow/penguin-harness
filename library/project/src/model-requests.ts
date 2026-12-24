@@ -13,7 +13,6 @@
  */
 // UniEvent is the MMSP stream event type; the models domain package re-exports it (it
 // declares the mmsp dependency) so this package does not have to.
-import type { UniEvent } from "@prismshadow/penguin-library-model";
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import {
@@ -28,7 +27,8 @@ import type {
   ProjectModelRequestEnd,
   StopReason,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { UniEvent } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { ProjectConfigStore } from "./project.js";
 import type { UsageContext, UsageRecording } from "@prismshadow/penguin-library-observability";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

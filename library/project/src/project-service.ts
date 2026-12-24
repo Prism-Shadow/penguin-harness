@@ -56,7 +56,7 @@ import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
 const ABORT_SETTLE_TIMEOUT_MS = 5000;

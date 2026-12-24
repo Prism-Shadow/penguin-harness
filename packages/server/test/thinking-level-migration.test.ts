@@ -21,7 +21,7 @@ import { systemConfigPath } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ProjectDataMigrationRow } from "@prismshadow/penguin-library-setting";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { AgentApiRow } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApiRow } from "@prismshadow/penguin-library-agent/agent-api";
 import {
   THINKING_LEVEL_MIGRATION,
   migrateThinkingLevelsOnce,

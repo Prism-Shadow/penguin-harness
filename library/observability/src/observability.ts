@@ -194,7 +194,7 @@ export interface UsageResponse {
   models: ModelRefDto[];
 }
 
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 
 /** From packages/server (api/types.ts): the usage response shapes. */
 

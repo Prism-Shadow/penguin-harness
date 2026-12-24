@@ -7,10 +7,6 @@
       "@prismshadow/penguin-hmr/*": ["${configDir}/../../packages/hmr/src/*"],
       "@prismshadow/penguin-library-agent": ["${configDir}/../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent/*": ["${configDir}/../../library/agent/src/*"],
-      "@prismshadow/penguin-library-agent-api": [
-        "${configDir}/../../library/agent-api/src/index.ts"
-      ],
-      "@prismshadow/penguin-library-agent-api/*": ["${configDir}/../../library/agent-api/src/*"],
       "@prismshadow/penguin-library-auth": ["${configDir}/../../library/auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/*": ["${configDir}/../../library/auth/src/*"],
       "@prismshadow/penguin-library-cli": ["${configDir}/../../library/cli/src/index.ts"],

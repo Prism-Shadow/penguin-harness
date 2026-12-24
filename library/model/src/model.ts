@@ -5,8 +5,8 @@
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
 import type { ThinkingLevelName } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { OffPeakDiscount } from "./model-catalog/catalog.js";
 
 // ---------------------------------------------------------------------------

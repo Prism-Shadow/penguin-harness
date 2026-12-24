@@ -145,8 +145,7 @@ import type {
   AgentApiKeyInfo,
   AgentApiSettings,
   AgentApiUpdateRequest,
-  ModelRefDto,
-} from "@prismshadow/penguin-library-agent-api";
+} from "@prismshadow/penguin-library-agent/agent-api";
 import type {
   DefaultModelOffer,
   EndpointModelListRequest,
@@ -180,6 +179,7 @@ import type {
   CredentialsUpdatedEvent,
   ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type {
   ContextToolShare,
   AgentTraceFileRef,

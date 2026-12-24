@@ -2,6 +2,8 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
+    "src/agent-api.ts",
+    "src/agent-api-repo.ts",
     "src/agent-avatar.ts",
     "src/agent-config-service.ts",
     "src/agent-service.ts",

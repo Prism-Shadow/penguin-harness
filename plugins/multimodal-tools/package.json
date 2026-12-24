@@ -55,7 +55,7 @@
   "devDependencies": {
     "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/skills": "workspace:*",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "commander": "^13.0.0",
     "hono": "4.13.24",
     "tsup": "^8.3.0",

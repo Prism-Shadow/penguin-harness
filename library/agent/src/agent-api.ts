@@ -1,6 +1,6 @@
 /**
  * The Agent API mechanism: what a node may require of the per-Agent API settings and keys,
- * declared apart from what implements it (db/repos/agent-api.ts).
+ * declared apart from what implements it (agent-api-repo.ts).
  *
  * This server's own state, kept in web.db: never in the Agent State (the Agent must not be able
  * to expose itself or loosen the approvals its API conversations run with) and never in the
@@ -8,13 +8,11 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
-import type { ApprovalMode, ModelRefDto } from "@prismshadow/penguin-library-session";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
+import type { ApprovalMode } from "@prismshadow/penguin-library-session";
 
 /** The default for API admission, preserved for Agents configured before this setting existed. */
 export const DEFAULT_API_CONCURRENT_RUNS = 4;
-
-/** Where the public group is mounted; the wire version is in the path. */
-export const AMSP_PREFIX = "/api/amsp/v1";
 
 /** One Agent's API settings row. */
 export interface AgentApiRow extends Omit<AgentApiSettings, "keys"> {
@@ -40,17 +38,6 @@ export interface AgentApiKeyRow {
 
 /** The fields a settings write may change; omitted ones keep their stored value. */
 export type AgentApiPatch = AgentApiUpdateRequest;
-
-/** AgentApi: the mechanism AgentApiRepo implements. */
-/**
- * From packages/server (api/types.ts): a provider+model pair. The definition lives with the
- * session contract (SessionInfo names it, services+http+cli restack S14); re-exported here
- * unchanged.
- */
-export { type ModelRefDto } from "@prismshadow/penguin-library-session";
-
-/** From packages/server (api/types.ts): the agent API tab's settings and the patch the
- * admin PATCH takes. The contract names them, so the types live with the contract. */
 
 /** One API key of an Agent, as listed: the secret itself is shown once, at creation, and never again. */
 export interface AgentApiKeyInfo {
@@ -103,6 +90,7 @@ export interface AgentApiUpdateRequest {
   maxConcurrentRuns?: number;
 }
 
+/** AgentApi: the mechanism AgentApiRepo implements. */
 @Interface()
 export abstract class AgentApi {
   /** The Agent's row; null = never configured, which reads as disabled, keyed, allow-all. */

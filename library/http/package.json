@@ -23,6 +23,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./amsp-prefix": {
+      "types": "./dist/amsp-prefix.d.ts",
+      "import": "./dist/amsp-prefix.js"
+    },
     "./app-env": {
       "types": "./dist/app-env.d.ts",
       "import": "./dist/app-env.js"
@@ -94,6 +98,10 @@
     "./media-type": {
       "types": "./dist/media-type.d.ts",
       "import": "./dist/media-type.js"
+    },
+    "./model-ref": {
+      "types": "./dist/model-ref.d.ts",
+      "import": "./dist/model-ref.js"
     },
     "./observability-ports": {
       "types": "./dist/observability-ports.d.ts",

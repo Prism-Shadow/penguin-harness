@@ -11,7 +11,6 @@
  * about being the server's access decision, without naming a package this one cannot see.
  */
 
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type {
   EndpointModelListRequest,
   EndpointModelListResponse,
@@ -30,6 +29,7 @@ import type {
   ProviderConnectionResponse,
   ProviderConnectionUpdate,
 } from "./model.js";
+import type { ModelRefDto } from "@prismshadow/penguin-library-http/model-ref";
 import type { ToolModelTestRequest, ToolModelTestSubject } from "./tool-model-bindings.js";
 
 /** Project row shape returned by `Access.requireProjectOwner` (matches `library/project`'s `ProjectRow`). */
