@@ -142,7 +142,7 @@ class Picture {
       color: style.color,
     })
     // What is see-through on its page is not on this layer, over other things.
-    if (/^transparent$|[,/] ?0\)$/.test(style.backgroundColor)) box.dataset.ground = ""
+    if (/transparent|rgba|\//.test(style.backgroundColor)) box.dataset.ground = ""
     const copy = source.cloneNode(true) as HTMLElement
     for (const node of [copy, ...copy.querySelectorAll("[id], [data-testid]")]) {
       node.removeAttribute("id")
@@ -216,6 +216,7 @@ class Drag<T> {
   private hold: ReturnType<typeof setTimeout> | undefined
   private frame = 0
   private stop: (() => void) | null = null
+  private scrollers: { target: Element | null; boxes: { axis: "x" | "y"; box: Element | null }[] } | null = null
 
   constructor(private readonly options: () => DragOptions<T>) {}
 
@@ -284,12 +285,13 @@ class Drag<T> {
     this.lifted = true
     source.element.dataset.lifted = ""
     this.options().onStart?.(this.over())
-    this.frame = requestAnimationFrame(this.scroll)
   }
 
   private move() {
     this.picture!.follow(this.at.x, this.at.y)
-    this.options().onMove?.(this.over())
+    const over = this.over()
+    this.options().onMove?.(over)
+    this.scroll(over.target)
   }
 
   private wheel = (event: WheelEvent) => {
@@ -300,51 +302,56 @@ class Drag<T> {
     if (x || y) this.move()
   }
 
-  /** Each frame of a drag: what the thing is held at the edge of scrolls. */
-  private scroll = () => {
-    this.frame = requestAnimationFrame(this.scroll)
-    const { x, y } = this.at
-    const { innerWidth, innerHeight } = window
-    // Nothing on the page is this near an edge that scrolls: most frames ask no more.
-    let moved = false
-    const { target, element } = this.over()
-    for (const from of [target, element]) {
-      for (const axis of ["x", "y"] as const) {
-        const box = scrollerOf(from, axis)
-        if (!box) continue
-        const r = box === document.documentElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box.getBoundingClientRect()
-        const across = axis === "x" ? y >= r.top && y <= r.bottom : x >= r.left && x <= r.right
-        const step = across && (axis === "x" ? edgeScrollStep(x, r.left, r.right) : edgeScrollStep(y, r.top, r.bottom))
-        if (!step) continue
-        const side = axis === "x" ? "scrollLeft" : "scrollTop"
-        const before = box[side]
-        box[side] += step
-        moved ||= box[side] !== before
-      }
-      if (moved) break
+  /** The boxes that scroll what is under the pointer and what the thing came from, found once per target. */
+  private scrollersOf(target: Element | null) {
+    if (this.scrollers?.target !== target) {
+      const from = [target, this.source!.element]
+      const boxes = from.flatMap((el) => (["x", "y"] as const).map((axis) => ({ axis, box: scrollerOf(el, axis) })))
+      this.scrollers = { target, boxes: boxes.filter(({ box }) => box !== null) }
     }
-    if (moved) this.move()
+    return this.scrollers!.boxes
+  }
+
+  /** Scrolls what the thing is held at the edge of, and goes on doing so each frame it is held there. */
+  private scroll = (target: Element | null) => {
+    cancelAnimationFrame(this.frame)
+    const { x, y } = this.at
+    for (const { axis, box } of this.scrollersOf(target)) {
+      const r = box === document.documentElement ? new DOMRect(0, 0, innerWidth, innerHeight) : box!.getBoundingClientRect()
+      const across = axis === "x" ? y >= r.top && y <= r.bottom : x >= r.left && x <= r.right
+      const step = across && (axis === "x" ? edgeScrollStep(x, r.left, r.right) : edgeScrollStep(y, r.top, r.bottom))
+      if (!step) continue
+      this.frame = requestAnimationFrame(() => {
+        const side = axis === "x" ? "scrollLeft" : "scrollTop"
+        const before = box![side]
+        box![side] += step
+        // At its end it stops, until the pointer moves again.
+        if (box![side] !== before) this.move()
+      })
+      return
+    }
   }
 
   private drop() {
     const over = this.over()
+    const picture = this.picture!
+    // Over before the drop is told: it may take the area off the page, which would call the drag off.
+    this.end()
     let settle: DragSettle | (() => DragSettle) = over.element
     flushSync(() => {
       settle = this.options().onDrop?.(over) ?? over.element
     })
-    this.finish(true, typeof settle === "function" ? (settle as () => DragSettle)() : settle)
+    this.finish(over, picture, true, typeof settle === "function" ? (settle as () => DragSettle)() : settle)
   }
 
   /** The press or the drag ends with nothing dropped; the picture goes home. */
   cancel = () => {
-    if (this.lifted) this.finish(false, this.source!.element)
-    else if (this.source) this.end()
+    const { source, picture } = this
+    this.end()
+    if (source && picture) this.finish(source, picture, false, source.element)
   }
 
-  private finish(dropped: boolean, to: DragSettle) {
-    const source = this.source!
-    const picture = this.picture!
-    this.end()
+  private finish(source: DragSource<T>, picture: Picture, dropped: boolean, to: DragSettle) {
     this.options().onEnd?.(source, dropped)
     this.settling = picture
     picture.settle(to, () => {
@@ -372,13 +379,8 @@ class Drag<T> {
     this.stop = null
     this.source = null
     this.picture = null
+    this.scrollers = null
     this.lifted = false
-  }
-
-  /** The area is leaving the page. */
-  dispose = () => {
-    this.cancel()
-    this.settling?.remove()
   }
 
   /** While a finger drags a thing it does not scroll the page. */
@@ -401,7 +403,8 @@ export function useDrag<T>(options: DragOptions<T>): DragHandlers {
   const latest = React.useRef(options)
   latest.current = options
   const [drag] = React.useState(() => new Drag<T>(() => latest.current))
-  React.useEffect(() => drag.dispose, [drag])
+  // A picture on its way to its place is left to arrive, wherever the area has gone.
+  React.useEffect(() => drag.cancel, [drag])
   return React.useMemo(
     () => ({ props: { onPointerDown: drag.down }, areaRef: drag.area, cancel: drag.cancel }),
     [drag]
