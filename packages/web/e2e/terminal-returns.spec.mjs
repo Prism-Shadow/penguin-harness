@@ -15,6 +15,8 @@
  * - Back before the page has faded: what is typed goes to the terminal, not to the message box.
  * - Ended meanwhile: the first frame has its last screen with a line saying so. The next time the
  *   panel says that it has ended; nothing starts in its place until the button is pressed.
+ * - Ended by hand after a visit to a page without panels (Agents): its text goes at once, and the
+ *   panel offers a new terminal.
  * - Through all of it: each shell is attached to once, for its view goes on while it is away.
  */
 import { test, expect } from "@playwright/test";
@@ -28,8 +30,8 @@ const MODEL = { provider: "custom", modelId: "claude-4-8" };
 test.use({ viewport: { width: 1440, height: 860 } });
 
 /** Two empty conversations of a new account; answers their ids. */
-async function setUp(page) {
-  await provisionAndLogin(page.request, `termback${process.pid}`, "password123");
+async function setUp(page, name = "termback") {
+  await provisionAndLogin(page.request, `${name}${process.pid}`, "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const put = await page.request.put(`${project}/models`, {
@@ -259,4 +261,24 @@ test("a terminal is there as it was left when its conversation comes back", asyn
   await expect(rows).toContainText(/\S/, { timeout: 60_000 });
   await expect(rows).not.toContainText(said);
   expect(attached, "shells attached to a second time").toEqual([...new Set(attached)]);
+});
+
+test("a shell ended after a visit to Agents leaves its panel at once", async ({ page }) => {
+  test.setTimeout(240_000);
+  const [shell] = await setUp(page, "termagents");
+  const rows = pane(page, shell).locator(".xterm-rows");
+  await page.goto(`${BASE}/chat/${shell}`);
+  await pane(page, shell).getByTestId("dock-toggle-bottom").click();
+  await pane(page, shell).getByTestId("dock-pick-terminal").click();
+  await expect(rows).toContainText(/\S/, { timeout: 60_000 });
+
+  await page.locator('[data-slot=sidebar] a[href="/agents"]').click();
+  await expect(pane(page, shell)).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  await row(page, shell).click();
+  await rows.click();
+  await page.keyboard.type("exit\n");
+  const panel = pane(page, shell).getByTestId("terminal-panel");
+  await expect(panel).toContainText("新建终端", { timeout: 60_000 });
+  await expect(rows).toHaveCount(0);
 });
