@@ -129,7 +129,7 @@ A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radi
 Depth follows Microsoft Fluent 2. Two ideas, kept apart:
 
 - **Layering** is which plane a region belongs to, told by fill and a 1px edge. There are two layers: the **base layer** (`chrome`: the title bar and the sidebar, one plane, no rule between them) and the **content layer** (`background`: the main pane, a sheet on the chrome; with the sidebar hidden, the whole window). Recessed areas (`surface`: code wells) sit inside the content layer.
-- **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: cards that act, flyouts, tooltips, toasts, sheets and dialogs.
+- **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: flyouts, tooltips, toasts, sheets, dialogs, and a thing while it is dragged. A card lies on the page and has no shadow.
 
 The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a sharp key shadow (y offset half the blur) over a soft ambient halo on all four sides; only the two colours (`shadow-ambient`, `shadow-key`) change by mode, and dark doubles them. No tinted shadows, no inner highlight.
 
@@ -153,7 +153,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` with 0.08 more OKLCH lightness (white in light), 0.12 more in dark, 0.17 more in dark over a picture; its chroma falls near white, so tiles on a cream page are near white, not yellow; 0.04 less when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
-| Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
+| Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card`; under the pointer the `accent` wash, pressed the `accent-pressed` wash | none, at rest or under the pointer | the ring |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
@@ -167,7 +167,7 @@ A floating surface carries `border border-transparent` as well as its ring (Flue
 
 **A destination card answers with its icon** (owner, 2026-12-24, of grey tiles darker than the page: 「这个页面的圆角矩形也有一种廉价感……这个应该视觉上更亮，体现层级更高。然后要有hover特效（不能是廉价的卡片版）」). A tile lies on the page, so it is lighter than whatever is under it, in dark and over a picture too. Under the pointer, with keyboard focus and while pressed, the icon’s own colour lights up softly behind it, under the name, and the icon grows by a tenth. The card does not lift, and its edge and shadow stay as they are. An icon whose colour is not known gets a faint grey light. The colour is written down once per drawing (`src/lib/app-icon-lights.ts`), never worked out on hover. A folder’s panel is the recessed `surface`, so the tiles in it still lie on something darker.
 
-Apart from that card, only interactive cards change elevation on hover, and the change is a cross-fade of a second shadow on a pseudo-element (`effects.fast`), never a `box-shadow` transition; instant under reduced motion. Lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
+**A card is a quiet fill or a hairline, never an edge with a small shadow** (owner, 2026-12-24 of the App Center’s tiles, 2026-12-25 of the model library: 「一看就完全没有设计过」). A shadow close under an outline looks cheap, and on every card of a page it says nothing. A card that acts answers with its ground: the `accent` wash under the pointer, the `accent-pressed` wash while pressed, faded on `effects.fast`; it does not lift. The destination card is the one named exception, and its shadow is wide and faint. Cards, lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
 
 A Changes card is a flat card: the ring alone, no border. An outline Stat is the same card (the ring, 16px padding). A chart tooltip is a level-16 surface (popover fill, 1px ring, `shadow-16`), with its figures in the UI face, tabular.
 
@@ -289,6 +289,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
 
 - **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. The empty space under a list has one when it stands for a place, as a folder does: what goes into it, and Refresh. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
 - **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all. Words selected in the thing come before all of it: C copies them, and what C copies otherwise stands below with another letter.
+- **Actions, nothing else.** An entry does something. How many plugins an Agent has, when it changed, why an entry is missing: that stands on the thing's page. A row that counts and also leads somewhere is a link of that page, not of its menu. Past about seven entries, look for the ones that a button beside the menu or a press on the thing already does.
 - **Words, no icons.** Menus of actions on a thing have words, groups and keys, no icons; an icon stays where it tells things apart rather than decorates (the apps in "Open with", models and providers, what a + adds), and a check marks a chosen item.
 - **Every action has a key** (`hotkey`), one letter at the entry's end, which runs it while the menu is open. A verb has the same letter in every menu, so what is learned on a conversation holds on a file:
 
@@ -304,7 +305,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | S | Settings | ⌫ | Delete |
 
   A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; a file with words selected has L Copy path; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
-- **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
+- **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out, and nothing says that it is.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
 - **Under a finger.** Holding a thing opens its menu, whose entries are taller there and show no letters. The "…" stays on screen, as nobody is told that a thing can be held.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
