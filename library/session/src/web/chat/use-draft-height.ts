@@ -13,8 +13,10 @@ const shorter = parseChord("Alt+Shift+ArrowUp");
  * on-screen keyboard leaves, or, sized by hand, up to three. */
 const AUTO = 0.4;
 const BY_HAND = 0.58;
-/** What stays of the page over the foot, in rem: one row of the quick starts. */
-const PAGE_REM = 2.75;
+/** What stays of the page over the foot: the quick starts, whole, up to two rows of them, in rem
+ * (prompt-action-row.tsx). */
+const TWO_ROWS_REM = 4.675;
+const STARTS = '[data-slot="examples"]';
 
 /** How tall the box is with so many lines in it, its inset over the first one included. */
 function heightOf(box: HTMLElement, lines: number): number {
@@ -33,7 +35,10 @@ export function mostHeight(box: HTMLElement, share: number): number {
   const foot = box.closest<HTMLElement>('[data-slot="prompt-input-dock"]');
   const page = foot?.closest<HTMLElement>("[data-prompt-input-room]");
   if (!foot || !page || !page.clientHeight || foot.hasAttribute("data-expanded")) return ofWindow;
-  const strip = PAGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const starts = page.querySelector<HTMLElement>(STARTS)?.scrollHeight ?? 0;
+  // A pixel more than that: a fraction less than two rows would show one.
+  const strip = Math.min(starts, TWO_ROWS_REM * rem) + 1;
   const left = page.clientHeight - (foot.offsetHeight - box.offsetHeight);
   const roomy = Math.max(left - strip, Math.min(left, heightOf(box, 2)), heightOf(box, 1));
   return Math.min(ofWindow, roomy);
@@ -56,15 +61,15 @@ export function useDraftHeight(
     if (!box || !enabled) return;
     const viewport = window.visualViewport;
     const cap = () => {
-      box.style.maxHeight = `${Math.round(mostHeight(box, height === null ? AUTO : BY_HAND))}px`;
+      box.style.maxHeight = `${Math.floor(mostHeight(box, height === null ? AUTO : BY_HAND))}px`;
     };
     cap();
     (viewport ?? window).addEventListener("resize", cap);
-    // A notice or a row of chips that comes or goes, and the page's own room.
+    // A notice or a row of chips that comes or goes, the quick starts, and the page's own room.
     const foot = box.closest('[data-slot="prompt-input-dock"]');
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(cap);
-    for (const el of [foot, foot?.closest("[data-prompt-input-room]")])
-      if (el) observer?.observe(el);
+    const page = foot?.closest("[data-prompt-input-room]");
+    for (const el of [foot, page, page?.querySelector(STARTS)]) if (el) observer?.observe(el);
     return () => {
       (viewport ?? window).removeEventListener("resize", cap);
       observer?.disconnect();

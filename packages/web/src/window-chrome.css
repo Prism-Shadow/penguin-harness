@@ -692,11 +692,13 @@ body {
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
   }
-  /* The start page has no row there. The message box it expands starts at its top, and under the
-     notices where any stand. */
+  /* The start page has no row there: it begins under the empty one with its line, and under the
+     notices, so its message box, expanded too, shares the room that is left. */
+  .ui-shell [data-page-top] .ui-start[data-prompt-input-room] {
+    margin-block-start: var(--own-row);
+  }
   .ui-shell [data-page-top] .ui-start [data-slot="prompt-input-dock"][data-expanded] {
-    --over: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
-    padding-block-start: calc(var(--spacing) * 3 + min(var(--own-row), var(--over) * 99));
+    padding-block-start: calc(var(--spacing) * 3);
   }
   /* A page's first line keeps its height as the page gets its other width: a page in this frame
      has one top padding, not the kit's two steps by width. */

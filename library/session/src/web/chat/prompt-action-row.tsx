@@ -117,7 +117,9 @@ export function PromptActionRow({
       // Wraps and centres instead of scrolling sideways. A list open in the message box (the "/"
       // commands, the Agents) offers what to start with itself, and in a low window it needs the
       // room: these step aside for it.
-      className="mt-5 flex-wrap justify-center gap-1 overflow-visible transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) group-has-[[data-composer-list]]/start:invisible group-has-[[data-composer-list]]/start:opacity-0"
+      // Its height is a whole number of rows, each one button and the gap after it; what doesn't fit
+      // scrolls, a row at a time. With no room for one, it isn't there.
+      className="max-h-[calc(round(down,100cqh_-_2*var(--air)_+_--spacing(1),--spacing(8))_+_--spacing(1))] snap-y snap-mandatory scroll-py-1 flex-wrap justify-center gap-1 overflow-x-hidden overflow-y-auto *:snap-start [@container_start_(height<2.475rem)]:invisible [@container_start_(height<2.475rem)]:transition-none transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) group-has-[[data-composer-list]]/start:invisible group-has-[[data-composer-list]]/start:opacity-0"
     >
       {prompts.map((action) => (
         <PromptButton key={action.id} action={action} />
