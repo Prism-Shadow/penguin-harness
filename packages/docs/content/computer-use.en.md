@@ -12,7 +12,7 @@ For websites, use the [Built-in Browser](/builtin-browser) instead.
 - Computer Use acts on the desktop of the machine the server runs on, as the server's own user. With the desktop app that is your computer; with a server on another machine, it is that machine's desktop.
 - It runs outside the agent sandbox: once it is on, an agent can do what that desktop lets it do. Each `penguin computer` command is still a shell command of the agent's, under its approval mode.
 - Installing the plugin and its settings are for administrators.
-- **Who may use it.** By default only administrators, and agents in a conversation an administrator drives, may run `penguin computer`; the Project must also have the plugin enabled on this server. On a single-user desktop you are the administrator, so your agents can use it. An administrator can turn on **Allow members** on the card — that hands every member of a Project with the plugin control of this machine's desktop session, which is as much as letting them run programs on it. Everyone else's commands are refused: `admin_only` when members are not allowed, `plugin_not_enabled` when the Project has not enabled the plugin.
+- **Who may use it.** By default only administrators, and agents in a conversation an administrator drives, may run `penguin computer`; the Project must also have the plugin enabled on this server. On a single-user desktop you are the administrator, so your agents can use it. An administrator can turn on **Allow members** under **Plugins › Computer Use › Options** — that hands every member of a Project with the plugin control of this machine's desktop session, which is as much as letting them run programs on it. Everyone else's commands are refused: `admin_only` when members are not allowed, `plugin_not_enabled` when the Project has not enabled the plugin.
 - **How an agent counts.** An agent's shell holds the server's local API token, which stands for the administrator. For `penguin computer` the server instead counts the agent as the signed-in person whose message its conversation is working on right now, and checks that person's access to the Project. A scheduled run counts as the person who saved the schedule with their own sign-in, until an agent or anyone else changes its file. An agent's call that names no conversation is refused with `session_required`. With no such run in progress it is refused with `driver_unknown`: idle, a schedule nobody signed for, the Agent API, company mode, a goal, or a run someone else wrote into. This holds without exception for people signing in; for agents it is best effort. An agent can name another conversation of a Project it reaches and borrow the person whose run is in progress there, and real confinement waits for each conversation to get a credential of its own.
 
 > **Do not leave the Web App open on this desktop while an agent uses Computer Use.** An agent with Computer Use can operate any window on this desktop, including a browser tab showing the PenguinHarness Web App, where it could approve its own requests or change settings. Only the desktop app's own windows are protected.
@@ -35,7 +35,7 @@ If the download fails, that page says so with the error under its details: choos
 
 | System | What it needs |
 | --- | --- |
-| macOS 13 or later | The **Accessibility** permission for PenguinHarness — or, for a server you started from a terminal, for that terminal. **Screen Recording** too, for screenshots. **Open System Settings** on the card opens the right place and names the app to allow. |
+| macOS 13 or later | The **Accessibility** permission for PenguinHarness — or, for a server you started from a terminal, for that terminal. **Screen Recording** too, for screenshots. **Open System Settings** on that page opens the right place and names the app to allow. |
 | Windows 10 1809 or later | The server running on your signed-in desktop: not as a service, over SSH or in Session 0, and not behind the lock screen. Apps running as administrator can be read but not operated. The Visual C++ runtime must be installed. |
 | Linux, glibc 2.35 or later | A desktop session: its display, session bus and accessibility bus, and a window manager. On Wayland there is no pointer input, the first screenshot asks for your consent, and wlroots compositors are not supported. |
 
@@ -56,7 +56,7 @@ Every command that reads or acts on a window must name its app, so an agent neve
 
 An agent works on the same screen you do, so the plugin keeps it out of your way:
 
-- **Pause while you are using the computer (off by default).** When enabled, if your last keyboard or mouse input was less than 3 seconds ago, commands that change the desktop are refused (`user_active`) and the agent is told to ask you first; reading the screen still works. Turn this on with **Pause while the user is active** on the card. It needs to read how long you have been idle: on macOS and Windows it always can; on Linux it can under X11 (with `xprintidle`, or Python and libXss, both present on most desktops), not on Wayland — there the card says the pause cannot work and nothing pauses.
+- **Pause while you are using the computer (off by default).** When enabled, if your last keyboard or mouse input was less than 3 seconds ago, commands that change the desktop are refused (`user_active`) and the agent is told to ask you first; reading the screen still works. Turn this on with **Pause while the user is active** under **Plugins › Computer Use › Options**. It needs to read how long you have been idle: on macOS and Windows it always can; on Linux it can under X11 (with `xprintidle`, or Python and libXss, both present on most desktops), not on Wayland — there that page says the pause cannot work and nothing pauses.
 - **Keystrokes go to the window you can see is active.** A key `press` goes to whichever window has focus, so it is refused while the window the agent names is not the focused one (`window_not_focused`); the agent is told which window to bring forward with `focus-window`, after asking you. It never takes focus silently.
 - `penguin computer status` shows the agent the focused window, your displays and their positions, and how long you have been idle, so it can tell when you are working.
 
@@ -82,7 +82,7 @@ Typing into a terminal app that is already open remains possible; do not leave o
 
 An agent names each app exactly as `penguin computer list-apps` prints it; a bundle ID, a part of a name or a window that `list-windows` does not show is refused, so the plugin always knows which process a command reaches. After a command runs, the window agent-desktop reports it read or acted on is checked once more, and a reply from PenguinHarness's own window is discarded.
 
-To stop all of it, turn off the **Computer Use** switch on the card: every command is then refused.
+To stop all of it, turn off the **Computer Use** switch under **Plugins › Computer Use › Options**: every command is then refused.
 
 ## Where its data is
 
