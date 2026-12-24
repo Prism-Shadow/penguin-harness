@@ -833,7 +833,7 @@ export const zh = {
     deleteStopsRun: "它正在运行，会先被停止。",
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
-      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+      `没有回应：部分对话可能已删除，或还在删除。${reason}`,
     /** After a delete that left some: used since they were picked, or not deletable. */
     stayed: (kept: number, failed: number): string =>
       [
