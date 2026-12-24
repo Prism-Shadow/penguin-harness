@@ -58,7 +58,7 @@
 
   /* Colour — surfaces. The canvas is a near-white, not a white slab; grouped rows and the
      navigation column sit on the muted grey; cards and dialogs are white. */
-  --ui-canvas: #fafafa;
+  --ui-canvas: #ffffff;
   --ui-surface: #ffffff;
   --ui-surface-muted: #f3f4f5;
   --ui-fill-neutral: var(--color-gray-100);
@@ -206,26 +206,20 @@
   --ui-glass-saturate: 1;
   --ui-glass-line: rgb(0 0 0 / 0.06);
 
-  /* Shell: the window chrome (title bar and navigation column, Fluent's base layer) is one flat
-     cool grey, the column clear over it, and the main column sits on it a step lighter (the
-     content layer), as does the current row's light. The field is as dark as the navigation's own
-     muted ink (--ui-shell-fg-muted-vibrant) allows on it (4.5:1). No wash or
-     gradient on the field (owner, 2026-10-11). The main column is the canvas grey, well
-     clear of the field and a step under the white surfaces, so a message box is told from it. */
-  --ui-shell-field: #dfe1e5;
+  /* Shell: two surfaces side by side (owner, 2026-12-24). The navigation column is one flat neutral
+     grey from the window's top to its bottom; the main column, with the top bar's part over it, is
+     white. No wash or gradient on the field (owner, 2026-10-11). */
+  --ui-shell-field: #efefef;
   --ui-shell-nav-bg: transparent;
-  /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
-     than through a native sidebar (owner, 2026-12-22), and the column is a bit brighter than
-     `--ui-shell-field` alone would make it (owner, 2026-12-24): 217 over a black desktop and 233
-     over a white one, 237 in a window without the focus. Any lighter and the current row, which
-     is all but white, no longer lights up on it (owner, 2026-12-23). This tint is Frost's alone:
-     a pack built on it and a reader's own sidebar colour lay `--ui-shell-field` itself over the
-     material, stronger, so that the colour is told (the rules at the end of this file; the web
-     app's own-theme.ts). The muted ink is a step darker while the material is on, for 4.5:1 over
-     a black desktop. */
-  --ui-shell-nav-vibrant: color-mix(in srgb, #f1f1f3 38%, transparent);
+  /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the column stays that grey
+     whatever the desktop is, with no more than a trace of it: 238 over a black desktop and 239 over a
+     white one. This tint is Frost's alone: a pack built on it and a reader's own sidebar colour lay
+     `--ui-shell-field` itself over the material (the rules at the end of this file; the web app's
+     own-theme.ts). The muted ink is a step darker while the material is on, for 4.5:1 over a black
+     desktop when more of it is let through (Settings, the sidebar's transparency). */
+  --ui-shell-nav-vibrant: color-mix(in srgb, #f0f0f0 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
-  --ui-shell-main-bg: #fafafa;
+  --ui-shell-main-bg: #ffffff;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -539,12 +533,11 @@
   --ui-shadow-key: rgb(0 0 0 / 0.28);
   --ui-glass-line: rgb(255 255 255 / 0.08);
 
-  /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the
-     canvas; the column stays clear over it, and a dark rule parts it from the canvas */
-  --ui-shell-field: #0d0e10;
-  /* Over the dark material the column is 31 over a black desktop, as dark as the canvas, and 59
-     over a white one, 37 in a window without the focus. */
-  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 36%, transparent);
+  /* Shell: in dark too the navigation column is the darker of the two, a step under the main one. */
+  --ui-shell-field: #171717;
+  /* As dark as that over the window's material, which is lighter than its fill: 21 over a black
+     desktop and 24 over a white one. */
+  --ui-shell-nav-vibrant: color-mix(in srgb, #141414 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);

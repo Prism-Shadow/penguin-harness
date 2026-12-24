@@ -667,7 +667,7 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page: its own row is lit, and not the App Center's", async ({
+test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
   page,
 }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -682,6 +682,9 @@ test("a system app's tile opens its page: its own row is lit, and not the App Ce
   await expect(app).toHaveAttribute("aria-current", "page");
   await expect(appCenter).not.toHaveAttribute("data-active");
   await expect(appCenter).not.toHaveAttribute("aria-current");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(appCenter).toHaveAttribute("data-active");
+  await expect(appCenter).toHaveAttribute("aria-current", "page");
 });
 
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({

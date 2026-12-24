@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 /**
- * The three-item nav (PRFC-0033): the real sidebar over the one fake server, with
+ * The three-item nav (PRFC-0033): the real sidebar, open and folded, over the one fake server, with
  * the page table the features contribute (test/helpers/system-app-pages.ts).
  *
  * - Given development mode, an administrator's column holds New chat, Agents and the App Center
  *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows.
+ *   Folded, the same rows stand in the same order, then the foot's help, archived chats and Settings.
  *   The system apps are not among them, though an administrator may open every one.
  * - Agents and the App Center wear their own drawings; New chat is a control and keeps a line
  *   icon, and an organization's pages, which have no drawings, their glyphs.
@@ -12,7 +13,8 @@
  *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
  *   same three rows, and the stored choices are left where they are, unread.
- * - A row shows its name, so hovering it shows no hint.
+ * - An open row shows its name, so hovering it shows no hint; folded, a row is its icon, so
+ *   hovering it names it.
  */
 import { createElement as h, type ComponentType } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -87,7 +89,13 @@ async function open(modes: readonly ModeEntry[] = [], sections: readonly Section
       h(
         CompanyProvider,
         null,
+        // One column, open and folded: each reads its provider.
         h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
+        h(
+          SidebarProvider,
+          { defaultOpen: false },
+          h("aside", { "aria-label": "Folded" }, h(Column)),
+        ),
       ),
     ),
     { route: "/home", at: "/home", pages: SYSTEM_APP_PAGES },
@@ -103,6 +111,13 @@ const fixedRows = () =>
     .filter((nav) => !scrollArea().contains(nav))
     .flatMap((nav) => [...nav.querySelectorAll("a, button")])
     .map((el) => el.textContent?.trim());
+/** What the folded sidebar offers, by name, top to bottom: the rows both states show, then its own. */
+const foldedEntries = () =>
+  [
+    ...document.querySelectorAll(
+      'aside[aria-label="Folded"] :is(nav, [data-only="rail"]) :is(a, button)',
+    ),
+  ].map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim());
 /** Whether the column offers anything that stars or drags a nav row, or folds the nav away. */
 const pinOrFold = () =>
   [...column().querySelectorAll("nav")].some(
@@ -120,11 +135,20 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("shows New chat, Agents and the App Center; Search is in the window's top bar", async () => {
+it("shows New chat, Agents and the App Center, open and folded; Search is in the window's top bar", async () => {
   await open();
   expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
   expect(scrollArea().children).toHaveLength(0);
   expect(pinOrFold()).toBe(false);
+  expect(foldedEntries()).toEqual([
+    en.chat.newSessionMenu,
+    en.nav.agents,
+    en.appCenter.title,
+    // The foot's three, over the account's picture (sidebar-foot.test.tsx).
+    en.nav.help,
+    en.nav.archivedChats,
+    en.settings.title,
+  ]);
 });
 
 it("draws Agents and the App Center by their own drawings, and company's pages by their glyphs", async () => {
@@ -143,16 +167,18 @@ it("draws Agents and the App Center by their own drawings, and company's pages b
   expect(drawings().map(([, drawing]) => drawing)).toEqual([undefined, undefined]);
 });
 
-it("shows no hint over a row, whose name is on it", async () => {
+it("names an entry on hover only while folded, where it is an icon: the open rows show their names", async () => {
   await open();
-  const entry = column().querySelector<HTMLElement>('a[href="/apps"]')!;
-  expect(entry.textContent?.trim()).toBe(en.appCenter.title);
-  expect(await hint(entry)).toBeNull();
+  const entry = (where: "Sidebar" | "Folded") =>
+    document.querySelector<HTMLElement>(`aside[aria-label="${where}"] a[href="/apps"]`)!;
+  expect(entry("Sidebar").textContent?.trim()).toBe(en.appCenter.title);
+  expect(await hint(entry("Sidebar"))).toBeNull();
+  expect(await hint(entry("Folded"))).toBe(en.appCenter.title);
 });
 
 it("draws company mode's rows as plain links in the fixed block, above its channels", async () => {
   await open(COMPANY, CHANNELS);
-  // These rows never scroll with the lists.
+  // The folded column keeps these rows, so they never scroll with the lists.
   expect([...column().querySelectorAll("nav")].some((nav) => scrollArea().contains(nav))).toBe(
     false,
   );

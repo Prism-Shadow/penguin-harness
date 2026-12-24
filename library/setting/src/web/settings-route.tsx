@@ -264,16 +264,7 @@ function SettingsFrame({
 
   return (
     <SettingsNavigationProvider value={navigation}>
-      {/* The page leans 40% toward the recessed plane (surface), about 251 under 255 cards in
-          light, as the reference, so a card lifts off it by more than its ring; in dark the
-          recessed plane is darker still, so the cards stand further above it. The shell's content
-          card carries the tone (module.ts, `recessed`), over a wallpaper too; this one is for a
-          phone, which has no card. */}
-      <div
-        data-page-top=""
-        className="flex h-full min-h-0 flex-col max-md:bg-surface/40"
-        data-settings-page={category}
-      >
+      <div data-page-top="" className="flex h-full min-h-0 flex-col" data-settings-page={category}>
         {/* The window's top row over the page: back and forward through the history. In the
             desktop window the row has its own (WindowNav) from a tablet's width up, and this end
             of it only drags. */}

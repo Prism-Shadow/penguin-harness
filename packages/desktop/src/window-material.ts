@@ -58,7 +58,7 @@ export const WINDOW_MATERIAL_CHANNEL = {
  * colour in Frost, the theme a browser starts in, so its first frame does not change the
  * window's.
  */
-export const WINDOW_FILL = { light: "#fafafa", dark: "#1e1f21" } as const;
+export const WINDOW_FILL = { light: "#ffffff", dark: "#1e1f21" } as const;
 
 /** The material macOS draws behind the window's clear parts. */
 const MATERIAL = "sidebar";
