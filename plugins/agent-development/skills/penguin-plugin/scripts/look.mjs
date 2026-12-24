@@ -280,7 +280,7 @@ async function wontLoad() {
   const route = `/api/projects/${encodeURIComponent(project)}/agents/${encodeURIComponent(agentId)}/workbenches`;
   const res = await fetch(new URL(route, base), {
     headers: { authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(300_000),
   });
   if (!res.ok) return `the server answered HTTP ${res.status} for Agent ${agentId}.`;
   const { workbenches = [] } = await res.json();
