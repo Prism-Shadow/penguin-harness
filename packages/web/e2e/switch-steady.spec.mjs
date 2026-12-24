@@ -24,8 +24,8 @@
  *   first frame, also when a panel opened beside the page before had taken its room.
  * - Before, while and after a reply is written every figure of the bar and every button in it keeps
  *   its place, wide or narrow.
- * - Back in one whose reply is still being written, what was read of it stands; only what came
- *   since is written out.
+ * - Back in one whose reply is still being written, all that came meanwhile is there in the first
+ *   frame, by every way back; only what comes after is written out.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -849,42 +849,65 @@ for (const width of [1080, 480]) {
   });
 }
 
-test("a reply still being written goes on from what the reader left of it", async ({ page }) => {
-  test.setTimeout(240_000);
-  const projectId = await setUp(page);
-  const other = await conversation(page, projectId, "Aside", 1, 5);
-  const id = await conversation(page, projectId, "Written", 1, 5);
-  await page.goto(`${BASE}/chat/${id}`);
-  await expect(row(page, other)).toBeVisible();
-  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
-  await text.click();
-  await text.fill("slow text test");
-  await page.keyboard.press("Enter");
-  await expect(page.locator("[data-pane]")).toContainText("chunk-20 ", { timeout: 30_000 });
-  // The length of the reply on every frame this conversation is on screen.
-  await page.evaluate((sessionId) => {
-    window.__written = [];
-    const tick = () => {
-      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
-      if (pane) window.__written.push(pane.innerText.match(/chunk-[^]*chunk-\d+/)?.[0].length ?? 0);
+for (const way of ["the sidebar", "Back", "Agents"]) {
+  test(`a reply still being written is whole when the reader comes back by ${way}`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const projectId = await setUp(page);
+    const other = await conversation(page, projectId, "Aside", 1, 5);
+    const id = await conversation(page, projectId, "Written", 1, 5);
+    await page.goto(`${BASE}/chat/${id}`);
+    await expect(row(page, other)).toBeVisible();
+    const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+    await text.click();
+    // One chunk each 200 ms.
+    await text.fill("slow text test");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-pane]")).toContainText("chunk-12 ", { timeout: 30_000 });
+    // The last chunk on every painted frame this conversation is on screen.
+    await page.evaluate((sessionId) => {
+      window.__written = [];
+      const read = () => {
+        const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+        const last = pane?.innerText.match(/chunk-(\d+)(?![^]*chunk-)/)?.[1];
+        if (last !== undefined) window.__written.push([performance.now(), Number(last)]);
+      };
+      const tick = () => {
+        const painted = new ResizeObserver(() => {
+          painted.disconnect();
+          read();
+        });
+        painted.observe(document.documentElement);
+        requestAnimationFrame(tick);
+      };
       requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }, id);
-  await row(page, other).click();
-  await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
-  const read = await page.evaluate(() => window.__written.splice(0).at(-1));
-  expect(read).toBeGreaterThan(100);
-  await page.waitForTimeout(300);
-  await row(page, id).click();
-  await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
-  const back = await page.evaluate(() => window.__written);
-  const short = back.filter((length, i) => length < Math.max(read, back[i - 1] ?? 0));
-  expect(
-    short,
-    `${read} characters were read; the first frames back: ${back.slice(0, 80)}`,
-  ).toEqual([]);
-});
+    }, id);
+    if (way === "Agents") {
+      await page.locator('[data-slot=sidebar] a[href="/agents"]').first().click();
+      await expect(page).toHaveURL(/agents/);
+    } else {
+      await row(page, other).click();
+      await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
+    }
+    const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
+    await page.waitForTimeout(2500);
+    if (way === "Back") await page.goBack();
+    else await row(page, id).click();
+    await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
+    const back = await page.evaluate(() => window.__written);
+    const [start, first] = back[0];
+    const soon = back.findLast(([at]) => at - start <= 400)[1];
+    const told = `chunk ${read} was read; back on ${JSON.stringify(back.slice(0, 40))}`;
+    expect(first, told).toBeGreaterThan(read + 6);
+    // Two chunks come in 400 ms, and one or two more that were on their way.
+    expect(soon - first, told).toBeLessThanOrEqual(4);
+    expect(
+      back.filter(([, chunk], i) => chunk < (back[i - 1]?.[1] ?? 0)),
+      told,
+    ).toEqual([]);
+  });
+}
 
 test("a message sent into an open conversation still rises in", async ({ page }) => {
   const id = await conversation(page, await setUp(page), "Sent", 2, 150);

@@ -479,6 +479,7 @@ export class WorkbenchService implements Workbenches {
     this.resources = ctx.resources;
     ctx.effect(() => {
       this.disposed = true;
+      this.builds.close();
       for (const t of this.pending.values()) clearTimeout(t);
       for (const w of this.watchers.values()) w.close();
       for (const l of this.loaded.values()) l.tree?.dispose();
@@ -1627,7 +1628,8 @@ export class WorkbenchService implements Workbenches {
       };
     } catch (err) {
       const error = messageOf(err);
-      this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
+      // A compile that the end of the server cut short is no fault of the workbench.
+      if (!this.disposed) this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
       // A tree booted before the throw serves nobody: nothing holds it, so it is let go here
       // rather than left behind. The previous instance keeps answering — it was never
       // disposed, because that only happens once the new one is in place.

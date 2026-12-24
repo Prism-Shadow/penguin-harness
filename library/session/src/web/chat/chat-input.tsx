@@ -207,7 +207,6 @@ import {
 import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
-  useOutsideWords,
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
@@ -260,7 +259,6 @@ import type {
   ComposerReference,
   DraftUploads,
   IntakeRefusal,
-  OutsideWords,
   PermissionPick,
   TrayFile,
   TrayImage,
@@ -272,7 +270,7 @@ import { useDictation } from "./voice/dictation";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { AudioTile } from "./audio-tile";
 import { useDraftHeight } from "./use-draft-height";
-import type { DraftGoal, SendingMark } from "./draft-cache";
+import type { SendingMark } from "./draft-cache";
 import { noteEdit, noteResent, textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
 import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
@@ -1169,13 +1167,11 @@ export function ChatInput({
   initialSkills,
   initialSteeringSkills,
   initialGoal,
-  onGoalChange,
   goalPlugin = null,
   switches,
   onSkillsChange,
   onHandoff,
   initialText,
-  outsideWords,
   alreadySent = null,
   onAlreadySent,
   onTextChange,
@@ -1443,10 +1439,8 @@ export function ChatInput({
   initialSkills?: string[];
   /** The subset explicitly chosen for the running task in this draft. */
   initialSteeringSkills?: string[] | undefined;
-  /** Start in goal mode, with this budget (a draft's, or a plugin's quick start): read once on mount. */
-  initialGoal?: DraftGoal | undefined;
-  /** Goal mode or its budget changed; undefined: it is off. After a send it calls back too. */
-  onGoalChange?: (goal: DraftGoal | undefined) => void;
+  /** Start in goal mode (a plugin's quick start whose demo is a goal): read once on mount. */
+  initialGoal?: boolean;
   /**
    * The goal plugin check for the Agent this composer sends to (goal-plugin-gate.ts): while the
    * goal chip is engaged and the plugin is missing, a notice above the input offers to install
@@ -1461,13 +1455,8 @@ export function ChatInput({
   switches?: ComposerSwitches;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
-  /**
-   * Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching).
-   * Undefined when the draft is not stored: the box's own text of before counts then.
-   */
-  initialText?: string | undefined;
-  /** What other devices and windows write into the same draft. */
-  outsideWords?: OutsideWords;
+  /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
+  initialText?: string;
   /**
    * A message still in the box that the conversation turned out to have (sent-draft.ts,
    * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
@@ -1563,7 +1552,7 @@ export function ChatInput({
   const savedComposer = persistUi
     ? readSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId)?.composer
     : undefined;
-  const [text, setText] = useState(() => initialText ?? savedComposer?.text ?? "");
+  const [text, setText] = useState(() => savedComposer?.text ?? initialText ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
@@ -1712,14 +1701,8 @@ export function ChatInput({
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
   // as image input (saved to the scratchpad and named by path lines, which is all a model
   // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
-  const [goalOn, setGoalOn] = useState(() => savedComposer?.goalOn ?? initialGoal !== undefined);
-  const [goalBudgetText, setGoalBudgetText] = useState(
-    () =>
-      savedComposer?.goalBudgetText ?? (typeof initialGoal === "object" ? initialGoal.budget : ""),
-  );
-  useEffect(() => {
-    onGoalChange?.(!goalOn ? undefined : goalBudgetText === "" ? true : { budget: goalBudgetText });
-  }, [onGoalChange, goalOn, goalBudgetText]);
+  const [goalOn, setGoalOn] = useState(() => savedComposer?.goalOn ?? initialGoal === true);
+  const [goalBudgetText, setGoalBudgetText] = useState(() => savedComposer?.goalBudgetText ?? "");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
   const [goalBudgetDraft, setGoalBudgetDraft] = useState("");
   const [goalBudgetShowError, setGoalBudgetShowError] = useState(false);
@@ -1740,6 +1723,29 @@ export function ChatInput({
     goalBudget !== null && goalBudget !== UNLIMITED_BUDGET
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
+  /**
+   * What the budget's button reads during a press that began with its field open. The press saves
+   * the field as it goes down: a new text at once would move the x, and the other chips after it,
+   * from under the pointer before the button is up.
+   */
+  const [heldBudgetSummary, setHeldBudgetSummary] = useState<string | null>(null);
+  useEffect(() => {
+    if (!goalBudgetOpen) return undefined;
+    const hold = ({ pointerType }: PointerEvent) => {
+      setHeldBudgetSummary(goalBudgetSummary);
+      const press = new AbortController();
+      const release = () => {
+        press.abort();
+        // The click follows the release at once, and a finger's a moment later.
+        window.setTimeout(() => setHeldBudgetSummary(null), pointerType === "touch" ? 350 : 0);
+      };
+      const once = { capture: true, signal: press.signal };
+      window.addEventListener("pointerup", release, once);
+      window.addEventListener("pointercancel", release, once);
+    };
+    window.addEventListener("pointerdown", hold, true);
+    return () => window.removeEventListener("pointerdown", hold, true);
+  }, [goalBudgetOpen, goalBudgetSummary]);
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
@@ -1850,18 +1856,14 @@ export function ChatInput({
 
   /**
    * The limit that a press beside the emptied field took away, until the person's next press or
-   * key: if that same press leaves the page, the limit stands again. Not once that press sent the
-   * goal or ended goal mode.
+   * key: if that same press leaves the page, the limit stands again.
    */
   const goalBudgetEmptiedRef = useRef<string | null>(null);
   useCloseWithPage(
     () => goalBudgetEmptiedRef.current !== null,
     () => {
-      const budget = goalBudgetEmptiedRef.current ?? "";
+      setGoalBudgetText(goalBudgetEmptiedRef.current ?? "");
       goalBudgetEmptiedRef.current = null;
-      setGoalBudgetText(budget);
-      // The page can be gone before it renders this.
-      onGoalChange?.({ budget });
     },
   );
   const rememberEmptiedGoalBudget = () => {
@@ -1889,7 +1891,6 @@ export function ChatInput({
    */
   const toggleGoal = useCallback(
     (on: boolean) => {
-      goalBudgetEmptiedRef.current = null;
       setGoalOn(on);
       setGoalBudgetOpen(false);
       setGoalBudgetDraft("");
@@ -2198,7 +2199,6 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const outside = useOutsideWords(outsideWords, textareaRef, { leaving, show: setText });
   const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
@@ -2834,8 +2834,8 @@ export function ChatInput({
       references,
     ));
   const sentBefore = (mark: SendingMark): SentDraft => {
-    const { sentAt, text: gone, skills = [], attachments = [], goal } = mark;
-    return sentDraft({ sentAt, text: gone, skills, attachments, ...(goal && { goal }) }, []);
+    const { sentAt, text: gone, skills = [], attachments = [] } = mark;
+    return sentDraft({ sentAt, text: gone, skills, attachments }, []);
   };
   /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
   const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
@@ -2908,7 +2908,6 @@ export function ChatInput({
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
         await appendAttachmentParts(goalInput, tray, machineId);
-        goalBudgetEmptiedRef.current = null;
         const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
           rememberRecentModel(projectId, modelRef);
@@ -3392,6 +3391,7 @@ export function ChatInput({
             label: modelLabel(pendingModel),
             icon: (
               <ModelMark
+                ink
                 provider={pendingModel.provider}
                 modelId={pendingModel.modelId}
                 name={modelLabel(pendingModel)}
@@ -3466,7 +3466,7 @@ export function ChatInput({
           />
         }
       >
-        <span className="truncate">{goalBudgetSummary}</span>
+        <span className="truncate">{heldBudgetSummary ?? goalBudgetSummary}</span>
         <ChevronDownIcon className="size-3" />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-64">
@@ -4601,7 +4601,6 @@ export function ChatInput({
                     if (textRef.current.includes("/"))
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
-                  {...outside.composition}
                   onKeyDown={onKeyDown}
                   sends={sends}
                   onPaste={onPaste}

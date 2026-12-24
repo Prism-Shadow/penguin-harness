@@ -20,7 +20,6 @@
  * draft, the list follows the account (lib/account-sync): writes go through the synced storage,
  * and the in-memory copy is dropped whenever the account's drafts are written into the cache.
  */
-import { useEffect } from "react";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import {
@@ -30,7 +29,6 @@ import {
   randomHex,
   subscribeAccountApplied,
   syncedStorage,
-  watchDraft,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -151,17 +149,10 @@ export function useDraftSessions(
   userId: string | null,
   projectId: string | null,
 ): DraftSessionEntry[] {
-  const key = userId && projectId ? draftSessionsKey(userId, projectId) : null;
-  // Another device or window parked, sent or deleted one: the list is read again for that.
-  useEffect(() => (key === null ? undefined : watchDraft(key, () => {})), [key]);
-  return useStore(draftsStore, () => (key === null ? EMPTY : readEntries(key)));
+  return useStore(draftsStore, () =>
+    userId && projectId ? readEntries(draftSessionsKey(userId, projectId)) : EMPTY,
+  );
 }
-
-/** What the new-chat slot keeps when its words have gone: the model, and which words those were. */
-export const emptySlot = ({ modelRef, v }: DraftCache): DraftCache => ({
-  modelRef,
-  ...(v ? { v } : {}),
-});
 
 const randomDraftId = (): string => `draft-${randomHex(8)}`;
 
@@ -195,7 +186,7 @@ export function parkActiveDraft(
   const written = draft.text !== undefined && draft.text.trim() !== "";
   if (!written && !files) return null;
   if (draft.aiPrefill) {
-    if (draft.modelRef) saveDraft(activeKey, emptySlot(draft), storage);
+    if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);
     return null;
   }
@@ -210,7 +201,7 @@ export function parkActiveDraft(
   for (const dropped of entries.slice(MAX_DRAFTS))
     forgetDraftUploads(userId, projectId, dropped.id);
   writeEntries(key, entries.slice(0, MAX_DRAFTS), storage);
-  if (draft.modelRef) saveDraft(activeKey, emptySlot(draft), storage);
+  if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
   else clearDraft(activeKey, storage);
   return entry.id;
 }
@@ -235,27 +226,17 @@ export function getDraftSession(
   return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
-/**
- * Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list).
- * An unknown id was sent or deleted, and is a no-op; `anew` lists it again, for words that its box
- * holds beyond those.
- */
+/** Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). Unknown ids are a no-op: the entry was deleted elsewhere. */
 export function saveDraftSession(
   userId: string,
   projectId: string,
   id: string,
   draft: DraftCache,
   storage?: DraftStorage,
-  { anew = false }: { anew?: boolean } = {},
 ): void {
   const key = draftSessionsKey(userId, projectId);
   const entries = readEntries(key, storage);
-  if (!entries.some((e) => e.id === id)) {
-    if (!anew || !draft.text?.trim()) return;
-    const entry = { id, savedAt: new Date().toISOString(), draft };
-    writeEntries(key, [entry, ...entries].slice(0, MAX_DRAFTS), storage);
-    return;
-  }
+  if (!entries.some((e) => e.id === id)) return;
   writeEntries(
     key,
     entries.map((e) => (e.id === id ? { ...e, draft } : e)),

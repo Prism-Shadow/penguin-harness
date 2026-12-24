@@ -81,6 +81,12 @@
   --selection: color-mix(in srgb, var(--ui-accent) 22%, transparent);
   --selection-foreground: var(--ui-fg);
 
+  /* The product's name over an empty chat, in the type of the pack's largest heading */
+  --display-size: var(--ui-h1-size);
+  --display-leading: var(--ui-h1-lh);
+  --display-weight: var(--ui-h1-weight);
+  --display-tracking: var(--ui-h1-tracking);
+
   /* Radius scale derived from --ui-radius-md (never the pill --ui-radius-control), so square
      themes (0px) stay square across every rung while rounded themes scale smoothly. */
   --radius: var(--ui-radius-md);

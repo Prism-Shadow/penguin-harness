@@ -99,6 +99,7 @@ import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
+import { TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import {
   ensureSessionUiSnapshot,
@@ -1922,17 +1923,19 @@ export const MessageStream = memo(function MessageStream({
           >
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                <EnterRefContext.Provider value={enterContextValue}>
-                  <VirtualScrollContext.Provider value={virtualScrollValue}>
-                    <ReplyTableRule>
-                      <WayToEndContext.Provider value={wayToEnd}>
-                        <MessageItems items={items} ctx={ctx} />
-                      </WayToEndContext.Provider>
-                    </ReplyTableRule>
-                    {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                    <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
-                  </VirtualScrollContext.Provider>
-                </EnterRefContext.Provider>
+                <TranscriptPaintedContext.Provider value={paintedRef}>
+                  <EnterRefContext.Provider value={enterContextValue}>
+                    <VirtualScrollContext.Provider value={virtualScrollValue}>
+                      <ReplyTableRule>
+                        <WayToEndContext.Provider value={wayToEnd}>
+                          <MessageItems items={items} ctx={ctx} />
+                        </WayToEndContext.Provider>
+                      </ReplyTableRule>
+                      {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                      <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
+                    </VirtualScrollContext.Provider>
+                  </EnterRefContext.Provider>
+                </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
             </FindRevealContext.Provider>
           </PlainLinksProvider>

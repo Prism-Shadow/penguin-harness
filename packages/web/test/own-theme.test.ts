@@ -57,6 +57,7 @@ const BASE: BaseLook = {
   spacing: 0.28,
   radius: 12,
   pill: true,
+  material: true,
 };
 const theme = (more: Partial<OwnTheme> = {}): OwnTheme => ({
   id: "abcd1234",
@@ -160,10 +161,56 @@ describe("the values a theme sets", () => {
 
   it("leave the base's own surfaces under a new sidebar or text colour", () => {
     const sidebar = ownThemeValues(theme({ light: { sidebar: "#cfe0d2" } }), "light", BASE);
-    expect(Object.keys(sidebar).sort()).toEqual(["--ui-fg-muted", "--ui-shell-field"]);
+    expect(Object.keys(sidebar).sort()).toEqual([
+      "--ui-fg-muted",
+      "--ui-shell-field",
+      "--ui-shell-nav-vibrant",
+    ]);
     const text = ownThemeValues(theme({ light: { text: "#1d3327" } }), "light", BASE);
     expect(text).toMatchObject({ "--ui-fg": "#1d3327" });
     expect(text).not.toHaveProperty("--ui-surface");
+  });
+
+  it("lay a chosen sidebar colour itself over the macOS material, where the base lets it through", () => {
+    const tint = (mode: "light" | "dark", colors: object, base = BASE) =>
+      ownThemeValues(theme({ [mode]: colors }), mode, base)["--ui-shell-nav-vibrant"];
+    // What macOS paints behind the window over a white and a black desktop, measured
+    // (packages/ui/test/contrast.test.ts): the least and the most a colour can be lost in.
+    const behind = { light: ["#e5e4e3", "#cbcaca"], dark: ["#555453", "#282727"] };
+    const channels = (hex: string) =>
+      [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+    const over = (see: string, below: string) => {
+      const alpha = Number.parseInt(see.slice(7), 16) / 255;
+      const [top, ground] = [channels(see), channels(below)];
+      return `#${top
+        .map((c, i) => Math.round(c * alpha + ground[i]! * (1 - alpha)))
+        .map((c) => c.toString(16).padStart(2, "0"))
+        .join("")}`;
+    };
+    const spread = (hex: string) => Math.max(...channels(hex)) - Math.min(...channels(hex));
+    // Blue, pink and green stay blue, pink and green: 45% of their own colour, less the material's.
+    for (const sidebar of ["#b9d3f5", "#f5c2d0", "#cfe0d2"]) {
+      for (const ground of behind.light) {
+        const column = over(tint("light", { sidebar })!, ground);
+        expect(spread(column), `${sidebar} over ${ground}`).toBeGreaterThanOrEqual(
+          0.45 * spread(sidebar) - 2,
+        );
+      }
+    }
+    // Wine in dark: quiet text reads no worse than over half of the colour.
+    const sidebar = "#3a1526";
+    const wine = ownThemeValues(theme({ dark: { sidebar } }), "dark", BASE);
+    // Over the material it is a step nearer the text (`--ui-shell-fg-muted-vibrant`).
+    const quiet = over(`${wine["--ui-fg-muted"]!}de`, BASE.dark.text);
+    for (const ground of behind.dark) {
+      const column = over(wine["--ui-shell-nav-vibrant"]!, ground);
+      const half = over(`${sidebar}80`, ground);
+      expect(contrast(quiet, column)).toBeGreaterThanOrEqual(contrast(quiet, half));
+      expect(contrast(quiet, column)).toBeGreaterThanOrEqual(4.5);
+    }
+    // Without a sidebar colour the base's own tint stays, and an opaque base stays opaque.
+    expect(tint("light", { main: "#fff4f7" })).toBeUndefined();
+    expect(tint("light", { sidebar: "#b9d3f5" }, { ...BASE, material: false })).toBeUndefined();
   });
 
   it("keep round-ended buttons until every corner is square", () => {
@@ -278,6 +325,12 @@ describe("the values a theme sets", () => {
       for (const [what, ground] of Object.entries(grounds)) {
         expect(contrast(text, ground), `${what} ${said}`).toBeGreaterThanOrEqual(3);
       }
+      // Quiet text, as in the approval's description, is no harder to read than the text itself.
+      const quietOn = [main, v["--ui-shell-field"] ?? colors.sidebar, card, code];
+      const reads = (ink: string) => Math.min(...quietOn.map((ground) => contrast(ink, ground)));
+      expect(reads(v["--ui-fg-muted"]!), `quiet ${said}`).toBeGreaterThanOrEqual(
+        Math.min(3, reads(text)),
+      );
       const mark = v["--ui-tone-attention-emphasis"];
       if (mark === undefined) continue;
       expect(contrast(mark, card), `sign ${said}`).toBeGreaterThanOrEqual(3);
@@ -287,6 +340,19 @@ describe("the values a theme sets", () => {
     }
     expect(tried).toBeGreaterThan(250);
     expect(mended).toBeGreaterThan(40);
+  });
+
+  it("are the text's own colour for quiet text that nothing quieter suits", () => {
+    const colors = { sidebar: "#082825", text: "#378b5c" };
+    const v = ownThemeValues(theme({ light: colors }), "light", BASE);
+    expect(contrast(v["--ui-fg-muted"]!, colors.sidebar)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("are adjusted at one press as far as they can be", () => {
+    const dark = theme({ light: { sidebar: "#1f2937" } });
+    const mended = withReadableText(dark, "light", BASE.light);
+    expect(checkColors(mended, "light", BASE.light).text).toBeGreaterThanOrEqual(4.5);
+    expect(withReadableText(mended, "light", BASE.light)).toBe(mended);
   });
 
   it("name the modes nobody could read", () => {

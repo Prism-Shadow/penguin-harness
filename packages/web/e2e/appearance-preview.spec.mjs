@@ -1,13 +1,12 @@
 /**
  * Settings → Appearance: the preview at the top and what the page does for the hand.
  *
- * - Given a window high enough, the preview stays under the bar as the same whole card while the
- *   page scrolls; given a low one, it scrolls away.
+ * - Given the page scrolls, the preview goes with it, in a high window as in a low one.
  * - Given the text size's slider held, only the preview is drawn at the new size; let go, the app is.
  * - Given a click on its track, the knob ends under the pointer; given Esc while it is held, nothing
  *   is changed and the page stays open.
  * - Given any choices, Undo in the top row puts the look back as it was when the page was opened.
- * - Given the keyboard, every control on the page stops clear of the preview, and the arrow keys
+ * - Given the keyboard, every control on the page stops whole inside it, and the arrow keys
  *   change the theme by its pictures.
  */
 import { test, expect } from "@playwright/test";
@@ -55,38 +54,29 @@ const scrollTo = (page, top) =>
   }, top);
 const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
 
-for (const { width, height, stays } of [
-  { width: 1440, height: 900, stays: true },
-  { width: 390, height: 844, stays: true },
-  { width: 1000, height: 600, stays: false },
-  { width: 844, height: 390, stays: false },
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
 ]) {
-  test(`the preview ${stays ? "stays, whole, under the bar" : "scrolls away"} at ${width}×${height}`, async ({
-    page,
-  }) => {
+  test(`the preview scrolls with the page at ${width}×${height}`, async ({ page }) => {
     await open(page, { width, height });
-    const rest = await places(page);
-    await scrollTo(page, 700);
-    await page.waitForTimeout(300);
-    const now = await places(page);
-    if (!stays) {
-      expect(now.card.bottom).toBeLessThan(now.page.top);
-      return;
+    for (const path of ["appearance", "appearance/customize"]) {
+      await page.goto(`${BASE}/settings/${path}`);
+      await expect(page.locator(PREVIEW)).toBeVisible();
+      await scrollTo(page, 0);
+      // Within the page: the notice about the first password may come in above it meanwhile.
+      const down = async () => {
+        const at = await places(page);
+        return at.card.top - at.page.top;
+      };
+      const rest = await down();
+      await scrollTo(page, 100);
+      expect(rest - (await down()), path).toBeCloseTo(100, 0);
+      await scrollTo(page, 700);
+      const now = await places(page);
+      expect(now.card.bottom, path).toBeLessThan(now.page.top);
     }
-    expect(now.card.height).toBe(rest.card.height);
-    const gap = now.card.top - now.page.top;
-    expect(gap).toBeGreaterThan(3);
-    expect(gap).toBeLessThan(13);
-    // Over the card and at its upper corners stands nothing of the page.
-    const above = await page.locator(PREVIEW).evaluate((el) => {
-      const { left, right, top } = el.querySelector(":scope > [inert]").getBoundingClientRect();
-      return [
-        [left + 1, top + 1],
-        [right - 1, top + 1],
-        [(left + right) / 2, top - 3],
-      ].map(([x, y]) => el.contains(document.elementFromPoint(x, y)));
-    });
-    expect(above).toEqual([true, true, true]);
   });
 }
 
@@ -196,7 +186,7 @@ test("Undo puts back what was changed since the page was opened", async ({ page 
   await expect(undo).toBeDisabled();
 });
 
-test("by the keyboard every control stops clear of the preview, and arrows choose a theme", async ({
+test("by the keyboard every control stops whole inside the page, and arrows choose a theme", async ({
   page,
 }) => {
   await open(page);
@@ -213,12 +203,12 @@ test("by the keyboard every control stops clear of the preview, and arrows choos
           const el = document.activeElement;
           if (!el.closest(scroller)) return null;
           const { top, bottom } = el.getBoundingClientRect();
+          const seen = document.querySelector(scroller).getBoundingClientRect();
           return {
             name: el.getAttribute("aria-label") ?? el.id ?? el.textContent,
             inside: el.closest(preview) !== null,
-            under:
-              document.querySelector(`${preview} > [inert]`).getBoundingClientRect().bottom - top,
-            past: bottom - document.querySelector(scroller).getBoundingClientRect().bottom,
+            above: seen.top - top,
+            past: bottom - seen.bottom,
           };
         },
         [PREVIEW, SCROLLER],
@@ -232,5 +222,5 @@ test("by the keyboard every control stops clear of the preview, and arrows choos
     }
   }
   expect(seen.length).toBeGreaterThan(12);
-  expect(seen.filter((at) => at.inside || at.under > 0 || at.past > 0)).toEqual([]);
+  expect(seen.filter((at) => at.inside || at.above > 0 || at.past > 0)).toEqual([]);
 });
