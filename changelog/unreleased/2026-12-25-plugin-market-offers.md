@@ -13,3 +13,4 @@
 - The details say which Agents have the plugin, with "Install on another Agent" beside it.
 - A slow or unreadable plugin source no longer moves the list: what it says, and the plugins it brings late, stand at the end. "Retry" asks it again at once.
 - The market has one layout. The switch between cards and list is gone.
+- An enlarged screenshot lies on a dark ground again, so its caption can be read.
