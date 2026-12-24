@@ -420,7 +420,7 @@ export function AgentSettingsPage() {
   );
   // One frame, whatever stands in it: a header that was made anew as the config came would lose the
   // focus, and one that came only then would push the page down.
-  const frame = (title: string, content: ReactNode, way: ReactNode = back) => (
+  const frame = (title: ReactNode, content: ReactNode, way: ReactNode = back) => (
     <PageColumn width="sm" className="no-scrollbar">
       <div className="flex flex-col gap-2">
         {way}
@@ -437,7 +437,8 @@ export function AgentSettingsPage() {
       {content}
     </PageColumn>
   );
-  const name = system ? S.agent.systemName : ((data?.config ?? listed)?.name ?? agentId);
+  const facts = data?.config ?? listed;
+  const name = system ? S.agent.systemName : (facts?.name ?? agentId);
   // A machine that cannot be asked: say why, under the page's own header, rather than show a
   // copy of the Agent that may no longer be what that machine holds.
   if (link !== null && link !== "connected" && link !== "unknown") {
@@ -469,35 +470,57 @@ export function AgentSettingsPage() {
     );
   }
 
+  // Neither the list nor the config is read: the name is not known, nor whether these are the system
+  // Agent's few tabs. Both keep their places without a word.
+  const unknown = facts === undefined;
   return frame(
-    name,
+    unknown ? (
+      <>
+        <span className="sr-only">{S.common.loading}</span>
+        <Skeleton aria-hidden className="w-32">
+          A
+        </Skeleton>
+      </>
+    ) : (
+      name
+    ),
     <>
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
           from the Agents list has to cross the tab strip to reach it: the Overview tab says there
           is an update, and which in its name for screen readers. */}
       <div className="flex flex-col gap-4">
-        <Tabs
-          value={tab}
-          onValueChange={(next) => {
-            if (next !== tab) switchTab(next as TabKey);
-          }}
-        >
-          <TabsList variant="line" overflow="menu" className="w-full justify-start">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.key} value={t.key}>
-                {t.label}
-                {t.key === "overview" && (data?.config ?? listed)?.kernelOutdated && !system && (
-                  <>
-                    <Badge aria-hidden variant="secondary">
-                      {S.todo.countUpdates(1)}
-                    </Badge>
-                    <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
-                  </>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {unknown ? (
+          <Skeleton className="w-full">
+            <Tabs value="">
+              <TabsList variant="line" className="w-full justify-start">
+                <TabsTrigger value="any">{S.agent.settings}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </Skeleton>
+        ) : (
+          <Tabs
+            value={tab}
+            onValueChange={(next) => {
+              if (next !== tab) switchTab(next as TabKey);
+            }}
+          >
+            <TabsList variant="line" overflow="menu" className="w-full justify-start">
+              {tabs.map((t) => (
+                <TabsTrigger key={t.key} value={t.key}>
+                  {t.label}
+                  {t.key === "overview" && facts?.kernelOutdated && !system && (
+                    <>
+                      <Badge aria-hidden variant="secondary">
+                        {S.todo.countUpdates(1)}
+                      </Badge>
+                      <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
+                    </>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
         {!data || !projectId ? (
           <Loading>
             <Skeleton className="h-6 w-64 max-w-full" />
