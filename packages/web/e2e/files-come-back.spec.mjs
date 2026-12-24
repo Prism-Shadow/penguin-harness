@@ -1,0 +1,302 @@
+/**
+ * Files as they were left, in the first frame painted when one comes back.
+ *
+ * The panel beside a conversation, left for a conversation of its own panel and come back to while
+ * the server takes its time to answer:
+ * - The folders are unfolded, the list stands at its place, the chosen file is open with its text,
+ *   and the search has its words and its hits. Nothing is grey, turning or half clear on the way.
+ * - The other conversation's panel never shows a file of the one left, nor the other way round.
+ * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
+ *   not, and the open file that is gone says so. A deleted folder that was open closes.
+ * The same when one was at the App Center in between, where the conversation is kept.
+ *
+ * The page of a tool (/session-tools/workspace), which lists the conversations it opens beside:
+ * - It comes back with its search, its rows and its place, and says no "Loading…". A conversation
+ *   deleted meanwhile leaves the list once the server has answered.
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
+import { paintedFrames } from "./painted-frames.mjs";
+
+const BASE = process.env.BASE_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+/** Longer than any page takes to be drawn: what stands before it is not from the server. */
+const LATE = 1200;
+
+test.use({ viewport: { width: 1440, height: 860 }, locale: "en-US" });
+test.beforeEach(({ page }) => page.addInitScript(paintedFrames));
+
+async function setUp(page, name, titles) {
+  await provisionAndLogin(page.request, `${name}${process.pid}`, "password123");
+  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const put = await page.request.put(`${project}/models`, {
+    data: {
+      defaultModel: MODEL,
+      models: [
+        { ...MODEL, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const ids = {};
+  for (const title of titles) {
+    const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
+      data: MODEL,
+    });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    ids[title] = (await made.json()).session.sessionId;
+    await page.request.patch(`${BASE}/api/sessions/${ids[title]}`, { data: { title } });
+  }
+  return ids;
+}
+
+const content = (id, path) =>
+  `${BASE}/api/sessions/${id}/files/content?path=${encodeURIComponent(path)}`;
+async function write(page, id, path, text) {
+  const sent = await page.request.put(content(id, path), {
+    data: { dataBase64: Buffer.from(text).toString("base64") },
+  });
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+}
+async function remove(page, id, path) {
+  const sent = await page.request.delete(content(id, path));
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+}
+
+const pane = (page, id) => page.locator(`[data-workspace-page="chat:${id}"][data-pane]`);
+const row = (page, id, path) => pane(page, id).locator(`[data-tree-path="${path}"]`);
+async function openPanel(page, id) {
+  await pane(page, id).getByTestId("dock-toggle-right").click();
+  await pane(page, id).getByTestId("dock-pick-workspace").click();
+}
+const chat = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
+
+/** Reads, at each paint, what the Files panel of each conversation on screen shows. */
+const watchPanels = (page) =>
+  page.evaluate(() => {
+    const frames = [];
+    const stop = window.__painted(() => {
+      const frame = {};
+      for (const slot of document.querySelectorAll('[data-workspace-page^="chat:"][data-pane]')) {
+        const list = slot.querySelector("[data-tree-scroll]");
+        const panel = list?.closest("[data-dock-panel]");
+        if (!panel?.checkVisibility({ visibilityProperty: true })) continue;
+        let clear = 1;
+        for (let el = list; el && el !== panel; el = el.parentElement)
+          clear *= Number(getComputedStyle(el).opacity);
+        frame[slot.dataset.workspacePage.slice(5)] = {
+          rows: [...list.querySelectorAll("[data-tree-path]")].map((el) => el.dataset.treePath),
+          top: Math.round(list.scrollTop),
+          search: panel.querySelector("input")?.value ?? null,
+          text: panel.querySelector('[data-slot="source-code"] .line')?.textContent ?? null,
+          busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
+            .length,
+          clear: Math.round(clear * 100) / 100,
+        };
+      }
+      frames.push(frame);
+    });
+    window.__frames = () => {
+      stop();
+      return frames;
+    };
+  });
+/** What the panel of `id` showed from its first frame on, each state once. */
+async function statesOf(page, id) {
+  const frames = await page.evaluate(() => window.__frames());
+  const states = frames.flatMap((frame) => (frame[id] ? [JSON.stringify(frame[id])] : []));
+  return states.filter((state, i) => state !== states[i - 1]).map((state) => JSON.parse(state));
+}
+
+/** Both conversations with files of their own, the panel of the first arranged. */
+async function arranged(page, name) {
+  const { files, other } = await setUp(page, name, ["files", "other"]);
+  for (let i = 10; i < 50; i += 1) await write(page, files, `src/part-${i}.txt`, `part ${i}\n`);
+  await write(page, files, "docs/plan.txt", "the plan\n");
+  await write(page, files, "notes.txt", "the notes\n");
+  await write(page, other, "elsewhere.txt", "of the other one\n");
+  const socket = await watchSocket(page);
+  let late = 0;
+  const wait = () => new Promise((done) => setTimeout(done, late));
+  socket.answerLate((call) => /\/files/.test(call.path), wait);
+  await page.route(/\/api\/sessions\/[^/]+\/files/, async (route) => {
+    await wait();
+    await route.continue();
+  });
+
+  await page.goto(`${BASE}/chat/${other}`);
+  await openPanel(page, other);
+  await expect(row(page, other, "elsewhere.txt")).toBeVisible();
+  await chat(page, files).click();
+  await openPanel(page, files);
+  await row(page, files, "docs").click();
+  await row(page, files, "src").click();
+  await row(page, files, "src/part-40.txt").click();
+  await expect(pane(page, files).locator('[data-slot="source-code"]')).toContainText("part 40");
+  await pane(page, files)
+    .locator("[data-tree-scroll]")
+    .evaluate((list) => (list.scrollTop = 300));
+  await page.waitForTimeout(400);
+  const state = async () => {
+    await watchPanels(page);
+    await page.waitForTimeout(200);
+    return (await statesOf(page, files)).at(-1);
+  };
+  return { files, other, state, slow: (on) => (late = on ? LATE : 0) };
+}
+
+/** Leaves the conversation by `go`, lets `meanwhile` happen, and comes back by the Back button. */
+async function backFrom(page, go, slow, meanwhile = async () => {}) {
+  await go();
+  await page.waitForTimeout(900);
+  await meanwhile();
+  slow(true);
+  await watchPanels(page);
+  await page.goBack();
+  await page.waitForTimeout(LATE - 300);
+}
+
+test("the Files panel is as it was left when one comes back to its conversation", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { files, other, state, slow } = await arranged(page, "filesback");
+  const left = await state();
+  expect(left).toMatchObject({ text: "part 40", busy: 0, clear: 1, top: 300 });
+  expect(left.rows).toEqual(expect.arrayContaining(["docs/plan.txt", "src/part-10.txt"]));
+
+  const toOther = async () => {
+    await chat(page, other).click();
+    await expect(row(page, other, "elsewhere.txt")).toBeVisible();
+  };
+  await backFrom(page, toOther, slow);
+  expect(await statesOf(page, files), "from another conversation").toEqual([left]);
+  slow(false);
+  await page.waitForTimeout(LATE + 500);
+  expect(await state(), "and it stays so").toEqual(left);
+
+  const toApps = async () => {
+    await page.getByRole("link", { name: /^App Center/ }).click();
+    await expect(page).toHaveURL(/\/apps$/);
+  };
+  await backFrom(page, toApps, slow);
+  expect(await statesOf(page, files), "from the App Center").toEqual([left]);
+  slow(false);
+  await page.waitForTimeout(LATE + 500);
+
+  // The search and its hits.
+  await pane(page, files).locator("[data-dock-panel] input").first().fill("part-3");
+  await expect(row(page, files, "src/part-30.txt")).toBeVisible();
+  await expect(row(page, files, "src/part-10.txt")).toHaveCount(0);
+  await page.waitForTimeout(400);
+  const searched = await state();
+  expect(searched.search).toBe("part-3");
+  await backFrom(page, toOther, slow);
+  expect(await statesOf(page, files), "with a search").toEqual([searched]);
+});
+
+test("what happened to the files meanwhile follows without a word", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, slow } = await arranged(page, "filesgone");
+  await backFrom(
+    page,
+    () => chat(page, other).click(),
+    slow,
+    async () => {
+      await remove(page, files, "src/part-40.txt");
+      await remove(page, files, "docs/plan.txt");
+      await write(page, files, "added.txt", "new\n");
+    },
+  );
+  slow(false);
+  await expect(row(page, files, "src/part-40.txt")).toHaveCount(0);
+  await expect(row(page, files, "docs/plan.txt")).toHaveCount(0);
+  await expect(row(page, files, "added.txt")).toHaveCount(1);
+  await expect(pane(page, files).locator('[data-slot="source-code"]')).toHaveCount(0);
+  await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
+});
+
+test("neither conversation's panel shows a file of the other", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, slow } = await arranged(page, "filesapart");
+  slow(true);
+  await watchPanels(page);
+  await chat(page, other).click();
+  await page.waitForTimeout(900);
+  const there = await statesOf(page, other);
+  expect(there.length).toBeGreaterThan(0);
+  for (const { rows, text } of there) {
+    expect(rows).toEqual(["elsewhere.txt"]);
+    expect(text).toBeNull();
+  }
+  await watchPanels(page);
+  await chat(page, files).click();
+  await page.waitForTimeout(900);
+  for (const { rows } of await statesOf(page, files)) expect(rows).not.toContain("elsewhere.txt");
+});
+
+test("the page that lists the conversations for Files is as it was left", async ({ page }) => {
+  test.setTimeout(150_000);
+  const titles = Array.from({ length: 24 }, (_, i) => `boat ${10 + i}`);
+  const ids = await setUp(page, "filespage", [...titles, "harbour"]);
+  const socket = await watchSocket(page);
+  let late = 0;
+  socket.answerLate(
+    (call) => /\/sessions\?/.test(call.path),
+    () => new Promise((done) => setTimeout(done, late)),
+  );
+  await page.goto(`${BASE}/session-tools/workspace`);
+  const list = page.locator("section[aria-label]").filter({ has: page.getByRole("searchbox") });
+  const title = (name) => list.getByRole("button", { name: new RegExp(`^${name}\\b`) });
+  await expect(title("harbour")).toBeVisible();
+  await list.getByRole("searchbox").fill("boat");
+  await expect(title("harbour")).toHaveCount(0);
+  await expect(title("boat 20")).toBeAttached();
+  await list.evaluate((el) => (el.scrollTop = 260));
+  await page.waitForTimeout(500);
+  const watch = () =>
+    page.evaluate(() => {
+      const states = [];
+      const stop = window.__painted(() => {
+        const at = [...document.querySelectorAll("section[aria-label]")].find(
+          (el) => el.querySelector("input") && el.checkVisibility({ visibilityProperty: true }),
+        );
+        if (!at) return;
+        const now = JSON.stringify({
+          search: at.querySelector("input").value,
+          rows: [...at.querySelectorAll("li")].map((el) => el.innerText.split("\n")[0]),
+          top: Math.round(at.scrollTop),
+          loading: at.querySelectorAll('[role="status"]').length,
+          clear: [...at.querySelectorAll("li")].every((el) => getComputedStyle(el).opacity === "1"),
+        });
+        if (states.at(-1) !== now) states.push(now);
+      });
+      window.__states = () => {
+        stop();
+        return states.map((state) => JSON.parse(state));
+      };
+    });
+  await watch();
+  await page.waitForTimeout(200);
+  const left = (await page.evaluate(() => window.__states())).at(-1);
+  expect(left).toMatchObject({ search: "boat", top: 260, loading: 0, clear: true });
+  expect(left.rows).toHaveLength(24);
+
+  const link = page.getByRole("link", { name: /^App Center/ });
+  await link.click();
+  await expect(page).toHaveURL(/\/apps$/);
+  await page.waitForTimeout(600);
+  const gone = await page.request.delete(`${BASE}/api/sessions/${ids["boat 20"]}`);
+  expect(gone.ok(), await gone.text()).toBeTruthy();
+  late = LATE;
+  await watch();
+  await page.goBack();
+  await page.waitForTimeout(LATE - 400);
+  expect(await page.evaluate(() => window.__states())).toEqual([left]);
+  await expect(title("boat 20")).toHaveCount(0);
+  await expect(title("boat 21")).toBeAttached();
+});
