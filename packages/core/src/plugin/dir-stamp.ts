@@ -16,6 +16,10 @@
  * modified in the last {@link SETTLE_MS}. Only a read of a settled directory may be kept; any
  * write after it lands in a later tick, and so changes the stamp.
  *
+ * A caller that takes only some of the package's top-level directories names them (`entered`, by
+ * their {@link dirKey}): the others are stamped by their own entry and not entered. A package's
+ * sources, tests and bundled data are most of its files, and the reader takes nothing from them.
+ *
  * Symbolic links are followed, as the reader follows them, and each directory is entered once.
  * `node_modules` and `.git` are not entered: the reader takes nothing from either. An entry that
  * cannot be stat'ed (gone between the listing and the stat) is part of the stamp as missing, so a
@@ -37,46 +41,69 @@ export interface DirStamp {
   settled: boolean;
 }
 
-/** The stamp of everything under `dir`; null when `dir` is not there. */
-export function dirStamp(dir: string): DirStamp | null {
+/**
+ * One spelling for all names a disk may take for the same directory: macOS and Windows tell
+ * neither letter case nor the ways to encode an accent apart. On a disk that does, two such
+ * directories are both entered.
+ */
+export const dirKey = (name: string): string => name.normalize("NFC").toLowerCase();
+
+/**
+ * The stamp of everything under `dir`, or of its top level and the `entered` directories there;
+ * null when `dir` is not there. A step per entry, so a caller can pause between two of them.
+ */
+export function* stampSteps(
+  dir: string,
+  entered?: ReadonlySet<string>,
+): Generator<void, DirStamp | null> {
   const hash = createHash("sha1");
   const seen = new Set<string>();
   let newest = 0n;
-  const visit = (abs: string, rel: string): boolean => {
+  // Depth first in name order, so the same tree always hashes the same.
+  const left: Array<{ abs: string; rel: string; depth: number }> = [
+    { abs: dir, rel: "", depth: 0 },
+  ];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    const { abs, rel, depth } = next;
+    yield;
     let stat: fs.BigIntStats;
     try {
       stat = fs.statSync(abs, { bigint: true });
     } catch {
+      if (depth === 0) return null;
       hash.update(`${rel}\0missing\n`);
-      return false;
+      continue;
     }
     if (stat.mtimeNs > newest) newest = stat.mtimeNs;
     hash.update(
       `${rel}\0${stat.mode}\0${stat.size}\0${stat.ino}\0${stat.mtimeNs}\0${stat.ctimeNs}\n`,
     );
-    if (!stat.isDirectory()) return true;
+    if (!stat.isDirectory()) continue;
+    if (depth === 1 && entered !== undefined && !entered.has(dirKey(rel))) continue;
     const id = `${stat.dev}:${stat.ino}`;
-    if (seen.has(id)) return true;
+    if (seen.has(id)) continue;
     seen.add(id);
     let names: string[];
     try {
       names = fs.readdirSync(abs);
     } catch {
       hash.update(`${rel}\0unlisted\n`);
-      return true;
+      continue;
     }
-    for (const name of names.sort()) {
+    for (const name of names.sort().reverse()) {
       if (SKIPPED.has(name)) continue;
-      visit(path.join(abs, name), rel === "" ? name : `${rel}/${name}`);
+      left.push({
+        abs: path.join(abs, name),
+        rel: rel === "" ? name : `${rel}/${name}`,
+        depth: depth + 1,
+      });
     }
-    return true;
-  };
-  if (!visit(dir, "")) return null;
+  }
   const settled = newest < BigInt(Date.now() - SETTLE_MS) * 1_000_000n;
   return { stamp: hash.digest("hex"), settled };
 }
 
-/** The stamp of one file, as {@link dirStamp} stamps each entry; null when it is not there. */
+/** The stamp of one file, as {@link stampSteps} stamps each entry; null when it is not there. */
 export function fileStamp(file: string): DirStamp | null {
   try {
     const stat = fs.statSync(file, { bigint: true });

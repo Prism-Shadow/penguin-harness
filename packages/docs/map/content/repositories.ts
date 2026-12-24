@@ -289,7 +289,7 @@ export const repositoryGuides: RepositoryGuide[] = [
       "随版本发布：桌面安装包、npm 包和 Docker 镜像。",
       "With a release: desktop installers, npm packages and the Docker image.",
     ),
-    via: "rules/release",
+    via: "libraries/folders/github",
     skills: [
       {
         name: "penguin-harness-setup",

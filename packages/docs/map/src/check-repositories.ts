@@ -1,10 +1,11 @@
 /**
- * Checks what `content/repositories.ts` says about other repositories against GitHub: each one is
+ * Checks what `content/repositories.ts` and `content/skills.ts` say about other repositories against GitHub: each one is
  * public, and its folders, Skills and pages are on its default branch. Run by hand, because the
  * site's build has no network: `pnpm --filter @prismshadow/penguin-docs map:check-repositories`.
  * `GITHUB_TOKEN` raises GitHub's limit of requests; it is not needed.
  */
 import { nodes, repositoryGroups, repositoryGuides } from "../content/repositories";
+import { guide, skillPlaces } from "../content/skills";
 import { setupPrompt } from "../content/setup-prompt";
 
 const problems: string[] = [];
@@ -57,6 +58,17 @@ for (const guide of repositoryGuides) {
     const repository = elsewhere ?? guide.github;
     if (!(await pathsOf(repository))?.has(path)) problems.push(`${repository} has no ${path}`);
   }
+}
+
+const links = [
+  ...skillPlaces.flatMap((place) => (place.links ?? []).map((link) => link.href)),
+  ...guide.flatMap((group) => group.skills.flatMap((skill) => skill.href ?? [])),
+];
+for (const href of links) {
+  const [, repository, path] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/main\/(.+)$/.exec(
+    href,
+  )!;
+  if (!(await pathsOf(repository!))?.has(path!)) problems.push(`${repository} has no ${path}`);
 }
 
 const skills = new Set(repositoryGuides.flatMap((guide) => guide.skills.map(({ path }) => path)));

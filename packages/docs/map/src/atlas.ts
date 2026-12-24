@@ -14,20 +14,27 @@ import { extractAll } from "../../references/src/extract/index";
 import type { ExtractedData } from "../../references/src/types";
 import { regionOf } from "./chunks";
 import { FactResolver, MapReferenceError } from "./extract/facts";
+import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
-import { readWorkspaces, runsOn } from "./extract/workspaces";
+import { readFolders, readSkills } from "./extract/skills";
+import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
+import { buildTrees, noteOf } from "./trees";
 import { REGION_IDS } from "./types";
 import type {
   Atlas,
   Budget,
   ContentModule,
+  GuideInput,
   Journey,
   MapEdge,
   MapLink,
   MapNode,
   MapNodeInput,
+  Repositories,
+  SkillGuide,
+  Text,
 } from "./types";
 
 export interface MapContent {
@@ -36,6 +43,8 @@ export interface MapContent {
   nodes: MapNodeInput[];
   edges: MapEdge[];
   journeys: Journey[];
+  guide: GuideInput[];
+  repositories?: Repositories;
 }
 
 export interface AtlasResult {
@@ -51,21 +60,35 @@ export interface AtlasResult {
 }
 
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
+/** In columns of a tree; a Chinese character takes two. */
+const NOTE_LIMIT = { wide: 36, other: 24 } as const;
+const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
-/** Reads `content/`: one module per region, and the journeys. */
+/** What content files export beside the places of a region. */
+type Extras = Partial<Pick<MapContent, "journeys" | "guide">> & {
+  repositoryGroups?: Repositories["groups"];
+  repositoryGuides?: Repositories["guides"];
+  setupPrompt?: Text;
+};
+
+/** Reads `content/`: one module per region, and the journeys, the Skill guide and the prompt. */
 export async function loadContent(dir: string): Promise<MapContent> {
-  const read = async (name: string): Promise<Partial<ContentModule> & { journeys?: Journey[] }> => {
+  const read = async (name: string): Promise<Partial<ContentModule> & Extras> => {
     const file = path.join(dir, `${name}.ts`);
     return fs.existsSync(file) ? await import(/* @vite-ignore */ pathToFileURL(file).href) : {};
   };
   const regions = await Promise.all(REGION_IDS.map(read));
+  const { repositoryGroups: groups, repositoryGuides: guides } = await read("repositories");
+  const { setupPrompt } = await read("setup-prompt");
   return {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     journeys: (await read("journeys")).journeys ?? [],
+    guide: (await read("skills")).guide ?? [],
+    ...(groups && guides && setupPrompt && { repositories: { groups, guides, setupPrompt } }),
   };
 }
 
@@ -95,9 +118,27 @@ export function buildAtlas(
   const errors: string[] = [];
   const omissions: string[] = [];
   const workspaces = readWorkspaces(repo);
-  const { places, cycles } = findPlaces(data, workspaces);
+  const skills = readSkills(repo);
+  const files = readDataPaths(repo);
+  // A path no function gives and nothing joins to the root stands on the code its content names.
+  for (const { id, source = "", code = [] } of content.nodes) {
+    const [, file] = /^file:(.+)$/.exec(source) ?? [];
+    if (file === undefined || files.has(file)) continue;
+    if (code.some((ref) => namesPath(repo, ref.path, file))) files.set(file, []);
+    else errors.push(`${id}: no \`code\` of it names ${file}, so nothing shows that it is made`);
+  }
+  const { places, cycles } = findPlaces({
+    data,
+    workspaces,
+    skills,
+    folders: readFolders(repo),
+    files,
+    pins: readPinnedPlugins(repo),
+  });
   const pages = codePages(data);
-  const counts = codeCounts(data, workspaces);
+  const counts = codeCounts(data, workspaces, skills);
+  // A plugin pinned from another repository brings Skills that only the content can name.
+  counts.skills += content.nodes.filter((node) => node.kind === "skill" && !node.source).length;
 
   // Bind each written node to what it names in the code; place the rest where they belong by default.
   const found = new Map(places.map((place) => [place.source, place]));
@@ -110,7 +151,9 @@ export function buildAtlas(
     }
     const place = found.get(input.source);
     if (place === undefined) {
-      errors.push(`${input.id}: there is no ${input.source} in the code`);
+      // A file without proof has its own message.
+      if (!input.source.startsWith("file:"))
+        errors.push(`${input.id}: there is no ${input.source} in the code`);
     } else if (bound.has(input.source)) {
       errors.push(`${input.id}: ${input.source} is already placed at ${bound.get(input.source)}`);
     } else {
@@ -121,9 +164,10 @@ export function buildAtlas(
   for (const place of places) {
     if (bound.has(place.source)) continue;
     const region = regionOf(place.id);
+    const file = { file: "data-folder", skill: "skills" }[place.kind as string] ?? region;
     if (content.regions.includes(region))
       omissions.push(
-        `${place.source} (${place.code[0]!.path}) is not on the map. Fold it into something that exists, or place it in packages/docs/map/content/${region}.ts.`,
+        `${place.source} (${place.code[0]!.path}) is not on the map. Fold it into something that exists, or place it in packages/docs/map/content/${file}.ts.`,
       );
     bound.set(place.source, place.id);
     drafts.push({ input: { id: place.id, parent: place.parent, source: place.source }, place });
@@ -178,7 +222,8 @@ export function buildAtlas(
     });
 
   const nodes = drafts.map(({ input, place }): MapNode => {
-    const { stat, facts = [], code = [], links = [], source, ...written } = input;
+    const { stat, facts = [], code = [], links = [], source, ...rest } = input;
+    const { wires: _wires, ...written } = rest as typeof rest & { wires?: string[] };
     const codePlaces = [
       ...resolve(input.id, code, (ref) => resolver.code(ref)),
       ...(place?.code ?? []).filter((own) => !code.some((ref) => ref.path === own.path)),
@@ -216,6 +261,7 @@ export function buildAtlas(
 
   const edges = joinEdges(content.edges, nodes, found, bound);
   checkShape(repo, nodes, edges, content.journeys, pages, errors);
+  checkNotes(content.nodes, nodes, errors);
   if (content.regions.includes("capabilities")) checkPages(data, nodes, omissions);
 
   const limits = JSON.parse(
@@ -229,11 +275,40 @@ export function buildAtlas(
       );
   }
 
+  const { trees, wires, ...troubles } = buildTrees(
+    nodes,
+    found,
+    new Map(content.nodes.map((node) => [node.id, node.source ? [] : (node.wires ?? [])])),
+    commandLeaves(data),
+    budgets,
+  );
+  errors.push(...troubles.errors);
+
+  const guide = readGuide(content.guide, nodes, errors, omissions);
+  const named = [
+    ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),
+    ...(content.repositories?.guides.flatMap(({ id, via }) => [id, ...(via ? [via] : [])]) ?? []),
+  ];
+  for (const id of named)
+    if (!nodes.some((node) => node.id === id))
+      errors.push(`the repositories: ${id} is not on the map`);
+
   const version = (
     JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")) as { version: string }
   ).version;
   return {
-    atlas: { ...readCommit(repo), version, nodes, edges, journeys: content.journeys, budgets },
+    atlas: {
+      ...readCommit(repo),
+      version,
+      nodes,
+      edges,
+      journeys: content.journeys,
+      budgets,
+      trees,
+      wires,
+      guide,
+      ...(content.repositories && { repositories: content.repositories }),
+    },
     errors,
     omissions,
     owners: ownersOf(nodes),
@@ -241,6 +316,67 @@ export function buildAtlas(
     cycles,
     commands: commandLeaves(data),
   };
+}
+
+/** What a tree writes behind a name fits; a place nobody wrote about yet carries a code comment. */
+function checkNotes(
+  written: readonly MapNodeInput[],
+  nodes: readonly MapNode[],
+  errors: string[],
+): void {
+  const ids = new Set(written.map((node) => node.id));
+  for (const node of nodes) {
+    if (!ids.has(node.id) || (node.source === undefined && node.kind !== "skill")) continue;
+    const wide = node.kind === "command" || node.kind === "file";
+    const limit = wide ? NOTE_LIMIT.wide : NOTE_LIMIT.other;
+    for (const language of ["zh", "en"] as const) {
+      const width = columns(noteOf(node)[language]);
+      if (width > limit)
+        errors.push(
+          `${node.id}: the tree has room for ${limit} columns and the ${language} text takes ${width}. Write a \`note\`.`,
+        );
+    }
+  }
+}
+
+/** Puts each place's own name and sentence into the guide, which has to name every Skill once. */
+function readGuide(
+  written: readonly GuideInput[],
+  nodes: readonly MapNode[],
+  errors: string[],
+  omissions: string[],
+): SkillGuide[] {
+  const places = new Map(
+    nodes.filter((node) => node.kind === "skill").map((node) => [node.id, node]),
+  );
+  const guide = written.map((group) => ({
+    ...group,
+    skills: group.skills.flatMap((skill) => {
+      const place = skill.id === undefined ? undefined : places.get(skill.id);
+      const name = skill.name ?? place?.title.en;
+      const use = skill.use ?? place?.line;
+      if (name !== undefined && use !== undefined && (skill.id === undefined || place))
+        return [{ ...skill, name, use }];
+      errors.push(`the Skill guide: ${skill.id ?? skill.name} is no Skill on the map`);
+      return [];
+    }),
+  }));
+  if (guide.length === 0) return guide;
+  const skills = guide.flatMap((group) => group.skills);
+  for (const id of places.keys()) {
+    const times = skills.filter((skill) => skill.id === id).length;
+    if (times !== 1)
+      omissions.push(
+        `${id} is ${times === 0 ? "missing from" : `${times} times in`} the Skill guide. Say once when to use it, in packages/docs/map/content/skills.ts.`,
+      );
+  }
+  for (const { name, unlike = [] } of skills)
+    for (const other of unlike)
+      if (!skills.some((skill) => skill.name === other.name))
+        errors.push(
+          `the Skill guide: ${name} is told apart from ${other.name}, which is not in it`,
+        );
+  return guide;
 }
 
 /**

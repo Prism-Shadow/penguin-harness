@@ -1,4 +1,5 @@
 import type { CodeRef, MapNodeInput, Text } from "../src/types";
+import { dataFolder } from "./data-folder";
 
 /** Engine: how one Task runs, how the program is replaced while it works, and what is on disk. */
 
@@ -28,7 +29,29 @@ const place =
 const group = place("engine", "group", 1);
 const stage = place("engine/task", "stage", 2);
 const update = place("engine/update", "part", 2);
-const folder = place("engine/disk", "part", 2);
+
+/** What the tree writes behind each name. */
+const NOTES: Record<string, Text> = {
+  core: t("引擎和 SDK", "the engine and its SDK"),
+  amsp: t("对话记录的格式", "the format of records"),
+  server: t("常驻的服务", "the server"),
+  web: t("浏览器里的页面", "the page in a browser"),
+  cli: t("penguin 命令", "the penguin command"),
+  desktop: t("桌面端外壳", "the desktop shell"),
+  hmr: t("不停机更新", "updates without a stop"),
+  ui: t("界面组件和主题", "components and themes"),
+  a2ui: t("选项、表单、图表", "choices, forms, charts"),
+  "browser-extension": t("接上你的 Chrome", "connects your Chrome"),
+  "web-plugin": t("插件界面的接口", "for a plugin's pages"),
+  "theme-pack": t("读取主题包", "reads theme packs"),
+  skills: t("读取 SKILL.md", "reads a SKILL.md"),
+  "ui-gallery": t("展示所有界面", "shows every screen"),
+  docs: t("文档和这张地图", "the docs and this map"),
+  landing: t("官网和博客", "home page and blog"),
+};
+
+/** Made for one capability or a few; the others carry the product, or are its own sites. */
+const FOR_CAPABILITIES = ["a2ui", "browser-extension", "web-plugin", "skills"];
 
 const pkg = (name: string, line: Text, weight: 2 | 3 = 2): MapNodeInput => ({
   id: `engine/${name}`,
@@ -36,7 +59,9 @@ const pkg = (name: string, line: Text, weight: 2 | 3 = 2): MapNodeInput => ({
   source: `package:${name}`,
   title: t(name, name),
   line,
+  note: NOTES[name],
   weight,
+  ...(!FOR_CAPABILITIES.includes(name) && { base: true as const }),
 });
 
 const paths = (symbol: string, zh: string, en: string): CodeRef =>
@@ -278,8 +303,8 @@ export const nodes: MapNodeInput[] = [
     t("Agent 就是文件夹，打开就能看。", "An Agent is a folder. Open it and look."),
     {
       more: t(
-        "默认在 `~/.penguin/data`，桌面端和 CLI 共用。\n\n```text\n~/.penguin/data/\n├── web.db\n├── plugins/\n└── projects/<project>/\n    ├── .project_config.toml\n    └── agents/<agent>/\n        ├── agent_state/\n        ├── agent_state.git/\n        ├── app/\n        ├── traces/\n        ├── scratchpad/\n        ├── workspaces/\n        └── snapshots/\n```\n\n能读到这个文件夹的人，就拥有里面的一切，包括模型密钥。",
-        "In `~/.penguin/data` by default, shared by the desktop app and the CLI.\n\n```text\n~/.penguin/data/\n├── web.db\n├── plugins/\n└── projects/<project>/\n    ├── .project_config.toml\n    └── agents/<agent>/\n        ├── agent_state/\n        ├── agent_state.git/\n        ├── app/\n        ├── traces/\n        ├── scratchpad/\n        ├── workspaces/\n        └── snapshots/\n```\n\nWhoever can read this folder owns everything in it, model keys included.",
+        "默认在 `~/.penguin/data`，桌面端和 CLI 共用。\n\n能读到这个文件夹的人，就拥有里面的一切，包括模型密钥。",
+        "In `~/.penguin/data` by default, shared by the desktop app and the CLI.\n\nWhoever can read this folder owns everything in it, model keys included.",
       ),
       code: [paths("resolveRoot", "决定数据放在哪里", "Decides where the data goes")],
       facts: [{ label: t("更改位置", "To move it"), from: "env:PENGUIN_HOME" }],
@@ -289,65 +314,13 @@ export const nodes: MapNodeInput[] = [
       ],
     },
   ),
-  folder(
-    "disk/agent-state",
-    t("agent_state/", "agent_state/"),
-    t("决定 Agent 怎样做事的全部文件。", "Every file that decides how an Agent behaves."),
-    {
-      more: t(
-        "要求、设置、Skill、钩子、记忆、定时任务和工作台都在这里。导出 Agent 时带走的主要就是它，密钥除外。",
-        "Instructions, settings, Skills, hooks, memory, schedules and workbenches. An exported Agent is mostly this folder, without its secrets.",
-      ),
-      code: [
-        paths("agentStateDir", "文件夹的位置", "Where the folder is"),
-        paths("agentsMdPath", "AGENTS.md", "AGENTS.md"),
-        paths("systemConfigPath", "system_config.yaml", "system_config.yaml"),
-        paths("skillsDir", "skills/", "skills/"),
-        paths("hooksDir", "hooks/", "hooks/"),
-        paths("memoryDir", "memory/", "memory/"),
-      ],
-    },
-  ),
-  folder(
-    "disk/traces",
-    t("traces/", "traces/"),
-    t("每段对话的完整记录，按日期存放。", "The full record of every conversation, by date."),
-    {
-      code: [paths("tracesDir", "文件夹的位置", "Where the folder is")],
-    },
-  ),
-  folder(
-    "disk/project-config",
-    t(".project_config.toml", ".project_config.toml"),
-    t("模型、密钥和插件，只有本人可读。", "Models, keys and plugins, readable by its owner only."),
-    {
-      code: [paths("projectConfigPath", "文件的位置", "Where the file is")],
-    },
-  ),
-  folder(
-    "disk/app-data",
-    t("app/", "app/"),
-    t("应用保存的数据，更新代码不会动它。", "What your apps save. New code leaves it alone."),
-    {
-      code: [paths("workbenchDataDir", "每个应用一个文件夹", "One folder per app")],
-    },
-  ),
-  folder(
-    "disk/web-db",
-    t("web.db", "web.db"),
-    t(
-      "账号、索引和用量；对话正文在 traces/ 里。",
-      "Accounts, indexes and usage. The conversations are in traces/.",
-    ),
-    {
-      code: [at("library/db/src", "表结构与升级", "The tables and their upgrades")],
-    },
-  ),
+  ...dataFolder,
 
   group(
     "packages",
     t("包", "Packages"),
     t("可以单独使用的几块代码。", "The pieces of code, several usable on their own."),
+    { note: t("程序和共用的部分", "programs, shared parts") },
   ),
   pkg(
     "core",

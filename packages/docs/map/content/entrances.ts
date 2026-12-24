@@ -23,13 +23,43 @@ const entrance = (id: string, title: Text, line: Text, rest: Rest): MapNodeInput
   ...rest,
 });
 
+/** What the tree writes behind each command. */
+const NOTES: Record<string, Text> = {
+  run: t("做一个 Task，打印结果", "does one Task, prints the result"),
+  chat: t("在终端里对话", "chats in the terminal"),
+  session: t("查看、续发和改名对话", "lists, reads, continues Sessions"),
+  agent: t("创建、导出、导入 Agent", "creates, exports, imports Agents"),
+  project: t("列出 Project", "lists Projects"),
+  config: t("改模型、密钥和语言", "edits models, secrets, language"),
+  plugin: t("构建、安装和链接插件", "builds, installs, links plugins"),
+  schedule: t("增删和修改定时任务", "adds, changes, removes schedules"),
+  cost: t("查看用量与费用", "shows usage and cost"),
+  browser: t("操作网页", "operates web pages"),
+  tools: t("图片、语音、视频、搜索", "images, speech, video, search"),
+  computer: t("操作桌面应用", "operates desktop apps"),
+  server: t("启动服务，不打开页面", "starts the server without a page"),
+  web: t("启动服务并打开页面", "starts the server, opens the page"),
+  org: t("公司模式", "Company mode"),
+  storage: t("查看和清理磁盘占用", "shows disk use, cleans up"),
+  backup: t("备份与恢复", "backs up and restores"),
+  exec: t("运行插件自带的命令", "runs commands of plugins"),
+  auth: t("登录服务器", "signs in to a server"),
+  update: t("更新到新版本", "installs a new version"),
+  version: t("打印正在运行的版本", "prints the running version"),
+};
+
+/** Starting, signing in and updating: needed whatever you use. */
+const BASE = ["server", "web", "auth", "update", "version"];
+
 /** Its title is the command itself, read from the code. */
 const command = (name: string, line: Text, weight: 2 | 3 = 2): MapNodeInput => ({
   id: `entrances/cli/${name}`,
   parent: "entrances/cli",
   source: `command:${name}`,
+  note: NOTES[name],
   line,
   weight,
+  ...(BASE.includes(name) && { base: true as const }),
 });
 
 const doc = (page: string, zh: string, en: string) => ({

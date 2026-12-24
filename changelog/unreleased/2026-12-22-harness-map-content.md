@@ -14,6 +14,8 @@ The Harness Map has its text, written separately in Chinese and in English.
 - The 16 capabilities, in four groups, each with its parts and the code behind it.
 - Every library, package, built-in plugin and top-level command, with one line on what it is for.
 - How one Task runs, how the server is updated while it works, and what is in the data folder.
+- Which of the 16 capabilities each command, package, library, file of the data folder and Skill was made for, and which ones serve none.
+- Which Skill to use for what, and what tells it from the ones it is easily taken for.
 - What a plugin can carry, and how it reaches a server and an Agent.
 - Four scenarios, each saying what is not possible yet, and three journeys through the product, each walked by a new user and kept by a browser test.
 - The public repositories and what each one holds.

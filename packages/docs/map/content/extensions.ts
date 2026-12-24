@@ -1,4 +1,5 @@
-import type { CodeRef, MapEdge, MapNodeInput, Text } from "../src/types";
+import type { CodeRef, MapNodeInput, Text } from "../src/types";
+import { skillPlaces } from "./skills";
 
 /** Extensions: how an ability gets in without a change to the core. */
 
@@ -35,6 +36,39 @@ const part = (id: string, title: Text, line: Text, rest: Rest = {}): MapNodeInpu
   ...rest,
 });
 
+/** What the tree writes behind each name. */
+const NOTES: Record<string, Text> = {
+  goal: t("做到目标达成为止", "goes on until it is met"),
+  plan: t("先谈方案再动手", "agrees on a plan first"),
+  a2ui: t("回答里画表单和图表", "forms, charts in answers"),
+  "trace-lookup": t("找回压缩掉的细节", "finds compacted details"),
+  "agent-development": t("开发 Agent 和应用", "builds Agents and apps"),
+  "skill-porting": t("搬来别家的插件", "ports from other tools"),
+  "rsi-workbench": t("给 Agent 出题打分", "tests and scores Agents"),
+  "default-rsi-toolkit": t("照分数改进 Agent", "improves an Agent"),
+  "continual-learning": t("做完总结进 Skill", "turns work into Skills"),
+  "agent-company": t("公司里各岗位的做法", "each role in a company"),
+  "multimodal-tools": t("图片、语音、搜索", "images, speech, search"),
+  "browser-automation": t("操作网页", "operates web pages"),
+  "computer-use": t("操作桌面应用", "operates desktop apps"),
+  "sandbox-bwrap": t("Linux 沙箱", "the Linux sandbox"),
+  "sandbox-seatbelt": t("macOS 沙箱", "the macOS sandbox"),
+  "sandbox-wsl": t("Windows 沙箱", "the Windows sandbox"),
+  "sandbox-dsh": t("各系统通用的沙箱", "a sandbox for any system"),
+  "agent-state-gix": t("应用的版本，内置", "app versions, built in"),
+  "agent-state-gitcl": t("应用的版本，用 Git", "app versions, your Git"),
+  "task-manager": t("正在运行什么", "what is running"),
+  storage: t("磁盘用在哪里", "where the disk went"),
+  backup: t("备份与搬家", "backup and move"),
+  "software-development": t("工程与网页设计", "engineering, web design"),
+  "data-analysis": t("分析数据", "analyses data"),
+  "model-development": t("微调和部署模型", "tunes and serves models"),
+  "use-bento-slides": t("做幻灯片", "makes slides"),
+  "use-firecrawl": t("用 Firecrawl 读网页", "reads the web, Firecrawl"),
+  "penguin-support": t("回答产品问题", "answers about Penguin"),
+  "penguin-testing-electron": t("在桌面端里测插件", "tests on the desktop"),
+};
+
 /** A plugin of this repository. Every id is under `plugins/`, whichever group shows it. */
 const plugin = (name: string, title: Text, line: Text, rest: Rest = {}): MapNodeInput => ({
   id: `extensions/plugins/${name}`,
@@ -42,6 +76,7 @@ const plugin = (name: string, title: Text, line: Text, rest: Rest = {}): MapNode
   source: `plugin:${name}`,
   title,
   line,
+  note: NOTES[name],
   weight: 2,
   ...rest,
 });
@@ -305,7 +340,10 @@ export const nodes: MapNodeInput[] = [
       "你每天用到的功能，有不少本身就是插件。",
       "Many of the features you use every day are plugins.",
     ),
-    { links: [doc("plugins", "随产品附带的插件", "Plugins that come with it")] },
+    {
+      note: t("见「Skill 与插件」", "see the Skill tree"),
+      links: [doc("plugins", "随产品附带的插件", "Plugins that come with it")],
+    },
   ),
   plugin(
     "goal",
@@ -354,29 +392,29 @@ export const nodes: MapNodeInput[] = [
     t("软件开发", "Software Development"),
     t("工程实践和网页设计的做法。", "Working methods for engineering and for web design."),
   ),
-  {
-    id: "extensions/plugins/rsi-workbench",
-    parent: "extensions/plugins",
-    kind: "plugin",
-    title: t("自进化工作台", "Self-Evolution Workbench"),
-    line: t(
+  plugin(
+    "rsi-workbench",
+    t("自进化工作台", "Self-Evolution Workbench"),
+    t(
       "出题、打分、优化，看分数怎样变化。",
       "Write the tasks, score an Agent, improve it, watch the score.",
     ),
-    status: "shipped",
-    weight: 2,
-    more: t(
-      "代码在单独的仓库里，随产品预装。优化方法也是插件，可以换：默认的一种之外，市场上还有几种来自论文的算法。",
-      "Its code is in a repository of its own and it comes preinstalled. The method that does the improving is a plugin too: besides the default there are several taken from published papers.",
+    {
+      more: t(
+        "代码在单独的仓库里，随产品预装。优化方法也是插件，可以换：默认的一种之外，市场上还有几种来自论文的算法。",
+        "Its code is in a repository of its own and it comes preinstalled. The method that does the improving is a plugin too: besides the default there are several taken from published papers.",
+      ),
+      links: [doc("self-evolution-workbench", "自进化工作台", "Self-Evolution Workbench")],
+    },
+  ),
+  plugin(
+    "default-rsi-toolkit",
+    t("默认优化方法", "Default RSI Toolkit"),
+    t(
+      "根据分数和记录修改 Agent，变好才留下。",
+      "Changes an Agent from its scores and Traces, and keeps what helps.",
     ),
-    links: [
-      doc("self-evolution-workbench", "自进化工作台", "Self-Evolution Workbench"),
-      {
-        label: t("仓库", "Repository"),
-        href: "https://github.com/Prism-Shadow/penguin-harness-rsi-platform",
-      },
-    ],
-  },
+  ),
   plugin(
     "task-manager",
     t("任务管理器", "Task Manager"),
@@ -400,6 +438,32 @@ export const nodes: MapNodeInput[] = [
       "按需要用，多数时候不会注意到。",
       "There when you need them, unnoticed the rest of the time.",
     ),
+  ),
+  more(
+    "a2ui",
+    t("A2UI", "A2UI"),
+    t("教 Agent 什么时候画、画什么。", "Teaches an Agent when to draw, and what."),
+  ),
+  more(
+    "skill-porting",
+    t("外部插件移植", "External Plugin Porting"),
+    t(
+      "把别的编程工具的插件和 Agent 搬过来。",
+      "Brings plugins and Agents over from other coding tools.",
+    ),
+  ),
+  more(
+    "continual-learning",
+    t("持续学习", "Continual Learning"),
+    t(
+      "长任务结束后，把经验写进自己的 Skill。",
+      "After a long Task, writes what it learned into its Skills.",
+    ),
+  ),
+  more(
+    "use-firecrawl",
+    t("Firecrawl", "Firecrawl"),
+    t("用 Firecrawl 搜索和抓取网页。", "Searches and reads the web through Firecrawl."),
   ),
   more(
     "agent-company",
@@ -469,19 +533,6 @@ export const nodes: MapNodeInput[] = [
       "For developers: tests a plugin inside a real desktop app.",
     ),
   ),
-];
 
-const serves = (name: string, ...capabilities: string[]): MapEdge[] =>
-  capabilities.map((to) => ({
-    from: `extensions/plugins/${name}`,
-    to: `capabilities/${to}`,
-    kind: "serves" as const,
-  }));
-
-/** Plugins no capability names a file of. The others are found through the capability's code. */
-export const edges: MapEdge[] = [
-  ...serves("computer-use", "agent"),
-  ...serves("agent-development", "agent", "plugins"),
-  ...serves("rsi-workbench", "agent"),
-  ...serves("software-development", "workspace"),
+  ...skillPlaces,
 ];
