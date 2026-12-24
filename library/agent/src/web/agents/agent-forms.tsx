@@ -2,7 +2,7 @@
  * The two shapes of form an Agent's page has: a card with its own Save and Reset row, and a dialog
  * that writes on its button and asks before typed words are thrown away.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Dialog,
@@ -19,7 +19,10 @@ import { SettingsFormFooter } from "@prismshadow/penguin-library-setting/web/set
 export interface CardForm<T> {
   form: ReturnType<typeof useFormDraft<T>>;
   busy: boolean;
-  /** Writes the draft; what was stored becomes what it is compared with. A refusal keeps it. */
+  /**
+   * Writes the draft; what was stored becomes what it is compared with. A refusal keeps it, and so
+   * does the answer with what was typed while it was on its way: that stays, unsaved.
+   */
   submit: () => Promise<void>;
 }
 
@@ -31,11 +34,17 @@ export function useCardForm<T>(
 ): CardForm<T> {
   const form = useFormDraft(stored, normalize === undefined ? {} : { normalize });
   const [busy, setBusy] = useState(false);
+  const latest = useRef(form.draft);
+  latest.current = form.draft;
   const submit = async () => {
+    const sent = form.draft;
     setBusy(true);
     try {
-      const now = await write(form.draft, form.baseline);
-      if (now !== null) form.adopt(now);
+      const now = await write(sent, form.baseline);
+      if (now === null) return;
+      const typed = latest.current;
+      form.adopt(now);
+      if (typed !== sent) form.setDraft(typed);
     } finally {
       setBusy(false);
     }

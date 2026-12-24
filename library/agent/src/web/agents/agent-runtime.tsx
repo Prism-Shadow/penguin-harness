@@ -80,7 +80,7 @@ function useRuntimeForm(
     },
     (draft) => normalizeRuntime(withFields(NOTHING, draft, fields)),
   );
-  const { form, busy } = at;
+  const { form } = at;
   const errors = runtimeErrors(withFields(form.baseline, form.draft, fields), form.baseline);
   // Checked on Save; after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
@@ -109,7 +109,7 @@ function useRuntimeForm(
       }}
     />
   );
-  return { form, busy, card, errorOf, footer };
+  return { form, card, errorOf, footer };
 }
 
 type RuntimeForm = ReturnType<typeof useRuntimeForm>;
@@ -136,7 +136,6 @@ function NumberRow({
             id={id}
             inputMode="numeric"
             value={at.form.draft[field]}
-            disabled={at.busy}
             aria-describedby={describedBy}
             aria-invalid={error !== undefined || undefined}
             onChange={(e) => at.form.patch({ [field]: e.target.value } as Partial<RuntimeDraft>)}
@@ -146,6 +145,7 @@ function NumberRow({
     </SettingsRow>
   );
 }
+
 export function AgentRuntime({
   data,
   onSave,
@@ -198,7 +198,6 @@ export function AgentRuntime({
               variant="form"
               value={task.form.draft.thinkingLevel || projectThinking}
               onChange={(thinkingLevel) => task.form.patch({ thinkingLevel })}
-              disabled={task.busy}
               {...(model?.thinkingLevel !== undefined ? { storedLevel: model.thinkingLevel } : {})}
             />
           </SettingsRow>

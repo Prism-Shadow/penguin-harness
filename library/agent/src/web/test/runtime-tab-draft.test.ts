@@ -22,6 +22,7 @@
  *   under the box — while a saved number is cleared; Reset puts the stored values back.
  * - Save writes at once, with no question first, sends only what changed, and leaves the tab
  *   clean on the stored answer.
+ * - What is typed while a save is on its way stays when the answer comes, unsaved.
  * - A refused save keeps the edit, still unsaved.
  * - An unset Agent thinking level shows the Project default without making the form dirty;
  *   choosing a localized tier waits for Save and sends its wire value.
@@ -313,6 +314,24 @@ describe("the Runtime tab", () => {
     await waitFor(() => server.writes("/config").length === 2);
     expect(server.writes("/config")[1]!.body).toEqual({ config: { compaction: { maxRounds: 3 } } });
     await waitFor(() => !hasUnsaved());
+  });
+
+  it("keeps what is typed while a save is on its way, unsaved, and sends it with the next", async () => {
+    const { server } = await openRuntime();
+    await type(maxTurns(), "80");
+    server.hold();
+    await click(save());
+    await type(maxTurns(), "81");
+    await run(() => server.release());
+    await waitFor(() => server.writes("/config").length === 1 && !save().disabled);
+    expect(maxTurns().value).toBe("81");
+    expect(hasUnsaved()).toBe(true);
+    await click(save());
+    await waitFor(() => !hasUnsaved());
+    expect(server.writes("/config").map((write) => write.body)).toEqual([
+      { config: { maxTurns: 80 } },
+      { config: { maxTurns: 81 } },
+    ]);
   });
 
   it("keeps a refused edit, still unsaved", async () => {
