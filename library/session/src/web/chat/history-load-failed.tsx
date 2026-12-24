@@ -33,6 +33,7 @@ export function HistoryLoadFailed({
   sessionId,
   error,
   cause,
+  asking = false,
   onRetry,
 }: {
   projectId: string | null;
@@ -41,6 +42,8 @@ export function HistoryLoadFailed({
   error: string;
   /** What the read threw: a defect (not the person's to fix) offers 「[报告问题]」. */
   cause?: unknown;
+  /** The history is being read again: Retry shows it, and what failed stands until the answer. */
+  asking?: boolean;
   /** Reads the history again. */
   onRetry: () => void;
 }) {
@@ -75,7 +78,9 @@ export function HistoryLoadFailed({
         description={error}
       >
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <LineAction onClick={onRetry}>{S.common.retry}</LineAction>
+          <LineAction busy={asking} onClick={onRetry}>
+            {S.common.retry}
+          </LineAction>
           {isReportable(cause) && (
             <ReportAction
               report={() =>

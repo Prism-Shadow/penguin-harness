@@ -57,6 +57,7 @@ vi.mock("../src/state/sessions", () => ({
     isDeleted: () => false,
     machineIds: fixture.empty,
     loading: false,
+    listFailure: null,
     remove: vi.fn(),
     replace: vi.fn(),
   }),

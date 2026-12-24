@@ -245,6 +245,7 @@ export function DraftView({
   const {
     agents: localAgents,
     agentsLoading: localAgentsLoading,
+    agentsFailure: localAgentsFailure,
     reloadAgents: reloadLocalAgents,
     setCurrentAgentId,
     currentProject,
@@ -1392,13 +1393,18 @@ export function DraftView({
         selected={shownAgent}
         onSelect={selectAgent}
         empty={
-          remoteLink === "connected" && remoteAgentsFailure !== null
-            ? remoteAgentsFailure
-            : remoteAgentsEmpty(remoteLink, null)
+          workspaceMachine === null && localAgentsFailure !== null
+            ? failureNode(localAgentsFailure.cause, {
+                text: S.listFailed.agents,
+                what: "the list of Agents could not be loaded",
+              })
+            : remoteLink === "connected" && remoteAgentsFailure !== null
+              ? remoteAgentsFailure
+              : remoteAgentsEmpty(remoteLink, null)
         }
         // A machine out of reach has none to load: its name beside this one says so.
         loading={
-          remoteLink === null ||
+          (remoteLink === null && localAgentsFailure === null) ||
           remoteLink === "unknown" ||
           (remoteLink === "connected" && remoteAgentsFailure === null)
         }

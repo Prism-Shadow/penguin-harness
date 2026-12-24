@@ -124,6 +124,9 @@ const STAYS: Record<string, [slot: string, make: (onOpenChange: () => void) => R
   )],
 }
 
+// Where the pointer is: over what is under one at rest no hint opens.
+let moves = 0
+
 /** Every kind that hangs on a control, opened by `open`. */
 const CLOSES: Record<string, [slot: string, node: React.ReactNode, open: () => void]> = {
   menu: ["dropdown-menu-content", (
@@ -146,8 +149,10 @@ const CLOSES: Record<string, [slot: string, node: React.ReactNode, open: () => v
     <TooltipProvider delay={0}><Tooltip><TooltipTrigger id="t">Copy</TooltipTrigger><TooltipContent>Copy the text</TooltipContent></Tooltip></TooltipProvider>
   ), () => {
     const at = document.getElementById("t")!
-    at.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
-    at.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }))
+    const place = { pointerType: "mouse", clientX: ++moves }
+    at.dispatchEvent(new PointerEvent("pointerover", { ...place, bubbles: true }))
+    at.dispatchEvent(new PointerEvent("pointerenter", place))
+    at.dispatchEvent(new PointerEvent("pointermove", { ...place, bubbles: true }))
     at.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
     at.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }))
   }],

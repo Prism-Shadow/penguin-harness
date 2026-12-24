@@ -8,9 +8,13 @@
 import { useCallback, useMemo } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import {
+  NEW_SETTINGS,
   en,
+  newPlace,
+  pageOfPart,
   useCompany,
   useSessionsIfAny,
+  useSidebarMaterial,
   zh,
   type PluginIconSource,
   type SettingsCategoryKey,
@@ -85,7 +89,10 @@ export function contributedRows(
         if (data.category === undefined) {
           return { ...named, category: "plugins", sub: [data.key], anchor, icon: data.icon };
         }
-        const category = data.category as SettingsCategoryKey;
+        const old = data.category as SettingsCategoryKey;
+        // Its old page left Settings, the part did not: the row is where the part stands now.
+        const left = NEW_SETTINGS && "outside" in newPlace({ category: old });
+        const category = left ? (pageOfPart(old, data.key) as SettingsCategoryKey) : old;
         return entry.page === undefined
           ? { ...named, category, anchor }
           : { ...named, category, sub: [data.key, entry.page] };
@@ -147,6 +154,7 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
   const model = useSettingsModel();
   const { serverEnabled } = useCompany();
   const machineIds = useSessionsIfAny()?.machineIds;
+  const sidebarMaterial = useSidebarMaterial();
   const index = usePluginPagesIndex(active, model.viewer.isAdmin, machineIds);
   const rows = useMemo(() => {
     const plugins = index === null ? null : pluginRows(model, index);
@@ -156,10 +164,16 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
     (query) =>
       searchSettings(
         query,
-        { viewer: model.viewer, categories: model.categories, companyMode: serverEnabled },
+        {
+          viewer: model.viewer,
+          categories: model.categories,
+          companyMode: serverEnabled,
+          sidebarMaterial,
+          brought: model.brought,
+        },
         rows,
         settingsReturnPath(),
       ),
-    [model, serverEnabled, rows],
+    [model, serverEnabled, sidebarMaterial, rows],
   );
 }

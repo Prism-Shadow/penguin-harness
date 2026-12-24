@@ -7,7 +7,7 @@ import {
   SidebarMenuItem,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ListFailedAlert, S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { SectionHeading, renderMainListHeader } from "./main-list-header";
@@ -83,7 +83,7 @@ function SearchStatus({ scope, hasMatches }: { scope: MainSidebarState; hasMatch
  * the grouping.
  */
 export function renderMainSessionList(scope: MainSidebarState) {
-  const { groupMode, searching, hasSearchMatches } = scope;
+  const { groupMode, searching, hasSearchMatches, listFailure } = scope;
   // What the grouped list shows: its skeleton while the first page loads, then the groups. A
   // change of either (the groups arriving, another grouping) cross-fades the list as a whole.
   const waiting =
@@ -91,17 +91,22 @@ export function renderMainSessionList(scope: MainSidebarState) {
   const one = (body: ListSection["body"]): ListSection[] => [
     { key: groupMode, label: S.chat.sessionListByMode[groupMode], body },
   ];
+  // The list could not be read: that is said in its place, never that there are no chats. What is
+  // known all the same (the conversation in front) stays under it.
+  const rowsKnown = scope.sessions.length > 0 && groupMode !== "agent";
   const sections: ListSection[] =
-    groupMode === "workspace"
-      ? renderMainGroupByWorkspace(scope)
-      : groupMode === "agent"
-        ? one(renderMainGroupByAgent(scope))
-        : // Time mode: last day / last month / earlier, bucketed on each conversation's last
-          // activity, the same stamp the recency sort reads. Empty buckets are dropped.
-          one(renderMainGroupByTime(scope));
+    listFailure !== null && !rowsKnown
+      ? one(null)
+      : groupMode === "workspace"
+        ? renderMainGroupByWorkspace(scope)
+        : groupMode === "agent"
+          ? one(renderMainGroupByAgent(scope))
+          : // Time mode: last day / last month / earlier, bucketed on each conversation's last
+            // activity, the same stamp the recency sort reads. Empty buckets are dropped.
+            one(renderMainGroupByTime(scope));
   const [first, ...rest] = sections;
   // A switch of the grouping, or the groups arriving, cross-fades each section's body.
-  const swapKey = `${groupMode}:${waiting ? "waiting" : "groups"}`;
+  const swapKey = `${groupMode}:${listFailure !== null ? "failed" : waiting ? "waiting" : "groups"}`;
   return (
     // The rows and headings drop parts by the list's own width (the sidebar's edge can be
     // dragged), not the viewport's.
@@ -119,7 +124,10 @@ export function renderMainSessionList(scope: MainSidebarState) {
             they belong to no Agent or Workspace until sent. Hidden entirely while there are
             none; the search filter applies to their titles too. */}
         {renderMainListDrafts(scope)}
-        <CrossFade swapKey={swapKey}>{first?.body}</CrossFade>
+        <CrossFade swapKey={swapKey}>
+          {listFailure !== null && <ListFailedAlert failure={listFailure} />}
+          {first?.body}
+        </CrossFade>
       </div>
       {rest.map((section) => (
         <div key={section.key} className="pt-3">

@@ -77,6 +77,7 @@ function useApps(text: string, place: PalettePlace, ready: boolean): PaletteSour
         ...(shortcut.agentName ? { detail: shortcut.agentName } : {}),
         keywords: other !== undefined ? [other] : [],
         icon: <TileIcon shortcut={shortcut} size={18} />,
+        ...(opensInWindow(shortcut) ? {} : { place: shortcut.path }),
         run: () => {
           record(key);
           if (opensInWindow(shortcut)) restore(key, shortcut);
