@@ -29,14 +29,15 @@ export interface ReadingLine {
   word?: { text: Text; at: number; top: number };
 }
 
-/** Where the letter `at` of a text stands, from the transcript's top edge. Null when it is gone. */
-function letterTop(scroller: Element, text: Text, at: number): number | null {
+/** The row of words that the letter `at` of a text is in, from the transcript's top edge. Null when it is gone. */
+function rowOf(scroller: Element, text: Text, at: number): { top: number; height: number } | null {
   if (!text.isConnected || at >= text.length) return null;
   const range = document.createRange();
   range.setStart(text, at);
   range.setEnd(text, at + 1);
   const rect = range.getClientRects()[0];
-  return rect === undefined ? null : rect.top - scroller.getBoundingClientRect().top;
+  if (rect === undefined) return null;
+  return { top: rect.top - scroller.getBoundingClientRect().top, height: rect.height };
 }
 
 /** The first line on screen, or the one `at` is in when that is on screen: a hit the reader went to. */
@@ -70,19 +71,28 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
   return { line, top: topIn(scroller, line), groups };
 }
 
-/** The first line on screen with the word that begins it, to be found again at another width. */
+/** How often the next row is looked for below one that the top edge cuts. */
+const ROWS_TRIED = 5;
+
+/** The first line on screen with the word that begins its first whole row, to be found again at another width. */
 export function readingWord(scroller: Element): ReadingLine | null {
   const at = readingLine(scroller);
   if (at === null) return null;
-  const text = at.line.closest('[data-slot="markdown"]') ?? at.line;
-  const { left, top } = text.getBoundingClientRect();
-  const y = Math.max(scroller.getBoundingClientRect().top, top) + 2;
-  const caret = document.caretPositionFromPoint?.(left + 2, y);
-  const node = caret?.offsetNode;
-  if (!(node instanceof Text) || !text.contains(node)) return at;
-  const letter = Math.max(0, Math.min(caret!.offset, node.length - 1));
-  const place = letterTop(scroller, node, letter);
-  return place === null ? at : { ...at, word: { text: node, at: letter, top: place } };
+  const words = at.line.closest('[data-slot="markdown"]') ?? at.line;
+  const { left, top } = words.getBoundingClientRect();
+  let y = Math.max(scroller.getBoundingClientRect().top, top) + 2;
+  let word: ReadingLine["word"];
+  for (let i = 0; i < ROWS_TRIED && (word === undefined || word.top < 0); i += 1) {
+    const caret = document.caretPositionFromPoint?.(left + 2, y);
+    const text = caret?.offsetNode;
+    if (!(text instanceof Text) || !words.contains(text)) break;
+    const letter = Math.max(0, Math.min(caret!.offset, text.length - 1));
+    const row = rowOf(scroller, text, letter);
+    if (row === null) break;
+    word = { text, at: letter, top: row.top };
+    y += Math.max(4, row.height / 2);
+  }
+  return word === undefined ? at : { ...at, word };
 }
 
 /**
@@ -95,8 +105,8 @@ export function driftOf(
 ): number | null {
   const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
   if (folded !== undefined) return topIn(scroller, folded.head) - folded.top;
-  const now = word === undefined ? null : letterTop(scroller, word.text, word.at);
-  if (now !== null) return now - word!.top;
+  const row = word === undefined ? null : rowOf(scroller, word.text, word.at);
+  if (row !== null) return row.top - word!.top;
   return line.isConnected ? topIn(scroller, line) - top : null;
 }
 
