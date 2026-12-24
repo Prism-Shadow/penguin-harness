@@ -47,7 +47,7 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
-@source inline("@sm:grid-cols-[repeat(2,auto)]");
+@source inline("@md:grid-cols-[repeat(2,auto)]");
 @source inline("@xl:grid-cols-[repeat(3,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
@@ -629,7 +629,6 @@
 @source inline("min-w-0");
 @source inline("min-w-0!");
 @source inline("min-w-0.5");
-@source inline("min-w-15");
 @source inline("min-w-16");
 @source inline("min-w-24");
 @source inline("min-w-32");

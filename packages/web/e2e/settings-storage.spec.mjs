@@ -73,6 +73,7 @@ for (const [width, textSize] of [
   [320, "xl"],
   [390, "xl"],
   [390, "m"],
+  [430, "m"],
   [768, "xl"],
   [1280, "xl"],
   [1280, "m"],
@@ -85,15 +86,17 @@ for (const [width, textSize] of [
     await page.goto(`${BASE}/settings/storage`);
     const legend = page.locator('[data-slot="usage-bar-legend"]');
     await expect(legend).toBeVisible();
-    const { cut, starts, columns } = await legend.evaluate((list) => {
+    const { cut, starts, columns, over } = await legend.evaluate((list) => {
       const names = [...list.querySelectorAll("li > span:nth-child(2)")];
       return {
         cut: names.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent),
         starts: new Set(names.map((n) => Math.round(n.getBoundingClientRect().left))).size,
+        over: list.scrollWidth - list.clientWidth,
         columns: getComputedStyle(list).gridTemplateColumns.split(" ").length,
       };
     });
     expect(cut).toEqual([]);
+    expect(over).toBeLessThanOrEqual(0);
     expect(starts).toBe(columns);
   });
 

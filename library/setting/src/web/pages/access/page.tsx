@@ -4,7 +4,8 @@
  * everyone else reads what holds for them, and keeps what is theirs (their browser, their paired
  * Chromes). A sandbox backend's options are a sub-page (`access/<package>`).
  */
-import { useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
+import { cn } from "@prismshadow/penguin-kit";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import {
   SandboxBackends,
@@ -35,26 +36,51 @@ export function AccessPage(props: PageProps) {
   return props.model.viewer.isAdmin ? <AdminAccess {...props} /> : <MemberAccess {...props} />;
 }
 
+/** The first card's place while it is read, which tells the page so. */
+function Waiting({ onWait }: { onWait: (waits: boolean) => void }) {
+  useLayoutEffect(() => {
+    onWait(true);
+    return () => onWait(false);
+  }, [onWait]);
+  return <StartWaiting />;
+}
+
+/**
+ * What follows the first card. Only the answer says how tall that card is (its notes, its columns),
+ * so the rest shows once it is there: nothing under it moves away from a pointer. A link to one of
+ * these rows waits for that too (`data-arriving`, settings-anchor.ts).
+ */
+function AfterStart({ waits, children }: { waits: boolean; children: ReactNode }) {
+  return (
+    <div data-arriving={waits || undefined} className={cn("contents", waits && "invisible")}>
+      {children}
+    </div>
+  );
+}
+
 function AdminAccess({ machine, model }: PageProps) {
   const { pages, retry } = usePluginPages(model);
   /** The fold's room for the sandbox's own settings, which are read and saved with the cards above. */
   const [fold, setFold] = useState<HTMLElement | null>(null);
   /** The backends the settings already name with a link to their page. */
   const [named, setNamed] = useState<readonly string[]>([]);
+  const [waits, setWaits] = useState(false);
   return (
     <PermissionGuard>
       <SandboxGroup
         machine={machine}
         retry={retry}
-        waiting={<StartWaiting />}
+        waiting={<Waiting onWait={setWaits} />}
         layout={(group) => <AccessSettings group={group} fold={fold} onNamed={setNamed} />}
       />
-      <ContributedPart page="access" name="browserAccess" model={model} />
-      <ContributedPart page="access" name="chromeExtension" model={model} />
-      <SettingsFold id="access-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
-        <div ref={setFold} className="contents" />
-        <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
-      </SettingsFold>
+      <AfterStart waits={waits}>
+        <ContributedPart page="access" name="browserAccess" model={model} />
+        <ContributedPart page="access" name="chromeExtension" model={model} />
+        <SettingsFold id="access-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
+          <div ref={setFold} className="contents" />
+          <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
+        </SettingsFold>
+      </AfterStart>
     </PermissionGuard>
   );
 }
@@ -89,7 +115,9 @@ function MemberAccess({ model }: PageProps) {
       {read.state === "ready" && (
         <StartCard defaults={read.defaults} projectName={project?.name ?? ""} editing={null} />
       )}
-      <ContributedPart page="access" name="browserAccess" model={model} />
+      <AfterStart waits={read.state === "reading"}>
+        <ContributedPart page="access" name="browserAccess" model={model} />
+      </AfterStart>
     </>
   );
 }

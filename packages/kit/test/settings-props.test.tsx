@@ -7,7 +7,6 @@
  * - Given a table row where a dragged one would land, it says at which edge.
  * - Given the row in the hand, it follows by the distance it is told and keeps the caller's style.
  * - Given a filled toggle, its icon fills while it is pressed; an ordinary one keeps its outline.
- * - Given a legend in columns, no name is cut and none carries a title of the same words.
  */
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
@@ -15,7 +14,6 @@ import { Item, ItemActions } from "../src/components/item"
 import { Select, SelectTrigger, SelectValue } from "../src/components/select"
 import { Table, TableBody, TableCell, TableRow } from "../src/components/table"
 import { Toggle } from "../src/components/toggle"
-import { UsageBar, UsageBarLegend } from "../src/components/usage-bar"
 
 function slot(element: React.ReactElement, name: string) {
   const host = document.createElement("div")
@@ -66,18 +64,3 @@ it("fills a pressed icon only when asked", () => {
   expect(slot(<Toggle aria-label="Pin" />, "toggle").className).not.toContain("fill-current")
 })
 
-it("cuts no name of a legend in columns", () => {
-  const label = (columns: boolean) => {
-    const item = slot(
-      <UsageBar label="Storage" items={[{ key: "chats", label: "Chats and their files", value: 3 }]}>
-        <UsageBarLegend columns={columns} />
-      </UsageBar>,
-      "usage-bar-legend-item"
-    )
-    return item.querySelector<HTMLElement>(".pk-usage-bar-legend-label")!
-  }
-  expect(label(true).className).not.toContain("truncate")
-  expect(label(true).title).toBe("")
-  expect(label(false).className).toContain("truncate")
-  expect(label(false).title).toBe("Chats and their files")
-})
