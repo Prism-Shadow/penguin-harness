@@ -216,17 +216,19 @@ test("the word stays at a new width after a notice above has gone", async ({ pag
   for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -500);
   await page.waitForTimeout(800);
   const topOf = () => transcript(page).evaluate((el) => el.getBoundingClientRect().top);
-  const [top, was] = [await topOf(), await page.evaluate(() => window.__reader.mark())];
+  const [top, before] = [await topOf(), await page.evaluate(() => window.__reader.mark())];
   await notice.locator('[data-slot="alert-action"] > :last-child').click();
   await expect(notice).toHaveCount(0);
   await page.waitForTimeout(800);
   expect(top - (await topOf()), "the notice took room").toBeGreaterThan(20);
+  // How far the notice itself takes the text along is notice-reading-place.test.ts's to say.
+  const was = await page.evaluate(() => window.__reader.placeOf());
   const off = [];
-  for (const width of [1180, 760, 1180]) {
+  for (const width of [760, 1180]) {
     await page.setViewportSize({ width, height: HEIGHT });
     await page.waitForTimeout(1500);
     off.push((await page.evaluate(() => window.__reader.placeOf())) - was);
   }
-  console.log("SCROLL NOTICE", JSON.stringify({ was, off }));
+  console.log("SCROLL NOTICE", JSON.stringify({ was, off, notice: was - before }));
   for (const far of off) expect(Math.abs(far), "how far the word went").toBeLessThanOrEqual(1);
 });
