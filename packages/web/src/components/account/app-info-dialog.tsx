@@ -6,8 +6,8 @@
  * menu's App info row, the post-update notice and the update button all open this page
  * (use-update-flow.ts), at its top, its release notes or its update card.
  *
- * - Software Update: a card with the logo, the product name and the running version with its build
- *   date, and under it one for the update (two, as the rows of one list have one kind of icon), in
+ * - Software Update: one row with the logo, the product name, the running version with its build
+ *   date and what is known of an update, whose one button is the next step, in
  *   every session and for both backends (see `updateModeFor`): the server release, and the desktop
  *   shell's own updater in its window. It walks the flow the way an app updater does: a release
  *   offered with its notes and a confirmation before anything is fetched, a progress bar while it
@@ -55,7 +55,7 @@ import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { CodeIcon, GlobeIcon, RotateCwIcon, ScaleIcon } from "kubai-icons-react/line";
+import { CodeIcon, GlobeIcon, ScaleIcon } from "kubai-icons-react/line";
 import { ControlIcon } from "../../web-app/sidebar/nav-icon";
 import {
   checkForUpdates,
@@ -151,27 +151,24 @@ export function AppInfoBody(props: AppInfoBodyProps) {
     <>
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
-        <InsetGroupContent>
-          <Item size="sm" data-settings-anchor="version" className={LIT_ROW}>
+        <InsetGroupContent data-settings-anchor="version">
+          <Item size="sm" data-settings-anchor="updates" className={LIT_ROW}>
             <ItemMedia>
               <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
             </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
-              {currentVersion !== null && (
-                <ItemDescription>
-                  <VersionStamp
-                    version={currentVersion}
-                    buildDate={props.buildDate}
-                    locale={props.locale}
-                  />
-                </ItemDescription>
-              )}
-            </ItemContent>
-          </Item>
-          <Item size="sm" data-settings-anchor="updates" className={LIT_ROW}>
-            <RowIcon icon={RotateCwIcon} />
             <ItemContent className="gap-1.5">
+              <div className="flex flex-col gap-1">
+                <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>
+                {currentVersion !== null && (
+                  <ItemDescription>
+                    <VersionStamp
+                      version={currentVersion}
+                      buildDate={props.buildDate}
+                      locale={props.locale}
+                    />
+                  </ItemDescription>
+                )}
+              </div>
               <Body mode={mode} flow={flow} />
             </ItemContent>
             {step !== null && <ItemActions>{step}</ItemActions>}
