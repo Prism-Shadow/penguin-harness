@@ -321,6 +321,16 @@ describe("settings search", () => {
     expect(searchSettings("机器", member).map((r) => r.row.id)).not.toContain("machines");
   });
 
+  it("opens the Cost Center itself by each word for it, and offers it once", () => {
+    for (const word of ["成本", "用量", "费用", "usage", "cost"]) {
+      const found = searchSettings(word, admin).filter((r) => r.label === zh.nav.usage);
+      expect(
+        found.map((r) => r.to),
+        word,
+      ).toEqual(["/usage"]);
+    }
+  });
+
   it("opens a category, a row by its anchor, or a sub-page", () => {
     expect(searchSettings("外观", admin)[0]?.to).toBe("/settings/appearance");
     expect(searchSettings("币种", admin)[0]?.to).toBe("/settings/usage#currency");

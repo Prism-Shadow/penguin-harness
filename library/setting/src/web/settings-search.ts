@@ -195,10 +195,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["货币", "人民币", "美元", "价格", "CNY", "USD", "price"],
   },
   {
+    // The page's row for it only leads to the app, so the result opens that: one Cost Center in all.
     id: "cost-center",
     category: "usage",
     label: (d) => d.nav.usage,
-    also: ["用量", "花费", "usage", "spend", "tokens"],
+    also: ["用量", "费用", "花费", "usage", "cost", "spend", "tokens"],
+    outside: "/usage",
   },
   // Conversations & storage
   {
