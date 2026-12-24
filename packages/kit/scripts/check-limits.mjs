@@ -43,20 +43,18 @@ function budget(label, actual, limit) {
   );
   process.exitCode = 1;
 }
+// What is in use with the parts that move in from the app's screens in these days (12-25), and 3 %:
+// 268,234 of JavaScript, 73,647 of styles, 353,580 of declarations. The commit that set them names
+// each part's bytes. They go down again after kit/css-diet.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  256 * 1024,
+  276_281,
 );
-// 71 KiB: 71,694 bytes are in use, the new message box included, since the fallbacks no supported
-// browser reads, the second copies and the unused utilities went (75,331 before); about 1 KiB is
-// room.
-budget("Kit CSS (gzip)", size(css), 71 * 1024);
-// 328 KiB since the App Center's grid (+2.3 KB) and Settings (+0.4 KB) reached 328,005 bytes; the
-// message box (+1.9 KB), the context menus and the overlays (+2.0 KB each) are measured to follow.
+budget("Kit CSS (gzip)", size(css), 75_856);
 // No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  328 * 1024,
+  364_187,
 );

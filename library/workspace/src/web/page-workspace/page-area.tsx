@@ -10,6 +10,7 @@ import {
   onceLeft,
   useEscapeLeaves,
   usePaletteActions,
+  type PaletteAction,
   slotDomId,
   pageSessionId,
   useRunningAppRecords,
@@ -17,7 +18,6 @@ import {
   usePageWorkspace,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import {
   evictParkedControllersForSession,
