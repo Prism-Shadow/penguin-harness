@@ -75,3 +75,14 @@ create({ use }) {
 Never reach the Agent from a workbench through the Agent API: not `/api/amsp/v1`, not an Agent key, not the Agent's API switch or the key door. That door needs the owner to open the Agent, refuses the Sessions a workbench creates, and a key in a page is readable by everyone who opens it. The page SDK reads the signed-in user's own door, which needs nothing.
 
 To see what a page will see, start a turn through your handler and run `node "<this skill directory>/scripts/check.mjs" --follow <sessionId>`: it prints the Session's records as they arrive, one JSON line each, until the main conversation's `task_end` or for a minute at most.
+
+## In a TSX page
+
+The page SDK is served, not a file under `ui/`, so a literal `import("../sdk/workbench.js")` fails the check. Import it through a variable, which the compiler leaves alone, and type what you call:
+
+```tsx
+const SDK_URL: string = "../sdk/workbench.js";
+type PageSdk = { abortSession(sessionId: string): Promise<boolean> /* followSession, … */ };
+// null: an older server without the page SDK; keep polling.
+const loadSdk = () => import(SDK_URL).then((m) => m as PageSdk, () => null);
+```

@@ -4,8 +4,8 @@
       "title": "A whole page",
       "rows": [
         { "meet": "a list people add to, change, search", "start": "list", "parts": ["page-header", "item", "search-input", "empty"], "flow": "search-and-filter" },
-        { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "chart", "card", "table"] },
-        { "meet": "many things, one of them in full", "start": "detail", "parts": ["item", "description-list", "section", "timeline"] },
+        { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "section", "chart", "table"] },
+        { "meet": "many things, one of them in full", "start": "detail", "parts": ["sidebar", "description-list", "section"] },
         { "meet": "a sheet to fill in, print or save as PDF", "start": "document", "parts": ["card", "table", "field"] },
         { "meet": "settings", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" }
       ]

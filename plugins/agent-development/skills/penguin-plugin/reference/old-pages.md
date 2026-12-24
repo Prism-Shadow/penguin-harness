@@ -2,7 +2,7 @@
 
 Only for an app that was built before `@prismshadow/penguin-kit`: it keeps running, and a small change
 stays in the way it is written. A new page, and an old one you rebuild, is written as SKILL.md says
-under *Pages*. One library per workbench: never both on its pages.
+under *The page*. One library per workbench: never both on its pages.
 
 ## TSX with `@prismshadow/penguin-ui`
 
