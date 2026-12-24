@@ -101,6 +101,19 @@ function rendered(source: Source, element: Element): boolean {
   return /\brender\s*:\s*\(?\s*$/.test(source.text.slice(Math.max(0, element.at - 40), element.at));
 }
 
+/** What a raw button is when it is more than a button: a choice, a page's tab, a row to press. */
+function pressed(element: Element): string | undefined {
+  if (element.tag !== "button") return undefined;
+  if (attribute(element, "aria-pressed") !== undefined)
+    return "<ToggleGroup>, or <Toggle> for one alone";
+  if (attribute(element, "aria-current") !== undefined)
+    return "<Tabs>, or <SidebarMenuButton isActive> in a side list";
+  const within = element.children.filter(
+    (c) => c.kind === "element" && /^(span|div|p|strong|small|h\d)$/.test(c.element.tag),
+  );
+  return within.length > 1 ? "<Item>" : undefined;
+}
+
 /** A file field nobody sees: the kit's button beside it opens the picker. */
 const unseen = (element: Element) =>
   attribute(element, "hidden") !== undefined ||
@@ -138,6 +151,11 @@ export const rawControl: Rule = {
       if (rendered(source, element)) continue;
       // The kit's InputGroup takes any field that wears its slot.
       if (attribute(element, "data-slot")?.value === "input-group-control") continue;
+      const more = surface === "product" ? pressed(element) : undefined;
+      if (more !== undefined) {
+        yield { at: element.at, found: "<button>", write: more };
+        continue;
+      }
       const component =
         COMPONENTS[surface][`${element.tag}:${type}`] ?? COMPONENTS[surface][element.tag];
       if (component !== undefined) {
