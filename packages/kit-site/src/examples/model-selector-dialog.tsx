@@ -5,6 +5,7 @@ import * as React from "react"
 import {
   Button,
   Kbd,
+  KbdGroup,
   ModelSelectorDialog,
   ModelSelectorEmpty,
   ModelSelectorGroup,
@@ -46,7 +47,7 @@ export function ModelSelectorDialogDemo() {
   return (
     <div className="flex flex-col items-center gap-3 py-6">
       <Button variant="outline" onClick={() => setOpen(true)}>
-        Switch model <Kbd>⇧⌘M</Kbd>
+        Switch model <KbdGroup><Kbd>⇧</Kbd><Kbd>⌘</Kbd><Kbd>M</Kbd></KbdGroup>
       </Button>
       <p className="text-muted-foreground text-sm">Running on {current.name}</p>
       <ModelSelectorDialog open={open} onOpenChange={setOpen} value={model} onValueChange={setModel}>

@@ -88,6 +88,7 @@ import { FONT_SAMPLES, FontDialog } from "./font-dialog";
 import { useLook } from "./lib/appearance-look";
 import { isInstalled } from "./lib/font-check";
 import { useHoldInPlace } from "./lib/hold-in-place";
+import { useLetGo } from "./lib/let-go";
 import { PictureChoice, PictureChoices } from "./picture-choice";
 import {
   SettingsBlock,
@@ -260,10 +261,11 @@ function FaceRow<T extends string>({
 const FaceChoices = memo(FaceRow) as typeof FaceRow;
 
 /**
- * The text size as a slider with a step for each size. While it is dragged only the preview is
- * drawn at the new size; letting go, or an arrow key, sets it. Esc lets go of the knob with nothing
- * changed, and so does a finger whose press turns out to scroll the page. The page grows or shrinks
- * under the hand then, so the slider's knob is kept where the hand left it.
+ * The text size as a slider with a step for each size. While it is dragged only the preview, and
+ * the size's name beside the slider, are drawn at the new size; letting go, or an arrow key, sets
+ * it. Esc lets go of the knob with nothing changed, and so does a finger whose press turns out to
+ * scroll the page. The page grows or shrinks under the hand then, so the slider's knob is kept
+ * where the hand left it.
  */
 const TextSizeRow = memo(function TextSizeRow({
   value,
@@ -278,8 +280,6 @@ const TextSizeRow = memo(function TextSizeRow({
   const box = useRef<HTMLDivElement>(null);
   const hold = useHoldInPlace(box, "[data-slot=slider-thumb]");
   const [at, setAt] = useState<TextSize | null>(null);
-  /** The press now on the slider was given up: what it still says is not taken. */
-  const dropped = useRef(false);
   const shown = at ?? value;
   const sizeOf = (next: number | readonly number[]) =>
     TEXT_SIZES[typeof next === "number" ? next : (next[0] ?? 0)] ?? value;
@@ -287,28 +287,7 @@ const TextSizeRow = memo(function TextSizeRow({
     stage.current?.style.removeProperty("zoom");
     setAt(null);
   };
-  const press = () => {
-    dropped.current = false;
-    const drop = () => {
-      dropped.current = true;
-      rest();
-    };
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      drop();
-    };
-    const end = (event: PointerEvent) => {
-      if (event.type === "pointercancel") drop();
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
-    };
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
-  };
+  const { dropped, holding } = useLetGo(rest);
   return (
     <SettingsRow
       anchor="text-size"
@@ -331,10 +310,7 @@ const TextSizeRow = memo(function TextSizeRow({
         </span>
         <div
           className="w-[min(180px,100vw-210px)] min-w-0 md:w-[min(180px,100vw-620px)] xl:w-[234px]"
-          onPointerDownCapture={press}
-          onKeyDownCapture={() => {
-            dropped.current = false;
-          }}
+          {...holding}
         >
           <Slider
             // A finger may begin to scroll the page on it.
@@ -365,9 +341,13 @@ const TextSizeRow = memo(function TextSizeRow({
         <span aria-hidden className="text-xl leading-none max-xl:hidden">
           A
         </span>
+        {/* Written in the size it names, held or not: the preview may be out of view by here. In
+            pixels, so letting go, when the page takes the size over, changes nothing in it. */}
         <span
           aria-hidden
-          className="w-[40px] shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground"
+          data-slot="size-sample"
+          className="h-[20px] w-[40px] shrink-0 text-end leading-[20px] whitespace-nowrap"
+          style={{ fontSize: TEXT_SIZE_PX[shown] }}
         >
           {S.settings.textSizeNames[shown]}
         </span>

@@ -21,7 +21,7 @@
  * shows the username too, so the switcher is located in the sidebar's header.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -44,15 +44,6 @@ async function configureModels(request, projectId, modelIds = ["claude-4-8"]) {
     },
   });
   expect(put.ok(), `put models ${projectId}`).toBeTruthy();
-}
-
-/**
- * A user name for this test run: `--repeat-each` reruns a test against the same data root, where
- * the first run's Projects already exist, so each repetition provisions its own user.
- */
-function userFor(base) {
-  const index = test.info().repeatEachIndex;
-  return index === 0 ? base : `${base}${index}`;
 }
 
 async function ok(res, what) {

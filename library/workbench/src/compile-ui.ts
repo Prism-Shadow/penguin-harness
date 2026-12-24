@@ -62,6 +62,23 @@ function realOr(dir: string): string {
   }
 }
 
+/** How a workbench's pages are checked and emitted, wherever they lie. */
+export function pageOptions(ts: TypeScript): import("typescript").CompilerOptions {
+  return {
+    strict: true,
+    noEmitOnError: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    jsx: ts.JsxEmit.ReactJSX,
+    lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+    types: [],
+    skipLibCheck: true,
+    isolatedModules: true,
+    forceConsistentCasingInFileNames: true,
+  };
+}
+
 /**
  * Type-checks the pages of `folder` against `runtime` and emits them aside; throws
  * {@link WorkbenchCompileError} naming each problem as `ui/<file>:<line>:<col> …`.
@@ -93,21 +110,7 @@ export function compileWorkbenchUi(
   const provided = Object.keys(runtime.manifest.imports);
   const target = path.join(dir, BUILD_DIR, folder.revision, UI_DIR);
   const staging = `${target}.${process.pid}.tmp`;
-  const options: import("typescript").CompilerOptions = {
-    strict: true,
-    noEmitOnError: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.ReactJSX,
-    lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-    types: [],
-    skipLibCheck: true,
-    isolatedModules: true,
-    forceConsistentCasingInFileNames: true,
-    rootDir: uiDir,
-    outDir: staging,
-  };
+  const options = { ...pageOptions(ts), rootDir: uiDir, outDir: staging };
 
   const refused = new Set<string>();
   const imports = `a page imports files under ${UI_DIR}/ by a relative path, and of packages only what this server provides: ${provided.join(", ")}`;

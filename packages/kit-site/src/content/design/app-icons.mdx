@@ -26,9 +26,9 @@ An app names its icon in its own `package.json`, beside its title:
 }
 ```
 
-- `icon` is a Lucide id: the kebab-case name at the end of its page on lucide.dev, such as `receipt` for lucide.dev/icons/receipt. An id Lucide doesn’t have draws an app’s window.
+- `icon` is a Lucide id: the kebab-case name at the end of its page on lucide.dev, such as `receipt` for lucide.dev/icons/receipt.
 - `iconHue` is one of `red`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. Leave it out and the app’s id picks a tile, so neighbours differ.
-- Without `icon`, the app wears the default app icon.
+- Without `icon`, or with an id Lucide doesn’t have, the app wears the default app icon.
 - An image path (`"icon": "ui/icon.svg"`, the earlier form) is drawn when it is a monochrome SVG, white on a tile; any other image is not.
 
 ## Pick the icon

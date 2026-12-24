@@ -29,6 +29,7 @@ import {
 import { RotateCcwIcon } from "kubai-icons-react/line";
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import {
+  COARSE_POINTER_QUERY,
   COMMAND_ICONS,
   S,
   currentHost,
@@ -168,15 +169,17 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
 }
 
 /**
- * A card whose rows are all as tall as its tallest, where large text wraps one further. Under 20rem
- * the keys stand under their name, and each row is as tall as what it says.
+ * A card whose rows are all as tall as its tallest, where large text wraps one further. In a narrow
+ * card (a phone's) each row is as tall as what it says: one with long keys has them on a line of
+ * their own.
  */
 const EVEN_ROWS =
-  "@container/keys @xs/keys:*:data-[slot=inset-group-content]:grid @xs/keys:*:data-[slot=inset-group-content]:auto-rows-fr @xs/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+  "@container/keys @md/keys:*:data-[slot=inset-group-content]:grid @md/keys:*:data-[slot=inset-group-content]:auto-rows-fr @md/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
 
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
- * and under it in a card under 20rem, where the name would no longer fit beside them.
+ * and under it in a card under 20rem, where the name would no longer fit beside them. In between,
+ * keys that would break the name inside a word go to the line below, still at the row's end.
  * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
  * wraps), so keys that stand beside are at one pitch down the page.
  */
@@ -185,20 +188,31 @@ function KeyRow({
   icon,
   children,
   keys,
+  onTap,
 }: {
   anchor: string;
   icon: RowIcon;
   children: ReactNode;
   keys: ReactNode;
+  /**
+   * A finger on the row, beside its own controls. There is no pointer to show that the keys are a
+   * button, so the row does what they do.
+   */
+  onTap?: () => void;
 }) {
   return (
     <Item
       size="sm"
+      onClick={(event) => {
+        const own = (event.target as Element).closest("button, [tabindex]");
+        if (own !== null && event.currentTarget.contains(own)) return;
+        if (window.matchMedia(COARSE_POINTER_QUERY).matches) onTap?.();
+      }}
       data-settings-anchor={anchor}
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
-      <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
+      <ItemContent className="min-w-min min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
         {children}
       </ItemContent>
       <ItemActions className="@xs:ms-auto @xs:max-w-full @xs:basis-auto @xs:justify-end">
@@ -231,6 +245,10 @@ function ShortcutRow({
     <KeyRow
       anchor={`shortcut-${cmd.id}`}
       icon={COMMAND_ICONS[cmd.id]}
+      onTap={() => {
+        recorder.current?.focus();
+        recorder.current?.click();
+      }}
       keys={
         <>
           {overridden ? (
@@ -248,7 +266,8 @@ function ShortcutRow({
             </IconAction>
           ) : (
             // Its place, where the keys stand beside the text: a changed key takes no width from it.
-            <span aria-hidden className="hidden size-7 shrink-0 @xs:block" />
+            // A narrow card has no width to keep free: there the button comes with the change.
+            <span aria-hidden className="hidden size-7 shrink-0 @md:block" />
           )}
           <ShortcutRecorder
             ref={recorder}
@@ -264,7 +283,7 @@ function ShortcutRow({
               is inside the same run, on one unbreakable piece with the last word (Chromium breaks
               before an inline-flex box even after a no-break space), so it follows the words on
               a wrapped line rather than the end of the label's box. */}
-        <span className="min-w-0">
+        <span className="min-w-0 break-keep wrap-break-word">
           {head}
           <span className="whitespace-nowrap">
             {tail}
@@ -294,11 +313,13 @@ function ShortcutRow({
         </span>
       </ItemTitle>
       {/* A warning stands in the place of what the command does. Both keep their lines whichever is
-          shown, and in every row, so none moves under the pointer that has just set a key. */}
+          shown, and in every row, so none moves under the pointer that has just set a key. A narrow
+          card is a phone's, where the lines kept for a warning made each row twice as high: there
+          the rows grow when one comes. */}
       <div className="grid *:col-start-1 *:row-start-1">
         {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
         {longestWarnings().map((text) => (
-          <Room key={text} of={text} className="indent-4.5" />
+          <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
         ))}
         {warned && (
           <ItemDescription className="line-clamp-none">

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, Ref, UIEventHandler } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -95,13 +96,18 @@ const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]
 
 export function SessionWorkbenchPage() {
   const { kind } = useParams();
-  const { currentProject } = useProject();
+  const { currentProject, noProjects } = useProject();
+  const project = currentProject?.projectId ?? null;
+  // The first Project to be known fills the page that waits for it; another one later is another page.
+  const [visit, setVisit] = useState({ project, count: 0 });
+  if (project !== null && project !== visit.project)
+    setVisit({ project, count: visit.project === null ? visit.count : visit.count + 1 });
   const location = useLocation();
   const address = parseSessionWorkbenchPage({ path: location.pathname + location.search })?.address;
   const definition = useSessionWorkbenchPanels(address?.machineId === null).find(
     (p) => p.id === kind,
   );
-  if (!kind || !isSessionWorkbenchKind(kind) || !definition || !currentProject)
+  if (!kind || !isSessionWorkbenchKind(kind) || !definition || noProjects)
     return <ToolUnavailable />;
   if (address)
     return (
@@ -110,7 +116,7 @@ export function SessionWorkbenchPage() {
         kind={kind}
         title={definition.label()}
         address={address}
-        project={currentProject.projectId}
+        project={project}
         pick={location.pathname}
       />
     );
@@ -122,11 +128,43 @@ export function SessionWorkbenchPage() {
   // without a resource directory of its own (Trace, memory, schedules) picks from all of them.
   return (
     <SessionPicker
-      key={JSON.stringify([kind, currentProject.projectId])}
+      key={JSON.stringify([kind, visit.count])}
       kind={kind}
       title={definition.label()}
-      project={currentProject.projectId}
+      project={project}
     />
+  );
+}
+
+/** The page of a tool, whatever stands in it: its title in the window's top row, and one column. */
+function ToolPage({
+  title,
+  actions,
+  children,
+  ref,
+  onScroll,
+}: {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+  ref?: Ref<HTMLElement>;
+  onScroll?: UIEventHandler<HTMLElement>;
+}) {
+  return (
+    <section
+      ref={ref}
+      onScroll={onScroll}
+      aria-label={title}
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+    >
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{title}</PageHeaderTitle>
+        </PageHeaderContent>
+        {actions}
+      </PageHeader>
+      {children}
+    </section>
   );
 }
 
@@ -137,15 +175,7 @@ export function SessionWorkbenchPage() {
  */
 function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
   return (
-    <section
-      aria-label={title ?? S.dock.toolUnavailableTitle}
-      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
-    >
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{title ?? S.dock.toolUnavailableTitle}</PageHeaderTitle>
-        </PageHeaderContent>
-      </PageHeader>
+    <ToolPage title={title ?? S.dock.toolUnavailableTitle}>
       <Empty role="status" className="flex-1 border border-dashed">
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -160,7 +190,7 @@ function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
           </Button>
         </EmptyContent>
       </Empty>
-    </section>
+    </ToolPage>
   );
 }
 
@@ -174,7 +204,8 @@ function BoundSession({
   kind: SessionWorkbenchKind;
   title: string;
   address: { sessionId: string; machineId: string | null; projectId: string };
-  project: string;
+  /** The current Project; null until it is known. */
+  project: string | null;
   /** The tool's own list of conversations: where a conversation that cannot be opened leads. */
   pick: string;
 }) {
@@ -207,6 +238,7 @@ function BoundSession({
   const held = awayHeadline !== null;
   useEffect(() => {
     let active = true;
+    if (project === null) return;
     if (projectId !== project || !open.current) {
       setFailed(true);
       return;
@@ -239,9 +271,9 @@ function BoundSession({
   }, [project, projectId, sessionId, machineId, kind, title, held]);
   if (awayHeadline === null && failed) return <ToolUnavailable title={title} pick={pick} />;
   return (
-    <p className="p-4" role="status">
-      {awayHeadline ?? S.common.loading}
-    </p>
+    <ToolPage title={title}>
+      <p role="status">{awayHeadline ?? S.common.loading}</p>
+    </ToolPage>
   );
 }
 
@@ -293,7 +325,8 @@ function SessionPicker({
 }: {
   kind: SessionWorkbenchKind;
   title: string;
-  project: string;
+  /** The current Project; null until it is known, and the list is loading. */
+  project: string | null;
 }) {
   const { agents } = useProject();
   const { lists } = useMachineAgents(project);
@@ -352,6 +385,8 @@ function SessionPicker({
     );
   }, [conversations?.sessions, lists]);
   useEffect(() => {
+    if (project === null) return;
+    const from = project;
     let current = true;
     let reading = false;
     let requested = false;
@@ -384,7 +419,7 @@ function SessionPicker({
               let before: { lastActiveAt: string; sessionId: string } | undefined;
               for (let index = 0; current && index < pages; index++) {
                 const { sessions } = await listSessions(
-                  project,
+                  from,
                   agent.agentId,
                   {
                     order: "activity",
@@ -426,7 +461,7 @@ function SessionPicker({
           let counts: Record<string, number> | null = null;
           if (resource)
             try {
-              counts = await listSessionResourceCounts(resource, project, machineId);
+              counts = await listSessionResourceCounts(resource, from, machineId);
             } catch (error) {
               active.clear();
               problems.push(host + ": " + apiErrorText(error));
@@ -555,6 +590,7 @@ function SessionPicker({
   const [shownCount, setShownCount] = useState(chosen.length);
   if (closeWanted && shownCount !== chosen.length) setShownCount(chosen.length);
   function open(row: Pick<Row, "session" | "machineId">) {
+    if (project === null) return;
     workspace?.openBesideSession(
       row.session.sessionId,
       sessionWorkbenchPage(
@@ -582,7 +618,7 @@ function SessionPicker({
     open(row);
   }
   async function close() {
-    if (!resource || !confirm || busy) return;
+    if (!resource || !confirm || busy || project === null) return;
     setBusy(true);
     const failures: string[] = [];
     let closedCount = 0;
@@ -625,7 +661,7 @@ function SessionPicker({
     refreshResources.current();
   }
   return (
-    <section
+    <ToolPage
       ref={directory}
       onScroll={({ target, currentTarget }) => {
         if (target !== currentTarget) return;
@@ -633,23 +669,18 @@ function SessionPicker({
         const kept = left.get(leftKey);
         if (kept) kept.scrollTop = scrollTop.current;
       }}
-      aria-label={title}
-      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
-    >
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{title}</PageHeaderTitle>
-        </PageHeaderContent>
-        {/* Comes with the first row picked and fades out after the last, still naming the
-            count it had. */}
-        {closeShown && (
+      title={title}
+      actions={
+        // Comes with the first row picked and fades out after the last, still naming the count it had.
+        closeShown && (
           <PageHeaderActions ref={closeRef} inert={!closeWanted || undefined}>
             <Button size="sm" variant="destructive" onClick={() => setConfirm(chosen)}>
               {S.dock.closeSelected} ({shownCount})
             </Button>
           </PageHeaderActions>
-        )}
-      </PageHeader>
+        )
+      }
+    >
       <SearchInput
         value={query}
         placeholder={searchLabel}
@@ -818,6 +849,6 @@ function SessionPicker({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </ToolPage>
   );
 }

@@ -298,6 +298,11 @@ export abstract class Workbenches {
     unavailable?: AppCenterUnavailable,
   ): Promise<AppCenterShortcut[]>;
   /**
+   * A viewer has these before them and may open one: the compiler gets ready if that would need
+   * it. It answers at once, and compiles and loads nothing.
+   */
+  abstract expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void;
+  /**
    * The icon a workbench's App Center declaration names, read and checked again; null when the
    * workbench is unknown, its declaration does not hold up, or it names no icon.
    */
