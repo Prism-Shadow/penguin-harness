@@ -16,7 +16,8 @@
  * - Given an Agent whose config fails before the list is read, then the title is the page's, then the Agent's name, and
  *   the way back and the lines beside it stay. An Agent that doesn't exist isn't called by its id twice.
  * - Given that failure, when Retry is pressed from the keyboard, then it keeps the focus and the message stands while it
- *   reads, and the header has the focus once the answer is there. An Agent that doesn't exist has no Retry.
+ *   reads, and the header has the focus once the answer is there, also when that is that the Agent is gone. An Agent
+ *   that doesn't exist has no Retry.
  * - Given a page says for good that something failed or isn't there, then no grey place stands in it: an Agent, an
  *   overview and the Task Manager.
  * - Given no Project at all, then an Agent's address says so instead of loading for good.
@@ -371,6 +372,25 @@ test("an Agent's Retry keeps the message and the focus until the answer comes", 
   await expect(top).toHaveCount(1);
   // The way back and the id under the title: the title itself stands in the top bar at this width.
   await expect(top).toContainText("default_agent");
+});
+
+test("an Agent's Retry that finds the Agent gone leaves the focus in the header", async ({
+  page,
+}) => {
+  await pageCalled(page, "first_agent_gone", "agent");
+  const socket = await watchSocket(page);
+  const config = /\/agents\/default_agent\/config$/;
+  const answer = (status, code) => ({ status, body: { error: { code, message: "no" } } });
+  const refused = socket.answer("GET", config, answer(500, "internal"));
+  await page.goto("/agents/default_agent");
+  const retry = page.locator('[data-slot="empty"]').getByRole("button", { name: "重试" });
+  await retry.focus();
+  refused();
+  socket.answer("GET", config, answer(404, "agent_not_found"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("找不到这个 Agent")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator("[tabindex='-1']:focus")).toContainText("default_agent");
 });
 
 test("an overview whose details fail before the list has no grey name", async ({ page }) => {

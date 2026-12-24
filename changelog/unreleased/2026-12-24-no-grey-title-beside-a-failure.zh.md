@@ -1,8 +1,8 @@
 # 打不开的页面不再像是还在加载
 
-- **日期：** 2026-12-24
-- **类型：** fix
-- **范围：** `agent`, `organization`, `web`
+- **Date:** 2026-12-24
+- **Type:** fix
+- **Scope:** `agent`, `organization`, `web`
 
 [English](2026-12-24-no-grey-title-beside-a-failure.md)
 

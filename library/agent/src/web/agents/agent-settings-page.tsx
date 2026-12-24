@@ -352,13 +352,14 @@ export function AgentSettingsPage() {
     await Promise.all([load({ keepError: true }), new Promise((done) => setTimeout(done, 400))]);
     setAsking(false);
   };
-  // Retry goes as the answer comes: the focus it leaves on nothing goes to the page's header.
+  // Retry goes as the answer comes, the Agent or that there is none: the focus it leaves on nothing
+  // goes to the page's header.
   useLayoutEffect(() => {
-    if (data === null) return;
+    if (data === null && !missing) return;
     if (retried.current && document.activeElement === document.body)
       top.current?.focus({ preventScroll: true });
     retried.current = false;
-  }, [data]);
+  }, [data, missing]);
 
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
   const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
