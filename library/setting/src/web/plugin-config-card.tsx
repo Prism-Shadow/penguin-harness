@@ -465,8 +465,11 @@ export function PluginCard({
             (line) => line.trim() !== "" && message.endsWith(line.trim()),
           ),
         };
-      } else toastApiError(e);
-      if (guard !== null) void readAgain(entry);
+      } else {
+        toastApiError(e);
+        // A named field is a no: nothing was stored. Anything else may have been, all the same.
+        if (guard !== null) void readAgain(entry);
+      }
     } finally {
       storing.current = false;
       free(entry.name);
