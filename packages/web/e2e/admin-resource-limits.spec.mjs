@@ -67,12 +67,14 @@ for (const pressed of ["Reset", "Save"]) {
       for (const field of fields) await field.fill("0");
       const button = card.getByRole("button", { name: pressed, exact: true });
       await button.hover();
-      // This card's row of buttons has unfolded and the last card's has folded: the button is at rest.
+      // The row it stands in is measured: a pressed button itself is drawn a little smaller. At rest,
+      // this card's row has unfolded and the last card's has folded.
+      const row = card.locator('[data-slot="inset-group-footer"]');
       let y;
       await expect(async () => {
-        ({ y } = await button.boundingBox());
+        ({ y } = await row.boundingBox());
         await page.waitForTimeout(200);
-        expect((await button.boundingBox()).y).toBe(y);
+        expect((await row.boundingBox()).y).toBe(y);
       }).toPass();
       await page.mouse.down();
       // The field has lost the keyboard, and whatever that changes is drawn.
@@ -80,7 +82,7 @@ for (const pressed of ["Reset", "Save"]) {
       await page.evaluate(
         () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
       );
-      expect((await button.boundingBox()).y, `${pressed} on ${anchor}, held`).toBe(y);
+      expect((await row.boundingBox()).y, `${pressed} on ${anchor}, held`).toBe(y);
       await page.mouse.up();
       if (pressed === "Reset") {
         for (const [i, field] of fields.entries()) await expect(field).toHaveValue(before[i]);
