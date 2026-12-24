@@ -110,7 +110,9 @@ function mount() {
     c.set("sessionVia", "desktop");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, { pairing }));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, { pairing })(group);
+  app.route("/api/builtin-browser", group);
   let token: string | null = null;
   const pair = () => {
     if (token !== null) return token;

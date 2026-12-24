@@ -95,7 +95,9 @@ function routesApp(browser: BuiltinBrowser, deps: Parameters<typeof builtinBrows
     c.set("sessionVia", c.req.header("x-agent") === "1" ? "token" : "desktop");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, deps));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, deps)(group);
+  app.route("/api/builtin-browser", group);
   return (method: string, url: string, body?: unknown, agent = false) =>
     Promise.resolve(
       app.request(`/api/builtin-browser${url}`, {

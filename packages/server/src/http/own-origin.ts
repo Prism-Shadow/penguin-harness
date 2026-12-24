@@ -1,6 +1,7 @@
 /**
  * Route groups that judge their callers' origin themselves: a group contributed with
- * `origin: "own"` (HttpModule.routes) serves callers that are cross-origin by design — the
+ * `origin: "own"` (HttpModule.routes or HttpModule.mounts) serves callers that are cross-origin
+ * by design — the
  * PenguinHarness Browser extension pairing from its `chrome-extension://` origin — and admits or
  * refuses their origin in its own handler, so the same-origin rule for writes
  * (auth/middleware.ts, sameOriginWrites) is not applied to what it answers.
