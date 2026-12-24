@@ -130,7 +130,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
 ## 层级
-<!-- en: "Elevation" sha256:ddd8ad7420e7 -->
+<!-- en: "Elevation" sha256:6f9a8c8f448c -->
 
 深度遵循 Microsoft Fluent 2。两个概念分开看：
 
