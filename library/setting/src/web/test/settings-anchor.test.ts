@@ -18,6 +18,8 @@
  * - Given a slider whose handle is hidden until it is measured, when it is shown, then it is focused.
  * - Given a page that grows once the setting has landed (its fold is still opening), then the
  *   setting is placed again though it has not moved.
+ * - Given a page being replaced that is not inert yet, when the setting lands in the same main area,
+ *   then focus moves to it too.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
  */
 import { afterEach, expect, it, vi } from "vitest";
@@ -65,6 +67,13 @@ afterEach(unmountAll);
 
 it("takes focus from the page it replaces", async () => {
   await inTheOtherPage(true);
+  await run(() => setStage("ready"));
+  expect(focused()).toBe("BUTTON");
+});
+
+it("takes focus from the page it replaces before that page is inert", async () => {
+  await mount(h("main", null, h(App, { leaves: false })));
+  document.querySelector("textarea")!.focus();
   await run(() => setStage("ready"));
   expect(focused()).toBe("BUTTON");
 });

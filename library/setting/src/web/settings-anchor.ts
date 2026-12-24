@@ -91,13 +91,17 @@ const FOCUSABLE =
  * Moves focus to the row, when it is itself a link or a button, or to its first control the
  * keyboard can reach: not one in an inert part (a card's closed Save row is there before its
  * fields), nor one out of the tab order (a number's step buttons). False when none has taken it
- * yet. Focus that is somewhere else by now (a field, a dialog) is left alone;
- * focus still on the page this one replaces, inert from this commit on, is not anywhere else: the
- * browser is about to drop it.
+ * yet. Focus that is somewhere else by now (the search field beside the page, a dialog) is left
+ * alone. Focus still on the page this one replaces, inert already or about to be, is not anywhere
+ * else: the browser drops it with that page.
  */
 export function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
   const active = document.activeElement;
-  const leaving = active?.closest("[inert]") != null;
+  const main = scroller.closest("main");
+  const own = scroller.closest("[data-settings-page]") ?? scroller;
+  const leaving =
+    active?.closest("[inert]") != null ||
+    (main?.contains(active) === true && !own.contains(active) && active !== main);
   if (active !== null && active !== document.body && !leaving && !scroller.contains(active)) {
     return true;
   }
