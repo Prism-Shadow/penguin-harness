@@ -149,7 +149,7 @@ const text = (root: Element, slot: string) =>
 /** The list's rows: the name, then the figure they are ranked by. */
 const rows = (root: Element) =>
   [...root.querySelectorAll("tbody tr")].map((row) => [
-    row.querySelector("td:first-child span > span")!.textContent,
+    row.querySelector('td:first-child [data-slot="truncate"]')!.textContent,
     row.querySelector("td:last-child")!.textContent,
   ]);
 const press = (root: Element, name: string) =>
@@ -187,7 +187,7 @@ describe("the Cost Center's answer", () => {
 
   it("is the Tokens while nothing has a price, without a dash", async () => {
     const root = await page(answer([model("free", null, 9000)]));
-    expect(text(root, "stat-value")).toEqual([`9K${S.usage.tokens}`]);
+    expect(text(root, "stat-value")).toEqual([`9k${S.usage.tokens}`]);
     expect(root.textContent).toContain(S.usage.unpriced(1, "free"));
     expect(root.textContent).not.toContain("—");
     expect(root.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe(
