@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "lucide-react";
 import {
   AppTitleRow,
   Bubble,
@@ -7,6 +7,9 @@ import {
   Button,
   CopyButton,
   ElapsedTime,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   Markdown,
   Marker,
   MarkerContent,
@@ -29,9 +32,6 @@ import {
   PromptInputTools,
   StatusIcon,
   Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -54,17 +54,10 @@ const hostOf = (url: string) => url.split("/")[2]!;
 /** The sources of an answer under it, folded, with the numbers they have in the text. */
 function Sources({ urls, copy }: { urls: string[]; copy: Strings }) {
   return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine>
-          <TraceIcon>
-            <GlobeIcon />
-          </TraceIcon>
-          <TraceTitle>{copy.sources(urls.length)}</TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <Trace>
+    <Fold className="mt-1">
+      <FoldTrigger>{copy.sources(urls.length)}</FoldTrigger>
+      <FoldContent>
+        <Trace className="w-fit max-w-full">
           {urls.map((url, i) => (
             <a key={url} href={url} target="_blank" rel="noreferrer">
               <TraceLine>
@@ -79,8 +72,8 @@ function Sources({ urls, copy }: { urls: string[]; copy: Strings }) {
             </a>
           ))}
         </Trace>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+      </FoldContent>
+    </Fold>
   );
 }
 
