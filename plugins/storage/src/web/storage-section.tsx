@@ -298,7 +298,7 @@ function OldCount({ count, waiting }: { count: number | undefined; waiting: bool
       room="88"
       className="items-center justify-items-center text-muted-foreground tabular-nums"
     >
-      {count ?? <Skeleton aria-hidden className="size-4" />}
+      {count ?? <Skeleton aria-hidden className="h-4 w-3.5" />}
     </KeepRoom>
   );
 }
