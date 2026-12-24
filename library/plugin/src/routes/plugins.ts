@@ -548,7 +548,7 @@ async function prefixEntries(
 
 /**
  * The packages this build ships that neither an index nor the plugin library lists: the backup
- * plugin, or a desktop build's Electron testing plugin, whose Skill the library does not carry.
+ * plugin, or a package a hot-pushed library does not carry.
  * Listed as a prefix package is, so every page that names one names it as its own card does, in
  * both languages, with its icon: its package.json's npm fields here, its card and icon in the
  * listing. A shipped package the library lists (`inLibrary`) is named by the library, and one an
