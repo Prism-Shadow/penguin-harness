@@ -1214,7 +1214,7 @@ Changes
 
 The bar above a conversation: its title on one side, its actions on the other.
 
-- Exports: `ChatHeader`, `ChatHeaderContent`, `ChatHeaderTitle`, `ChatHeaderDescription`, `ChatHeaderActions`
+- Exports: `ChatHeader`, `ChatHeaderContent`, `ChatHeaderTitle`, `ChatHeaderDescription`, `ChatHeaderFind`, `ChatHeaderStats`, `ChatHeaderActions`
 - Full page, every example's source inline: `/docs/components/chat-header.md` on the kit site
 
 ### Usage
@@ -1253,5 +1253,8 @@ ChatHeader
 ├── ChatHeaderContent
 │   ├── ChatHeaderTitle
 │   └── ChatHeaderDescription
+├── ChatHeaderFind
 └── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
 ```

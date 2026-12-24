@@ -755,6 +755,30 @@ import { Icon } from "@prismshadow/penguin-kit"
 <Icon name="settings" />
 ```
 
+## Icon Text
+
+An icon with a few words or a figure beside it: a count, a link out, a reason.
+
+- Exports: `IconText`
+- Full page, every example's source inline: `/docs/components/icon-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { IconText } from "@prismshadow/penguin-kit"
+import { UsersIcon } from "lucide-react"
+```
+
+```tsx
+<IconText icon={<UsersIcon />} label="Agents that use it">
+  3
+</IconText>
+```
+
+A figure alone does not say what it counts. Give it a `label`: it shows in a tooltip, and a screen reader reads it after the figure.
+
+For several facts on one line, use [Meta Line](data-display.md#meta-line).
+
 ## App Icon
 
 An app’s or a plugin’s full-colour icon, the same in every theme.
@@ -964,3 +988,22 @@ import { Truncate } from "@prismshadow/penguin-kit"
 ```
 
 Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.
+
+## Keep Room
+
+Shows a value in the room of its widest version, so nothing beside it moves.
+
+- Exports: `KeepRoom`
+- Full page, every example's source inline: `/docs/components/keep-room.md` on the kit site
+
+### Usage
+
+```tsx
+import { KeepRoom } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<KeepRoom room={["Back up all", "Back up 2 parts"]}>Back up all</KeepRoom>
+```
+
+The room is as wide as the widest entry of `room` and as tall as the tallest. Place the value in it with `className`, such as `justify-items-center` in a button or `justify-items-end` for a number at a row’s end.

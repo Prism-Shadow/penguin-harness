@@ -62,11 +62,15 @@ function TableFooter(p: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow(p: React.ComponentProps<"tr">) {
-  const { className, ...props } = p
+function TableRow(p: React.ComponentProps<"tr"> & {
+  /** While rows are dragged: the line where the one in the hand would land, at this row's edge. */
+  drop?: "before" | "after" | undefined
+}) {
+  const { className, drop, ...props } = p
   return (
     <tr
       data-slot="table-row"
+      data-drop={drop}
       className={cn("pk-table-row has-aria-expanded:bg-muted/50", className)}
       {...props}
     />

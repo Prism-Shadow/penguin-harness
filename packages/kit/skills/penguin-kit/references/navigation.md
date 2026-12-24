@@ -714,7 +714,7 @@ import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-k
 
 A list people put in order by dragging, or from the keyboard.
 
-- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`
+- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`, `SortableDropLine`
 - Full page, every example's source inline: `/docs/components/sortable-list.md` on the kit site
 
 ### Usage
@@ -798,3 +798,29 @@ DestinationGrid
 Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](data-display.md#item) list or an [Entity Card](data-display.md#entity-card) grid instead.
 
 The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.
+
+## Covered Pane
+
+A cover over a pane that can’t be used now, such as a panel of an offline machine.
+
+- Exports: `CoveredPane`
+- Full page, every example's source inline: `/docs/components/covered-pane.md` on the kit site
+
+### Usage
+
+```tsx
+import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<CoveredPane
+  className="h-64"
+  cover={offline ? <Button variant="outline">Reconnect</Button> : null}
+>
+  <Terminal />
+</CoveredPane>
+```
+
+A screen reader announces the cover when it comes and when its words change. Focus that was in the pane moves to the cover’s first control, and goes back when the cover leaves.
+
+For files dragged over a region, use the overlay of [File Upload](forms.md#file-upload).

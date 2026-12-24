@@ -246,6 +246,7 @@ Reference: [references/actions.md](references/actions.md)
 - **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
+- **Create Menu** ([create-menu](references/actions.md#create-menu)): One button with a plus that makes a new thing, and a menu of the ways to make it.
 - **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
 
@@ -303,6 +304,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
+- **Icon Text** ([icon-text](references/data-display.md#icon-text)): An icon with a few words or a figure beside it: a count, a link out, a reason.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
@@ -310,6 +312,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 - **Match Text** ([match-text](references/data-display.md#match-text)): A text with the letters a search found in it marked.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
+- **Keep Room** ([keep-room](references/data-display.md#keep-room)): Shows a value in the room of its widest version, so nothing beside it moves.
 
 ### Feedback
 
@@ -363,6 +366,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 - **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
+- **Covered Pane** ([covered-pane](references/navigation.md#covered-pane)): A cover over a pane that can’t be used now, such as a panel of an offline machine.
 
 ### Content
 
