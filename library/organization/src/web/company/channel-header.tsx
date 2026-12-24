@@ -148,12 +148,12 @@ function MemberAvatar({
 /** The first few members as overlapping avatars: an employee's face, a person's glyph. */
 function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
   return (
-    <AvatarGroup aria-hidden>
+    <AvatarGroup aria-hidden className="-space-x-1">
       {members.slice(0, AVATAR_STACK).map((member, i) => (
         <MemberAvatar
           key={member.principal}
           member={member}
-          size={18}
+          size={20}
           {...(i === 0 ? {} : { className: "@max-sm/channel:hidden" })}
         />
       ))}

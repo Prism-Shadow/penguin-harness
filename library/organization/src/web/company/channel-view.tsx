@@ -181,9 +181,14 @@ export function ChannelView() {
   const [days, setDays] = useState<ChannelDay[] | null>(null);
   const [meta, setMeta] = useState<StreamMeta | null>(null);
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
-  const [employees, setEmployees] = useState<
-    ReadonlyArray<{ agentId: string; name: string; title: string }>
-  >([]);
+  const [read, setEmployees] = useState<ReadonlyArray<{
+    agentId: string;
+    name: string;
+    title: string;
+  }> | null>(null);
+  // Before the first read, those the sidebar has: a message names its people, not their ids.
+  const known = company.orgChart?.employees;
+  const employees = useMemo(() => read ?? known ?? [], [read, known]);
   const [members, setMembers] = useState<string[]>([]);
   /** The cited file previewed beside the stream, for the channel it was opened in. */
   const [cited, setCited] = useState<{ channel: string; file: CitedFile } | null>(null);
@@ -548,9 +553,10 @@ export function ChannelView() {
                     />
                   </span>
                 ))}
+              {/* A space, not a margin: the time that wraps starts at the line's edge. */}{" "}
               <Tooltip>
                 <TooltipTrigger
-                  render={<span className="ms-2 tabular-nums">{clockTime(m.time)}</span>}
+                  render={<span className="tabular-nums">{clockTime(m.time)}</span>}
                 />
                 <TooltipContent>{formatDateTime(m.time)}</TooltipContent>
               </Tooltip>
