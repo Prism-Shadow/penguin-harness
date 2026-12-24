@@ -27,6 +27,7 @@ import {
   ImageLightboxTrigger,
   Markdown,
   MetaLine,
+  MetaLineItem,
   Status,
   Table,
   TableBody,
@@ -213,6 +214,7 @@ export function stepLine(step: TraceStep, aliased: boolean, change?: LevelChange
       return {
         title: T.request,
         target: words([
+          oneLine(String(failureOf(step) ?? "")),
           change && `${S.chat.thinkingLevel} ${levelChangeText(change, levelName)}`,
           used && `${T.input} ${humanizeTokens((used.cache_read ?? 0) + (used.cache_write ?? 0))}`,
           used && `${T.output} ${humanizeTokens(used.output ?? 0)}`,
@@ -270,6 +272,12 @@ export function stepLine(step: TraceStep, aliased: boolean, change?: LevelChange
       return { title: typeOf(first), target: "" };
   }
 }
+
+/** Why a request did not go through, as the provider or the network said it. */
+const failureOf = (step: TraceStep): unknown => {
+  const end = partOf(step, "request_end");
+  return end && (payloadOf(end)["error_message"] ?? payloadOf(end)["error_code"]);
+};
 
 function decisionWord(decision: unknown): string {
   switch (decision) {
@@ -615,11 +623,15 @@ function StepFacts({ step, state }: { step: TraceStep; state: StepState | undefi
     facts.push([
       T.outcome,
       <MetaLine key="outcome">
-        <StepStatus state={state} />
-        {recorded !== undefined && code(recorded)}
+        <MetaLineItem>
+          <StepStatus state={state} />
+        </MetaLineItem>
+        {recorded !== undefined && <MetaLineItem>{code(recorded)}</MetaLineItem>}
       </MetaLine>,
     ]);
   }
+  const failure = failureOf(step);
+  if (failure !== undefined) facts.push([T.reason, String(failure)]);
   if (decision !== undefined) {
     // The record holds the answer and its time; who gave it is not written down, only a rule is.
     facts.push([
@@ -692,7 +704,8 @@ export function EventRow({
   const first = step.records[0]!;
   const state = stepState(step, live);
   const { title, target, code } = stepLine(step, toolAliases, levelChange);
-  const duration = stepDurationMs(step);
+  // A refused call never ran, so it has no run time, not one of 0.
+  const duration = state === "refused" || state === "forbidden" ? undefined : stepDurationMs(step);
   // A call lights the bar of its run, once it has one; everything else the bar at its time.
   const output = partOf(step, "tool_call_output");
   const id = payloadOf(first)["tool_call_id"];

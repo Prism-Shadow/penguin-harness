@@ -7630,6 +7630,7 @@ export const zh = {
       thisRequest: "本次请求",
       soFar: "对话累计",
       total: "合计",
+      reason: "原因",
       noEnd: "没有结束记录",
       waited: (time: string) => `等待 ${time}`,
       asRecorded: "原始记录",

@@ -236,14 +236,23 @@ export function fileAfterAnalysis(prev: FileState, analysis: TraceAnalysisRespon
   };
 }
 
+/** The room above a round's row where it lands, less than the gap to the round before it. */
+const LANDING_ROOM_PX = 8;
+
 /**
  * The scroll position that puts a round's row right under the panel's sticky toolbar: measured,
  * since the toolbar is the file's own bar, not the pane header the scroll-margin token names.
  */
 function rowUnderToolbar(root: HTMLElement, box: HTMLElement, row: HTMLElement): number {
-  // The toolbar sticks at the box's top edge, so its height is where a row's top lands.
+  // The toolbar sticks at the box's top edge: a row lands under it, with a little room above.
   const line = root.querySelector('[data-slot="toolbar"]')?.getBoundingClientRect().height ?? 0;
-  return box.scrollTop + row.getBoundingClientRect().top - box.getBoundingClientRect().top - line;
+  return (
+    box.scrollTop +
+    row.getBoundingClientRect().top -
+    box.getBoundingClientRect().top -
+    line -
+    LANDING_ROOM_PX
+  );
 }
 
 /** `rounds` without its failed reads: a refresh retries them. The same map when there are none. */

@@ -7260,6 +7260,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thisRequest: "This request",
       soFar: "Conversation so far",
       total: "Total",
+      reason: "Reason",
       noEnd: "No end recorded",
       waited: (time: string) => `waited ${time}`,
       asRecorded: "As recorded",

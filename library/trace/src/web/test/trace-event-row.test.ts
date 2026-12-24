@@ -158,6 +158,24 @@ describe("a step of a Trace round", () => {
     expect(done!.querySelector('[data-slot="status"]')).toBeNull();
   });
 
+  it("gives a refused call no run time, and a failed request its reason on the line", async () => {
+    const [refused] = await rows([
+      CALL[0]!,
+      record("event_msg", { type: "approval_decision", decision: "deny", tool_call_id: "c1" }),
+      output("aborted"),
+    ]);
+    expect(refused!.textContent).not.toContain("0ms");
+    const [request] = await rows([
+      record("event_msg", { type: "request_begin" }),
+      record("event_msg", {
+        type: "request_end",
+        status: "failed",
+        error_message: "socket hang up",
+      }),
+    ]);
+    expect(request!.textContent).toContain("socket hang up");
+  });
+
   it("opened, says what was decided on a call, when, and how long that took", async () => {
     const allowed = { ...CALL[1]!, timestamp: "2026-10-23T02:32:30.000Z" } as AmspRecord;
     const [row] = await rows([CALL[0]!, allowed, output("completed")]);

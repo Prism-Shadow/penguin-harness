@@ -543,7 +543,7 @@ export function TimelineChart({
   otherSpans = NO_OTHER_SPANS,
   highlight,
   onHighlight,
-  toolAliases,
+  toolAliases = true,
   onJump,
   hideTaskLabel = false,
   heading,
@@ -557,7 +557,7 @@ export function TimelineChart({
   highlight?: TraceHighlight | null;
   onHighlight?: (h: TraceHighlight | null) => void;
   /** Name the built-in tools in words, as the steps under the chart do. */
-  toolAliases: boolean;
+  toolAliases?: boolean;
   /** Click a bar: jump to and briefly highlight the message at that moment. */
   onJump?: (ts: string) => void;
   /** Hide the "Round N" label when embedded in the "grouped by Task" view (the group header already shows it). */
