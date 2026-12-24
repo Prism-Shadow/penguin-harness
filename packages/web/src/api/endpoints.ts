@@ -3361,9 +3361,15 @@ export const setWorkbenchAppCenter = (
  * it is THAT machine's list, read through this server's proxy, its icons re-rooted onto it; the
  * arrangement that counts is always this server's.
  */
-export const getAppCenter = (projectId: string, machineId: string | null = null, hidden = false) =>
+export const getAppCenter = (
+  projectId: string,
+  machineId: string | null = null,
+  hidden = false,
+  /** The viewer has the apps before them: the server gets ready to open one. */
+  opening = false,
+) =>
   apiFetch<AppCenterResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/app-center${hidden ? "/hidden" : ""}`,
+    `/api/projects/${encodeURIComponent(projectId)}/app-center${hidden ? "/hidden" : ""}${opening ? "?opening" : ""}`,
     {
       server: machineId,
     },
