@@ -502,7 +502,7 @@ export function PluginGroupPage({
       )}
       {basic.length > 0 && (
         <SettingsCard
-          {...(withHeading && {
+          {...((withHeading || loose.length > 0) && {
             title: headed(
               words.options,
               loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
