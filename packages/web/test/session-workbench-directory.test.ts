@@ -7,6 +7,8 @@
  *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
  * - A directory kept off screen and shown again keeps what it showed while it reads anew.
+ * - The directory of a tool whose page is built anew takes up its search and its rows, for the same
+ *   person alone; what is gone meanwhile leaves with the answer.
  * - Terminal and Browser with nothing open have the button that opens one: beside the last
  *   conversation, or a new chat when there is none.
  */
@@ -49,6 +51,7 @@ const fixture = vi.hoisted(() => {
     lastActiveAt: "2026-11-23T09:00:00Z",
   };
   return {
+    reader: "ida",
     agent,
     agents: [agent],
     machines,
@@ -62,6 +65,10 @@ const fixture = vi.hoisted(() => {
 });
 vi.mock("../src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
+}));
+vi.mock("../src/state/auth", async (original) => ({
+  ...(await original<typeof import("../src/state/auth")>()),
+  useAuth: () => ({ user: { userId: fixture.reader } }),
 }));
 vi.mock("../src/lib/machine-agent-lists", async (original) => ({
   ...(await original<typeof import("../src/lib/machine-agent-lists")>()),
@@ -322,4 +329,43 @@ it("keeps what it showed when the reader comes back to it", async () => {
   open = {};
   await run(() => answer.resolve());
   await waitFor(() => text().includes("No open terminals"));
+});
+
+it("takes up the search and the rows of the page that was left", async () => {
+  setActiveStrings(en);
+  const chat = (title: string) => ({ ...fixture.row, sessionId: title, title });
+  let there = ["Boat one", "Boat two", "Harbour"].map(chat);
+  let answer = Promise.resolve();
+  fixture.list.mockImplementation(async (_project, _agent, { search = "" }, machine) => {
+    await answer;
+    const sessions = there.filter(({ title }) => title.toLowerCase().includes(search));
+    return { sessions: machine === null ? sessions : [] };
+  });
+  await directory("workspace");
+  const text = () => document.body.textContent ?? "";
+  await waitFor(() => text().includes("Harbour"));
+  await type(field(en.dock.searchSessions), "boat");
+  await waitForMotion(() => text().includes("Boat two") && !text().includes("Harbour"));
+
+  await unmountAll();
+  there = [chat("Boat one")];
+  const late = Promise.withResolvers<void>();
+  answer = late.promise;
+  await directory("workspace");
+  expect(field(en.dock.searchSessions).value).toBe("boat");
+  expect(text()).toContain("Boat one");
+  expect(text()).toContain("Boat two");
+  await waitFor(() => fixture.list.mock.calls.length > 0);
+  expect(text()).not.toContain("Loading");
+  await run(() => late.resolve());
+  await waitForMotion(() => !text().includes("Boat two"));
+  expect(text()).toContain("Boat one");
+
+  await unmountAll();
+  answer = Promise.withResolvers<void>().promise;
+  fixture.reader = "bo";
+  await directory("workspace");
+  expect(field(en.dock.searchSessions).value).toBe("");
+  expect(text()).not.toContain("Boat");
+  fixture.reader = "ida";
 });

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -44,6 +44,7 @@ import {
   S,
   closeSessionResources,
   getSession,
+  hasAppCenterDirectory,
   isSessionWorkbenchKind,
   isTempWorkspace,
   latestConversation,
@@ -54,6 +55,7 @@ import {
   mixAgents,
   parseSessionWorkbenchPage,
   sessionWorkbenchPage,
+  useAuth,
   useMachineAgents,
   useMachines,
   usePageWorkspace,
@@ -74,6 +76,19 @@ const ENTER =
   "animate-in fade-in-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default)";
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
+/** How a list of conversations was left: its page is built anew, and takes this up. */
+interface Left {
+  query: string;
+  pages: number;
+  rows: Row[];
+  more: boolean;
+  errors: string[];
+  loading: boolean;
+  scrollTop: number;
+}
+/** By person, tool and Project, for as long as the window lives; the least recently used goes. */
+const left = new Map<string, Left>();
+const MAX_LEFT = 8;
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
 
 export function SessionWorkbenchPage() {
@@ -280,17 +295,20 @@ function SessionPicker({
 }) {
   const { agents } = useProject();
   const { lists } = useMachineAgents(project);
+  // Terminals and Browser are kept off screen with what they show (page-area.tsx).
+  const leftKey = JSON.stringify([useAuth().user?.userId ?? null, kind, project]);
+  const [was] = useState(() => (hasAppCenterDirectory(kind) ? null : (left.get(leftKey) ?? null)));
   const self = useContext(PageIdentity);
   const workspace = usePageWorkspace();
   const sources = useMemo(() => mixAgents(agents, lists, { liveOnly: true }), [agents, lists]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(was?.query ?? "");
   const needle = query.trim();
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useState(was?.pages ?? 1);
   const [refresh, setRefresh] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [more, setMore] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [loading, setLoading] = useState(was?.loading ?? true);
+  const [rows, setRows] = useState<Row[]>(was?.rows ?? []);
+  const [more, setMore] = useState(was?.more ?? false);
+  const [errors, setErrors] = useState<string[]>(was?.errors ?? []);
   const [result, setResult] = useState<string[]>([]);
   const [closed, setClosed] = useState<number | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -298,8 +316,25 @@ function SessionPicker({
   const [busy, setBusy] = useState(false);
   const directory = useRef<HTMLElement>(null);
   const refreshResources = useRef<() => void>(() => {});
-  /** What was asked for the rows on screen: the same again, on Back or Forward, says no "Loading…". */
-  const answered = useRef<unknown[]>([]);
+  /**
+   * What was asked for the rows on screen: the same again, on Back or Forward, says no "Loading…".
+   * Null for rows that were there before this page: they answer what it asks first.
+   */
+  const answered = useRef<unknown[] | null>(was === null || was.loading ? [] : null);
+  useLayoutEffect(() => {
+    if (was !== null && directory.current) directory.current.scrollTop = was.scrollTop;
+  }, [was]);
+  const scrollTop = useRef(was?.scrollTop ?? 0);
+  useEffect(() => {
+    if (hasAppCenterDirectory(kind)) return;
+    left.delete(leftKey);
+    const top = scrollTop.current;
+    left.set(leftKey, { query, pages, rows, more, errors, loading, scrollTop: top });
+    for (const oldest of left.keys()) {
+      if (left.size <= MAX_LEFT) break;
+      left.delete(oldest);
+    }
+  }, [kind, leftKey, query, pages, rows, more, errors, loading]);
   const resource = kind === "terminal" || kind === "builtin-browser" ? kind : null;
   // The conversation the sidebar would call the last one, on a machine that answers now.
   const conversations = useSessionsIfAny();
@@ -470,7 +505,8 @@ function SessionPicker({
     }
     timer = setTimeout(
       async () => {
-        if (asked.some((part, i) => part !== answered.current[i])) setLoading(true);
+        const before = (answered.current ??= asked);
+        if (asked.some((part, i) => part !== before[i])) setLoading(true);
         if (!resource) await listHistory();
         if (!current) return;
         refreshResources.current = () => {
@@ -566,6 +602,12 @@ function SessionPicker({
   return (
     <section
       ref={directory}
+      onScroll={({ target, currentTarget }) => {
+        if (target !== currentTarget) return;
+        scrollTop.current = currentTarget.scrollTop;
+        const kept = left.get(leftKey);
+        if (kept) kept.scrollTop = scrollTop.current;
+      }}
       aria-label={title}
       className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
