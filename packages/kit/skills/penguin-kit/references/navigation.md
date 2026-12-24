@@ -743,7 +743,7 @@ Screen readers name the handle from `SortableItemLabel`, such as “Drag to reor
 
 Large cards for the places a person goes to, an app library’s grid.
 
-- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`
+- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`, `DestinationCardNote`, `DestinationCardSkeleton`
 - Full page, every example's source inline: `/docs/components/destination-grid.md` on the kit site
 
 ### Usage
@@ -780,6 +780,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 

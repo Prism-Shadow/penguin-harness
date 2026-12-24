@@ -247,6 +247,7 @@ Reference: [references/actions.md](references/actions.md)
 - **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
+- **Create Menu** ([create-menu](references/actions.md#create-menu)): One button with a plus that makes a new thing, and a menu of the ways to make it.
 - **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
 

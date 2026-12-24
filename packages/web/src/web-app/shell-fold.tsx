@@ -93,6 +93,11 @@ class Fold {
     this.shell.setAttribute("data-folding", "");
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
+    // The card's motion is cancelled when it turns back, which is another turn, and when the card is
+    // hidden (a window made as narrow as a phone's) or gone: then the fold is over.
+    edge?.animation.finished.catch(() => {
+      if (this.turns === turn) this.settle();
+    });
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
@@ -117,11 +122,7 @@ class Fold {
     // window that was dragged on since: what that step moved is not the fold's to carry.
     if (this.beforeWidth !== window.innerWidth) this.before = null;
     const edge = this.edge;
-    if (edge === null) {
-      this.rest();
-      this.place();
-      return;
-    }
+    if (edge === null) return this.settle();
     const before = this.before ?? snapshot(this.shell);
     this.before = null;
     this.carried?.end();
@@ -139,7 +140,7 @@ class Fold {
         this.arrived = true;
         this.later(() => this.rest());
       },
-      // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
+      // Cancelled: `turn` sees to that.
       () => undefined,
     );
   }
@@ -226,6 +227,13 @@ class Fold {
       box.scrollTop = Number(place);
       delete box.dataset.place;
     }
+  }
+
+  /** Ends the fold here and now, with the page at its final width. */
+  private settle(): void {
+    this.stop();
+    this.rest();
+    this.place();
   }
 
   /** Everything is where it belongs. */
