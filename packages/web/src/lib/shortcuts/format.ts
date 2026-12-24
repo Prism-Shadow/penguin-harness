@@ -5,24 +5,6 @@
  */
 import type { Chord, CommandId, Keymap, Platform } from "./types";
 
-const MAC_KEY_GLYPHS: Record<string, string> = {
-  Escape: "⎋",
-  Enter: "↩",
-  NumpadEnter: "↩",
-  Tab: "⇥",
-  Backspace: "⌫",
-  Delete: "⌦",
-  ArrowLeft: "←",
-  ArrowUp: "↑",
-  ArrowRight: "→",
-  ArrowDown: "↓",
-  Space: "Space",
-  Home: "↖",
-  End: "↘",
-  PageUp: "⇞",
-  PageDown: "⇟",
-};
-
 const OTHER_KEY_NAMES: Record<string, string> = {
   Escape: "Esc",
   Enter: "Enter",
@@ -40,6 +22,15 @@ const OTHER_KEY_NAMES: Record<string, string> = {
   End: "End",
   PageUp: "PgUp",
   PageDown: "PgDn",
+};
+
+/** On a Mac: a sign where the key itself shows it, and else the word. Its two deletes say the same. */
+const MAC_KEY_NAMES: Record<string, string> = {
+  ...OTHER_KEY_NAMES,
+  Enter: "↩",
+  NumpadEnter: "↩",
+  Backspace: "⌫",
+  Delete: "⌦",
 };
 
 const PUNCTUATION: Record<string, string> = {
@@ -89,7 +80,7 @@ export function keyLabel(
   if (numpad !== undefined) return `Num ${numpad}`;
   const punct = PUNCTUATION[code];
   if (punct !== undefined) return punct;
-  const named = platform === "mac" ? MAC_KEY_GLYPHS[code] : OTHER_KEY_NAMES[code];
+  const named = platform === "mac" ? MAC_KEY_NAMES[code] : OTHER_KEY_NAMES[code];
   return named ?? code;
 }
 
