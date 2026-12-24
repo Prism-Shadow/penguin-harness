@@ -51,14 +51,14 @@ export function CornerCount({
   );
 }
 
-/** Something waits behind it, which its button's name and hint tell. On the drawing's own corner, so
- * the two read as one. */
+/** Something waits behind it, which its button's name and hint tell. On the drawing's own corner,
+ * however large the button is, so the two read as one. */
 export function CornerDot() {
   return (
     <span
       aria-hidden
       data-corner-dot
-      className="pointer-events-none absolute end-0.5 top-0.5 size-1.5 rounded-full bg-info"
+      className="pointer-events-none absolute start-[calc(50%+var(--spacing)*0.875)] bottom-[calc(50%+var(--spacing)*0.875)] size-1.5 rounded-full bg-info"
     />
   );
 }
