@@ -211,6 +211,8 @@ issue：数据根目录以明文保存 Provider 凭据，而 issue 是公开且�
 ## Pull Request
 
 - 从 `main` 拉分支；一个 PR 只聚焦一个主题。
+- 对本仓库没有写权限时，先 fork 仓库，把分支推到自己的 fork，再从那里向 `main` 开 PR；用 GitHub CLI 时，
+  在克隆里运行 `gh repo fork --remote` 即可配置好。
 - 初次参与本仓库？修复 issue 之前先在 issue 下留言，说明你要接手以及打算怎么修。我们不接受没有人工
   监督的自动化 PR。若一个在本仓库没有贡献记录的账号修复了别人提交的 issue、从未在该 issue 下留言，
   并且同一周在许多其他仓库开了 PR，工作流会给这个 PR 打上 `AI generated` 标签并关闭它。如果确有真人
