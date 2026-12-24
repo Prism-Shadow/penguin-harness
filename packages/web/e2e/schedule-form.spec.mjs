@@ -32,8 +32,12 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
     await page.getByRole("option", { name, exact: true }).click();
   };
   const day = (name) => form.getByRole("button", { name, exact: true });
+  // Another repeat has other fields: the form's top edge stays, and only the lower one moves.
+  const daily = await form.boundingBox();
   await repeat("工作日");
   await repeat("每周");
+  await expect.poll(async () => (await form.boundingBox()).height).toBeGreaterThan(daily.height);
+  expect((await form.boundingBox()).y).toBe(daily.y);
   // The work week pressed again day by day: the row of days stays under the pointer.
   await expect(day("周五")).toHaveAttribute("aria-pressed", "true");
   await day("周五").click();
