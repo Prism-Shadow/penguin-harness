@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.2
+version: 2026.12.25.3
 ---
 
 # Penguin Plugins
@@ -12,6 +12,7 @@ The package is the source and the Agent's copy is its installation: you edit the
 
 ## References
 
+- [You meet this, read that](#you-meet-this-read-that)
 - [Before you start](#before-you-start)
   - [Build an app: a plugin package with a workbench](#build-an-app-a-plugin-package-with-a-workbench)
   - [Just a workbench on one Agent](#just-a-workbench-on-one-agent)
@@ -23,7 +24,7 @@ The package is the source and the Agent's copy is its installation: you edit the
   - [Design the interaction before writing the UI](#design-the-interaction-before-writing-the-ui)
   - [TypeScript, checked by the server](#typescript-checked-by-the-server)
   - [Types come from the harness that runs you](#types-come-from-the-harness-that-runs-you)
-  - [Pages in TSX](#pages-in-tsx)
+  - [Pages](#pages)
   - [Theme](#theme)
   - [Tabs are contributions](#tabs-are-contributions)
 - [Operate with plugin host](#operate-with-plugin-host)
@@ -36,10 +37,104 @@ The package is the source and the Agent's copy is its installation: you edit the
   - [Adding configuration](#adding-configuration)
   - [A workbench's folders](#a-workbenchs-folders)
 - [Test a plugin](#test-a-plugin)
-  - [Unit testing using vitest](#unit-testing-using-vitest)
-  - [E2E testing using electron](#e2e-testing-using-electron)
-  - [Integration testing using a separate penguin instance](#integration-testing-using-a-separate-penguin-instance)
 - [Sharing a plugin](#sharing-a-plugin)
+
+## You meet this, read that
+
+A page is made of the app's own component library, `@prismshadow/penguin-kit`. Before you write one, read the files of the lines you meet: `kit/<name>.md` in this skill's directory for each part, `kit/flows/<flow>.md` for how it behaves; `starts/<start>/` is a whole app to copy (*Pages*).
+
+<!-- generated:kit-index -->
+**A whole page**
+
+- a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
+- figures at a glance, a report: **start `dashboard`**; stat, chart, card, table
+- many things, one of them in full: **start `detail`**; item, description-list, section, timeline
+- a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
+- settings: settings-hero, inset-group, switch; flow `forms`
+
+**Things people enter**
+
+- any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- a number, an amount, a count: number-input
+- a day, a span of days, a time: date-picker, calendar
+- one of 2 to 5, in sight: segmented, radio-group
+- one of many: select, combobox, native-select
+- yes or no: switch, checkbox
+- several labels or tags: tag-input, toggle-group
+- a value on a scale, stars, a color: slider, rating, color-picker
+- a file or a picture to take in: file-upload, attachment
+- a password, a code, a key press: password-input, input-otp, hotkey-input
+- a field with an icon, a unit or a button in it: input-group
+- several steps in a row: stepper; flow `forms`
+- a control that is off: info-popover; flow `disabled-and-read-only`
+
+**Things people see**
+
+- rows with a title and a line under it: item, motion-list, glide-highlight
+- columns of data: table
+- many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
+- label and value pairs, short facts: description-list, meta-line
+- one figure with its change: stat, animated-number
+- figures over time or parts of a whole: chart, usage-bar
+- one subject in a box: card, entity-card
+- what happened, in order: timeline
+- folders, files, things inside things: tree, file-icon
+- a state such as running, done, failed: status, badge; flow `status`
+- a picture, several pictures, a film: image, carousel, video, aspect-ratio
+- a person, an app, an icon: avatar, app-icon, icon
+- text from a model or a file: markdown, typography, math-formula, mermaid
+- code, a change to it, a log: code-block, code-editor, diff, log-view
+- HTML to preview, a QR code: html-preview, qr-code
+- long text or names: clamped-text, truncate, scroll-area; flow `long-content`
+- text changed where it stands: editable-text, emoji-picker
+
+**Things that happen**
+
+- a press: button, link, copy: button, button-group, link, copy-button, toggle
+- deleting something: alert-dialog, toast; flow `destructive-actions`
+- more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
+- a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
+- loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
+- nothing there yet, no hit: empty; flow `empty-states`
+- something failed, a part is down: alert, empty; flow `degraded-service`
+- telling that something worked or did not: toast, alert; flow `notification-hierarchy`
+- a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
+- shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
+- putting things in order by hand: sortable-list
+- finding a word on the page: find-bar
+
+**Finding one's way**
+
+- the page's title, its main action: page-header
+- parts of one page: section, separator, toc
+- two or more views of one thing: tabs, tab-bar
+- details that open on demand: fold, collapsible, accordion
+- a list beside the page, panes to drag: sidebar, resizable
+- a way back, places to go: breadcrumb, navigation-menu, destination-grid
+- a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
+
+**Working with an Agent**
+
+- a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- first ideas what to ask: suggestions; flow `onboarding`
+- the Agent asks something: questionnaire; flow `asking-the-user`
+- the Agent wants permission: confirmation, permission-rule; flow `tool-approval`
+- how much it may do alone: permission-rule; flow `permission-modes`
+- what the Agent does right now: tool, trace; flow `tool-calls`
+- what a tool gave back: tool, changes; flow `tool-results`
+- how it thinks, its plan: reasoning, plan; flow `plan-preview`
+- thinking that is shown: reasoning; flow `reasoning`
+- stopping, trying again: button; flow `interrupting`
+- work that goes on in the background: status, progress; flow `background-tasks`
+- what it changed, taking it back: changes, diff; flow `review-and-undo`
+- whether it checked its work: status; flow `verification`
+- who wrote what: marker; flow `agent-provenance`
+- sources of an answer: citation; flow `citations`
+- rating an answer: message; flow `response-feedback`
+- other Agents at work for it: subagent-chip, subagent-tree; flow `subagents`
+- the model, its cost: model-selector, usage-bar; flow `cost-and-usage`
+- how full its memory is: context, compaction; flow `context-window`
+<!-- /generated:kit-index -->
 
 ## Before you start
 
@@ -54,7 +149,7 @@ before scaffolding the page. An unrelated Skill in the same package has no beari
 
 For an app inside PenguinHarness, the Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. The target is the Agent the request names, else the current one (the Environment's Agent ID). If the request says **new Agent**, create it first with `agent-initialization`: list existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another. Keep the resolved target id for the whole task.
 
-1. **Write the package** in the Workspace, at `<Workspace>/<name>/`, where `<name>` is the plugin's name and its npm `name`, unscoped (letters, digits, `-` and `_`, and not the name of a plugin that ships with PenguinHarness): `package.json`, `tsconfig.json`, `src/index.ts`, `icon.svg` and `workbenches/<workbench_id>/` with the three-file scaffold (*Layout*, *The manifest and the handler*). Every visible app needs a `WebModule.sessionTabs` contribution. Keep only source under `workbenches/<id>/`: no `state.json`, dot files or `node_modules`, which the library refuses.
+1. **Write the package** in the Workspace, at `<Workspace>/<name>/`, where `<name>` is the plugin's name and its npm `name`, unscoped (letters, digits, `-` and `_`, and not the name of a plugin that ships with PenguinHarness): `package.json`, `tsconfig.json`, `src/index.ts`, `icon.svg` (*Layout*) and `workbenches/<workbench_id>/`, a copy of the nearest start (*Pages*). Every visible app needs a `WebModule.sessionTabs` contribution. Keep only source under `workbenches/<id>/`: no `state.json`, dot files or `node_modules`, which the library refuses.
 2. **Build it**: `penguin plugin build <Workspace>/<name>`. It writes `ifaces.json` with this PenguinHarness's own generator, needing neither npm nor the network, and prints what the package carries; a warning names a part the library will not install, and why.
 3. **Put it on the server**: `penguin plugin link <Workspace>/<name>`. The directory stays where it is and the server's library reads it in place, so moving or deleting it takes the plugin out of the library (installed copies keep running). A server without npm (the desktop app, unless Node.js is installed) cannot link: `penguin plugin install <Workspace>/<name>` uploads a copy instead.
 4. **Install it on the target**: `penguin agent plugin add <name> --agent-id <target_agent_id>` copies each workbench into `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, which the server loads, versions and puts on the App Center. The copy's `.plugin.json` records the package's npm `version` it came from.
@@ -78,7 +173,7 @@ If `penguin plugin build` says this PenguinHarness carries no generator (a harne
 
 When the user asks for a workbench on one Agent only — no plugin, nothing on the Plugins page — write it straight into that Agent's State, where the folder itself is the source:
 
-1. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, write the three-file scaffold below.
+1. Under `<App Data Dir>/agents/<target_agent_id>/agent_state/workbenches/<workbench_id>/`, put a copy of the nearest start (*Pages*).
 2. Check it, and again after every edit; the server reloads the folder on every change by itself:
    ```bash
    node "<this skill directory>/scripts/check.mjs" <target_agent_id> <workbench_id>
@@ -104,81 +199,7 @@ Use this pattern for uploads, research and support tickets:
 
 ### Follow the Agent live (AMSP)
 
-Polling shows a job only once it is done. To show the answer while the Agent writes it, and to learn the moment a turn ends, follow the job's Session over AMSP: the records its Trace holds plus the streamed fragments, the same ones the chat view reads. AMSP carries the Agent's conversation and nothing else. Starting a turn, follow-ups, saving results and every other side effect stay in your handler.
-
-**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper. This example follows a single detail view.
-
-```js
-let reader = null;
-
-async function openItem(item) {
-  if (item.status !== "running") return;
-  let sdk;
-  try {
-    sdk = await import("../sdk/workbench.js");
-  } catch {
-    return startPolling(); // an older server has no page SDK: keep polling GET
-  }
-  let draft = "";
-  reader = sdk.followSession(item.sessionId, { tailLimit: 1 });
-  reader.on("event", ({ record }) => {
-    if (record.origin) return; // a subagent's record, not the main conversation
-    const p = record.payload;
-    if (p.type === "request_begin") draft = "";
-    if (p.type === "partial_text" && p.role === "assistant" && p.text)
-      showDraft((draft += p.text));
-    if (p.type === "tool_call") showActivity(p.name);
-    if (p.type === "task_end") refresh(); // the saved answer replaces the draft
-  });
-  reader.on("reset", () => showDraft((draft = "")));
-  stopButton.onclick = () => sdk.abortSession(item.sessionId);
-}
-
-function closeItem() {
-  reader?.close();
-  reader = null;
-}
-```
-
-- Each reader holds a connection. Limit live readers so the browser can still send requests. Prioritize the open conversation, keep readers for other active Sessions within that limit and poll the remaining jobs. When releasing a reader, keep the latest progress and reconnect by Session ID when the user returns. Closing a reader must leave the turn running.
-- `followSession(sessionId, options?)` returns the SDK's `SessionReader` on the Session's stream, taking `tailLimit` and the reader's other options: it reads the latest Tasks of the history (events with `source: "history"`), then the live tail, and reconnects on its own. On `reset`, drop what you drew; the history follows again. Records of subagents come through with an `origin`; skip them yourself.
-- `task_end` is a hint, not the result: on it, refresh from your handler, whose saved answer is what stays. Keep the polling path from *Background jobs* as the fallback for a failed import, and keep the list itself on (slower) polling.
-- `abortSession(sessionId)` stops the running task, for a Stop button, and resolves `true` when there was one to stop, `false` when nothing was running.
-- `chooseChatModel(current?)` opens the app's own model picker over the page and resolves `{ provider, modelId, label, mark? }`, or `null` when the user closes it; `getChatModel(current?)` resolves the same for a model you name (the Project default when you pass none), or `null`. Give `mark` to `ModelSelect` with the rest: it draws the model as the app does. Hand the choice to your handler, which opens the Session with `host.createSession({ model: { provider, modelId } })`; to change the model of a Session that exists, `POST` `/sessions/<id>/switch-model` `{ provider, modelId }` through `transport`. Both reject with an error named `WorkbenchHostUnavailable` when the page is not shown in the app (opened on its own, or in an app too old to answer): fall back to the Project default.
-- `workbench.js` re-exports everything `@prismshadow/amsp` does, plus `apiBase` and `transport` for other reads of the signed-in user's door. Never write an absolute `/api/…` path into a page: a workbench on a machine is served under `/server/<machine>/api/…`, a reverse proxy may add a prefix of its own, and `apiBase` already says which.
-
-**The handler** gets the same records from `host.subscribe(sessionId, listener)`, which returns the function that stops them. It is live only: nothing from before the call, no history, so subscribe before `host.run`. A record is a `WorkbenchRecord` (`{ timestamp, type, payload: { type?, … }, origin? }`, from `@prismshadow/penguin-server/plugin`). Treat it as a trigger and keep `await host.sessionResult(sessionId)` as the authoritative snapshot:
-
-```ts
-create({ use }) {
-  const host = use.host;
-  const watching = new Map<string, () => void>();
-  const watch = (sessionId: string) => {
-    if (watching.has(sessionId)) return;
-    const stop = host.subscribe(sessionId, (record) => {
-      if (record.origin || record.payload.type !== "task_end") return;
-      void settleWhenIdle(sessionId).then((done) => {
-        if (!done) return; // a queued follow-up started: wait for its task_end
-        stop();
-        watching.delete(sessionId);
-      });
-    });
-    watching.set(sessionId, stop);
-  };
-  // create runs again whenever the workbench loads, and a reload ends every subscription.
-  for (const job of runningJobs(host.getState())) watch(job.sessionId);
-  // …and call watch(sessionId) before host.run, when a job starts and on every follow-up.
-}
-```
-
-- The main `task_end` arrives a moment before the Session reads idle, and until then `sessionResult` still says `running`. So `settleWhenIdle` waits a little for `host.sessionStatus(sessionId)` to read `idle`, then reads `sessionResult` and saves `completed` or `failed` with `host.setState` under the same read/modify/write lock as your routes. If the Session stays busy, a queued follow-up has started: return `false` and keep watching.
-- Keep the GET-time reconcile from *Background jobs*. Nothing is replayed: subscriptions end with a reload, a rollback, removal or a server restart (and `create` runs again only when the workbench next loads), and on their own once the Session has sat idle with nothing published for a while.
-- A listener that throws is logged once and keeps receiving. A Session outside this Project throws at `subscribe`.
-- If `.harness/plugin.d.ts` has no `subscribe`, the workbench was written against an older harness: delete `.harness/` and let the server write it again, then fix what the compiler reports.
-
-Never reach the Agent from a workbench through the Agent API: not `/api/amsp/v1`, not an Agent key, not the Agent's API switch or the key door. That door needs the owner to open the Agent, refuses the Sessions a workbench creates, and a key in a page is readable by everyone who opens it. The page SDK reads the signed-in user's own door, which needs nothing.
-
-To see what a page will see, start a turn through your handler and run `node "<this skill directory>/scripts/check.mjs" --follow <sessionId>`: it prints the Session's records as they arrive, one JSON line each, until the main conversation's `task_end` or for a minute at most.
+To show an answer while the Agent writes it, and to learn the moment a turn ends, a page follows the Session over AMSP with the page SDK. Read [reference/follow-the-agent.md](reference/follow-the-agent.md) before you write that part.
 
 ## Design a plugin
 
@@ -226,7 +247,7 @@ A **workbench's folder** is `workbenches/<id>/` in the package, and the installe
 ```
 package.json    "type": "module" and "penguin": { "version": "YYYY.MM.DD.N", "modules": [ …manifests ] } — no dependency to install
 index.ts        default export { modules: { <Name>: { create(ctx) } } } satisfies WorkbenchPackage — TypeScript only
-ui/             the workbench's pages and their assets, plain JS or TSX (see Pages in TSX); which of them are tabs is what the manifest contributes; the App Center's `colorIcon` is a file here when the manifest names one
+ui/             the workbench's pages, TSX (see Pages), and their assets; which of them are tabs is what the manifest contributes; the App Center's `colorIcon` is a file here when the manifest names one
 state.json      installed copy only: the workbench's own document, kept by the server across reloads, rollbacks and syncs
 .harness/       installed copy only, the server's: the types this workbench was written against (plugin.d.ts) and their interface table — read plugin.d.ts, never edit it; ui/ holds the types TSX pages compile against
 .build/         installed copy only, the server's: emitted JavaScript per revision (<revision>/ui/ for TSX pages), and status.json — the result of the last load; read it, never edit it
@@ -343,7 +364,7 @@ model selection and turn progress.
   activity and the answer as it arrives (*Follow the Agent live*). Offer Stop. For long
   tasks, show elapsed time. Label any time estimate as approximate and keep showing progress
   if it runs out. Keep the request on failure and offer Retry.
-- Keep the code small: separate UI, styles and handler logic. Use real empty, loading and error states;
+- Keep the code small, page and handler apart. Use real empty, loading and error states;
   never leave blank alert boxes or display internal errors as a successful answer.
 
 For an assistant, [try a real request and revision](reference/editors-and-chat.md#try-it-in-the-app).
@@ -359,80 +380,19 @@ A workbench's code has no build step of yours, no `tsconfig.json` (the package's
 
 One machine can run several harnesses — a release, a checkout, a platform someone pushed with interfaces of its own — and none of them is a version on npm, so `@prismshadow/penguin-server/plugin` is not a package here: the first time the server loads the folder it writes `.harness/plugin.d.ts`, rendered from ITS OWN interface table, and that is what the import resolves to. Create `package.json` and a minimal `index.ts`, let the server load it once, then read `.harness/plugin.d.ts` for the exact `WorkbenchHost` this harness offers. The server then leaves `.harness/` alone: it is the record of what the workbench was written against, and a later generation of the platform is COMPARED with it, by the TypeScript compiler, both for what the workbench requires and what it provides — a host method you rely on that has since gone is a load error naming it, not a failure on the first call. To move a workbench onto the harness that runs it now, delete `.harness/` and fix what the compiler then reports. In a copy installed from a plugin, every install deletes `.harness/` and the server writes it again, so a synced copy is always checked against the harness that runs it: read the installed copy's `.harness/plugin.d.ts`, and never put a `.harness/` in the package.
 
-### Pages in TSX
+### Pages
 
-Write a new page in TSX with the app's own components, as they are: no button, field, menu or card box of your own, and no CSS over their classes. Where one is missing, put it together from smaller ones and the `--ui-*` variables. Plain-JS pages keep working, with native controls. Before the first line, read [reference/components.md](reference/components.md) whole with `read_file` (a shell command's output is cut in the middle): every component a page usually needs with its props, the icons' names and the `--ui-*` variables. There is nothing to install and no bundler: when `ui/` holds a `.tsx` file, the server type-checks every `.ts`/`.tsx` under `ui/`, emits them into `.build/<revision>/ui/`, serves React and `@prismshadow/penguin-ui` beside the workbench, and writes their stylesheet link and an import map into the head of every HTML file under `ui/` (so write neither yourself). A page runs against the copy that checked it, offline too; a version in your `package.json` changes nothing.
+A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself is made of. There is no other way for a new page: no plain JS, no `@prismshadow/penguin-ui`, no page copied from an app that is installed already, whichever way that one is built.
 
-`ui/index.html` loads the emitted `app.js`, never `app.tsx`:
+1. **Copy a start**, a whole app with page and handler that loads as it is: `cp -R "<this skill directory>/starts/<start>/." <Workspace>/<name>/workbenches/<workbench_id>/`. `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet to fill in and print. Take the one nearest to the task, then change its names, data and words. Set `name`, the tab's `id` and its titles in `package.json`, and `lang` in `ui/index.html` to the language of the page's words.
+2. **For anything the start lacks**, find the line in *You meet this, read that* and read those files before you write: `kit/<part>.md`, `kit/flows/<flow>.md`.
+3. **Use each part as it is.** Its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, no box with a border and round corners where a `Card` or an `Item` belongs, and reach into no part (`[&_svg]:…`, `!`). Where a part is missing, put it together from smaller ones.
+4. **Lay out with classes, without a stylesheet.** Tailwind classes work on your own elements: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Colors come only from the theme's names: `bg-background`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`, `text-destructive`; in a chart `var(--chart-1)`. Write each class out whole in the source; a name put together while the page runs does nothing.
 
-```html
-<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="app.js"></script>
-  </body>
-</html>
-```
-
-`ui/app.tsx`:
-
-```tsx
-import { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { Badge, Button, EmptyState, Spinner } from "@prismshadow/penguin-ui";
-
-type Job = { id: string; title: string; status: "running" | "completed" | "failed" };
-const BADGE = {
-  running: { tone: "success", label: "Running" },
-  completed: { tone: "done", label: "Answered" },
-  failed: { tone: "danger", label: "Failed" },
-} as const;
-
-function App() {
-  const [jobs, setJobs] = useState<Job[] | "failed" | null>(null);
-  const load = () =>
-    fetch("../api/jobs")
-      .then((r) => (r.ok ? (r.json() as Promise<{ jobs: Job[] }>) : Promise.reject(r.status)))
-      .then((body) => setJobs(body.jobs), () => setJobs("failed"));
-  useEffect(() => void load(), []);
-
-  if (jobs === null) return <Spinner label="Loading" />;
-  if (jobs === "failed") {
-    const retry = <Button onClick={() => void load()}>Try again</Button>;
-    return <EmptyState title="The questions could not be loaded" action={retry} />;
-  }
-  if (jobs.length === 0) return <EmptyState title="No questions yet" />;
-  return (
-    <ul className="jobs">
-      {jobs.map((job) => (
-        <li key={job.id}>
-          <span>{job.title}</span>
-          <Badge tone={BADGE[job.status].tone}>{BADGE[job.status].label}</Badge>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(<App />);
-```
-
-`ui/style.css`, for your own elements only (*Theme*):
-
-```css
-.jobs { max-width: 40rem; margin: 2rem auto; padding: 0; list-style: none; }
-.jobs li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--ui-line); }
-```
-
-- **Imports.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` and `@prismshadow/penguin-ui` (no subpath), plus your own files under `ui/`, named with `.js` as NodeNext asks (`./list.js` for `list.tsx`). Anything else fails the load, naming the import: another npm package, a source file outside `ui/` (the handler's included: copy a shared type instead), a CSS import (`import "./style.css"`: link it in the HTML), and `x.ts` or `x.tsx` beside an `x.js` of the same name.
-- **Did it load.** A page's error, a broken import rule as much as a type error, lands in `.build/status.json` like the handler's and starts with `ui/<file>:<line>:<col>`, e.g. `ui/app.tsx:14:31 TS2322 …`; the previous version, pages included, keeps serving. The options are the server's (`strict`, ES2022, NodeNext, `jsx: react-jsx`, the DOM's types), so there is still no `tsconfig.json` to write.
-- **Exact props.** On a load with a `.tsx`, the server writes the types pages compile against into `.harness/ui/`: search `.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts` for a component or a prop that `reference/components.md` lacks, instead of guessing. The other packages there (`react-markdown`, `zustand`, …) are only what those props name: a page still cannot import them. Unlike `plugin.d.ts`, `.harness/ui/` is no record: the server rewrites it whenever the copy it serves changes, so never edit it. If a load with a `.tsx` leaves no `.harness/ui/` and no error, this harness predates TSX pages; if it fails saying this server has "no page runtime", it has none (a source checkout whose Web App was never built, say). Either way, write the page in plain JS.
-- **One kind per workbench.** Once `ui/` holds a `.tsx` file, every HTML page under it gets the components' stylesheet instead of `/workbench-ui.css`, so plain pages beside it lose their `wb-*` look: convert a workbench's pages together.
+- **The server sets up the rest**: stylesheet, fonts, light and dark, the user's theme, tooltips and the place for `toast.add(…)`. Write none of it. `createRoot(document.getElementById("root")!).render(<App />)` is enough, and `ui/index.html` loads the emitted `app.js`, never `app.tsx`.
+- **Imports.** `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react` for icons and `recharts` for charts, without a subpath, plus your own files under `ui/`, named with `.js` as NodeNext asks (`./list.js` for `list.tsx`). Anything else fails the load, naming the import: another npm package, a source file outside `ui/` (the handler's included: copy a shared type instead), a CSS import, and `x.ts` or `x.tsx` beside an `x.js` of the same name.
+- **Did it load.** A page's error, a broken import rule as much as a type error, lands in `.build/status.json` like the handler's and starts with `ui/<file>:<line>:<col>`, e.g. `ui/app.tsx:14:31 TS2322 …`; the previous version, pages included, keeps serving. The options are the server's (`strict`, ES2022, NodeNext, `jsx: react-jsx`, the DOM's types), so there is no `tsconfig.json` to write.
+- **Exact props** that `kit/<part>.md` lacks: after the first load, search `.harness/ui/node_modules/@prismshadow/penguin-kit/index.d.ts` instead of guessing. The server rewrites `.harness/ui/`, so never edit it.
 - **The page SDK** (*Follow the Agent live*) is served, not a file under `ui/`, so a literal `import("../sdk/workbench.js")` fails the check. Import it through a variable, which the compiler leaves alone, and type what you call:
 
 ```tsx
@@ -444,13 +404,9 @@ const loadSdk = () => import(SDK_URL).then((m) => m as PageSdk, () => null);
 
 ### Theme
 
-A workbench page is a separate document, so it inherits nothing from the app's stylesheet by itself. The Web App stamps the app's look onto the page's root on every load and every appearance change: `light`/`dark`, `data-theme` (`modern`, `geek` or `github`), `data-accent` (only when the theme paints that accent), `data-font-latin`, `data-font-cjk` and `data-font-mono`, the root font size, every `--ui-*` token of the app's token contract resolved as an inline style, and the app's bundled fonts with the user's own. Take every colour and font from the variables below and the page follows the user through every theme, accent, font and light/dark change; hardcode them and it clashes in one theme or another. Pick a status tone the way the app does: there is no busy tone, so a running item is `success` with the word "Running", waiting or queued is `attention`, failed is `danger`, and finished is `done` or `neutral`.
+A page that takes its colors from the kit follows the user through every theme, accent, font and light/dark change by itself. Pick a status the way the app does: `<Status status="running">`, `pending` for what waits, `success`, `warning`, `error`; color stands on the icon, not on the box around it.
 
-**A TSX page** (*Pages in TSX*) gets the components' stylesheet from the server, and the Web App leaves `/workbench-ui.css` out of it: no `--wb-*` variables, no `wb-*` classes. The components follow the theme by themselves and take their look from props such as `variant`, `tone` and `size` (`<Badge tone="done">Resolved</Badge>`). Style your own elements in a stylesheet of your own, under class names of your own, reading the tokens the components paint with: `--ui-canvas`, `--ui-surface`, `--ui-fg`, `--ui-fg-muted`, `--ui-line`, `--ui-accent`, `--ui-accent-fg`, `--ui-radius-md`, `--ui-font-mono`, `--ui-tone-<tone>-fg`, `-bg` and `-line`, and for a focus ring the whole line, `outline: var(--ui-focus-ring)`. No Tailwind classes on your own elements: only the classes the components use are compiled, so some would work by chance and the rest silently do nothing. No rules on bare elements (`button`, `input`, `table`): yours would beat the components' own, which sit in cascade layers, and for the same reason never link `/workbench-ui.css` into a TSX page.
-
-**A plain-JS page** gets `/workbench-ui.css` injected first in the head: a base stylesheet that styles plain HTML (headings, lists, forms, tables, code) to match the app and exposes `--wb-bg`, `--wb-surface`, `--wb-fg`, `--wb-muted`, `--wb-border`, `--wb-hover`, `--wb-accent`, `--wb-accent-fg`, `--wb-radius` (a box radius, not a pill), `--wb-font`, `--wb-mono`, the tone colours `--wb-tone-<tone>-fg`, `-bg` and `-line`, plus the classes `wb-primary` (a button), `wb-card`, `wb-rows`, `wb-row`, `wb-muted` and `wb-badge`, a status pill coloured by `data-tone` (`neutral` without one), e.g. `<span class="wb-badge" data-tone="done">Resolved</span>`. The `--wb-*` names are only ever added to, never renamed. The `--ui-*` tokens underneath are readable too, but they follow the app's token contract and can be renamed with it, and as inline styles on the root no stylesheet of yours overrides them: to restyle, redeclare `--wb-*` on `:root`. Your rules for an element or a class win over `/workbench-ui.css`, except that a `wb-primary` button keeps its colours; so any other button without a background, or with one of yours, needs its own hover. Write no `outline: none` for `:focus` without a ring of your own. Linking `/workbench-ui.css` yourself makes the page look right when opened outside the app too.
-
-**The page is see-through.** In the app a page's body paints nothing, so whatever the app shows under the chat — the theme's page colour, the Frost sheet, the user's wallpaper — shows through the page as it does under the conversation. Leave the body without a background to keep that. For a solid sheet (a drawing surface, a page that must not show an image behind it), paint the app's opaque page colour yourself: `body { background: var(--wb-canvas); }` on a plain page, `var(--ui-canvas)` in a TSX page's stylesheet. A background your own rules set always wins. Cards, inputs and buttons keep their own fills.
+**The page is see-through.** In the app a page's body paints nothing, so whatever the app shows under the chat — the theme's page colour, the Frost sheet, the user's wallpaper — shows through the page as it does under the conversation. Leave the body without a background to keep that. For a solid sheet (a drawing surface, a page that must not show an image behind it), give your outermost element `bg-background`. Cards, inputs and buttons keep their own fills.
 
 **A page can put its title and buttons on the app's top row.** In the app's window every page has them there. Yours keeps its own header unless you ask for the row: set `"titleRow": true` beside `src` in the tab's `renderer.iframe`, then post the whole row when the page starts and again each time anything on it changes. The app draws it in its own style and tells you what was pressed.
 
@@ -476,10 +432,8 @@ addEventListener("message", ({ source, origin, data }) => {
 
 - `buttons` holds buttons, menus (`menu`, groups of entries) and lists (`choices` with the `value` that holds). `icon` is `panel` or `play`; `primary` marks the one main action. Every button and entry takes `disabled`, and each `id` is used once. A text field never goes on the row: leave a search field in the page.
 - A message replaces the one before it: say all of the row again, with the buttons that are there now. `row: null` takes it back.
-- While the row shows what you said, the page's root has `data-title-row`. Put your header away with it, `:root[data-title-row] .page-header { display: none }`, and keep the header itself: a dock, a phone, the full page and an older app show no such row and set no attribute.
+- While the row shows what you said, the page's root has `data-title-row`. Put your header away with it, `in-data-title-row:hidden` on the `PageHeader`, and keep the header itself: a dock, a phone, the full page and an older app show no such row and set no attribute.
 - Until your first message the row has the app's name, so use the same name as the title of the first screen.
-
-Keep empty alerts hidden. A component rule such as `.notice { display: flex }` overrides the browser's default `[hidden]` styling; the shared stylesheet preserves `[hidden]`, and standalone custom CSS should do the same. Check both empty and populated states.
 
 ### Tabs are contributions
 
@@ -604,58 +558,8 @@ const { mtimeMs, size } = await stat(deck);
 
 ## Test a plugin
 
-### Unit testing using vitest
-
-Unit tests live under `test/*.test.ts` in the plugin package and run with `vitest run` (`"test": "vitest run"` in `package.json`), without starting a server or a desktop shell.
-
-- **Declarations and shipped files.** Rebuild `ifaces.json` first (`penguin plugin build`, or the package's own `build`), then check what the package declares: pass each skill directory under `skills/` to `validateSkillDir(dir)` from `@prismshadow/skills` (it validates `SKILL.md` frontmatter and body and returns `[]` on success), and pass the package directory to `readLibraryPackage(dir)` from `@prismshadow/penguin-core` to run the same checks the plugin library runs on load (version, `ifaces.json`, card fields, icon bytes, hook manifest and MCP declarations).
-- **Module logic.** Import your module functions directly and test command arguments, profile builders, parsers and failure paths with injected probes or mocked child processes so the suite runs deterministically on any host.
-
-### E2E testing using electron
-
-End-to-end tests drive a real PenguinHarness desktop shell over Playwright's Electron channel (`_electron.launch`, wrapped by `@penguinharness/penguin-testing-electron`) so UI contributions and registered capabilities are verified in an actual window instead of a mock:
-
-1. **Prepare an isolated instance.** Point `PENGUIN_HOME` and `PENGUIN_BROWSER_DATA_DIR` at a persistent path under the repository root — `<repo>/.data/penguin-testing-electron/penguin` and `<repo>/.data/penguin-testing-electron/chrome` (add `.data/` to `.gitignore`) — and seed project config and credentials from the current harness so the shell boots without interactive prompts and nothing of the user's own data root is touched.
-2. **Launch the shell and take the window.** Start Electron on the desktop entry with `_electron.launch` (or `launchHarness()` from the testing driver) and await `app.firstWindow()`, which returns a standard Playwright `Page`.
-3. **Install, assert, and clean up.** Link or install the plugin under test into the running instance, assert the rendered UI and behavior with Playwright locators and `expect` (or run the plugin's `@Component()` `TestUnit` declarations in the shell), then remove the plugin and close `app` in `finally` so the instance returns to a clean state. On Linux, run headless under Xvfb and skip cleanly (`describe.skipIf`) when no display is available.
-
-### Integration testing using a separate penguin instance
-
-An app's workbench is tested against the host it runs in (the check helper above). A plugin package you are building for others is tested the same way every deployment will see it: loaded by a real server through the plugin prefix. Run that against a **separate instance**, never against the user's own data root:
-
-1. Start an isolated instance with its own data root, on a free port. Pick a path to keep using, not the user's data root and not a temporary directory — a `.data/` directory inside the repository you are building the plugin in, for example `.data/penguin-plugin` (add it to `.gitignore`). The install cache, the linked plugins and the instance's own state are worth keeping across rounds of testing, and a directory the system may clean loses them:
-   ```bash
-   PENGUIN_HOME=<repo>/.data/penguin-plugin penguin server --port 7365
-   ```
-   `PENGUIN_HOME` moves the whole data root (`~/.penguin/data` by default) — a fresh one has no Project, no agents and no server yet, so nothing of the user's is touched. The first boot prints the first-login link; `penguin auth login --server http://127.0.0.1:7365 --user-id admin` signs in and sets a password. Between test rounds, stop the server with `penguin server stop --root <repo>/.data/penguin-plugin` (or Ctrl+C the supervisor) and start it again on the same `PENGUIN_HOME`: the linked plugins and everything the instance recorded are still there.
-2. Build the package and link it into that instance's plugin prefix — no publishing, no copying; the directory stays where you are editing it:
-   ```bash
-   penguin plugin build /path/to/your-plugin
-   PENGUIN_HOME=<repo>/.data/penguin-plugin penguin plugin link /path/to/your-plugin
-   ```
-   Any kind of plugin links: server modules, or Skills, hooks, MCP servers and workbenches alone. The command reads the directory as a plugin package first (a `package.json`, a built `ifaces.json`, contributions that pass the library's checks — the same read an install goes through) and refuses in place with the reason if it is not one. A link is a symlink into `<PENGUIN_HOME>/plugins/node_modules/`; the loader follows it to the real directory, so the loaded plugin is the files you are editing. It does not run the package's install scripts; dependencies you need are yours to install in the package directory.
-3. List the plugin where a Project can load it: on the Web App's **Plugins** page of that instance (install it on an agent from the library, or add it to the Project when the package carries server modules), or through `penguin plugin list --server http://127.0.0.1:7365`. A Project change re-assembles the App without a restart; the **Plugins** page row shows the version read from your directory, and a link row is marked as linked.
-4. Exercise the capability for real, then edit and reload: the Skills, hooks and workbenches a package contributes install on an agent (`penguin agent plugin add <name> --agent-id <id>`) — start a chat and check the behavior; the server modules it lists load with the next App — check the row's status and the server log. After an edit, rebuild `ifaces.json` if the declaration changed (`penguin plugin build`), then add it to the agent again or re-list it so the copy is refreshed; the page reads the new version straight from the directory. `penguin plugin remove <name>` removes the link and its record and leaves your directory untouched.
+Besides the checks in *Build an app*: unit tests with vitest, tests in the packaged app with Electron, and a separate instance for a package that carries server modules. See [reference/testing.md](reference/testing.md).
 
 ## Sharing a plugin
 
-The package is the same whatever way you share it: an npm package whose `package.json` carries npm's own fields only, whose entry declares its card, Skills, hook package, MCP servers and workbenches, whose default export may list the server modules it adds, and whose build writes that declaration into `ifaces.json` — the table every reader reads instead of running the package. Build and test it (*Test a plugin* above) before sharing. A package others build without PenguinHarness needs a build of its own: `"scripts": { "build": "penguin-kit build --project tsconfig.json --out ifaces.json" }` with `@prismshadow/penguin-core` and `typescript` in its `devDependencies`. Raise its npm `version`, and each changed workbench's `penguin.version`, before you share a change.
-
-Where plugins come from — four sources, four rules, which are also the four places a plugin you built can go:
-
-1. **The harness's own modules** are not yours to list or submit: they live in the main packages today and are being regrouped into per-function modules (the open pull request Prism-Shadow/penguin-harness#1550), and they will land in the repository's plugin library directory — they are part of PenguinHarness itself, not someone else's package. Yours is not one of these unless you are building the harness.
-2. **Built-in plugins** ship with PenguinHarness — one npm package per plugin, most of them developed in this repository under `plugins/`, the rest published from other repositories and pinned to one release — and are listed by category in the built-in library. They are already on the computer or server, so installing one on an agent downloads nothing and works offline. A plugin built around someone else's product carries a `use-` prefix (`use-firecrawl`), and a self-evolution toolkit's name ends in `-rsi-toolkit`.
-3. **Third-party plugins** are collected into the plugin index — one entry per pull request, under that repository's submission protocol (CONTRIBUTING.md is the authority; the steps are below). The server merges the index with its built-in list on the **Plugins** page; an entry is for discovery only, and the package still installs from the channel the entry names.
-4. **Your own or unlisted plugins** need no index at all: link a local directory into the server's plugin prefix with `penguin plugin link` — the directory stays where it is, referenced in place, loaded through the same path as an installed plugin (see *Integration testing using a separate penguin instance* above for the mechanics) — or upload a copy with `penguin plugin install <directory>`, as an app's package is (*Build an app*); for a published package, install it by npm name.
-
-**Listing in the index** (for anyone besides you) — the protocol's authority is the index repository's [CONTRIBUTING.md](https://github.com/Prism-Shadow/penguin-harness-plugins/blob/main/CONTRIBUTING.md); these steps drive it and do not restate its rules, and when they disagree, it wins:
-
-1. **Check one channel exists.** The entry needs at least one source the harness can fetch the tarball from: npm, or a `[[channels]]` table pointing at a GitHub release (or any tarball URL), per the index repository's `docs/manifest.md`. CI fetches each URL and checks the bytes hash to the entry's `integrity`; publish exactly those bytes. Entry-side facts (ESM, a loadable entry with an `activate` export, a license) are CI's to check — you fix what CI reports.
-2. **Let the tooling write the entry.** In a checkout of the index repository, run `pnpm install && pnpm new-entry <name>@<version>` for an npm channel. For a channels-only entry, write the `manifest.toml` yourself following `docs/manifest.md` (no `package-lock.json`). Never edit `integrity`.
-3. **Fill in `categories`** (1–3, from the index repository's `docs/categories.md`) **and `owners`** — the GitHub handles allowed to change this entry later, including yours. Everything else the tooling wrote; leave it.
-4. **Run `pnpm validate && pnpm check-npm`** and fix what they report. Nothing here executes a submission's code.
-5. **Open one pull request with exactly one entry** and stop there — review is human, CI decides the mechanical questions.
-
-Later: a new version is a new entry beside the old ones; moving is not possible — the path is its name, version and content; yanking and ownership transfers are in CONTRIBUTING.md. Changing this skill's sharing sections means keeping them in step with CONTRIBUTING.md — one change carries both.
-
-**The other three ways** need no pull request: add it to the repository's `plugins/` tree if it should ship with PenguinHarness (a proposal and a review, like any change to the repository); or leave it local and `penguin plugin link` it on the machines that need it; publish to npm (any name, your own scope included) for an installable-by-name release.
+When the user wants to give the plugin to others: [reference/sharing.md](reference/sharing.md).

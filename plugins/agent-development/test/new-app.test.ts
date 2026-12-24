@@ -1,6 +1,6 @@
 /**
- * Given an Agent that has just got the plugin and no app loaded yet, the components a page is made
- * of and their props are on its disk, at the path the guide names.
+ * Given an Agent that has just got the plugin and no app loaded yet, the guide's index is there, and
+ * what its lines name is on the disk: a file for each part and each flow, a whole app for each start.
  * Given a server that takes long to load an app, the check says so and reports the result.
  * Given a server that never answers, the check stops and says what to do.
  */
@@ -29,7 +29,7 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-it("the components and their props are on disk before any app is loaded", async () => {
+it("what the guide's index names is on disk before any app is loaded", async () => {
   await installPlugin(root, project, agent, (await readLibraryPackage(plugin))!);
   const state = path.join(agentDir(root, project, agent), "agent_state");
   const everything = await fs.readdir(state, { recursive: true });
@@ -37,11 +37,16 @@ it("the components and their props are on disk before any app is loaded", async 
 
   const skill = path.join(state, "skills/penguin-plugin");
   const guide = await fs.readFile(path.join(skill, "SKILL.md"), "utf8");
-  const pages = guide.slice(guide.indexOf("### Pages in TSX"));
-  const named = /\]\((reference\/components\.md)\)/.exec(pages)![1]!;
-  const list = await fs.readFile(path.join(skill, named), "utf8");
-  for (const name of ["Button", "CardHeader", "Table", "BarChart", "EmptyState", "Spinner"])
-    expect(list).toMatch(new RegExp(`^- \\*\\*${name}\\*\\* \`\\w`, "m"));
+  const [, index] = /<!-- generated:kit-index -->([^]*?)<!-- \/generated:kit-index -->/.exec(
+    guide,
+  )!;
+  const meet = /^- deleting something: ([\w, -]+); flow `([\w-]+)`$/m.exec(index!)!;
+  for (const part of meet[1]!.split(", "))
+    expect(await fs.readFile(path.join(skill, `kit/${part}.md`), "utf8")).toContain("## Usage");
+  const flow = await fs.readFile(path.join(skill, `kit/flows/${meet[2]!}.md`), "utf8");
+  expect(flow).toContain("## Guidelines");
+  for (const [, start] of index!.matchAll(/start `([\w-]+)`/g))
+    expect(await fs.readdir(path.join(skill, "starts", start!))).toContain("index.ts");
 });
 
 /** Runs the check against a server that answers the list of workbenches after `seconds`; its clock runs 100 times as fast. */
