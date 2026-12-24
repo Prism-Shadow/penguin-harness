@@ -1,7 +1,7 @@
 /**
- * What an empty conversation shows. On an employee's desk it is who sits there. The picture, the name, the title and
- * what they do, then the tickets they have open, each of which opens over the page. Every other
- * conversation shows the brand (start-brand.tsx).
+ * What an empty conversation shows. On an employee's desk it is who sits there: the picture, the
+ * name, the title and what they do, then the tickets they have open, each of which opens over the
+ * page. Every other conversation shows the brand (start-brand.tsx).
  */
 import { useEffect, useState } from "react";
 import type {
@@ -44,7 +44,7 @@ export function EmptyChat({ session }: { session: SessionInfo | undefined }) {
     (e) => session !== undefined && e.desk?.sessionId === session.sessionId,
   );
   if (currentOrg !== null && employee !== undefined)
-    return <EmptyDesk org={currentOrg} employee={employee} />;
+    return <EmptyDesk key={employee.agentId} org={currentOrg} employee={employee} />;
   // An organization's own conversation waits for the employees: the brand would give way to a face.
   const coming = session?.orgId !== undefined && orgChart === null && orgChartError === null;
   return coming ? null : <EmptyChatBrand />;
@@ -64,13 +64,10 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
     api
       .listOrgTickets(projectId, orgId)
       .then((res) => {
-        if (!left)
-          setTickets(
-            res.tickets.filter(
-              (t) =>
-                t.owner === `agent:${agentId}` && t.status !== "done" && t.status !== "rejected",
-            ),
-          );
+        // What is being worked on comes first.
+        const { in_progress: working, review, proposed } = res.columns;
+        const open = [...working, ...review, ...proposed];
+        if (!left) setTickets(open.filter((t) => t.owner === `agent:${agentId}`));
       })
       .catch(() => undefined);
     return () => {
@@ -78,9 +75,11 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
     };
   }, [projectId, orgId, agentId, version]);
   return (
-    <div className="flex h-full overflow-y-auto px-8 py-6">
-      <div className="m-auto flex w-full max-w-md flex-col items-center gap-6">
-        <div className="flex max-w-full flex-col items-center gap-3 text-center">
+    <div className="h-full overflow-y-auto px-8">
+      {/* As much room over the person as under them: the tickets come in later and move nobody. */}
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center">
+        <div className="flex-1" />
+        <div className="flex max-w-full flex-col items-center gap-3 py-6 text-center">
           <AgentAvatar
             id={agentId}
             size={72}
@@ -103,8 +102,8 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
             </ClampedText>
           )}
         </div>
-        {tickets.length > 0 && (
-          <div className="flex w-full flex-col items-center gap-1">
+        <div className="flex w-full flex-1 flex-col items-center gap-1 pb-6">
+          {tickets.length > 0 && (
             <GlideHighlight
               render={
                 <ItemGroup
@@ -132,17 +131,17 @@ function EmptyDesk({ org, employee }: { org: OrganizationSummary; employee: OrgE
                 </ItemButton>
               ))}
             </GlideHighlight>
-            {tickets.length > SHOWN && (
-              <Button
-                variant="link"
-                size="sm"
-                onClick={() => navigate(orgPagePath(projectId, orgId, "tickets"))}
-              >
-                {S.company.sessionList.moreTickets(tickets.length - SHOWN)}
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+          {tickets.length > SHOWN && (
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => navigate(orgPagePath(projectId, orgId, "tickets"))}
+            >
+              {S.company.sessionList.moreTickets(tickets.length - SHOWN)}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
