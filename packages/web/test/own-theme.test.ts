@@ -325,6 +325,12 @@ describe("the values a theme sets", () => {
       for (const [what, ground] of Object.entries(grounds)) {
         expect(contrast(text, ground), `${what} ${said}`).toBeGreaterThanOrEqual(3);
       }
+      // Quiet text, as in the approval's description, is no harder to read than the text itself.
+      const quietOn = [main, v["--ui-shell-field"] ?? colors.sidebar, card, code];
+      const reads = (ink: string) => Math.min(...quietOn.map((ground) => contrast(ink, ground)));
+      expect(reads(v["--ui-fg-muted"]!), `quiet ${said}`).toBeGreaterThanOrEqual(
+        Math.min(3, reads(text)),
+      );
       const mark = v["--ui-tone-attention-emphasis"];
       if (mark === undefined) continue;
       expect(contrast(mark, card), `sign ${said}`).toBeGreaterThanOrEqual(3);
@@ -334,6 +340,19 @@ describe("the values a theme sets", () => {
     }
     expect(tried).toBeGreaterThan(250);
     expect(mended).toBeGreaterThan(40);
+  });
+
+  it("are the text's own colour for quiet text that nothing quieter suits", () => {
+    const colors = { sidebar: "#082825", text: "#378b5c" };
+    const v = ownThemeValues(theme({ light: colors }), "light", BASE);
+    expect(contrast(v["--ui-fg-muted"]!, colors.sidebar)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("are adjusted at one press as far as they can be", () => {
+    const dark = theme({ light: { sidebar: "#1f2937" } });
+    const mended = withReadableText(dark, "light", BASE.light);
+    expect(checkColors(mended, "light", BASE.light).text).toBeGreaterThanOrEqual(4.5);
+    expect(withReadableText(mended, "light", BASE.light)).toBe(mended);
   });
 
   it("name the modes nobody could read", () => {

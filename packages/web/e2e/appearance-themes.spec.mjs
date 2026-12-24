@@ -236,6 +236,58 @@ test("text nobody could read is not saved: Save leads to the way to mend it", as
   await expect(page.getByRole("dialog", { name: "Name your theme" })).toBeVisible();
 });
 
+test("text unreadable in both modes is mended in one after the other", async ({ page }) => {
+  const own = { ...MOSS, light: { text: "#f0f0f0" }, dark: { text: "#333333" } };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const adjust = page.getByRole("button", { name: "Adjust" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await adjust.press("Enter");
+  // The button is gone with what it mended, and the keyboard's place is on the colour beside it.
+  await expect(adjust).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /, Text$/ })).toBeFocused();
+  await save.click();
+  await expect(page.getByText(/Not saved: in dark mode, text on .* can't be read/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  await expect(adjust).toBeFocused();
+  await adjust.press("Enter");
+  await expect(adjust).toHaveCount(0);
+  await save.click();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
+});
+
+test("text that no colour makes easy to read is adjusted once in each mode", async ({ page }) => {
+  // On a middle grey neither black nor white reaches the contrast asked for.
+  const grey = { main: "#777777", text: "#8a8a8a" };
+  const own = { ...MOSS, light: grey, dark: grey };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  // The accent has an Adjust of its own.
+  const adjust = page
+    .getByRole("alert")
+    .filter({ hasText: /^Text on/ })
+    .getByRole("button", { name: "Adjust" });
+  const faint = page.getByText(/^Text on .* has a contrast of/);
+  const mode = (name) => page.getByRole("radio", { name, exact: true });
+  for (const name of ["Light", "Dark"]) {
+    await mode(name).click();
+    await expect(faint).toBeVisible();
+    await adjust.click();
+    // As good as it gets: it is still said, and there is nothing more to press.
+    await expect(faint).toBeVisible();
+    await expect(adjust).toHaveCount(0);
+  }
+  // Each mode remembers its own.
+  await mode("Light").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+  await color(page, "Text", "#8a8a8a");
+  await expect(adjust).toBeVisible();
+  await mode("Dark").click();
+  await expect(faint).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+});
+
 test("the default look called back in the editor: go on editing, or leave", async ({ page }) => {
   const fonts = { latin: { name: "Zapf Dingbats", scale: 100 } };
   await open(page, {
@@ -324,7 +376,9 @@ async function importPack(page) {
           .replace(
             /^:root\[data-theme="e2e-pack"\] \{/m,
             ':root[data-theme="e2e-pack"]:not(.dark), :root[data-theme="e2e-pack"].dark {',
-          ),
+          )
+          // A dark card that lets its ground through.
+          .replace("--ui-surface: #36243f;", "--ui-surface: rgb(255 255 255 / 0.06);"),
       );
   }
   const imported = await page.request.post(`${BASE}/api/themes?replace=1`, {
@@ -344,7 +398,7 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
   try {
     await setAccountPrefs(page.request, {
       themeId: "e2e-pack",
-      ownThemes: [{ ...MOSS, base: "e2e-pack" }],
+      ownThemes: [{ ...MOSS, base: "e2e-pack", dark: { text: "#d8cfe0" } }],
       ownTheme: MOSS.id,
     });
     await page.reload();
@@ -354,6 +408,8 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     await expect(page.getByRole("button", { name: "#402e40, Text" })).toBeVisible();
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect(page.getByRole("button", { name: "#211d29, Main area" })).toBeVisible();
+    await expect.poll(() => value(page, "--ui-fg")).toBe("#d8cfe0");
+    await expect(page.getByText("only the preview shows it")).toHaveCount(0);
   } finally {
     await remove();
   }

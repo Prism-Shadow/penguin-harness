@@ -64,21 +64,20 @@ export function settledReveal(text: string, now: number): RevealState {
  * delta), but a large first delta can land in the same commit as the fragment, so a reply that
  * mounts with no more than two backlogs of text (twice what the rate shows in
  * {@link REVEAL_MAX_LAG_MS}) is a new one and is revealed from its start. One that mounts with
- * more — a reload — reveals only the last backlog again, so the text the reader has already seen
- * does not type itself out a second time. One that comes back on screen (a switch back into a
- * running Session) shows the `seen` characters the reader left it with, and only what has come
- * since is revealed.
+ * more (a reload), or that was `there` before its view came on screen (a switch back into a
+ * running Session), shows all it has: nobody watched that text arrive, and writing it out would
+ * roll the page through it. Only what comes from then on is revealed. Its live edge is cut like
+ * any other, so half a word or a lone list mark waits for the next delta.
  */
 export function startReveal(
   text: string,
   now: number,
   pace: { streaming: boolean; rate: number },
-  seen = 0,
+  there = false,
 ): RevealState {
   if (!pace.streaming || pace.rate <= 0) return settledReveal(text, now);
   const backlog = (pace.rate * REVEAL_MAX_LAG_MS) / 1000;
-  const opened = text.length <= 2 * backlog ? 0 : text.length - backlog;
-  const cursor = seen > 0 ? Math.min(seen, text.length) : opened;
+  const cursor = there || text.length > 2 * backlog ? text.length : 0;
   return {
     text,
     cursor,
