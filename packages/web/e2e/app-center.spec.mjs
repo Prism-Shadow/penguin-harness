@@ -78,6 +78,10 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   await page.getByRole("menuitem", { name: "Open full screen" }).click();
   await expect(page).toHaveURL(/\/app\/default_project\/penguin_support\/support$/);
   await page.getByRole("button", { name: "Exit full screen" }).click();
+  // Out of full screen the app is there, in its window, and the grid is one step back.
+  await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
+  await expect(appWindow.locator("iframe")).toBeVisible();
+  await page.goBack();
   await expect(page).toHaveURL(`${BASE}/apps`);
 
   await tile.click();
