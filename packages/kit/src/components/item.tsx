@@ -150,6 +150,30 @@ function Item({
   )
 }
 
+/**
+ * An Item that is one button as a whole: a row that opens what it names, over the page or beside it.
+ * A row that leads to a page is a link instead (`<Item render={<Link />}>`). Its props are the
+ * button's. In a list, wrap the rows in GlideHighlight for the hover fill.
+ */
+function ItemButton({
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"button"> & VariantProps<typeof itemVariants>) {
+  return (
+    <Item
+      variant={variant}
+      size={size}
+      className={cn("text-start", className)}
+      render={<button type="button" {...props} />}
+    >
+      {children}
+    </Item>
+  )
+}
+
 const itemMediaVariants = cva(
   "pk-item-media flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
   {
@@ -225,6 +249,7 @@ const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center j
 
 export {
   Item,
+  ItemButton,
   ItemMedia,
   ItemContent,
   ItemActions,

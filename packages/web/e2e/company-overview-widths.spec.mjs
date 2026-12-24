@@ -2,9 +2,8 @@
  * The company's overview at every width.
  *
  * - Given an inbox with something of every kind and the largest text, in Chinese or English, when
- *   the window goes from 1440 down to 390 px and back, then the page never scrolls sideways, and the
- *   inbox's filter shows each of its options whole, inside the page, on one row wherever one row
- *   has the room, whichever way the window came.
+ *   the window goes from 1440 down to 390 px and back, then the page never scrolls sideways, and
+ *   each figure of the line under the mission stands whole inside the page.
  */
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -12,7 +11,7 @@ import { watchSocket } from "./api-socket.mjs";
 import { openShellPage, shellPages } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
-/** Every 40 px, and the two widths at which the filter once stood past the page's edge. */
+/** Every 40 px, and a phone's width. */
 const DOWN = [...Array.from({ length: 27 }, (_, i) => 1440 - 40 * i), 790, 390].sort(
   (a, b) => b - a,
 );
@@ -59,35 +58,19 @@ test("the overview fits its window at every width with the largest text", async 
     await setAccountPrefs(page.request, { lang, textSize: "xl" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openShellPage(page, overview);
-    const filter = page.locator('[data-slot="section-action"] [data-slot="segmented"]');
-    await expect(filter.getByRole("radio").first()).toBeVisible();
+    const figures = page.getByRole("button", { name: /5 (位员工|employees)/ }).locator("..");
+    await expect(figures).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(60);
-      const past = await filter.evaluate((well) => {
-        const frame = well.closest('[data-slot="page-frame"]');
+      const past = await figures.evaluate((line) => {
+        const frame = line.closest('[data-slot="page-frame"]');
         const edge = frame.getBoundingClientRect();
-        const options = [...well.querySelectorAll('[data-slot="segmented-item"]')];
-        // A label's own width: in two rows the options are stretched.
-        const wide = Math.max(
-          ...options.map((el) => {
-            const label = document.createRange();
-            label.selectNodeContents(el);
-            const { paddingLeft, paddingRight } = getComputedStyle(el);
-            const inset = parseFloat(paddingLeft) + parseFloat(paddingRight) + 2;
-            return label.getBoundingClientRect().width + inset;
-          }),
-        );
-        const oneRow = options.length * (wide + 3) + 3;
-        const room = well.closest('[data-slot="section-header"]').clientWidth;
         return [
           ...(frame.scrollWidth > frame.clientWidth
             ? [`the page scrolls by ${frame.scrollWidth - frame.clientWidth}`]
             : []),
-          ...(well.hasAttribute("data-wrap") && oneRow + 2 < room
-            ? [`two rows, though one of ${Math.round(oneRow)} px fits in ${room}`]
-            : []),
-          ...options
+          ...[...line.children]
             .filter((el) => {
               const { left, right } = el.getBoundingClientRect();
               const cut = el.scrollWidth > el.clientWidth + 1;
