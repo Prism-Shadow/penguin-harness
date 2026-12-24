@@ -28,7 +28,8 @@ const LEAST_GAIN = 8;
 /** SHA-256 of each pool file, frozen before the first run it is used for. */
 const FROZEN: Readonly<Record<string, string>> = {
   "refund-bot.zh": "9883172724e627f9c5fad98bcb012ff0d065bdc3b21062059764ba0f4d30a831",
-  "refund-bot.en": "e634a7daea8d382976f19fb636a002e0fc421b54439830514e42d917f8c2affa",
+  // Holds no program made with the mode off yet, so every English run is refused until it does.
+  "refund-bot.en": "ba6df5052a98b5c4b58c4ed9c32aab0ba9d5dc454654e59c09bc105198d3edd3",
 };
 
 interface Input {
