@@ -11,8 +11,9 @@
  * - And of the content card only the start edge moves: its top, its end and its bottom never do.
  * - And the page's surface comes up over the whole window with that edge, on every frame, and goes
  *   with it: hidden, the window is one surface, and open, a card on the chrome.
- * - And hidden, what the card's edge said is still seen: a hairline under the bar while something is
- *   scrolled under it, the panels' lines out to the window's edges, and a page down to its bottom.
+ * - And folded, what the card's edge said is still seen: a hairline under the bar while something is
+ *   scrolled under it, the panels' lines from the icons out to the window's edges, and a page down to
+ *   its bottom.
  * - And every control on screen can be pressed where it stands, in both states, from the frame in
  *   which the edge arrives; folded, a channel's unread count is a dot at its icon's corner.
  * - And a notice of the shell's stands under the row, whose title and actions stay on it.
@@ -612,7 +613,7 @@ test("a full page has its title on the row, after the traffic lights", async ({ 
   expect(box.x).toBeCloseTo(card.x, 0);
 });
 
-test("with the sidebar hidden a page runs to the window's bottom, with a hairline under the bar once it is scrolled", async ({
+test("with the sidebar folded a page runs to the window's bottom, with a hairline under the bar once it is scrolled", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -629,11 +630,11 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
     el.firstElementChild.append(more);
   });
   const row = await page.evaluate(() => window.__fold.sample().contentTop);
-  /** The line's pixel in the window's first column, over the gap beside the page, and one above it. */
+  /** The line's pixel where the page begins beside the icons, under the open sidebar, and one above it. */
   const line = async () => {
     const [on, over] = await colours(page, [
-      [0, row - 0.5],
-      [0, row - 8],
+      [60, row - 0.5],
+      [60, row - 8],
     ]);
     return on !== over;
   };
@@ -734,8 +735,8 @@ test("a panel's scroller under the bar draws the hairline too, and only while it
   const line = async () => {
     await page.waitForTimeout(400);
     const [on, over] = await colours(page, [
-      [0, row - 0.5],
-      [0, row - 8],
+      [60, row - 0.5],
+      [60, row - 8],
     ]);
     return on !== over;
   };
@@ -758,7 +759,9 @@ test("a panel's scroller under the bar draws the hairline too, and only while it
   expect(await line(), "closed").toBe(false);
 });
 
-test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
+test("with the sidebar folded the panels' lines run from its icons to the window's edges", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "fold_lines", P);
   await prepare(page, {});
   const chat = await conversation(page);
@@ -776,7 +779,7 @@ test("with the sidebar hidden the panels' lines run to the window's edges", asyn
   };
   const [, bottom] = await at("bottom");
   const sides = async () => [
-    await drawn([1, bottom + 0.5], [1, bottom - 6]),
+    await drawn([60, bottom + 0.5], [60, bottom - 6]),
     await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
   ];
   expect(await sides(), "open").toEqual([false, false]);
