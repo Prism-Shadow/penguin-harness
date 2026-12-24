@@ -10,30 +10,24 @@
  * own configured/enabled state); enabling one channel while another is enabled is gated
  * with a "turn that one off first" hint (the server refuses it too, 409).
  *
- * It is drawn as the kit's settings form (Tabs per channel; FieldGroups of Fields, Switch rows
- * and a FieldSeparator between connection, credentials and delivery; an Accordion of help
- * under the save area). The connection comes first and the credential fields trail it: the
- * channels' field lists differ in length, so controls placed under the fields would move on
- * every switch. The channel's leading credential field says, under it, where that channel
- * issues the credential. Secrets: the field always starts empty, a stored secret shows as its
- * mask with a "clear stored …" checkbox (typing unchecks it; applied on Save), blank keeps the
- * stored value — and clearing requires the channel's connection to be disabled first. The
- * connection switch IS the bind/unbind control — enabling binds the bot to this conversation,
- * turning it off releases it, and the credentials stay saved through both, so several
- * conversations may keep one bot saved and take turns holding it (the server refuses a second
- * live one with 409 `account_enabled_elsewhere`). The switch's description says so, and the
- * "what binding does" help states it in full.
+ * A channel with nothing stored shows the steps of a first connection, in the order one does them
+ * (the kit's Stepper): prepare the bot at the platform, hand over its credentials (typed, or by a
+ * scan), write to it. One button saves the credentials and binds the bot; a finished scan binds it
+ * by itself. While another channel holds the connection the button only saves, and a line says why.
  *
- * This file is the shell, and names no channel: the picker, the connection controls, the
- * probes, the delivery rows and the FAQ frame are the same on every channel, and whatever is
- * not — a channel's fields, how its draft validates and saves, its probe, its copy — is that
- * channel's half of the form (`channels/<name>/`, listed once in `channels/registry.ts`).
+ * A channel with stored credentials shows the connection: the switch, its state and the probes, then
+ * the delivery switches, then the credentials in a fold. The connection switch IS the bind/unbind
+ * control: enabling binds the bot to this conversation, turning it off releases it, and the
+ * credentials stay saved through both, so several conversations may keep one bot saved and take
+ * turns holding it (the server refuses a second live one with 409 `account_enabled_elsewhere`).
  *
- * Two channels lead their section with scan-to-connect, after which the server holds the
- * credentials without them ever passing through this browser. On QQ (`qq-scan-connect.tsx`)
- * the typed fields stay below the QR as the fallback; on WeChat
- * (`wechat-scan-connect.tsx`) there are no fields at all, because the bot token has no other
- * source — so that channel's section is the QR, the stored-token row, and nothing else.
+ * Secrets: the field always starts empty, a stored secret shows as its mask with a "clear stored …"
+ * checkbox (typing unchecks it; applied on Save), blank keeps the stored value, and clearing
+ * requires the channel's connection to be disabled first.
+ *
+ * This file is the shell, and names no channel: whatever differs (a channel's steps, fields, how
+ * its draft validates and saves, its probe, its copy) is that channel's half of the form
+ * (`channels/<name>/`, listed once in `channels/registry.ts`).
  *
  * The GET is re-polled while the host shows the editor (the hook's `poll` flag) so
  * connect/error flips show up live.
@@ -44,14 +38,14 @@
  * (`messaging-binding-cache.ts`) read-only under a notice naming the machine's state. Turning a
  * bot on asks this server first which servers already hold it, and refuses when another one does.
  *
- * Under the settings commit model the credentials and the delivery switches are one record per
- * channel: they wait for Save, which is live once the selected channel's form differs from what
- * is stored. Pressing it checks the form (the kit's Forms pattern): each missing or malformed
- * value is said under its field with what to put there, and nothing is sent; after that press
- * the fields are rechecked as they change. The connection switch is the instant
- * control beside them, gated while the form holds unsaved edits. Each host registers the
- * editor's unsaved edits with the shared guard under a scope of its own, so leaving it asks
- * first — the dialog's close, the dock tab's ×, a route change.
+ * Under the settings commit model a delivery switch writes itself, and the credentials wait for Save,
+ * which hosts show once the selected channel's form differs from what
+ * is stored. Pressing it (or Connect) checks the form (the kit's Forms pattern): each missing or
+ * malformed value is said under its field with what to put there, and nothing is sent; after that
+ * press the fields are rechecked as they change. The connection switch is the instant control
+ * beside them, gated while the form holds unsaved edits. Each host registers the editor's unsaved
+ * edits with the shared guard under a scope of its own, so leaving it asks first: the dialog's
+ * close, the dock tab's ×, a route change.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -73,13 +67,28 @@ import {
   ClampedText,
   ClampedTextContent,
   ClampedTextTrigger,
-  Field,
-  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldSeparator,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
   Status,
+  Stepper,
+  StepperContent,
+  StepperDescription,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
   Switch,
   Tabs,
   TabsContent,
@@ -132,10 +141,6 @@ const STATUS_POLL_MS = 3000;
 
 /** How long the hint line holds its attention colour after a click on the gated switch. */
 const HINT_EMPHASIS_MS = 1500;
-
-/** What a focus hand-off may land on inside the scan block; the first match wins. */
-const FOCUSABLE =
-  "button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
 
 /** The kit's status for each connection state: its icon carries the state with the word. */
 const STATUS_OF: Record<MessagingRuntimeStatus["state"], RunStatus> = {
@@ -238,34 +243,39 @@ export interface MessagingBindingEditorState {
   /**
    * A flow OUTSIDE the form saved this channel's binding — either scan-to-connect, whose
    * credentials never pass through the browser. Folds the result into that channel's facts
-   * and the form baseline, exactly as a Save would.
+   * and the form baseline as a Save would, and turns the bot on: a scan asks for the connection.
    */
   adoptBinding(binding: MessagingBindingInfo): void;
   save(): Promise<void>;
+  /** Writes one delivery switch of the selected channel at once, with the stored credentials kept. */
+  setDelivery(patch: Partial<MessagingDeliveryFields>): Promise<void>;
+  /** A delivery switch is being written; a second flip waits for it. */
+  delivering: boolean;
+  /**
+   * A first connection in one press: stores the selected channel's credentials and, unless another
+   * channel holds the connection, turns this one on.
+   */
+  connect(): Promise<void>;
+  /** The channel's credentials are stored: the panel shows the connection rather than its steps. */
+  configured: boolean;
+  /** The channel that holds this conversation's connection, if any. */
+  enabledChannel: MessagingChannel | null;
   toggleEnabled(next: boolean): Promise<void>;
   testConnection(): Promise<void>;
   sendTestMessage(): Promise<void>;
 }
 
-/** Where a click on the prerequisite-gated switch moves focus. */
-export type EnableFocus = "scan" | "credential" | "save";
-
 /** The unmet prerequisite that keeps the selected channel from being enabled. */
 export interface EnablePrerequisite {
   /** The sentence the hint line shows, and a click on the switch repeats as a toast. */
   hint: string;
-  /**
-   * Where that click sends focus: the QR block on the scan channels, the first empty
-   * credential field on the typed ones, or the Save action. Null when the fix is turning
-   * another channel off, which is not on this form.
-   */
-  focus: EnableFocus | null;
+  /** The click lands on Save; false when the fix is turning another channel off, not on this form. */
+  toSave: boolean;
 }
 
 /**
- * Why the selected channel cannot be enabled yet, strongest reason first: another channel
- * holds the connection, no credential is stored, the form has unsaved edits. Null when it can,
- * and always while it is enabled: turning a live connection off is never gated.
+ * Why a channel with stored credentials cannot be enabled yet, strongest reason first: another
+ * channel holds the connection, the form has unsaved edits. Null when it can, and always while it is enabled: turning a live connection off is never gated.
  */
 export function enablePrerequisite({
   channel,
@@ -274,7 +284,7 @@ export function enablePrerequisite({
   dirty,
 }: {
   channel: MessagingChannel;
-  facts: Pick<MessagingChannelFacts, "enabled" | "secretConfigured">;
+  facts: Pick<MessagingChannelFacts, "enabled">;
   /** The channel enabled on this Session, if any. */
   enabledChannel: MessagingChannel | null;
   /** Unsaved edits on the selected channel's form. */
@@ -284,17 +294,10 @@ export function enablePrerequisite({
   if (enabledChannel !== null && enabledChannel !== channel) {
     return {
       hint: S.messaging.otherEnabledHint(S.messaging.channelName[enabledChannel]),
-      focus: null,
+      toSave: false,
     };
   }
-  if (!facts.secretConfigured) {
-    return {
-      hint: S.messaging.credentialMissingHint[channel],
-      // The scan block on the channels that lead with one, else the first typed field.
-      focus: channelForm(channel).enableFocus,
-    };
-  }
-  if (dirty) return { hint: S.messaging.saveBeforeEnable, focus: "save" };
+  if (dirty) return { hint: S.messaging.saveBeforeEnable, toSave: true };
   return null;
 }
 
@@ -332,6 +335,7 @@ export function useMessagingBinding(
   const [channels, setChannels] = useState<ChannelFactsMap>(emptyFacts);
   const [busy, setBusy] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [delivering, setDelivering] = useState(false);
   const [testing, setTesting] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const saveButtonId = useId();
@@ -477,8 +481,8 @@ export function useMessagingBinding(
     );
   };
 
-  /** One channel's PUT/state response lands only in that channel's facts + form baseline. */
-  const applyChannel = (
+  /** What a write answered, as that channel's facts and as what is remembered of the machine. */
+  const noteAnswer = (
     channel: MessagingChannel,
     binding: MessagingBindingInfo | null,
     status: MessagingRuntimeStatus,
@@ -488,6 +492,15 @@ export function useMessagingBinding(
       const others = known.current.bindings.filter((entry) => entry.binding.channel !== channel);
       remember({ bindings: binding === null ? others : [...others, { binding, status }] });
     }
+  };
+
+  /** One channel's PUT/state response lands only in that channel's facts + form baseline. */
+  const applyChannel = (
+    channel: MessagingChannel,
+    binding: MessagingBindingInfo | null,
+    status: MessagingRuntimeStatus,
+  ): void => {
+    noteAnswer(channel, binding, status);
     if (binding !== null) {
       const sub = { [channel]: bindingsToForm([binding])[channel] } as Partial<MessagingFormState>;
       setForm((prev) => (prev ? { ...prev, ...sub } : prev));
@@ -538,9 +551,9 @@ export function useMessagingBinding(
     }
   };
 
-  /** Save = persist the selected channel's credentials (no connection side effect; the toggle owns that). */
-  const save = async () => {
-    if (built === null) return;
+  /** Persists the selected channel's credentials and preferences; what was stored, or null when nothing was. */
+  const store = async (): Promise<MessagingBindingInfo | null> => {
+    if (built === null) return null;
     setSubmitted(true);
     if (!built.ok) {
       // The fields mark themselves invalid on this render; put the caret in the first.
@@ -551,35 +564,83 @@ export function useMessagingBinding(
           )
           ?.focus(),
       );
-      return;
+      return null;
     }
     setBusy(true);
     try {
       const res = await channelForm(built.channel).put(sessionId, built.body);
       applyChannel(built.channel, res.binding, res.status);
       setSubmitted(false);
-      toastSuccess(S.common.saved);
+      return res.binding;
     } catch (e) {
       toastApiError(e);
+      return null;
     } finally {
       setBusy(false);
     }
   };
 
+  /** Save has no connection side effect: the switch owns that. */
+  const save = async () => {
+    if ((await store()) !== null) toastSuccess(S.common.saved);
+  };
+
   /**
-   * The Switch: connect/disconnect the SELECTED channel with its stored credentials. Turning it
+   * One delivery switch, on the gesture. Form and baseline move together, so it never counts as an
+   * edit, and credentials being typed beside it stay as they are; a refused write moves both back.
+   */
+  const setDelivery = async (patch: Partial<MessagingDeliveryFields>) => {
+    if (form === null || baseline === null || delivering) return;
+    const channel = form.channel;
+    const before = baseline[channel];
+    const move = (part: Partial<MessagingDeliveryFields>) => {
+      const moved = (prev: MessagingFormState | null) =>
+        prev && ({ ...prev, [channel]: { ...prev[channel], ...part } } as MessagingFormState);
+      setForm(moved);
+      setBaseline(moved);
+    };
+    const stored = formToPut(
+      { ...baseline, channel, [channel]: { ...before, ...patch } } as MessagingFormState,
+      true,
+    );
+    if (!stored.ok) return;
+    setDelivering(true);
+    move(patch);
+    try {
+      const res = await channelForm(channel).put(sessionId, stored.body);
+      noteAnswer(channel, res.binding, res.status);
+    } catch (e) {
+      move({
+        linePerMessage: before.linePerMessage,
+        finalReplyOnly: before.finalReplyOnly,
+        renderMarkdown: before.renderMarkdown,
+      });
+      toastApiError(e);
+    } finally {
+      setDelivering(false);
+    }
+  };
+
+  const connect = async () => {
+    const binding = await store();
+    if (binding === null) return;
+    if (enabledChannel === null) await enable(binding.channel, accountIdOf(binding), true);
+    else toastSuccess(S.common.saved);
+  };
+
+  /**
+   * Connects or disconnects one channel with its stored credentials (the switch, Connect, a scan). Turning it
    * on asks this server first which servers already hold that bot: one other than the binding's
    * own refuses here, before anything is sent to it, and machines that could not be asked are
    * named once the enable has gone through.
    */
-  const toggleEnabled = async (next: boolean) => {
+  const enable = async (channel: MessagingChannel, accountId: string | null, next: boolean) => {
     setToggling(true);
     setNote(null);
     try {
       let unasked: MessagingUnreachableMachine[] = [];
-      const accountId = facts.accountId;
       if (next && accountId !== null && projectId !== null) {
-        const found = await api.getMessagingAccountHolders(projectId, selected, accountId);
+        const found = await api.getMessagingAccountHolders(projectId, channel, accountId);
         const conflict = holderConflict(found.holders, machineId);
         if (conflict !== null) {
           toastError(S.messaging.accountHeldOn(conflict.alias));
@@ -587,11 +648,11 @@ export function useMessagingBinding(
         }
         unasked = found.unreachable;
       }
-      const res = await api.setMessagingBindingState(sessionId, selected, next);
-      applyChannel(selected, res.binding, res.status);
+      const res = await api.setMessagingBindingState(sessionId, channel, next);
+      applyChannel(channel, res.binding, res.status);
       const unchecked = res.binding?.enabled === true ? holdersNote(unasked, machineId) : null;
-      if (unchecked !== null) setNote({ channel: selected, text: unchecked });
-      onChanged?.(sessionId, next && res.binding?.enabled === true ? selected : null);
+      if (unchecked !== null) setNote({ channel, text: unchecked });
+      onChanged?.(sessionId, next && res.binding?.enabled === true ? channel : null);
     } catch (e) {
       toastApiError(e);
     } finally {
@@ -599,7 +660,9 @@ export function useMessagingBinding(
     }
   };
 
-  // Enabling needs a saved credential, no unsaved edits, and the other channels dark;
+  const toggleEnabled = (next: boolean) => enable(selected, facts.accountId, next);
+
+  // Enabling needs no unsaved edits, and the other channels dark;
   // disabling is always allowed. Nothing gates a switch that cannot be pressed at all.
   const enableGate = live
     ? enablePrerequisite({ channel: selected, facts, enabledChannel, dirty })
@@ -627,9 +690,16 @@ export function useMessagingBinding(
     toggleBusy: toggling || busy,
     enableGate,
     saveButtonId,
-    adoptBinding: (binding) =>
-      applyChannel(binding.channel, binding, channels[binding.channel].status),
+    adoptBinding: (binding) => {
+      applyChannel(binding.channel, binding, channels[binding.channel].status);
+      if (enabledChannel === null) void enable(binding.channel, accountIdOf(binding), true);
+    },
     save,
+    setDelivery,
+    delivering,
+    connect,
+    configured: facts.secretConfigured,
+    enabledChannel,
     toggleEnabled,
     testConnection,
     sendTestMessage,
@@ -637,10 +707,8 @@ export function useMessagingBinding(
 }
 
 /**
- * One saved delivery preference, as a settings row: the label, its semantics behind the label's
- * "?" (the kit's FieldLabel `info`), and the switch. What the option does to a reply is meaning
- * rather than formatting — read once, then stepped over on every later visit — which is what
- * puts it behind the "?" instead of under the row.
+ * One delivery preference: a row with its switch, written as it is flipped, and its semantics behind the label's "?".
+ * What the option does to a reply is read once, then stepped over on every later visit.
  */
 function DeliveryOptionRow({
   id,
@@ -652,30 +720,31 @@ function DeliveryOptionRow({
 }: {
   id: string;
   label: string;
-  /**
-   * The semantics behind the "?". A node rather than a string because one channel's answer
-   * needs a second paragraph.
-   */
+  /** A node rather than a string because one channel's answer needs a second paragraph. */
   help: ReactNode;
   checked: boolean;
-  /** The binding's machine is out of reach: the row shows what was saved and takes no change. */
+  /** A write is in flight, or the binding's machine is out of reach. */
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Field orientation="horizontal" data-disabled={disabled || undefined}>
-      <FieldContent>
-        <FieldLabel htmlFor={id} info={help}>
-          {label}
-        </FieldLabel>
-      </FieldContent>
-      <Switch
-        id={id}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={(next) => onChange(next)}
-      />
-    </Field>
+    <Item size="sm" data-disabled={disabled || undefined}>
+      <ItemContent>
+        <ItemTitle>
+          <FieldLabel htmlFor={id} info={help}>
+            {label}
+          </FieldLabel>
+        </ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          id={id}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={(next) => onChange(next)}
+        />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -704,7 +773,7 @@ function BindingWhere({ b }: { b: MessagingBindingEditorState }) {
 function StatusLine({ children }: { children: ReactNode }) {
   return (
     <ClampedText lines={2}>
-      <ClampedTextContent render={<p />} className="text-sm wrap-break-word text-muted-foreground">
+      <ClampedTextContent render={<p />} className="text-xs wrap-break-word text-muted-foreground">
         {children}
       </ClampedTextContent>
       <ClampedTextTrigger />
@@ -712,10 +781,112 @@ function StatusLine({ children }: { children: ReactNode }) {
   );
 }
 
+/** A list of things to do, in order. */
+function SetupSteps({ steps }: { steps: readonly string[] }) {
+  return (
+    <ol className="list-decimal space-y-1 ps-4">
+      {steps.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+  );
+}
+
 /**
- * The connection, as the settings-form block draws an instant control: the switch row (its
- * label, what flipping it does, and what keeps it from turning on), then what the connection is
- * right now — the status, the connection's own observations and failures — then the two probes.
+ * A first connection, in the order one does it: the bot at the platform, its credentials here, a
+ * message to it. The steps say where one stands by what is on the form: with a credential typed,
+ * the bot exists.
+ */
+function FirstConnection({
+  b,
+  spec,
+  started,
+  readOnly,
+  children,
+}: {
+  b: MessagingBindingEditorState;
+  spec: ReturnType<typeof channelForm>;
+  /** Something is typed on the form. */
+  started: boolean;
+  readOnly: boolean;
+  /** The channel's credential section, given the button that sends typed credentials. */
+  children: (submit: ReactNode) => ReactNode;
+}) {
+  const per = spec.copy();
+  const { source, tutorial } = spec;
+  const rule = spec.rule?.();
+  const prepared = per.setupTitle === undefined;
+  const working = b.busy || b.toggling;
+  const connects = b.enabledChannel === null;
+  return (
+    <Stepper orientation="vertical" value={started && !prepared ? 1 : 0}>
+      {!prepared && (
+        <StepperItem>
+          <StepperIndicator />
+          <StepperContent className="flex-1 gap-2">
+            <StepperTitle>{per.setupTitle}</StepperTitle>
+            <div className="text-muted-foreground">
+              <SetupSteps steps={per.setupSteps} />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {source !== null && <ExternalLink href={source.href} label={source.label()} />}
+              {tutorial !== null && <ExternalLink href={tutorial} label={S.messaging.tutorial} />}
+            </div>
+          </StepperContent>
+        </StepperItem>
+      )}
+      <StepperItem>
+        <StepperIndicator />
+        <StepperContent className="flex-1 gap-3">
+          <StepperTitle>{per.connectTitle}</StepperTitle>
+          {prepared && (
+            <div className="text-muted-foreground">
+              <SetupSteps steps={per.setupSteps} />
+            </div>
+          )}
+          {per.connectHint !== undefined && <FieldDescription>{per.connectHint}</FieldDescription>}
+          <FieldGroup>
+            {children(
+              <div className="flex flex-col items-start gap-2">
+                <Button
+                  variant={spec.scanFirst === true ? "outline" : "default"}
+                  disabled={working || readOnly}
+                  onClick={() => void b.connect()}
+                >
+                  {connects
+                    ? working
+                      ? S.messaging.status.connecting
+                      : S.messaging.connect
+                    : working
+                      ? S.common.saving
+                      : S.common.save}
+                </Button>
+                {b.enabledChannel !== null && (
+                  <FieldDescription>
+                    {S.messaging.otherEnabledHint(S.messaging.channelName[b.enabledChannel])}
+                  </FieldDescription>
+                )}
+              </div>,
+            )}
+          </FieldGroup>
+        </StepperContent>
+      </StepperItem>
+      <StepperItem>
+        <StepperIndicator />
+        <StepperContent className="flex-1">
+          <StepperTitle>{per.finishTitle}</StepperTitle>
+          <StepperDescription>{per.finishHint}</StepperDescription>
+          {rule !== undefined && <StepperDescription>{rule}</StepperDescription>}
+        </StepperContent>
+      </StepperItem>
+    </Stepper>
+  );
+}
+
+/**
+ * The connection of a channel with stored credentials: the switch (what flipping it does, and what
+ * keeps it from turning on), what the connection is right now with its own observations and
+ * failures, and the two probes.
  */
 function ConnectionSection({
   b,
@@ -740,155 +911,170 @@ function ConnectionSection({
   const sendDisabled =
     b.sendingTest || b.busy || status.state !== "connected" || !facts.lastChatKnown || readOnly;
   return (
-    <FieldGroup>
-      <Field orientation="horizontal" data-disabled={readOnly || undefined}>
-        <FieldContent>
-          <FieldLabel htmlFor={ids.toggle}>{S.messaging.enabled}</FieldLabel>
-          {/* Flipping it on is the bind and off the unbind; the credentials stay either way. */}
-          <FieldDescription id={ids.bind}>{S.messaging.bindByEnableHint}</FieldDescription>
-          {/* What makes it available, beside it. Lit for a moment after a click on the gated
-              switch, which also repeats it as a toast and moves focus to the missing step. */}
-          {gate !== null && (
-            <FieldDescription
-              id={ids.hint}
-              className={hintEmphasized ? "text-foreground" : undefined}
-            >
-              {gate.hint}
-            </FieldDescription>
-          )}
-          {/* The enable went through without some machine being asked whether it holds this
-              bot: named here until the next toggle. */}
-          {note != null && <FieldDescription>{note}</FieldDescription>}
-        </FieldContent>
-        {/* Natively disabled only while a request is in flight or nothing can be asked. A
-            missing prerequisite leaves it clickable (aria-disabled), because a control that
-            ignores a click never says what it is waiting for. */}
-        <Switch
-          id={ids.toggle}
-          checked={facts.enabled}
-          disabled={b.toggleBusy || readOnly}
-          aria-describedby={gate !== null ? `${ids.bind} ${ids.hint}` : ids.bind}
-          {...(gate !== null ? { "aria-disabled": true, className: "opacity-50" } : {})}
-          onCheckedChange={(v) => {
-            if (gate !== null) explainGate(gate);
-            else void b.toggleEnabled(v);
-          }}
-        />
-      </Field>
-      <div className="flex flex-col gap-2">
-        {/* Read-only, the state is the machine's last answer, not a live one: it says so, and
-            drops the status icon, so a cached "connected" never reads as live. */}
-        <p className="flex flex-wrap items-center gap-x-2 text-sm">
-          <span className="text-muted-foreground">
-            {readOnly ? S.messaging.statusLastKnown : S.messaging.statusLabel}
-          </span>
-          {readOnly ? (
-            <span className="font-medium">{S.messaging.status[status.state]}</span>
-          ) : (
-            <Status status={STATUS_OF[status.state]}>{S.messaging.status[status.state]}</Status>
-          )}
-        </p>
-        {/* The failure the connection is in now: the platform's words name what to do. */}
-        {status.state === "error" && status.lastError !== undefined && (
-          <Alert variant="destructive">
-            <TriangleAlertIcon />
-            <AlertDescription>
-              <ClampedText lines={3}>
-                <ClampedTextContent render={<p />} className="wrap-break-word">
-                  {status.lastError}
-                </ClampedTextContent>
-                <ClampedTextTrigger />
-              </ClampedText>
-            </AlertDescription>
-          </Alert>
-        )}
-        {/* A failure the connection has already recovered from: `lastError` is wiped the moment
-            the state leaves `error`, so a connector that flaps (a second program polling the
-            same bot token) would otherwise leave the symptom and no trace of the cause. */}
-        {status.state !== "error" && status.lastConnectionError !== undefined && (
-          <StatusLine>
-            {S.messaging.lastConnectionError(
-              formatDateTime(status.lastConnectionError.at),
-              status.lastConnectionError.detail,
-            )}
-          </StatusLine>
-        )}
-        {/* What this connection has seen: "connected" says only that the socket is up, and a
-            bot muted by group privacy is connected with no error, forever. Reset with every
-            (re)connect, hence "since this connection opened". */}
-        {status.state !== "disconnected" && (
-          <p className="text-sm text-muted-foreground">
-            {status.lastInboundAt !== undefined
-              ? S.messaging.inboundLastAt(formatDateTime(status.lastInboundAt))
-              : S.messaging.inboundNone}
-          </p>
-        )}
-        {/* A failure after a message arrived: which stage it was sends the reader to the
-            Session or to the bot's permissions. Replies the platform holds for the user's next
-            message (WeChat) say so instead, since their remedy is different. */}
-        {status.heldReplySince !== undefined ? (
-          <p className="text-sm text-muted-foreground">
-            {S.messaging.repliesHeld(formatDateTime(status.heldReplySince))}
-          </p>
-        ) : (
-          status.lastDeliveryError !== undefined && (
-            <StatusLine>
-              {status.lastDeliveryError.stage === "inbound"
-                ? S.messaging.deliveryFailedInbound(
-                    formatDateTime(status.lastDeliveryError.at),
-                    status.lastDeliveryError.detail,
-                  )
-                : S.messaging.deliveryFailedSend(
-                    formatDateTime(status.lastDeliveryError.at),
-                    status.lastDeliveryError.detail,
+    <>
+      {/* The failure the connection is in now: the platform's words name what to do. */}
+      {status.state === "error" && status.lastError !== undefined && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertDescription>
+            <ClampedText lines={3}>
+              <ClampedTextContent render={<p />} className="wrap-break-word">
+                {status.lastError}
+              </ClampedTextContent>
+              <ClampedTextTrigger />
+            </ClampedText>
+          </AlertDescription>
+        </Alert>
+      )}
+      <InsetGroup data-messaging-connection="">
+        <InsetGroupContent>
+          <Item size="sm" data-disabled={readOnly || undefined}>
+            <ItemContent>
+              <ItemTitle>
+                <FieldLabel htmlFor={ids.toggle}>{S.messaging.enabled}</FieldLabel>
+              </ItemTitle>
+              {/* Flipping it on is the bind and off the unbind; the credentials stay either way. */}
+              <ItemDescription id={ids.bind}>{S.messaging.bindByEnableHint}</ItemDescription>
+              {/* What makes it available. Lit for a moment after a click on the gated switch, which
+                  also repeats it as a toast. */}
+              {gate !== null && (
+                <ItemDescription
+                  id={ids.hint}
+                  className={hintEmphasized ? "text-foreground" : undefined}
+                >
+                  {gate.hint}
+                </ItemDescription>
+              )}
+              {/* The enable went through without some machine being asked whether it holds this
+                  bot: named here until the next toggle. */}
+              {note != null && <ItemDescription>{note}</ItemDescription>}
+            </ItemContent>
+            <ItemActions>
+              {/* Natively disabled only while a request is in flight or nothing can be asked. A
+                  missing prerequisite leaves it clickable (aria-disabled), because a control that
+                  ignores a click never says what it is waiting for. */}
+              <Switch
+                id={ids.toggle}
+                checked={facts.enabled}
+                disabled={b.toggleBusy || readOnly}
+                aria-describedby={gate !== null ? `${ids.bind} ${ids.hint}` : ids.bind}
+                {...(gate !== null ? { "aria-disabled": true, className: "opacity-50" } : {})}
+                onCheckedChange={(v) => {
+                  if (gate !== null) explainGate(gate);
+                  else void b.toggleEnabled(v);
+                }}
+              />
+            </ItemActions>
+          </Item>
+          <Item size="sm">
+            <ItemContent>
+              {/* Read-only, the state is the machine's last answer, not a live one: it says so, and
+                  drops the status icon, so a cached "connected" never reads as live. */}
+              <ItemTitle>
+                {readOnly ? S.messaging.statusLastKnown : S.messaging.statusLabel}
+              </ItemTitle>
+              {/* A failure the connection has already recovered from: `lastError` is wiped the
+                  moment the state leaves `error`, so a connector that flaps (a second program
+                  polling the same bot token) would otherwise leave the symptom and no cause. */}
+              {status.state !== "error" && status.lastConnectionError !== undefined && (
+                <StatusLine>
+                  {S.messaging.lastConnectionError(
+                    formatDateTime(status.lastConnectionError.at),
+                    status.lastConnectionError.detail,
                   )}
-            </StatusLine>
-          )
-        )}
-      </div>
-      {/* The probes: standalone buttons, results as toasts. */}
-      <div className="flex flex-col items-start gap-2">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={b.testing || b.busy || !b.testable || readOnly}
-            onClick={() => void b.testConnection()}
-          >
-            {b.testing ? S.messaging.testing : S.messaging.test}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={sendDisabled}
-            {...(noChatReason !== null ? { "aria-describedby": ids.noChat } : {})}
-            onClick={() => void b.sendTestMessage()}
-          >
-            {b.sendingTest ? S.messaging.sendingTestMessage : S.messaging.sendTestMessage}
-          </Button>
-        </div>
-        {/* Off for want of a chat: the line says what makes it available. Off because the
-            connection is not up, the status above already says so. */}
-        {noChatReason !== null && (
-          <FieldDescription id={ids.noChat}>{noChatReason}</FieldDescription>
-        )}
-      </div>
-    </FieldGroup>
+                </StatusLine>
+              )}
+              {/* What this connection has seen: "connected" says only that the socket is up, and a
+                  bot muted by group privacy is connected with no error, forever. Reset with every
+                  (re)connect, hence "since this connection opened". */}
+              {status.state !== "disconnected" && (
+                <ItemDescription>
+                  {status.lastInboundAt !== undefined
+                    ? S.messaging.inboundLastAt(formatDateTime(status.lastInboundAt))
+                    : S.messaging.inboundNone}
+                </ItemDescription>
+              )}
+              {/* A failure after a message arrived: which stage it was sends the reader to the
+                  Session or to the bot's permissions. Replies the platform holds for the user's
+                  next message (WeChat) say so instead, since their remedy is different. */}
+              {status.heldReplySince !== undefined ? (
+                <ItemDescription>
+                  {S.messaging.repliesHeld(formatDateTime(status.heldReplySince))}
+                </ItemDescription>
+              ) : (
+                status.lastDeliveryError !== undefined && (
+                  <StatusLine>
+                    {status.lastDeliveryError.stage === "inbound"
+                      ? S.messaging.deliveryFailedInbound(
+                          formatDateTime(status.lastDeliveryError.at),
+                          status.lastDeliveryError.detail,
+                        )
+                      : S.messaging.deliveryFailedSend(
+                          formatDateTime(status.lastDeliveryError.at),
+                          status.lastDeliveryError.detail,
+                        )}
+                  </StatusLine>
+                )
+              )}
+            </ItemContent>
+            <ItemActions>
+              {readOnly ? (
+                <span className="text-sm text-muted-foreground">
+                  {S.messaging.status[status.state]}
+                </span>
+              ) : (
+                <Status status={STATUS_OF[status.state]}>{S.messaging.status[status.state]}</Status>
+              )}
+            </ItemActions>
+          </Item>
+          {/* The probes: standalone buttons, results as toasts. */}
+          <Item size="sm">
+            <ItemContent>
+              <ItemTitle>{S.messaging.testLabel}</ItemTitle>
+              {/* Off for want of a chat: the line says what makes it available. Off because the
+                  connection is not up, the status above already says so. */}
+              {noChatReason !== null && (
+                <ItemDescription id={ids.noChat}>{noChatReason}</ItemDescription>
+              )}
+            </ItemContent>
+            <ItemActions>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={b.testing || b.busy || !b.testable || readOnly}
+                onClick={() => void b.testConnection()}
+              >
+                {b.testing ? S.messaging.testing : S.messaging.test}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={sendDisabled}
+                {...(noChatReason !== null ? { "aria-describedby": ids.noChat } : {})}
+                onClick={() => void b.sendTestMessage()}
+              >
+                {b.sendingTest ? S.messaging.sendingTestMessage : S.messaging.sendTestMessage}
+              </Button>
+            </ItemActions>
+          </Item>
+        </InsetGroupContent>
+      </InsetGroup>
+    </>
   );
 }
 
 /**
- * The editor's body, as the kit's settings form: where it runs (for a conversation on a
- * machine), the channel Tabs, and in the selected channel's panel the connection (the instant
- * switch, the status, the probes), the channel's credential fields, and the delivery switches —
- * the saved fields Save persists. Hosts place their Save action after it and
- * `MessagingBindingHelp` below that.
+ * The editor's body: where it runs (for a conversation on a machine), the channel Tabs, and in the
+ * selected channel's panel the steps of a first connection or, with credentials stored, the
+ * connection, the delivery switches and the credentials in a fold. Hosts place their Save action,
+ * while there are unsaved credentials, after it and `MessagingBindingHelp` below that.
  */
 export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) {
-  // Per-instance ids for the gated switch's focus hand-off: a dialog and a dock panel may be
-  // open on the same Session at once, and a fixed id would send one's focus into the other.
+  // Per-instance ids: a dialog and a dock panel may be open on the same Session at once, and a
+  // fixed id would send one's focus into the other.
   const idBase = useId();
   const [hintEmphasized, setHintEmphasized] = useState(false);
+  const [credentialsOpen, setCredentialsOpen] = useState(false);
   const emphasisTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     return () => {
@@ -909,14 +1095,13 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
     hint: `${idBase}-enable-hint`,
     bind: `${idBase}-bind-hint`,
     toggle: `${idBase}-enabled`,
-    scan: `${idBase}-scan`,
     noChat: `${idBase}-no-chat`,
   };
   /**
    * A click on the switch while a prerequisite is unmet sends nothing. It repeats the hint as
-   * a toast, lifts the hint line to ink for a moment, and moves focus to where the missing step
-   * is done. A click while the line is still lit skips the toast, so a few quick presses do not
-   * stack copies of one sentence.
+   * a toast, lifts the hint line to ink for a moment, and moves focus to Save when that is the
+   * missing step. A click while the line is still lit skips the toast, so a few quick presses do
+   * not stack copies of one sentence.
    */
   const explainGate = (prerequisite: EnablePrerequisite) => {
     if (emphasisTimer.current === null) toastInfo(prerequisite.hint);
@@ -926,20 +1111,7 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
       emphasisTimer.current = null;
       setHintEmphasized(false);
     }, HINT_EMPHASIS_MS);
-    if (prerequisite.focus === "scan") {
-      const block = document.getElementById(ids.scan);
-      block?.scrollIntoView({ block: "nearest" });
-      block?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-    } else if (prerequisite.focus === "credential") {
-      // The first credential field still empty; with all of them typed, Save is what is left.
-      const typed = (spec.credentialFields?.(form[channel]) ?? []).map(
-        ([name, value]): [id: string, value: string] => [fieldId(name), value],
-      );
-      const empty = typed.find(([, value]) => value.trim() === "");
-      document.getElementById(empty?.[0] ?? b.saveButtonId)?.focus();
-    } else if (prerequisite.focus === "save") {
-      document.getElementById(b.saveButtonId)?.focus();
-    }
+    if (prerequisite.toSave) document.getElementById(b.saveButtonId)?.focus();
   };
   // The selected channel's sub-state, and the patch that writes part of it back. Every
   // sub-state carries the three delivery preferences.
@@ -947,10 +1119,24 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
   const patchFields = (patch: Partial<MessagingDeliveryFields>) =>
     b.patchForm({ [channel]: { ...fields, ...patch } } as Partial<MessagingFormState>);
   const finalReplyOnlyNote = spec.finalReplyOnlyNote?.();
+  const rule = spec.rule?.();
   const noChatReason =
     facts.status.state === "connected" && !facts.lastChatKnown && !readOnly
       ? spec.copy().testMessageNoChat
       : null;
+  const credentials = (submit: ReactNode) => (
+    <spec.Fields
+      sessionId={b.sessionId}
+      fields={fields}
+      patch={patchFields}
+      facts={facts}
+      errors={b.fieldErrors}
+      readOnly={readOnly}
+      fieldId={fieldId}
+      submit={submit}
+      onBound={(binding) => b.adoptBinding(binding)}
+    />
+  );
   return (
     <div className="flex flex-col gap-6" data-messaging-form={b.saveButtonId}>
       <BindingWhere b={b} />
@@ -966,69 +1152,82 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
           ))}
         </TabsList>
         <TabsContent value={channel} className="flex flex-col gap-6 pt-4">
-          <ConnectionSection
-            b={b}
-            facts={facts}
-            readOnly={readOnly}
-            ids={ids}
-            hintEmphasized={hintEmphasized}
-            explainGate={explainGate}
-            noChatReason={noChatReason}
-          />
-          <FieldSeparator />
-          <FieldGroup>
-            <spec.Fields
-              sessionId={b.sessionId}
-              fields={fields}
-              patch={patchFields}
-              facts={facts}
-              errors={b.fieldErrors}
-              readOnly={readOnly}
-              fieldId={fieldId}
-              scanId={ids.scan}
-              onBound={(binding) => b.adoptBinding(binding)}
-            />
-          </FieldGroup>
-          <FieldSeparator />
-          {/* The saved fields that are not credentials. Order is the order they take effect
-              in: which messages are sent, how each is split, how each is rendered. QQ, where
-              holding the reply to the run's end loses a long run's output, adds its note to the
-              first option's explanation, and only there. */}
-          <FieldGroup>
-            <DeliveryOptionRow
-              id={fieldId("final-reply-only")}
-              label={S.messaging.finalReplyOnly}
-              help={
-                finalReplyOnlyNote !== undefined ? (
-                  <>
-                    <p>{S.messaging.finalReplyOnlyHelp}</p>
-                    <p className="mt-2">{finalReplyOnlyNote}</p>
-                  </>
-                ) : (
-                  S.messaging.finalReplyOnlyHelp
-                )
-              }
-              checked={fields.finalReplyOnly}
-              disabled={readOnly}
-              onChange={(v) => patchFields({ finalReplyOnly: v })}
-            />
-            <DeliveryOptionRow
-              id={fieldId("line-per-message")}
-              label={S.messaging.linePerMessage}
-              help={S.messaging.linePerMessageHelp}
-              checked={fields.linePerMessage}
-              disabled={readOnly}
-              onChange={(v) => patchFields({ linePerMessage: v })}
-            />
-            <DeliveryOptionRow
-              id={fieldId("render-markdown")}
-              label={S.messaging.renderMarkdown}
-              help={spec.renderMarkdownHelp()}
-              checked={fields.renderMarkdown}
-              disabled={readOnly}
-              onChange={(v) => patchFields({ renderMarkdown: v })}
-            />
-          </FieldGroup>
+          {!b.configured ? (
+            <FirstConnection b={b} spec={spec} started={b.dirty} readOnly={readOnly}>
+              {credentials}
+            </FirstConnection>
+          ) : (
+            <>
+              <ConnectionSection
+                b={b}
+                facts={facts}
+                readOnly={readOnly}
+                ids={ids}
+                hintEmphasized={hintEmphasized}
+                explainGate={explainGate}
+                noChatReason={noChatReason}
+              />
+              {/* Order is the order they take effect in: which messages are sent, how each is
+                  split, how each is rendered. QQ, where holding the reply to the run's end loses a
+                  long run's output, adds its note to the first option's explanation. */}
+              <InsetGroup>
+                <InsetGroupLabel>{S.messaging.repliesTitle}</InsetGroupLabel>
+                <InsetGroupContent>
+                  <DeliveryOptionRow
+                    id={fieldId("final-reply-only")}
+                    label={S.messaging.finalReplyOnly}
+                    help={
+                      finalReplyOnlyNote !== undefined ? (
+                        <>
+                          <p>{S.messaging.finalReplyOnlyHelp}</p>
+                          <p className="mt-2">{finalReplyOnlyNote}</p>
+                        </>
+                      ) : (
+                        S.messaging.finalReplyOnlyHelp
+                      )
+                    }
+                    checked={fields.finalReplyOnly}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ finalReplyOnly: v })}
+                  />
+                  <DeliveryOptionRow
+                    id={fieldId("line-per-message")}
+                    label={S.messaging.linePerMessage}
+                    help={S.messaging.linePerMessageHelp}
+                    checked={fields.linePerMessage}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ linePerMessage: v })}
+                  />
+                  <DeliveryOptionRow
+                    id={fieldId("render-markdown")}
+                    label={S.messaging.renderMarkdown}
+                    help={spec.renderMarkdownHelp()}
+                    checked={fields.renderMarkdown}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ renderMarkdown: v })}
+                  />
+                </InsetGroupContent>
+                {rule !== undefined && <InsetGroupFootnote>{rule}</InsetGroupFootnote>}
+              </InsetGroup>
+              {/* A credential in need of correction is never left folded away. */}
+              <Fold
+                open={credentialsOpen || Object.keys(b.fieldErrors).length > 0}
+                onOpenChange={setCredentialsOpen}
+              >
+                <FoldTrigger>{S.messaging.changeCredentials}</FoldTrigger>
+                <FoldContent keepMounted>
+                  <FieldGroup className="pt-3">
+                    {credentials(null)}
+                    {spec.source !== null && (
+                      <FieldDescription>
+                        <ExternalLink href={spec.source.href} label={spec.source.label()} />
+                      </FieldDescription>
+                    )}
+                  </FieldGroup>
+                </FoldContent>
+              </Fold>
+            </>
+          )}
         </TabsContent>
       </Tabs>
     </div>
@@ -1036,43 +1235,41 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
 }
 
 /**
- * The help under the save area, as an Accordion of three questions, all closed: the selected
- * channel's setup steps (ending in its tutorial link), what binding does, and troubleshooting.
+ * The help under the save area, as an Accordion of questions, all closed: the selected channel's setup steps
+ * (ending in its tutorial link; not beside the first connection, which shows them), what binding
+ * does, and troubleshooting.
  * The panels stay mounted while closed, so each trigger's `aria-controls` resolves.
  */
 export function MessagingBindingHelp({
   channel,
+  configured,
   machineAlias = null,
 }: {
   channel: MessagingChannel;
+  /** The channel's credentials are stored, so its steps are no longer on screen. */
+  configured: boolean;
   /** The machine a conversation on one connects from; null for this server's own. */
   machineAlias?: string | null;
 }) {
   const spec = channelForm(channel);
   const per = spec.copy();
-  const setupNote = spec.setupNote?.();
   const whatNote = spec.whatNote?.();
   return (
     <Accordion multiple>
-      <AccordionItem value="setup">
-        <AccordionTrigger>{S.messaging.faqSetupTitle}</AccordionTrigger>
-        <AccordionContent keepMounted className="text-muted-foreground">
-          <ol className="list-decimal space-y-1 ps-4">
-            {per.setupSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          {/* The channel's word on its own steps: on QQ what the QR button spares the reader,
-              on WeChat why its form has no fields. */}
-          {setupNote !== undefined && <p className="mt-2">{setupNote}</p>}
-          {/* Absent for a channel with nowhere public to send the reader. */}
-          {spec.tutorial !== null && (
-            <p className="mt-2">
-              <ExternalLink href={spec.tutorial} label={S.messaging.tutorial} />
-            </p>
-          )}
-        </AccordionContent>
-      </AccordionItem>
+      {configured && (
+        <AccordionItem value="setup">
+          <AccordionTrigger>{S.messaging.faqSetupTitle}</AccordionTrigger>
+          <AccordionContent keepMounted className="text-muted-foreground">
+            <SetupSteps steps={[...per.setupSteps, per.finishTitle]} />
+            {/* Absent for a channel with nowhere public to send the reader. */}
+            {spec.tutorial !== null && (
+              <p className="mt-2">
+                <ExternalLink href={spec.tutorial} label={S.messaging.tutorial} />
+              </p>
+            )}
+          </AccordionContent>
+        </AccordionItem>
+      )}
       <AccordionItem value="what">
         <AccordionTrigger>{S.messaging.faqWhatTitle}</AccordionTrigger>
         <AccordionContent keepMounted className="text-muted-foreground">

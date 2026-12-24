@@ -127,6 +127,7 @@
 @source inline("[contain-intrinsic-size:auto_10rem]");
 @source inline("[content-visibility:auto]");
 @source inline("[grid-area:1/1]");
+@source inline("[overflow-clip-margin:--spacing(0.5)]");
 @source inline("[scrollbar-gutter:stable]");
 @source inline("absolute");
 @source inline("active:cursor-grabbing");
@@ -186,6 +187,7 @@
 @source inline("bg-card");
 @source inline("bg-current");
 @source inline("bg-foreground");
+@source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
 @source inline("bg-sidebar");
@@ -373,6 +375,7 @@
 @source inline("fixed");
 @source inline("flex");
 @source inline("flex-1");
+@source inline("flex-[1_0_max(100%,var(--sidebar-row-width,0px))]");
 @source inline("flex-[1_1_0]");
 @source inline("flex-auto");
 @source inline("flex-col");
@@ -435,6 +438,8 @@
 @source inline("group-data-[collapsible=offcanvas]:translate-x-0");
 @source inline("group-data-[collapsible=offcanvas]:w-0");
 @source inline("group-data-[disabled=true]:pointer-events-none");
+@source inline("group-data-[has-action]/menu-item:pe-7");
+@source inline("group-data-[has-badge]/menu-item:pe-[max(--spacing(7),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))]");
 @source inline("group-data-[has-combobox-clear]/input-group:hidden");
 @source inline("group-data-[has-horizontal]/field:text-balance");
 @source inline("group-data-[has-icon]/toast:@max-[20rem]/toast:ml-7");
@@ -580,6 +585,8 @@
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
 @source inline("max-h-72");
+@source inline("max-md:me-0");
+@source inline("max-md:w-[calc(--spacing(4)+1rem)]");
 @source inline("max-sm:hidden");
 @source inline("max-sm:min-h-11");
 @source inline("max-w-(--available-width)");
@@ -598,6 +605,7 @@
 @source inline("md:flex");
 @source inline("md:flex-row");
 @source inline("md:opacity-0");
+@source inline("me-1");
 @source inline("min-h-0");
 @source inline("min-h-11");
 @source inline("min-h-16");
@@ -651,6 +659,7 @@
 @source inline("outline-hidden");
 @source inline("outline-none");
 @source inline("overflow-auto");
+@source inline("overflow-clip");
 @source inline("overflow-hidden");
 @source inline("overflow-visible");
 @source inline("overflow-x-auto");
@@ -669,6 +678,7 @@
 @source inline("pb-1");
 @source inline("pb-1.5");
 @source inline("pb-3");
+@source inline("pe-2");
 @source inline("peer-data-active/menu-button:text-sidebar-accent-foreground");
 @source inline("peer-disabled:cursor-not-allowed");
 @source inline("pl-4");
@@ -698,6 +708,7 @@
 @source inline("ring-1");
 @source inline("ring-2");
 @source inline("ring-background");
+@source inline("ring-border");
 @source inline("ring-foreground/10");
 @source inline("ring-offset-background");
 @source inline("rotate-45");
@@ -828,6 +839,7 @@
 @source inline("w-2.5");
 @source inline("w-4");
 @source inline("w-56");
+@source inline("w-6.5");
 @source inline("w-60");
 @source inline("w-64");
 @source inline("w-72");

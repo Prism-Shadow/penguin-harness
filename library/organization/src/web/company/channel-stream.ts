@@ -2,8 +2,7 @@
  * A channel's stream shaping (pure, unit tested): the loaded day files in
  * order become one list of items — a separator per day, the unread divider at the read
  * cursor, `system` messages on their own, and consecutive messages by one sender folded
- * into a run under a single header — plus which side of the stream a run sits on and where
- * each of its bubbles falls inside it, the day arithmetic the separators and the two paging
+ * into a run under a single header — plus which side of the stream a run sits on, the day arithmetic the separators and the two paging
  * decisions need (how far the opening load walks back, and which day "earlier" fetches), the
  * immutable append a live message goes through, and when a join made on another surface
  * obliges the view to re-read its own detail.
@@ -23,7 +22,7 @@ export type StreamItem =
   | { kind: "system"; message: OrgChannelMessage }
   | { kind: "run"; sender: string; hop: number; messages: OrgChannelMessage[] };
 
-/** Messages by one sender closer together than this join one run (the same idiom as any chat client). */
+/** One sender's messages join a run up to this long after its first, whose time stands for all of them. */
 export const RUN_GAP_MS = 5 * 60_000;
 
 /**
@@ -45,32 +44,6 @@ export function isOwnRun(sender: string, me: string): boolean {
   if (me === "") return false;
   const p = parsePrincipal(sender);
   return p.kind === "user" && p.id === me;
-}
-
-/** Where one bubble of a run sits: which side of the stream, and its place inside the run. */
-export interface BubbleShape {
-  /** The reader's own message: the right-hand side, without an avatar or a name above it. */
-  own: boolean;
-  /** First of the run — the bubble under the header the sender's name and avatar share. */
-  first: boolean;
-  /** Last of the run — the run's tail, the bubble whose corner nearest its side is squared. */
-  last: boolean;
-}
-
-/**
- * How the bubble at `index` of a run is drawn. A run of one message is both its first and its
- * last bubble, so it sits under the name and carries the squared corner at once.
- */
-export function bubbleShape(
-  run: { sender: string; messages: readonly OrgChannelMessage[] },
-  index: number,
-  me: string,
-): BubbleShape {
-  return {
-    own: isOwnRun(run.sender, me),
-    first: index === 0,
-    last: index === run.messages.length - 1,
-  };
 }
 
 /**
@@ -105,7 +78,7 @@ export function buildStream(
         last.kind === "run" &&
         last.sender === m.sender &&
         last.hop === m.hop &&
-        Date.parse(m.time) - Date.parse(last.messages[last.messages.length - 1]!.time) <= gap
+        Date.parse(m.time) - Date.parse(last.messages[0]!.time) <= gap
       ) {
         last.messages.push(m);
         continue;
