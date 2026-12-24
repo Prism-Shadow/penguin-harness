@@ -502,12 +502,18 @@ export function AppCenterPage() {
     if (grid === null || sameArrangement(grid, next)) return;
     const cards = cardsOf(item);
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
-    hides.moved(
-      offerUndo(said, () => {
-        back(...cards);
-        saveLayout(layout);
-      }),
-    );
+    const undo = () => {
+      back(...cards);
+      saveLayout(layout);
+    };
+    // In a frame of its own, after the one the cards take their places in.
+    const offer = () => {
+      withdraw = offerUndo(said, undo);
+    };
+    const frame = requestAnimationFrame(() => (soon = requestAnimationFrame(offer)));
+    let soon = frame;
+    let withdraw = () => cancelAnimationFrame(soon);
+    hides.moved(() => withdraw());
   };
 
   /** Carries out a drop, and names the folder the dragged item went into, if it went into one. */

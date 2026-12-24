@@ -80,7 +80,8 @@ class TileDrag {
   private readonly grid: Element;
   private readonly panel: Element | null;
   private readonly area: Element | null;
-  private marked: HTMLElement | null = null;
+  /** The tile a drop would go into. */
+  target: HTMLElement | null = null;
   private dwell: ReturnType<typeof setTimeout> | undefined;
   /** The place the room is on its way to, and the drop that means it once it is there. */
   private next: number;
@@ -102,9 +103,9 @@ class TileDrag {
   }
 
   private mark(tile: HTMLElement | null) {
-    if (this.marked === tile) return;
-    delete this.marked?.dataset.drop;
-    this.marked = tile;
+    if (this.target === tile) return;
+    delete this.target?.dataset.drop;
+    this.target = tile;
     if (tile !== null) tile.dataset.drop = "into";
   }
 
@@ -205,6 +206,7 @@ export function useTileDrag(onDrop: (dragged: Dragged, drop: Drop) => string | n
       drag.current = new TileDrag(over);
     },
     onMove: (over) => drag.current?.move(over),
+    goesInto: () => drag.current?.target,
     onDrop: (over) => {
       const drop = drag.current?.drop ?? null;
       if (drop === null) return;
