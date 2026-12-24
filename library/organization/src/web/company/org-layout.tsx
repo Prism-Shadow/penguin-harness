@@ -369,12 +369,8 @@ export function OrgPage({
             {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
           </PageHeaderTitle>
           {unknown ? (
-            // A paragraph can't hold a Skeleton's block, so the line itself is the place.
-            <PageHeaderDescription
-              aria-hidden
-              className="pk-skeleton w-24 animate-pulse text-transparent select-none"
-            >
-              A
+            <PageHeaderDescription render={<div />}>
+              <Skeleton className="w-24">A</Skeleton>
             </PageHeaderDescription>
           ) : (
             description !== undefined && (
