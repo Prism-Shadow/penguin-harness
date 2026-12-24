@@ -5,7 +5,7 @@
  *
  * The card says `preinstall: true` (PRFC-0030): every new Project lists the module when it is
  * created, and a server lists it once in the Projects it already has, so the page is there
- * whether or not a Project enables any other plugin. The web half (`./web`, in Settings › Conversations & storage)
+ * whether or not a Project enables any other plugin. The web half (`./web`, in Settings › Storage & backup)
  * and the CLI half (`./cli`, `penguin storage`) are compiled into the Web App and the CLI at build
  * time; this file names neither. Its Skill (`storage`) lets an agent tell the user what takes space
  * through `penguin storage`; removing stays the user's.

@@ -17,7 +17,7 @@
  *   that machine's groups for this plugin.
  * - A picked machine that marks no group with its plugin is not said to have no options: the page
  *   points to the plugin sources page, where a machine on an older build lists them.
- * - A plugin only the machine has gets its own row under Settings › Plugins once the machine
+ * - A plugin only the machine has has its page, by its address, once the machine
  *   answers (after this server has), named by the machine's answer; its page opens on that
  *   machine, and switched to this server it says the plugin is not installed here.
  */

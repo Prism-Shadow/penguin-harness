@@ -56,7 +56,7 @@ export const browserLinksSettingsPage: SettingsSectionCode = {
   // The search has its row from `browserSettingsPage`, whose address leads here.
 };
 
-/** Settings › This device: which browser the Agents drive (the desktop app only). */
+/** Settings › Agent access: which browser the Agents drive (the desktop app only). */
 export const browserBackendSettingsPage: SettingsSectionCode = {
   label: () => S.browserSettings.backend,
   Body: BrowserBackendSection,

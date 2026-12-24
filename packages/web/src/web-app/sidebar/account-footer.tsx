@@ -131,7 +131,7 @@ function HelpMenu({ rail }: { rail: boolean }) {
             <ControlIcon icon={NewspaperIcon} />
             {S.nav.releaseNotes}
           </DropdownMenuItem>
-          {/* About: the version, the update flow and the credits (Settings › About). */}
+          {/* About: the version, the update flow and the credits (Settings › General). */}
           <DropdownMenuItem onClick={() => openAppInfo()}>
             <ControlIcon icon={InfoIcon} />
             <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>

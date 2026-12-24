@@ -1,5 +1,5 @@
 /**
- * The live update flow: the store behind Settings › About's update card (whether the page is on
+ * The live update flow: the store behind Settings › General's update card (whether the page is on
  * screen), the update button beside the account, and the actions they call. `update-flow.ts`
  * holds the pure state machine; this file feeds it from the shared caches (`use-version-info.ts`
  * for the server release, `use-desktop-update.ts` for the shell's snapshot) and runs the
@@ -67,7 +67,7 @@ interface FlowState extends FlowLocal {
   /** Set by the owner from the session; actions read it to pick the backend. */
   mode: UpdateMode;
   isAdmin: boolean;
-  /** Settings › About is on screen: outcomes render in its update card instead of toasting. */
+  /** Settings › General is on screen: outcomes render in its update card instead of toasting. */
   aboutOpen: boolean;
   /** The server's self-update job as last polled (release mode). */
   job: UpdateJobStatus | null;
@@ -107,11 +107,11 @@ function quiet(): boolean {
   return store.getState().aboutOpen;
 }
 
-/** Where Settings › About opens: its top, or scrolled to the release notes. */
+/** Where Settings › General opens: its top, or scrolled to the release notes. */
 export type AppInfoSection = "top" | "notes";
 
 /**
- * Opens Settings › About, which holds what the App info dialog did — at its top, or at the
+ * Opens Settings › General, which holds what the App info dialog did — at its top, or at the
  * release notes (the post-update notice's "See what's new"). No check starts: the update card
  * shows what is already known.
  */
@@ -121,12 +121,12 @@ export function openAppInfo(section: AppInfoSection = "top"): void {
   );
 }
 
-/** The update button: Settings › About, at the update card (it absorbed the update dialog). */
+/** The update button: Settings › General, at the update card (it absorbed the update dialog). */
 export function openUpdateDialog(): void {
   requestSettings({ section: "general", anchor: "updates" });
 }
 
-/** While Settings › About is mounted: its update card shows outcomes, and the shell is polled. */
+/** While Settings › General is mounted: its update card shows outcomes, and the shell is polled. */
 export function useAboutOpen(): void {
   useEffect(() => {
     store.setState({ aboutOpen: true });

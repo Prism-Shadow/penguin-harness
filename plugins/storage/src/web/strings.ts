@@ -18,7 +18,7 @@ interface DeleteCounts {
 }
 
 const zh = {
-  /** Settings › Conversations & storage: the plugin's part of the page, and its reviews. */
+  /** Settings › Storage & backup: the plugin's part of the page, and its reviews. */
   storage: {
     /** The page's name in the lists. */
     title: "存储空间",

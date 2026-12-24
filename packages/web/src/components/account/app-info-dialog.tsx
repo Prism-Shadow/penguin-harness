@@ -1,5 +1,5 @@
 /**
- * Settings › About: the app's identity, its software update, its links, the release notes of every
+ * Settings › General: the app's identity, its software update, its links, the release notes of every
  * version, and the credits for the fonts and icons it ships, as the Settings route's sections (the
  * kit's InsetGroup: a heading over a card of rows, each an icon tile, a name and its control). It
  * absorbed the App info dialog and the update dialog, which nothing opens any more: the account
@@ -78,7 +78,7 @@ const REPOSITORY_URL = "https://github.com/Prism-Shadow/penguin-harness";
 const RELEASES_URL = "https://github.com/Prism-Shadow/penguin-harness/releases";
 
 /**
- * Settings › About's body. While it is on screen the update outcomes render here rather than
+ * Settings › General's body. While it is on screen the update outcomes render here rather than
  * toasting. It reads the locale and the build date, and owns both folds, which start closed each
  * time the page is entered.
  */

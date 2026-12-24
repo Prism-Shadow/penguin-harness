@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The update button beside the account, Settings › About's update card and the one-time notice after an
+ * The update button beside the account, Settings › General's update card and the one-time notice after an
  * update, rendered for real; only HTTP is replaced. The desktop window's updater is faked at the
  * seam the page already talks to — the server's `/api/desktop/update` routes, which relay the
  * shell's snapshot and its check / download / install commands.
  *
  * - The button appears only while the update has something to do or something moving, says where
- *   it stands, and opens Settings › About at its update card, whose one button is the next step.
+ *   it stands, and opens Settings › General at its update card, whose one button is the next step.
  * - "Install and restart" there sends the shell's install command (so the shell's pre-install
  *   sweep still runs); a failed final check drops the button.
  * - On a server, a member who cannot run the update sees no button; an administrator does.
@@ -73,7 +73,7 @@ async function load() {
   };
 }
 
-/** The sidebar's button, the update flow's owner the app layout mounts, and Settings › About. */
+/** The sidebar's button, the update flow's owner the app layout mounts, and Settings › General. */
 const shell = (m: Modules) =>
   h(
     "div",
