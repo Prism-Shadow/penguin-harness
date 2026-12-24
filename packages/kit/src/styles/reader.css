@@ -197,6 +197,8 @@
   :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"]:is([data-state="streaming"], [data-settling]) {
     transition: --pk-stream-veil var(--duration-spring-effects-default) var(--ease-spring-effects-default);
     mask-image: linear-gradient(to bottom, currentColor calc(100% - 1.5lh), color-mix(in srgb, currentColor calc((1 - var(--pk-stream-veil) * 0.4) * 100%), transparent));
+    /* A paragraph on its way beside the column (the sidebar folds) is not cut off at its edge. */
+    mask-clip: no-clip;
   }
   :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"][data-state="streaming"] {
     --pk-stream-veil: 1;

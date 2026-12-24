@@ -9,6 +9,7 @@
  * - And a fold turned back halfway goes on from what is on screen.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
+ * - And while a reply is being written, what comes during the slide goes along with the rest.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
  *   another, and in a grid of a few cards no place ever shows two names.
  * - And its title goes one way, to its place after the window's buttons or back over the card, and
@@ -516,6 +517,8 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
     await expect(loading.filter({ visible: true }))
       .toHaveCount(0, { timeout: 15_000 })
       .catch(() => {});
+    // Nor is a notice that goes by itself: the page's own, about a list that is still coming in.
+    await expect(tab.getByText("个插件来源仍在加载")).toHaveCount(0, { timeout: 60_000 });
     await turnAtWidths(tab, entry.name, [1440, 1280, 1024, 900]);
   });
 });
@@ -623,6 +626,81 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
     }
   }
 });
+
+/**
+ * Presses the sidebar's button and compares, in every frame drawn, each paragraph of the reply on
+ * screen with the message box: how far apart they are, next to how they stand at rest. Tells the
+ * most, and how many paragraphs came while the box was still on its way.
+ */
+const turnWhileWriting = (page) =>
+  page.evaluate(async () => {
+    const on = (selector) =>
+      [...document.querySelectorAll(selector)].find((el) => el.checkVisibility());
+    const box = on('[data-slot="prompt-input"]');
+    const column = on('[data-slot="message-scroller-content"]');
+    const shown = () =>
+      [...column.querySelectorAll('[data-slot="markdown"] > p')].filter((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return bottom > 60 && top < innerHeight;
+      });
+    const left = (el) => el.getBoundingClientRect().left;
+    const there = new Set(shown());
+    const frames = [];
+    document.querySelector('[data-slot="window-nav"] button').click();
+    for (const end = performance.now() + 700; performance.now() < end;) {
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      frames.push({ box: left(box), at: shown().map((el) => [el, left(el)]) });
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    let most = [0, ""];
+    let came = 0;
+    for (const { box: was, at } of frames) {
+      const off = was - left(box);
+      for (const [el, x] of at) {
+        if (!el.isConnected) continue;
+        if (!there.has(el) && Math.abs(off) > 5) came += 1;
+        const apart = Math.abs(x - left(el) - off);
+        if (apart > most[0]) most = [apart, el.textContent.slice(0, 14)];
+      }
+    }
+    return { most, came };
+  });
+
+for (const [name, width] of [
+  ["conversation", 1440],
+  ["conversation", 900],
+  ["right dock", 1440],
+])
+  test(`a reply being written goes with the message box as the sidebar folds: ${name} at ${width}px`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await page.addInitScript(standInBridge, "darwin");
+    const pages = await shellPages(page, "still_write", "password123");
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(
+      page,
+      pages.find((entry) => entry.name === name),
+    );
+    const box = page.getByPlaceholder(/输入消息|Type a message/).filter({ visible: true });
+    await box.fill("scroll bounce test without an end");
+    await page.getByRole("button", { name: /^(发送|Send)$/ }).click();
+    // More than the window holds: the transcript follows its end.
+    await expect(page.locator('[data-slot="markdown"] p').nth(15)).toBeAttached({
+      timeout: 60_000,
+    });
+    // A paragraph comes every 50 ms. Again until some came during both ways, twice.
+    const seen = { folding: 0, unfolding: 0 };
+    for (let turn = 0; turn < 16 && Math.min(seen.folding, seen.unfolding) < 2; turn += 1) {
+      const way = turn % 2 === 0 ? "folding" : "unfolding";
+      const { most, came } = await turnWhileWriting(page);
+      expect.soft(most[0], `${way}, ${most[1]}`).toBeLessThan(STILL);
+      if (came > 0) seen[way] += 1;
+      await page.waitForTimeout(300);
+    }
+    expect(Math.min(seen.folding, seen.unfolding), "slides with new text").toBeGreaterThan(1);
+    await page.getByRole("button", { name: /^(停止|Stop)$/ }).click();
+  });
 
 test("a conversation's title goes one way to its place in a browser window, the find bar shut or open", async ({
   page,
