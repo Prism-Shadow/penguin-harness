@@ -144,6 +144,7 @@ jobs:
             scripts/test/nightly-report.test.mjs
             scripts/test/automated-pr-guard.test.mjs
             scripts/test/automated-pr-guard-run.test.mjs
+            library/runtime/node/test/pack.test.mjs
           )
           if [ -n "${{ inputs.ref }}" ]; then
             present=()
