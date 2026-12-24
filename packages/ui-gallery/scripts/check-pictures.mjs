@@ -100,14 +100,16 @@ async function compare(page, { view, look, id }) {
   pictures.push(picture);
   let after = readFileSync(path.join(own, file));
   let before;
-  // Until 24 December 2026 a set was kept as WebP: this picture is worn alike to compare with one.
-  // The last such set expires on 7 January 2027.
+  // The sets kept before the line had this are WebP: this picture is worn alike to compare with one.
+  // Leave it in for 14 days after that, until the last of them has expired. Without it every page
+  // would be new, and the job green with nothing compared.
   const worn = path.join(theirs, view, look, `${id}.webp`);
   if (existsSync(path.join(theirs, file))) before = readFileSync(path.join(theirs, file));
   else if (existsSync(worn)) [before, after] = [readFileSync(worn), await toWebp(page, after)];
   else return;
   const drift = await comparePictures(page, before, after, VIEWS[view].scale);
-  const limits = limitsFor(view, id);
+  // One small change makes faint ripples all over a WebP.
+  const limits = { ...limitsFor(view, id), ...(existsSync(worn) && { faint: Infinity }) };
   const over = drift && overLimits(drift, limits);
   picture.state = !drift || over.length > 0 ? "changed" : drift.box ? "slight" : "same";
   if (drift && !drift.box) return;

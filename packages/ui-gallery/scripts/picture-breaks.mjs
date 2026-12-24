@@ -9,7 +9,7 @@ import { VIEWS } from "./still-picture.mjs";
  * `shows` says where the thing is on screen at least, and the page has to agree: a renamed part must
  * not quietly take its fault out of the check. `parts` finds it, `only` takes a slice of the parts
  * instead of all, `style` breaks what was taken, and `onto` lays it over the first of those parts.
- * `swap` gives two parts each other's drawing. `rule` breaks every element of the page and of its
+ * `look` is for one that shows in this look only. `swap` gives two parts each other's drawing. `rule` breaks every element of the page and of its
  * iframes at once. A `small` fault changes nothing outside its parts.
  */
 
@@ -119,6 +119,14 @@ const PICTURE_BREAKS = [
     rule: "border-color: transparent !important; box-shadow: none !important",
     shows: () => true,
   },
+  {
+    name: "the cards without their hairline and shadow",
+    parts: "main .pk-destination-card",
+    style: { "box-shadow": "none" },
+    // On a dark page no pixel is more than 16 levels off for it.
+    look: "dark-zh",
+    shows: (surface) => surface.id === "apps",
+  },
 ];
 
 /** A fault shows alike in every language: two looks put it on a surface light and dark. */
@@ -131,9 +139,9 @@ const FAULT_LOOKS = ["light-en", "dark-zh"];
  */
 export function faultsFor(surface, view, look, every) {
   if (!FAULT_LOOKS.includes(look)) return [];
-  if (every) return PICTURE_BREAKS;
+  if (every) return PICTURE_BREAKS.filter((fault) => (fault.look ?? look) === look);
   return PICTURE_BREAKS.filter((fault, i) => {
-    if (look !== FAULT_LOOKS[i % 2]) return false;
+    if (look !== (fault.look ?? FAULT_LOOKS[i % 2])) return false;
     const shown = Object.keys(VIEWS).flatMap((window) =>
       SURFACES.filter((page) => fault.shows(page, window)).map(({ id }) => `${window} ${id}`),
     );
