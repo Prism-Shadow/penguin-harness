@@ -178,6 +178,20 @@ test("left through the command palette, the app has the keyboard", async ({ page
   await expectKeyboardIn(page, "app:system_agent/models");
 });
 
+test("a reload stays in full screen, under the same address", async ({ page }) => {
+  await page.goto("/apps?app=penguin_support%2Fsupport");
+  await expect(slot(page, SUPPORT).locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await fullScreen(page, "penguin_support/support");
+  await expect(page).toHaveURL(/\/app\/[^/]+\/penguin_support\/support/);
+  const shown = page.url();
+  await page.reload();
+  await expect(ball(page)).toBeVisible();
+  await expect(page).toHaveURL(shown);
+  await expect(slot(page, SUPPORT).locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await ball(page).click();
+  await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
+});
+
 test("Settings opened from full screen lead back to full screen", async ({ page }) => {
   for (const [key, path] of [
     ["penguin_support/support", "/apps?app=penguin_support%2Fsupport"],
