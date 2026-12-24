@@ -886,7 +886,7 @@ function Readings({ tree }: { tree: TaskTreeResponse }) {
     words.requestCount(tree.tokens.requests),
     tree.tokens.cost !== null &&
       words.costOf(formatCost(tree.tokens.cost, formatMoney, words.unmeasured)),
-    words.userSessions(running + idle),
+    running + idle > 0 && words.userSessions(running + idle),
     processes > 0 && words.processCount(processes),
     apps > 0 && words.appCount(apps),
     users > 1 && words.userCount(users),
@@ -1060,7 +1060,8 @@ export function TaskManagerPage() {
 
   return page(
     <AgentsDiffer.Provider value={agentsDiffer}>
-      {allShownSessions.length > 0 && <Readings tree={tree} />}
+      {/* What was spent stands also when its conversations are gone from the list. */}
+      {(allShownSessions.length > 0 || tree.tokens.requests > 0) && <Readings tree={tree} />}
       {allShownSessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
