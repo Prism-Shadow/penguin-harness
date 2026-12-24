@@ -81,8 +81,6 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
     searchInputRef,
     searchQuery,
     setSearchQuery,
-    listSettingsOpen,
-    setListSettingsOpen,
     canDrag,
     setGroupMode,
     setSortMode,
@@ -182,7 +180,8 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
         )}
       </CrossFade>
       {create}
-      <DropdownMenu open={listSettingsOpen} onOpenChange={setListSettingsOpen}>
+      {/* It keeps its open state itself: held in the sidebar's, opening it renders the whole list. */}
+      <DropdownMenu>
         <DropdownMenuTrigger render={<ListIconButton label={S.chat.listSettings} />}>
           <LineIcon icon={SlidersIcon} />
         </DropdownMenuTrigger>
