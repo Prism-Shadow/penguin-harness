@@ -69,8 +69,8 @@ export function ChartDemo() {
             value={activeChart}
             onValueChange={(value) => setActiveChart(value as keyof typeof chartConfig)}
           >
-            <SegmentedItem value="input">{chartConfig.input.label}</SegmentedItem>
-            <SegmentedItem value="output">{chartConfig.output.label}</SegmentedItem>
+            <SegmentedItem value="input">Input</SegmentedItem>
+            <SegmentedItem value="output">Output</SegmentedItem>
           </Segmented>
         </CardAction>
       </CardHeader>
