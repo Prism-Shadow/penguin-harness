@@ -467,9 +467,8 @@
   }
 
   .pk-badge-variant-destructive {
-    /* On the deeper fill, the hover's and the one dark has at rest, the text steps 20% toward ink
-       (snow in dark) to stay above 4.5:1. */
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20 dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))];
+    /* As the button below: the deeper the fill, the further the text steps toward ink. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] [a]:hover:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] dark:bg-destructive/15 dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
@@ -573,10 +572,9 @@
   }
 
   .pk-button-variant-destructive {
-    /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1.
-       In dark the resting fill is already 20% on a card, so the label takes that step from the
-       start (4.45:1 at 15%, on a Settings card). */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
+    /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
+       4.5:1 on every plane and in every pack (packages/web/test/danger-words.test.ts). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/24 dark:hover:text-[color-mix(in_oklab,var(--destructive)_60%,var(--foreground))];
   }
 
   .pk-button-variant-link {
@@ -974,7 +972,7 @@
 
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item,
@@ -1346,7 +1344,7 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item,
@@ -1870,7 +1868,7 @@
 
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
@@ -5139,7 +5137,7 @@
   }
 
   [data-platform="windows"] > .pk-title-bar-control-action-close {
-    @apply hover:bg-destructive hover:text-destructive-foreground active:bg-destructive/85;
+    @apply hover:bg-destructive hover:text-destructive-foreground active:bg-destructive/90;
   }
 
   /* The last caption button sits in the window's rounded corner (8px on Windows 11): its hover

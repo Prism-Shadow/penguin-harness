@@ -20,6 +20,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 
+import { groupsMove } from "./gliding-groups";
 import { holdPlace, type HeldPlace } from "./hold-place";
 
 /** The rule under the lowest pinned head: the sidebar's width, shown only while it is the edge. */
@@ -103,7 +104,7 @@ export function StickyHeads({ heldRef }: { heldRef: RefObject<HeldPlace | null> 
   const held = useRef<HeldPlace | null>(null);
   // It stands ahead of the rows, so its effect runs before theirs: they measure how far they are to
   // glide (list-motion.tsx), and would take the scrolling for a move of their own.
-  useLayoutEffect(() => held.current?.settle());
+  useLayoutEffect(() => held.current?.settle(groupsMove()));
   useEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>('[data-slot="sidebar-content"]');
     const list = ref.current?.parentElement;
