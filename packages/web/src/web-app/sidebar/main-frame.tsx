@@ -1,18 +1,20 @@
 /**
- * The app's sidebar, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering), one column of
- * rows (fold-row.tsx) that stays mounted while it is hidden:
+ * The app's sidebar, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering), one column open
+ * and folded (fold-row.tsx):
  *
  *   SidebarHeader   the switcher, one row naming the current Project (company mode: the
  *                   organization), its menu ending with the work mode
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
- *                   (Agents, the App Center, and whatever a module contributes), and in the
- *                   phone's sheet Search — whose current row is one light fill sliding between them
- *                   (`indicator`)
- *   SidebarContent  the Session list, or company mode's lists
+ *                   (Agents, the App Center, and whatever a module contributes), Search — whose
+ *                   current row is one light fill sliding between them (`indicator`)
+ *   SidebarContent  the open apps and the Session list, or company mode's lists; folded, the
+ *                   apps' and company's rows stay as their icons, and conversations, which have
+ *                   none, are gone
  *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu, then help,
- *                   the archived chats and Settings
+ *                   the archived chats and Settings; folded, these three stand above the picture
  *
- * The header, the nav and the account's row never scroll, and no entry in them
+ * The header, the nav and the account's row are in both states, and their icons never move: what
+ * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
  * can be starred, dragged or folded away (PRFC-0033). Company mode has no New chat or Search — a
  * channel is made rarely, from the channel list's own header. The scroll area is one find-in-page
  * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
@@ -50,7 +52,7 @@ import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/ses
 import { opensInOwnWindow } from "../../lib/account-menu";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { SIDEBAR_ROW, RowFill } from "./fold-row";
+import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
 
 /** The New chat page. */
 const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
@@ -64,11 +66,16 @@ let left = { modeKey: "", top: 0 };
  */
 function useListPlace(rootRef: RefObject<HTMLDivElement | null>, modeKey: string) {
   useLayoutEffect(() => {
-    const list = rootRef.current?.querySelector('[data-slot="sidebar-content"]');
+    const list = rootRef.current?.querySelector<HTMLElement>('[data-slot="sidebar-content"]');
     if (!list) return;
-    if (left.modeKey === modeKey && left.top > 0) list.scrollTop = left.top;
+    if (left.modeKey === modeKey && left.top > 0) {
+      // Beside the folded column it waits for the list (web-app/shell-fold.tsx).
+      if (list.closest('[data-sidebar="collapsed"]') && list.querySelector("[data-list]"))
+        list.dataset.place = String(left.top);
+      else list.scrollTop = left.top;
+    }
     return () => {
-      left = { modeKey, top: list.scrollTop };
+      left = { modeKey, top: Number(list.dataset.place ?? list.scrollTop) };
     };
   }, [rootRef, modeKey]);
 }
@@ -245,9 +252,16 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
 
   const headerSections = sectionsIn(sections, modeKey, "header");
   const bodySections = sectionsIn(sections, modeKey, "body");
-  const lists = bodySections.map(({ id, section }) => (
-    <section.Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-  ));
+  const lists = bodySections.map(({ id, section }) => {
+    const list = <section.Full key={id} {...(onNavigate ? { onNavigate } : {})} />;
+    return section.foldsInPlace === true ? (
+      list
+    ) : (
+      <OpenOnly key={id} data-list="">
+        {list}
+      </OpenOnly>
+    );
+  });
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
       {headerSections.length > 0 && (
@@ -264,6 +278,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       {fixedNav}
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
         <SidebarContent
+          data-fold-rows=""
           data-find-region="sessions"
           className="main-lists relative overflow-x-clip px-2 pb-2"
         >

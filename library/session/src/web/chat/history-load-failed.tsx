@@ -16,17 +16,26 @@
  * Both are the UI package's one "could not load" notice (`LoadFailed`), so the two states, which
  * replace each other in the same place, read as one surface.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@prismshadow/penguin-kit";
 import { ChevronRightIcon, CircleXIcon, ServerIcon } from "lucide-react";
 import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { HistoryMachineRetry } from "./history-machine-retry";
-import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  machineForSession,
+  machineLink,
+  useFocusAround,
+  useMachines,
+} from "@prismshadow/penguin-web/internal";
 
 import { machineAway } from "./machine-away";
 import { endTyping } from "./type-ahead";
 import { LineAction, PaneState, ReportAction } from "./body/transcript-parts";
+
+/** How long a press is still seen after its answer: the same refusal is back within a frame or two. */
+const PRESS_SEEN_MS = 400;
 
 export function HistoryLoadFailed({
   projectId,
@@ -42,7 +51,7 @@ export function HistoryLoadFailed({
   error: string;
   /** What the read threw: a defect (not the person's to fix) offers 「[报告问题]」. */
   cause?: unknown;
-  /** The history is being read again: Retry shows it, and what failed stands until the answer. */
+  /** The history is being read again, by a press or by itself; what failed stands until the answer. */
   asking?: boolean;
   /** Reads the history again. */
   onRetry: () => void;
@@ -70,6 +79,17 @@ export function HistoryLoadFailed({
     onRetry();
   }, [link, onRetry]);
 
+  // The messages take Retry away with the focus on it.
+  const presses = useRef<HTMLDivElement>(null);
+  useFocusAround(presses);
+  // Retry shows the read a press asked for, never the page's own tries.
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (!pressed || asking) return;
+    const timer = setTimeout(() => setPressed(false), PRESS_SEEN_MS);
+    return () => clearTimeout(timer);
+  }, [pressed, asking]);
+
   if (away === null) {
     return (
       <PaneState
@@ -77,8 +97,14 @@ export function HistoryLoadFailed({
         title={S.chat.historyLoadFailed}
         description={error}
       >
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <LineAction busy={asking} onClick={onRetry}>
+        <div ref={presses} className="flex flex-wrap items-center justify-center gap-2">
+          <LineAction
+            busy={pressed}
+            onClick={() => {
+              setPressed(true);
+              onRetry();
+            }}
+          >
             {S.common.retry}
           </LineAction>
           {isReportable(cause) && (

@@ -67,7 +67,9 @@ import {
   XIcon,
 } from "kubai-icons-react/line";
 import {
+  CornerStatus,
   api,
+  OpenOnly,
   RowFill,
   S,
   SIDEBAR_ROW,
@@ -301,26 +303,28 @@ function DeskRow({
           {withHint(<ContextMenuTrigger render={button} />)}
         </RowContextMenu>
       )}
-      {/* A deleted Agent's row has no menu: the trailing slot carries the mark saying why it
+      <OpenOnly>
+        {/* A deleted Agent's row has no menu: the trailing slot carries the mark saying why it
           does not open. */}
-      {missing && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span className="absolute end-1.5 top-1/2 flex -translate-y-1/2 text-destructive" />
-            }
-          >
-            <SidebarGlyph icon={CircleAlertIcon} box={14} />
-            <span className="sr-only">{S.company.sessionList.agentMissing}</span>
-          </TooltipTrigger>
-          <TooltipContent side="right">{S.company.sessionList.agentMissing}</TooltipContent>
-        </Tooltip>
-      )}
-      {sessionId !== null && (
-        /* The pointer's and the keyboard's way into the same menu: right-click alone leaves it
+        {missing && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span className="absolute end-1.5 top-1/2 flex -translate-y-1/2 text-destructive" />
+              }
+            >
+              <SidebarGlyph icon={CircleAlertIcon} box={14} />
+              <span className="sr-only">{S.company.sessionList.agentMissing}</span>
+            </TooltipTrigger>
+            <TooltipContent side="right">{S.company.sessionList.agentMissing}</TooltipContent>
+          </Tooltip>
+        )}
+        {sessionId !== null && (
+          /* The pointer's and the keyboard's way into the same menu: right-click alone leaves it
            undiscoverable. */
-        <RowActionsMenu getItems={() => deskMenu(run)} className="text-muted-foreground" />
-      )}
+          <RowActionsMenu getItems={() => deskMenu(run)} className="text-muted-foreground" />
+        )}
+      </OpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -394,7 +398,12 @@ function TempRow({
           }
         >
           <RowFill
-            icon={<EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />}
+            icon={
+              <>
+                <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
+                <RailRunMark running={row.activity !== null} />
+              </>
+            }
           >
             <span className="min-w-0 flex-1 truncate">{row.title}</span>
             <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
@@ -402,20 +411,22 @@ function TempRow({
         </TooltipTrigger>
         <TooltipContent side="right">{`${row.name} · ${row.title}`}</TooltipContent>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <SidebarMenuAction
-              aria-label={remove}
-              onClick={onDismiss}
-              className="text-muted-foreground"
-            />
-          }
-        >
-          <SidebarGlyph icon={XIcon} />
-        </TooltipTrigger>
-        <TooltipContent side="right">{remove}</TooltipContent>
-      </Tooltip>
+      <OpenOnly>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarMenuAction
+                aria-label={remove}
+                onClick={onDismiss}
+                className="text-muted-foreground"
+              />
+            }
+          >
+            <SidebarGlyph icon={XIcon} />
+          </TooltipTrigger>
+          <TooltipContent side="right">{remove}</TooltipContent>
+        </Tooltip>
+      </OpenOnly>
     </SidebarMenuItem>
   );
 }
@@ -443,20 +454,34 @@ function FoldGroup({
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
       <SidebarGroup className="px-0">
-        <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
-          {label}
-          {count !== undefined && <span className="tabular-nums">{count}</span>}
-          <SidebarGlyph
-            icon={ChevronDownIcon}
-            className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
-          />
-        </SidebarGroupLabel>
-        {action}
+        <OpenOnly>
+          <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
+            {label}
+            {count !== undefined && <span className="tabular-nums">{count}</span>}
+            <SidebarGlyph
+              icon={ChevronDownIcon}
+              className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+            />
+          </SidebarGroupLabel>
+          {action}
+        </OpenOnly>
         <CollapsibleContent>
           <SidebarGroupContent>{children}</SidebarGroupContent>
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>
+  );
+}
+
+/**
+ * The open row's running mark, on a folded row's corner; the row's name says it in words.
+ */
+function RailRunMark({ running }: { running: boolean }) {
+  if (!running) return null;
+  return (
+    <span data-only="rail" aria-hidden className="pointer-events-none absolute inset-0">
+      <CornerStatus status="running" className="-end-0.5 -top-0.5 bg-sidebar" />
+    </span>
   );
 }
 
@@ -496,28 +521,34 @@ export function OrgSessionGroups({
         onOpenChange={setDesksOpen}
       >
         {loading ? (
-          <SidebarMenu aria-busy="true">
-            <SidebarMenuItem>
-              <SidebarMenuSkeleton showIcon />
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuSkeleton showIcon />
-            </SidebarMenuItem>
-          </SidebarMenu>
+          <OpenOnly>
+            <SidebarMenu aria-busy="true">
+              <SidebarMenuItem>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuSkeleton showIcon />
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </OpenOnly>
         ) : chartFailed && desks.length === 0 ? (
-          <Alert variant="destructive">
-            <CircleAlertIcon trigger="none" />
-            <AlertDescription>{company.orgChartError}</AlertDescription>
-            <AlertAction>
-              <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>
-                {S.common.retry}
-              </Button>
-            </AlertAction>
-          </Alert>
+          <OpenOnly>
+            <Alert variant="destructive">
+              <CircleAlertIcon trigger="none" />
+              <AlertDescription>{company.orgChartError}</AlertDescription>
+              <AlertAction>
+                <Button size="xs" variant="outline" onClick={() => void company.reloadOrgChart()}>
+                  {S.common.retry}
+                </Button>
+              </AlertAction>
+            </Alert>
+          </OpenOnly>
         ) : desks.length === 0 ? (
-          <p className="px-2 py-1 text-xs text-muted-foreground">
-            {S.company.sessionList.noEmployees}
-          </p>
+          <OpenOnly>
+            <p className="px-2 py-1 text-xs text-muted-foreground">
+              {S.company.sessionList.noEmployees}
+            </p>
+          </OpenOnly>
         ) : (
           <SidebarMenu compact>
             {desks.map((d) => (

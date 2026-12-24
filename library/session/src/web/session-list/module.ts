@@ -27,7 +27,7 @@ import { MainSidebarApps } from "./main-sidebar-apps";
 export class SessionListModule {
   @Provide() sessionList!: SessionList;
   @Use() drafts!: ChatDrafts;
-  @Bind("session-list.apps") apps: SidebarSection = { Full: MainSidebarApps };
+  @Bind("session-list.apps") apps: SidebarSection = { Full: MainSidebarApps, foldsInPlace: true };
   @Bind("session-list.section") section!: SidebarSection;
   setup({ contributions }: ClassCtx) {
     const rows = rowExtensionsOf(gatedRowActions(contributions.rowActions ?? []));

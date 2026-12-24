@@ -234,14 +234,21 @@ test("Esc returns to where Settings was opened from, also after a reload", async
 
 test("every list has one kind of icon", async ({ page }) => {
   test.setTimeout(180_000);
-  // To come: the providers under the proxy test's own row, and the import row under the themes.
-  const WAITING = ["network", "appearance/theme-packs"];
+  // To come: the providers under the proxy test's own row.
+  const WAITING = ["network"];
   await page.goto(`${BASE}/settings/account`);
+  let last = "";
+  let marks = 0;
   for (const path of PAGES.filter((p) => !WAITING.includes(p))) {
     await go(page, `/settings/${path}`);
-    await expect(frameOf(page).locator('[data-slot="item"]').first()).toBeVisible();
-    // Lists read from the server come after the page.
+    if (last !== "") await expect(titleOf(page)).not.toHaveText(last);
+    last = await titleOf(page).innerText();
+    // Lists read from the server come after the page; a new account has nothing in some of them.
+    await expect(frameOf(page).locator('[data-slot="skeleton"]')).toHaveCount(0);
     await page.waitForTimeout(600);
     expect(await page.evaluate(mixedIconLists), path).toEqual([]);
+    marks += await frameOf(page).locator('[data-slot="item-media"]').count();
   }
+  // The pages were drawn when they were looked at.
+  expect(marks).toBeGreaterThan(30);
 });
