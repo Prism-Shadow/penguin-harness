@@ -345,7 +345,7 @@ function UsageOverview({
           no column is narrower than its longest word. */}
       <UsageBarLegend
         showEmpty
-        className="grid grid-cols-1 @sm:grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(3,auto)] [&>li]:min-w-min [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:min-w-min [&>li>span:nth-child(2)]:whitespace-normal"
+        className="grid grid-cols-1 @md:grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(3,auto)] [&>li]:min-w-min [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:min-w-min [&>li>span:nth-child(2)]:whitespace-normal"
       />
     </UsageBar>
   );

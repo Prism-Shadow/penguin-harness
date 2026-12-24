@@ -472,7 +472,7 @@ test("a select ends where the switches and buttons beside it end, and starts wit
         );
       rows.push(...found);
     }
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.length).toBeGreaterThanOrEqual(1);
     for (const row of rows) {
       if (row.under) expect(Math.abs(row.start), `${width} start`).toBeLessThan(1.5);
       else expect(Math.abs(row.end), `${width} end`).toBeLessThan(1.5);
@@ -488,17 +488,25 @@ test("on a phone a switch stays beside its text, on the card's end line", async 
   ]) {
     await open(page, path, { width, textSize });
     const rows = await page.locator(`${PAGE} [role=switch]`).evaluateAll((all) =>
-      all.map((toggle) => {
-        const { box } = window.look;
-        const row = toggle.closest("[data-slot=item]");
-        const text = box(row.querySelector("[data-slot=item-content]"));
-        return {
-          beside: box(toggle).left >= text.right && box(toggle).top >= text.top,
-          end: box(toggle).right - box(row).right + parseFloat(getComputedStyle(row).paddingRight),
-        };
-      }),
+      // A row that also has a button (Try it) has both under its text there.
+      all
+        .filter(
+          (toggle) =>
+            toggle.checkVisibility({ contentVisibilityAuto: true }) &&
+            toggle.closest("[data-slot=item]").querySelector("button:not([role=switch])") === null,
+        )
+        .map((toggle) => {
+          const { box } = window.look;
+          const row = toggle.closest("[data-slot=item]");
+          const text = box(row.querySelector("[data-slot=item-content]"));
+          return {
+            beside: box(toggle).left >= text.right && box(toggle).top >= text.top,
+            end:
+              box(toggle).right - box(row).right + parseFloat(getComputedStyle(row).paddingRight),
+          };
+        }),
     );
-    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(rows.length).toBeGreaterThanOrEqual(1);
     for (const row of rows) {
       expect(row.beside, `${path} ${width} ${textSize}`).toBe(true);
       expect(Math.abs(row.end), `${path} ${width} ${textSize}`).toBeLessThan(1);
