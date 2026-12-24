@@ -48,7 +48,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
 - **An instant control commits on the gesture**: a switch, a lone select, a segmented control, a
   swatch. Show the new value at once, write only that value, and on failure put the old one back and
   say why. `useInstantSetting` (`packages/web/src/lib/instant-setting.ts`) does all of it.
-- **Typed text commits on Save.** Never on blur, never debounced. Build the form on `useFormDraft`.
+- **Typed text commits on Save.** Never on blur, never debounced. Build the form on
+  the kit's `useFormDraft` (its page: Unsaved Changes).
 - **Save stays pressable.** An edit form's Save waits only for a change; a create form's is live from
   the start. Pressing it checks the whole form, shows each error under its field, moves the caret to
   the first and sends nothing. From then on the errors follow the draft (owner's ruling, 2026-12-14).
@@ -230,8 +231,8 @@ your change alters how a page looks, name the page in a commit message of the br
 its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
 `packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
 "Gallery and pictures" red; its log says where to look and prints the line to copy. On a topic branch
-that job runs only for a commit with `Final: yes` in its message. Open each page it lists: one
-you did not mean to change is a fault, not a name to add.
+that job runs only for a commit with `Final: yes` or `Check: yes` on a line of its message. Open each
+page it lists: one you did not mean to change is a fault, not a name to add.
 
 A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
 the ground of one card a few levels off. It sees nothing of what lies outside the window, or shows on

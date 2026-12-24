@@ -14,7 +14,7 @@
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SettledWidth } from "@prismshadow/penguin-library-observability/web/usage/chart-parts";
+import { SettledWidth } from "../usage/chart-parts";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 let resize: ((width: number) => void)[] = [];

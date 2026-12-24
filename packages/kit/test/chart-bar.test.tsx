@@ -4,6 +4,7 @@
  *
  * - Given stacked, grouped, negative and lying bars, holes and a widest bar, each series is one
  *   path whose bars stand where Recharts puts them, and Recharts itself mounts no bar.
+ * - Given the first of three series hidden and shown again, it is back in its old place.
  * - Given a prop that needs an element for each bar, or an axis of numbers, it is Recharts' Bar.
  * - Given the keyboard, the tooltip reads what it reads with Recharts' Bar.
  * - Given new figures and a running tween, the bars move from the old ones; no tween sets them at
@@ -41,6 +42,21 @@ async function show(element: ReactElement) {
     })
   await draw(element)
   return { box, draw }
+}
+
+/** Every series of `ours` has its bars where `theirs`, drawn by Recharts, has them. */
+function expectSame(ours: Element, theirs: Element) {
+  const series = [...theirs.querySelectorAll<SVGElement>(".recharts-bar")]
+  expect(series.length).toBeGreaterThan(1)
+  expect(paths(ours)).toHaveLength(series.length)
+  expect(ours.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(0)
+  for (const bar of series) {
+    const key = [...bar.classList].find((name) => name.length === 1)!
+    const wanted = [...bar.querySelectorAll("path")].flatMap((p) => edges(p.getAttribute("d")!))
+    const drawn = edges(ours.querySelector(`path.${key}`)!.getAttribute("d")!)
+    expect(drawn, key).toHaveLength(wanted.length)
+    drawn.forEach((one, i) => one.forEach((n, k) => expect(n).toBeCloseTo(wanted[i]![k]!, 1)))
+  }
 }
 
 /** The four edges of every bar of a path. */
@@ -122,15 +138,35 @@ describe("ChartBar", { timeout: 30_000 }, () => {
   it.each(Object.entries(CASES))("stands where Recharts puts its bars: %s", async (_name, chart) => {
     const { box: theirs } = await show(chart(Bar))
     const { box: ours } = await show(chart(ChartBar as unknown as Kind))
-    const series = [...theirs.querySelectorAll<SVGElement>(".recharts-bar")]
-    expect(series.length).toBeGreaterThan(1)
-    expect(ours.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(0)
-    for (const bar of series) {
-      const key = [...bar.classList].find((name) => name.length === 1)!
-      const wanted = [...bar.querySelectorAll("path")].flatMap((p) => edges(p.getAttribute("d")!))
-      const drawn = edges(ours.querySelector(`path.${key}`)!.getAttribute("d")!)
-      expect(drawn, key).toHaveLength(wanted.length)
-      drawn.forEach((one, i) => one.forEach((n, k) => expect(n).toBeCloseTo(wanted[i]![k]!, 1)))
+    expectSame(ours, theirs)
+  })
+
+  it.each([
+    ["stacked", "s"],
+    ["side by side", undefined],
+  ])("gives a series its place back when it is shown again: %s", async (_name, stackId) => {
+    const chart = (B: Kind, hide: boolean) => (
+      <BarChart data={rows}>
+        <XAxis dataKey="day" />
+        <YAxis />
+        {["a", "b", "c"].map((key) => (
+          <B
+            key={key}
+            dataKey={key}
+            stackId={stackId}
+            className={key}
+            hide={hide && key === "a"}
+            isAnimationActive={false}
+          />
+        ))}
+      </BarChart>
+    )
+    const { box: theirs, draw: drawTheirs } = await show(chart(Bar, false))
+    const { box: ours, draw } = await show(chart(ChartBar as unknown as Kind, false))
+    for (const hide of [true, false]) {
+      await drawTheirs(chart(Bar, hide))
+      await draw(chart(ChartBar as unknown as Kind, hide))
+      expectSame(ours, theirs)
     }
   })
 

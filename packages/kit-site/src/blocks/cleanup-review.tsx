@@ -1,8 +1,7 @@
 import * as React from "react"
-import { HourglassIcon, Trash2Icon } from "lucide-react"
+import { Trash2Icon } from "lucide-react"
 
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -10,7 +9,11 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
-  Spinner,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  Status,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -151,33 +154,31 @@ export default function CleanupReview() {
                   </Button>
                 </header>
                 {g.note ? <p className="text-muted-foreground mt-2 text-sm text-pretty">{g.note}</p> : null}
-                <ul className="mt-1 flex flex-col">
-                  {g.items.map((i) => {
-                    const box = (
-                      <Checkbox
-                        id={i.key}
-                        checked={selected.has(i.key)}
-                        disabled={!!i.busy}
-                        onCheckedChange={(on) => toggle(i.key, on)}
-                      />
-                    )
-                    return (
-                      <li key={i.key}>
-                        <label
-                          htmlFor={i.key}
-                          className="hover:bg-muted/60 has-[:disabled]:hover:bg-transparent -mx-2 flex items-center gap-3 rounded-md px-2 py-2"
-                        >
-                          {i.busy ? (
-                            <Tooltip>
-                              <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
-                              <TooltipContent>{t.busy[i.busy]}</TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            box
-                          )}
-                          {/* Names and paths are told apart by their ends, so both cut in the middle. The
-                              badges lead the second line, where they share the text column's x. */}
-                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="-mx-2.5">
+                  <ItemGroup className="gap-0">
+                    {g.items.map((i) => {
+                      const box = (
+                        <Checkbox
+                          id={i.key}
+                          checked={selected.has(i.key)}
+                          disabled={!!i.busy}
+                          onCheckedChange={(on) => toggle(i.key, on)}
+                        />
+                      )
+                      return (
+                        <Item key={i.key} size="xs" render={<label htmlFor={i.key} />}>
+                          <ItemMedia>
+                            {i.busy ? (
+                              <Tooltip>
+                                <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
+                                <TooltipContent>{t.busy[i.busy]}</TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              box
+                            )}
+                          </ItemMedia>
+                          {/* Names and paths are told apart by their ends, so both cut in the middle. */}
+                          <ItemContent>
                             <Truncate
                               position={g.key === "worktrees" ? "middle" : "end"}
                               tail={i.title.length - i.title.lastIndexOf("-")}
@@ -186,33 +187,29 @@ export default function CleanupReview() {
                             >
                               {i.title}
                             </Truncate>
-                            <span className="flex min-w-0 items-center gap-2">
-                              {i.state ? <Badge variant="secondary">{i.state}</Badge> : null}
-                              {i.busy ? (
-                                <Badge variant="outline">
-                                  {i.busy === "running" ? <Spinner /> : <HourglassIcon className="text-warning" />}
-                                  {t.states[i.busy]}
-                                </Badge>
-                              ) : null}
-                              <Truncate position="middle" className="text-muted-foreground font-mono text-xs" title={i.meta}>
+                            <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                              <Truncate position="middle" title={i.meta}>
                                 {i.meta}
                               </Truncate>
+                              {i.busy ? (
+                                <Status status={i.busy === "running" ? "running" : "pending"}>{t.states[i.busy]}</Status>
+                              ) : null}
                             </span>
-                          </span>
-                          <span className="text-muted-foreground flex shrink-0 flex-col items-end text-xs">
-                            <span className="text-foreground text-sm tabular-nums">{fmt(i.size)}</span>
-                            {i.time}
-                          </span>
-                        </label>
-                      </li>
-                    )
-                  })}
-                </ul>
+                          </ItemContent>
+                          <ItemContent className="flex-none items-end">
+                            <span className="text-sm tabular-nums">{fmt(i.size)}</span>
+                            <span className="text-sm text-muted-foreground">{i.time}</span>
+                          </ItemContent>
+                        </Item>
+                      )
+                    })}
+                  </ItemGroup>
+                </div>
               </section>
             )
           })}
         </CardContent>
-        <CardFooter className="justify-between gap-3 border-t">
+        <CardFooter className="justify-between gap-3">
           <p className="text-muted-foreground text-sm">
             {t.selected(selected.size)}
             <span className="text-foreground font-medium">{fmt(total)}</span>

@@ -141,7 +141,7 @@ describe("model-oauth routes", () => {
     expect(cb.status).toBe(200);
     expect(cb.headers.get("content-type")).toContain("text/html");
     const page = await cb.text();
-    expect(page).toContain("Authorization received");
+    expect(page).toContain("Back to PenguinHarness");
     // The page tells the user where to look and nothing else.
     expect(page).not.toContain("sk-oauth-minted-key-9911");
     expect(page).not.toContain("auth-code-1");
@@ -227,7 +227,7 @@ describe("model-oauth routes", () => {
     // The redirect cannot know the exchange will fail — it deposits and says so.
     const cb = await owner.get(`${base()}/callback?flow=${started.flowId}&code=stale`);
     expect(cb.status).toBe(200);
-    expect(await cb.text()).toContain("Authorization received");
+    expect(await cb.text()).toContain("Back to PenguinHarness");
 
     // The failure surfaces where the dialog is looking, and the flow is left ended, not stuck.
     const status = (await (
@@ -435,7 +435,7 @@ describe("model-oauth callback without a session", () => {
     expect(desktop.status).toBe(200);
     expect(desktop.headers.get("content-type")).toContain("text/html");
     const page = await desktop.text();
-    expect(page).toContain("Authorization received");
+    expect(page).toContain("Back to PenguinHarness");
     // Says nothing but where to look, session or no session.
     expect(page).not.toContain("sk-oauth-minted-key-9911");
     expect(page).not.toContain("auth-code-1");
@@ -461,7 +461,7 @@ describe("model-oauth callback without a session", () => {
     const flowId = await startFlow();
     const browser = await owner.get(callback(flowId, "auth-code-2"));
     expect(browser.status).toBe(200);
-    expect(await browser.text()).toContain("Authorization received");
+    expect(await browser.text()).toContain("Back to PenguinHarness");
     expect(await poll(flowId)).toEqual({
       status: "done",
       provider: "tokendance",

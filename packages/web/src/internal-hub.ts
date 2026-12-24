@@ -28,9 +28,21 @@ export * from "@prismshadow/penguin-library-auth/web";
 export {
   AgentSelect,
   CreateAgentDialog,
+  MemoryDetail,
+  MemoryFileCode,
+  MemoryRow,
   defaultPicks,
+  memoryDate,
+  memorySentence,
+  useMemoryActions,
 } from "@prismshadow/penguin-library-agent/web";
-export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
+export type {
+  CreateAgentDraft,
+  MemoryActions,
+  MemoryPlace,
+  MemoryThing,
+  PluginPickItem,
+} from "@prismshadow/penguin-library-agent/web";
 export {
   dropsEmployeeGroup,
   employeesLast,

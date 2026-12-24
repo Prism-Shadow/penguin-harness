@@ -10,6 +10,7 @@ If `design/AGENTS.md` exists in your checkout, read it too.
 | --- | --- |
 | A Web App screen: `packages/web/src`, `library/*/src/web`, `plugins/*/src/web` | 1. `.agents/skills/penguin-kit/SKILL.md`: components, design rules, whole screens to start from. 2. `.agents/skills/penguin-harness-frontend/SKILL.md`: how the app saves, fails, loads and speaks. 3. The pattern page for the flow |
 | The component kit or its site: `packages/kit`, `packages/kit-site` | `packages/kit/AGENTS.md`, then `packages/kit/DESIGN.md` |
+| A page the Web App can't draw (the start window, the server's starting page, the end of a model sign-in), or the Chrome extension's pages | `packages/outer-pages/src/index.tsx`: written with the kit like a screen, then `pnpm --filter @prismshadow/penguin-outer-pages gen`. `packages/browser-extension/pages` |
 | The docs, landing or gallery site, or `packages/ui` | `.agents/skills/penguin-harness-frontend/reference/penguin-ui.md` |
 | A Workbench page, the kind users' Agents build: `plugins/*/workbenches` | `plugins/agent-development/skills/penguin-plugin/SKILL.md` |
 | `core`, `server`, `cli`, `desktop`, a domain library, models, tests, a release | `.agents/skills/penguin-harness-dev/SKILL.md` |

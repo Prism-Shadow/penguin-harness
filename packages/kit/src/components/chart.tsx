@@ -133,6 +133,8 @@ interface BarEntry {
   /** Bars of one stack share it; it holds the axes too. */
   stack: string
   stacked: boolean
+  /** It takes no room, and keeps its turn for when it is shown again. */
+  hidden: boolean
 }
 
 const NO_CHART: BarChartProps = {}
@@ -220,15 +222,15 @@ function ChartBar(props: BarProps) {
   const stacked = stackId != null
   const stack = `${xAxisId} ${yAxisId} ${stacked ? `of ${stackId}` : id}`
   React.useLayoutEffect(() => {
-    if (!setBars || hide) return
-    const entry: BarEntry = { id, dataKey, stack, stacked }
+    if (!setBars) return
+    const entry: BarEntry = { id, dataKey, stack, stacked, hidden: Boolean(hide) }
     setBars((all) =>
       all.some((bar) => bar.id === id) ? all.map((bar) => (bar.id === id ? entry : bar)) : [...all, entry]
     )
   }, [setBars, hide, id, dataKey, stack, stacked])
   React.useLayoutEffect(
-    () => (hide ? undefined : () => setBars?.((all) => all.filter((bar) => bar.id !== id))),
-    [setBars, hide, id]
+    () => () => setBars?.((all) => all.filter((bar) => bar.id !== id)),
+    [setBars, id]
   )
 
   const across = chart.layout === "vertical"
@@ -257,7 +259,7 @@ function ChartBar(props: BarProps) {
   /** Where each row's bar starts and ends, in figures. */
   const ends = React.useMemo(() => {
     const under = bars.slice(0, Math.max(0, bars.findIndex((bar) => bar.id === id)))
-    const below = under.filter((bar) => bar.stacked && bar.stack === stack)
+    const below = under.filter((bar) => !bar.hidden && bar.stacked && bar.stack === stack)
     return (data ?? []).map((row) => {
       const value = barValue(row, dataKey)
       if (value === null) return null
@@ -267,7 +269,7 @@ function ChartBar(props: BarProps) {
   }, [data, dataKey, bars, id, stack, stacked])
 
   const rects = React.useMemo(() => {
-    const stacks = [...new Set(bars.map((bar) => bar.stack))]
+    const stacks = [...new Set(bars.filter((bar) => !bar.hidden).map((bar) => bar.stack))]
     const place = stacks.indexOf(stack)
     if (each || !bandOf || !at || !names || !span || place < 0) return []
     const [low, high] = [Number(span[0]), Number(span.at(-1))]
