@@ -171,7 +171,7 @@ function PromptInput({
    * frame, without a second render.
    */
   defaultHasText?: boolean
-  /** Return or resolve `false` when it was not sent: the text and the files then stay. */
+  /** Return or resolve `false` to keep the text and the files, such as when it was not sent. */
   onSubmit?: (
     message: PromptInputMessage,
     event: React.FormEvent<HTMLFormElement>
@@ -323,7 +323,6 @@ function PromptInput({
     if (!text.trim() && staged.length === 0) return
     const result = onSubmit?.({ text, files: staged.map((f) => f.file) }, event)
     const sent = result instanceof Object ? await result : result
-    // Not sent: what was written and staged stays for another try.
     if (sent === false) return
     if (!controlledText.current && textareaRef.current) {
       textareaRef.current.value = ""
