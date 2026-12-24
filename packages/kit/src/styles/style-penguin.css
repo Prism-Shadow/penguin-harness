@@ -1846,15 +1846,15 @@
   }
 
   /* In a card, the rows of a list without a frame start where the card's text starts: a row moves
-     out by the room it keeps for its ground under the pointer, so only that ground reaches further. */
+     out by the room it keeps for its ground, so only the ground under the pointer or the press
+     reaches past the words. It stops before the card's edge, also in a small card, and the focus
+     ring lies inside it, where the card cannot cut it. */
   .pk-card-content > .pk-item-group:not([data-variant="outline"], .border) .pk-item-variant-default:not([data-interactive]) {
-    --item-room: calc(--spacing(3) + 1px);
+    --item-room: min(calc(--spacing(3) + 1px), calc(var(--card-spacing) - var(--spacing-rim)));
     margin-inline: calc(var(--item-room) * -1);
     min-width: calc(100% + 2 * var(--item-room));
-
-    &[data-size="xs"] {
-      --item-room: calc(--spacing(2.5) + 1px);
-    }
+    padding-inline: calc(var(--item-room) - 1px);
+    @apply focus-visible:ring-inset focus-visible:ring-offset-0;
   }
 
   .pk-item-separator {
