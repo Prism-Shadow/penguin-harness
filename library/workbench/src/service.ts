@@ -121,6 +121,7 @@ import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
 import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
+import { partSpecifiers } from "./page-imports.js";
 import { WorkbenchBuilds, type Build } from "./builds.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
@@ -1268,7 +1269,7 @@ export class WorkbenchService implements Workbenches {
     }
     const { ui } = JSON.parse(await fs.promises.readFile(links, "utf8")) as PageLinks;
     return {
-      imports: { ...imports, ...kit.imports },
+      imports: { ...imports, ...kit.imports, ...partSpecifiers(kit) },
       stylesheets: ui ? [stylesheet, kit.stylesheet] : [kit.stylesheet],
       classes: PAGE_CLASSES_FILE,
     };
