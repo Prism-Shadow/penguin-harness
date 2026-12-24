@@ -202,6 +202,15 @@ function play(token: string) {
   const loaded = new MutationObserver(begin);
   loaded.observe(document.body, { childList: true, subtree: true });
   begin();
+  // The bar with the way back is outside this frame: it shows while the pointer is up here.
+  let top = false;
+  const watch = ({ clientY }: PointerEvent) => {
+    if (clientY < 40 === top) return;
+    top = !top;
+    parent.postMessage({ __slides: 1, token, type: "top", top }, "*");
+  };
+  window.addEventListener("pointermove", watch);
+  window.addEventListener("pointerdown", watch);
   window.addEventListener(
     "keydown",
     (event) => {

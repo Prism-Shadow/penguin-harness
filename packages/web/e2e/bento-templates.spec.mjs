@@ -83,6 +83,15 @@ test("the arrow keys turn the slides while presenting, and Escape ends it", asyn
   await expect(player.getByText("2 / 4", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect(player.getByText("1 / 4", { exact: true })).toBeVisible();
+  // No bar over the slides, but for a pointer at the top.
+  const back = app.locator('[data-press="end-show"]');
+  await expect(back).toHaveCount(0);
+  const box = await app.locator("#player-frame").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + 10);
+  await expect(back).toBeVisible();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(back).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(app.locator("#player-frame")).toHaveCount(0);
   await expect(app.locator('[data-press="present"]')).toBeVisible();

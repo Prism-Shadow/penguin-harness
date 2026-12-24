@@ -1,9 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeftIcon } from "lucide-react";
 import {
   AlertAction,
   AlertBanner,
   AlertTitle,
   Button,
+  ChatHeader,
+  ChatHeaderTitle,
   Spinner,
   cn,
   toast,
@@ -12,9 +15,23 @@ import { ChatPanel } from "./chat-panel.js";
 import { focusEditor, keepCopy, page, setEditorFrame, setSide } from "./deck.js";
 import { S } from "./strings.js";
 
-/** The deck in show: the arrow keys turn its pages, Escape goes back to the editor. */
+/**
+ * The deck in show, on the whole screen, or on the whole page where the browser gives no more. The
+ * arrow keys turn its pages and Escape goes back to the editor; the bar with the way back shows
+ * only while the pointer is at the top.
+ */
 function Player({ html, token, onClose }: { html: string; token: string; onClose: () => void }) {
+  const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const title = page.use((s) => s.title);
+  const [bar, setBar] = useState(false);
+  useEffect(() => {
+    // Escape on the whole screen is the browser's: it says so by leaving it.
+    const left = () => document.fullscreenElement === null && onClose();
+    document.addEventListener("fullscreenchange", left);
+    stage.current?.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    return () => document.removeEventListener("fullscreenchange", left);
+  }, [onClose]);
   useEffect(() => {
     // The keys go where the focus is, and the press that began this was in another document.
     // A frame that already counts as focused here takes no focus again, so it is let go first.
@@ -28,6 +45,7 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
       if (source !== frame.current?.contentWindow || data?.token !== token) return;
       if (data.type === "playing") take();
       if (data.type === "close") onClose();
+      if (data.type === "top") setBar(data.top === true);
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -43,14 +61,25 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
     };
   }, [token, onClose]);
   return (
-    <iframe
-      ref={frame}
-      id="player-frame"
-      title={S.present}
-      sandbox="allow-scripts"
-      srcDoc={html}
-      className="absolute inset-0 size-full bg-background"
-    />
+    <div ref={stage} className="fixed inset-0 bg-background">
+      <iframe
+        ref={frame}
+        id="player-frame"
+        title={S.present}
+        sandbox="allow-scripts"
+        srcDoc={html}
+        className="size-full"
+      />
+      {bar && (
+        <ChatHeader className="absolute inset-x-0 top-0 bg-background">
+          <Button variant="ghost" size="sm" data-press="end-show" onClick={onClose}>
+            <ArrowLeftIcon />
+            {S.backToEdit}
+          </Button>
+          <ChatHeaderTitle>{title}</ChatHeaderTitle>
+        </ChatHeader>
+      )}
+    </div>
   );
 }
 
