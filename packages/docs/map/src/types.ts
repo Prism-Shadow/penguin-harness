@@ -7,6 +7,8 @@
  * into the code, and the type without the suffix is the same record with them resolved.
  */
 
+import type { RepositoryGroup, RepositoryGuide } from "./repository";
+
 /** One text in both languages, each written for its reader. */
 export interface Text {
   zh: string;
@@ -243,6 +245,37 @@ export interface Wire {
   entry: string;
 }
 
+/** Which Skill for what, by who reads it. */
+export interface SkillGuide {
+  reader: Text;
+  line: Text;
+  skills: GuideSkill[];
+}
+
+export interface GuideSkill {
+  /** The Skill's place; missing for one that neither is in this repository nor ships with it. */
+  id?: string;
+  name: string;
+  href?: string;
+  /** When to use it. */
+  use: Text;
+  /** Skills it is easily taken for, and what tells them apart. */
+  unlike?: { name: string; how: Text }[];
+}
+
+/** What a content file writes: a Skill with a place needs no `name` and `use`, the place says both. */
+export interface GuideInput extends Omit<SkillGuide, "skills"> {
+  skills: (Omit<GuideSkill, "name" | "use"> & Partial<Pick<GuideSkill, "name" | "use">>)[];
+}
+
+/** How somebody starts working on the code, in this repository or one of the others. */
+export interface Repositories {
+  groups: RepositoryGroup[];
+  guides: RepositoryGuide[];
+  /** What the button beside the title copies: from an empty folder to a running copy. */
+  setupPrompt: Text;
+}
+
 export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies" | "skills";
 
 export interface Budget {
@@ -270,6 +303,9 @@ export interface Atlas {
   budgets: (Budget & { value: number })[];
   trees: Tree[];
   wires: Wire[];
+  guide: SkillGuide[];
+  /** Missing until the content has it. */
+  repositories?: Repositories;
 }
 
 /** A node without what only the detail panel shows. */
@@ -284,6 +320,6 @@ export interface AtlasWorld extends Pick<
 }
 
 /** Loaded after the first paint: every place by name, how they connect, and the journeys. */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "journeys"> {
+export interface AtlasIndex extends Pick<Atlas, "edges" | "journeys" | "guide" | "repositories"> {
   nodes: NodeSummary[];
 }

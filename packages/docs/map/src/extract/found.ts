@@ -5,7 +5,7 @@ import type { CodeCount } from "./facts";
 import type { DataPaths } from "./files";
 import type { FoundSkill } from "./skills";
 import { layersOf, runsOn } from "./workspaces";
-import type { Workspace } from "./workspaces";
+import type { PinnedPlugin, Workspace } from "./workspaces";
 
 /** One thing found in the code, before content has a say in how it reads and where it sits. */
 export interface FoundPlace {
@@ -134,7 +134,8 @@ export function codeCounts(
     plugins: within("plugins"),
     commands: commandLeaves(data).length,
     dependencies: new Set(workspaces.flatMap((item) => item.external)).size,
-    skills: skills.length,
+    // Those of the product: `.agents/skills` is for the people who work on it.
+    skills: skills.filter((skill) => skill.owner !== ".agents").length,
   };
 }
 
@@ -386,6 +387,25 @@ function foundSkill({ owner, name, dir, description }: FoundSkill): FoundPlace {
   };
 }
 
+const foundPin = ({ short, repository }: PinnedPlugin): FoundPlace => ({
+  source: `plugin:${short}`,
+  kind: "plugin",
+  id: `extensions/plugins/${short}`,
+  parent: "extensions/plugins",
+  title: same(short),
+  line: same(short),
+  facts: [{ label: LABELS.ships, value: { zh: "是", en: "Yes" } }],
+  code: [
+    {
+      path: "packages/server/package.json",
+      role: { zh: "锁定随产品发布的版本", en: "Pins the version that ships" },
+    },
+  ],
+  links: [
+    { label: { zh: "源码仓库", en: "Its repository" }, href: `https://github.com/${repository}` },
+  ],
+});
+
 const foundFolder = (name: string): FoundPlace => ({
   source: `folder:${name}`,
   kind: "folder",
@@ -401,7 +421,7 @@ const foundFolder = (name: string): FoundPlace => ({
 const foundFile = ([file, code]: [string, CodePlace[]]): FoundPlace => ({
   source: `file:${file}`,
   kind: "file",
-  id: `engine/disk/${file.split("/").map(slug).filter(Boolean).join("/")}`,
+  id: `engine/disk/${slug(file)}`,
   parent: "engine/disk",
   title: same(file.split("/").at(-1)!),
   line: { zh: firstSentence(file, 30), en: firstSentence(file, 80) },
@@ -416,9 +436,10 @@ export interface CodeFindings {
   skills: readonly FoundSkill[];
   folders: readonly string[];
   files: DataPaths;
+  pins: readonly PinnedPlugin[];
 }
 
-export function findPlaces({ data, workspaces, skills, folders, files }: CodeFindings): {
+export function findPlaces({ data, workspaces, skills, folders, files, pins }: CodeFindings): {
   places: FoundPlace[];
   cycles: string[][];
 } {
@@ -426,6 +447,7 @@ export function findPlaces({ data, workspaces, skills, folders, files }: CodeFin
   return {
     places: [
       ...places,
+      ...pins.map(foundPin),
       ...foundCommands(data),
       ...folders.filter((name) => !SHOWN_BY_CONTENTS.includes(name)).map(foundFolder),
       ...skills.map(foundSkill),

@@ -20,8 +20,8 @@ const ARGUMENTS: Record<string, string> = {
   scopeKey: "<scope>",
 };
 
-/** Where Projects were before `projects/`; only the migration reads it. */
-const FORMER = new Set(["legacyProjectDir"]);
+/** What an older version wrote, and this one only deletes. */
+const FORMER = new Set(["initial-admin-password"]);
 
 /** A `path.join(root, …)` whose `root` is some other folder than the data root. */
 const OTHER_ROOTS = [
@@ -43,8 +43,7 @@ function pathsFromFunctions(): [string, string][] {
     Object.values(ARGUMENTS).map((name) => [paths.runSegment(name), name] as const),
   );
   return Object.entries(paths).flatMap(([symbol, value]): [string, string][] => {
-    if (typeof value !== "function" || !/(?:Dir|Path)$/.test(symbol) || FORMER.has(symbol))
-      return [];
+    if (typeof value !== "function" || !/(?:Dir|Path)$/.test(symbol)) return [];
     const names = /\(([^)]*)\)/
       .exec(String(value))?.[1]!
       .split(",")
@@ -83,7 +82,7 @@ function namesAtRoot(repo: string): [string, CodePlace][] {
     [...text.matchAll(JOIN)].flatMap(
       ([, root, literal, constant], index): [string, CodePlace][] => {
         const name = literal ?? constants.get(constant!);
-        if (!ROOT.test(root!) || name === undefined) return [];
+        if (!ROOT.test(root!) || name === undefined || FORMER.has(name)) return [];
         const at = [...text.matchAll(JOIN)][index]!.index;
         const line = text.slice(0, at).split("\n").length;
         const role = { zh: "代码里的位置", en: "Where the code names it" };
@@ -100,7 +99,17 @@ export function readDataPaths(repo: string): DataPaths {
       ...(found.get(file) ?? []),
       { path: PATHS_FILE, symbol, role: { zh: "决定它的位置", en: "Decides where it is" } },
     ]);
-  for (const [name, code] of namesAtRoot(repo)) if (!found.has(name)) found.set(name, [code]);
+  // A folder that holds one folder per id and nothing else is one line: `projects/<project>`.
+  for (const folder of [...found.keys()].sort((a, b) => b.length - a.length)) {
+    const below = [...found.keys()].filter((file) => file.startsWith(`${folder}/`));
+    const [only] = below.filter((file) => /^(?:<[^/]+>\/?)+$/.test(file.slice(folder.length + 1)));
+    if (only === undefined || !below.every((file) => `${file}/`.startsWith(`${only}/`))) continue;
+    found.set(only, [...found.get(folder)!, ...found.get(only)!]);
+    found.delete(folder);
+  }
+  for (const [name, code] of namesAtRoot(repo))
+    if (![...found.keys()].some((file) => `${file}/`.startsWith(`${name}/`)))
+      found.set(name, [code]);
   return found;
 }
 

@@ -17,7 +17,7 @@ export interface TreeResult {
 /** More features than this, and an entry is not made for any of them. */
 const MAX_FEATURES = 5;
 
-const noteOf = (node: MapNode): Text =>
+export const noteOf = (node: MapNode): Text =>
   node.note ?? { zh: node.line.zh.replace(/。$/, ""), en: node.line.en.replace(/\.$/, "") };
 
 const entryOf = (node: MapNode, name: string): TreeEntry => ({
@@ -56,14 +56,14 @@ function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
 
 /** Hangs each path from the longest other path it lies in, and names it by what is left. */
 function fileEntries(nodes: readonly MapNode[]): TreeEntry[] {
-  const entries = new Map(nodes.map((node) => [argumentOf(node), entryOf(node, "")]));
+  const entries = new Map(nodes.map((node) => [argumentOf(node), entryOf(node, node.title.en)]));
   const top: TreeEntry[] = [];
   for (const [file, entry] of entries) {
     const folders = file.split("/");
     let depth = folders.length - 1;
     while (depth > 0 && !entries.has(folders.slice(0, depth).join("/"))) depth--;
     const holder = entries.get(folders.slice(0, depth).join("/"));
-    entry.name = folders.slice(depth).join("/");
+    entry.name = folders.slice(depth).join("/") + (entry.name.endsWith("/") ? "/" : "");
     if (holder === undefined) top.push(entry);
     else (holder.children ??= []).push(entry);
   }
@@ -93,7 +93,7 @@ export function buildTrees(
     const { value, limit } = budget(key);
     const group = byId.get(inside[0]?.parent ?? "");
     if (group === undefined) return [];
-    const children = inside.map((node) => entryOf(node, argumentOf(node)));
+    const children = inside.map((node) => entryOf(node, `${argumentOf(node)}/`));
     return [{ ...entryOf(group, name), children, count: value, limit }];
   };
   const skillsIn = (id: string) =>
@@ -106,18 +106,15 @@ export function buildTrees(
     const inside = skills.length > 0 ? "/skills" : "";
     return {
       ...entryOf(node, `${argumentOf(node)}${inside}/`),
-      ...(skills.length > 0 && { children: skills }),
+      ...(skills.length > 0 && { children: skills, count: skills.length }),
     };
   });
-  const plugins = nodes.filter((node) => node.kind === "plugin");
+  const plugins = of("plugin");
   const cli = of("command").map((node) => commandEntry(node, commands));
   const data = fileEntries(of("file"));
   // A plugin with one Skill is that Skill: one line for both.
   const skills = plugins.map((node): TreeEntry => {
-    const { size, ...entry } = entryOf(
-      node,
-      node.source ? argumentOf(node) : node.id.split("/").at(-1)!,
-    );
+    const { size, ...entry } = entryOf(node, `${argumentOf(node)}/`);
     const children = skillsIn(node.id);
     const files = found.get(node.source ?? "")?.workspace?.files ?? 0;
     return {
@@ -127,7 +124,7 @@ export function buildTrees(
       ...(children.length > 1 && { children }),
     };
   });
-  const ownPlugins = plugins.filter((node) => node.source);
+  const ownPlugins = plugins.filter((node) => found.get(node.source ?? "")?.workspace);
   const pluginGroup = byId.get(ownPlugins[0]?.parent ?? "");
   const repo: TreeEntry[] = [
     ...holding("packages/", of("package"), "packages"),
@@ -174,15 +171,22 @@ export function buildTrees(
         : undefined;
   const places = [...found.values()];
   const nodeOf = new Map(nodes.flatMap((node) => (node.source ? [[node.source, node]] : [])));
-  for (const node of nodes) {
-    const feature = capabilityOf(node);
-    if (feature === undefined || node.status === "planned") continue;
+  // What a capability itself names comes first; its parts speak only for entries it leaves open.
+  const threads = nodes
+    .filter((node) => node.status !== "planned" && capabilityOf(node) !== undefined)
+    .sort((a, b) => Number(a.kind === "part") - Number(b.kind === "part"));
+  const byItself = new Set<string>();
+  for (const node of threads) {
+    const feature = capabilityOf(node)!;
     for (const source of written.get(node.id) ?? []) {
       const entry = idOf(source);
       if (entry === undefined) errors.push(`${node.id}: ${source} is in none of the trees`);
       else if (all.get(entry)!.base)
         errors.push(`${node.id}: ${source} is marked as shared by all, so it takes no wire`);
-      else wire(feature.id, entry);
+      else {
+        byItself.add(entry);
+        wire(feature.id, entry);
+      }
     }
     for (const { path: file, symbol } of node.code ?? [])
       for (const place of places) {
@@ -196,9 +200,12 @@ export function buildTrees(
               : kind === "skill"
                 ? file.startsWith(place.code[0]!.path.replace(/SKILL\.md$/, ""))
                 : place.workspace !== undefined && `${file}/`.startsWith(`${place.workspace.dir}/`);
-        const node = made ? nodeOf.get(place.source) : undefined;
-        const entry = node && entryAt(node);
-        if (entry !== undefined) wire(feature.id, entry);
+        const at = made ? nodeOf.get(place.source) : undefined;
+        const entry = at && entryAt(at);
+        if (entry === undefined) continue;
+        if (node.kind === "capability") byItself.add(entry);
+        else if (byItself.has(entry)) continue;
+        wire(feature.id, entry);
       }
   }
 

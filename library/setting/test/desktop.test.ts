@@ -1,5 +1,6 @@
 /**
- * The desktop shutdown endpoint (POST /api/desktop/shutdown) and the second window the shell
+ * The desktop shutdown endpoint (POST /api/desktop/shutdown), what it would cut off
+ * (GET /api/desktop/work) and the second window the shell
  * opens (POST /api/desktop/window): the route groups this package owns, mounted standalone over
  * a real DesktopService.
  *
@@ -8,6 +9,8 @@
  * - A browser's session, even an admin's, and a non-admin `desktop` session are refused with
  *   403 `desktop_shell_only`, and nothing is stopped; a layer with no desktop service answers
  *   503 `shell_unreachable`.
+ * - What a stop would cut off is told to the caller who may stop the server, and refused to
+ *   everyone else.
  * - The window route has the shell open another window, for the shell's own window only: a
  *   password session and a caller with no session are refused, a service with no shell linked
  *   says so, and a service older than the route answers as the relays do.
@@ -29,6 +32,8 @@ import { asUser, userRow } from "./helpers.js";
 const errorCode = async (res: Response): Promise<string> =>
   ((await res.json()) as { error: { code: string } }).error.code;
 
+const WORK = { chats: 2, messages: 1, commands: 0, terminals: 1, programs: ["node"] };
+
 /** The routes over one real service, as the given caller. */
 function mountAs(
   desktop: DesktopService | null,
@@ -39,7 +44,7 @@ function mountAs(
   app.onError(handleError);
   app.use("*", asUser(userRow(isAdmin ? "admin" : "norm", isAdmin), via));
   app.route("/api/desktop/window", desktopWindowRoutes({ desktop }));
-  app.route("/api/desktop", desktopRoutes({ desktop }));
+  app.route("/api/desktop", desktopRoutes({ desktop, work: async () => WORK }));
   return app;
 }
 
@@ -102,6 +107,25 @@ describe("desktop shutdown endpoint", () => {
     });
     expect(res.status).toBe(503);
     expect(await errorCode(res)).toBe("shell_unreachable");
+  });
+});
+
+describe("GET /api/desktop/work", () => {
+  const WORK_PATH = "/api/desktop/work";
+
+  it("tells the shell what stopping the server would cut off", async () => {
+    const res = await mountAs(new DesktopService(), true, "desktop").request(WORK_PATH);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(WORK);
+  });
+
+  it("tells nobody who may not stop the server", async () => {
+    const desktop = new DesktopService();
+    for (const app of [mountAs(desktop, true, "password"), mountAs(desktop, false, "desktop")]) {
+      const res = await app.request(WORK_PATH);
+      expect(res.status).toBe(403);
+      expect(await errorCode(res)).toBe("desktop_shell_only");
+    }
   });
 });
 

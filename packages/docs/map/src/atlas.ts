@@ -18,19 +18,23 @@ import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
 import { readFolders, readSkills } from "./extract/skills";
-import { readWorkspaces, runsOn } from "./extract/workspaces";
+import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
 import type { Workspace } from "./extract/workspaces";
-import { buildTrees } from "./trees";
+import { buildTrees, noteOf } from "./trees";
 import { REGION_IDS } from "./types";
 import type {
   Atlas,
   Budget,
   ContentModule,
+  GuideInput,
   Journey,
   MapEdge,
   MapLink,
   MapNode,
   MapNodeInput,
+  Repositories,
+  SkillGuide,
+  Text,
 } from "./types";
 
 export interface MapContent {
@@ -39,6 +43,8 @@ export interface MapContent {
   nodes: MapNodeInput[];
   edges: MapEdge[];
   journeys: Journey[];
+  guide: GuideInput[];
+  repositories?: Repositories;
 }
 
 export interface AtlasResult {
@@ -60,18 +66,29 @@ const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
-/** Reads `content/`: one module per region, and the journeys. */
+/** What content files export beside the places of a region. */
+type Extras = Partial<Pick<MapContent, "journeys" | "guide">> & {
+  repositoryGroups?: Repositories["groups"];
+  repositoryGuides?: Repositories["guides"];
+  setupPrompt?: Text;
+};
+
+/** Reads `content/`: one module per region, and the journeys, the Skill guide and the prompt. */
 export async function loadContent(dir: string): Promise<MapContent> {
-  const read = async (name: string): Promise<Partial<ContentModule> & { journeys?: Journey[] }> => {
+  const read = async (name: string): Promise<Partial<ContentModule> & Extras> => {
     const file = path.join(dir, `${name}.ts`);
     return fs.existsSync(file) ? await import(/* @vite-ignore */ pathToFileURL(file).href) : {};
   };
   const regions = await Promise.all(REGION_IDS.map(read));
+  const { repositoryGroups: groups, repositoryGuides: guides } = await read("repositories");
+  const { setupPrompt } = await read("setup-prompt");
   return {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     journeys: (await read("journeys")).journeys ?? [],
+    guide: (await read("skills")).guide ?? [],
+    ...(groups && guides && setupPrompt && { repositories: { groups, guides, setupPrompt } }),
   };
 }
 
@@ -116,9 +133,12 @@ export function buildAtlas(
     skills,
     folders: readFolders(repo),
     files,
+    pins: readPinnedPlugins(repo),
   });
   const pages = codePages(data);
   const counts = codeCounts(data, workspaces, skills);
+  // A plugin pinned from another repository brings Skills that only the content can name.
+  counts.skills += content.nodes.filter((node) => node.kind === "skill" && !node.source).length;
 
   // Bind each written node to what it names in the code; place the rest where they belong by default.
   const found = new Map(places.map((place) => [place.source, place]));
@@ -262,6 +282,15 @@ export function buildAtlas(
   );
   errors.push(...troubles.errors);
 
+  const guide = readGuide(content.guide, nodes, errors, omissions);
+  const named = [
+    ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),
+    ...(content.repositories?.guides.flatMap(({ id, via }) => [id, ...(via ? [via] : [])]) ?? []),
+  ];
+  for (const id of named)
+    if (!nodes.some((node) => node.id === id))
+      errors.push(`the repositories: ${id} is not on the map`);
+
   const version = (
     JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")) as { version: string }
   ).version;
@@ -275,6 +304,8 @@ export function buildAtlas(
       budgets,
       trees,
       wires,
+      guide,
+      ...(content.repositories && { repositories: content.repositories }),
     },
     errors,
     omissions,
@@ -283,6 +314,46 @@ export function buildAtlas(
     cycles,
     commands: commandLeaves(data),
   };
+}
+
+/** Puts each place's own name and sentence into the guide, which has to name every Skill once. */
+function readGuide(
+  written: readonly GuideInput[],
+  nodes: readonly MapNode[],
+  errors: string[],
+  omissions: string[],
+): SkillGuide[] {
+  const places = new Map(
+    nodes.filter((node) => node.kind === "skill").map((node) => [node.id, node]),
+  );
+  const guide = written.map((group) => ({
+    ...group,
+    skills: group.skills.flatMap((skill) => {
+      const place = skill.id === undefined ? undefined : places.get(skill.id);
+      const name = skill.name ?? place?.title.en;
+      const use = skill.use ?? place?.line;
+      if (name !== undefined && use !== undefined && (skill.id === undefined || place))
+        return [{ ...skill, name, use }];
+      errors.push(`the Skill guide: ${skill.id ?? skill.name} is no Skill on the map`);
+      return [];
+    }),
+  }));
+  if (guide.length === 0) return guide;
+  const skills = guide.flatMap((group) => group.skills);
+  for (const id of places.keys()) {
+    const times = skills.filter((skill) => skill.id === id).length;
+    if (times !== 1)
+      omissions.push(
+        `${id} is ${times === 0 ? "missing from" : `${times} times in`} the Skill guide. Say once when to use it, in packages/docs/map/content/skills.ts.`,
+      );
+  }
+  for (const { name, unlike = [] } of skills)
+    for (const other of unlike)
+      if (!skills.some((skill) => skill.name === other.name))
+        errors.push(
+          `the Skill guide: ${name} is told apart from ${other.name}, which is not in it`,
+        );
+  return guide;
 }
 
 /**
@@ -390,13 +461,16 @@ function checkShape(
           `${id}: the ${language} line has ${length} characters, not 1 to ${LINE_LIMIT[language]}`,
         );
     }
-    for (const language of ["zh", "en"] as const) {
-      const width = columns(node.note?.[language] ?? "");
-      const limit =
-        NOTE_LIMIT[node.kind === "command" || node.kind === "file" ? node.kind : "other"];
-      if (width > limit)
-        errors.push(`${id}: the ${language} note is ${width} columns wide, not up to ${limit}`);
-    }
+    if (node.source !== undefined || node.kind === "skill")
+      for (const language of ["zh", "en"] as const) {
+        const width = columns(noteOf(node)[language]);
+        const limit =
+          NOTE_LIMIT[node.kind === "command" || node.kind === "file" ? node.kind : "other"];
+        if (width > limit)
+          errors.push(
+            `${id}: the tree has room for ${limit} columns and the ${language} text takes ${width}. Write a \`note\`.`,
+          );
+      }
     for (const { href } of node.links ?? []) {
       const page = href.replace(/[#?].*$/, "");
       const doc = /^\/docs\/([^/]+)\/$/.exec(page)?.[1];
