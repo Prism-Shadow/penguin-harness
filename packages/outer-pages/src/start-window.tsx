@@ -4,6 +4,7 @@
  */
 import {
   Button,
+  buttonVariants,
   CodeBlock,
   CodeBlockContent,
   CodeBlockHeader,
@@ -114,9 +115,9 @@ export function WindowFailed() {
       title="{{title}}"
       text="{{text}}"
       action={
-        <Button nativeButton={false} render={<a href="{{href}}" />}>
+        <a href="{{href}}" className={buttonVariants()}>
           {"{{retry}}"}
-        </Button>
+        </a>
       }
     />
   );
