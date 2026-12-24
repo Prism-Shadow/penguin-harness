@@ -7432,6 +7432,9 @@ export const zh = {
     last7d: "近 7 天",
     total: "累计",
     tokens: "Token",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     requests: "请求数",
     /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "工具请求",

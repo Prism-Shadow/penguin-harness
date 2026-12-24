@@ -7063,6 +7063,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     title: "Cost Center",
     today: "Today",
     last7d: "Last 7 days",
+    currencyInfo: "Every price is shown in it. Prices are stored in US dollars.",
+    currencyByLanguage: (sign) => `Follow language ${sign}`,
     total: "Total",
     tokens: "Tokens",
     requests: "Requests",
