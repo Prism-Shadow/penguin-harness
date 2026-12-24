@@ -15,7 +15,7 @@
  *   does.
  *
  * Run as a program, it prints the filters for Playwright; with `1/2`, those of the first of two
- * machines.
+ * machines; with names of specs after that, of those alone, whether they stand in the list or not.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -196,7 +196,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`${process.argv[2]}: which machine of how many, such as 1/2`);
     process.exit(1);
   }
-  const present = OWNER_SEES.filter(({ spec }) => here(spec));
+  const named = process.argv.slice(3);
+  const present = (
+    named.length === 0
+      ? OWNER_SEES
+      : named.map(
+          (name) => OWNER_SEES.find(({ spec }) => spec === name) ?? { spec: name, minutes: 1 },
+        )
+  ).filter(({ spec }) => here(spec));
   const mine = dealt(present, Number(machines))[machine - 1];
   // Playwright reads each as a pattern over the whole path: "dock" alone would also be mobile-dock.
   console.log(mine.map(({ spec }) => `e2e/${spec}.spec`).join(" "));

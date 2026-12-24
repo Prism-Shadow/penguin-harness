@@ -1,32 +1,44 @@
 /**
  * One commit pushed to several branches is checked once (scripts/ci-same-hash.mjs).
  *
- * - Given a green run for the commit, older or newer, then the checks are left out; its pictures
- *   count only when it kept a set.
+ * - Given a green run of every job for the commit, older or newer, then the checks are left out; its
+ *   pictures count only when it kept a set.
+ * - Given a green run that left something out, then it counts for nothing, on whatever branch; a
+ *   whole one behind it does.
  * - Given a red or a cancelled one, or none, then everything runs.
  * - Given an earlier unfinished one, then its result is waited for: green leaves the checks out,
- *   red or cancelled runs them. A later one is never waited for.
+ *   red or cancelled runs them. A later one is never waited for, nor one that will leave something
+ *   out.
+ * - Given the workflow, then its jobs and the steps that say what is left out have the names that
+ *   are asked for.
  * - Given no answer, a list without this run, or a run that never ends, then everything runs.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { sameHash } from "../ci-same-hash.mjs";
+import { JOBS, LEFT_OUT, sameHash } from "../ci-same-hash.mjs";
 
 const ME = 20;
-const run = (id, status, conclusion = null) => ({
+const run = (id, status, conclusion = null, { branch = "kit/next", message = "", jobs } = {}) => ({
   id,
   status,
   conclusion,
-  head_branch: `branch-${id}`,
+  event: "push",
+  head_branch: branch,
+  head_commit: { message },
+  jobs: jobs ?? JOBS.map((name) => job(name)),
   html_url: `https://example.test/${id}`,
 });
+const job = (name, conclusion = "success", steps = []) => ({ name, conclusion, steps });
+const without = (...names) => JOBS.filter((name) => !names.includes(name)).map((name) => job(name));
 const mine = run(ME, "in_progress");
-const done = (id, conclusion) => run(id, "completed", conclusion);
+const done = (id, conclusion, more) => run(id, "completed", conclusion, more);
 
 /** Asks with these answers, one after the other, the last one again; says what came out and how often it waited. */
 async function asked(answers, { artifacts = [], ...rest } = {}) {
   let at = 0;
   let waits = 0;
+  let last;
   const result = await sameHash({
     me: ME,
     sha: "abc",
@@ -38,9 +50,12 @@ async function asked(answers, { artifacts = [], ...rest } = {}) {
         if (artifacts instanceof Error) throw artifacts;
         return { artifacts };
       }
+      const [, one] = /^actions\/runs\/(\d+)\/jobs/.exec(path) ?? [];
+      if (one) return { jobs: last.find(({ id }) => id === Number(one)).jobs };
       assert.match(path, /kit-checks\.yml\/runs\?head_sha=abc&/);
       const answer = answers[Math.min(at++, answers.length - 1)];
       if (answer instanceof Error) throw answer;
+      last = answer;
       return { workflow_runs: answer };
     },
     ...rest,
@@ -101,4 +116,73 @@ test("without a clear answer everything runs", async () => {
   // One bad answer in between is asked again.
   const once = await asked([new Error("HTTP 502"), [mine, done(10, "success")]]);
   assert.deepEqual(once, { green: true, pictures: false, waits: 1 });
+});
+
+const SEES = ["What the owner sees 1", "What the owner sees 2"];
+const said = (what) => [{ name: `${LEFT_OUT} ${what}`, conclusion: "success" }];
+
+test("a green run that left out What the owner sees does not leave it out on the line", async () => {
+  // As GitHub shows a job that was skipped as a whole, and as a run that lacks it.
+  const skipped = [
+    ...without(...SEES),
+    job("What the owner sees ${{ matrix.machine }}", "skipped"),
+  ];
+  const one = [...without(SEES[1])];
+  const marked = JOBS.map((name) =>
+    job(name, "success", name === "Types and app" ? said(SEES[0]) : []),
+  );
+  for (const jobs of [skipped, without(...SEES), one, marked])
+    assert.deepEqual(await asked([[mine, done(10, "success", { branch: "kit/topic", jobs })]]), {
+      ...ALL_RUNS,
+      waits: 0,
+    });
+});
+
+test("a job that ran nothing, or a run that was itself left out, counts for nothing", async () => {
+  const emptied = JOBS.map((name) =>
+    job(name, "success", name === "Web 1" ? said("this suite") : []),
+  );
+  assert.deepEqual(await asked([[mine, done(10, "success", { jobs: emptied })]]), {
+    ...ALL_RUNS,
+    waits: 0,
+  });
+  const second = done(11, "success", { jobs: [job("Checked already?"), job("Pictures")] });
+  assert.deepEqual(await asked([[mine, second]]), { ...ALL_RUNS, waits: 0 });
+  // The one that did the work is behind it.
+  assert.equal((await asked([[mine, second, done(10, "success")]])).green, true);
+  // A step that says what would be left out, but did not have to.
+  const not = [{ name: `${LEFT_OUT} this suite`, conclusion: "skipped" }];
+  const all = JOBS.map((name) => job(name, "success", not));
+  assert.equal((await asked([[mine, done(10, "success", { jobs: all })]])).green, true);
+});
+
+test("a topic's run is waited for only when its commit is named final", async () => {
+  const topic = (message) => run(10, "in_progress", null, { branch: "kit/topic", message });
+  assert.deepEqual(await asked([[mine, topic("fix: a")]]), { ...ALL_RUNS, waits: 0 });
+  const final = "fix: a\n\nFinal: yes\nCo-Authored-By: B";
+  const green = done(10, "success", { branch: "kit/topic", message: final });
+  assert.deepEqual(
+    await asked([
+      [mine, topic(final)],
+      [mine, green],
+    ]),
+    {
+      green: true,
+      pictures: false,
+      waits: 1,
+    },
+  );
+});
+
+test("the workflow has the jobs and the steps that are asked for", () => {
+  const file = new URL("../../.github/workflows/kit-checks.yml", import.meta.url);
+  const text = readFileSync(file, "utf8");
+  const suites = [...text.matchAll(/^ +- suite: (.+)$/gm)].map(([, name]) => name);
+  assert.match(text, /name: What the owner sees \$\{\{ matrix\.machine \}\}\n/);
+  assert.match(text, /\n {8}machine: \[1, 2\]\n/);
+  assert.match(text, /\n {4}name: Pictures\n/);
+  assert.deepEqual([...suites, ...SEES, "Pictures"].sort(), [...JOBS].sort());
+  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 3);
+  // No other job but the one that asks.
+  assert.equal(text.match(/^ {4}runs-on:/gm).length, 4);
 });
