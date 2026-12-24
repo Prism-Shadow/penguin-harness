@@ -524,6 +524,18 @@ describe("StreamRenderer", () => {
     expect(stripAnsi(text())).toBe("[stats] context 4k (+4k) · tokens 4k (+4k) · 3s (+3s)\n");
   });
 
+  it("counts a Task stopped in the middle of a command up to the stop", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(at("2026-11-19T09:00:00.000Z", taskBegin()));
+    r.handle(at("2026-11-19T09:00:01.000Z", requestBegin()));
+    r.handle(at("2026-11-19T09:00:02.000Z", usage(4000, 4000)));
+    r.handle(at("2026-11-19T09:00:02.000Z", requestEnd("completed")));
+    r.handle(at("2026-11-19T09:00:32.000Z", abortEvent("user_abort")));
+    r.endTask(999);
+    expect(stripAnsi(text())).toContain("· 32s (+32s)\n");
+  });
+
   it.each(["en", "zh"] as const)(
     "uses the current parent window and the complete context for %s",
     (lang) => {

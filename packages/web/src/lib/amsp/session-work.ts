@@ -5,15 +5,12 @@
  * It is the length of the union of every Task span, the conversation's own and each subagent's at
  * any depth: what ran side by side counts once, and time in which nothing ran not at all. A span
  * is a Task as the stream model opens and closes it, from its first message to its last request's
- * end (or, for a subagent, the stop that cut it short), in server time from the records' own
- * timestamps, so a reload finds the same figure. The part before a history window comes from the
- * server (`MessagesPageInfo.prior.work`).
+ * end or the stop that cut it short, in server time from the records' own timestamps, so a reload
+ * finds the same figure. The part before a history window comes from the server
+ * (`MessagesPageInfo.prior.work`).
  *
  * The local clock only moves what is still running, and is read as server time to do so.
  */
-import { isEventMessage } from "@prismshadow/amsp";
-import { isTaskBegin } from "@prismshadow/amsp/records";
-import type { AmspRecord } from "@prismshadow/amsp";
 import type { StreamModel } from "./stream-model";
 import { sessionRunning } from "./stream-model";
 import { liveSessionElapsedMs, mergedIntervalMs } from "./task-stats";
@@ -87,29 +84,9 @@ function addSubagentSpans(
     if (sub.taskOpen) {
       // Nothing closes a subagent's last Task here but its next one; its own records say
       // whether it still runs.
-      const end = sessionRunning(sub)
-        ? nowServerMs
-        : (stoppedAtMs(sub) ?? sub.taskLastReqEndMs ?? sub.taskLastTsMs);
+      const end = sessionRunning(sub) ? nowServerMs : (sub.taskWorkEndMs ?? sub.taskLastTsMs);
       spans.push([sub.taskFirstTsMs, end]);
     }
     addSubagentSpans(sub.subagents.values(), nowServerMs, spans);
   }
-}
-
-/**
- * When a stop cut this subagent's last Task short; undefined for one that ended by itself. Its
- * last request may have ended long before, with a command still running: that was work, and a
- * figure that went by the request would jump back on Stop.
- */
-function stoppedAtMs(sub: StreamModel): number | undefined {
-  let closedBy: AmspRecord | undefined;
-  for (const record of sub.taskRecords) {
-    if (isTaskBegin(record)) closedBy = undefined;
-    else closedBy ??= record;
-  }
-  if (!closedBy || !isEventMessage(closedBy) || closedBy.payload.type !== "abort") return undefined;
-  // The next start of the server writes this one for a Task its last exit cut off.
-  if (closedBy.payload.error_code === "server_shutdown") return undefined;
-  const ms = Date.parse(closedBy.timestamp ?? "");
-  return Number.isNaN(ms) ? undefined : ms;
 }

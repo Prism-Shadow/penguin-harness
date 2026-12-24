@@ -498,19 +498,19 @@ export function beginPriorWork(t: TaskStatsTracker, sessionId: string, sinceMs: 
 }
 
 /**
- * It ended the Task: the time it worked is settled, up to its last request's end when this page
- * saw that one, else up to the closing record.
+ * It ended the Task: the time it worked is settled, up to the end of its work when this page saw
+ * that (StreamModel.taskWorkEndMs), else up to the closing record.
  */
 export function endPriorWork(
   t: TaskStatsTracker,
   sessionId: string,
-  requestEndMs: number | null,
+  workEndMs: number | null,
   recordMs: number,
 ): void {
   const { priorWork } = t;
   const child = priorWork.running.find((c) => c.sessionId === sessionId);
   if (child === undefined) return;
-  const endMs = requestEndMs !== null && requestEndMs >= child.since ? requestEndMs : recordMs;
+  const endMs = workEndMs !== null && workEndMs >= child.since ? workEndMs : recordMs;
   priorWork.running = priorWork.running.filter((c) => c !== child);
   priorWork.spans.push([child.since, endMs]);
 }

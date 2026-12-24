@@ -3099,6 +3099,24 @@ describe("compaction attribution by position: in-round counts toward the round, 
     expect(stats.stats!.outputTps).toBe(75);
   });
 
+  it("round stopped in the middle of a command: its elapsed time runs up to the stop", () => {
+    const m = createStreamModel();
+    pushMessages(m, [
+      at(userText("Q"), "2026-07-05T00:00:00.000Z"),
+      at(requestBegin(), "2026-07-05T00:00:01.000Z"),
+      at(tokenUsage(out(100), out(100)), "2026-07-05T00:00:02.000Z"),
+      at(
+        toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        "2026-07-05T00:00:02.000Z",
+      ),
+      at(requestEnd("completed"), "2026-07-05T00:00:03.000Z"),
+      at(abortEvent("user_abort"), "2026-07-05T00:00:33.000Z"),
+    ]);
+    finalizeHistory(m);
+    const row = items(m).find((i) => i.kind === "task_stats") as TaskStatsItem;
+    expect(row.stats!.elapsedDeltaMs).toBe(33_000);
+  });
+
   it("next message sent long after the round was aborted: the previous round's elapsed excludes the gap", () => {
     const m = createStreamModel();
     pushMessages(m, [
