@@ -5,11 +5,11 @@ import * as React from "react"
 import {
   Bubble,
   BubbleContent,
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  Button,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   cn,
   Markdown,
   Message,
@@ -23,6 +23,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  Truncate,
   useMessageScroller,
   useMessageScrollerVisibility,
 } from "@prismshadow/penguin-kit"
@@ -88,31 +89,29 @@ const prompts = script.filter((message) => message.role === "user")
 export function MessageScrollerVisibility() {
   return (
     <MessageScrollerProvider scrollMargin={12}>
-      <div className="relative flex w-full flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-          <CardHeader className="gap-1 border-b">
-            <CardTitle>Transcript outline</CardTitle>
-            <CardAction>
-              <TranscriptOutline />
-            </CardAction>
-          </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
-            <MessageScroller>
-              <MessageScrollerViewport aria-label="Messages, visibility example">
-                <MessageScrollerContent className="gap-4 p-(--card-spacing)">
-                  {script.map((message) => (
-                    <ChatRow
-                      key={message.id}
-                      message={message}
-                      scrollAnchor={message.role === "user"}
-                    />
-                  ))}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </CardContent>
-        </Card>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Transcript outline</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <TranscriptOutline />
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div className="min-h-0 flex-1">
+        <MessageScroller>
+          <MessageScrollerViewport aria-label="Messages, visibility example">
+            <MessageScrollerContent className="gap-4 p-4">
+              {script.map((message) => (
+                <ChatRow
+                  key={message.id}
+                  message={message}
+                  scrollAnchor={message.role === "user"}
+                />
+              ))}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
       </div>
     </MessageScrollerProvider>
   )
@@ -139,8 +138,8 @@ function TranscriptOutline() {
       <PopoverTrigger
         openOnHover
         delay={100}
+        render={<Button variant="ghost" size="icon-sm" className="flex-col" />}
         aria-label="Open transcript outline"
-        className="flex size-8 flex-col items-center justify-center gap-1 rounded-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         {prompts.map((message) => (
           <span
@@ -155,19 +154,18 @@ function TranscriptOutline() {
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-64 flex-col gap-0.5 p-1">
         {prompts.map((message) => (
-          <button
+          <Button
             key={message.id}
-            type="button"
+            variant={message.id === currentAnchorId ? "secondary" : "ghost"}
+            size="sm"
             aria-current={message.id === currentAnchorId ? "location" : undefined}
-            className="flex min-h-7 items-center rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-highlight focus-visible:bg-highlight aria-[current=location]:bg-highlight aria-[current=location]:font-medium"
+            className="justify-start"
             onClick={() =>
               scrollToMessage(message.id, { align: "start", behavior: "smooth" })
             }
           >
-            <span className="line-clamp-1 min-w-0" title={message.text}>
-              {message.text}
-            </span>
-          </button>
+            <Truncate>{message.text}</Truncate>
+          </Button>
         ))}
       </PopoverContent>
     </Popover>
