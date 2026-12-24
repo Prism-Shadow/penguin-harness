@@ -124,3 +124,31 @@ export function placeFor(
     label: `${ref.agentId}-${ref.kind}-${ref.name.slice(0, 80)}`,
   };
 }
+
+/**
+ * Whether a Session holds a Workspace folder: has it (`forms`: as written and by realpath), or
+ * a folder inside it, as its Workspace — or the Agent's own folder or its `workspaces/`
+ * (`holders`), whose contents are then that Session's files. A Workspace above the Agent's
+ * folder (the home folder, the data root) does not hold the Agent's temporary Workspaces.
+ * On Windows, path comparisons are case-insensitive.
+ */
+export function isWorkspaceHeld(
+  forms: readonly string[],
+  holders: readonly string[],
+  refs: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const sep = platform === "win32" ? "\\" : "/";
+  const norm = (p: string) => (platform === "win32" ? p.toLowerCase() : p);
+  const normHolders = holders.map(norm);
+  const normForms = forms.map(norm);
+  return refs.some((rawRef) => {
+    const ref = norm(rawRef);
+    return (
+      normHolders.includes(ref) ||
+      normForms.some(
+        (form) => ref === form || ref.startsWith(form.endsWith(sep) ? form : form + sep),
+      )
+    );
+  });
+}
