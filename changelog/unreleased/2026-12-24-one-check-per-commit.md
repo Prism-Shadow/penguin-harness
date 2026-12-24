@@ -11,4 +11,4 @@ Kit Checks ran in full for every branch a commit was pushed to. On `ui-rewrite` 
 ## Details
 
 - The two jobs "What the owner sees" share their specs by the times measured on GitHub, so they end at about the same time.
-- Two browser tests that failed their first try on almost every run wait until the browser is ready for the press.
+- Three browser tests failed their first try on many runs though the app was right. Two pressed too early; the third read the page before the frame was painted.

@@ -315,8 +315,7 @@ test("the window that crops a chosen picture has the focus, and Tab stays in it"
   page,
 }) => {
   await open(page, "focuscrop");
-  // Long before the press: the browser hands choosers over only some time after it was asked to, and
-  // one that opens earlier is lost.
+  // Asked for long before the press: one that opens just after the asking is not handed over.
   const chooser = page.waitForEvent("filechooser");
   await page.goto(`${BASE}/settings/account`);
   const change = page.getByRole("button", { name: "Change avatar" });
