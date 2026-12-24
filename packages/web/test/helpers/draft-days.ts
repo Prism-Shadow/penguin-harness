@@ -449,7 +449,10 @@ export async function day(
           view.id = app.randomHex(16);
           view.save();
         },
-        s: () => void send(view, words(view.text)),
+        // One at a time from a page.
+        s: () => {
+          if (view.mark === null) void send(view, words(view.text));
+        },
         d: (id: string) => {
           app.removeDraftSession("u", PROJECT, id);
           if (view.draftId === id) {
@@ -552,6 +555,8 @@ export async function day(
     const found = faults(onAccount());
     if (found !== null) return { ...found, acts: done.slice(-12).join(" ") };
   }
+  if (isAway) await pass(9_000);
+  await pass(130_000);
   const fresh = await open(new Map(), "a new browser");
   await pass(3_000);
   const shown = [fresh.text(), ...fresh.parked().map(({ text }) => text)].flatMap(words);
