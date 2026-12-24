@@ -11,6 +11,7 @@
  *   else; a press reaches the button that was pressed or none.
  * - And until the page is there, or if it never comes, the row says the app's name where the title
  *   will stand, and nothing else before.
+ * - And a control of any size stands inside the row, at the largest text as well.
  * - And a page that says nothing keeps its header, as every page does on a phone.
  */
 import { test, expect } from "@playwright/test";
@@ -25,12 +26,16 @@ test.use({ viewport: { width: 1440, height: 860 }, locale: "zh-CN" });
 // The deck editor takes its time on a busy machine.
 test.describe.configure({ timeout: 240_000 });
 
-async function open(page, app) {
+async function open(page, app, textSize = "m") {
   await page.addInitScript(standInBridge, "darwin");
   // The support desk belongs to the Agent of the first project, the administrator's.
   if (app === "support") await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   else await provisionAndLogin(page.request, "title_row", "password123");
-  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "zh" });
+  await setAccountPrefs(page.request, {
+    initialPasswordBannerDismissed: true,
+    lang: "zh",
+    textSize,
+  });
   const agent = app === "support" ? "penguin_support" : "default_agent";
   await page.goto(`${BASE}/apps?app=${agent}%2F${app}`);
   const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
@@ -72,6 +77,34 @@ for (const [app, title, action] of [
     await foldSidebar(page, true);
     expect(await ends()).toEqual(was);
     expect((await row.locator("h1").boundingBox()).y).toBeCloseTo(top, 0);
+  });
+}
+
+for (const textSize of ["m", "xl"]) {
+  test(`what an app or a plugin puts on the row has the row's size, text ${textSize}`, async ({
+    page,
+  }) => {
+    const { row } = await open(page, "images", textSize);
+    await expect(row.getByRole("combobox")).toBeVisible({ timeout: 60_000 });
+    const boxes = await row.evaluate((el) => {
+      // As a plugin may draw them itself: a button and a list of a form's size.
+      const own = el.querySelector('[data-slot="page-header-actions"]');
+      for (const name of ["button", "select"]) {
+        const part = own.appendChild(document.createElement(name));
+        part.textContent = "Own";
+        part.style.cssText = "height: 3rem; min-height: 2.5rem; padding: 0.75rem";
+      }
+      const { top, bottom } = el.getBoundingClientRect();
+      return [...own.querySelectorAll("button, select")].map((part) => {
+        const box = part.getBoundingClientRect();
+        return { above: box.top - top, below: bottom - box.bottom };
+      });
+    });
+    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    for (const { above, below } of boxes) {
+      expect(above, "clear of the window's edge").toBeGreaterThanOrEqual(2);
+      expect(below, "clear of the card").toBeGreaterThanOrEqual(2);
+    }
   });
 }
 
