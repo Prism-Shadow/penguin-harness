@@ -195,6 +195,8 @@ function modelsServer(
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
     if (req.path === "/api/projects/p1/models" && req.method === "GET") {
       reads += 1;
+      // A page that reads in a circle would never let its test end: it gets no more answers.
+      if (reads > 30) return new Promise<never>(() => {});
       return json(table);
     }
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
