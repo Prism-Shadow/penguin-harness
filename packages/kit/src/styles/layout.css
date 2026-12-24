@@ -863,3 +863,4 @@
 @source inline("z-50");
 @source inline("z-60");
 @source inline("z-[calc(1000-var(--toast-index))]");
+@source inline("z-[calc(var(--layer-drag-preview,140)-1)]");
