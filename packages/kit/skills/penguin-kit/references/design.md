@@ -141,7 +141,8 @@ The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a shar
 | `shadow-16` | `0 0 2px`, `0 8px 16px` |
 | `shadow-28` | `0 0 8px`, `0 14px 28px` |
 | `shadow-64` | `0 0 8px`, `0 32px 64px` |
-| `shadow-sheet` | `shadow-2` on the Lighter colours (6% / 7%; 12% / 14% in dark): the main pane's faint edge. The one named exception |
+| `shadow-lift` | `0 4px 20px` of the key colour at about a third: what comes a little nearer under the pointer |
+| `shadow-sheet` | `shadow-2` on the Lighter colours (6% / 7%; 12% / 14% in dark): the main pane's faint edge. This one and `shadow-lift` stand outside the ramp |
 
 Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm` → 4, `shadow-md` → 16, `shadow-lg` → 28, `shadow-xl` → 64) so older code lands on Fluent levels; new code names the step.
 
@@ -154,6 +155,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` with 0.08 more OKLCH lightness (white in light), 0.12 more in dark, 0.17 more in dark over a picture; its chroma falls near white, so tiles on a cream page are near white, not yellow; 0.04 less when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
+| Board card (`BoardCard`), on its column | `card`, on a ground a step darker | none at rest; `shadow-lift` on hover | none |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |

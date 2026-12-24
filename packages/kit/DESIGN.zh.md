@@ -147,7 +147,8 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | `shadow-16` | `0 0 2px`，`0 8px 16px` |
 | `shadow-28` | `0 0 8px`，`0 14px 28px` |
 | `shadow-64` | `0 0 8px`，`0 32px 64px` |
-| `shadow-sheet` | 用较浅颜色（6% / 7%；深色 12% / 14%）的 `shadow-2`：主面板那道淡淡的边。唯一一个具名的例外 |
+| `shadow-lift` | `0 4px 20px`，用约三分之一的主阴影色：指针移上去时稍微靠近一点的东西 |
+| `shadow-sheet` | 用较浅颜色（6% / 7%；深色 12% / 14%）的 `shadow-2`：主面板那道淡淡的边。它和 `shadow-lift` 不在这组阶梯之内 |
 
 Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`shadow-sm` → 4、`shadow-md` → 16、`shadow-lg` → 28、`shadow-xl` → 64），旧代码因此落在 Fluent 的级别上；新代码直接写级别。
 
@@ -160,6 +161,7 @@ Tailwind 的名字保留为指向这条阶梯的别名（`shadow-xs` → 2、`sh
 | InsetGroup 卡片（设置页） | `card` | 无 | `ring-1 ring-foreground/10` |
 | 去处卡片（一组可打开的地方：应用中心、停靠面板的启动页） | `tile`，最亮的表面：`card` 的 OKLCH 亮度加 0.08（浅色下就是白色），深色加 0.12，深色且有背景图时加 0.17；越接近白色彩度越低，所以米色页面上的卡片近乎白色，不会发黄；按下时减 0.04 | 一道又宽又淡的阴影，`0 14px 36px -14px`，用主阴影色的一半；悬停时不变 | `edge-soft` |
 | 可操作或突出的卡片（Agent 卡片、快速开始、继续上次的那一行；标题铺满整张卡的 EntityCard、`interactive` 的 Item） | `card` | `shadow-4`，悬停时 `shadow-8`，按下时回到 4 | 外环 |
+| 看板卡片（`BoardCard`），在所属的列上 | `card`，底色比它深一级 | 静止时没有；悬停时用 `shadow-lift` | 无 |
 | 对话的输入框（`PromptInput variant="raised"`），各种布局都一样 | `card`，底色比它深一级 | 静止时没有；文字获得焦点时有一层宽而淡的阴影：`0 4px 20px`，用约三分之一的主阴影色（深色模式用全部），150ms 内淡入 | `edge-soft`；获得焦点时用 `edge`（深色模式用 18% 的文字色）。没有焦点环：光标、边线和阴影一起表明焦点 |
 | 分段控件滑块、标签页的激活胶囊、开关滑钮 | `background` / `card` | `shadow-2` | 无 |
 | 工具提示、Toast | `popover` | `shadow-8` | 外环 + `border border-transparent` |
