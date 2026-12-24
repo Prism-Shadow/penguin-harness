@@ -73,9 +73,9 @@ export interface StreamHandlers {
    */
   onError?: (closed: boolean) => void;
   /**
-   * The endpoint answered without opening the stream, with a status that may pass (a 500, a 503).
-   * It is asked again, as after any interruption; whoever reads something with an end decides here
-   * how long to go on waiting for it. `onError(false)` follows.
+   * The endpoint answered without opening the stream. `onError` follows: true for a fatal status;
+   * false for one that may pass (a 500, a 503), which is asked again as after any interruption.
+   * Whoever reads something with an end decides here how long to go on waiting for it.
    */
   onRefused?: (refusal: StreamRefusal) => void;
 }
@@ -85,6 +85,8 @@ export interface StreamRefusal {
   status: number;
   code: string | null;
   message: string | null;
+  /** Fatal: it is not asked again. */
+  final: boolean;
 }
 
 export interface StreamConnection {
@@ -260,10 +262,13 @@ export interface HistoryStreamHandlers {
    * The read is over and failed: the server's `error` event, or the stream refused for good (it
    * answered 401, 403 or 404 — reported as `not_found`). A stream that dropped is not an error:
    * the socket re-issues it from its last event id by itself. One answered {@link REFUSED_READS}
-   * times in a row with something other than a stream has failed too; `status` is that answer's.
+   * times in a row with something other than a stream has failed too.
    */
-  onError: (error: HistoryStreamError, status?: number) => void;
+  onError: (error: HistoryReadError) => void;
 }
+
+/** Why a read failed. `status`: the answer's that came in the stream's place; an event has none. */
+export type HistoryReadError = HistoryStreamError & { status?: number };
 
 /**
  * A history or trace-body stream on the page's one socket, with acknowledged flow: the server
@@ -273,6 +278,7 @@ export interface HistoryStreamHandlers {
  */
 function subscribeHistory(path: string, handlers: HistoryStreamHandlers): StreamConnection {
   let refused = 0;
+  let refusal: StreamRefusal | null = null;
   return subscribe(
     path,
     {
@@ -305,16 +311,20 @@ function subscribeHistory(path: string, handlers: HistoryStreamHandlers): Stream
       onOpen: () => {
         refused = 0;
       },
-      onRefused: ({ status, code, message }) => {
+      onRefused: (answer) => {
+        refusal = answer;
         refused += 1;
-        if (refused !== REFUSED_READS) return;
-        handlers.onError(
-          { code: code ?? "http_error", message: message ?? S.common.unknownError },
-          status,
-        );
+        if (answer.final || refused !== REFUSED_READS) return;
+        handlers.onError({
+          code: answer.code ?? "http_error",
+          message: answer.message ?? S.common.unknownError,
+          status: answer.status,
+        });
       },
       onError: (closed) => {
-        if (closed) handlers.onError({ code: "not_found", message: "the stream was refused" });
+        if (!closed) return;
+        const status = refusal?.final === true ? { status: refusal.status } : {};
+        handlers.onError({ code: "not_found", message: "the stream was refused", ...status });
       },
     },
     HISTORY_STREAM,

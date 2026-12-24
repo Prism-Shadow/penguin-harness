@@ -6,6 +6,7 @@
  *   the caller hears it once, in the page's words and with the answer's status, and nothing more is
  *   asked until the caller reads again.
  * - An answer that comes before that is the history, and no word was said about the ones before.
+ * - A 404 fails it at once, with its status, so nobody asks for it again.
  * - A stream that opened in between starts the count again.
  * - A 503 counts as well: a machine out of reach is said inside the stream, so one before it is this
  *   server's or a proxy's own, and waiting for it in silence would leave the page grey for good.
@@ -102,6 +103,13 @@ it("waits no longer for a 503", async () => {
   const { failures } = await read();
   for (const waitMs of [1_000, 2_000, 0]) refuse(waitMs, 503, "not_connected");
   expect(failures).toMatchObject([{ status: 503 }]);
+});
+
+it("fails at once at a refusal that stays one, and says its status", async () => {
+  const { failures } = await read();
+  refuse(60_000, 404, "session_not_found");
+  expect(failures).toMatchObject([{ status: 404 }]);
+  expect(calls()).toHaveLength(1);
 });
 
 it("counts from nothing after a stream that opened", async () => {

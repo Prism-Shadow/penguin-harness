@@ -9,9 +9,14 @@
  * new id, so nothing half-assembled survives into the next attempt. A stream that merely dropped
  * is the socket's business — it is re-issued from its last event id and continues where it was.
  */
-import type { HistoryProgress, HistoryStreamError } from "@prismshadow/penguin-server/api";
+import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import { ApiError } from "../../api/client";
-import type { HistoryStreamHandlers, HistoryStreamQuery, StreamConnection } from "../../api/sse";
+import type {
+  HistoryReadError,
+  HistoryStreamHandlers,
+  HistoryStreamQuery,
+  StreamConnection,
+} from "../../api/sse";
 import { apiErrorText } from "../api-error";
 import { S } from "../strings";
 import { HistoryStreamBroken, WindowAssembler } from "./window-assembler";
@@ -34,7 +39,8 @@ const FRESH_READS = 2;
  * judged as any answer is — `isReportable`), its words the app's own for that code. An event has no
  * status (0); an answer in the stream's place has its own.
  */
-function streamFailure(error: HistoryStreamError, status = 0): ApiError {
+function streamFailure(error: HistoryReadError): ApiError {
+  const status = error.status ?? 0;
   const answer = new ApiError(status, error.code, error.message, undefined, error.details);
   return new ApiError(status, error.code, apiErrorText(answer), undefined, error.details);
 }
@@ -157,8 +163,8 @@ export function readHistory(
         finish();
         sink.onFilled?.();
       },
-      onError: (error, status) => {
-        if (live()) fail(streamFailure(error, status));
+      onError: (error) => {
+        if (live()) fail(streamFailure(error));
       },
     });
   }
@@ -237,8 +243,8 @@ export function readBody(open: OpenBody, ref: string, sink: BodyReadSink): { clo
         value = "";
         sink.onValue(whole);
       },
-      onError: (error, status) => {
-        if (live()) fail(streamFailure(error, status));
+      onError: (error) => {
+        if (live()) fail(streamFailure(error));
       },
     });
   }
