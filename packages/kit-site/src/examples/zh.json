@@ -2735,7 +2735,7 @@
  "listbox-demo-{0}": "listbox-demo-{0}",
  "{0}rem": "{0}rem",
  "Use the arrow keys": "用方向键移动",
- "Release checklist": "发布清单",
+ "Check the Vite plugins": "检查 Vite 插件",
  "<!doctype html><html lang=\"en\"><title>Release report</title><body style=\"font:16px system-ui;margin:2rem\"><h1>Release report</h1><p>42 changes, 3 of them breaking.</p></body></html>": "<!doctype html><html lang=\"zh\"><title>发布报告</title><body style=\"font:16px system-ui;margin:2rem\"><h1>发布报告</h1><p>42 处改动，其中 3 处不兼容。</p></body></html>",
  "Delete workspace": "删除工作区",
  "Delete “website”?": "删除「website」？",
