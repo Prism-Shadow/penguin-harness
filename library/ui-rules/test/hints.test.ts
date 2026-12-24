@@ -23,7 +23,7 @@ const told = (body: string, from?: string) => pageHints([page(body, from)], libr
 describe("the hints about a page", () => {
   it("name the place, the part to write and its page in the guide", () => {
     expect(told("<Card><input value={name} /></Card>")).toEqual([
-      '1. ui/app.tsx:3: <input> made by hand. Write `Input` from "@prismshadow/penguin-kit": kit/input.md. [hand-raw-control]',
+      "1. ui/app.tsx:3: <input> made by hand. Write what @prismshadow/penguin-kit has: `Input` (kit/input.md). [hand-raw-control]",
       "Right as it is? Say why on the line above: {/* ui-allow hand-<kind>: <reason> */}",
     ]);
   });
@@ -39,6 +39,11 @@ describe("the hints about a page", () => {
     ["a filter that is chosen", "<button aria-pressed={on}>Tea</button>", "ToggleGroup"],
     ["a page's tab", '<button aria-current="page">Today</button>', "Tabs"],
     ["a whole row", "<button><span>Tea</span><span>12</span></button>", "Item"],
+    [
+      "one step of a rating",
+      "<button key={n}><span>{n}</span><span>Good</span></button>",
+      "ToggleGroup",
+    ],
     ["a button", "<button><Trash /></button>", "Button"],
     [
       "a button with an icon and its word",
@@ -46,7 +51,7 @@ describe("the hints about a page", () => {
       "Button",
     ],
   ])("know %s", (_, body, part) => {
-    expect(told(`<Card>${body}</Card>`)[0]).toMatch(new RegExp(`Write \`${part}\`[ ,]`));
+    expect(told(`<Card>${body}</Card>`)[0]).toMatch(new RegExp(`has: \`${part}\`[ ,]`));
   });
 
   it("are ten at most, controls first", () => {
@@ -66,6 +71,12 @@ describe("the hints about a page", () => {
     [
       "a place whose reason is given",
       told("<Card>\n{/* ui-allow hand-raw-control: a bar of the chart */}\n<button />\n</Card>"),
+    ],
+    [
+      "a bar of a chart that can be pressed",
+      told(
+        "<Card><button aria-pressed={on}><i style={{ height: `${share * 100}%` }} /><b>May</b></button></Card>",
+      ),
     ],
     [
       "what names no part",

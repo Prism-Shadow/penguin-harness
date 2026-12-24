@@ -59,10 +59,16 @@ function line(hands: readonly Hand[], from: string): string {
   const write =
     kind === "box"
       ? `The kit has parts for this, for example \`${first}\``
-      : `Write ${kind === "role" ? `\`${parts}\`` : parts} from "${from}"`;
+      : `Write what ${from} has: ${kind === "raw-control" ? parts : `\`${parts}\``}`;
   const guide = kind === "before" ? "each has its page in kit/" : guideOf(first);
-  return `${places.join(", ")}${more}: ${what}. ${write}: ${guide}. [hand-${kind}]`;
+  return `${places.join(", ")}${more}: ${what}. ${write} (${guide}). [hand-${kind}]`;
 }
+
+/** What people meet on every page comes first: fields, selects, buttons. Then dialogs, tabs, the rest. */
+const PLAIN = new Set(["<input>", "<select>", "<textarea>", "<button>"]);
+const rank = ({ kind, found, beside }: Hand) =>
+  TOLD.indexOf(kind) * 2 +
+  (PLAIN.has(found) && /^<\w+>$/.test(beside!) && beside !== "<Item>" ? 0 : 1);
 
 export function pageHints(files: readonly ScanFile[], library: LibraryParts): string[] {
   const pages = ofKit(files, library);
@@ -71,9 +77,7 @@ export function pageHints(files: readonly ScanFile[], library: LibraryParts): st
     (hand) => hand.reason === undefined && hand.beside !== undefined && TOLD.includes(hand.kind),
   );
   const same = grouped(hands, (h) => `${h.kind} ${h.kind === "box" ? "" : h.found} ${h.beside}`);
-  const worst = [...same.values()].sort(
-    (a, b) => TOLD.indexOf(a[0]!.kind) - TOLD.indexOf(b[0]!.kind) || b.length - a.length,
-  );
+  const worst = [...same.values()].sort((a, b) => rank(a[0]!) - rank(b[0]!) || b.length - a.length);
   if (worst.length === 0) return [];
   const told = worst.slice(0, MOST).map((group, i) => `${i + 1}. ${line(group, library.from)}`);
   const left = worst.length - told.length;
