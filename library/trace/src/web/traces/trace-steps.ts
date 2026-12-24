@@ -99,6 +99,37 @@ export function stepDurationMs(step: TraceStep): number | undefined {
   return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
 
+/** How a step that did not simply complete stands; `open` is one whose end is not in the file. */
+export type StepState =
+  "failed" | "stopped" | "refused" | "forbidden" | "waiting" | "running" | "open";
+
+/**
+ * What the reader must know of a step before opening it; undefined for one that is done, or that
+ * has no end to reach. `live`: the conversation runs and this is its newest round, so what has
+ * not ended is still going; elsewhere its end was never written down.
+ */
+export function stepState(step: TraceStep, live: boolean): StepState | undefined {
+  const decided = partOf(step, "approval_decision");
+  const decision = decided && payloadOf(decided)["decision"];
+  if (decision === "deny") return "refused";
+  if (decision === "forbidden") return "forbidden";
+  const status = step.records.map((r) => payloadOf(r)["status"]).find((s) => s !== undefined);
+  if (status === "completed") return undefined;
+  if (status !== undefined) return status === "aborted" ? "stopped" : "failed";
+  if (typeOf(step.records[0]!) === "abort") return "stopped";
+  const END_OF: Readonly<Record<StepKind, string | undefined>> = {
+    record: undefined,
+    tool: "tool_call_output",
+    request: "request_end",
+    compaction: "compaction_end",
+    mcp: "mcp_connect_end",
+  };
+  const end = END_OF[step.kind];
+  if (end === undefined || partOf(step, end) !== undefined) return undefined;
+  if (!live) return "open";
+  return step.kind === "tool" && decided === undefined ? "waiting" : "running";
+}
+
 /**
  * The step a moment on the timeline belongs to. A request's end and the call it asked for carry
  * the same time, and a bar stands for what the model wrote or a tool did: those steps are looked

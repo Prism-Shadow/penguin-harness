@@ -240,7 +240,10 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // The other way round: the row lights its bar and no other.
   await call.getByRole("button").first().hover();
   await expect(seg).not.toHaveCSS("opacity", "0.15");
-  await expect(main.getByRole("img", { name: /^模型回复 · / }).first()).toHaveCSS("opacity", "0.15");
+  await expect(main.getByRole("img", { name: /^模型回复 · / }).first()).toHaveCSS(
+    "opacity",
+    "0.15",
+  );
   // Put the dock away: the files block below opens the right dock from a closed state.
   await page.getByTestId("dock-toggle-bottom").click();
 

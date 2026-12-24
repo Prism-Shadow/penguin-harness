@@ -258,6 +258,7 @@ export function TraceFileView({
   sessionId,
   index,
   reloadSignal,
+  running,
   highlight,
   onHighlight,
   toolbarStart,
@@ -274,6 +275,8 @@ export function TraceFileView({
    * on `index` alone would never re-run for it.
    */
   reloadSignal: number;
+  /** The conversation runs, and this is the file it writes. */
+  running: boolean;
   highlight: TraceHighlight | null;
   onHighlight: (h: TraceHighlight | null) => void;
   /** The toolbar's start: the panel's file picker or file label. */
@@ -579,6 +582,7 @@ export function TraceFileView({
       analysis={analysis}
       currency={currency}
       toolAliases={toolAliases}
+      running={running}
       expanded={expanded}
       rounds={rounds}
       shownRounds={shownRounds}
@@ -615,6 +619,7 @@ export function TraceFileBody({
   analysis,
   currency,
   toolAliases,
+  running,
   expanded,
   rounds,
   shownRounds,
@@ -637,6 +642,8 @@ export function TraceFileBody({
   currency: Currency;
   /** Name the built-in tools in words (the Appearance switch). */
   toolAliases: boolean;
+  /** The conversation runs, and this is the file it writes: its newest round is still going. */
+  running: boolean;
   expanded: ReadonlySet<number>;
   rounds: ReadonlyMap<number, RoundEntry>;
   /** How many of the newest round rows are drawn. */
@@ -814,6 +821,7 @@ export function TraceFileBody({
                     costParts={analysis.tasks.length === 1 ? analysis.costParts : undefined}
                     currency={currency}
                     toolAliases={toolAliases}
+                    live={running && st.taskIndex === newest}
                     levelChanges={levelChanges}
                     highlight={highlight}
                     hoveredRow={hoveredRow}
@@ -846,6 +854,7 @@ function RoundRow({
   costParts,
   currency,
   toolAliases,
+  live,
   levelChanges,
   highlight,
   hoveredRow,
@@ -863,6 +872,7 @@ function RoundRow({
   costParts: TraceAnalysisResponse["costParts"];
   currency: Currency;
   toolAliases: boolean;
+  live: boolean;
   levelChanges: LevelChanges;
   highlight: TraceHighlight | null;
   hoveredRow: string | null;
@@ -947,6 +957,7 @@ function RoundRow({
           entry={entry}
           levelChanges={levelChanges}
           toolAliases={toolAliases}
+          live={live}
           hoveredRow={hoveredRow}
           pinnedRow={pinnedRow}
           onHighlight={onHighlight}
@@ -966,6 +977,7 @@ function RoundSteps({
   entry,
   levelChanges,
   toolAliases,
+  live,
   hoveredRow,
   pinnedRow,
   onHighlight,
@@ -975,6 +987,7 @@ function RoundSteps({
   /** A `request_begin` row at a change point says so in its summary. */
   levelChanges: LevelChanges;
   toolAliases: boolean;
+  live: boolean;
   hoveredRow: string | null;
   pinnedRow: string | null;
   onHighlight: (h: TraceHighlight | null) => void;
@@ -1020,6 +1033,7 @@ function RoundSteps({
                 step={step}
                 rowKey={rk}
                 toolAliases={toolAliases}
+                live={live}
                 matched={rk === hoveredRow || rk === pinnedRow}
                 onHighlight={(h) => onHighlight(h)}
                 {...(change !== undefined ? { levelChange: change } : {})}

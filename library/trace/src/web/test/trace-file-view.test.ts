@@ -136,6 +136,7 @@ function render(opts: {
       analysis: opts.analysis,
       currency: "USD",
       toolAliases: true,
+      running: false,
       expanded: new Set(opts.expanded ?? []),
       rounds: new Map((opts.rounds ?? []).map((e) => [e.taskIndex, e])),
       shownRounds: opts.shownRounds ?? TRACE_ROUNDS_PAGE,

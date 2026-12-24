@@ -7254,6 +7254,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thisRequest: "This request",
       soFar: "Conversation so far",
       total: "Total",
+      noEnd: "No end recorded",
+      waited: (time: string) => `waited ${time}`,
+      asRecorded: "As recorded",
       recordedAs: "Recorded as",
       role: "Role",
       toolName: "Tool name",
@@ -7275,6 +7278,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolCalls: "Tool calls",
     cacheHit: "Cache hits",
     hitRate: "Hit rate",
+    /** Why a cost reads as a dash. */
+    costUnknown:
+      "No price is known for this model, so there is no cost. You can add one in the model settings.",
     avgToolCalls: "Avg tools / turn",
     inProgress: "in progress",
     systemPrompt: "System prompt",

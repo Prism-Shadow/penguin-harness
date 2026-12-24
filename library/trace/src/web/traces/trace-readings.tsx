@@ -124,6 +124,8 @@ export function TraceReadings({
           hint={
             f.costParts !== undefined ? (
               <CostPartsRows parts={f.costParts} currency={currency} />
+            ) : f.cost === undefined ? (
+              S.traces.costUnknown
             ) : undefined
           }
         />

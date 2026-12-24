@@ -26,6 +26,8 @@ import {
   ImageLightboxContent,
   ImageLightboxTrigger,
   Markdown,
+  MetaLine,
+  Status,
   Table,
   TableBody,
   TableCell,
@@ -42,11 +44,13 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
+  type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BotIcon,
+  BracesIcon,
   ChartColumnIcon,
   CircleAlertIcon,
   CircleStopIcon,
@@ -69,21 +73,26 @@ import {
   formatTime,
   humanizeDuration,
   humanizeTokens,
-  statusTone,
   toolDisplayName,
 } from "@prismshadow/penguin-web/internal";
-import { toolRowDetails } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
+import {
+  toolHeaderDetails,
+  toolRowDetails,
+} from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 import { updatedModel } from "@prismshadow/amsp";
 import { parseAudioFileReference } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp";
 import { levelChangeText, type LevelChange } from "./trace-levels";
-import { beginOf, partOf, payloadOf, stepDurationMs, typeOf, type TraceStep } from "./trace-steps";
-
-/** A record status's badge: a failure destructive, an abort a warning, a completion a success. */
-function statusVariant(status: string): "success" | "warning" | "destructive" {
-  const tone = statusTone(status);
-  return tone === "success" ? "success" : tone === "attention" ? "warning" : "destructive";
-}
+import {
+  beginOf,
+  partOf,
+  payloadOf,
+  stepDurationMs,
+  stepState,
+  typeOf,
+  type StepState,
+  type TraceStep,
+} from "./trace-steps";
 
 /**
  * The icon of each event type; a type not listed wears the circled exclamation. Where the chat
@@ -147,7 +156,7 @@ const oneLine = (text: string): string => text.slice(0, 400).replace(/\s+/g, " "
 
 const words = (parts: readonly unknown[]): string =>
   parts
-    .filter((p) => p !== undefined && p !== null && p !== "")
+    .filter((p) => p !== undefined && p !== null && p !== false && p !== "")
     .map(String)
     .join(" · ");
 
@@ -184,13 +193,13 @@ export function stepLine(step: TraceStep, aliased: boolean, change?: LevelChange
     case "tool_call": {
       const name = String(p["name"] ?? "");
       const args = p["arguments"];
-      const { description, target } = toolRowDetails(
-        name,
-        typeof args === "string" ? args : JSON.stringify(args ?? {}),
-      ).shown;
+      const json = typeof args === "string" ? args : JSON.stringify(args ?? {});
+      const { description, target } = toolRowDetails(name, json).shown;
+      // The whole path is in the arguments, one press away.
+      const path = toolHeaderDetails(name, json).path;
       return {
         title: toolDisplayName(name, aliased) || S.chat.unknownTool,
-        target: words([description, target?.text]),
+        target: words([description, path?.short ?? target?.text]),
         code: description === undefined && target?.code === true,
       };
     }
@@ -275,20 +284,36 @@ function decisionWord(decision: unknown): string {
   }
 }
 
-/** A step that did not complete, in words: refused, stopped, failed. */
-function outcomeWord(step: TraceStep, status: string): string {
-  const decision = partOf(step, "approval_decision");
-  const answer = decision && payloadOf(decision)["decision"];
-  if (answer === "deny" || answer === "forbidden") return decisionWord(answer);
-  return status === "aborted" ? S.chat.workStopped : S.chat.workStepsFailed;
+/** How each state stands on a row and in the opened step: a shape and a word, never a colour alone. */
+function stateLook(state: StepState): { status: RunStatus; word: string } {
+  switch (state) {
+    case "failed":
+      return { status: "error", word: S.chat.workStepsFailed };
+    case "stopped":
+      return { status: "stopped", word: S.chat.workStopped };
+    case "refused":
+      return { status: "warning", word: S.chat.denied };
+    case "forbidden":
+      return { status: "warning", word: S.chat.deniedByRule };
+    case "waiting":
+      return { status: "pending", word: S.chat.approvalWaiting };
+    case "running":
+      return { status: "running", word: S.chat.workRunning };
+    case "open":
+      return { status: "idle", word: S.traces.steps.noEnd };
+  }
 }
 
-/** The `status` the step ended with (request_end, tool_call_output, compaction_end, mcp_connect_end); undefined if none does. */
-function statusOf(step: TraceStep): string | undefined {
-  return step.records
+function StepStatus({ state }: { state: StepState }) {
+  const { status, word } = stateLook(state);
+  return <Status status={status}>{word}</Status>;
+}
+
+/** The end a step's records name, as recorded: `timeout`, `aborted`; undefined where none does. */
+const recordedStatus = (step: TraceStep): string | undefined =>
+  step.records
     .map((r) => (r.payload as { status?: string }).status)
     .find((status) => status !== undefined);
-}
 
 /** A record's raw text (tool arguments and output, a short event's fields), wrapped and capped. */
 function Code({ children }: { children: string }) {
@@ -576,38 +601,45 @@ function EventBody({ msg }: { msg: AmspRecord }) {
   }
 }
 
-/** The records whose fields the opened step already says in words: no body of their own. */
-const SAID: ReadonlySet<string> = new Set(["approval_decision", "task_begin", "task_end"]);
-
 /** What the opened step says of itself before its records: the names the file gives them, and what they add in a word. */
-function StepFacts({ step, status }: { step: TraceStep; status: string | undefined }) {
+function StepFacts({ step, state }: { step: TraceStep; state: StepState | undefined }) {
   const T = S.traces.steps;
   const first = payloadOf(step.records[0]!);
   const decision = partOf(step, "approval_decision");
+  const waited =
+    decision && Date.parse(decision.timestamp) - Date.parse(step.records[0]!.timestamp);
   const code = (text: string) => <span className="font-mono">{text}</span>;
-  const facts: (readonly [string, ReactNode])[] = [
-    [T.recordedAs, code(step.records.map(typeOf).join(", "))],
-    ...(typeof first["role"] === "string" && step.kind !== "tool"
-      ? [[T.role, code(first["role"])] as const]
-      : []),
-    ...(step.kind === "tool" ? [[T.toolName, code(String(first["name"] ?? ""))] as const] : []),
-    ...(typeof first["tool_call_id"] === "string"
-      ? [[T.callId, code(first["tool_call_id"])] as const]
-      : []),
-    ...(decision !== undefined
-      ? [[T.approval, decisionWord(payloadOf(decision)["decision"])] as const]
-      : []),
-    ...(status !== undefined && status !== "completed"
-      ? [
-          [
-            T.outcome,
-            <Badge key="s" variant={statusVariant(status)}>
-              {words([outcomeWord(step, status), status])}
-            </Badge>,
-          ] as const,
-        ]
-      : []),
-  ];
+  const facts: (readonly [string, ReactNode])[] = [];
+  if (state !== undefined) {
+    const recorded = recordedStatus(step);
+    facts.push([
+      T.outcome,
+      <MetaLine key="outcome">
+        <StepStatus state={state} />
+        {recorded !== undefined && code(recorded)}
+      </MetaLine>,
+    ]);
+  }
+  if (decision !== undefined) {
+    // The record holds the answer and its time; who gave it is not written down, only a rule is.
+    facts.push([
+      T.approval,
+      words([
+        decisionWord(payloadOf(decision)["decision"]),
+        formatTime(decision.timestamp),
+        waited !== undefined && waited > 0 && T.waited(humanizeDuration(waited)),
+      ]),
+    ]);
+  }
+  if (step.kind === "tool") {
+    facts.push([T.toolName, code(String(first["name"] ?? ""))]);
+  } else if (typeof first["role"] === "string") {
+    facts.push([T.role, code(first["role"])]);
+  }
+  if (typeof first["tool_call_id"] === "string") {
+    facts.push([T.callId, code(first["tool_call_id"])]);
+  }
+  facts.push([T.recordedAs, code(step.records.map(typeOf).join(", "))]);
   return (
     <DescriptionList size="sm">
       {facts.map(([term, value]) => (
@@ -620,6 +652,15 @@ function StepFacts({ step, status }: { step: TraceStep; status: string | undefin
   );
 }
 
+/** The records whose whole content is in the step's facts, or in its records as written. */
+const NO_BODY: ReadonlySet<string> = new Set([
+  "approval_decision",
+  "task_begin",
+  "task_end",
+  "request_begin",
+  "request_end",
+]);
+
 /** The names of a joined step's parts, where two code blocks stand under each other. */
 const partLabel = (msg: AmspRecord): string | undefined =>
   ({ tool_call: S.traces.steps.arguments, tool_call_output: S.traces.steps.toolOutput })[
@@ -631,6 +672,7 @@ export function EventRow({
   rowKey,
   matched,
   toolAliases,
+  live,
   onHighlight,
   levelChange,
 }: {
@@ -640,14 +682,15 @@ export function EventRow({
   matched: boolean;
   /** Name the built-in tools in words (the Appearance switch), as the conversation does. */
   toolAliases: boolean;
+  /** The conversation runs and this is its newest round: what has not ended is still going. */
+  live: boolean;
   onHighlight?: (h: { ts: string; rowKey: string; key?: string } | null) => void;
   /** The thinking level changes with this request: its line says so. */
   levelChange?: LevelChange;
 }) {
   const [open, setOpen] = useState(false);
   const first = step.records[0]!;
-  const status = statusOf(step);
-  const failed = status !== undefined && status !== "completed" && statusTone(status) === "danger";
+  const state = stepState(step, live);
   const { title, target, code } = stepLine(step, toolAliases, levelChange);
   const duration = stepDurationMs(step);
   // A call lights the bar of its run, once it has one; everything else the bar at its time.
@@ -665,22 +708,26 @@ export function EventRow({
         onMouseLeave={() => onHighlight?.(null)}
         className="max-w-full data-matched:bg-accent data-matched:text-accent-foreground"
       >
-        <TraceLine status={failed ? "error" : undefined}>
+        <TraceLine>
           <TraceIcon kind={kindOf(first)}>
             <TypeIcon type={typeOf(first)} />
           </TraceIcon>
-          <TraceTitle>{title}</TraceTitle>
+          {/* What was said and done stands out; the book-keeping between it stays quiet. */}
+          <TraceTitle className={first.type === "model_msg" ? "text-foreground" : undefined}>
+            {title}
+          </TraceTitle>
           {first.origin && first.origin.length > 0 && (
             <Badge variant="secondary">{S.chat.toolAliases["run_subagent"]}</Badge>
           )}
           {/* The preview takes the row's free width and is what gives way, so the time and the
               chevron after it are one column down the list, whatever each preview's length. */}
           <TraceTarget className={code ? "font-mono" : undefined}>{target}</TraceTarget>
-          <TraceMeta>
-            {status !== undefined && status !== "completed" && (
-              <span>{outcomeWord(step, status)}</span>
+          {/* How it stands, how long it ran, and when: apart, so that two figures are not read as one. */}
+          <TraceMeta className="gap-4">
+            {state !== undefined && <StepStatus state={state} />}
+            {duration !== undefined && (
+              <span className="text-foreground">{humanizeDuration(duration)}</span>
             )}
-            {duration !== undefined && <span>{humanizeDuration(duration)}</span>}
             <span>{formatTime(beginOf(step))}</span>
           </TraceMeta>
         </TraceLine>
@@ -688,15 +735,22 @@ export function EventRow({
       {/* Built only while open: a rendered record (Markdown, a code block, a table) costs
           something, and a Trace has hundreds of rows the reader never opens. */}
       <TraceCollapsibleContent className="space-y-3">
-        <StepFacts step={step} status={status} />
+        <StepFacts step={step} state={state} />
         {step.records
-          .filter((msg) => !SAID.has(typeOf(msg)))
+          .filter((msg) => !NO_BODY.has(typeOf(msg)))
           .map((msg, i) => (
             <div key={i} className="space-y-1.5">
               {step.kind === "tool" && <p>{partLabel(msg)}</p>}
               <EventBody msg={msg} />
             </div>
           ))}
+        <Trace>
+          <Disclosure icon={BracesIcon} title={S.traces.steps.asRecorded}>
+            {step.records.map((msg, i) => (
+              <Code key={i}>{JSON.stringify(msg, null, 2)}</Code>
+            ))}
+          </Disclosure>
+        </Trace>
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );

@@ -7625,6 +7625,9 @@ export const zh = {
       thisRequest: "本次请求",
       soFar: "对话累计",
       total: "合计",
+      noEnd: "没有结束记录",
+      waited: (time: string) => `等待 ${time}`,
+      asRecorded: "原始记录",
       recordedAs: "记录名",
       role: "角色",
       toolName: "工具名",
@@ -7646,6 +7649,8 @@ export const zh = {
     toolCalls: "工具调用",
     cacheHit: "命中缓存",
     hitRate: "命中率",
+    /** Why a cost reads as a dash. */
+    costUnknown: "没有这个模型的价格，算不出成本。可以在模型设置里填写。",
     avgToolCalls: "每轮平均工具调用",
     /** The round-card badge reuses `chat.compactionTitle`, which names the mode (压缩 / 清空) and is the stem of the conversation row's state titles (压缩中 / 压缩完毕), so the Trace view and the conversation cannot drift apart; there is deliberately no Trace-local copy of that word. */
     inProgress: "进行中",
