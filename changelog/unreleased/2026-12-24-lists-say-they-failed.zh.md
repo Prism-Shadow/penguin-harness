@@ -1,8 +1,8 @@
 # 列表加载失败时会直接说明
 
-- **日期：** 2026-12-24
-- **类型：** fix
-- **范围：** `web`, `session`, `agent`, `workspace`
+- **Date:** 2026-12-24
+- **Type:** fix
+- **Scope:** `web`, `session`, `agent`, `workspace`
 
 [English](2026-12-24-lists-say-they-failed.md)
 
