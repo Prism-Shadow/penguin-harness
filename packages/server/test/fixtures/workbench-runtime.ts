@@ -46,9 +46,9 @@ export declare function PlusIcon(props: { size?: number }): ReactElement;
 export declare function XIcon(props: { size?: number }): ReactElement;
 `,
   "kit-classes/theme.css":
-    "@theme default { --spacing: 0.25rem; --breakpoint-md: 48rem; --container-3xl: 48rem; }",
+    "@theme default { --spacing: 0.25rem; --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-2xl: 96rem; --container-3xl: 48rem; }",
   "kit-classes/kit.css": "@theme inline { --color-quiet: var(--quiet); }",
-  "kit-classes/candidates.json": JSON.stringify(["flex"]),
+  "kit-classes/candidates.json": JSON.stringify(["flex", "sm:w-full"]),
   "kit-classes/icons.json": JSON.stringify({
     names: { PlusIcon: "plus", XIcon: "x" },
     drawings: { plus: { name: "plus", node: [] }, x: { name: "x", node: [] } },

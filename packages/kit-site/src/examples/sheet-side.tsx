@@ -46,7 +46,7 @@ export default function SheetSide() {
           </SheetTrigger>
           <SheetContent
             side={side}
-            className="data-[side=bottom]:max-h-[50vh] data-[side=top]:max-h-[50vh]"
+            className="data-[side=bottom]:max-h-1/2 data-[side=top]:max-h-1/2"
           >
             <SheetHeader>
               <SheetTitle>Chats</SheetTitle>

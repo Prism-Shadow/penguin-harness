@@ -9,9 +9,7 @@ import {
 
 export default function TitleBarPinnedControls() {
   return (
-    // The window: in an app the controls are `fixed end-0 top-0`, outside every route. `isolate`
-    // keeps their z-index (above dialogs) inside this frame on the docs page.
-    <div className="relative isolate w-full max-w-3xl overflow-hidden rounded-xl border">
+    <>
       <TitleBar platform="windows" reserveControls>
         <Button variant="ghost" size="icon-sm" aria-label="Toggle sidebar">
           <PanelLeftIcon />
@@ -23,12 +21,13 @@ export default function TitleBarPinnedControls() {
           <ArrowRightIcon />
         </Button>
       </TitleBar>
-      <TitleBarControls platform="windows" className="absolute end-0 top-0 h-(--title-bar-height) [--title-bar-height:2.5rem]">
+      {/* Outside every route, so they stay where they are when the page under them changes. */}
+      <TitleBarControls platform="windows" className="fixed end-0 top-0 h-(--title-bar-height) [--title-bar-height:2.5rem]">
         <TitleBarControl action="minimize" />
         <TitleBarControl action="maximize" />
         <TitleBarControl action="close" />
       </TitleBarControls>
       <div className="h-24 border-t bg-background" />
-    </div>
+    </>
   )
 }

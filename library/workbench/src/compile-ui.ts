@@ -82,6 +82,9 @@ function realOr(dir: string): string {
   }
 }
 
+const stagingOf = (folder: WorkbenchFolder): string =>
+  `${path.join(folder.dir, BUILD_DIR, folder.revision, UI_DIR)}.${process.pid}.tmp`;
+
 /** How a workbench's pages are checked and emitted, wherever they lie. */
 export function pageOptions(ts: TypeScript): import("typescript").CompilerOptions {
   return {
@@ -136,8 +139,7 @@ export async function compileWorkbenchUi(
   const provided = [
     ...new Set([...Object.keys(manifest.kit?.imports ?? {}), ...Object.keys(manifest.imports)]),
   ];
-  const target = path.join(dir, BUILD_DIR, folder.revision, UI_DIR);
-  const staging = `${target}.${process.pid}.tmp`;
+  const staging = stagingOf(folder);
   const options = { ...pageOptions(ts), rootDir: uiDir, outDir: staging };
 
   const refused = new Set<string>();
@@ -272,6 +274,20 @@ export async function compileWorkbenchUi(
     }
   }
   return { files: emitted, closed: reads.closed(program), staging };
+}
+
+/** Pages that were emitted before, written aside as an emit does; answers where. */
+export function stagePages(folder: WorkbenchFolder, files: ReadonlyMap<string, string>): string {
+  const staging = stagingOf(folder);
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+  for (const [rel, text] of files) {
+    if (!rel.startsWith(`${UI_DIR}/`)) continue;
+    const file = path.join(staging, ...rel.slice(UI_DIR.length + 1).split("/"));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+  return staging;
 }
 
 /**

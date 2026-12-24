@@ -309,6 +309,7 @@ export function WeChatScanConnect({
       <ScanStartButton
         disabled={phase.kind === "starting" || enabled}
         reason={enabled ? S.wechat.scanDisableFirst : null}
+        main={!bound}
         onClick={() => void start(false)}
       >
         {phase.kind === "starting"

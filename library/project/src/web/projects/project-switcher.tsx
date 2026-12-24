@@ -33,9 +33,7 @@ import {
 import {
   ControlIcon,
   LineIcon,
-  SIDEBAR_ROW,
   leaveRunningPages,
-  RowFill,
   S,
   projectDisplayName,
   useOpenCreateProject,
@@ -70,8 +68,8 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
             <DropdownMenuTrigger
               render={
                 <SidebarMenuButton
+                  icon={<ControlIcon icon={BriefcaseIcon} />}
                   size="compact"
-                  className={SIDEBAR_ROW}
                   title=""
                   isActive={open}
                   aria-label={label}
@@ -80,16 +78,12 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
             />
           }
         >
-          <RowFill icon={<ControlIcon icon={BriefcaseIcon} />}>
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {name ?? S.project.switcher}
-            </span>
-            <ControlIcon
-              icon={ChevronsUpDownIcon}
-              box={14}
-              style={{ color: "var(--muted-foreground)" }}
-            />
-          </RowFill>
+          <span className="min-w-0 flex-1 truncate font-medium">{name ?? S.project.switcher}</span>
+          <ControlIcon
+            icon={ChevronsUpDownIcon}
+            box={14}
+            style={{ color: "var(--muted-foreground)" }}
+          />
         </TooltipTrigger>
         <TooltipContent side="right" hidden={open}>
           {label}

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/drawer#api-reference
 ---
 
-{/* en: sha256:7ca4b0dfec17 */}
+{/* en: sha256:2bc86a27094c */}
 
 <ComponentPreview name="drawer-demo" />
 
@@ -85,7 +85,7 @@ Drawer
 要自定义纵向抽屉的高度，在 `DrawerContent` 上用 `h-*` 和 `max-h-*` 工具类。
 
 ```tsx
-<DrawerContent className="h-[50vh]">...</DrawerContent>
+<DrawerContent className="h-1/2">...</DrawerContent>
 ```
 
 要自定义侧边抽屉的宽度，在 `DrawerContent` 上用 `w-*` 和 `max-w-*` 工具类。
@@ -97,7 +97,7 @@ Drawer
 同一个组件会从多个方向打开时，用 `data-[swipe-axis=*]` 变体把覆盖样式限定在某一个轴上。
 
 ```tsx
-<DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
+<DrawerContent className="data-[swipe-axis=y]:max-h-1/2 data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
 把头部和底部栏之间的内容放进 `DrawerBody`。它与两者各隔 16px；内容比抽屉高时，只有它滚动：头部和底部栏留在原位，哪一侧还有内容，哪一侧就有一条细线，键盘用户可以用 Tab 聚焦它再滚动。

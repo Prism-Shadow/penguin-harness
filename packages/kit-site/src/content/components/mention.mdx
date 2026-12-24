@@ -1,0 +1,51 @@
+---
+title: Mention
+description: "A name in a sentence that calls somebody: a colleague, an Agent, everyone."
+descriptionZh: "句子里点名某人的名字：同事、Agent 或所有人。"
+base: base
+component: true
+---
+
+<ComponentPreview name="mention-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Mention } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<p>
+  <Mention>@Ada</Mention> can you look at the invoice?
+</p>
+```
+
+Write the `@` with the name. A mention sits on the line of the text around it, at that text's size, also inside a [Bubble](/docs/components/bubble).
+
+## Whoever reads it
+
+Set `variant="you"` when the mention means the person who reads the page. It is heavier and has an edge, so it is found in a long conversation. Add words for a screen reader, which sees neither.
+
+<ComponentPreview name="mention-you" />
+
+## Behind a text box
+
+A `<textarea>` can't draw a chip. Lay the same text behind the box, with its words transparent, and wrap each name in `variant="backdrop"`: only the fill shows, and it takes no width, so both layers break their lines at the same places.
+
+<ComponentPreview name="mention-text-box" />
+
+## API Reference
+
+### Mention
+
+Also takes the props of a `<span>`.
+
+| Prop        | Type                             | Default     |
+| ----------- | -------------------------------- | ----------- |
+| `variant`   | `"default" \| "you" \| "backdrop"` | `"default"` |
+| `render`    | `ReactElement \| function`       | -           |
+| `className` | `string`                         | -           |

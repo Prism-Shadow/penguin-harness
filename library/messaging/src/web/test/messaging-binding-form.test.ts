@@ -250,7 +250,7 @@ describe("formToPut (feishu)", () => {
     });
   });
 
-  it("defaults a blank domain and rejects a non-http(s) one", () => {
+  it("asks for a blank domain and rejects a non-http(s) one", () => {
     const form = emptyMessagingForm();
     form.feishu = {
       appId: "cli_x",
@@ -261,10 +261,7 @@ describe("formToPut (feishu)", () => {
       finalReplyOnly: false,
       renderMarkdown: true,
     };
-    const blankDomain = formToPut(form, false);
-    expect(blankDomain.ok && blankDomain.channel === "feishu" && blankDomain.body.baseDomain).toBe(
-      FEISHU_DEFAULT_DOMAIN,
-    );
+    expect(formToPut(form, false)).toEqual({ ok: false, errors: { baseDomain: "required" } });
     form.feishu.baseDomain = "open.feishu.cn";
     expect(formToPut(form, false)).toEqual({ ok: false, errors: { baseDomain: "url_invalid" } });
     form.feishu.baseDomain = "ftp://open.feishu.cn";

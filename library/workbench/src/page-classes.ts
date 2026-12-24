@@ -2,10 +2,13 @@
  * The stylesheet of the classes a page puts on elements of its own.
  *
  * The component kit's sheet holds the utilities its components use and no others, so a page that
- * wrote `grid-cols-3` got it or not by chance. A page that draws with the kit therefore gets the
- * rest of what it names, compiled with the kit's own tokens and variants: `text-muted-foreground`,
- * `md:grid-cols-2` and `grid-cols-[1fr_20rem]` mean in a page what they mean in the app. What the
- * kit's sheet has is left out here, so that its order stays the one the components count on.
+ * wrote `grid-cols-3` got it or not by chance. A page that draws with the kit therefore gets what it
+ * names, compiled with the kit's own tokens and variants: `text-muted-foreground`, `md:grid-cols-2`
+ * and `grid-cols-[1fr_20rem]` mean in a page what they mean in the app.
+ *
+ * The kit's classes are compiled along with them. Of two classes for one property the later rule
+ * wins, and Tailwind puts them in the order that makes `w-1/2 sm:w-full` work, but only within one
+ * sheet: with the page's alone behind the kit's, its `w-1/2` would beat the kit's `sm:w-full`.
  *
  * Every word of the sources is offered to Tailwind, which takes the classes and leaves the rest. A
  * class put together at run time (`"gap-" + n`) is in no source, so it is not found.
@@ -19,7 +22,7 @@ const SHEET = `@layer theme, base, components, utilities;
 
 /** The words of a source that may be classes: whatever stands between blanks and quotes. */
 export function classCandidates(text: string): Set<string> {
-  return new Set(text.split(/[\s"'`]+/).filter((word) => /^[-@!*\[a-z]/.test(word)));
+  return new Set(text.split(/[\s"'`]+/).filter((word) => /^[-@!*\[a-z0-9]/.test(word)));
 }
 
 export async function compilePageClasses(
@@ -36,7 +39,8 @@ export async function compilePageClasses(
       content: runtime.classSource(id),
     }),
   });
-  const known = new Set(JSON.parse(runtime.classSource("candidates.json")) as string[]);
-  const wanted = new Set(sources.flatMap((text) => [...classCandidates(text)]));
-  return compiler.build([...wanted].filter((word) => !known.has(word)));
+  const kit = JSON.parse(runtime.classSource("candidates.json")) as string[];
+  return compiler.build([
+    ...new Set([...kit, ...sources.flatMap((text) => [...classCandidates(text)])]),
+  ]);
 }

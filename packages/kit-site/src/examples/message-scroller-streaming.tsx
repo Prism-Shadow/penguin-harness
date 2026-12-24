@@ -1,38 +1,20 @@
 "use client"
 
 import * as React from "react"
-import {
-  ArrowUpIcon,
-  MessageCircleDashedIcon,
-  PaperclipIcon,
-  PlusIcon,
-  RotateCwIcon,
-  ServerIcon,
-  TerminalIcon,
-} from "lucide-react"
+import { MessageCircleDashedIcon, RotateCwIcon } from "lucide-react"
 
 import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Empty,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
   Markdown,
   Message,
   MessageContent,
@@ -42,6 +24,16 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  PromptInput,
+  PromptInputActionAddAttachments,
+  PromptInputActionMenu,
+  PromptInputActionMenuContent,
+  PromptInputActionMenuTrigger,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -160,8 +152,7 @@ const script: ChatMessage[] = [
 
 export function MessageScrollerStreaming() {
   const chat = useScriptedChat(script, 2)
-  // A reset starts the conversation over: the new transcript fades in where the old one was
-  // (DESIGN.md §Motion), on the box that stays.
+  // A reset starts over: the new transcript fades in where the old one was.
   const [resets, setResets] = React.useState(0)
   const contentRef = React.useRef<HTMLDivElement>(null)
   useSwapAnimation(contentRef, resets)
@@ -169,72 +160,61 @@ export function MessageScrollerStreaming() {
 
   return (
     <MessageScrollerProvider autoScroll>
-      <div className="relative flex w-full flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-          <CardHeader className="gap-1 border-b">
-            <CardTitle>Streaming replies</CardTitle>
-            <CardAction>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="Reset session"
-                      onClick={() => {
-                        chat.reset()
-                        setResets((count) => count + 1)
-                      }}
-                      disabled={busy}
-                    />
-                  }
-                >
-                  <RotateCwIcon />
-                </TooltipTrigger>
-                <TooltipContent>Reset</TooltipContent>
-              </Tooltip>
-            </CardAction>
-          </CardHeader>
-          <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
-            {chat.messages.length === 0 ? (
-              <Empty className="h-full">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <MessageCircleDashedIcon />
-                  </EmptyMedia>
-                  <EmptyTitle>Ready to stream</EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <MessageScroller>
-                <MessageScrollerViewport aria-label="Messages, streaming example">
-                  <MessageScrollerContent
-                    aria-busy={busy}
-                    className="gap-4 p-(--card-spacing)"
-                  >
-                    {chat.messages.map((message) => (
-                      <ChatRow
-                        key={message.id}
-                        message={message}
-                        scrollAnchor={message.role === "user"}
-                      />
-                    ))}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            )}
-          </CardContent>
-          <CardFooter className="flex-col gap-2 border-t-0 bg-transparent">
-            <Composer
-              next={chat.next}
-              status={chat.status}
-              onSend={chat.send}
-              emptyText="No messages queued. Reset the session."
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Streaming replies</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Reset session"
+                  onClick={() => {
+                    chat.reset()
+                    setResets((count) => count + 1)
+                  }}
+                  disabled={busy}
+                />
+              }
             >
-            </Composer>
-          </CardFooter>
-        </Card>
+              <RotateCwIcon />
+            </TooltipTrigger>
+            <TooltipContent>Reset</TooltipContent>
+          </Tooltip>
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div ref={contentRef} className="min-h-0 flex-1">
+        {chat.messages.length === 0 ? (
+          <Empty className="h-full">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageCircleDashedIcon />
+              </EmptyMedia>
+              <EmptyTitle>Ready to stream</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <MessageScroller>
+            <MessageScrollerViewport aria-label="Messages, streaming example">
+              <MessageScrollerContent aria-busy={busy} className="gap-4 p-4">
+                {chat.messages.map((message) => (
+                  <ChatRow
+                    key={message.id}
+                    message={message}
+                    scrollAnchor={message.role === "user"}
+                  />
+                ))}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+          </MessageScroller>
+        )}
+      </div>
+      <div className="p-4">
+        <Composer next={chat.next} status={chat.status} onSend={chat.send} />
       </div>
     </MessageScrollerProvider>
   )
@@ -244,80 +224,29 @@ function Composer({
   next,
   status,
   onSend,
-  emptyText,
-  children,
 }: {
   next: ChatMessage | undefined
   status: ChatStatus
   onSend: () => void
-  emptyText: string
-  children?: React.ReactNode
 }) {
-  const busy = status !== "ready"
-
   return (
-    <form
-      className="w-full"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (next && !busy) onSend()
-      }}
-    >
-      <InputGroup className="rounded-2xl border-transparent bg-input-fill/40 shadow-none dark:bg-input-fill/50">
+    <PromptInput variant="raised" onSubmit={onSend}>
+      <PromptInputBody>
         {/* The demo is read only: the box shows the next scripted message. */}
-        <div className="h-14 w-full px-3 py-2.5 text-sm">
-          <span
-            className="line-clamp-2 opacity-60 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-[status=ready]:opacity-100"
-            data-status={status}
-          >
-            {next ? next.text : <span className="text-muted-foreground">{emptyText}</span>}
-          </span>
-        </div>
-        <InputGroupAddon align="block-end" className="pt-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <InputGroupButton
-                  aria-label="Add context"
-                  type="button"
-                  size="icon-sm"
-                  variant="outline"
-                  className="rounded-full"
-                />
-              }
-            >
-              <PlusIcon />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="top" className="w-48">
-              <DropdownMenuItem>
-                <PaperclipIcon />
-                Attach files
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>
-                <ServerIcon />
-                Choose machine
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <TerminalIcon />
-                Add command output
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {children}
-          <InputGroupButton
-            type="submit"
-            variant="default"
-            size="icon-sm"
-            disabled={!next || busy}
-            className="ml-auto rounded-full"
-            aria-label="Send"
-          >
-            <ArrowUpIcon />
-          </InputGroupButton>
-        </InputGroupAddon>
-      </InputGroup>
-    </form>
+        <PromptInputTextarea readOnly value={next?.text ?? ""} placeholder="No messages queued. Reset the session." />
+      </PromptInputBody>
+      <PromptInputFooter>
+        <PromptInputTools>
+          <PromptInputActionMenu>
+            <PromptInputActionMenuTrigger />
+            <PromptInputActionMenuContent>
+              <PromptInputActionAddAttachments />
+            </PromptInputActionMenuContent>
+          </PromptInputActionMenu>
+        </PromptInputTools>
+        <PromptInputSubmit status={status} />
+      </PromptInputFooter>
+    </PromptInput>
   )
 }
 
