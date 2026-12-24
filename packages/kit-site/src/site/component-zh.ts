@@ -135,6 +135,7 @@ export const componentZh: Record<string, string> = {
   tree: "树",
   truncate: "截断文本",
   typography: "排版",
+  "unsaved-changes": "未保存的修改",
   "usage-bar": "用量条",
   video: "视频",
 }
