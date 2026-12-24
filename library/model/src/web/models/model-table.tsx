@@ -87,9 +87,9 @@ const AT = {
   abilities: "@max-md/models:hidden",
   context: "@max-lg/models:hidden",
   used: "@max-2xl/models:hidden",
-  /** The two prices side by side, or on a phone under each other in one column. */
-  prices: "@max-md/models:hidden",
-  price: "@md/models:hidden",
+  /** The two prices side by side, or on a phone under each other in the last column. */
+  input: "@max-md/models:hidden",
+  phone: "@md/models:hidden",
 } as const;
 
 export function ModelTable({
@@ -129,6 +129,7 @@ export function ModelTable({
       ),
     [rows],
   );
+  const unit = <span className="block text-xs">{S.models.perMillion}</span>;
   return (
     <InsetGroupContent>
       <div className="@container/models">
@@ -144,16 +145,15 @@ export function ModelTable({
                 <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
               )}
               {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              {[
-                { words: S.models.columns.input, at: AT.prices },
-                { words: S.models.bucketOutput, at: AT.prices },
-                { words: `${S.models.columns.input} / ${S.models.bucketOutput}`, at: AT.price },
-              ].map(({ words, at }) => (
-                <TableHead key={words} className={cn("text-end", at)}>
-                  {words}
-                  <span className="block text-xs">{S.models.perMillion}</span>
-                </TableHead>
-              ))}
+              <TableHead className={cn("text-end", AT.input)}>
+                {S.models.columns.input}
+                {unit}
+              </TableHead>
+              <TableHead className="text-end">
+                <span className={AT.phone}>{S.models.columns.input} / </span>
+                {S.models.bucketOutput}
+                {unit}
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -164,7 +164,7 @@ export function ModelTable({
                 group={group}
                 answered={answered}
                 facts={facts[i]!}
-                columns={6 + Number(used) + Number(speed)}
+                columns={5 + Number(used) + Number(speed)}
                 used={used}
                 speed={speed}
                 mark={marks}
@@ -231,9 +231,11 @@ function ModelTableRow({
       };
   const price = (bucket: "cacheRead" | "cacheWrite" | "output") =>
     cardPriceText(cardPriceSlot(shown, bucket), currency);
-  const prices = (["cacheWrite", "output"] as const).map((bucket) => (
-    <Price key={bucket} slot={cardPriceSlot(shown, bucket)} currency={currency} />
-  ));
+  const free = isFreeModel(row);
+  const cells = {
+    input: <Price slot={cardPriceSlot(shown, "cacheWrite")} currency={currency} />,
+    output: <Price slot={cardPriceSlot(shown, "output")} currency={currency} />,
+  };
   const modalityNote =
     row.modalityPrices !== undefined ? cardPriceNote(shown, currency) : undefined;
   const tags = modelTags({
@@ -361,30 +363,27 @@ function ModelTableRow({
             <Speed row={row} speed={facts.speed} note={note} />
           </TableCell>
         )}
-        {isFreeModel(row) || !priced ? (
-          [AT.prices, AT.price].map((at) => (
-            <TableCell key={at} colSpan={at === AT.prices ? 2 : 1} className={cn("text-end", at)}>
-              {isFreeModel(row) ? (
-                S.models.freeBadge
-              ) : (
-                <span className="text-muted-foreground">
-                  <Unknown words={S.models.priceUnknown} />
-                </span>
-              )}
-            </TableCell>
-          ))
-        ) : (
-          <>
-            {prices.map((price, i) => (
-              <TableCell key={i} className={cn("text-end tabular-nums", AT.prices)}>
-                {note(priceNote, price)}
-              </TableCell>
-            ))}
-            <TableCell className={cn("text-end tabular-nums", AT.price)}>
-              {note(priceNote, prices, "flex-col items-end gap-0")}
-            </TableCell>
-          </>
-        )}
+        <TableCell className={cn("text-end tabular-nums", AT.input)}>
+          {!free && priced && note(priceNote, cells.input)}
+        </TableCell>
+        <TableCell className="text-end tabular-nums">
+          {free ? (
+            S.models.freeBadge
+          ) : priced ? (
+            note(
+              priceNote,
+              <>
+                <span className={AT.phone}>{cells.input}</span>
+                {cells.output}
+              </>,
+              "flex-col items-end gap-0",
+            )
+          ) : (
+            <span className="text-muted-foreground">
+              <Unknown words={S.models.priceUnknown} />
+            </span>
+          )}
+        </TableCell>
       </ThingMenu>
       {fix !== null && (
         <TableRow>
