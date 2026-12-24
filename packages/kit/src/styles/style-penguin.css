@@ -372,8 +372,11 @@
     }
   }
 
+  /* Its ground lies under one that lets the page through, or that the thing has only under the
+     pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;
     list-style: none;
@@ -383,10 +386,6 @@
 
     @starting-style {
       scale: 1;
-    }
-
-    &[data-ground] {
-      background: var(--popover);
     }
 
     &::before {
@@ -428,60 +427,6 @@
     grid-template-columns: 100%;
     min-width: 0;
   }
-  /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
-  .pk-drag-layer {
-    position: fixed;
-    inset: 0;
-    z-index: var(--layer-drag-preview, 140);
-    cursor: grabbing;
-    touch-action: none;
-    user-select: none;
-
-    &[data-settling] {
-      pointer-events: none;
-    }
-  }
-
-  .pk-drag-picture {
-    position: absolute;
-    display: grid;
-    grid-template: 100% / 100%;
-    list-style: none;
-    scale: 1.03;
-    will-change: translate, scale;
-    transition: scale var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
-
-    @starting-style {
-      scale: 1;
-    }
-
-    &[data-ground] {
-      background: var(--popover);
-    }
-
-    &::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      box-shadow: 0 18px 48px -12px var(--shadow-key), 0 0 0 1px var(--edge-soft);
-      transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
-
-      @starting-style {
-        opacity: 0;
-      }
-    }
-
-    & > * {
-      position: relative;
-      margin: 0;
-    }
-  }
-
-  .pk-drag-layer[data-settling] > .pk-drag-picture::before {
-    opacity: 0;
-  }
-
 
   /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
   .pk-destination-item[data-lifted] {

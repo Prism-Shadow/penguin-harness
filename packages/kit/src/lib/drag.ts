@@ -150,9 +150,6 @@ class Picture {
     this.layer.append(box)
     this.follow(held.x, held.y)
     document.body.append(this.layer)
-    // What is see-through on its page is not on this layer, over other things. The copy is asked:
-    // the thing itself may have a ground only where it stands, under the pointer or in its list.
-    if (/transparent|rgba|\//.test(getComputedStyle(box.firstElementChild!).backgroundColor)) box.dataset.ground = ""
   }
 
   follow(x: number, y: number) {

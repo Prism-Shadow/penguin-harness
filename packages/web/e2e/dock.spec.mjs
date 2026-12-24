@@ -701,6 +701,9 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
   await expect(landing).toHaveText("移到右侧");
   await expect(landing).not.toHaveAttribute("data-over");
   await expect(picture).toContainText("文件");
+  // Nothing shows through the tab in the hand, whose own ground was the pointer's.
+  const ground = await picture.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(ground).not.toMatch(/transparent|rgba|\//);
   // The place is drawn under the thing in the hand, not over it.
   expect(await layer(landing)).toBeLessThan(await layer(page.locator(".pk-drag-layer")));
   // Let go outside it, or given up with Escape over it, everything stays.
