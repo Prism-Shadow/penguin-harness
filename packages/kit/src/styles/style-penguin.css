@@ -5044,7 +5044,7 @@
   /* A bar like shadcn's site header (dashboard-01), on the canvas with a hairline under it; the
      title is a component heading, 500. The height is fixed, never derived from padding. */
   .pk-chat-header {
-    @apply h-(--pane-header-height) min-h-(--pane-header-height) gap-2 border-b bg-background px-4 py-0;
+    @apply @container/chat-header h-(--pane-header-height) min-h-(--pane-header-height) gap-2 border-b bg-background px-4 py-0;
   }
 
   .pk-chat-header-content {
@@ -5061,6 +5061,95 @@
 
   .pk-chat-header-actions {
     @apply gap-1;
+  }
+
+  /* An open find bar (`data-find-open` on the header) moves nothing in it: the first line keeps the
+     header's height. A host whose first line has something of its own before the title starts the
+     second at the page's edge with `--trigger-room`, and gives it air above with `--find-room`. */
+  .pk-chat-header-find {
+    @apply hidden min-w-0;
+  }
+
+  .pk-chat-header[data-find-open] {
+    @apply relative h-auto flex-wrap gap-y-0;
+    z-index: var(--layer-handle, 10);
+
+    .pk-chat-header-content {
+      min-height: calc(var(--pane-header-height) - var(--bar-rule, 1px));
+    }
+
+    /* It asks for three lines' width and gets one: no line has room for it beside the title. */
+    .pk-chat-header-find {
+      @apply order-1 flex pb-2;
+      flex: 0 1 300%;
+      margin-inline-start: calc(-1 * var(--trigger-room, 0px));
+      padding-top: var(--find-room, 0px);
+    }
+  }
+
+  @container chat-header (width >= 48rem) {
+    .pk-chat-header[data-find-open] .pk-chat-header-find {
+      @apply order-none ms-0 flex-1 py-0;
+    }
+  }
+
+  /* Beside a folded sidebar the title has room enough and stays. */
+  @container chat-header (48rem <= width < 56rem) {
+    .pk-chat-header[data-find-open]:not([data-page-beside="window"] *) .pk-chat-header-content {
+      display: contents !important;
+
+      > :is(h1, h2) {
+        @apply sr-only;
+      }
+    }
+  }
+
+  @container chat-header (width >= 56rem) {
+    .pk-chat-header[data-find-open] .pk-chat-header-find {
+      @apply max-w-136 min-w-104 flex-[1.5] pointer-coarse:min-w-112;
+    }
+  }
+
+  .pk-chat-header-stats {
+    @apply relative px-1.5 text-muted-foreground aria-expanded:bg-accent;
+  }
+
+  .pk-chat-header-stats-row {
+    @apply flex gap-3 px-0.5 text-xs motion-fit;
+  }
+
+  /* The figures and the icon take turns by the header's width: the one leaving is lifted out and
+     fades out over the one coming in, both icons in one cell. While a sidebar folds
+     (`data-page-folding`) the one leaving is carried from where it stood, so the one coming in
+     waits until it has faded. */
+  .pk-chat-header-stats-icon {
+    @apply flex motion-fit;
+  }
+
+  @container chat-header (width < 36rem) {
+    /* A square: what fades out over the icon is clipped to the icon's box. */
+    .pk-chat-header-stats {
+      overflow: clip;
+      overflow-clip-margin: content-box;
+    }
+
+    .pk-chat-header-stats-row {
+      @apply absolute start-1 hidden opacity-0;
+    }
+
+    [data-page-folding] .pk-chat-header-stats-icon {
+      transition-delay: var(--duration-spring-effects-fast), 0s;
+    }
+  }
+
+  @container chat-header (width >= 36rem) {
+    .pk-chat-header-stats-icon {
+      @apply absolute start-2 hidden opacity-0;
+    }
+
+    [data-page-folding] .pk-chat-header-stats-row {
+      transition-delay: var(--duration-spring-effects-fast), 0s;
+    }
   }
 }
 

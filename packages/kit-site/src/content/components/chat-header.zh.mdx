@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:71c2b018bafa */}
+{/* en: sha256:1fc1f3ad93a9 */}
 
 <ComponentPreview
   name="chat-header-demo"
@@ -55,8 +55,21 @@ ChatHeader
 ├── ChatHeaderContent
 │   ├── ChatHeaderTitle
 │   └── ChatHeaderDescription
+├── ChatHeaderFind
 └── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
 ```
+
+## 数字 \{#figures\}
+
+`ChatHeaderStats` 是一个按钮，放对话的几个数字，点开后在弹出层里看详情。标题栏窄于 36rem 时，它变成一个图标。每个数字用带 `label` 的 [Icon Text](/docs/components/icon-text)。
+
+<ComponentPreview name="chat-header-stats" />
+
+## 查找栏 \{#find-bar\}
+
+把 `ChatHeaderFind` 放在标题和操作之间，打开的 [Find Bar](/docs/components/find-bar) 放在里面。`ChatHeader` 上有 `data-find-open` 时，窄的标题栏里它在标题下方，从 48rem 起占标题的位置，从 56rem 起在标题旁边。
 
 ## API 参考 \{#api-reference\}
 
@@ -73,3 +86,16 @@ ChatHeader
 ### ChatHeaderContent、ChatHeaderDescription、ChatHeaderActions \{#chatheadercontent-chatheaderdescription-chatheaderactions\}
 
 `ChatHeaderContent` 把标题和描述上下排列。`ChatHeaderDescription` 是标题下方的一行。`ChatHeaderActions` 在末端放按钮。
+
+### ChatHeaderStats \{#chatheaderstats\}
+
+幽灵样式的 `Button`，接受按钮的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `label` | `string` | - | 按钮打开什么，比如「会话信息」。 |
+| `icon` | `React.ReactNode` | `<InfoIcon />` | 标题栏较窄时代替这些数字。 |
+
+### ChatHeaderFind \{#chatheaderfind\}
+
+打开的查找栏的位置。没有 `data-find-open` 时不占地方。

@@ -2702,5 +2702,14 @@
  "{0}, update available": "{0}，有可用更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "Time taken": "用时",
+ "1m 12s": "1m 12s",
+ "Session details": "会话信息",
+ "19.9k": "19.9k",
+ "The build machine is offline": "构建机已离线",
+ "3 files changed on the build machine.": "构建机上有 3 个文件改动。",
+ "Agents that use it": "使用它的 Agent",
+ "A command rule asks before this runs.": "有一条命令规则，运行前要先询问。",
+ "Homepage": "主页"
 }
