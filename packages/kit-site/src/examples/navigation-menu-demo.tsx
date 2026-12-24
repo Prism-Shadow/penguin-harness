@@ -49,7 +49,7 @@ export default function NavigationMenuDemo() {
         <NavigationMenuItem>
           <NavigationMenuTrigger>Machines</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <ul className="grid w-72 gap-2 sm:w-[400px] sm:grid-cols-2">
+            <ul className="grid w-72 gap-2 sm:w-100 sm:grid-cols-2">
               {machines.map((machine) => (
                 <ListItem key={machine.title} title={machine.title} href={machine.href}>
                   {machine.description}
@@ -61,7 +61,7 @@ export default function NavigationMenuDemo() {
         <NavigationMenuItem>
           <NavigationMenuTrigger>Plugins</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <ul className="grid w-[200px]">
+            <ul className="grid w-50">
               <li>
                 <NavigationMenuLink
                   render={
