@@ -100,6 +100,6 @@ penguin browser cdp Emulation.clearDeviceMetricsOverride
 penguin browser cdp Emulation.setEmulatedMedia --params '{"features":[]}'
 ```
 
-Alternatively use the project's Playwright or an installed Chromium. For example, `npx playwright screenshot --viewport-size=390,844 --color-scheme=dark <url> shots/phone-dark.png`. Add `--full-page` for a separate view of the whole page.
+Alternatively use the project's Playwright or an installed Chromium. For one picture of a Workbench or a local page, `look.mjs` has `--picture`.
 
 Open each capture with `read_file`. If the Project's vision model describes it, ask where the eye lands, whether labels clip and what looks unfinished. Check the console and the tail of the dev server log and fix errors. If rendering is unavailable, review the code, name the specific unverified interaction and say what remains to be seen.

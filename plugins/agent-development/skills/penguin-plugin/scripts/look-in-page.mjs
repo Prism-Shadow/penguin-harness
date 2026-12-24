@@ -424,6 +424,10 @@ export function inPage() {
       return [...kinds.values()];
     },
     focusStart() {
+      // A caret alone isn't a ring.
+      const sheet = document.createElement("style");
+      sheet.textContent = "*{caret-color:transparent!important}";
+      document.head.append(sheet);
       document.activeElement?.blur();
       window.focus();
       return 0;

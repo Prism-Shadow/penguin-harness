@@ -10,7 +10,7 @@ import { inflateSync } from "node:zlib";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
-  "Usage: node look.mjs <agent_id> <workbench_id> [--do <file.js>] [--picture wide|narrow|low|dark <file.png>], inside a PenguinHarness Session. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or open a dialog. It may use await.";
+  "Usage: node look.mjs <agent_id> <workbench_id> [--do <file.js>] [--picture wide|narrow|low|dark <file.png>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or open a dialog. It may use await.";
 const argv = process.argv.slice(2);
 const option = (name, count = 1) => {
   const i = argv.indexOf(name);
@@ -97,6 +97,13 @@ function openBrowser(file, options = []) {
       "--disable-extensions",
       "--disable-background-networking",
       "--disable-component-update",
+      "--disable-sync",
+      "--disable-default-apps",
+      "--disable-client-side-phishing-detection",
+      "--disable-domain-reliability",
+      "--no-pings",
+      // Chrome would ask Google about the fields of the page's forms, and for hints and translations.
+      "--disable-features=AutofillServerCommunication,OptimizationHints,OptimizationGuideModelDownloading,Translate,MediaRouter,InterestFeedContentSuggestions,ChromeWhatsNewUI",
       "--hide-scrollbars=false",
       "--mute-audio",
       ...options,
@@ -136,8 +143,15 @@ function openBrowser(file, options = []) {
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       if (gone) return reject(new Error("The browser is gone"));
-      waiting.set(++id, { resolve, reject });
-      child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+      const call = ++id;
+      waiting.set(call, { resolve, reject });
+      child.stdio[3].write(`${JSON.stringify({ id: call, method, params, sessionId })}\0`);
+      limit(60_000).then(() => {
+        if (waiting.delete(call))
+          reject(
+            new Error("the page didn't answer for 60 seconds: a script of it may run in a loop"),
+          );
+      });
     });
   const close = async () => {
     await Promise.race([send("Browser.close").catch(() => {}), limit(3000)]);
@@ -145,6 +159,15 @@ function openBrowser(file, options = []) {
     await wait(100);
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
   };
+  // Stopped from outside, it leaves neither the browser nor its profile behind.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.once(signal, () => {
+      child.kill("SIGKILL");
+      child.once("exit", () => {
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+        process.exit(2);
+      });
+    });
   return { send, listen: (listener) => listeners.add(listener), close };
 }
 
@@ -223,6 +246,28 @@ function ground(png, [left, top, right, bottom]) {
   return most > all * 0.6 ? [best >> 16, (best >> 8) & 255, best & 255] : undefined;
 }
 
+/** What the server says about the app before it is drawn: why it doesn't load, or nothing. */
+async function wontLoad() {
+  const route = `/api/projects/${encodeURIComponent(project)}/agents/${encodeURIComponent(agentId)}/workbenches`;
+  const res = await fetch(new URL(route, base), {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) return `the server answered HTTP ${res.status} for Agent ${agentId}.`;
+  const { workbenches = [] } = await res.json();
+  const workbench = workbenches.find((item) => item.id === workbenchId);
+  if (!workbench)
+    return `Agent ${agentId} has no workbench ${workbenchId}. It has: ${workbenches.map((item) => item.id).join(", ") || "none"}.`;
+  if (workbench.error) return `the app doesn't load. ${JSON.stringify(workbench.error)}`;
+  return workbench.tabs?.length ? undefined : "the app has no tab to show.";
+}
+if (!plainUrl) {
+  const why = await wontLoad().catch((e) => `the server didn't answer: ${e.message}`);
+  if (why) {
+    console.error(`Not looked at: ${why.replaceAll(token, "[redacted]")}`);
+    process.exit(2);
+  }
+}
 const file = findBrowser();
 if (!file) {
   console.error(
@@ -291,18 +336,33 @@ async function look() {
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
   const errors = [];
+  let refused;
+  let typing = false;
   browser.listen((message) => {
     if (message.sessionId !== sessionId) return;
     if (message.method === "Runtime.exceptionThrown") {
       const thrown = message.params.exceptionDetails;
       errors.push((thrown.exception?.description ?? thrown.text).split("\n")[0]);
+    } else if (message.method === "Network.responseReceived") {
+      const { type, response } = message.params;
+      if (type === "Document" && response.status >= 400) refused = response;
     } else if (message.method === "Fetch.requestPaused") {
       const { requestId, request } = message.params;
-      // Only this server gets the token, and looking changes no setting of the user's.
-      const settings = /^\/api\/me\b/.test(new URL(request.url).pathname);
-      const step =
-        settings && request.method !== "GET"
-          ? page("Fetch.fulfillRequest", { requestId, responseCode: 204 })
+      const url = new URL(request.url);
+      const writes = !/^(GET|HEAD|OPTIONS)$/.test(request.method);
+      const ours = !plainUrl && url.origin === new URL(base).origin;
+      // Looking changes no setting of the user's, and what is typed as a trial is saved nowhere.
+      const kept = writes && (typing || (ours && /^\/api\/me\b/.test(url.pathname)));
+      // Only this server gets the token.
+      const step = kept
+        ? page("Fetch.fulfillRequest", {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: "content-type", value: "application/json" }],
+            body: Buffer.from("{}").toString("base64"),
+          })
+        : !ours
+          ? page("Fetch.continueRequest", { requestId })
           : page("Fetch.continueRequest", {
               requestId,
               headers: [
@@ -315,14 +375,16 @@ async function look() {
   });
   await page("Page.enable");
   await page("Runtime.enable");
+  await page("Network.enable");
   // The app's socket signs in with a cookie, which a Session doesn't have. In a browser without
   // sockets the app reads over HTTP instead; the framed page keeps its own.
   if (!plainUrl)
     await page("Page.addScriptToEvaluateOnNewDocument", {
       source: "if (window === top) delete window.WebSocket;",
     });
-  if (!plainUrl)
-    await page("Fetch.enable", { patterns: [{ urlPattern: `${new URL(base).origin}/*` }] });
+  await page("Fetch.enable", {
+    patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }],
+  });
   const size = (width, height) =>
     page("Emulation.setDeviceMetricsOverride", {
       width,
@@ -359,30 +421,36 @@ async function look() {
   };
 
   await size(1440, 900);
-  await page("Page.navigate", {
+  const { errorText } = await page("Page.navigate", {
     url:
       plainUrl ??
       new URL(`/app/${[project, agentId, workbenchId].map(encodeURIComponent).join("/")}`, base)
         .href,
   });
-  const ready = `(() => { try { const w = ${frame}; return w.document.readyState === "complete" && w.location.href !== "about:blank" && w.document.body.innerText.trim().length > 0; } catch { return false; } })()`;
-  const loaded = `(() => { try { const w = ${frame}; return w.document.readyState === "complete" && w.location.href !== "about:blank"; } catch { return false; } })()`;
-  const until = async (question, seconds) => {
-    for (let i = 0; i < seconds * 2; i++) {
-      if (await evaluate(question).catch(() => false)) return true;
-      await wait(500);
+  if (errorText) throw new Error(`the page did not open: ${errorText}`);
+  const readiness = `(() => { try { const w = ${frame}; const d = w.document; return w.location.href === "about:blank" || d.readyState === "loading" ? "no" : (d.body.innerText.trim() ? "shown" : "empty") + (d.readyState === "complete" ? "" : " so far"); } catch { return "no"; } })()`;
+  // A page in TSX is compiled when it is first asked for, which can take a while. A picture that
+  // never comes is waited for only so long.
+  let seen = "no";
+  const since = { shown: Infinity, empty: Infinity, any: Date.now() };
+  for (;;) {
+    seen = await evaluate(readiness).catch(() => "no");
+    if (seen !== "no" && refused)
+      throw new Error(`HTTP ${refused.status} for ${new URL(refused.url).pathname}`);
+    const now = Date.now();
+    since.shown = seen === "shown so far" ? Math.min(since.shown, now) : Infinity;
+    since.empty = seen === "empty" ? Math.min(since.empty, now) : Infinity;
+    if (seen === "shown" || now - since.shown > 20_000) break;
+    if (now - since.empty > 15_000) {
+      add(
+        "wide",
+        "empty",
+        `The page shows nothing 15 seconds after it loaded, so no other size was looked at.${errors[0] ? ` ${errors[0]}` : ""}`,
+      );
+      return;
     }
-    return false;
-  };
-  // A page in TSX is compiled when it is first asked for, which can take a while.
-  if (!(await until(loaded, 90))) throw new Error("the page did not open within 90 seconds");
-  if (!(await until(ready, 15))) {
-    add(
-      "wide",
-      "empty",
-      `The page shows nothing 15 seconds after it loaded.${errors[0] ? ` ${errors[0]}` : ""}`,
-    );
-    return;
+    if (now - since.any > 90_000) throw new Error("the page did not open within 90 seconds");
+    await wait(500);
   }
   // The app's own button over the page isn't part of the page.
   if (!plainUrl)
@@ -392,9 +460,13 @@ async function look() {
   await wait(800);
   await inFrame(`(${inPage})(), 0`);
   if (script) {
-    await evaluate(
-      `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(script, "utf8")}\n})()`)}).then(() => 0)`,
-    );
+    const ran = await Promise.race([
+      evaluate(
+        `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(script, "utf8")}\n})()`)}).then(() => 0)`,
+      ),
+      limit(30_000, "stuck"),
+    ]);
+    if (ran === "stuck") throw new Error(`${script} didn't finish within 30 seconds`);
     await wait(800);
   }
 
@@ -511,10 +583,12 @@ async function look() {
       add(
         "with Tab",
         `ring ${spot.who}`,
-        `${spot.who} looks the same with and without the keyboard's focus. Give it a visible ring: \`:focus-visible { outline: 2px solid; outline-offset: 2px }\`.`,
+        `${spot.who} looks the same with and without the keyboard's focus. Give it a visible ring: \`:focus-visible { outline: 2px solid; outline-offset: 2px }\`.${plainUrl ? "" : " (\`--ui-focus-ring\` holds the whole line, not a colour: \`outline: var(--ui-focus-ring)\`.)"}`,
       );
   }
+  if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
   // What is typed must stay as typed, or the page must say why not.
+  typing = true;
   for (let i = 0; i < 12; i++) {
     const typed = await inFrame(`__look.typeInto(${i})`);
     if (typed === null) break;
@@ -524,16 +598,17 @@ async function look() {
     const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
     if (problem) add("typing", problem.key, problem.text);
   }
-  if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
 }
 
 let code = 2;
 try {
-  await look();
+  const ended = await Promise.race([look(), limit(300_000, "late")]);
+  if (ended === "late")
+    throw new Error("it took more than 5 minutes; the page or the machine is stuck");
   const found = [...problems.values()];
   const name = plainUrl ?? workbenchId;
   console.log(
-    `Looked at ${name}: 1440, 390 and 1200×560, largest text, light and dark, under the pointer, with Tab. ${
+    `Looked at ${name}: ${problems.has("empty") ? "1440 only" : "1440, 390 and 1200×560, largest text, light and dark, under the pointer, with Tab"}. ${
       found.length === 0 ? "Nothing wrong found." : `${found.length} to repair:`
     }`,
   );
@@ -542,7 +617,7 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${all.size > 1 ? ` The same for ${all.size - 1} more like it.` : ""}`,
     ),
   );
-  if (!script)
+  if (!script && !problems.has("empty"))
     console.log(
       "Seen only as it opens. With --do <file.js> it is filled or a dialog opened first: most faults show with real records.",
     );

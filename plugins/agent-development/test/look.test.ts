@@ -7,6 +7,8 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,7 +59,7 @@ const FAULTY = page(
    .go:hover{background:#eee} button:focus{outline:none} select{width:600px}`,
 );
 
-describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 90_000 }, () => {
+describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 240_000 }, () => {
   it("finds nothing on a sound page", async () => {
     const seen = await look(["--url", SOUND]);
     expect(seen.err).toBe("");
@@ -99,6 +101,46 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 90
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe.skipIf(browser === undefined)("the look at a served page", { timeout: 240_000 }, () => {
+  const serve = async (answer: (method: string, url: string) => [number, string]) => {
+    const server: Server = createServer((req, res) => {
+      const [status, body] = answer(req.method ?? "", req.url ?? "");
+      res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
+      res.end(body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}/`, stop: () => server.close() };
+  };
+
+  it("doesn't take a page that isn't there for a sound one", async () => {
+    const gone = await serve(() => [404, "<h1>Not found</h1>"]);
+    const missing = await look(["--url", gone.url]);
+    gone.stop();
+    expect(missing.code).toBe(2);
+    expect(missing.err).toContain("Not looked at: HTTP 404 for /");
+    const closed = await look(["--url", gone.url]);
+    expect(closed.code).toBe(2);
+    expect(closed.err).toContain("ERR_CONNECTION_REFUSED");
+  });
+
+  it("saves nothing of what it types as a trial, and sees a field without a ring", async () => {
+    const writes: string[] = [];
+    const page = await serve((method, url) => {
+      if (method !== "GET") writes.push(url);
+      return [
+        200,
+        `<!doctype html><h1>Stock</h1><input id="n" inputmode="decimal" style="outline:none">
+         <script>n.oninput = () => fetch("/save", { method: "POST", body: n.value });</script>`,
+      ];
+    });
+    const { out } = await look(["--url", page.url]);
+    page.stop();
+    expect(writes).toEqual([]);
+    expect(out).toMatch(/with Tab.*<input#n>.*same with and without/);
   });
 });
 
