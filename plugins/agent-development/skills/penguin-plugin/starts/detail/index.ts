@@ -31,7 +31,7 @@ export default {
                 if (req.path === "/tickets" && req.method === "GET")
                   return { body: { tickets: tickets() } };
                 if (req.path === "/tickets" && req.method === "POST") {
-                  if (!text("title")) return { status: 400, body: { error: "Enter a title." } };
+                  if (!text("title")) return { status: 400, body: { error: "title" } };
                   const ticket: Ticket = {
                     id: crypto.randomUUID(),
                     title: text("title"),
@@ -45,7 +45,7 @@ export default {
                 }
                 const [, id, what] = /^\/tickets\/([\w-]+)\/(entries|done)$/.exec(req.path) ?? [];
                 if (id && what === "entries" && req.method === "POST") {
-                  if (!text("text")) return { status: 400, body: { error: "Write a note first." } };
+                  if (!text("text")) return { status: 400, body: { error: "text" } };
                   const entry = {
                     id: crypto.randomUUID(),
                     at: new Date().toISOString(),

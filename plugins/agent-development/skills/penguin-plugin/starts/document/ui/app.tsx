@@ -27,7 +27,7 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
-  Spinner,
+  Skeleton,
   Table,
   TableBody,
   TableCell,
@@ -37,6 +37,8 @@ import {
   TableRow,
   Textarea,
   toast,
+  useKitLocale,
+  type KitLocale,
 } from "@prismshadow/penguin-kit";
 
 type Line = { id: string; what: string; count: number; price: number };
@@ -58,20 +60,98 @@ const blank = (): Quote => ({
   note: "",
   lines: [line()],
 });
-const dayName = (day: string) =>
-  new Date(`${day}T00:00`).toLocaleDateString(undefined, { dateStyle: "long" });
-const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
+const en = {
+  quote: "Quote",
+  print: "Print or save as PDF",
+  save: "Save",
+  saving: "Saving…",
+  saved: "Saved",
+  notSaved: "Not saved. Your entries are still here. Try again.",
+  loadFailed: "The quote couldn't be loaded",
+  again: "Try again",
+  from: "From",
+  to: "To",
+  number: "Number",
+  date: "Date",
+  lines: "Lines",
+  addLine: "Add line",
+  what: "What",
+  whatIn: (line: number) => `What, line ${line}`,
+  removeLine: (line: number) => `Remove line ${line}`,
+  removed: (line: number) => `Line ${line} removed`,
+  undo: "Undo",
+  count: "Count",
+  priceField: "Price in dollars",
+  price: "Price",
+  sum: "Sum",
+  total: "Total",
+  note: "Note",
+};
+/** Every word of the page, in both languages: one that is missing in either is an error. */
+const TEXT: Record<KitLocale, typeof en> = {
+  en,
+  zh: {
+    quote: "报价单",
+    print: "打印或存为 PDF",
+    save: "保存",
+    saving: "正在保存…",
+    saved: "已保存",
+    notSaved: "没有保存。填写的内容还在，请重试。",
+    loadFailed: "报价单加载失败",
+    again: "重试",
+    from: "报价方",
+    to: "客户",
+    number: "编号",
+    date: "日期",
+    lines: "明细",
+    addLine: "添加一行",
+    what: "项目",
+    whatIn: (line) => `第 ${line} 行的项目`,
+    removeLine: (line) => `删除第 ${line} 行`,
+    removed: (line) => `已删除第 ${line} 行`,
+    undo: "撤销",
+    count: "数量",
+    priceField: "单价（美元）",
+    price: "单价",
+    sum: "金额",
+    total: "合计",
+    note: "备注",
+  },
+};
+
+/** The page's words, sums and days, in the language chosen in the app. */
+function useText() {
+  const locale = useKitLocale();
+  const money = new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    currencyDisplay: "narrowSymbol",
+  });
+  return {
+    t: TEXT[locale],
+    money: (amount: number) => money.format(amount),
+    day: (day: string) =>
+      new Date(`${day}T00:00`).toLocaleDateString(locale, { dateStyle: "long" }),
+  };
+}
 
 function App() {
+  const { t } = useText();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [failed, setFailed] = useState(false);
-  const [saved, setSaved] = useState(true);
+  // The quote as the server has it: null as long as it has none.
+  const [kept, setKept] = useState<Quote | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const load = () =>
     fetch("../api/quote")
       .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
       .then(
-        (said: { quote: Quote | null }) => (setQuote(said.quote ?? blank()), setFailed(false)),
+        (said: { quote: Quote | null }) => {
+          setKept(said.quote);
+          setQuote(said.quote ?? blank());
+          setFailed(false);
+        },
         () => setFailed(true),
       );
   useEffect(() => void load(), []);
@@ -80,41 +160,65 @@ function App() {
     return (
       <Empty className="min-h-dvh">
         <EmptyHeader>
-          <EmptyTitle>The quote couldn't be loaded</EmptyTitle>
+          <EmptyTitle>{t.loadFailed}</EmptyTitle>
         </EmptyHeader>
         <EmptyContent>
-          <Button onClick={() => void load()}>Try again</Button>
+          <Button onClick={() => void load()}>{t.again}</Button>
         </EmptyContent>
       </Empty>
     );
-  if (quote === null) return <Spinner className="m-6" />;
+  if (quote === null) return <Waiting />;
 
-  const set = (part: Partial<Quote>) => (setQuote({ ...quote, ...part }), setSaved(false));
+  const set = (part: Partial<Quote>) => setQuote((now) => now && { ...now, ...part });
   const setLine = (id: string, part: Partial<Line>) =>
     set({ lines: quote.lines.map((one) => (one.id === id ? { ...one, ...part } : one)) });
+  function removeLine(one: Line, i: number) {
+    set({ lines: quote!.lines.filter((other) => other !== one) });
+    const id = toast.add({
+      title: t.removed(i + 1),
+      actionProps: {
+        children: t.undo,
+        onClick() {
+          setQuote(
+            (now) =>
+              now && { ...now, lines: [...now.lines.slice(0, i), one, ...now.lines.slice(i)] },
+          );
+          toast.close(id);
+        },
+      },
+    });
+  }
   async function save() {
+    // Whatever is typed meanwhile makes another quote, which isn't saved yet.
+    const sent = quote;
+    setSaving(true);
     const answer = await fetch("../api/quote", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(quote),
+      body: JSON.stringify(sent),
     }).catch(() => null);
-    if (answer?.ok) setSaved(true);
-    else toast.add({ title: "Not saved", description: "Your entries are still here. Try again." });
+    setSaving(false);
+    if (answer?.ok) setKept(sent);
+    else toast.add({ title: t.notSaved });
   }
 
   return (
     <PageFrame>
       <PageHeader className="print:hidden">
         <PageHeaderContent>
-          <PageHeaderTitle>Quote</PageHeaderTitle>
+          <PageHeaderTitle>{t.quote}</PageHeaderTitle>
         </PageHeaderContent>
         <PageHeaderActions>
-          <Button variant="outline" onClick={() => window.print()}>
+          {quote === kept ? (
+            <span className="text-sm text-muted-foreground">{t.saved}</span>
+          ) : (
+            <Button variant="outline" disabled={saving} onClick={() => void save()}>
+              {saving ? t.saving : t.save}
+            </Button>
+          )}
+          <Button onClick={() => window.print()}>
             <PrinterIcon />
-            Print or save as PDF
-          </Button>
-          <Button disabled={saved} onClick={() => void save()}>
-            {saved ? "Saved" : "Save"}
+            {t.print}
           </Button>
         </PageHeaderActions>
       </PageHeader>
@@ -123,7 +227,7 @@ function App() {
         <div className="flex flex-col gap-6 print:hidden">
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="from">From</FieldLabel>
+              <FieldLabel htmlFor="from">{t.from}</FieldLabel>
               <Input
                 id="from"
                 value={quote.from}
@@ -131,7 +235,7 @@ function App() {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="to">To</FieldLabel>
+              <FieldLabel htmlFor="to">{t.to}</FieldLabel>
               <Input
                 id="to"
                 value={quote.to}
@@ -140,7 +244,7 @@ function App() {
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="number">Number</FieldLabel>
+                <FieldLabel htmlFor="number">{t.number}</FieldLabel>
                 <Input
                   id="number"
                   value={quote.number}
@@ -148,7 +252,7 @@ function App() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="date">Date</FieldLabel>
+                <FieldLabel htmlFor="date">{t.date}</FieldLabel>
                 <DatePicker
                   id="date"
                   required
@@ -161,7 +265,7 @@ function App() {
 
           <Section>
             <SectionHeader>
-              <SectionTitle>Lines</SectionTitle>
+              <SectionTitle>{t.lines}</SectionTitle>
               <SectionAction>
                 <Button
                   variant="outline"
@@ -169,7 +273,7 @@ function App() {
                   onClick={() => set({ lines: [...quote.lines, line()] })}
                 >
                   <PlusIcon />
-                  Add line
+                  {t.addLine}
                 </Button>
               </SectionAction>
             </SectionHeader>
@@ -178,23 +282,23 @@ function App() {
                 <div key={one.id} className="flex flex-col gap-2">
                   <div className="flex gap-2">
                     <Input
-                      aria-label={`What, line ${i + 1}`}
-                      placeholder="What"
+                      aria-label={t.whatIn(i + 1)}
+                      placeholder={t.what}
                       value={one.what}
                       onChange={(event) => setLine(one.id, { what: event.target.value })}
                     />
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`Remove line ${i + 1}`}
-                      onClick={() => set({ lines: quote.lines.filter((x) => x.id !== one.id) })}
+                      aria-label={t.removeLine(i + 1)}
+                      onClick={() => removeLine(one, i)}
                     >
                       <Trash2Icon />
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Field>
-                      <FieldLabel htmlFor={`count-${one.id}`}>Count</FieldLabel>
+                      <FieldLabel htmlFor={`count-${one.id}`}>{t.count}</FieldLabel>
                       <NumberInput
                         id={`count-${one.id}`}
                         min={0}
@@ -203,7 +307,7 @@ function App() {
                       />
                     </Field>
                     <Field>
-                      <FieldLabel htmlFor={`price-${one.id}`}>Price in dollars</FieldLabel>
+                      <FieldLabel htmlFor={`price-${one.id}`}>{t.priceField}</FieldLabel>
                       <NumberInput
                         id={`price-${one.id}`}
                         min={0}
@@ -219,7 +323,7 @@ function App() {
 
           <Field>
             <FieldLabel htmlFor="note" optional>
-              Note
+              {t.note}
             </FieldLabel>
             <Textarea
               id="note"
@@ -235,27 +339,47 @@ function App() {
   );
 }
 
+/** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
+function Waiting() {
+  return (
+    <PageFrame>
+      <div
+        aria-busy="true"
+        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+      >
+        <Skeleton className="h-7 w-40" />
+        {[1, 2, 3, 4].map((row) => (
+          <Skeleton key={row} className="h-10 w-full" />
+        ))}
+      </div>
+    </PageFrame>
+  );
+}
+
 /** What comes out of the printer, and what the reader sees beside the form while typing. */
 function Paper({ quote }: { quote: Quote }) {
+  const { t, money, day } = useText();
   const total = quote.lines.reduce((sum, one) => sum + one.count * one.price, 0);
   return (
     <Card className="self-start print:ring-0">
       <CardContent className="flex flex-col gap-6">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-xl font-semibold">Quote {quote.number}</h2>
-          <span>{dayName(quote.date)}</span>
+          <h2 className="text-xl font-semibold">
+            {t.quote} {quote.number}
+          </h2>
+          <span>{day(quote.date)}</span>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          <Party role="From" name={quote.from} />
-          <Party role="To" name={quote.to} />
+          <Party role={t.from} name={quote.from} />
+          <Party role={t.to} name={quote.to} />
         </div>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>What</TableHead>
-              <TableHead className="text-right">Count</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-              <TableHead className="text-right">Sum</TableHead>
+              <TableHead>{t.what}</TableHead>
+              <TableHead className="text-right">{t.count}</TableHead>
+              <TableHead className="text-right">{t.price}</TableHead>
+              <TableHead className="text-right">{t.sum}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -263,17 +387,19 @@ function Paper({ quote }: { quote: Quote }) {
               <TableRow key={one.id}>
                 <TableCell className="whitespace-normal">{one.what || "–"}</TableCell>
                 <TableCell className="text-right tabular-nums">{one.count}</TableCell>
-                <TableCell className="text-right tabular-nums">{money.format(one.price)}</TableCell>
+                <TableCell className="text-right tabular-nums">{money(one.price)}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {money.format(one.count * one.price)}
+                  {money(one.count * one.price)}
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={3}>Total</TableCell>
-              <TableCell className="text-right tabular-nums">{money.format(total)}</TableCell>
+              <TableCell>{t.total}</TableCell>
+              <TableCell colSpan={3} className="text-right">
+                <span className="text-2xl font-semibold tabular-nums">{money(total)}</span>
+              </TableCell>
             </TableRow>
           </TableFooter>
         </Table>

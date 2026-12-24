@@ -4,6 +4,11 @@
   "type": "module",
   "penguin": {
     "version": "2026.01.01.1",
+    "appCenter": {
+      "title": "Tickets",
+      "titleZh": "工单",
+      "icon": "inbox"
+    },
     "modules": [
       {
         "name": "Workbench",
@@ -21,8 +26,8 @@
             {
               "id": "detail.main",
               "key": "main",
-              "title": "Order",
-              "titleZh": "订单详情",
+              "title": "Tickets",
+              "titleZh": "工单",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

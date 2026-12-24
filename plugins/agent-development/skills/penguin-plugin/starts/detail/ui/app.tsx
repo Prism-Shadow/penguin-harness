@@ -17,12 +17,6 @@ import {
   Field,
   FieldError,
   FieldLabel,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
   PageFrame,
   PageHeader,
   PageHeaderActions,
@@ -32,17 +26,14 @@ import {
   SectionContent,
   SectionHeader,
   SectionTitle,
-  Spinner,
-  Status,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  Skeleton,
   Textarea,
-  Timeline,
-  TimelineContent,
-  TimelineDescription,
-  TimelineHeader,
-  TimelineIndicator,
-  TimelineItem,
-  TimelineTime,
   toast,
+  useKitLocale,
+  type KitLocale,
 } from "@prismshadow/penguin-kit";
 
 type Entry = { id: string; at: string; text: string };
@@ -55,10 +46,66 @@ type Ticket = {
   entries: Entry[];
 };
 
-const when = (at: string) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const en = {
+  tickets: "Tickets",
+  all: "All tickets",
+  choose: "Choose a ticket",
+  done: "Done",
+  markDone: "Mark as done",
+  openAgain: "Open again",
+  details: "Details",
+  from: "From",
+  unknown: "Unknown",
+  opened: "Opened",
+  notes: "Notes",
+  newNote: "New note",
+  addNote: "Add note",
+  saving: "Saving…",
+  writeFirst: "Write a note first.",
+  notSaved: "Not saved. Try again.",
+  empty: "No tickets",
+  emptyHint: "New questions show here.",
+  loadFailed: "The tickets couldn't be loaded",
+  again: "Try again",
+};
+/** Every word of the page, in both languages: one that is missing in either is an error. */
+const TEXT: Record<KitLocale, typeof en> = {
+  en,
+  zh: {
+    tickets: "工单",
+    all: "全部工单",
+    choose: "选择一个工单",
+    done: "已完成",
+    markDone: "标为已完成",
+    openAgain: "重新打开",
+    details: "详情",
+    from: "来自",
+    unknown: "未知",
+    opened: "创建时间",
+    notes: "备注",
+    newNote: "新备注",
+    addNote: "添加备注",
+    saving: "正在保存…",
+    writeFirst: "请先填写备注。",
+    notSaved: "没有保存，请重试。",
+    empty: "没有工单",
+    emptyHint: "新的问题会显示在这里。",
+    loadFailed: "工单加载失败",
+    again: "重试",
+  },
+};
 
-/** Asks the handler; what it refuses comes back as an error with its own words. */
+/** The page's words and times, in the language chosen in the app. */
+function useText() {
+  const locale = useKitLocale();
+  return {
+    t: TEXT[locale],
+    when: (at: string) =>
+      new Date(at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }),
+  };
+}
+
+/** Asks the handler; an answer that is no success comes back as an error. */
 async function ask<T>(method: string, path: string, body?: unknown): Promise<T> {
   const answer = await fetch(`../api${path}`, {
     method,
@@ -66,14 +113,17 @@ async function ask<T>(method: string, path: string, body?: unknown): Promise<T> 
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const said = await answer.json().catch(() => ({}));
-  if (!answer.ok) throw new Error(said.error ?? `The server answered ${answer.status}.`);
+  if (!answer.ok) throw new Error(said.error ?? String(answer.status));
   return said as T;
 }
 
 function App() {
+  const { t } = useText();
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
+  // What is typed for each ticket, kept while another one is open.
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   const load = () =>
     ask<{ tickets: Ticket[] }>("GET", "/tickets").then(
@@ -86,14 +136,14 @@ function App() {
     return (
       <Empty className="min-h-dvh">
         <EmptyHeader>
-          <EmptyTitle>The tickets couldn't be loaded</EmptyTitle>
+          <EmptyTitle>{t.loadFailed}</EmptyTitle>
         </EmptyHeader>
         <EmptyContent>
-          <Button onClick={() => void load()}>Try again</Button>
+          <Button onClick={() => void load()}>{t.again}</Button>
         </EmptyContent>
       </Empty>
     );
-  if (tickets === null) return <Spinner className="m-6" />;
+  if (tickets === null) return <Waiting />;
   if (tickets.length === 0)
     return (
       <Empty className="min-h-dvh">
@@ -101,8 +151,8 @@ function App() {
           <EmptyMedia variant="icon">
             <InboxIcon />
           </EmptyMedia>
-          <EmptyTitle>No tickets</EmptyTitle>
-          <EmptyDescription>New questions show here.</EmptyDescription>
+          <EmptyTitle>{t.empty}</EmptyTitle>
+          <EmptyDescription>{t.emptyHint}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -112,40 +162,42 @@ function App() {
   return (
     <div className="grid h-dvh md:grid-cols-[18rem_1fr]">
       <nav
-        aria-label="Tickets"
+        aria-label={t.tickets}
         className={`overflow-y-auto p-3 md:block md:border-r ${open ? "hidden" : ""}`}
       >
-        <ItemGroup>
+        <SidebarMenu>
           {tickets.map((ticket) => (
-            <Item
-              key={ticket.id}
-              size="sm"
-              variant={ticket.id === chosen ? "muted" : "default"}
-              render={
-                <button
-                  type="button"
-                  aria-current={ticket.id === chosen}
-                  onClick={() => setChosen(ticket.id)}
-                />
-              }
-            >
-              <ItemContent>
-                <ItemTitle>{ticket.title}</ItemTitle>
-                <ItemDescription>{ticket.from}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                {ticket.done ? <Status status="success">Done</Status> : null}
-              </ItemActions>
-            </Item>
+            <SidebarMenuItem key={ticket.id}>
+              <SidebarMenuButton
+                size="lg"
+                isActive={ticket.id === chosen}
+                aria-current={ticket.id === chosen}
+                onClick={() => setChosen(ticket.id)}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{ticket.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {ticket.done ? `${t.done} · ${ticket.from}` : ticket.from}
+                  </span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           ))}
-        </ItemGroup>
+        </SidebarMenu>
       </nav>
       {open ? (
-        <Detail key={open.id} ticket={open} load={load} back={() => setChosen(null)} />
+        <Detail
+          key={open.id}
+          ticket={open}
+          note={notes[open.id] ?? ""}
+          setNote={(text) => setNotes((now) => ({ ...now, [open.id]: text }))}
+          load={load}
+          back={() => setChosen(null)}
+        />
       ) : (
         <Empty className="hidden md:flex">
           <EmptyHeader>
-            <EmptyTitle>Choose a ticket</EmptyTitle>
+            <EmptyTitle>{t.choose}</EmptyTitle>
           </EmptyHeader>
         </Empty>
       )}
@@ -153,30 +205,36 @@ function App() {
   );
 }
 
-function Detail(props: { ticket: Ticket; load: () => Promise<void>; back: () => void }) {
-  const { ticket } = props;
-  const [text, setText] = useState("");
+function Detail(props: {
+  ticket: Ticket;
+  note: string;
+  setNote: (text: string) => void;
+  load: () => Promise<void>;
+  back: () => void;
+}) {
+  const { ticket, note } = props;
+  const { t, when } = useText();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function add(event: FormEvent) {
     event.preventDefault();
-    if (!text.trim()) return setError("Write a note first.");
+    if (!note.trim()) return setError(t.writeFirst);
     setBusy(true);
     try {
-      await ask("POST", `/tickets/${ticket.id}/entries`, { text });
+      await ask("POST", `/tickets/${ticket.id}/entries`, { text: note });
       await props.load();
-      setText("");
+      props.setNote("");
       setError("");
-    } catch (refusal) {
-      setError(refusal instanceof Error ? refusal.message : String(refusal));
+    } catch {
+      setError(t.notSaved);
     }
     setBusy(false);
   }
   const toggle = () =>
     ask("PUT", `/tickets/${ticket.id}/done`, { done: !ticket.done })
       .then(props.load)
-      .catch((refusal) => toast.add({ title: "Not saved", description: String(refusal) }));
+      .catch(() => toast.add({ title: t.notSaved }));
 
   return (
     <PageFrame>
@@ -187,7 +245,7 @@ function Detail(props: { ticket: Ticket; load: () => Promise<void>; back: () => 
         onClick={props.back}
       >
         <ArrowLeftIcon />
-        All tickets
+        {t.all}
       </Button>
       <PageHeader>
         <PageHeaderContent>
@@ -195,23 +253,23 @@ function Detail(props: { ticket: Ticket; load: () => Promise<void>; back: () => 
         </PageHeaderContent>
         <PageHeaderActions>
           <Button variant={ticket.done ? "outline" : "default"} onClick={() => void toggle()}>
-            {ticket.done ? "Open again" : "Mark as done"}
+            {ticket.done ? t.openAgain : t.markDone}
           </Button>
         </PageHeaderActions>
       </PageHeader>
 
       <Section>
         <SectionHeader>
-          <SectionTitle>Details</SectionTitle>
+          <SectionTitle>{t.details}</SectionTitle>
         </SectionHeader>
         <SectionContent>
           <DescriptionList>
             <DescriptionListItem>
-              <DescriptionListTerm>From</DescriptionListTerm>
-              <DescriptionListDetails>{ticket.from || "Unknown"}</DescriptionListDetails>
+              <DescriptionListTerm>{t.from}</DescriptionListTerm>
+              <DescriptionListDetails>{ticket.from || t.unknown}</DescriptionListDetails>
             </DescriptionListItem>
             <DescriptionListItem>
-              <DescriptionListTerm>Opened</DescriptionListTerm>
+              <DescriptionListTerm>{t.opened}</DescriptionListTerm>
               <DescriptionListDetails>{when(ticket.opened)}</DescriptionListDetails>
             </DescriptionListItem>
           </DescriptionList>
@@ -220,43 +278,56 @@ function Detail(props: { ticket: Ticket; load: () => Promise<void>; back: () => 
 
       <Section>
         <SectionHeader>
-          <SectionTitle>Notes</SectionTitle>
+          <SectionTitle>{t.notes}</SectionTitle>
         </SectionHeader>
         <SectionContent className="flex flex-col gap-4">
           {ticket.entries.length > 0 ? (
-            <Timeline>
+            <ul className="flex flex-col gap-4">
               {ticket.entries.map((entry) => (
-                <TimelineItem key={entry.id}>
-                  <TimelineIndicator />
-                  <TimelineContent>
-                    <TimelineHeader>
-                      <TimelineTime dateTime={entry.at}>{when(entry.at)}</TimelineTime>
-                    </TimelineHeader>
-                    <TimelineDescription className="text-foreground">
-                      {entry.text}
-                    </TimelineDescription>
-                  </TimelineContent>
-                </TimelineItem>
+                <li key={entry.id}>
+                  <time dateTime={entry.at} className="text-xs text-muted-foreground">
+                    {when(entry.at)}
+                  </time>
+                  <p className="text-sm whitespace-pre-wrap">{entry.text}</p>
+                </li>
               ))}
-            </Timeline>
+            </ul>
           ) : null}
           <form noValidate className="flex flex-col gap-3" onSubmit={(event) => void add(event)}>
             <Field data-invalid={error ? true : undefined}>
-              <FieldLabel htmlFor="note">New note</FieldLabel>
+              <FieldLabel htmlFor="note">{t.newNote}</FieldLabel>
               <Textarea
                 id="note"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
+                value={note}
+                readOnly={busy}
+                onChange={(event) => props.setNote(event.target.value)}
                 aria-invalid={error !== ""}
               />
               {error ? <FieldError>{error}</FieldError> : null}
             </Field>
             <Button type="submit" variant="outline" className="self-end" disabled={busy}>
-              Add note
+              {busy ? t.saving : t.addNote}
             </Button>
           </form>
         </SectionContent>
       </Section>
+    </PageFrame>
+  );
+}
+
+/** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
+function Waiting() {
+  return (
+    <PageFrame>
+      <div
+        aria-busy="true"
+        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+      >
+        <Skeleton className="h-7 w-40" />
+        {[1, 2, 3, 4].map((row) => (
+          <Skeleton key={row} className="h-10 w-full" />
+        ))}
+      </div>
     </PageFrame>
   );
 }

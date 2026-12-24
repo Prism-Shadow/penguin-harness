@@ -2,7 +2,8 @@ import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-s
 
 type Order = { id: string; name: string; amount: number; due: string; note: string; done: boolean };
 
-const refused = (error: string): WorkbenchResponse => ({ status: 400, body: { error } });
+/** A code, not a sentence: the page says it in the reader's language (TEXT, `refused`). */
+const refused = (error: "name" | "amount"): WorkbenchResponse => ({ status: 400, body: { error } });
 
 export default {
   modules: {
@@ -32,8 +33,8 @@ export default {
                   const sent = req.body as Partial<Order> | null;
                   const name = String(sent?.name ?? "").trim();
                   const amount = Number(sent?.amount);
-                  if (!name) return refused("Enter a customer.");
-                  if (!(amount >= 0)) return refused("Enter an amount of 0 or more.");
+                  if (!name) return refused("name");
+                  if (!(amount >= 0)) return refused("amount");
                   const order: Order = {
                     id: id ?? crypto.randomUUID(),
                     name,

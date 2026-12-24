@@ -4,6 +4,11 @@
   "type": "module",
   "penguin": {
     "version": "2026.01.01.1",
+    "appCenter": {
+      "title": "Sales",
+      "titleZh": "销售",
+      "icon": "chart-line"
+    },
     "modules": [
       {
         "name": "Workbench",
