@@ -90,7 +90,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
     conversationDialogs,
     settleFocus,
     deletingWorkspace,
-    setDeletingWorkspace,
+    closeDeleteWorkspace,
     deletingWorkspaceBusy,
     deletingDraft,
     setDeletingDraft,
@@ -138,8 +138,9 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
               )
             : null
         }
+        counting={deletingWorkspace?.counting}
         busy={deletingWorkspaceBusy}
-        onClose={() => setDeletingWorkspace(null)}
+        onClose={closeDeleteWorkspace}
         onClosed={settleFocus}
         onConfirm={() => void confirmDeleteWorkspace()}
       />
