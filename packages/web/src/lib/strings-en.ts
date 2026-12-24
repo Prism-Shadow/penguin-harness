@@ -4099,6 +4099,10 @@ export const en: Strings = {
         installed: "Installed",
       },
       updateAll: "Update all",
+      onlyOn: (on: string) => `Runs only on ${on}`,
+      installedOn: (names: string, count: number) =>
+        count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
+      installOnAnother: "Install on another Agent",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4563,6 +4567,10 @@ export const en: Strings = {
           : ` (incl. ${n} Agents on machines out of reach, as last seen)`,
     },
     noMatch: "No plugin matches that.",
+    noMatchUnread: (count: number) =>
+      count === 1
+        ? "No plugin matches that. One plugin source couldn't be read, and it may be there."
+        : `No plugin matches that. ${count} plugin sources couldn't be read, and it may be there.`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) =>
       n === 1

@@ -5,8 +5,8 @@
  *   already uses, and there only while there is one.
  * - **featured**: up to three the curation selects that are not installed yet, while the reader is
  *   not looking for something (All, no search) and there are more offers than those.
- * - **offers**: what can be installed, the ones this build cannot run last.
- * - **installed**: everything else that is here, the ones that need somebody first.
+ * - **offers**: what can be installed, the ones that cannot run here last.
+ * - **installed**: everything else that is here.
  *
  * A plugin keeps the group it was first shown in until the reader changes the tab, the search or a
  * filter: installing one answers in its own row, and the install dialog over it stays open
@@ -55,6 +55,11 @@ export function marketGroups(
           : "offers",
     ]),
   );
+}
+
+/** The offers with what can't run here at their end; every other order stays the market's. */
+export function offersLast<T>(rows: readonly T[], troubled: (row: T) => boolean): T[] {
+  return [...rows.filter((row) => !troubled(row)), ...rows.filter(troubled)];
 }
 
 /** `next`, with every key of `shown` still in the group it was shown in. */

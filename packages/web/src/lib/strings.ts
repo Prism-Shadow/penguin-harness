@@ -4361,6 +4361,12 @@ export const zh = {
       /** The page's groups, in their order. */
       groups: { updates: "有更新", featured: "精选", offers: "可以安装", installed: "已安装" },
       updateAll: "全部更新",
+      /** In place of a plugin's line, on a machine it can't run on: `on` names the systems. */
+      onlyOn: (on: string) => cjk`只能在 ${on} 上使用`,
+      /** Under the detail's buttons: up to three names of `count` Agents. */
+      installedOn: (names: string, count: number) =>
+        count > 3 ? cjk`已安装到 ${names} 等 ${count} 个 Agent` : cjk`已安装到 ${names}`,
+      installOnAnother: "安装到其他 Agent",
       showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
@@ -4805,6 +4811,9 @@ export const zh = {
       lastSeenOn: (n: number) => cjk`（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
     },
     noMatch: "没有匹配的插件。",
+    /** Nothing found while a source of plugins could not be read: the likely reason. */
+    noMatchUnread: (count: number) =>
+      cjk`没有匹配的插件。有 ${count} 个插件来源没能读取，要找的可能在那里。`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
@@ -5298,8 +5307,8 @@ export const zh = {
      */
     sourceUnavailable: (count: number): string =>
       count === 1
-        ? "有 1 个插件来源读取失败，下面的列表可能不完整。"
-        : cjk`有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
+        ? "有 1 个插件来源读取失败，列表可能不完整。"
+        : cjk`有 ${count} 个插件来源读取失败，列表可能不完整。`,
     /** The text action after that line that shows each failed source and the server's reason. */
     sourceDetails: "详情",
     /** The accessible name of that list. */

@@ -356,6 +356,19 @@ export function rowNote(row: PluginRow): string | undefined {
   return mod.state === "disabled" ? S.plugins.reason.disabled(why) : S.plugins.reason.partly(why);
 }
 
+const PLATFORMS: Readonly<Record<string, string>> = {
+  linux: "Linux",
+  darwin: "macOS",
+  win32: "Windows",
+};
+
+/** That the row's machine is not one the plugin runs on, and which are; undefined when it is. */
+export function rowElsewhere(row: PluginRow): string | undefined {
+  const on = row.module?.entry?.onlyOn;
+  if (on === undefined) return undefined;
+  return S.plugins.market.onlyOn(on.map((os) => PLATFORMS[os] ?? os).join(S.todo.listSeparator));
+}
+
 /** The loader's own text behind {@link rowNote}, for a disclosure under it; undefined when it runs whole. */
 export function rowNoteDetail(row: PluginRow): string | undefined {
   return row.module?.unsatisfied;

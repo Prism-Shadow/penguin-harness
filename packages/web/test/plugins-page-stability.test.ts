@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The plugin market's install status while a machine connects, answers slowly, fails or blinks
- * (library/plugin/src/web/plugins-page.tsx, agent-installs.ts). A card's status word and its "used by"
- * count change only when an answer says something different — never because a read is in
+ * (library/plugin/src/web/plugins-page.tsx, agent-installs.ts). What a plugin's detail says of who has it
+ * changes only when an answer says something different — never because a read is in
  * flight, failed, or a machine went out of reach — so every scenario reads the whole sequence of
  * what the card showed, not only where it ended.
  *
@@ -94,8 +94,8 @@ const GPU_HELPER = {
 /** The machine's `helper`, as the dialog's buttons name it. */
 const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
 
-// The badge beside the row's name counts the Agents that carry the plugin; the detail lists them.
-const COUNT = '[data-plugin="charts"] [data-testid="plugin-state"]';
+// One line of the detail names the Agents that carry the plugin.
+const COUNT = "[data-holders]";
 const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
 const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
 const offlineNotice = () =>
@@ -111,12 +111,14 @@ const headerControls = () =>
 /** The entries of the open machine picker. */
 const pickerEntries = () =>
   [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.trim() ?? "");
-/** Opens the plugin's detail from its card (its title, or the row's open control). */
-const OPEN_DETAIL =
-  '[data-plugin="charts"] :is([data-store-open], [data-slot="entity-card-title"], [data-slot="item-title"] button)';
+/** What the row offers: Open once an Agent has it. */
+const ACTION = '[data-plugin="charts"] [data-market-action]';
 
-const ON_AGENTS_1 = en.plugins.marketAgentInstalls(1);
-const ON_AGENTS_2 = en.plugins.marketAgentInstalls(2);
+const ON_AGENTS_1 = en.plugins.market.installedOn("Helper", 1);
+const ON_AGENTS_2 = en.plugins.market.installedOn(
+  `Helper, ${AGENT_ID} ${en.chat.machineTag("gpu-box")}`,
+  2,
+);
 
 /** Reads of an Agent's installed plugins answered so far on that server (null: this one). */
 const installsReads = (server: AgentServer, machine: string | null) =>
@@ -148,7 +150,9 @@ async function serverWithCharts(onMachine: boolean) {
   return { server, machineInstalls };
 }
 
-const openPage = () => mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+/** The market with the plugin's detail open. */
+const DETAIL = "/plugins?plugin=charts";
+const openPage = (at = DETAIL) => mountAgentApp(h(PluginsPage), { route: "/plugins", at });
 
 /** Reads of the Project's machine list answered so far: how the page hears of a link change. */
 const machinesReads = (server: AgentServer) =>
@@ -198,7 +202,6 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_2]);
 
     // The detail's 「Installed on」 holds the machine's Agent with the failure, not this server's.
-    await click(document.querySelector<HTMLElement>(OPEN_DETAIL)!);
     const machineRow = () => button(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`);
     expect(isHeld(machineRow())).toBe(true);
     expect(machineRow().getAttribute("aria-description")).toContain(
@@ -243,7 +246,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     vi.setSystemTime(Date.now() + 3_000);
     const localReads = installsReads(server, null);
     const installs = counts();
-    await run(() => router.navigate("/plugins"));
+    await run(() => router.navigate(DETAIL));
     expect(textOf(COUNT)).toBe(ON_AGENTS_2);
     await waitFor(() => installsReads(server, null) === localReads + 1, 40);
     for (let i = 0; i < 5; i++) await settle();
@@ -278,8 +281,11 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
       PICKER,
       (node) => node.querySelector('[data-slot="select-value"]')?.textContent?.trim() ?? "",
     );
-    await openPage();
-    await waitFor(() => hasButton(en.plugins.viewMachine) && textOf(COUNT) !== null, 40);
+    await openPage("/plugins");
+    await waitFor(
+      () => hasButton(en.plugins.viewMachine) && textOf(ACTION) === en.plugins.openApp,
+      40,
+    );
     const controls = headerControls();
     expect(controls).toEqual([en.plugins.viewMachine, en.plugins.importPlugin, "More actions"]);
 

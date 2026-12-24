@@ -107,8 +107,7 @@ const installedRow: PluginRow = {
 const agent = (agentId: string): AgentSummary => ({ agentId }) as AgentSummary;
 
 const props = (over: Partial<PluginCardProps> = {}): PluginCardProps => ({
-  marketCard: true,
-  layout: "cover",
+  layout: "row",
   row: marketRow,
   status: "available",
   usage: null,
@@ -147,6 +146,10 @@ const dialogName = () => {
 };
 /** The card's title, the button that opens its detail. */
 const opener = () => buttonWithText("computer-use")!;
+const menuItem = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+    el.textContent?.startsWith(words),
+  );
 
 describe("the install control under way", () => {
   it("says each step the server install reaches", async () => {
@@ -887,7 +890,7 @@ describe("a plugin on the server", () => {
           { key: "helper", agent: agent("helper"), machine: null },
           { key: "writer", agent: agent("writer"), machine: null },
         ],
-        layout: "cover",
+        layout: "row",
         onOpenChat: vi.fn(),
       }),
     );
@@ -941,7 +944,8 @@ describe("the detail of a plugin an admin put on the server", () => {
     const onServerUninstall = vi.fn();
     await show(props({ row: installedRow, status: "installed", onServerUninstall }));
     await click(opener());
-    await click(buttonNamed(`${en.plugins.uninstallRun.fromServer} · computer-use`)!);
+    await click(buttonNamed(en.plugins.moreFor("Computer Use"))!);
+    await click(menuItem(en.plugins.uninstallRun.fromServer)!);
     expect(onServerUninstall).toHaveBeenCalledTimes(1);
   });
 
@@ -1060,7 +1064,7 @@ describe("a shipped Skill with a Project server module", () => {
 });
 
 describe("a shipped module another Project shares", () => {
-  it("holds the detail's Remove from this Project, described by the shared tag and its hint", async () => {
+  it("holds Remove from this Project in the detail's menu, saying who else needs it", async () => {
     const shared: PluginRow = {
       key: "module:@penguinharness/sandbox-bwrap",
       name: "sandbox-bwrap",
@@ -1074,15 +1078,12 @@ describe("a shipped module another Project shares", () => {
         removeBlocked: en.plugins.sharedHint,
       },
     };
-    await show(props({ row: shared, status: "installed", layout: "row", marketCard: false }));
+    await show(props({ row: shared, status: "installed" }));
     await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
-    const disable = buttonNamed(`${en.plugins.uninstallRun.fromProject} · sandbox-bwrap`)!;
-    // Held with a reason, it keeps the pointer for it: `aria-disabled` rather than `disabled`.
-    expect(disable.getAttribute("aria-disabled")).toBe("true");
-    const ids = disable.getAttribute("aria-describedby")!.split(" ");
-    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
-      en.plugins.sharedTag,
-      en.plugins.sharedHint,
-    ]);
+    await click(buttonNamed(en.plugins.moreFor("sandbox-bwrap"))!);
+    const remove = menuItem(en.plugins.uninstallRun.fromProject)!;
+    // Held, with the reason under its words.
+    expect(remove.getAttribute("aria-disabled")).toBe("true");
+    expect(remove.textContent).toContain(en.plugins.sharedHint);
   });
 });

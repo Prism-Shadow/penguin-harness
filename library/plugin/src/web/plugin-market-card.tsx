@@ -9,7 +9,8 @@
  * - `featured`: a flat, upright `EntityCard`: the tile, the title, two lines, the action.
  *
  * Neither says what is true of every plugin (a version, who has it): the detail does. What differs
- * stands under the line (`meta`): an update's versions, a build that cannot run it, its machine.
+ * stands under the line (`meta`: an update's versions, its machine) or beside the action (`state`: a
+ * build that cannot run it, or not all of it).
  *
  * The action is named `<verb> <title>` so several rows' "Install" are told apart; a hint says on
  * hover (and as the button's description) what the word does not. While the server install the
@@ -86,13 +87,11 @@ interface MarketPluginCardProps {
   onOpen: () => void;
   /**
    * The one action: a button, its status in the button's place (`mark`), or a placeholder
-   * (`"pending"`) while the row's state is not known yet.
+   * (`"pending"`) while the row's state is not known yet; null where nothing can be done here.
    */
-  action: MarketAction | { mark: ReactNode } | "pending";
+  action: MarketAction | { mark: ReactNode } | "pending" | null;
   /** What differs from the other plugins: an update's versions, the machine. */
   meta?: string | undefined;
-  /** Why this build cannot run all of it, on the meta line's hover. */
-  metaHint?: string | undefined;
   name?: string | undefined;
   /** What needs saying about it (it cannot run here); null for nothing. */
   state?: PluginStateBadge | null | undefined;
@@ -135,13 +134,14 @@ export function MarketPluginCard({
   onOpen,
   action,
   meta,
-  metaHint,
   name,
   state = null,
   menu,
 }: MarketPluginCardProps) {
   const progress =
-    typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
+    action !== null && typeof action === "object" && "label" in action
+      ? (action.progress ?? null)
+      : null;
   const items = (): RowActionItem[] => [
     {
       id: "details",
@@ -154,7 +154,7 @@ export function MarketPluginCard({
     ...(menu?.() ?? []),
   ];
   const main =
-    action === "pending" ? (
+    action === null ? null : action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
     ) : "mark" in action ? (
       <span className="text-sm text-muted-foreground" data-market-action="installed">
@@ -163,18 +163,10 @@ export function MarketPluginCard({
     ) : (
       <MarketActionButton action={action} title={title} />
     );
-  const words = <span data-store-meta="">{meta}</span>;
   const metaLine =
-    meta === undefined ? null : metaHint === undefined ? (
-      <ItemDescription>{words}</ItemDescription>
-    ) : (
+    meta === undefined ? null : (
       <ItemDescription>
-        <Tooltip>
-          <TooltipTrigger render={<span data-store-meta="" aria-description={metaHint} />}>
-            {meta}
-          </TooltipTrigger>
-          <TooltipContent className="max-w-72">{metaHint}</TooltipContent>
-        </Tooltip>
+        <span data-store-meta="">{meta}</span>
       </ItemDescription>
     );
   const opener = <button type="button" data-store-open="" onClick={onOpen} />;

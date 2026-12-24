@@ -99,7 +99,6 @@ describe("Track C plugin review fixes", () => {
     };
 
     const props: PluginCardProps = {
-      marketCard: true,
       layout: "row",
       row,
       status: "available",

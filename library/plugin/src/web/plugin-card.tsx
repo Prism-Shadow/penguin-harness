@@ -109,13 +109,14 @@ import type {
 import { InstallProgress } from "./install-bar";
 import { installPlan, installStepWords } from "./install-progress";
 import { InstallFailureNote, type InstallFailure, type ServerStep } from "./plugin-install-flow";
-import { PluginCover, PluginTile } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import { PluginDetailModal, moduleOnThisServer } from "./plugin-detail";
 import type { PluginRow } from "./plugin-groups";
 import { McpSetUpModal, StdioInstallBody } from "./plugin-mcp";
 import {
   PluginStatusMark,
   rowDetails,
+  rowElsewhere,
   rowNote,
   rowShortDescription,
   rowTitle,
@@ -296,8 +297,6 @@ export interface PluginCardProps {
   onDetailOpenChange?: (open: boolean) => void;
   /** The curation's art for the plugin's package: the cover, and the detail's screenshots. */
   art?: PluginArt | null;
-  /** The curation selects the plugin: a tag on the card, the eyebrow over the detail's name. */
-  selected?: boolean;
   /**
    * Opens an app (`<agentId>/<workbench>`) of the plugin's installed on an Agent of this server;
    * absent, the detail offers no "Open".
@@ -608,8 +607,11 @@ export function PluginCard(props: PluginCardProps) {
   const installedAnywhere =
     (row.module !== undefined && row.module.state !== "none") ||
     (props.pending !== true && (usage?.usedBy.length ?? 0) > 0);
-  const incompatibleHeld = status === "incompatible" && !installedAnywhere;
-  const incompatibleHint = rowNote(row) ?? hint;
+  /** Made for another operating system than this machine's: said in place of its line. */
+  const elsewhere = installedAnywhere ? undefined : rowElsewhere(row);
+  const incompatibleHeld =
+    (status === "incompatible" && !installedAnywhere) || elsewhere !== undefined;
+  const incompatibleHint = elsewhere ?? rowNote(row) ?? hint;
   const version = rowVersion(row);
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
@@ -882,11 +884,10 @@ export function PluginCard(props: PluginCardProps) {
     if (opener !== null)
       out.push({
         id: "install-more",
-        label: installWords,
+        label: S.plugins.market.installOnAnother,
         icon: null,
         group: "open",
         hotkey: MENU_KEY.new,
-        ...(incompatibleHeld ? { disabled: incompatibleHint } : {}),
         onSelect: () => setInstallOpen(true),
       });
     if (props.onOpenOptions !== undefined)
@@ -1039,7 +1040,7 @@ export function PluginCard(props: PluginCardProps) {
   const note = rowNote(row);
   /**
    * What needs saying about where the plugin stands, as a Badge (never as its install action's
-   * label): this build cannot run it, or its machine does not have it yet. That it is installed is
+   * label): this build cannot run it, or not all of it, or its machine does not have it yet. That it is installed is
    * the group it stands in; on how many Agents, its detail.
    */
   const stateBadge: PluginStateBadge | null =
@@ -1049,7 +1050,9 @@ export function PluginCard(props: PluginCardProps) {
         ? { label: S.plugins.status.incompatible, tone: "warning", hint: note ?? hint }
         : status === "not-here"
           ? { label: S.plugins.status["not-here"], tone: "secondary", hint }
-          : null;
+          : note !== undefined
+            ? { label: S.plugins.market.cannotRunHere, tone: "warning", hint: note }
+            : null;
   /**
    * Whether the guide asks where to install: the plugin carries something for Agents, or nobody
    * has read it yet — most market packages do, and skipping the question would leave a plugin
@@ -1158,9 +1161,23 @@ export function PluginCard(props: PluginCardProps) {
               machineId={row.origin?.machineId}
               row={row}
               head={{
-                // Only what needs saying: that it is installed or can be is the button's word.
+                // Which Agents have it, and one more of them; else only what needs saying: that
+                // it can be installed is the button's word.
                 status:
-                  status === "installed" || status === "available" || stateBadge !== null ? null : (
+                  elsewhere !== undefined ? (
+                    <p className="text-muted-foreground">{elsewhere}</p>
+                  ) : installedOnRows.length > 0 ? (
+                    <HoldersLine
+                      names={installedOnRows.map((held) =>
+                        held.machine === null
+                          ? held.name
+                          : `${held.name} ${S.chat.machineTag(held.machine)}`,
+                      )}
+                      {...(!props.blocked ? { onInstall: () => setInstallOpen(true) } : {})}
+                    />
+                  ) : status === "installed" ||
+                    status === "available" ||
+                    stateBadge !== null ? null : (
                     <PluginStatusMark status={status} hint={hint} />
                   ),
                 ...(stateBadge !== null ? { badge: <StateBadge {...stateBadge} /> } : {}),
@@ -1499,59 +1516,74 @@ export function PluginCard(props: PluginCardProps) {
       : main.kind === "install"
         ? S.plugins.market.installNamed(title)
         : `${main.label} · ${title}`;
-  /** What differs from the others: the versions of an update, that it cannot run, its machine. */
+  /** What differs from the others: the versions of an update, its machine. */
   const metaWords = [
     release !== null ? S.plugins.updateVersions(release.from, release.to) : null,
-    row.module?.unsatisfied !== undefined && status !== "incompatible"
-      ? S.plugins.market.cannotRunHere
-      : null,
     row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
   ].filter((w): w is string => w !== null);
   const mark =
     !batch &&
     main.kind !== "update" &&
     (state.kind === "installed" || (state.kind === "open" && opener === null));
-  // `note`: why this build cannot run it, on hover; the detail says it in full.
   return (
     <>
       <MarketPluginCard
         layout={props.layout === "featured" ? "featured" : "row"}
         name={row.name}
         title={title}
-        description={description}
+        description={elsewhere ?? description}
         state={stateBadge}
         {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
-        {...(note !== undefined ? { metaHint: note } : {})}
         icon={<PluginTile row={row} art={props.art ?? null} />}
         onOpen={() => setDetailOpen(true)}
         menu={moreItems}
         action={
-          state.kind === "pending" && !batch
-            ? "pending"
-            : mark
-              ? {
-                  mark: (
-                    <PluginStatusMark
-                      // On an Agent out of reach there is nothing to open: it is installed.
-                      status={state.kind === "installed" ? status : "installed"}
-                      hint={hint}
-                    />
-                  ),
-                }
-              : {
-                  kind: main.kind,
-                  label: main.label,
-                  ariaLabel: named,
-                  disabled: main.disabled,
-                  busy: main.kind === "busy",
-                  ...(main.hint !== undefined ? { hint: main.hint } : {}),
-                  ...(state.kind === "busy" && !batch ? { progress: compactProgress } : {}),
-                  onClick: main.onClick,
-                }
+          elsewhere !== undefined
+            ? null
+            : state.kind === "pending" && !batch
+              ? "pending"
+              : mark
+                ? {
+                    mark: (
+                      <PluginStatusMark
+                        // On an Agent out of reach there is nothing to open: it is installed.
+                        status={state.kind === "installed" ? status : "installed"}
+                        hint={hint}
+                      />
+                    ),
+                  }
+                : {
+                    kind: main.kind,
+                    label: main.label,
+                    ariaLabel: named,
+                    disabled: main.disabled,
+                    busy: main.kind === "busy",
+                    ...(main.hint !== undefined ? { hint: main.hint } : {}),
+                    ...(state.kind === "busy" && !batch ? { progress: compactProgress } : {}),
+                    onClick: main.onClick,
+                  }
         }
       />
       {dialogs}
     </>
+  );
+}
+
+/** How many names the line of holders spells out. */
+const NAMED_HOLDERS = 3;
+
+/** Who has the plugin, in one line under the detail's buttons, with the way to one more Agent. */
+function HoldersLine({ names, onInstall }: { names: readonly string[]; onInstall?: () => void }) {
+  const listed = names.slice(0, NAMED_HOLDERS).join(S.todo.listSeparator);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 text-muted-foreground">
+      <span data-holders="">{S.plugins.market.installedOn(listed, names.length)}</span>
+      {onInstall !== undefined && (
+        <Button size="sm" variant="link" onClick={onInstall}>
+          {S.plugins.market.installOnAnother}
+        </Button>
+      )}
+    </div>
   );
 }
 

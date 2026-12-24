@@ -149,7 +149,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon, type TileIconSource } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover, PluginTile, coverSource } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -530,19 +530,15 @@ function PluginOverview({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in About's title row.
   const readmeReader = useReader(readme.kind === "text" ? readme.text : null);
-  // The one the cover shows in full stands there, not a second time among the thumbnails.
-  const shown = coverSource(art)?.src;
-  const shots: Shot[] = (art?.screenshots ?? [])
-    .filter((shot) => shot.url !== shown)
-    .map((shot) => {
-      const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-      return {
-        src: shot.url,
-        thumb: shot.thumbUrl ?? shot.url,
-        alt: caption || title,
-        caption: caption !== "" ? caption : undefined,
-      };
-    });
+  const shots: Shot[] = (art?.screenshots ?? []).map((shot) => {
+    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+    return {
+      src: shot.url,
+      thumb: shot.thumbUrl ?? shot.url,
+      alt: caption || title,
+      caption: caption !== "" ? caption : undefined,
+    };
+  });
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
@@ -620,13 +616,6 @@ function PluginOverview({
             </ItemFooter>
           </Item>
         </DetailSection>
-      )}
-
-      {/* Only an authored picture is a hero: the generated cover would repeat the header's tile. */}
-      {coverSource(art) !== null && (
-        <div className="overflow-hidden rounded-xl border">
-          <PluginCover row={row} art={art ?? null} rendition="full" eager />
-        </div>
       )}
 
       {shots.length > 0 && (

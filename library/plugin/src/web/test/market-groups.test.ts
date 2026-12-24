@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marketGroups, stableGroups, type MarketGroupFacts } from "../market-groups";
+import { marketGroups, offersLast, stableGroups, type MarketGroupFacts } from "../market-groups";
 
 const row = (key: string, facts: Partial<MarketGroupFacts> = {}) => ({
   key,
@@ -66,5 +66,14 @@ describe("the market's groups", () => {
       late: "offers",
     });
     expect(stableGroups(null, next).get("a")).toBe("installed");
+  });
+
+  it("puts what cannot run here at the end of the offers, and moves nothing else", () => {
+    expect(offersLast(["windows", "b", "linux", "a"], (key) => key.length > 1)).toEqual([
+      "b",
+      "a",
+      "windows",
+      "linux",
+    ]);
   });
 });

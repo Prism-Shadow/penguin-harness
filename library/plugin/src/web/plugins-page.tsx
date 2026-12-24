@@ -142,7 +142,7 @@ import {
   prepareNewChatDraft,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
-import { MARKET_GROUPS, marketGroups, useStableGroups } from "./market-groups";
+import { MARKET_GROUPS, marketGroups, offersLast, useStableGroups } from "./market-groups";
 import {
   S,
   PluginIcon,
@@ -198,10 +198,10 @@ import type { InstallFailure } from "./plugin-install-flow";
 import type { RunLogLine } from "./install-run";
 import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
-import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
+import { rowBuiltin, rowElsewhere, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { ALL_TAB, artOf, isSelected, rowPackage, sortRows, tabRows } from "./plugin-market";
-import { PluginTile } from "./plugin-cover";
+import { PluginTile } from "./plugin-tile";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -228,7 +228,7 @@ import {
 } from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { ServerKeptPluginData } from "./plugin-kept-data";
-import { SourceFailuresNotice } from "./source-failures-notice";
+import { SourceFailureDetails, SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
@@ -488,6 +488,12 @@ function Market({
    * silently shorter list reads as "that plugin does not exist".
    */
   const indexFailures = registry.value?.failures ?? [];
+  const retrySources = () => {
+    api
+      .getPluginIndex(null, true)
+      .then(() => pluginIndex.invalidate(INDEX_KEY))
+      .catch(toastApiError);
+  };
   /**
    * How many sources the server was still reading when it last answered. It answers without a
    * published index that is slow to arrive (on a network that cannot reach it, that is every
@@ -1606,6 +1612,8 @@ function Market({
       ((row.module !== undefined && tablesPending) ||
         (row.library !== undefined && libraryPending)),
   );
+  const cannotRunHere = (row: PluginRow) =>
+    statusOf(row) === "incompatible" || rowElsewhere(row) !== undefined;
   const nextGroups = marketGroups(
     visible.map((row) => {
       const status = statusOf(row);
@@ -1620,7 +1628,7 @@ function Market({
           (usage?.behind.length ?? 0) > 0 ||
           (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null),
         selected: isSelected(market, row),
-        troubled: status === "incompatible" || status === "failed",
+        troubled: status === "failed" || cannotRunHere(row),
       };
     }),
     { featured: activeTab === ALL_TAB && !searching },
@@ -1705,7 +1713,6 @@ function Market({
       detailOpen: openVisibleRow !== undefined ? row === openVisibleRow : row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
-      selected: isSelected(market, row),
       onOpenApp: (appId) => void navigate(appWindowPath(appId)),
       row,
       status: statusOf(row),
@@ -2261,9 +2268,10 @@ function Market({
           ) : visible.length > 0 ? (
             <div className="flex flex-col gap-8">
               {MARKET_GROUPS.map((id) => {
-                const list = visible.filter(
+                const own = visible.filter(
                   (row) => row.origin === undefined && groupsOf.get(rowIdentity(row)) === id,
                 );
+                const list = id === "offers" ? offersLast(own, cannotRunHere) : own;
                 if (list.length === 0) return null;
                 return (
                   <InsetGroup key={id} data-market-group={id}>
@@ -2331,14 +2339,24 @@ function Market({
               text={
                 searching && (indexPending > 0 || (registry.reading && index === null))
                   ? S.pluginRegistry.searchWhileDownloading
-                  : S.plugins.noMatch
+                  : indexFailures.length > 0
+                    ? S.plugins.noMatchUnread(indexFailures.length)
+                    : S.plugins.noMatch
               }
+              {...(indexFailures.length > 0
+                ? {
+                    action: { label: S.common.retry, onClick: retrySources },
+                    more: <SourceFailureDetails failures={indexFailures} />,
+                  }
+                : {})}
             />
           )}
         </div>
 
         {/* What the list may miss, after what it has. */}
-        {indexFailures.length > 0 && <SourceFailuresNotice failures={indexFailures} />}
+        {indexFailures.length > 0 && visible.length > 0 && (
+          <SourceFailuresNotice failures={indexFailures} onRetry={retrySources} />
+        )}
 
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
@@ -3124,9 +3142,12 @@ function ImpactList({
 function NoResults({
   text,
   action,
+  more,
 }: {
   text: string;
   action?: { label: string; onClick: () => void };
+  /** What stands behind the reason, under the action. */
+  more?: ReactNode;
 }) {
   return (
     <Empty className="border">
@@ -3141,6 +3162,7 @@ function NoResults({
           <Button size="sm" variant="outline" onClick={action.onClick}>
             {action.label}
           </Button>
+          {more}
         </EmptyContent>
       )}
     </Empty>

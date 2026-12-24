@@ -71,11 +71,8 @@ import {
   rowTitle,
   webLink,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
-import type { PluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import {
-  IncompatibleNotice,
-  PluginsHeaderActions,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+
+import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -142,13 +139,6 @@ describe("the plugins page header", () => {
       html.indexOf(en.plugins.importPlugin),
     );
   });
-});
-
-it("counts incompatible plugins while keeping the catalog visible", () => {
-  expect(text(inLocale(IncompatibleNotice, { unsatisfied: 2 }))).toContain(
-    en.plugins.market.noticeUnsatisfied(2),
-  );
-  expect(inLocale(IncompatibleNotice, { unsatisfied: 0 })).toBe("");
 });
 
 const BWRAP: PluginIndexEntry = {
@@ -285,24 +275,13 @@ describe("a server module's card", () => {
         state === "active" ? en.plugins.status.installed : en.plugins.status.available,
       );
     }
-    // The card reads as every other: the short description and the version it ships at.
+    // It reads as every other: the short description. The version is in its detail.
     expect(text(card(moduleRow("none"), false))).toContain("Linux: confine file writes.");
-    expect(text(card(moduleRow("none"), false))).toContain("v0.2.3");
-  });
-});
-
-describe("a library plugin's card", () => {
-  it("offers any member quick start and installing it on Agents", () => {
-    const html = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(buttonText(html, `${en.skills.install} data-analysis`)).toBe(en.skills.install);
-    expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBe(en.skills.quickInvoke);
-    expect(text(html)).toContain("v0.2.13");
   });
 });
 
 describe("the market row's one action", () => {
   const market = {
-    marketCard: true,
     currentAgentId: "alice",
     showPackageUpdates: true,
     onOpenChat: () => undefined,
@@ -341,8 +320,7 @@ describe("the market row's one action", () => {
     expect(actions(html)).toEqual([`open: ${en.plugins.openApp}`]);
     // No workbench: Open starts a chat with the Agent, and says so.
     expect(html).toContain(en.plugins.market.openChatWith("Alice"));
-    // How many Agents have it is said once, by the badge.
-    expect(text(html)).toContain(en.plugins.marketAgentInstalls(1));
+    // That it is installed is its group's heading; on how many Agents, its detail.
     expect(text(html)).not.toContain(en.plugins.usedByAgents(1));
   });
 
@@ -366,7 +344,7 @@ describe("the market row's one action", () => {
     expect(tag).toContain(en.plugins.installModel.adminOnly);
   });
 
-  it("shows no action while an Agent's list is still coming, and says an update waits in the meta line", () => {
+  it("shows no action while an Agent's list is still coming, and leads with an update that waits", () => {
     expect(actions(card(libraryRow, false, { ...market, pending: true }))).toEqual([]);
     const behind = card(libraryRow, false, {
       ...market,
@@ -374,11 +352,10 @@ describe("the market row's one action", () => {
       installed: installedOnAlice,
       usage: { usedBy: ["alice"], behind: ["alice"], lastSeen: [] },
     });
-    expect(text(behind)).toContain(en.plugins.market.updatable);
-    expect(actions(behind)).toEqual([`open: ${en.plugins.openApp}`]);
+    expect(actions(behind)).toEqual([`update: ${en.skills.updateAction}`]);
   });
 
-  it("says in the meta line that this build cannot fully run it, the reason on hover", () => {
+  it("says in a badge that this build cannot fully run it, the reason on hover", () => {
     const base = moduleRow("active");
     const row: PluginRow = {
       ...base,
@@ -392,41 +369,10 @@ describe("the market row's one action", () => {
     );
   });
 
-  it("keeps the same one action on the card view", () => {
-    const html = card(libraryRow, false, { ...market, layout: "cover", targets: [alice] });
+  it("keeps the same one action on a featured card", () => {
+    const html = card(libraryRow, false, { ...market, layout: "featured", targets: [alice] });
     expect(buttonWords(html).filter((w) => w === "Install")).toHaveLength(1);
     expect(buttonWords(html)).not.toContain(en.skills.quickInvoke);
-  });
-});
-
-describe("a card's category", () => {
-  it("is named on the card, except inside the category's own section", () => {
-    const tagged = card(libraryRow, false, { categoryTitle: "Office Productivity" });
-    expect(text(tagged)).toContain("Office Productivity");
-    const inSection = card(libraryRow, false, {
-      categoryTitle: "Office Productivity",
-      showCategory: false,
-    });
-    expect(text(inSection)).not.toContain("Office Productivity");
-    // The other tags stay.
-    expect(text(inSection)).toContain(en.plugins.builtin);
-  });
-});
-
-describe("where a plugin comes from", () => {
-  it("tags a package an admin installed on the server, where a shipped one is built in", () => {
-    const installed = card(
-      {
-        ...libraryRow,
-        library: { ...LIBRARY, package: "@acme/data-analysis", source: "installed" },
-      },
-      false,
-    );
-    expect(text(installed)).toContain(en.plugins.installedOnServer);
-    expect(text(installed)).not.toContain(en.plugins.builtin);
-    const shipped = card(libraryRow, false);
-    expect(text(shipped)).toContain(en.plugins.builtin);
-    expect(text(shipped)).not.toContain(en.plugins.installedOnServer);
   });
 });
 
