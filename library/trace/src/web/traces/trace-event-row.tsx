@@ -1,17 +1,17 @@
 /**
- * Trace event row: one record of a round as a kit `Trace` line, the way an agent's steps read in
- * the chat — the record's type icon, a badge naming its kind (and the role where a kind's role
- * varies: `text (user)`, `text (assistant)`), drawn by the record's family (a `model_msg`
- * outlined, an `event_msg` filled), a one-line summary, and its time. Opening the line renders
- * the record (text and thinking through Markdown, tool arguments and output in a code block,
- * token_usage as a bucket table, session_meta as the Session's fields and its system prompt, a
- * toolset as a list of tools) instead of dumping raw JSON. A record whose `status` is not
- * `completed` (a request's end, a tool result, a compaction or MCP connect end) marks its line
- * as an error when it failed and names the status under its body; one that completed carries no
- * mark.
+ * One step of a round as a kit `Trace` line, the way an agent's steps read in the chat: an icon in
+ * the colour the timeline gives the same thing, what happened in the reader's words, a one-line
+ * preview, how long it took and when it began. A step may join several records (trace-steps.ts): a
+ * call with the decision on it and its output, a request with its usage and its end.
+ *
+ * Opened, the line lists the names the file gives its records, then the records themselves (text
+ * and thinking through Markdown, tool arguments and output in a code block, usage as a bucket
+ * table, session_meta as its fields and its system prompt, a toolset as a list of tools) instead
+ * of raw JSON. A step that failed marks its line as an error and says so; one that completed
+ * carries no mark.
+ *
  * Linked highlighting with the timeline: a matched line gets the accent fill, never an outline;
- * only one line lights up at a time (each has its own rowKey, so adjacent records at the same
- * timestamp are not lit together).
+ * only one line lights up at a time (each has its own rowKey).
  */
 import { useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import {
@@ -64,35 +64,25 @@ import {
   TargetIcon,
   WrenchIcon,
 } from "lucide-react";
-import { S, formatTime, humanizeTokens, statusTone } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  formatTime,
+  humanizeDuration,
+  humanizeTokens,
+  statusTone,
+  toolDisplayName,
+} from "@prismshadow/penguin-web/internal";
+import { toolRowDetails } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 import { updatedModel } from "@prismshadow/amsp";
 import { parseAudioFileReference } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp";
-/**
- * A record family's badge, so the two families read apart at a glance down a round's rows: the
- * model's conversation (`model_msg`) outlined, the harness's events (`event_msg`) filled.
- */
-function familyVariant(type: AmspRecord["type"]): "outline" | "secondary" {
-  return type === "event_msg" ? "secondary" : "outline";
-}
+import { levelChangeText, type LevelChange } from "./trace-levels";
+import { beginOf, partOf, payloadOf, stepDurationMs, typeOf, type TraceStep } from "./trace-steps";
 
 /** A record status's badge: a failure destructive, an abort a warning, a completion a success. */
 function statusVariant(status: string): "success" | "warning" | "destructive" {
   const tone = statusTone(status);
   return tone === "success" ? "success" : tone === "attention" ? "warning" : "destructive";
-}
-
-/** The kinds whose role varies, so their pill names it: a text or an image is the user's or the model's. */
-const ROLE_KINDS: ReadonlySet<string> = new Set(["text", "inline_data"]);
-
-/**
- * What a row's pill says: the record's kind, plus its role for the kinds whose role varies —
- * `text (user)`, `text (assistant)`, `inline_data (user)`; every other kind is bare.
- */
-function kindLabel(msg: AmspRecord): string {
-  const p = msg.payload as { type?: string; role?: unknown };
-  const kind = p.type ?? msg.type;
-  return ROLE_KINDS.has(kind) && typeof p.role === "string" ? `${kind} (${p.role})` : kind;
 }
 
 /**
@@ -128,114 +118,176 @@ const TYPE_ICON: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = {
   session_update: SlidersHorizontalIcon,
 };
 
+/** The timeline's colours (timeline-chart.tsx), so a row and its bar are seen to be the same thing. */
+const TYPE_KIND: Readonly<Record<string, 1 | 4 | 6>> = {
+  thinking: 4,
+  tool_call: 1,
+  tool_call_output: 1,
+};
+
+const kindOf = (msg: AmspRecord): 1 | 4 | 6 | undefined =>
+  typeOf(msg) === "text" && payloadOf(msg)["role"] === "assistant" ? 6 : TYPE_KIND[typeOf(msg)];
+
 function TypeIcon({ type }: { type: string }) {
   const Icon = TYPE_ICON[type] ?? CircleAlertIcon;
   return <Icon />;
 }
 
-/** One-line summary: pull key info per payload type (truncated to one line). */
-export function summarizeEvent(msg: AmspRecord): string {
-  const p = msg.payload as Record<string, unknown> & { type?: string };
-  switch (p.type) {
-    case undefined:
-      return "";
+/** What a step's line says after its icon. */
+export interface StepLine {
+  /** What happened, in the reader's words. */
+  title: string;
+  /** What it was about, on one line. */
+  target: string;
+  /** The target is code (a command, a path). */
+  code?: boolean;
+}
+
+const oneLine = (text: string): string => text.slice(0, 400).replace(/\s+/g, " ").trim();
+
+const words = (parts: readonly unknown[]): string =>
+  parts
+    .filter((p) => p !== undefined && p !== null && p !== "")
+    .map(String)
+    .join(" · ");
+
+/** A thinking level by its name in the reader's language; a level this app does not know as recorded. */
+const levelName = (level: string): string => S.chat.thinkingLevelNames[level] ?? level;
+
+/** A step's title and preview. `change`: the thinking level its request is the first to go out at. */
+export function stepLine(step: TraceStep, aliased: boolean, change?: LevelChange): StepLine {
+  const T = S.traces.steps;
+  const first = step.records[0]!;
+  const p = payloadOf(first);
+  switch (typeOf(first)) {
+    case "session_meta":
+      return { title: T.sessionMeta, target: String(p["model_id"] ?? "") };
+    case "task_begin":
+      return { title: T.taskBegin, target: "" };
+    case "task_end":
+      return { title: T.taskEnd, target: "" };
     case "text":
-      // The role is on the row's pill.
-      return String(p["text"] ?? "").slice(0, 120);
+      return {
+        title: p["role"] === "assistant" ? S.traces.kindModelReply : T.userMessage,
+        target: oneLine(String(p["text"] ?? "")),
+      };
     case "thinking":
-      return String(p["thinking"] ?? "").slice(0, 120);
+      return { title: S.traces.kindThinking, target: oneLine(String(p["thinking"] ?? "")) };
     case "image_url":
-      return "[image]";
+      return { title: T.image, target: "" };
     case "inline_data": {
       const mime = String(p["mime_type"] ?? "");
-      if (!mime.startsWith("audio/")) return `[image] ${mime}`;
+      if (!mime.startsWith("audio/")) return { title: T.image, target: mime };
       // A clip recorded by reference names its scratchpad file (PRFC-0041).
-      const name = parseAudioFileReference(String(p["data"] ?? ""));
-      return `[audio] ${mime}${name !== null ? ` ${name}` : ""}`;
+      return { title: T.audio, target: parseAudioFileReference(String(p["data"] ?? "")) ?? mime };
     }
-    case "tool_call":
-      return `${String(p["name"])} ${String(p["arguments"] ?? "").slice(0, 100)}`;
-    case "tool_call_output": {
-      const text = String(p["output"] ?? "").slice(0, 120);
-      // Tool output carrying an image: prefix the summary with [image] to flag it.
-      return Array.isArray(p["images"]) && p["images"].length > 0 ? `[image] ${text}` : text;
+    case "tool_call": {
+      const name = String(p["name"] ?? "");
+      const args = p["arguments"];
+      const { description, target } = toolRowDetails(
+        name,
+        typeof args === "string" ? args : JSON.stringify(args ?? {}),
+      ).shown;
+      return {
+        title: toolDisplayName(name, aliased) || S.chat.unknownTool,
+        target: words([description, target?.text]),
+        code: description === undefined && target?.code === true,
+      };
     }
-    case "token_usage": {
-      const req = p["request"] as { total?: number } | undefined;
-      const ses = p["session"] as { total?: number } | undefined;
-      return `request.total=${req?.total ?? 0} session.total=${ses?.total ?? 0}`;
-    }
-    case "request_begin":
-      // The level the request went out at; a Trace written before the field records none.
-      return typeof p["thinking_level"] === "string" ? `thinking_level=${p["thinking_level"]}` : "";
-    case "request_end":
-      return `status=${String(p["status"])}`;
+    case "tool_call_output":
+      return { title: T.toolOutput, target: oneLine(String(p["output"] ?? "")) };
     case "approval_decision":
-      return `${String(p["decision"])} · ${String(p["tool_call_id"])}`;
+      return { title: T.approval, target: decisionWord(p["decision"]) };
+    case "request_begin": {
+      const usage = partOf(step, "token_usage");
+      const used = usage && (payloadOf(usage)["request"] as Record<string, number> | undefined);
+      return {
+        title: T.request,
+        target: words([
+          change && `${S.chat.thinkingLevel} ${levelChangeText(change, levelName)}`,
+          used && `${T.input} ${humanizeTokens((used.cache_read ?? 0) + (used.cache_write ?? 0))}`,
+          used && `${T.output} ${humanizeTokens(used.output ?? 0)}`,
+        ]),
+      };
+    }
+    case "request_end":
+      return { title: T.requestEnd, target: "" };
+    case "token_usage": {
+      const total = (p["request"] as { total?: number } | undefined)?.total ?? 0;
+      return { title: T.usage, target: humanizeTokens(total) };
+    }
     case "compaction_begin":
     case "compaction_end":
-      return `${String(p["mode"])} (${String(p["reason"])})${p["status"] ? ` · ${String(p["status"])}` : ""}`;
+      return { title: S.chat.compactionTitle(String(p["mode"])), target: "" };
     case "mcp_connect_begin":
-      return Array.isArray(p["servers"]) ? p["servers"].map(String).join(", ") : "";
     case "mcp_connect_end": {
-      // The phase's total wall time is the pair's timestamp difference (shown by the
-      // timeline span); the row summarizes the overall status and per-server outcomes.
-      const results = Array.isArray(p["results"])
-        ? (p["results"] as { server?: string; status?: string; duration_ms?: number }[])
-        : [];
-      const parts = results.map(
-        (r) => `${String(r.server)}:${String(r.status)}(${String(r.duration_ms)}ms)`,
-      );
-      return [String(p["status"] ?? ""), parts.join(" ")].filter(Boolean).join(" · ");
+      const end = partOf(step, "mcp_connect_end");
+      const results = end ? payloadOf(end)["results"] : undefined;
+      const servers = Array.isArray(p["servers"])
+        ? p["servers"].map(String)
+        : Array.isArray(results)
+          ? (results as { server?: string }[]).map((r) => String(r.server))
+          : [];
+      return { title: T.mcpConnect, target: servers.join(", ") };
     }
     case "tool_list_ready":
-      return Array.isArray(p["tools"]) ? S.traces.toolDefs(p["tools"].length) : "";
-    case "abort": {
+      return {
+        title: T.toolList,
+        target: Array.isArray(p["tools"]) ? T.toolCount(p["tools"].length) : "",
+      };
+    case "abort":
       // Live events carry the unified pair; legacy Traces spell the cause as `reason` prose.
-      const code = p["error_code"] != null ? String(p["error_code"]) : "";
-      const detail = p["error_message"] != null ? String(p["error_message"]) : "";
-      const legacy = p["reason"] != null ? String(p["reason"]) : "";
-      return [code || legacy, detail].filter(Boolean).join(" · ");
-    }
-    case "hook": {
-      // A hook's answer: its name, decision and reason, then its structured record as k=v.
-      const output = p["output"];
-      const record =
-        output && typeof output === "object"
-          ? Object.entries(output as Record<string, unknown>)
-              .map(([k, v]) => `${k}=${String(v)}`)
-              .join(" ")
-          : "";
-      return [
-        p["name"] != null ? String(p["name"]) : "",
-        p["decision"] != null ? String(p["decision"]) : "",
-        p["reason"] != null ? String(p["reason"]) : "",
-        record,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-    }
+      return {
+        title: S.chat.workStopped,
+        target: oneLine(words([p["error_message"] ?? p["reason"] ?? p["error_code"]])),
+      };
+    case "hook":
+      return {
+        title: S.traces.steps.hook,
+        target: oneLine(words([p["name"], p["reason"]])),
+      };
     case "subagent":
-      return String(p["session_id"] ?? "");
+      return { title: S.chat.toolAliases["run_subagent"]!, target: String(p["session_id"] ?? "") };
     case "session_update": {
-      // What the record is, then the one setting it carries today: the model the Session's next
-      // context opens on.
-      const model = updatedModel(msg);
-      return [S.traces.sessionUpdate, model ? `${model.provider} / ${model.model_id}` : ""]
-        .filter(Boolean)
-        .join(" · ");
+      // The one setting it carries today: the model the conversation's next context opens on.
+      const model = updatedModel(first);
+      return {
+        title: S.traces.sessionUpdate,
+        target: model ? `${model.provider} / ${model.model_id}` : "",
+      };
     }
     default:
-      if (msg.type === "session_meta") {
-        return `${String(p["session_id"] ?? "")} · ${String(p["model_id"] ?? "")}`;
-      }
-      return "";
+      // A record this app does not know has no other word than its own.
+      return { title: typeOf(first), target: "" };
   }
 }
 
-/** The record's `status` (request_end, tool_call_output, compaction_end, mcp_connect_end); undefined if absent. */
-function statusOf(msg: AmspRecord): string | undefined {
-  return (msg.payload as { status?: string }).status;
+function decisionWord(decision: unknown): string {
+  switch (decision) {
+    case "allow":
+      return S.chat.approved;
+    case "deny":
+      return S.chat.denied;
+    case "forbidden":
+      return S.chat.deniedByRule;
+    default:
+      return String(decision ?? "");
+  }
+}
+
+/** A step that did not complete, in words: refused, stopped, failed. */
+function outcomeWord(step: TraceStep, status: string): string {
+  const decision = partOf(step, "approval_decision");
+  const answer = decision && payloadOf(decision)["decision"];
+  if (answer === "deny" || answer === "forbidden") return decisionWord(answer);
+  return status === "aborted" ? S.chat.workStopped : S.chat.workStepsFailed;
+}
+
+/** The `status` the step ended with (request_end, tool_call_output, compaction_end, mcp_connect_end); undefined if none does. */
+function statusOf(step: TraceStep): string | undefined {
+  return step.records
+    .map((r) => (r.payload as { status?: string }).status)
+    .find((status) => status !== undefined);
 }
 
 /** A record's raw text (tool arguments and output, a short event's fields), wrapped and capped. */
@@ -281,15 +333,15 @@ function UsageTable({ p }: { p: Record<string, unknown> }) {
       <TableHeader>
         <TableRow>
           <TableHead />
-          <TableHead className="text-right font-mono">cacheRead</TableHead>
-          <TableHead className="text-right font-mono">cacheWrite</TableHead>
-          <TableHead className="text-right font-mono">output</TableHead>
-          <TableHead className="text-right font-mono">total</TableHead>
+          <TableHead className="text-right">{S.chat.usagePartCacheRead}</TableHead>
+          <TableHead className="text-right">{S.chat.usagePartCacheWrite}</TableHead>
+          <TableHead className="text-right">{S.chat.usagePartOutput}</TableHead>
+          <TableHead className="text-right">{S.traces.steps.total}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {row("request", req)}
-        {row("session", ses)}
+        {row(S.traces.steps.thisRequest, req)}
+        {row(S.traces.steps.soFar, ses)}
       </TableBody>
     </Table>
   );
@@ -330,35 +382,34 @@ function Disclosure({
 
 /** session_meta: a field table + system prompt (Markdown) + tool definition list. */
 function SessionMetaBody({ p }: { p: Record<string, unknown> }) {
+  const T = S.traces.steps;
   const rows: Array<[string, string]> = [
-    ["session_id", String(p.session_id ?? "")],
+    [T.sessionId, String(p.session_id ?? "")],
     // The Session's source as the record carries it; a Trace from before the source was
     // required has none and shows the empty dash.
-    ["source", String(p.source ?? "")],
-    ["provider", String(p.provider ?? "")],
-    ["model_id", String(p.model_id ?? "")],
-    ["context_window", String(p.model_context_window ?? "")],
+    [T.source, String(p.source ?? "")],
+    [T.provider, String(p.provider ?? "")],
+    [T.model, String(p.model_id ?? "")],
+    [T.contextWindow, String(p.model_context_window ?? "")],
     // Legacy metas only: current traces no longer record a thinking level (it is a
     // per-request Session parameter), but old traces still carry the field — keep showing
     // it for them (loose read) instead of losing the display.
     ...(typeof p.thinking_level === "string" && p.thinking_level
-      ? ([["thinking_level", p.thinking_level]] as Array<[string, string]>)
+      ? ([[S.chat.thinkingLevel, p.thinking_level]] as Array<[string, string]>)
       : []),
-    ["agent_state", String(p.agent_state ?? "")],
-    ["workspace", String(p.workspace ?? "")],
+    [T.agentState, String(p.agent_state ?? "")],
+    [T.workspace, String(p.workspace ?? "")],
   ];
   const prompt = String(p.system_prompt ?? "");
   // Pre-split traces embedded `tools` here; per the explicit-incompatibility decision the
   // legacy field is not rendered — the toolset view is the tool_list_ready event.
   return (
     <div className="space-y-3">
-      <DescriptionList>
+      <DescriptionList size="sm">
         {rows.map(([k, v]) => (
           <DescriptionListItem key={k}>
-            <DescriptionListTerm className="font-mono">{k}</DescriptionListTerm>
-            <DescriptionListDetails className="font-mono break-all">
-              {v || "—"}
-            </DescriptionListDetails>
+            <DescriptionListTerm>{k}</DescriptionListTerm>
+            <DescriptionListDetails className="font-mono">{v || "—"}</DescriptionListDetails>
           </DescriptionListItem>
         ))}
       </DescriptionList>
@@ -501,12 +552,7 @@ function EventBody({ msg }: { msg: AmspRecord }) {
         <TraceImage src={`data:${String(p.mime_type ?? "")};base64,${String(p.data ?? "")}`} />
       );
     case "tool_call":
-      return (
-        <div className="space-y-1.5">
-          <p className="font-mono font-medium text-foreground">{String(p.name ?? "")}</p>
-          <Code>{String(p.arguments ?? "")}</Code>
-        </div>
-      );
+      return <Code>{String(p.arguments ?? "")}</Code>;
     case "tool_call_output": {
       // Tool output carrying images (e.g. read_file on an image): render images below the text code block.
       const images = Array.isArray(p.images) ? (p.images as string[]) : [];
@@ -530,63 +576,127 @@ function EventBody({ msg }: { msg: AmspRecord }) {
   }
 }
 
+/** The records whose fields the opened step already says in words: no body of their own. */
+const SAID: ReadonlySet<string> = new Set(["approval_decision", "task_begin", "task_end"]);
+
+/** What the opened step says of itself before its records: the names the file gives them, and what they add in a word. */
+function StepFacts({ step, status }: { step: TraceStep; status: string | undefined }) {
+  const T = S.traces.steps;
+  const first = payloadOf(step.records[0]!);
+  const decision = partOf(step, "approval_decision");
+  const code = (text: string) => <span className="font-mono">{text}</span>;
+  const facts: (readonly [string, ReactNode])[] = [
+    [T.recordedAs, code(step.records.map(typeOf).join(", "))],
+    ...(typeof first["role"] === "string" && step.kind !== "tool"
+      ? [[T.role, code(first["role"])] as const]
+      : []),
+    ...(step.kind === "tool" ? [[T.toolName, code(String(first["name"] ?? ""))] as const] : []),
+    ...(typeof first["tool_call_id"] === "string"
+      ? [[T.callId, code(first["tool_call_id"])] as const]
+      : []),
+    ...(decision !== undefined
+      ? [[T.approval, decisionWord(payloadOf(decision)["decision"])] as const]
+      : []),
+    ...(status !== undefined && status !== "completed"
+      ? [
+          [
+            T.outcome,
+            <Badge key="s" variant={statusVariant(status)}>
+              {words([outcomeWord(step, status), status])}
+            </Badge>,
+          ] as const,
+        ]
+      : []),
+  ];
+  return (
+    <DescriptionList size="sm">
+      {facts.map(([term, value]) => (
+        <DescriptionListItem key={term}>
+          <DescriptionListTerm>{term}</DescriptionListTerm>
+          <DescriptionListDetails>{value}</DescriptionListDetails>
+        </DescriptionListItem>
+      ))}
+    </DescriptionList>
+  );
+}
+
+/** The names of a joined step's parts, where two code blocks stand under each other. */
+const partLabel = (msg: AmspRecord): string | undefined =>
+  ({ tool_call: S.traces.steps.arguments, tool_call_output: S.traces.steps.toolOutput })[
+    typeOf(msg)
+  ];
+
 export function EventRow({
-  msg,
+  step,
   rowKey,
   matched,
+  toolAliases,
   onHighlight,
-  summary,
+  levelChange,
 }: {
-  msg: AmspRecord;
+  step: TraceStep;
   /** This row's unique identifier (the scroll target for timeline jumps, and also the basis for "only one row lights up"). */
   rowKey: string;
   matched: boolean;
-  onHighlight?: (h: { ts: string; rowKey: string } | null) => void;
-  /** A summary the row's context computed in place of the record's own (a thinking-level change). */
-  summary?: string;
+  /** Name the built-in tools in words (the Appearance switch), as the conversation does. */
+  toolAliases: boolean;
+  onHighlight?: (h: { ts: string; rowKey: string; key?: string } | null) => void;
+  /** The thinking level changes with this request: its line says so. */
+  levelChange?: LevelChange;
 }) {
   const [open, setOpen] = useState(false);
-  const payloadType = (msg.payload as { type?: string }).type ?? msg.type;
-  const status = statusOf(msg);
+  const first = step.records[0]!;
+  const status = statusOf(step);
   const failed = status !== undefined && status !== "completed" && statusTone(status) === "danger";
+  const { title, target, code } = stepLine(step, toolAliases, levelChange);
+  const duration = stepDurationMs(step);
+  // A call lights the bar of its run, once it has one; everything else the bar at its time.
+  const output = partOf(step, "tool_call_output");
+  const id = payloadOf(first)["tool_call_id"];
+  const link =
+    step.kind === "tool" && output !== undefined
+      ? { ts: output.timestamp, rowKey, key: `e-${String(id)}` }
+      : { ts: beginOf(step), rowKey };
   return (
     <TraceCollapsible data-trace-row={rowKey} open={open} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger
         data-matched={matched || undefined}
-        onMouseEnter={() => onHighlight?.({ ts: msg.timestamp, rowKey })}
+        onMouseEnter={() => onHighlight?.(link)}
         onMouseLeave={() => onHighlight?.(null)}
         className="max-w-full data-matched:bg-accent data-matched:text-accent-foreground"
       >
         <TraceLine status={failed ? "error" : undefined}>
-          <TraceIcon>
-            <TypeIcon type={payloadType} />
+          <TraceIcon kind={kindOf(first)}>
+            <TypeIcon type={typeOf(first)} />
           </TraceIcon>
-          {/* The file's head is not a stream record: it stands out as a solid tag. */}
-          {msg.type === "session_meta" ? (
-            <Badge className="font-mono">{payloadType}</Badge>
-          ) : (
-            <Badge variant={familyVariant(msg.type)} className="font-mono">
-              {kindLabel(msg)}
-            </Badge>
+          <TraceTitle>{title}</TraceTitle>
+          {first.origin && first.origin.length > 0 && (
+            <Badge variant="secondary">{S.chat.toolAliases["run_subagent"]}</Badge>
           )}
-          {msg.origin && msg.origin.length > 0 && <Badge className="font-mono">origin</Badge>}
           {/* The preview takes the row's free width and is what gives way, so the time and the
               chevron after it are one column down the list, whatever each preview's length. */}
-          {/* One line: a preview's own line breaks would make the row as tall as its record. */}
-          <TraceTarget className="font-mono">
-            {(summary ?? summarizeEvent(msg)).replace(/\s+/g, " ").trim()}
-          </TraceTarget>
-          <TraceMeta>{formatTime(msg.timestamp)}</TraceMeta>
+          <TraceTarget className={code ? "font-mono" : undefined}>{target}</TraceTarget>
+          <TraceMeta>
+            {status !== undefined && status !== "completed" && (
+              <span>{outcomeWord(step, status)}</span>
+            )}
+            {duration !== undefined && <span>{humanizeDuration(duration)}</span>}
+            <span>{formatTime(beginOf(step))}</span>
+          </TraceMeta>
         </TraceLine>
       </TraceCollapsibleTrigger>
       {/* Built only while open: a rendered record (Markdown, a code block, a table) costs
           something, and a Trace has hundreds of rows the reader never opens. */}
-      <TraceCollapsibleContent className="space-y-2">
-        <EventBody msg={msg} />
-        {/* The status, only when the record did not complete: completed is the absence of a mark. */}
-        {status !== undefined && status !== "completed" && (
-          <Badge variant={statusVariant(status)}>{status}</Badge>
-        )}
+      <TraceCollapsibleContent className="space-y-3">
+        <StepFacts step={step} status={status} />
+        {step.records
+          .filter((msg) => !SAID.has(typeOf(msg)))
+          .map((msg, i) => (
+            <div key={i} className="space-y-1.5">
+              {step.kind === "tool" && <p>{partLabel(msg)}</p>}
+              <EventBody msg={msg} />
+            </div>
+          ))}
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );

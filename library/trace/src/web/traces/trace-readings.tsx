@@ -1,127 +1,137 @@
 /**
- * A round's context reading and its exact figures. On the round's row the context ring and its
- * percentage are the last of the readings (a stat chip, like the four before it): the snapshot at
- * the round's last request, against the window. Opened, the round lists the exact figures first,
- * each once — input, cache hits with their rate, cache misses, output and output speed (the
- * round's throughput, summed over its requests, as the global summary sums them), then the
- * context usage the ring draws. The labels are the global summary's own.
- *
- * No token figure is printed on the row itself: the ring and its percentage are. A pure
- * compaction round has no snapshot: its ring is an empty track with a dash, and its list holds
- * the throughput alone (its TPS is how fast the summary was written, which is worth reading).
+ * The numbers of a round, or of a whole file, each with its name and each once: how full the
+ * context was at the end, tool calls, input with its cache hits, output with its speed, cost and
+ * time. A total that has parts holds them behind a "?". One form for both, so a round and the file
+ * it adds up to are read the same way; a file of one round shows it once.
  */
+import type { CSSProperties, ReactNode } from "react";
+import { Stat, StatDescription, StatGroup, StatLabel, StatValue } from "@prismshadow/penguin-kit";
+import type { TraceAnalysisResponse } from "@prismshadow/penguin-server/api";
 import {
-  Context,
-  ContextRing,
-  DescriptionList,
-  DescriptionListDetails,
-  DescriptionListItem,
-  DescriptionListTerm,
-  StatChip,
-} from "@prismshadow/penguin-kit";
-import {
+  CostPartsRows,
+  ElapsedSplitRows,
   S,
+  StatHint,
+  TokenPartsRows,
   computeTps,
+  formatAverage,
+  formatMoney,
   formatPercent,
   formatTps,
+  humanizeDuration,
   humanizeTokens,
+  type Currency,
 } from "@prismshadow/penguin-web/internal";
 import { hitRateOf, inputOf } from "./round-facts";
 import type { Buckets } from "./round-facts";
 
-export interface ReadingRow {
+/** What the numbers are drawn from; every figure comes from the server's analysis of the whole file. */
+export interface TraceFigures {
+  /** The rounds they add up; absent for one round. */
+  rounds?: number;
+  toolCalls: number;
+  tokens: Buckets;
+  /** The model's writing time, without the wait for approvals. */
+  llmMs: number;
+  toolMs: number;
+  elapsedMs: number;
+  /** USD; absent when the file's model has no price. */
+  cost: number | undefined;
+  costParts?: TraceAnalysisResponse["costParts"];
+  /** What the context held at the round's last request, against its window; absent for a file of several rounds and for a round that only compacted. */
+  context?: { used: Buckets; max: number };
+}
+
+export interface Reading {
   label: string;
   value: string;
+  detail?: string;
 }
 
-export interface RoundReadings {
-  /** The list's rows, in order; the context usage last, and only with a snapshot. */
-  rows: ReadingRow[];
-  /** The snapshot's share of the window (0–1); null with no snapshot. */
-  usage: number | null;
+/** The readings in their order, as text; the "?" of a total is the component's. */
+export function traceReadings(f: TraceFigures, currency: Currency) {
+  const used = f.context && inputOf(f.context.used) + f.context.used.output;
+  return {
+    ...(f.rounds !== undefined && {
+      rounds: { label: S.traces.tasksLabel, value: String(f.rounds) } as Reading,
+    }),
+    toolCalls: {
+      label: S.traces.toolCalls,
+      value: String(f.toolCalls),
+      ...(f.rounds !== undefined && {
+        detail: `${S.traces.avgToolCalls} ${formatAverage(f.toolCalls, f.rounds)}`,
+      }),
+    } as Reading,
+    input: {
+      label: S.chat.statInput,
+      value: humanizeTokens(inputOf(f.tokens)),
+      detail: `${S.traces.cacheHit} ${formatPercent(hitRateOf(f.tokens))}`,
+    } as Reading,
+    output: {
+      label: S.chat.statOutput,
+      value: humanizeTokens(f.tokens.output),
+      detail: formatTps(computeTps(f.tokens.output, f.llmMs)),
+    } as Reading,
+    cost: { label: S.common.cost, value: formatMoney(f.cost ?? null, currency) } as Reading,
+    elapsed: { label: S.chat.statElapsed, value: humanizeDuration(f.elapsedMs) } as Reading,
+    ...(f.context !== undefined &&
+      used !== undefined && {
+        context: {
+          label: S.chat.contextUsage,
+          value: formatPercent(f.context.max > 0 ? used / f.context.max : null),
+          detail: `${humanizeTokens(used)} / ${humanizeTokens(f.context.max)}`,
+        } as Reading,
+      }),
+  };
 }
 
-/** The snapshot's size: what the context held at the round's last request. */
-const usedOf = (ctx: Buckets): number => ctx.cacheRead + ctx.cacheWrite + ctx.output;
-
-/** What a round's readings list holds, from the analysis' figures for that round. */
-export function roundReadingRows(
-  tokens: Buckets,
-  llmMs: number,
-  ctx: Buckets | null | undefined,
-  contextMax: number,
-): RoundReadings {
-  const rows: ReadingRow[] = [
-    { label: S.chat.statInput, value: humanizeTokens(inputOf(tokens)) },
-    {
-      label: S.traces.cacheHit,
-      value: `${humanizeTokens(tokens.cacheRead)} · ${formatPercent(hitRateOf(tokens))}`,
-    },
-    { label: S.traces.cacheMiss, value: humanizeTokens(tokens.cacheWrite) },
-    { label: S.chat.statOutput, value: humanizeTokens(tokens.output) },
-    { label: S.chat.statTps, value: formatTps(computeTps(tokens.output, llmMs)) },
-  ];
-  if (ctx === null || ctx === undefined) return { rows, usage: null };
-  const used = usedOf(ctx);
-  const usage = contextMax > 0 ? used / contextMax : null;
-  rows.push({
-    label: S.chat.contextUsage,
-    value: `${humanizeTokens(used)} / ${humanizeTokens(contextMax)} · ${formatPercent(usage)}`,
-  });
-  return { rows, usage };
-}
-
-/**
- * The context reading on a round's row: the kit's ring (decorative) and the percentage as text,
- * a stat chip named "context usage" like the readings before it. Not a control: the row's toggle
- * holds it, and the exact figures are in the opened round. The percentage has the room '100%'
- * takes, so the chips line up down the rounds whatever each reads ('–', '2%', '100%').
- */
-export function RoundContextChip({
-  ctx,
-  contextMax,
-}: {
-  ctx: Buckets | null | undefined;
-  contextMax: number;
-}) {
-  const used = ctx ? usedOf(ctx) : undefined;
-  const percent =
-    used === undefined || !(contextMax > 0)
-      ? "–"
-      : `${Math.round(Math.min(1, used / contextMax) * 100)}%`;
+function ReadingStat({ label, value, detail, hint }: Reading & { hint?: ReactNode }) {
   return (
-    <StatChip data-slot="ring" label={S.chat.contextUsage}>
-      <Context usedTokens={used} maxTokens={contextMax}>
-        <ContextRing />
-      </Context>
-      <span className="min-w-[4.5ch] text-start">{percent}</span>
-    </StatChip>
+    <Stat>
+      {/* The "?" stands beside the label it explains, not in the tile's far corner. */}
+      <StatLabel>
+        {label}
+        {hint !== undefined && <StatHint label={label}>{hint}</StatHint>}
+      </StatLabel>
+      <StatValue className="tabular-nums">{value}</StatValue>
+      {detail !== undefined && <StatDescription className="tabular-nums">{detail}</StatDescription>}
+    </Stat>
   );
 }
 
-/** An opened round's exact figures, before its timeline and its messages. */
-export function RoundReadingsList({
-  tokens,
-  llmMs,
-  ctx,
-  contextMax,
+export function TraceReadings({
+  figures: f,
+  currency,
 }: {
-  tokens: Buckets;
-  llmMs: number;
-  ctx: Buckets | null | undefined;
-  contextMax: number;
+  figures: TraceFigures;
+  currency: Currency;
 }) {
-  const readings = roundReadingRows(tokens, llmMs, ctx, contextMax);
+  const r = traceReadings(f, currency);
   return (
-    <section aria-label={S.traces.roundReadings} data-slot="round-readings">
-      <DescriptionList size="sm">
-        {readings.rows.map((r) => (
-          <DescriptionListItem key={r.label}>
-            <DescriptionListTerm>{r.label}</DescriptionListTerm>
-            <DescriptionListDetails className="tabular-nums">{r.value}</DescriptionListDetails>
-          </DescriptionListItem>
-        ))}
-      </DescriptionList>
+    <section aria-label={S.traces.roundReadings} data-slot="readings">
+      <StatGroup style={{ "--stat-min": "9rem" } as CSSProperties}>
+        {r.rounds && <ReadingStat {...r.rounds} />}
+        <ReadingStat
+          {...r.elapsed}
+          hint={
+            f.llmMs > 0 || f.toolMs > 0 ? (
+              <ElapsedSplitRows apiMs={f.llmMs} toolMs={f.toolMs} totalMs={f.elapsedMs} />
+            ) : undefined
+          }
+        />
+        <ReadingStat
+          {...r.cost}
+          hint={
+            f.costParts !== undefined ? (
+              <CostPartsRows parts={f.costParts} currency={currency} />
+            ) : undefined
+          }
+        />
+        <ReadingStat {...r.toolCalls} />
+        <ReadingStat {...r.input} hint={<TokenPartsRows parts={f.tokens} />} />
+        <ReadingStat {...r.output} />
+        {r.context && <ReadingStat {...r.context} />}
+      </StatGroup>
     </section>
   );
 }

@@ -1,42 +1,62 @@
 /**
- * What a round's readings panel lists (library/trace/src/web/traces/round-readings.tsx, `roundReadingRows`):
- * the figures the round's row no longer prints, a click on its ring away, each once.
+ * The numbers of a round or of a file (library/trace/src/web/traces/trace-readings.tsx, `traceReadings`).
  *
- * - A round with a context snapshot lists its input, cache hits with their rate, cache misses,
- *   output and output speed, then its context usage against the window.
- * - A pure compaction round has no snapshot: no context usage row, and no usage.
- * - A round with no input reads its hit rate as a dash, never as a rate of nothing.
+ * - One round: tool calls, input with its hit rate, output with its speed, cost, time, and how
+ *   full the context was against its window; no count of rounds and no average.
+ * - A file: the count of rounds and the average of tool calls, and no context: rounds' contexts
+ *   are snapshots, and do not add up.
+ * - A round that only compacted has no snapshot, so no context.
+ * - No input reads its hit rate as a dash, no time its speed, no price its cost.
  */
 import { describe, expect, it } from "vitest";
-import { roundReadingRows } from "@prismshadow/penguin-library-trace/web/traces/round-readings";
+import {
+  traceReadings,
+  type TraceFigures,
+} from "@prismshadow/penguin-library-trace/web/traces/trace-readings";
 import { S } from "@prismshadow/penguin-web/internal";
 
 const TOKENS = { cacheRead: 30_000, cacheWrite: 2_000, output: 1_234 };
+const ROUND: TraceFigures = {
+  toolCalls: 3,
+  tokens: TOKENS,
+  llmMs: 12_000,
+  toolMs: 5_000,
+  elapsedMs: 20_000,
+  cost: 0.42,
+  context: { used: TOKENS, max: 200_000 },
+};
 
-describe("a round's readings", () => {
-  it("lists each figure once: the round's throughput, then the context usage", () => {
-    const r = roundReadingRows(TOKENS, 12_000, TOKENS, 200_000);
-
-    expect(r.rows).toEqual([
-      { label: S.chat.statInput, value: "32k" },
-      { label: S.traces.cacheHit, value: "30k · 94%" },
-      { label: S.traces.cacheMiss, value: "2k" },
-      { label: S.chat.statOutput, value: "1.2k" },
-      { label: S.chat.statTps, value: "102.8 tok/s" },
-      { label: S.chat.contextUsage, value: "33.2k / 200k · 17%" },
-    ]);
+describe("a round's numbers", () => {
+  it("are each there once, with their name", () => {
+    expect(traceReadings(ROUND, "USD")).toEqual({
+      toolCalls: { label: S.traces.toolCalls, value: "3" },
+      input: { label: S.chat.statInput, value: "32k", detail: `${S.traces.cacheHit} 94%` },
+      output: { label: S.chat.statOutput, value: "1.2k", detail: "102.8 tok/s" },
+      cost: { label: S.common.cost, value: "$0.420" },
+      elapsed: { label: S.chat.statElapsed, value: "20s" },
+      context: { label: S.chat.contextUsage, value: "17%", detail: "33.2k / 200k" },
+    });
   });
 
-  it("a compaction round with no snapshot has no context usage", () => {
-    const r = roundReadingRows(TOKENS, 12_000, undefined, 200_000);
-    expect(r.rows.map((row) => row.label)).not.toContain(S.chat.contextUsage);
-    expect(r.rows).toHaveLength(5);
-    expect(r.usage).toBeNull();
+  it("have no context after a compaction alone", () => {
+    const { context: _none, ...compacted } = ROUND;
+    expect(traceReadings(compacted, "USD")).not.toHaveProperty("context");
   });
 
-  it("a round with no input reads its hit rate as a dash", () => {
-    const r = roundReadingRows({ cacheRead: 0, cacheWrite: 0, output: 0 }, 0, null, 128_000);
-    expect(r.rows[1]!.value).toBe("0 · —");
-    expect(r.rows[4]!.value).toBe("—");
+  it("read as a dash where there is nothing to measure", () => {
+    const r = traceReadings(
+      { ...ROUND, tokens: { cacheRead: 0, cacheWrite: 0, output: 0 }, llmMs: 0, cost: undefined },
+      "USD",
+    );
+    expect(r.input.detail).toBe(`${S.traces.cacheHit} —`);
+    expect(r.output.detail).toBe("—");
+    expect(r.cost.value).toBe("—");
+  });
+
+  it("of a file count its rounds and average the calls", () => {
+    const { context: _none, ...sum } = ROUND;
+    const r = traceReadings({ ...sum, rounds: 2 }, "USD");
+    expect(r.rounds).toEqual({ label: S.traces.tasksLabel, value: "2" });
+    expect(r.toolCalls.detail).toBe(`${S.traces.avgToolCalls} 1.5`);
   });
 });

@@ -75,35 +75,23 @@ import {
   SectionHeader,
   SectionTitle,
   Skeleton,
-  Stat,
-  StatDescription,
-  StatGroup,
-  StatLabel,
-  StatValue,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceLine,
+  TraceMeta,
+  TraceTarget,
   TraceTitle,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   openHistoryStream,
-  CostPartsRows,
-  ElapsedSplitRows,
-  StatHint,
   readHistory,
   S,
-  computeTps,
-  formatAverage,
   formatMoney,
-  formatPercent,
-  formatTps,
   humanizeDuration,
-  humanizeTokens,
   imageRecordSrc,
   resolveContextWindow,
   useTheme,
@@ -126,13 +114,15 @@ import {
 import { TimelineChart, type TraceHighlight } from "./timeline-chart";
 
 import { EventRow } from "./trace-event-row";
-import { RoundFacts, hitRateOf, inputOf, roundFactsOf } from "./round-facts";
+import { roundDurationMs } from "./round-facts";
 import type { Buckets } from "./round-facts";
-import { RoundContextChip, RoundReadingsList } from "./round-readings";
+import { TraceReadings } from "./trace-readings";
+import { beginOf, stepIndexAt, traceSteps, typeOf } from "./trace-steps";
+import type { TraceStep } from "./trace-steps";
 import { roundInView } from "./round-in-view";
 import { ROUND_NAV_MIN_ROUNDS, RoundNavButton } from "./trace-round-nav";
 import { TraceToolbar } from "./trace-toolbar";
-import { levelChangeText, thinkingLevelChanges } from "./trace-levels";
+import { thinkingLevelChanges } from "./trace-levels";
 import type { LevelChanges } from "./trace-levels";
 /**
  * Badge text for a round row, or null when the round is not a compaction turn.
@@ -167,15 +157,16 @@ interface TaskTimeline {
  * One round's events as the view holds them, tagged with the range they were read for — a
  * refresh compares that range with the fresh analysis to find the round that grew. `rows` are
  * the round's own messages: a subagent's messages (`origin` set) are not this file's rounds.
+ * `steps` are those rows as the list draws them.
  */
 export type RoundEntry =
-  | (RoundRange & { status: "loaded"; rows: AmspRecord[] })
+  | (RoundRange & { status: "loaded"; steps: TraceStep[] })
   | (RoundRange & { status: "failed"; error: ReactNode });
 
 /** How long the target message row stays pinned highlighted after a bar-click jump (milliseconds). */
 const PIN_MS = 2500;
 
-/** Unique key for a message row (also the DOM scroll anchor). */
+/** Unique key for a step's row (also the DOM scroll anchor). */
 const rowKeyOf = (taskIndex: number, i: number): string => `${taskIndex}-${i}`;
 
 const isMainSession = (msg: AmspRecord): boolean => !(msg.origin && msg.origin.length > 0);
@@ -208,38 +199,10 @@ function firstRowKeyAt(
   for (const ti of open) {
     const entry = rounds.get(ti);
     if (entry?.status !== "loaded") continue;
-    const i = entry.rows.findIndex((m) => m.timestamp === ts);
+    const i = stepIndexAt(entry.steps, ts);
     if (i >= 0) return rowKeyOf(ti, i);
   }
   return null;
-}
-
-/**
- * One reading of the global summary: a plain kit stat — its name, its value, a line of detail
- * under it, and the breakdown of a total behind a "?" at its top-right.
- */
-function SummaryStat({
-  label,
-  value,
-  detail,
-  hint,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  hint?: ReactNode;
-}) {
-  return (
-    <Stat>
-      {/* The "?" stands beside the label it explains, not in the tile's far corner. */}
-      <StatLabel>
-        {label}
-        {hint !== undefined && <StatHint label={label}>{hint}</StatHint>}
-      </StatLabel>
-      <StatValue className="tabular-nums">{value}</StatValue>
-      {detail !== undefined && <StatDescription className="tabular-nums">{detail}</StatDescription>}
-    </Stat>
-  );
 }
 
 /** Where focus lands once the next commit is drawn: a round's head after a jump; `seq` makes a second jump to the same round land again. */
@@ -318,7 +281,7 @@ export function TraceFileView({
   /** The toolbar's end: the panel's export control. */
   toolbarEnd?: ReactNode;
 }) {
-  const { currency } = useTheme();
+  const { currency, toolAliases } = useTheme();
   const [file, setFile] = useState<FileState>(EMPTY_FILE);
   const [rounds, setRounds] = useState<ReadonlyMap<number, RoundEntry>>(new Map());
   const [shownRounds, setShownRounds] = useState(TRACE_ROUNDS_PAGE);
@@ -460,7 +423,9 @@ export function TraceFileView({
           land({
             ...range,
             status: "loaded",
-            rows: events.filter(isMainSession).map((msg) => withImageSrc(msg, sessionId)),
+            steps: traceSteps(
+              events.filter(isMainSession).map((msg) => withImageSrc(msg, sessionId)),
+            ),
           }),
         )
         .catch((err: unknown) =>
@@ -613,6 +578,7 @@ export function TraceFileView({
       rootRef={rootRef}
       analysis={analysis}
       currency={currency}
+      toolAliases={toolAliases}
       expanded={expanded}
       rounds={rounds}
       shownRounds={shownRounds}
@@ -648,6 +614,7 @@ export function TraceFileBody({
   rootRef,
   analysis,
   currency,
+  toolAliases,
   expanded,
   rounds,
   shownRounds,
@@ -668,6 +635,8 @@ export function TraceFileBody({
   /** null while the file's analysis is being read. */
   analysis: TraceAnalysisResponse | null;
   currency: Currency;
+  /** Name the built-in tools in words (the Appearance switch). */
+  toolAliases: boolean;
   expanded: ReadonlySet<number>;
   rounds: ReadonlyMap<number, RoundEntry>;
   /** How many of the newest round rows are drawn. */
@@ -790,69 +759,35 @@ export function TraceFileBody({
         error === null && (pending ?? <Skeleton className="h-40" />)
       ) : (
         <div className="space-y-6">
-          {/* Global summary: six readings, each with the line that qualifies it. Every figure
-              is the sum over every round in the file (a compaction round counts too), the same
-              scope as the rounds below; the average is the two figures it divides, so a reader
-              can check it. Cost and elapsed time carry their breakdowns behind a "?": the cost's
-              priced parts whenever the file has a cost, the duration's two components once
-              either has any time. Global TPS = every round's output ÷ the sum of LLM
-              generation time. */}
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h3 />}>{S.traces.globalSummary}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <StatGroup style={{ "--stat-min": "9rem" } as CSSProperties}>
-                <SummaryStat label={S.traces.tasksLabel} value={String(analysis.tasks.length)} />
-                <SummaryStat
-                  label={S.traces.toolCalls}
-                  value={String(global.toolCalls)}
-                  detail={`${S.traces.avgToolCalls} ${formatAverage(global.toolCalls, analysis.tasks.length)}`}
+          {/* The file's numbers: every figure is the sum over every round in it (a compaction
+              round counts too), the same scope as the rounds below. A file of one round has the
+              same numbers in that round, so they are drawn there only. */}
+          {analysis.tasks.length !== 1 && (
+            <Section>
+              <SectionHeader>
+                <SectionTitle render={<h3 />}>{S.traces.globalSummary}</SectionTitle>
+              </SectionHeader>
+              <SectionContent>
+                <TraceReadings
+                  figures={{
+                    rounds: analysis.tasks.length,
+                    toolCalls: global.toolCalls,
+                    tokens: global.buckets,
+                    llmMs: globalLlmMs,
+                    toolMs: analysis.toolMs,
+                    elapsedMs: Math.max(0, analysis.elapsedMs),
+                    cost: analysis.cost,
+                    costParts: analysis.costParts,
+                  }}
+                  currency={currency}
                 />
-                <SummaryStat
-                  label={S.chat.statInput}
-                  value={humanizeTokens(inputOf(global.buckets))}
-                  detail={`${S.traces.cacheHit} ${humanizeTokens(global.buckets.cacheRead)} · ${formatPercent(hitRateOf(global.buckets))}`}
-                />
-                <SummaryStat
-                  label={S.chat.statOutput}
-                  value={humanizeTokens(global.buckets.output)}
-                  detail={`${S.chat.statTps} ${formatTps(computeTps(global.buckets.output, globalLlmMs))}`}
-                />
-                <SummaryStat
-                  label={S.common.cost}
-                  value={formatMoney(analysis.cost ?? null, currency)}
-                  hint={
-                    analysis.costParts !== undefined ? (
-                      <CostPartsRows parts={analysis.costParts} currency={currency} />
-                    ) : undefined
-                  }
-                />
-                <SummaryStat
-                  label={S.chat.statElapsed}
-                  value={humanizeDuration(Math.max(0, analysis.elapsedMs))}
-                  hint={
-                    analysis.apiMs > 0 || analysis.toolMs > 0 ? (
-                      <ElapsedSplitRows
-                        apiMs={analysis.apiMs}
-                        toolMs={analysis.toolMs}
-                        totalMs={Math.max(0, analysis.elapsedMs)}
-                      />
-                    ) : undefined
-                  }
-                />
-              </StatGroup>
-            </SectionContent>
-          </Section>
+              </SectionContent>
+            </Section>
+          )}
 
           <Section>
             <SectionHeader>
-              <SectionTitle render={<h3 />}>
-                {S.traces.tasksLabel}
-                <Badge variant="secondary" className="tabular-nums">
-                  {analysis.tasks.length}
-                </Badge>
-              </SectionTitle>
+              <SectionTitle render={<h3 />}>{S.traces.tasksLabel}</SectionTitle>
             </SectionHeader>
             <SectionContent>
               {/* The rounds before the drawn ones: each click draws the next page of them above. */}
@@ -876,7 +811,9 @@ export function TraceFileBody({
                     timeline={timelines.get(st.taskIndex)}
                     entry={rounds.get(st.taskIndex)}
                     contextMax={contextMax}
+                    costParts={analysis.tasks.length === 1 ? analysis.costParts : undefined}
                     currency={currency}
+                    toolAliases={toolAliases}
                     levelChanges={levelChanges}
                     highlight={highlight}
                     hoveredRow={hoveredRow}
@@ -896,8 +833,9 @@ export function TraceFileBody({
 }
 
 /**
- * One round: a collapsible trace line (number, compaction badge, the four readings and the
- * context ring), and, opened, the round's exact figures, its timeline and its messages.
+ * One round: a collapsible trace line (its number, what was asked, its cost and its time), and,
+ * opened, its timeline, its numbers and its steps. Opened, the line leaves cost and time to the
+ * numbers under it.
  */
 function RoundRow({
   round: st,
@@ -905,7 +843,9 @@ function RoundRow({
   timeline,
   entry,
   contextMax,
+  costParts,
   currency,
+  toolAliases,
   levelChanges,
   highlight,
   hoveredRow,
@@ -919,7 +859,10 @@ function RoundRow({
   timeline: TaskTimeline | undefined;
   entry: RoundEntry | undefined;
   contextMax: number;
+  /** The cost by its parts, which the analysis gives for the file: a round has them when it is the only one. */
+  costParts: TraceAnalysisResponse["costParts"];
   currency: Currency;
+  toolAliases: boolean;
   levelChanges: LevelChanges;
   highlight: TraceHighlight | null;
   hoveredRow: string | null;
@@ -939,37 +882,29 @@ function RoundRow({
       open={open}
       onOpenChange={() => onToggle(st.taskIndex)}
     >
-      {/* One toggle, the chevron its last child: the context ring is the last of the readings,
-          a static chip, so nothing follows the chevron and it stands in one column down the
-          rounds. The exact figures are the opened round's first lines. */}
       <div data-slot="head" className="flex min-w-0">
         <TraceCollapsibleTrigger data-round-toggle="" className="min-w-0">
-          <TraceLine className="flex-wrap gap-y-1">
-            <TraceTitle className="font-medium text-foreground tabular-nums">{S.traces.task(st.taskIndex + 1)}</TraceTitle>
+          <TraceLine>
+            <TraceTitle className="font-medium text-foreground tabular-nums">
+              {S.traces.task(st.taskIndex + 1)}
+            </TraceTitle>
             {/* A compaction round is flagged: its tokens, cost and time count toward the summary
                 like any round's, and the badge says it is housekeeping, not an answer to the
                 user — and which housekeeping, since a discard clears the context instead. */}
             {compactionBadge !== null && <Badge variant="secondary">{compactionBadge}</Badge>}
-            {/* The four readings, then the context at the round's end (the snapshot at its last
-                request, not the accumulated tokens — those recount the history each round
-                carries forward). Totals only: the breakdowns are in the opened round. */}
-            <TraceDescription className="shrink">
-              <RoundFacts facts={roundFactsOf(st, timeline?.spans.length ?? 0)} currency={currency}>
-                <RoundContextChip ctx={st.context} contextMax={contextMax} />
-              </RoundFacts>
-            </TraceDescription>
+            <TraceTarget>{st.prompt ?? ""}</TraceTarget>
+            {!open && (
+              <TraceMeta>
+                {st.cost !== undefined && <span>{formatMoney(st.cost, currency)}</span>}
+                <span>{humanizeDuration(roundDurationMs(st))}</span>
+              </TraceMeta>
+            )}
           </TraceLine>
         </TraceCollapsibleTrigger>
       </div>
 
       {/* Built only while open: a round's timeline and its rows are the costly part of the page. */}
       <TraceCollapsibleContent data-round-body="" className="space-y-6 text-foreground">
-        <RoundReadingsList
-          tokens={st.tokens}
-          llmMs={st.llmMs}
-          ctx={st.context}
-          contextMax={contextMax}
-        />
         {/* This round's timeline: drawn from the analysis, so it is there before the messages are read. */}
         {timeline !== undefined &&
           (timeline.segments.length > 0 ||
@@ -986,16 +921,32 @@ function RoundRow({
               toolSpans={timeline.spans}
               otherSpans={timeline.otherSpans}
               highlight={highlight}
+              toolAliases={toolAliases}
               onHighlight={onHighlight}
               onJump={onJump}
               hideTaskLabel
             />
           )}
 
-        <RoundMessages
+        <TraceReadings
+          figures={{
+            toolCalls: timeline?.spans.length ?? 0,
+            tokens: st.tokens,
+            llmMs: st.llmMs,
+            toolMs: st.toolMs,
+            elapsedMs: roundDurationMs(st),
+            cost: st.cost,
+            costParts,
+            ...(st.context ? { context: { used: st.context, max: contextMax } } : {}),
+          }}
+          currency={currency}
+        />
+
+        <RoundSteps
           round={st}
           entry={entry}
           levelChanges={levelChanges}
+          toolAliases={toolAliases}
           hoveredRow={hoveredRow}
           pinnedRow={pinnedRow}
           onHighlight={onHighlight}
@@ -1006,14 +957,15 @@ function RoundRow({
 }
 
 /**
- * An open round's messages: its rows once read, a placeholder while the first read is out,
- * and the failure in their place when it did not come back. A re-read of a round already read
- * keeps the rows on screen until it lands.
+ * An open round's steps: its rows once read, a placeholder while the first read is out, and the
+ * failure in their place when it did not come back. A re-read of a round already read keeps the
+ * rows on screen until it lands.
  */
-function RoundMessages({
+function RoundSteps({
   round,
   entry,
   levelChanges,
+  toolAliases,
   hoveredRow,
   pinnedRow,
   onHighlight,
@@ -1022,19 +974,22 @@ function RoundMessages({
   entry: RoundEntry | undefined;
   /** A `request_begin` row at a change point says so in its summary. */
   levelChanges: LevelChanges;
+  toolAliases: boolean;
   hoveredRow: string | null;
   pinnedRow: string | null;
   onHighlight: (h: TraceHighlight | null) => void;
 }) {
-  // Before the read lands the count is the range's, known from the analysis alone.
-  const count = entry?.status === "loaded" ? entry.rows.length : roundSpan(round);
+  // How many records the round has, known from the analysis alone, before they are read.
+  const count = roundSpan(round);
   return (
     <div className="space-y-2">
       <p className="flex items-center gap-1.5 text-sm font-medium">
         {S.traces.messages}
-        <Badge variant="secondary" className="tabular-nums">
-          {count}
-        </Badge>
+        {entry?.status === "loaded" && (
+          <Badge variant="secondary" className="tabular-nums">
+            {entry.steps.length}
+          </Badge>
+        )}
       </p>
       {entry === undefined ? (
         count === 0 ? (
@@ -1049,26 +1004,25 @@ function RoundMessages({
         )
       ) : entry.status === "failed" ? (
         <p className="text-destructive">{entry.error}</p>
-      ) : entry.rows.length === 0 ? (
+      ) : entry.steps.length === 0 ? (
         <p className="text-muted-foreground">{S.common.none}</p>
       ) : (
         <Trace>
-          {entry.rows.map((msg, i) => {
+          {entry.steps.map((step, i) => {
             const rk = rowKeyOf(round.taskIndex, i);
             const change =
-              (msg.payload as { type?: string }).type === "request_begin"
-                ? levelChanges.byBeginTs.get(msg.timestamp)
+              typeOf(step.records[0]!) === "request_begin"
+                ? levelChanges.byBeginTs.get(beginOf(step))
                 : undefined;
             return (
               <EventRow
                 key={i}
-                msg={msg}
+                step={step}
                 rowKey={rk}
+                toolAliases={toolAliases}
                 matched={rk === hoveredRow || rk === pinnedRow}
                 onHighlight={(h) => onHighlight(h)}
-                {...(change !== undefined
-                  ? { summary: `thinking_level=${levelChangeText(change)}` }
-                  : {})}
+                {...(change !== undefined ? { levelChange: change } : {})}
               />
             );
           })}
