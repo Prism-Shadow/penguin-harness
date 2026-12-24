@@ -24,7 +24,7 @@
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
  * - A window dragged narrower and wider with the panel open folds the sidebar once on the way down
- *   and brings it back once on the way up, and not at all for a width that lasts a moment.
+ *   and brings it back once on the way up, and not for a wider window that lasts a moment.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  * - The list is where it was left when the sidebar comes back, or as much further as shows the row
  *   of the conversation, in its first frame.
@@ -456,24 +456,11 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
       const step = Math.sign(to - from) * 20;
       for (let width = from; width !== to + step; width += step) {
         await page.setViewportSize({ width, height: HEIGHT });
-        // As slow as a hand: the sidebar answers a width that lasts (WIDTH_LASTS_MS, 150), and the
-        // five without room for it would be over sooner.
+        // As slow as a hand: the sidebar comes back for a width that lasts (WIDTH_LASTS_MS, 150).
         await page.waitForTimeout(50);
       }
     });
   const [open] = await during(page, async () => {});
-
-  const moment = await during(page, () =>
-    page.evaluate(async () => {
-      const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
-      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1080 });
-      dispatchEvent(new Event("resize"));
-      await new Promise((done) => setTimeout(done, 50));
-      Object.defineProperty(window, "innerWidth", own);
-      dispatchEvent(new Event("resize"));
-    }),
-  );
-  expect(moment.at(-1).motions, "a width that lasts a moment").toBe(0);
 
   // Past the width where the sidebar has no room, and the one where both docks become one.
   const down = (await drag(1440, 1000)).at(-1);
@@ -481,6 +468,21 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   const up = (await drag(1000, 1440)).at(-1);
   expect([up.motions, width(up)], "wider").toEqual([1, width(open)]);
   await expect(dock).toBeVisible();
+
+  // A wider window has to last before the sidebar comes back.
+  await drag(1440, 1080);
+  const moment = await during(page, () =>
+    page.evaluate(async () => {
+      const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
+      dispatchEvent(new Event("resize"));
+      await new Promise((done) => setTimeout(done, 50));
+      Object.defineProperty(window, "innerWidth", own);
+      dispatchEvent(new Event("resize"));
+    }),
+  );
+  expect(moment.at(-1).motions, "a wider window for a moment").toBe(0);
+  await drag(1080, 1440);
 
   // At once where both docks are one, the sidebar has room; on the way back the panel waits for it.
   await page.setViewportSize({ width: 1000, height: HEIGHT });

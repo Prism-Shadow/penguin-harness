@@ -138,7 +138,7 @@ function dockCrowdsChat(dragged: number | null, min: number, crowded = false): b
   );
 }
 
-/** How long a width of the window has to last before the column answers it (ms). */
+/** How long a wider window has to last before the column comes back (ms). */
 const WIDTH_LASTS_MS = 150;
 
 /** One object until the answer flips. `atOnce`: it flipped with another conversation or page. */
@@ -149,9 +149,10 @@ interface Crowding {
 
 /**
  * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
- * object until the answer flips, so the shell re-renders only then. What the window's width alone
- * flips has to last: a window being dragged passes through many. `ask` puts the question anew,
- * without the margin a sidebar that stepped aside waits for.
+ * object until the answer flips, so the shell re-renders only then. A window that gets too narrow
+ * takes the column away in the same frame: any wait shows the chat wrapped into less than its least
+ * width first. A wider one has to last, since a window being dragged passes through many widths.
+ * `ask` puts the question anew, without the margin a sidebar that stepped aside waits for.
  */
 function useDockCrowdsChat(
   dragged: number | null,
@@ -162,24 +163,25 @@ function useDockCrowdsChat(
     atOnce: false,
     instant: dock.instantVersion(),
   });
-  /** What the answer was read from, and whether the width that flips it has lasted. */
-  const from = useRef({ version: -1, dragged, min, lasted: false });
+  /** What the answer was read from, and whether the window's width now flips it. */
+  const from = useRef({ version: -1, dragged, min, resized: false });
   const changed = useRef(() => {});
   const subscribe = useCallback(
     (onChange: () => void) => {
       changed.current = onChange;
       let timer = 0;
+      const answer = () => {
+        timer = 0;
+        from.current.resized = true;
+        onChange();
+      };
       const resized = () => {
         const { crowds } = last.current;
         if (dockCrowdsChat(dragged, min, crowds) === crowds) {
           window.clearTimeout(timer);
           timer = 0;
-        } else
-          timer ||= window.setTimeout(() => {
-            timer = 0;
-            from.current.lasted = true;
-            onChange();
-          }, WIDTH_LASTS_MS);
+        } else if (crowds) timer ||= window.setTimeout(answer, WIDTH_LASTS_MS);
+        else answer();
       };
       const off = dock.subscribeDock(onChange);
       window.addEventListener("resize", resized);
@@ -194,9 +196,9 @@ function useDockCrowdsChat(
   const crowding = useSyncExternalStore(subscribe, () => {
     const version = dock.dockVersion();
     const was = from.current;
-    if (!was.lasted && version === was.version && dragged === was.dragged && min === was.min)
+    if (!was.resized && version === was.version && dragged === was.dragged && min === was.min)
       return last.current;
-    from.current = { version, dragged, min, lasted: false };
+    from.current = { version, dragged, min, resized: false };
     const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
     const instant = dock.instantVersion();
     if (crowds !== last.current.crowds)
