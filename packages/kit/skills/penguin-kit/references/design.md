@@ -157,13 +157,15 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
-| Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
+| Popover, menu, select and combobox list, hover card, chart tooltip | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
 | Sheet or drawer | `popover` | `shadow-28` in light, `shadow-64` in dark, turned toward the page when docked | ring on the open edge |
 | Dialog, alert dialog, command palette | `popover` | `shadow-64` | ring + transparent border |
 
 In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281), so black shadows still show; shadows keep their geometry at double opacity (24% / 28%), and every elevated surface keeps its 1px ring (`edge`, white at 10%). Adjacent dark planes differ by ΔL 0.04 or more, and so does a muted fill from the plane it sits on. The one exception is a flyout over a card or a dialog: ΔL about 0.035, with its `shadow-16` and ring to tell it apart.
 
 A floating surface carries `border border-transparent` as well as its ring (Fluent's transparent stroke): invisible normally, it becomes the edge in forced-colours mode, where box shadows (and so rings) are not painted.
+
+**What a hand drags is itself** (owner, 2026-12-25, of a tile torn out of the page with strips of its neighbours: 「这个拖动时候会出现非常奇怪的东西」). `useDrag` draws the thing alone, as it looks at rest, on its own ground, 3% larger, over one wide soft shadow, and keeps it under the pointer. Its place is empty and a faint grey, and goes to where a drop would put it; the others glide aside. Let go, it glides into its place. Never use the browser’s own drag picture.
 
 **A destination card answers with its icon** (owner, 2026-12-24, of grey tiles darker than the page: 「这个页面的圆角矩形也有一种廉价感……这个应该视觉上更亮，体现层级更高。然后要有hover特效（不能是廉价的卡片版）」). A tile lies on the page, so it is lighter than whatever is under it, in dark and over a picture too. Under the pointer, with keyboard focus and while pressed, the icon’s own colour lights up softly behind it, under the name, and the icon grows by a tenth. The card does not lift, and its edge and shadow stay as they are. An icon whose colour is not known gets a faint grey light. The colour is written down once per drawing (`src/lib/app-icon-lights.ts`), never worked out on hover. A folder’s panel is the recessed `surface`, so the tiles in it still lie on something darker.
 
@@ -289,6 +291,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
 
 - **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. The empty space under a list has one when it stands for a place, as a folder does: what goes into it, and Refresh. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
 - **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all. Words selected in the thing come before all of it: C copies them, and what C copies otherwise stands below with another letter.
+- **Actions, nothing else.** An entry does something. How many plugins an Agent has, when it changed, why an entry is missing: that stands on the thing's page. A row that counts and also leads somewhere is a link of that page, not of its menu. Past about seven entries, look for the ones that a button beside the menu or a press on the thing already does.
 - **Words, no icons.** Menus of actions on a thing have words, groups and keys, no icons; an icon stays where it tells things apart rather than decorates (the apps in "Open with", models and providers, what a + adds), and a check marks a chosen item.
 - **Every action has a key** (`hotkey`), one letter at the entry's end, which runs it while the menu is open. A verb has the same letter in every menu, so what is learned on a conversation holds on a file:
 
@@ -304,7 +307,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | S | Settings | ⌫ | Delete |
 
   A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; a file with words selected has L Copy path; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
-- **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
+- **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out, and nothing says that it is.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
 - **Under a finger.** Holding a thing opens its menu, whose entries are taller there and show no letters. The "…" stays on screen, as nobody is told that a thing can be held.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.

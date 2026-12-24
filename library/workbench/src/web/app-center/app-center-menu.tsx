@@ -21,6 +21,7 @@ export function AppCenterMenu({
   rowsFor,
   finalFocus,
   children,
+  onPointerDown,
   ...area
 }: Omit<ComponentProps<"div">, "ref"> & {
   ref?: ComponentProps<typeof ContextMenuTrigger>["ref"];
@@ -59,6 +60,7 @@ export function AppCenterMenu({
         onPointerDown={(event) => {
           swallow.current = false;
           pressing.current = event.button === 0;
+          onPointerDown?.(event);
         }}
         onPointerUp={() => (pressing.current = false)}
         onPointerCancel={() => (pressing.current = false)}

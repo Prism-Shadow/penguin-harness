@@ -27,18 +27,22 @@ describe("what is made by hand", () => {
     ["reaching into a part", "reach", '<Card className="[&_svg]:size-4" />'],
     ["a forced class", "forced", '<Card className="p-0!" />'],
     ["a frame put on a part", "frame", '<Card className="border bg-card" />'],
+    ["a part of another size than its own", "resized", '<Button className="h-7 text-xs" />'],
+    ["a type size by the text around it", "size", '<p className="text-[0.92em]" />'],
     ["a frame under the pointer", "frame", '<Card className="hover:shadow-lg" />'],
   ])("finds %s", (_, kind, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([kind]);
   });
 
   it.each([
-    ["parts of the library", '<Card className="p-4"><Button>Save</Button></Card>'],
+    ["parts of the library", '<Card className="mt-4"><Button>Save</Button></Card>'],
     ["a tag a part is told to be", '<Row render={<button type="button" />}>Open</Row>'],
     ["a size the theme or a variable gives", '<div className="w-64 h-[var(--row-height)]" />'],
     ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
-    ["an alert that only speaks", '<div role="alert">Lost</div>'],
-    ["a part's own corner and place", '<Card className="mt-4 rounded-lg" />'],
+    ["an alert that only speaks", '<p role="alert" className="text-sm">Lost</p>'],
+    ["a height or a gap by the text", '<span className="h-[1lh] px-[0.3em]" />'],
+    ["a part's place and width", '<Button className="mt-2 w-full self-end" />'],
+    ["the room a card fills", '<Card className="h-112" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
   ])("leaves alone %s", (_, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([]);
@@ -70,10 +74,13 @@ describe("what is made by hand", () => {
   });
 
   it("calls a component a twin only while it leaves the library's part out", () => {
-    const own = 'function PlanBadge() {\n  return <span className="text-xs">Pro</span>;\n}\n';
+    const own =
+      'function PlanBadge() {\n  return <span className="rounded-full bg-accent">Pro</span>;\n}\n';
     const made =
       'function SaveButton() {\n  return <Button className="mt-1"><b className="font-medium">Save</b></Button>;\n}\n';
-    expect(use(own + made).hands.map((h) => [h.found, h.beside])).toEqual([["PlanBadge", "Badge"]]);
+    const line = 'function DueBadge() {\n  return <b className="text-xs">Due</b>;\n}\n';
+    const twins = use(own + made + line).hands.filter((h) => h.kind === "twin");
+    expect(twins.map((h) => [h.found, h.beside])).toEqual([["PlanBadge", "Badge"]]);
   });
 });
 
