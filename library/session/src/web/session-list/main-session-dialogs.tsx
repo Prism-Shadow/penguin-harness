@@ -130,7 +130,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
     renameError,
     setRenameError,
     deletingWorkspace,
-    setDeletingWorkspace,
+    closeDeleteWorkspace,
     deletingWorkspaceBusy,
     deletingSession,
     setDeletingSession,
@@ -211,17 +211,22 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
       {/* Delete-workspace confirmation (shared ConfirmModal): the copy names how many active
           conversations will be archived, that the files on disk are untouched, and that
           unarchiving any of them brings the Workspace back. Busy while the archive request is
-          out; a failure keeps it open. */}
+          out; a failure keeps it open. While the group's server still counts them, the copy only
+          keeps its place and nothing can be deleted. */}
       <ConfirmModal
         open={deletingWorkspace !== null}
         title={S.chat.deleteWorkspace}
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
         busy={deletingWorkspaceBusy}
-        onClose={() => (deletingWorkspaceBusy ? undefined : setDeletingWorkspace(null))}
+        confirmDisabled={deletingWorkspace?.counting ?? false}
+        onClose={() => (deletingWorkspaceBusy ? undefined : closeDeleteWorkspace())}
         onConfirm={() => void confirmDeleteWorkspace()}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
+        <p
+          aria-busy={deletingWorkspace?.counting}
+          className={`text-sm text-gray-600 dark:text-gray-300 ${deletingWorkspace?.counting ? "invisible" : ""}`}
+        >
           {deletingWorkspace
             ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
             : ""}

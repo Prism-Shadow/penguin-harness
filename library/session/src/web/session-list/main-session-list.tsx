@@ -22,7 +22,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
     collapsedGroups,
     pinnedGroups,
     sortMode,
-    setDeletingWorkspace,
+    askDeleteWorkspace,
     searchOpen,
     setSearchOpen,
     searchInputRef,

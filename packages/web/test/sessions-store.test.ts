@@ -1229,6 +1229,18 @@ describe("archive, unarchive and delete", () => {
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(2);
   });
 
+  it("keeps the rows of an archived group that came in since, and the group with them", async () => {
+    vi.useFakeTimers();
+    served.set(key(null, "a1"), activeRun("w", 3));
+    const store = boot();
+    await store.getState().reload();
+    store.getState().archiveGroup(workspaceGroupKey("/w", null), ["w-00"]);
+    const rows = store.getState().sessions;
+    expect(rows.filter(isSidebarRow).map((s) => s.sessionId)).toEqual(["w-00"]);
+    expect(active(store)).toBe(1);
+    expect(store.getState().workspaceCountsByAgent.get("a1")?.["/w"]?.active).toBe(1);
+  });
+
   it("does not let a reload already in flight bring an archived group's rows back", async () => {
     vi.useFakeTimers();
     const store = await onScreen();

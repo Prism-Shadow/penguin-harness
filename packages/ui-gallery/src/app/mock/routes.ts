@@ -83,6 +83,7 @@ import type {
   SessionInfo,
   SessionProcessesResponse,
   SessionResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SessionsResponse,
@@ -1336,6 +1337,16 @@ router
     return { results };
   })
   // The sidebar's "delete workspace": every active, own row of one Workspace group is archived.
+  .get("/api/projects/:projectId/sessions/archive", ({ store, query }): SessionsArchiveCount => {
+    const group = query.get("workspaceGroup") ?? "";
+    const rows = store.f.sessions.filter(
+      (row) =>
+        categoryOf(row) === "active" &&
+        !isOrgRow(row) &&
+        (group === "temp" ? isTemp(row.workspace) : row.workspace === group),
+    );
+    return { count: rows.length, asOf: new Date().toISOString() };
+  })
   .post("/api/projects/:projectId/sessions/archive", ({ store, body }): SessionsArchiveResponse => {
     const group = record(body).workspaceGroup;
     if (typeof group !== "string" || group.trim() === "") {

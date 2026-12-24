@@ -209,6 +209,7 @@ import type {
   SessionsResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
@@ -1108,19 +1109,38 @@ export const batchSessions = (
   });
 
 /**
+ * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:
+ * for the question that asks first.
+ */
+export const countWorkspaceSessions = (
+  projectId: string,
+  workspaceGroup: string,
+  machineId: string | null,
+) =>
+  apiFetch<SessionsArchiveCount>(
+    `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
+    { query: { workspaceGroup }, server: machineId },
+  );
+
+/**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
- * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
+ * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request. With
+ * `until`, the count's `asOf`, one that came in since stays and is named in the answer's `kept`.
  */
 export const archiveWorkspaceSessions = (
   projectId: string,
   workspaceGroup: string,
   machineId: string | null,
+  until?: string,
 ) =>
   apiFetch<SessionsArchiveResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: { workspaceGroup } satisfies SessionsArchiveRequest,
+      body: {
+        workspaceGroup,
+        ...(until !== undefined ? { until } : {}),
+      } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );

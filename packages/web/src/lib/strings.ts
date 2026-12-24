@@ -4791,9 +4791,14 @@ export const zh = {
       count > 0
         ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
         : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
-    /** The toast once a delete archived the group's conversations (the server's count). */
-    deleteWorkspaceArchived: (count: number) =>
-      `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`,
+    /**
+     * The toast once a delete archived the group's conversations (the server's count). `stayed`: how
+     * many came in after the question was asked, and were left alone.
+     */
+    deleteWorkspaceArchived: (count: number, stayed: number) =>
+      stayed === 0
+        ? `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`
+        : `已归档 ${count} 个对话。期间新来了 ${stayed} 个对话，没有归档，工作区也保留。`,
     /** A machine whose build predates the archive route refused the delete. */
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `${machine} 上的 PenguinHarness 版本较旧，还不能删除工作区。请先在「机器」页更新它。`,

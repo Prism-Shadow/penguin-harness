@@ -4589,8 +4589,14 @@ export const en: Strings = {
       count > 0
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
         : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
-    deleteWorkspaceArchived: (count: number) =>
-      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
+    deleteWorkspaceArchived: (count: number, stayed: number) =>
+      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. ${
+        stayed === 0
+          ? "Unarchive them under Archived chats."
+          : stayed === 1
+            ? "1 new chat came in meanwhile, so it stays and so does the workspace."
+            : `${stayed} new chats came in meanwhile, so they stay and so does the workspace.`
+      }`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",

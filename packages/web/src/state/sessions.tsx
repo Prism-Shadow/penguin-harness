@@ -246,9 +246,10 @@ interface SessionsContextValue {
    * A Workspace group was archived whole (the sidebar's "delete workspace", already done on the
    * server): its loaded rows turn archived and its counted share leaves the active totals in one
    * update, so the group is gone before any event or reload lands; then one reload trues up.
-   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under.
+   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under. The rows in
+   * `kept` came in since and were left active, and the group stays with them.
    */
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   /**
    * Whether this client deleted the Session during this page's lifetime. A row missing from
    * the paged list normally means "not fetched yet", which the chat page resolves with a
@@ -433,7 +434,7 @@ interface SessionsStoreState {
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
   add: (session: SessionInfo) => void;
   remove: (sessionId: string) => void;
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   replace: (session: SessionInfo) => void;
   /**
    * A Session's listing changed somewhere — archived, unarchived or deleted, by this tab or
@@ -1466,13 +1467,16 @@ export function createSessionsStore() {
         });
       },
 
-      archiveGroup: (groupKey) => {
+      archiveGroup: (groupKey, kept = []) => {
         // Invalidate any in-flight reload: read before the archive, it would bring the rows back.
         gen += 1;
         const inGroup = (s: SessionInfo) =>
           isSidebarRow(s) &&
           workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === groupKey;
-        const sessions = get().sessions.map((s) => (inGroup(s) ? { ...s, archived: true } : s));
+        const stay = get().sessions.filter((s) => inGroup(s) && kept.includes(s.sessionId));
+        const sessions = get().sessions.map((s) =>
+          inGroup(s) && !stay.includes(s) ? { ...s, archived: true } : s,
+        );
         // The group's whole counted share leaves the active totals, loaded rows or not: the server
         // archived all of it, and a share left standing would form the group again from counts.
         const countsByAgent = new Map(get().countsByAgent);
@@ -1480,15 +1484,17 @@ export function createSessionsStore() {
         for (const [agentId, byGroup] of get().workspaceCountsByAgent) {
           const share = byGroup[groupKey];
           if (share === undefined || !(share.active > 0)) continue;
+          const active = stay.filter((s) => s.agentId === agentId).length;
+          const gone = Math.max(0, share.active - active);
           workspaceCountsByAgent.set(agentId, {
             ...byGroup,
-            [groupKey]: { active: 0, archived: share.archived + share.active },
+            [groupKey]: { active, archived: share.archived + gone },
           });
           const total = countsByAgent.get(agentId);
           if (total !== undefined) {
             countsByAgent.set(agentId, {
-              active: Math.max(0, total.active - share.active),
-              archived: total.archived + share.active,
+              active: Math.max(0, total.active - gone),
+              archived: total.archived + gone,
             });
           }
         }
