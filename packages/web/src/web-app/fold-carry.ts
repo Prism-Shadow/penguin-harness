@@ -50,6 +50,8 @@ const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 const COLUMN = "[data-session-column]";
 const DOCK = '.pk-dock[data-side="right"]';
 const BESIDE = `${DOCK}[data-state="open"]`;
+/** The dock under it, which ends where the one beside it starts. */
+const BELOW = '.pk-dock[data-side="bottom"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
@@ -305,9 +307,7 @@ function compare(
       was.text === null &&
       Math.abs(was.x - startWas) < 1 &&
       Math.abs(now.x - startNow) < 1 &&
-      Math.abs(farSide) < Math.abs(startNow - startWas) / 2 &&
-      // A bottom dock beside a right one ends where that one starts, all the way.
-      (Math.abs(farSide) < STILL || !el.matches(MEASURES));
+      (Math.abs(farSide) < Math.abs(startNow - startWas) / 2 || el.matches(BELOW));
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
     let more = 0;
@@ -315,6 +315,10 @@ function compare(
     let stays = false;
     if (cuts) {
       [dx, dy, inside] = [-x, -y, true];
+      // It stays as the page's frame does. Where it ends sooner now its far side goes with the dock
+      // beside it; where it ends later the conversation's own cut is over it.
+      if (live && !resized.has(el) && farSide <= -STILL && el.matches(BELOW) && light(el))
+        resizes.push({ el, was: { ...was, width: was.x + was.width - now.x }, now });
     } else if (holding.has(el) || (now.width === 0 && now.height === 0)) {
       [dx, dy, inside] = [0, 0, true];
     } else if (wider && !resized.has(el)) {
@@ -324,12 +328,12 @@ function compare(
         live &&
         !el.matches(DRAWN) &&
         !tables.has(el) &&
-        // An open dock is cut by a path and has no ground of its own.
+        // A dock beside a conversation is cut by a path and has no ground of its own.
         (clips ||
           painted(style) ||
           style.display === "table" ||
           el.matches(WORDS) ||
-          el.matches(MEASURES)) &&
+          el.matches(BESIDE)) &&
         light(el)
       ) {
         resizes.push({ el, was, now });
