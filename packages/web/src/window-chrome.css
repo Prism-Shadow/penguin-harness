@@ -686,12 +686,10 @@ body {
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
   }
-  /* The start page has no row there, so what it shows may reach the window's top; where notices
-     stand it begins under them, and its message box, expanded too, shares the room that is left.
-     Three times: with the last few pixels of a closing notice the row's height goes too, no jump. */
+  /* The start page has no row there: it begins under the empty one with its line, and under the
+     notices, so its message box, expanded too, shares the room that is left. */
   .ui-shell [data-page-top] .ui-start[data-prompt-input-room] {
-    --over: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
-    margin-block-start: min(var(--own-row), var(--over) * 3);
+    margin-block-start: var(--own-row);
   }
   .ui-shell [data-page-top] .ui-start [data-slot="prompt-input-dock"][data-expanded] {
     padding-block-start: calc(var(--spacing) * 3);
