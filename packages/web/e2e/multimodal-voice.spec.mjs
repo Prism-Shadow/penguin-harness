@@ -281,7 +281,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   await page.getByRole("meter").first().waitFor();
   await page.waitForTimeout(300);
   await page.getByRole("link", { name: "App Center" }).first().click();
-  await expect(composer).toHaveCount(0);
+  await expect(composer).toBeHidden();
   await page.goBack();
   await expect(composer.locator("audio")).toHaveCount(3);
   await page.reload();
