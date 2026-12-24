@@ -34,6 +34,7 @@ export function useMainChatInputs() {
   const {
     sessions,
     loading: sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -114,6 +115,7 @@ export function useMainChatInputs() {
     agentId,
     sessions,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
