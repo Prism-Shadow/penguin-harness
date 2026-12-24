@@ -69,7 +69,7 @@ const zh = {
       temp: "缓存与临时文件",
       review: "查看并清理",
       amount: (size: string): string => `最多可腾出 ${size}`,
-      nothing: "没有可腾出的",
+      nothing: "没有可腾出的空间",
       /** The button's words before the count of those chats. */
       oldChats: "30 天没动的",
       allChats: "全部",

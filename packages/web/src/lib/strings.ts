@@ -628,13 +628,14 @@ export const zh = {
     conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
-    /** On a folded group's name, while a key in it is taken twice. */
+    /** On the fold, while a key in it is taken twice. */
     groupConflict: (n: number): string => `${n} 条，有重复的快捷键`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
-    /** Said once above the list, beside the mark the rows it applies to carry. */
-    browserCommonLegend:
-      "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
+    /** Said once over the list, while a name in it carries one of the two marks. */
+    browserMarks: "名称旁有 ⓘ 或警告标记的组合，浏览器自己也在用；标记上有说明。",
+    /** What the page's fold holds. */
+    more: "面板、终端、编辑器",
     systemReserved: "系统保留了这个组合，应用收不到",
     /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
     kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
@@ -1053,8 +1054,6 @@ export const zh = {
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "按账号和平台分别保存。",
-    /** After it in a browser tab only. */
-    shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
     importTrace: "导入对话记录",
     importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",

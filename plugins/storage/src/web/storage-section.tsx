@@ -182,7 +182,13 @@ function FreeUp({
           icon={MessageSquareTextIcon}
           title={S.storage.manageSessions}
           hint={S.storage.manageSessionsHint}
-          amount={<Amount bytes={freeable?.oldChats.bytes} waiting={waiting} />}
+          // Without an old chat the button's own count says it.
+          amount={
+            <Amount
+              bytes={freeable?.oldChats.bytes || undefined}
+              waiting={waiting && freeable === null}
+            />
+          }
         >
           <Button size="sm" variant="outline" onClick={() => openSubPage("old-chats")}>
             {f.oldChats}
@@ -333,10 +339,10 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      {/* A kind's name is never cut: on the narrowest phone, at the largest text, it takes two lines. */}
+      {/* Two columns, or four: a name stands under a name, and takes two lines rather than be cut. */}
       <UsageBarLegend
         showEmpty
-        className="[&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:whitespace-normal"
+        className="grid grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(4,auto)] [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:whitespace-normal"
       />
     </UsageBar>
   );

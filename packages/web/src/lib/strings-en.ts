@@ -552,8 +552,9 @@ export const en: Strings = {
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
-    browserCommonLegend:
-      "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
+    browserMarks:
+      "The browser also uses the combinations with ⓘ or a warning sign beside the name; the sign says more.",
+    more: "Panels, terminal, editor",
     systemReserved: "The system keeps this combination for itself; no app receives it",
     kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
@@ -918,8 +919,6 @@ export const en: Strings = {
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "Saved per account and per platform.",
-    shortcutsBrowserInfo:
-      "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import a conversation",
     importTraceInfo:
