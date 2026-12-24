@@ -79,6 +79,7 @@ export async function webDistForShippedPage(root: string, ui: string): Promise<s
     kit: {
       imports: Object.fromEntries([...LOOSE, "react-dom/client"].map(file)),
       parts: {},
+      needs: {},
       icons: "make-icon.js",
       stylesheet: "kit.css",
       types: "kit-types",
