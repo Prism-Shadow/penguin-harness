@@ -580,6 +580,13 @@ describe("organization routes", () => {
     const unblock = await owner.post(`${base}/unblock`);
     expect(unblock.status).toBe(200);
     expect(calls.at(-1)).toMatchObject({ method: "unblockTicket" });
+    const undo = await owner.post(`${base}/undo-move`, { status: "proposed" });
+    expect(undo.status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({
+      method: "undoTicketMove",
+      args: [ownerProject, "acme", "2026-09-01-site", "proposed", { userId: "olivia" }],
+    });
+    expect((await owner.post(`${base}/undo-move`, { status: "flying" })).status).toBe(400);
   });
 
   it("drops a signed-in member's session id: the write cannot be attributed to that employee", async () => {
