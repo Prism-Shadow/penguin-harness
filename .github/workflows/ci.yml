@@ -135,6 +135,7 @@ jobs:
             scripts/test/ci-plan.test.mjs
             scripts/test/ci-build.test.mjs
             scripts/test/ci-gate.test.mjs
+            scripts/test/install-playwright-browsers.test.mjs
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
             scripts/test/check-native-glibc.test.mjs

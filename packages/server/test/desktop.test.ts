@@ -11,6 +11,8 @@
  * - The claim route redeems only the first-login link: any other token goes back to the login
  *   page with `claimFailed=server` and no cookie, and /api/me says nothing about who started the
  *   server — only how this session was established.
+ * - GET /api/desktop/work, which the shell asks before it stops the server, counts a terminal while a
+ *   program runs in it, and not while its shell waits at the prompt.
  * - POST /api/desktop/shutdown stops the server for an admin `desktop` session alone: no session
  *   is 401; a browser's admin session and a non-admin `desktop` session are 403
  *   `desktop_shell_only`, and nothing is stopped. The session travels as its cookie only: the
@@ -35,6 +37,7 @@ import {
 import type { TestApp } from "./helpers.js";
 import type {
   AdminUsersResponse,
+  DesktopWorkResponse,
   ErrorBody,
   MeResponse,
   MembersResponse,
@@ -147,6 +150,35 @@ describe("password change from the desktop app's window", () => {
     expect(me.user.passwordIsInitial).toBe(false);
     expect((await loginUser(t.app, "admin", "brand-new-password")).user.userId).toBe("admin");
   });
+});
+
+describe("GET /api/desktop/work", () => {
+  it.skipIf(process.platform === "win32")(
+    "counts a terminal and names its program while that runs",
+    { timeout: 60_000 },
+    async () => {
+      const t = await createTestApp();
+      try {
+        const shell = apiClient(t.app, desktopLoginCookie(t));
+        const terminals = async () => {
+          const work = (await (await shell.get("/api/desktop/work")).json()) as DesktopWorkResponse;
+          return [work.terminals, work.programs];
+        };
+        const opened = await shell.post("/api/terminals", { shell: "/bin/sh", cwd: "/tmp" });
+        expect(opened.status).toBe(201);
+        const { id } = (await opened.json()) as { id: string };
+        await expect.poll(terminals, { timeout: 20_000 }).toEqual([0, []]);
+
+        const type = (keys: string, literal: boolean) =>
+          shell.post(`/api/terminals/${id}/keys`, { keys, literal });
+        await type("sleep 300", true);
+        await type("Enter", false);
+        await expect.poll(terminals, { timeout: 20_000 }).toEqual([1, ["sleep"]]);
+      } finally {
+        await t.cleanup();
+      }
+    },
+  );
 });
 
 describe("POST /api/desktop/shutdown", () => {

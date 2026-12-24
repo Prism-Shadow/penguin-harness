@@ -1,6 +1,6 @@
 /** Finding a place by name. Both languages are searched, whichever one the page is in. */
 import type { NodeSummary } from "../../../../docs/map/src/types";
-import type { NodeIndex } from "./views/types";
+import type { NodeIndex } from "./data";
 
 export interface Found {
   id: string;

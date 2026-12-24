@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import type { Journey } from "../../../../docs/map/src/types";
-import type { NodeIndex } from "../../lib/map/views/types";
+import type { NodeIndex } from "../../lib/map/data";
 import { S } from "../../lib/strings";
 import { PanelHead } from "./panel";
 import { PlaceLink } from "./place-link";
