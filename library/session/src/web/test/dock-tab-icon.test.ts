@@ -41,16 +41,16 @@ const src = (icon: Element) => icon.querySelector("img")?.getAttribute("src");
 
 it("is the tool's drawing for a tool, docked as a page or not", async () => {
   const props = { tool: "terminal", glyph: SquareTerminalIcon };
-  expect(src(await tab({ ...props, appKey: null }))).toMatch(/terminal\.\w+\.flat\.svg/);
+  expect(src(await tab({ ...props, appKey: null }))).toMatch(/terminal\.svg/);
   expect(src(await tab({ ...props, appKey: "session-tool/terminal/p/s" }))).toMatch(
-    /terminal\.\w+\.flat\.svg/,
+    /terminal\.svg/,
   );
 });
 
 it("is the App Center's drawing for the App Center and for an Agent's directory in it", async () => {
   for (const page of ["catalog", "workbenches"] as const) {
     const icon = await tab({ tool: ":catalog", glyph: undefined, appKey: null, page });
-    expect(src(icon)).toMatch(/\/app-center\.\w+\.flat\.svg/);
+    expect(src(icon)).toMatch(/\/app-center\.svg/);
   }
 });
 
@@ -67,7 +67,7 @@ it("is the app's own icon for a docked app that runs", async () => {
     } as never,
   });
   const icon = await tab({ tool: ":app:agent/slides", glyph: undefined, appKey: "agent/slides" });
-  expect(src(icon)).toMatch(/use-bento-slides--slides\.\w+\.flat\.svg/);
+  expect(src(icon)).toMatch(/use-bento-slides--slides\.svg/);
 });
 
 it("is the icon a docked app's tab kept, while the app is not running yet", async () => {
@@ -77,13 +77,13 @@ it("is the icon a docked app's tab kept, while the app is not running yet", asyn
     appKey: "agent/slides",
     kept: { workbenchId: "slides", plugin: "use-bento-slides" },
   });
-  expect(src(icon)).toMatch(/use-bento-slides--slides\.\w+\.flat\.svg/);
+  expect(src(icon)).toMatch(/use-bento-slides--slides\.svg/);
 });
 
 it("is the default app icon for what nothing is known of", async () => {
   for (const appKey of [null, "agent/gone"]) {
     const icon = await tab({ tool: "acme.kanban", glyph: undefined, appKey });
-    expect(src(icon)).toMatch(/default\.white\.flat\.svg/);
+    expect(src(icon)).toMatch(/default\.svg/);
     expect(icon.querySelector("svg")).toBeNull();
   }
 });

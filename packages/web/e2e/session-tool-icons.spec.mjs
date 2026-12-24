@@ -17,9 +17,9 @@ import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
-/** A row's or a tab's drawing: under 28px each is the same flat file, so the same address. */
+/** A row's or a tab's drawing: one file at every size, so the same address. */
 const drawing = (root) => root.locator(".pk-app-icon > img").first().getAttribute("src");
-// An app's own picture, on its tile and on its row in the sidebar.
+// An app's own picture, on its card and on its row in the sidebar.
 const mark = (root, kind) =>
   root.locator(
     ["data-app", "data-app-row"]
