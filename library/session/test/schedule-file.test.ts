@@ -141,6 +141,18 @@ describe("latestSlotAt / slotInWindow", () => {
     expect(nextSlotAfter(def, at(16))).toBe(at(17));
   });
 
+  it("counts the days on this machine's clock where the start names no offset", () => {
+    // Half past midnight and half past eleven: whatever the machine's zone, one of the two is
+    // another day in UTC (unless the zone is UTC itself).
+    for (const time of ["00:30", "23:30"]) {
+      const def = defOf(
+        `prompt = "p"\nperiod = "1d"\nstart_at = "2026-07-16T${time}:00"\ndays = ["fri"]\n`,
+      );
+      const next = new Date(nextSlotAfter(def, def.startAtMs)!);
+      expect([next.getDay(), next.getDate()]).toEqual([5, 17]);
+    }
+  });
+
   it("end_at window check", () => {
     const def = defOf(`${BASE}period = "30m"\nend_at = "2026-07-16T10:00:00Z"\n`);
     expect(slotInWindow(def, start)).toBe(true);

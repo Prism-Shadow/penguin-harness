@@ -212,16 +212,23 @@ export function parseScheduleFile(name: string, raw: string): ScheduleParseResul
   };
 }
 
-/** What `start_at` is ahead of UTC as it is written (`+08:00`), in ms; none for `Z` or no offset. */
-function offsetMs(startAt: string): number {
-  const m = /([+-])(\d{2}):?(\d{2})$/.exec(startAt.replace(/^\d{4}-\d{2}-\d{2}/, ""));
-  return m === null ? 0 : (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000;
+/**
+ * What the clock `start_at` is written with is ahead of UTC, in ms: its own offset (`+08:00`, `Z`),
+ * or this machine's where it names none, which is how its time was read.
+ */
+function offsetMs(def: ScheduleDefinition): number {
+  // A bare date is midnight in UTC.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(def.startAt)) return 0;
+  const m = /T.*?(?:Z|([+-])(\d{2}):?(\d{2}))$/i.exec(def.startAt.replace(" ", "T"));
+  if (m === null) return -new Date(def.startAtMs).getTimezoneOffset() * 60_000;
+  if (m[1] === undefined) return 0;
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000;
 }
 
 /** The nearest slot on one of the task's days, from `slotMs` on in steps of `stepMs` (a day either way). */
 function onItsDay(def: ScheduleDefinition, slotMs: number, stepMs: number): number {
   if (def.days === undefined) return slotMs;
-  const offset = offsetMs(def.startAt);
+  const offset = offsetMs(def);
   let slot = slotMs;
   // A week holds every day, and `days` is never empty.
   while (!def.days.includes(SCHEDULE_DAYS[new Date(slot + offset).getUTCDay()]!)) slot += stepMs;
