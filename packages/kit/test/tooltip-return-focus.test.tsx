@@ -38,6 +38,10 @@ function render() {
           <TooltipTrigger render={<button id="trigger" aria-haspopup="menu" />}>More</TooltipTrigger>
           <TooltipContent>More actions</TooltipContent>
         </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={<button id="other" />}>Other</TooltipTrigger>
+          <TooltipContent>Another one</TooltipContent>
+        </Tooltip>
         <div role="menu">
           <button id="item" role="menuitem">
             Rename
@@ -208,6 +212,29 @@ describe("a trigger that took the place of the element under the pointer", () =>
     render()
     await point("pointermove")
     expect(shown()?.textContent).toContain("More actions")
+  })
+
+  it("has its tooltip when the pointer comes back, though it never heard that the pointer left", async () => {
+    render()
+    await point("pointerover")
+    expect(shown()).not.toBeNull()
+    // Another control's tooltip takes its place.
+    await act(async () => {
+      const event = new MouseEvent("pointerover", { bubbles: true })
+      Object.defineProperty(event, "pointerType", { value: "mouse" })
+      document.getElementById("other")!.dispatchEvent(event)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(shown()?.textContent).toContain("Another one")
+    await point("pointerover")
+    expect(shown()?.textContent).toContain("More actions")
+  })
+
+  it("does not open it over what was pressed before the first move", async () => {
+    render()
+    await point("pointerdown")
+    await point("pointermove")
+    expect(shown()).toBeNull()
   })
 
   it("does not open it again at a move after a press has closed it", async () => {
