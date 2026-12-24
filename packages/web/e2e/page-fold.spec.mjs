@@ -199,12 +199,15 @@ function partsOfPage(STILL) {
     }
     return found;
   };
-  /** Waits for the charts that are drawn anew: each is under its own picture until then. */
+  /** Waits for the charts that are drawn anew: each is under its own picture until then. During the
+   * slide a chart is only fitted into its card, and it is drawn once the slide is over: a fold that is
+   * held halfway has nothing to wait for. */
   const chartsDrawn = async () => {
     /** Not begun yet, or under way. */
     const waits = (el) =>
       el.querySelector(":scope > [inert]") !== null ||
-      Math.abs(el.offsetWidth - el.firstElementChild.offsetWidth) > 1;
+      (el.closest("[data-page-folding]") === null &&
+        Math.abs(el.offsetWidth - el.firstElementChild.offsetWidth) > 1);
     while ([...document.querySelectorAll("[data-settled-width]")].some(waits)) {
       for (const run of document.getAnimations())
         if (run.effect.target?.closest("[data-settled-width]")) run.finish();
