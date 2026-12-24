@@ -26,7 +26,8 @@ import { storageSettingsPage } from "../../../../plugins/storage/src/web/setting
 export const BROWSER = "@penguinharness/browser-automation";
 export const COMPUTER = "@penguinharness/computer-use";
 
-const section = (
+/** A contributed page as a plugin's web half declares it. */
+export const section = (
   key: string,
   code: ContributedSection["code"],
   data: Partial<SettingsSectionData>,
