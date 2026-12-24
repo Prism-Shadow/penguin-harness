@@ -300,8 +300,10 @@ function rowsInView(past: number, rows: readonly TreeRow[]): { from: number; to:
   // An open folder with nothing in it says so in a line of its own, which is about a row high.
   for (let at = 0; first < rows.length && at + 1 <= past; first += 1)
     at += rows[first]!.expanded && rows[first]!.empty ? 2 : 1;
-  const from = first - ROWS_AROUND;
-  return { from, to: from + Math.ceil(window.innerHeight / ROW_AT_LEAST) + 2 * ROWS_AROUND };
+  const shown = Math.ceil(window.innerHeight / ROW_AT_LEAST);
+  // A list that got shorter is scrolled to its end at most.
+  const from = Math.min(first, Math.max(0, rows.length - shown));
+  return { from: from - ROWS_AROUND, to: from + shown + ROWS_AROUND };
 }
 
 /** Whether a folder read again says what it said: then nothing is drawn anew. */
@@ -1749,7 +1751,8 @@ export function WorkspaceBrowser({
       if (!target.hasAttribute("data-tree-scroll")) return;
       lastTreeScrollTopRef.current = target.scrollTop;
       const row = target.querySelector("[data-tree-path]")?.getBoundingClientRect().height;
-      if (row) keepPast(keptKey, target.scrollTop / row);
+      // A list with no rows, as a search has until its answer, stands at its top.
+      keepPast(keptKey, row ? target.scrollTop / row : 0);
       writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
     };
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
