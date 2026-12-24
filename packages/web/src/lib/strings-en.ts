@@ -1726,7 +1726,6 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
-    exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
       palette === null
@@ -1797,8 +1796,6 @@ export const en: Strings = {
     removeWorkbench: "Remove workbench",
     /** A full page's command in the palette: the app, then what it does. */
     paletteAction: (app: string, action: string): string => `${app}: ${action}`,
-    /** The full page's way out when it was opened from the App Center. */
-    exitToAppCenter: "Exit full page (back to the App Center)",
   },
   pageWorkspace: {
     restore: "Restore",
@@ -5356,8 +5353,14 @@ export const en: Strings = {
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
         : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
     },
-    deleteWorkspaceArchived: (count: number) =>
-      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
+    deleteWorkspaceArchived: (count: number, stayed: number) =>
+      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. ${
+        stayed === 0
+          ? "Unarchive them under Archived chats."
+          : stayed === 1
+            ? "1 new chat came in meanwhile, so it stays and so does the workspace."
+            : `${stayed} new chats came in meanwhile, so they stay and so does the workspace.`
+      }`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
