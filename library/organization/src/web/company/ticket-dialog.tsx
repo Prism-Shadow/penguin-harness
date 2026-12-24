@@ -348,7 +348,8 @@ function TicketDialog({
       await api.progressOrgTicket(projectId, orgId, detail.ticketId, {
         text: progressText.trim(),
       });
-      setProgressText("");
+      // Emptied only of what was sent: more may have been typed while it was on its way.
+      setProgressText((text) => (text === progressText ? "" : text));
     });
   };
 
