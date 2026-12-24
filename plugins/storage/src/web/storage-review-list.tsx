@@ -181,7 +181,8 @@ function ReviewRow({
       <ItemContent className="min-w-0">
         {/* The title wraps rather than cuts: two chats are told apart by their whole names. It
             wraps beside its marks (the badge, the spinner) rather than pushing them to a line of
-            their own. */}
+            their own. In a card too narrow for both (a phone at a large text size) the marks stand
+            under it instead, and it takes two lines at most. */}
         <ItemTitle
           className={
             disabled
@@ -189,30 +190,38 @@ function ReviewRow({
               : "w-full min-w-0 flex-nowrap items-baseline"
           }
         >
-          <span className="min-w-0 wrap-anywhere">{item.title}</span>
-          {item.trail}
+          <span className="min-w-0 wrap-anywhere @max-xs:line-clamp-2">{item.title}</span>
+          {item.trail !== undefined && (
+            <span className="contents @max-xs:hidden">{item.trail}</span>
+          )}
         </ItemTitle>
-        {(item.meta !== undefined || item.time !== undefined) && (
-          <MetaLine>
-            {item.meta !== undefined && (
-              <MetaLineItem className="min-w-0 shrink">
-                <Truncate className="min-w-0">{item.meta}</Truncate>
-              </MetaLineItem>
-            )}
-            {item.time !== undefined && (
-              <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
-                {item.timeTitle !== undefined ? (
-                  <Tooltip>
-                    <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
-                    <TooltipContent>{item.timeTitle}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  item.time
-                )}
-              </MetaLineItem>
-            )}
-          </MetaLine>
-        )}
+        {/* The marks of a narrow card stand beside the place and the time, or over them. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {item.trail !== undefined && (
+            <span className="hidden items-center gap-1.5 @max-xs:inline-flex">{item.trail}</span>
+          )}
+          {(item.meta !== undefined || item.time !== undefined) && (
+            <MetaLine className="flex-[1_1_7rem]">
+              {item.meta !== undefined && (
+                <MetaLineItem className="min-w-0 shrink">
+                  <Truncate className="min-w-0">{item.meta}</Truncate>
+                </MetaLineItem>
+              )}
+              {item.time !== undefined && (
+                <MetaLineItem className="shrink-0 whitespace-nowrap last:shrink-0 last:overflow-visible">
+                  {item.timeTitle !== undefined ? (
+                    <Tooltip>
+                      <TooltipTrigger render={<span />}>{item.time}</TooltipTrigger>
+                      <TooltipContent>{item.timeTitle}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    item.time
+                  )}
+                </MetaLineItem>
+              )}
+            </MetaLine>
+          )}
+        </div>
       </ItemContent>
       {/* Beside the title at every width: a figure is never a line of its own. */}
       <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{item.value}</span>
