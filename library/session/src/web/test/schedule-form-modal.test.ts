@@ -102,7 +102,10 @@ async function choose(name: string, option: string) {
   const label = [...topDialog().querySelectorAll("label")].find((l) => l.textContent === name);
   await click(document.getElementById(label!.htmlFor)!);
   await waitFor(() => options().length > 0);
-  await click(options().find((o) => o.textContent === option)!);
+  // As a mouse does, down and then click: a click alone counts only on the option in highlight.
+  const row = options().find((o) => o.textContent === option)!;
+  await act(async () => void row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  await click(row);
 }
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 const promptOpen = () => hasButton(en.common.discard);
