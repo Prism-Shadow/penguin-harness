@@ -113,7 +113,7 @@ When an agent asks several times in a row, wrap the confirmations in `Confirmati
 
 ### Keys From Anywhere
 
-For keys that work from anywhere, bind them in your app and pass them to the actions as `shortcut`. Give them a modifier, such as ⌃⌘Y, so typing never decides. Where several confirmations wait, set `shortcutsLive` only on the one the keys answer.
+For keys that work from anywhere, bind them in your app and pass them to the actions as `shortcut`, each key by itself (`["⌃", "⌘", "Y"]`). Give them a modifier, such as ⌃⌘Y, so typing never decides. Where several confirmations wait, set `shortcutsLive` only on the one the keys answer.
 
 ### With a Tool Call
 
@@ -148,7 +148,7 @@ A `Button`, `size="sm"`. Its `onClick` may return a promise.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `decision` | `"allow" \| "deny"` | | Binds Y (allow) or N (deny) and shows the key in the button while it works. Deny defaults to `variant="outline"`. |
-| `shortcut` | `string \| null` | | The keys your app binds to this answer, as it writes them ("⌃⌘Y"). Shown in place of the letter, and hidden on a touch screen. |
+| `shortcut` | `readonly string[] \| null` | | The keys your app binds to this answer, one by one as it writes them (`["⌃", "⌘", "Y"]`). Shown in place of the letter, and hidden on a touch screen. |
 
 ### ConfirmationScope
 
