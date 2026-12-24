@@ -8,6 +8,7 @@
  * - And the person's words stand at the column's end, the answer at its start, and the box to go on
  *   is as wide as both and at the window's foot, at every width and at the largest text, with
  *   nothing wider than the window.
+ * - And an answer that came while another app was in front stays new until it is looked at.
  * - And Escape closes a source that is open before it leads back.
  * - And on a phone a row keeps its title, its state and its time.
  * - And the page speaks the app's language, also when that changes while it is open.
@@ -65,7 +66,7 @@ test("with no question the box to ask is all there is, and an example fills it",
   page,
 }) => {
   const { row, frame } = await open(page, []);
-  const box = frame.getByRole("textbox", { name: "问题描述" });
+  const box = frame.getByRole("textbox", { name: "你的问题" });
   await expect(box).toBeVisible({ timeout: 60_000 });
   await expect(row.locator("h1")).toHaveText("客服工作台");
   await expect(row.getByRole("button", { name: "新建问题" })).toHaveCount(0);
@@ -106,6 +107,37 @@ test("Escape closes a source first, and only then leads back", async ({ page }) 
   await expect(frame.getByRole("textbox", { name: "补充信息或继续追问" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(frame.getByRole("button", { name: QUESTIONS[0].title })).toBeFocused();
+});
+
+test("an answer that comes while another app is in front stays new until it is looked at", async ({
+  page,
+}) => {
+  const asked = question("c", "潮汐表怎样每天自动更新？", "running");
+  const tickets = [asked];
+  const { frame } = await open(page, tickets);
+  const reads = [];
+  await page.route(/\/workbenches\/support\/api\/tickets\/c$/, (route) => {
+    reads.push(route.request().postDataJSON());
+    delete tickets[0].unread;
+    return route.fulfill({ json: tickets[0] });
+  });
+  await frame.getByRole("button", { name: asked.title }).click({ timeout: 60_000 });
+  await expect(frame.getByText("可以离开这个页面")).toBeVisible();
+  // The grid of the App Center lies over the window now; the page runs on behind it.
+  await page
+    .getByRole("link", { name: /^应用中心/ })
+    .first()
+    .click();
+  const window = page.locator("[data-window][inert] iframe");
+  await expect(window).toHaveCount(1);
+  tickets[0] = { ...question("c", asked.title, "answered"), unread: true };
+  await expect(window.contentFrame().getByText("填写它的地址和密钥。")).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(2500);
+  expect(reads).toEqual([]);
+  await page.locator('[data-app-row="penguin_support/support"]').first().click();
+  await expect.poll(() => reads).toEqual([{ action: "read" }]);
 });
 
 for (const textSize of ["m", "xl"]) {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import {
   AppTitleRow,
   Bubble,
@@ -27,24 +28,84 @@ import {
   PromptInputTextarea,
   PromptInputTools,
   StatusIcon,
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
 } from "@prismshadow/penguin-kit";
 import { LONGEST, Refused, useEstimate, when, type Draft, type View } from "./shared.js";
+import type { Strings } from "./strings.js";
 import { toldBy, useLive, type Ticket } from "./tickets.js";
 
+/** What an address leads to: a file with its lines, or a page by its path. */
+function placeOf(url: string): string {
+  const [, file, from, to] =
+    /^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:blob|tree)\/[^/]+\/([^#?]+)(?:#L(\d+)(?:-L(\d+))?)?/.exec(
+      url,
+    ) ?? [];
+  if (file) return file + (from ? ":" + from : "") + (to ? "-" + to : "");
+  return url.replace(/^https:\/\/[^/]*\/?|[?#].*$|\/$/g, "") || hostOf(url);
+}
+const hostOf = (url: string) => url.split("/")[2]!;
+
+/** The sources of an answer under it, folded, with the numbers they have in the text. */
+function Sources({ urls, copy }: { urls: string[]; copy: Strings }) {
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <GlobeIcon />
+          </TraceIcon>
+          <TraceTitle>{copy.sources(urls.length)}</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Trace>
+          {urls.map((url, i) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer">
+              <TraceLine>
+                <TraceTitle>
+                  {i + 1}. {placeOf(url)} · {hostOf(url)}
+                  <span className="sr-only"> ({copy.newTab})</span>
+                </TraceTitle>
+                <TraceIcon>
+                  <ArrowUpRightIcon />
+                </TraceIcon>
+              </TraceLine>
+            </a>
+          ))}
+        </Trace>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  );
+}
+
 /** An answer, its "[1](address)" links drawn as numbered sources. */
-function Answer({ text, streaming = false }: { text: string; streaming?: boolean }) {
+function Answer({
+  text,
+  copy,
+  streaming = false,
+}: {
+  text: string;
+  copy: Strings;
+  streaming?: boolean;
+}) {
   const urls: string[] = [];
   const cited = text.replace(/\[\d+\]\((https:[^)\s]+)\)/g, (_, url: string) => {
     if (!urls.includes(url)) urls.push(url);
     return `[${urls.indexOf(url) + 1}]`;
   });
   return (
-    <Markdown
-      streaming={streaming}
-      citations={urls.map((url) => ({ url, title: url.replace(/^https:\/\/[^/]*\/?/, "") }))}
-    >
-      {cited}
-    </Markdown>
+    <>
+      <Markdown streaming={streaming} citations={urls.map((url) => ({ url, title: placeOf(url) }))}>
+        {cited}
+      </Markdown>
+      {!streaming && urls.length > 1 && <Sources urls={urls} copy={copy} />}
+    </>
   );
 }
 
@@ -70,6 +131,10 @@ function Turn({
     </Message>
   );
 }
+
+/** Whether a person can see the page: behind another app's window it runs on, unpainted. */
+const onScreen = () =>
+  !document.hidden && (frameElement?.checkVisibility({ visibilityProperty: true }) ?? true);
 
 export function Question({
   copy,
@@ -106,7 +171,11 @@ export function Question({
   const { id, unread } = ticket;
   const { seen } = store;
   useEffect(() => {
-    if (unread) seen(id);
+    if (!unread) return;
+    const look = () => onScreen() && seen(id);
+    look();
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
   }, [unread, id, seen]);
 
   return (
@@ -151,14 +220,14 @@ export function Question({
                       </>
                     }
                   >
-                    {role === "user" ? text : <Answer text={text} />}
+                    {role === "user" ? text : <Answer text={text} copy={copy} />}
                   </Turn>
                 </MessageScrollerItem>
               ))}
               {running && live.draft && (
                 <MessageScrollerItem messageId="draft">
                   <Turn>
-                    <Answer text={live.draft} streaming />
+                    <Answer text={live.draft} copy={copy} streaming />
                   </Turn>
                 </MessageScrollerItem>
               )}
@@ -172,6 +241,9 @@ export function Question({
                       {live.activity ? copy.activity[live.activity] : copy.working}{" "}
                       <ElapsedTime startTime={ticket.updatedAt} format="clock" /> · {estimate}
                     </MarkerContent>
+                  </Marker>
+                  <Marker>
+                    <MarkerContent>{copy.leave}</MarkerContent>
                   </Marker>
                 </MessageScrollerItem>
               )}

@@ -9,6 +9,7 @@
  *   while waiting; an estimate that expires says the research goes on, never that it is done.
  * - A follow-up is sent once and its words leave the box only after the server took them; when the
  *   service is down they stay and a readable sentence says so, never a JSON parse error.
+ * - An answer with more than one source lists them under it, a file by its path and lines.
  * - "[1](address)" is a numbered source that opens onto its link; the address is not in the prose.
  * - A question being researched is followed through the page SDK: the answer as it is written, the
  *   tool in use in plain words, a subagent's records ignored, Stop, and the answer fetched as soon
@@ -203,6 +204,24 @@ it("draws a citation as a numbered source without its address in the prose", asy
   expect(document.querySelector('a[href="https://penguin.ooo/docs/chat"]')).not.toBeNull();
 });
 
+it("lists the sources under an answer that has more than one, each by its place", async () => {
+  const answer =
+    "Yes [1](https://penguin.ooo/docs/chat), see " +
+    "[2](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/a.ts#L4-L9).";
+  const messages = [ticket.messages[0], { role: "assistant", text: answer, at }];
+  stubFetch(() => json({ tickets: [{ ...ticket, messages }] }));
+  await load();
+  await press(/^Opening the workbench/);
+  await press("2 sources");
+  await settle(500);
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("a[href]")];
+  expect(links.map((link) => link.textContent)).toEqual([
+    expect.stringContaining("1. docs/chat · penguin.ooo"),
+    expect.stringContaining("2. packages/core/src/a.ts:4-9 · github.com"),
+  ]);
+  expect(links[1]!.href).toContain("a.ts#L4-L9");
+});
+
 it("asks only for a question, follows its title and keeps an honest waiting estimate", async () => {
   let current = { ...researching, title: "Session-generated title" };
   let sent = false;
@@ -223,6 +242,7 @@ it("asks only for a question, follows its title and keeps an honest waiting esti
   const title = () => document.querySelector("h1")!.textContent;
   expect(title()).toBe("Session-generated title");
   expect(text()).toContain("about 2 min");
+  expect(text()).toContain("You can leave this page");
   await settle(61_000);
   expect(text()).toContain("01:01");
   expect(text()).toContain("about 1 min");
