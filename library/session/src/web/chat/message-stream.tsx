@@ -1175,12 +1175,12 @@ export const MessageStream = memo(function MessageStream({
    */
   const restingLineRef = useRef<(ReadingLine & { edges: Edges; inPassing: boolean }) | null>(null);
   const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noteLine = (el: HTMLDivElement): ReadingLine | null => {
+  const noteLine = (el: HTMLDivElement, edges: Edges = seenEdges(el)): ReadingLine | null => {
     const inPassing = restTimerRef.current !== null;
     const line = inPassing ? readingLine(el) : readingWord(el);
     // Between two widths the text may stand elsewhere already, and nobody has scrolled there.
     if (heldLineRef.current === null && el.clientWidth === widthRef.current)
-      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el), inPassing };
+      restingLineRef.current = line === null ? null : { ...line, edges, inPassing };
     return line;
   };
   /** The view has moved. Once it stands still the word is looked for. */
@@ -1201,7 +1201,7 @@ export const MessageStream = memo(function MessageStream({
     [],
   );
   /** The transcript has been laid out: at another width, the reader's word is held where it was. */
-  const holdAtNewWidth = (el: HTMLDivElement) => {
+  const holdAtNewWidth = (el: HTMLDivElement, edges: Edges) => {
     const width = el.clientWidth;
     const isRewrapped = widthRef.current !== 0 && width !== widthRef.current;
     widthRef.current = width;
@@ -1215,9 +1215,12 @@ export const MessageStream = memo(function MessageStream({
       held.until = Math.max(held.until, performance.now() + LINE_SETTLES_MS);
     } else if (
       held === null &&
-      (resting === null || Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
+      (resting === null ||
+        // Another line was held as the scroll came to rest, or the conversation was left just then.
+        (resting.inPassing && restTimerRef.current === null) ||
+        Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
     ) {
-      noteLine(el);
+      noteLine(el, edges);
     }
   };
   const persistScrollNow = (
@@ -1740,7 +1743,7 @@ export const MessageStream = memo(function MessageStream({
       const edges = edgesOf(el);
       const isShown = edges.bottom > edges.top;
       let held: Place | null = null;
-      if (isShown) holdAtNewWidth(el);
+      if (isShown) holdAtNewWidth(el, edges);
       const line = heldLineRef.current;
       const drift = line === null ? null : driftOnScreen(el, line);
       if (drift === null) heldLineRef.current = null;
@@ -1771,11 +1774,15 @@ export const MessageStream = memo(function MessageStream({
           const word = readingWord(el);
           line.inPassing = false;
           if (word !== null) {
-            restingLineRef.current = { ...word, edges: seenEdges(el), inPassing: false };
+            restingLineRef.current = { ...word, edges, inPassing: false };
             Object.assign(line, restingLineRef.current);
           }
         }
-        if (!line.filling && now > line.until) heldLineRef.current = null;
+        if (!line.filling && now > line.until) {
+          heldLineRef.current = null;
+          // Nothing need be laid out again before the next width: the word is looked for by itself.
+          if (restingLineRef.current?.inPassing) noteWordAtRest();
+        }
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
