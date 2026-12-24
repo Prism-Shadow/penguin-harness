@@ -565,6 +565,44 @@ RadioGroup
 └── RadioGroupItem
 ```
 
+## Option List
+
+Answers to pick from, one to a full-width row, in a card that asks something.
+
+- Exports: `OptionList`, `OptionListItem`, `OptionListTitle`, `OptionListDescription`
+- Full page, every example's source inline: `/docs/components/option-list.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  OptionList,
+  OptionListDescription,
+  OptionListItem,
+  OptionListTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<OptionList aria-label="Store" onValueChange={(value) => console.log(value)}>
+  <OptionListItem value="file">
+    <OptionListTitle>One file</OptionListTitle>
+    <OptionListDescription>No server to run.</OptionListDescription>
+  </OptionListItem>
+</OptionList>
+```
+
+### Composition
+
+```text
+OptionList
+└── OptionListItem
+    ├── OptionListTitle
+    └── OptionListDescription
+```
+
+Put it straight into a [Card](data-display.md#card) after the header, without `CardContent`: the rows reach the card’s edges. When the list ends the card, give the card `pb-0`.
+
 ## Switch
 
 Turns a setting on or off, and the change takes effect at once.

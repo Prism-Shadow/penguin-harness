@@ -267,6 +267,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Combobox** ([combobox](references/forms.md#combobox)): A field that filters a long list as the person types, such as models or machines.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): Turns one option on or off, or picks several from a list.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
+- **Option List** ([option-list](references/forms.md#option-list)): Answers to pick from, one to a full-width row, in a card that asks something.
 - **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
 - **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
 - **Input OTP** ([input-otp](references/forms.md#input-otp)): One box per character for a code, with paste.
@@ -298,6 +299,8 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
 - **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
+- **Sparkline** ([sparkline](references/data-display.md#sparkline)): How one figure moved lately, as a line with no axis.
+- **Clock Face** ([clock-face](references/data-display.md#clock-face)): A dial that shows a time of day.
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
 - **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has run, its final duration, or the time until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.

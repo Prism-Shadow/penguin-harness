@@ -616,6 +616,40 @@ With `columns`, the stats share the row instead: at most that many equal columns
 
 The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
 
+## Sparkline
+
+How one figure moved lately, as a line with no axis.
+
+- Exports: `Sparkline`, `sparklinePoints`
+- Full page, every example's source inline: `/docs/components/sparkline.md` on the kit site
+
+### Usage
+
+```tsx
+import { Sparkline } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Sparkline values={[20, 24, 40, 38, 42]} label="Processor, the last 5 readings" />
+```
+
+## Clock Face
+
+A dial that shows a time of day.
+
+- Exports: `ClockFace`
+- Full page, every example's source inline: `/docs/components/clock-face.md` on the kit site
+
+### Usage
+
+```tsx
+import { ClockFace } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ClockFace hour={10} minute={8} label="10:08" />
+```
+
 ## Animated Number
 
 A number that counts to its new value when it changes.
