@@ -6,9 +6,8 @@
  * - the launcher's labels start on one line, its last command's too;
  * - a plugin's icon in Settings covers the plate the other rows' line icons stand on, whatever
  *   size the theme gives the plate;
- * - what a suggested schedule's card says is readable on it (4.5:1), at rest and hovered, its cards
- *   are one height in a row, no word leaves its card, and its time stays on one line on a phone, in
- *   Chinese and in English.
+ * - what a suggested schedule's row says is readable on it (4.5:1), at rest and hovered, no word
+ *   leaves its row, and its time stays on one line on a phone, in Chinese and in English.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -174,9 +173,9 @@ test("a plugin's icon covers its row's plate in Settings, in every theme", async
   }
 });
 
-/** The contrast of an element's ink on its card's fill, read from the card's own pixels. */
-async function inkOnCard(page, card, text) {
-  const png = (await card.screenshot({ animations: "disabled" })).toString("base64");
+/** The contrast of an element's ink on its row's fill, read from the row's own pixels. */
+async function inkOnRow(row, text) {
+  const png = (await row.screenshot({ animations: "disabled" })).toString("base64");
   return text.evaluate(async (element, data) => {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -204,13 +203,13 @@ async function inkOnCard(page, card, text) {
   }, png);
 }
 
-/** The suggested schedules' cards; each says its name, its time and what it does. */
-const cards = (page) =>
+/** The suggested schedules' rows; each says its name, its time and what it does. */
+const rows = (page) =>
   page
-    .locator(".pk-destination-card")
+    .locator('button[data-slot="item"]')
     .filter({ has: page.locator('.pk-app-icon img[src*="idea"]') });
 
-test("a suggested schedule's text is readable on its card, hovered too, in every theme", async ({
+test("a suggested schedule's text is readable on its row, hovered too, in every theme", async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -219,13 +218,13 @@ test("a suggested schedule's text is readable on its card, hovered too, in every
     for (const themeMode of ["light", "dark"]) {
       await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
       await page.goto("/agents/default_agent?tab=schedules");
-      const card = cards(page).first();
-      const text = card.locator("[id]").first();
+      const row = rows(page).first();
+      const text = row.locator('[data-slot="item-description"]');
       await expect(text).toBeVisible();
       for (const state of ["at rest", "hovered"]) {
-        if (state === "hovered") await card.hover();
+        if (state === "hovered") await row.hover();
         else await page.mouse.move(0, 0);
-        const contrast = await inkOnCard(page, card, text);
+        const contrast = await inkOnRow(row, text);
         expect.soft(contrast, `${themeId} ${themeMode} ${state}`).toBeGreaterThanOrEqual(4.5);
       }
     }
@@ -240,30 +239,28 @@ for (const lang of ["zh", "en"])
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/agents/default_agent?tab=schedules");
-      await expect(cards(page)).toHaveCount(4);
-      const seen = await cards(page).evaluateAll((all) =>
-        all.map((card) => {
-          const box = card.getBoundingClientRect();
+      await expect(rows(page)).toHaveCount(4);
+      const seen = await rows(page).evaluateAll((all) =>
+        all.map((row) => {
+          const box = row.getBoundingClientRect();
           const time = document.createRange();
-          time.selectNodeContents(card.querySelector("[id] > span"));
+          const says = row.querySelector('[data-slot="item-description"]').firstChild;
+          time.setStart(says, 0);
+          time.setEnd(says, says.data.indexOf(" · "));
           const lines = new Set([...time.getClientRects()].map((rect) => Math.round(rect.y))).size;
           const words = document.createRange();
-          words.selectNodeContents(card);
+          words.selectNodeContents(row);
           const over =
             Math.max(...[...words.getClientRects()].map((rect) => rect.right)) - box.right;
-          return { top: Math.round(box.top), height: Math.round(box.height), lines, over };
+          return { lines, over };
         }),
       );
-      for (const top of new Set(seen.map((card) => card.top)))
-        expect
-          .soft(new Set(seen.filter((c) => c.top === top).map((c) => c.height)).size, `${width}`)
-          .toBe(1);
       expect
         .soft(
-          seen.map((card) => card.lines),
+          seen.map((row) => row.lines),
           `${width}`,
         )
         .toEqual([1, 1, 1, 1]);
-      expect.soft(Math.max(...seen.map((card) => card.over)), `${width}`).toBeLessThan(0);
+      expect.soft(Math.max(...seen.map((row) => row.over)), `${width}`).toBeLessThan(0);
     }
   });
