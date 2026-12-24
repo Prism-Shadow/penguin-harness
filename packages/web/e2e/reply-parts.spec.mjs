@@ -403,10 +403,20 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.keyboard.press("Escape");
 
   await back();
-  const rest = page.locator(SPACER).getByRole("button", { includeHidden: false });
+  const isLost = () => page.evaluate(() => document.activeElement === document.body);
   await page.locator(VIEW).focus();
-  for (let i = 0; i < 4 && !(await rest.evaluate((el) => el === document.activeElement)); i += 1)
+  // Through the beginning, faster than it is drawn: past the gap, or onto its button for a moment.
+  for (let i = 0; i < 12; i += 1) {
     await page.keyboard.press("Tab");
+    expect(await isLost(), `the keyboard is somewhere after Tab ${i + 1}`).toBe(false);
+  }
+  await page.waitForTimeout(500);
+  expect(await isLost(), "and stays there").toBe(false);
+
+  await back();
+  const rest = page.locator(SPACER).getByRole("button", { includeHidden: false });
+  await page.locator(`${VIEW} [data-slot=code-block-copy-button]`).first().focus();
+  await page.keyboard.press("Shift+Tab");
   await page.waitForTimeout(500);
   await expect(rest, "it is where the keyboard is").toBeFocused();
   await expect(rest).toBeInViewport({ ratio: 1 });

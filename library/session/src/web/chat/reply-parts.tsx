@@ -316,16 +316,22 @@ export function useReplyParts({
     drawBut([], host.current?.querySelector(`:scope > ${SPACER}`));
   }, [host, drawBut]);
 
+  /** The keyboard goes on with the text that has come after `before`, where its button was. */
+  const readOn = useCallback(
+    (before: Element | null | undefined) => {
+      const first = before ? before.nextElementSibling : host.current?.firstElementChild;
+      if (!(first instanceof HTMLElement)) return;
+      first.tabIndex = -1;
+      first.focus({ preventScroll: true });
+    },
+    [host],
+  );
   drawAllRef.current = drawAll;
   showRef.current = (gap) => {
-    const el = host.current;
-    const spacer = el?.querySelectorAll(`:scope > ${SPACER}`)[gapsRef.current.indexOf(gap)];
-    const before = spacer?.previousElementSibling;
+    const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`);
+    const before = spacers?.[gapsRef.current.indexOf(gap)]?.previousElementSibling;
     drawAll();
-    const first = before ? before.nextElementSibling : el?.firstElementChild;
-    if (!(first instanceof HTMLElement)) return;
-    first.tabIndex = -1;
-    first.focus({ preventScroll: true });
+    readOn(before);
   };
 
   const charsRef = useRef(STEP_CHARS);
@@ -395,7 +401,11 @@ export function useReplyParts({
         holdRef.current.push({ at: box.top - top + over.px, gap: over });
       if (rest !== null && after !== null)
         holdRef.current.push({ el: after, at: after.getBoundingClientRect().top - top, gap: rest });
+      const isOnButton = spacers[index]!.contains(document.activeElement);
+      const before = spacers[index]!.previousElementSibling;
       drawBut(next, spacers[index]);
+      // Its button went with the text drawn there.
+      if (isOnButton && document.activeElement === document.body) readOn(before);
       if (isInView) {
         isAnchorOld.current = true;
         return true;
@@ -407,7 +417,7 @@ export function useReplyParts({
       );
       return true;
     },
-    [host, roomOf, drawBut, isWaited],
+    [host, roomOf, drawBut, readOn, isWaited],
   );
 
   const partly = opening && (gaps === null || gaps.length > 0);
