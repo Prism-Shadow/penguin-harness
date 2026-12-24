@@ -44,14 +44,13 @@ function place(target: HTMLElement, scroller: HTMLElement): void {
 
 /**
  * Keeps `target` placed while the page settles: each frame for `SETTLE_MS`, it is placed again
- * when it has moved or changed height, or when the page has: a fold that is still opening has no
- * room yet to scroll its rows to the middle. The hold ends early on the reader's first scroll
- * intent.
+ * when it has moved or changed height, or the page has: a row in a fold that opens stays where it
+ * was while the page grows to reach it. The hold ends early on the reader's first scroll intent.
  */
 function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   let frame = 0;
   let last = target.getBoundingClientRect();
-  let height = scroller.scrollHeight;
+  let tall = scroller.scrollHeight;
   const until = performance.now() + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
@@ -60,9 +59,9 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   const tick = () => {
     if (!target.isConnected) return stop();
     const now = target.getBoundingClientRect();
-    const moved = Math.abs(now.top - last.top) > 1 || Math.abs(now.height - last.height) > 1;
-    if (moved || scroller.scrollHeight !== height) {
-      height = scroller.scrollHeight;
+    const grown = scroller.scrollHeight !== tall;
+    if (grown || Math.abs(now.top - last.top) > 1 || Math.abs(now.height - last.height) > 1) {
+      tall = scroller.scrollHeight;
       place(target, scroller);
       last = target.getBoundingClientRect();
     }
@@ -133,6 +132,9 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
     attributes: true,
     attributeFilter: ["disabled", "inert", "hidden"],
   });
+  // In a fold that is only now opening, it is the fold's content that stops being hidden.
+  for (let up = target.closest("[hidden]"); up; up = up.parentElement?.closest("[hidden]") ?? null)
+    observer.observe(up, { attributes: true, attributeFilter: ["hidden"] });
   return stop;
 }
 
