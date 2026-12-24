@@ -113,10 +113,12 @@ const NO_ROWS: GroupRows = {
 
 /**
  * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
- * they are in and, for a delete, the row's time), or the selection (the bar's).
+ * they are in and, for a delete, the row's time and whether it is shown running, which the delete
+ * then stops), or the selection (the bar's).
  */
 export type ArchiveTarget =
-  { kind: "ids"; ids: string[]; machineId?: string; until?: string } | { kind: "selection" };
+  | { kind: "ids"; ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+  | { kind: "selection" };
 
 /** What a row on screen is known up to: used, archived or unarchived after it, a delete keeps it. */
 export function rowTime(rows: GroupRows, row: SessionInfo): string | undefined {
@@ -533,10 +535,17 @@ export function createArchiveStore(
       target: ArchiveTarget,
       action: "unarchive" | "delete",
     ): ArchivedSessionsBatch[] => {
-      const together = new Map<string, { ids: string[]; machineId?: string; until?: string }>();
+      const together = new Map<
+        string,
+        { ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+      >();
       if (target.kind === "ids") {
-        const { until, ...named } = target;
-        together.set("", action === "delete" && until !== undefined ? { ...named, until } : named);
+        const { ids, machineId } = target;
+        // Unarchiving loses nothing: it takes no time.
+        together.set(
+          "",
+          action === "delete" ? target : { ids, ...(machineId !== undefined ? { machineId } : {}) },
+        );
       } else {
         const held = machinesOfHeld();
         for (const [id, row] of get().selection.picked) {
@@ -553,11 +562,12 @@ export function createArchiveStore(
         }
       }
       const out: ArchivedSessionsBatch[] = [];
-      for (const { ids, until, machineId } of together.values()) {
+      for (const { ids, until, evenInUse, machineId } of together.values()) {
         for (let i = 0; i < ids.length; i += BATCH_MAX) {
           out.push({
             sessionIds: ids.slice(i, i + BATCH_MAX),
             ...(until !== undefined ? { until } : {}),
+            ...(evenInUse === true ? { evenInUse } : {}),
             ...(machineId !== undefined ? { machineId } : {}),
           });
         }

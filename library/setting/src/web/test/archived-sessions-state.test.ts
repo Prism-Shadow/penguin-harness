@@ -673,6 +673,11 @@ describe("the archive page", () => {
       await store.getState().remove({ kind: "ids", ids: ["a-01"], until });
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-01"], until });
       expect(ids(rows)).toContain("a-01");
+      // One shown running goes with its time too, and says that it may be stopped.
+      const running = { kind: "ids", ids: ["a-02"], until, evenInUse: true } as const;
+      fetch.requests.length = 0;
+      await store.getState().remove({ ...running, ids: ["a-02"] });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-02"], until, evenInUse: true });
       // Unarchiving loses nothing, and takes no time.
       await store.getState().unarchive({ kind: "ids", ids: ["a-01"], until });
       expect(ids(rows)).not.toContain("a-01");

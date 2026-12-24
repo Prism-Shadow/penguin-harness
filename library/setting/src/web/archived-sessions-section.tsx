@@ -85,9 +85,9 @@ interface PendingDelete {
   title?: string;
 }
 
-/** Whether a row's own delete stops a run: one shown running goes without a time (see rowDelete). */
+/** Whether a delete stops a run: a row's own, of a row shown running. */
 const stopsRun = (target: ArchiveTarget): boolean =>
-  target.kind === "ids" && target.until === undefined;
+  target.kind === "ids" && target.evenInUse === true;
 
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
@@ -338,15 +338,19 @@ function ArchiveGroup({
   const machine = group.machineAlias ?? null;
   const shown = shownRows(rows);
   /** One row's own action, on the server the group is on. */
-  const rowTarget = (sessionId: string): ArchiveTarget => ({
-    kind: "ids",
+  const rowTarget = (sessionId: string) => ({
+    kind: "ids" as const,
     ids: [sessionId],
     ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
   });
   /** A row's own delete, of the row as it stands here; one shown running is stopped and deleted. */
   const rowDelete = (s: SessionInfo): ArchiveTarget => {
-    const until = rows !== undefined && s.status === "idle" ? rowTime(rows, s) : undefined;
-    return { ...rowTarget(s.sessionId), ...(until !== undefined ? { until } : {}) };
+    const until = rows === undefined ? undefined : rowTime(rows, s);
+    return {
+      ...rowTarget(s.sessionId),
+      ...(until !== undefined ? { until } : {}),
+      ...(s.status !== "idle" ? { evenInUse: true } : {}),
+    };
   };
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
