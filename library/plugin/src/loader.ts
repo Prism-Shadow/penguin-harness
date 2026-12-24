@@ -658,7 +658,8 @@ const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-sta
 /**
  * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
  * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
- * same data. One a person installed resolves, and runs like any other.
+ * same data. The registry listing leaves it out too: an index that still has it would offer an
+ * install that does nothing here. One a person installed resolves, and runs like any other.
  */
 export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
   return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;

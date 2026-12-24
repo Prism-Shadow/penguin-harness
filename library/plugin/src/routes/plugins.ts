@@ -107,6 +107,7 @@ import { indexMirrorRules } from "../mirror-settings.js";
 import type { OfflineArchive } from "../offline-archives.js";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
   PACKAGE_NAME,
   resolvePluginPackage,
   type PluginBase,
@@ -638,19 +639,24 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
    * server modules the build ships that nothing else lists. A published index is never waited
    * for: what it has in hand lists, and while its first fetch is out the shipped entries list
    * without it — at once, with the network slow or gone — and its own join on a later read, once
-   * the cache has them.
+   * the cache has them. A plugin the builds stopped shipping lists only while it is installed.
    */
   const listing = async () => {
-    const { entries, failures, pending, owners } = await mergeIndexesWithOwners(registries(), {
-      waitForNetwork: false,
-    });
+    const {
+      entries: indexed,
+      failures,
+      pending,
+      owners,
+    } = await mergeIndexesWithOwners(registries(), { waitForNetwork: false });
+    const here = bases();
+    const entries = indexed.filter((entry) => !isFormerBuiltin(entry.name, here));
     const listed = new Set(entries.map((e) => e.name));
     const own = await prefixEntries(prefix(), listed);
     for (const entry of own) {
       listed.add(entry.name);
       if (!owners.has(entry.name)) owners.set(entry.name, localPrefixOwner);
     }
-    const shipped = await shippedEntries(bases(), listed);
+    const shipped = await shippedEntries(here, listed);
     for (const entry of shipped) {
       if (!owners.has(entry.name)) owners.set(entry.name, localShippedOwner);
     }

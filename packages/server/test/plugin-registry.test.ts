@@ -694,6 +694,39 @@ describe("the registry routes", () => {
     expect(res.status).toBe(404);
   });
 
+  it("lists a plugin that only earlier builds shipped while it is installed here, and not to install", async () => {
+    const former = "@penguinharness/agent-state-git";
+    const dir = await mkdtemp(path.join(tmpdir(), "penguin-former-"));
+    const { registry } = stubRegistry("https://index.test/index.json", [
+      VALID_ENTRY,
+      { ...VALID_ENTRY, name: former, version: "0.2.23" },
+    ]);
+    const app = pluginRegistryRoutes({
+      registries: [registry],
+      bases: () => [{ file: path.join(dir, "package.json"), builtin: false }],
+    });
+    const names = async (query: string) =>
+      ((await (await app.request(`/${query}`)).json()) as PluginIndexResponse).plugins.map(
+        (entry) => entry.name,
+      );
+    const readme = () => app.request(`/readme?name=${encodeURIComponent(former)}`);
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name]);
+    expect(await names("")).toEqual([VALID_ENTRY.name]);
+    expect((await readme()).status).toBe(404);
+
+    // Installed by a person: it is there to see, and to uninstall.
+    const dest = path.join(dir, "node_modules", ...former.split("/"));
+    await mkdir(dest, { recursive: true });
+    await writeFile(
+      path.join(dest, "package.json"),
+      JSON.stringify({ name: former, version: "0.2.23", type: "module", main: "index.js" }),
+    );
+    await writeFile(path.join(dest, "index.js"), "export default {};");
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name, former]);
+    expect((await readme()).status).toBe(200);
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("requires the name", async () => {
     const admin = await loginAdmin(t.app);
     expect((await apiClient(t.app, admin.cookie).get("/api/plugins/registry/readme")).status).toBe(
