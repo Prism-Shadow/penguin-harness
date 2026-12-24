@@ -1280,7 +1280,13 @@ function RowFigures({
 /** A stacked row's last line: its state, then its figures. */
 function RowReadings({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn("flex min-w-0 flex-wrap items-center gap-x-3 text-xs", STACKED, className)}>
+    <span
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+        STACKED,
+        className,
+      )}
+    >
       {children}
     </span>
   );
@@ -1750,8 +1756,9 @@ function SessionRows({
                 <span aria-hidden className="size-6 shrink-0" />
               )}
               <div className="flex min-w-0 items-center gap-2">
-                <span className="min-w-0 font-medium text-foreground">
-                  <Truncate>{sessionTitle}</Truncate>
+                {/* Whole at every width: on a phone it goes on in a second line. */}
+                <span className="min-w-0 font-medium wrap-anywhere text-foreground">
+                  {sessionTitle}
                 </span>
                 <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
               </div>
