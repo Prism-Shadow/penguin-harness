@@ -9,7 +9,7 @@
  *   on its hue; the default drawing for the app's id when it names none, names an id Lucide lacks,
  *   or names an image (the earlier form), which no tile draws.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
- *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
+ *   "Open full screen" in the tile's menu opens the full page with the way back to the app's window.
  * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
  *   reach, and its tile says it is running; a click on that tile brings back the
  *   same frame rather than a new one. Close ends the app: its frame is gone and its tile plain,
@@ -525,12 +525,14 @@ it("ends the apps of a Project when the viewer switches to another", async () =>
   expect(frame.isConnected).toBe(false);
 });
 
-it("opens an app full screen from its menu, carrying the way back to the App Center", async () => {
+it("opens an app full screen from its menu, carrying the way back to its window", async () => {
   const { router } = await open([workbench("board", { appCenter: { show: true, tab: "main" } })]);
   await rightClick(tileButton(key("board")));
   await click(menuItem(en.appCenter.menu.openFullScreen));
   expect(whereIs(router)).toBe(`/app/${PROJECT_ID}/${AGENT_ID}/board/main`);
-  expect(router.state.location.state).toEqual({ returnTo: "/apps" });
+  expect(router.state.location.state).toEqual({
+    returnTo: `/apps?app=${encodeURIComponent(key("board"))}`,
+  });
 });
 
 it("opens the Agent's Workbenches sub-page from a tile's View in agent settings", async () => {

@@ -26,6 +26,7 @@ import {
   subscribeCompanyResync,
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const message = (over: Partial<OrgChannelMessage> = {}): OrgChannelMessage => ({
   id: "m-1",
@@ -309,6 +310,26 @@ describe("forgetting an organization the list no longer holds", () => {
       expect(store.getState().currentOrgKey).toBe("p1/acme");
       expect(store.getState().lastOrgKey).toBe("p1/acme");
     }
+  });
+});
+
+describe("the first list of organizations", () => {
+  it("names a Project's own as soon as they are there, and counts as read once all answered", async () => {
+    let slow = (_: Response): void => {};
+    const answers: Record<string, Response | Promise<Response>> = {
+      "/api/projects/p1/organizations": json({ organizations: [summary("p1", "acme")] }),
+      "/api/projects/p2/organizations": new Promise((resolve) => (slow = resolve)),
+    };
+    stubFetch(({ path }) => answers[path] ?? apiError(404, "not_found"));
+    const store = createCompanyStore();
+    const names = () => store.getState().organizations.map((o) => o.orgId);
+    const read = store.getState().reloadOrganizations(["p2", "p1"]);
+    await vi.waitFor(() => expect(names()).toEqual(["acme"]));
+    expect(store.getState().orgsLoaded).toBe(false);
+    slow(json({ organizations: [summary("p2", "other")] }));
+    await read;
+    expect(names()).toEqual(["other", "acme"]);
+    expect(store.getState().orgsLoaded).toBe(true);
   });
 });
 
