@@ -381,8 +381,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // id here, the sidebar gains a row, and the view opens on it.
   await page.getByRole("button", { name: "新建频道", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "新建频道" })).toBeVisible();
-  await page.getByRole("textbox", { name: /^频道 id/ }).fill("site");
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Site launch");
+  // The id is made from the name; this one is written, under its own heading.
+  await page.getByRole("button", { name: "自定频道 id" }).click();
+  await page.getByRole("textbox", { name: /^频道 id/ }).fill("site");
   await page.getByRole("textbox", { name: /^主题/ }).fill("站点从零到上线的一切");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page).toHaveURL(/channels\/site/);
