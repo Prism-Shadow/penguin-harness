@@ -308,7 +308,7 @@ export function TerminalPanel({
       data-testid="terminal-panel"
       value={shown}
       onValueChange={(id: string) => selectTerminal(id, scope)}
-      // ui-allow page-background, hand-frame: a terminal is read on its own light or dark, not on a picture
+      // ui-allow page-background: a terminal is read on its own light or dark, not on a picture
       className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}
       style={chrome.root.style}
     >

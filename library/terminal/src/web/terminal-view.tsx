@@ -966,7 +966,6 @@ export function TerminalView({
           onContextMenu={(event) => {
             if (menu.current === null) event.preventBaseUIHandler();
           }}
-          // ui-allow hand-frame: a terminal is read on its own light or dark, not on a picture
           className={`min-h-0 flex-1 overflow-hidden bg-background text-foreground ${coarsePointer ? "touch-none" : ""}`}
         />
       </RowContextMenu>

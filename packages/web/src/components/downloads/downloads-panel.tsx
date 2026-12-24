@@ -43,6 +43,7 @@ import {
   ItemMedia,
   ItemTitle,
   Progress,
+  Separator,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -300,7 +301,7 @@ export function DownloadsPanel() {
         "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0",
       )}
     >
-      <CardHeader className="min-h-10 items-center border-b py-1.5 pe-1.5">
+      <CardHeader className="min-h-10 items-center py-1.5 pe-1.5">
         <CardTitle>
           <h2
             id={headingId}
@@ -332,6 +333,7 @@ export function DownloadsPanel() {
           />
         </CardAction>
       </CardHeader>
+      {items.length > 0 && <Separator />}
       {items.length > 0 && (
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <ItemGroup aria-label={S.downloads.list} className="gap-0 divide-y">
