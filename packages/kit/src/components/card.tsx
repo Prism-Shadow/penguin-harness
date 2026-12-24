@@ -8,9 +8,9 @@ import { part } from "../lib/part"
 
 /**
  * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one
- * target as a whole (a stretched link or button inside it): it floats at shadow-4 and lifts to
- * shadow-8 under the pointer. An EntityCard with a stretched title and an `interactive` Item
- * take the same recipe.
+ * target as a whole (a stretched link or button inside it): under the pointer its ground takes
+ * the hover wash. It has no shadow and doesn't lift. An EntityCard with a stretched title and an
+ * `interactive` Item take the same recipe.
  */
 function Card({
   className,

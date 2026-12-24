@@ -722,13 +722,13 @@
     @apply gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
-  /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
-     filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
-     pressed, back to shadow-4 with the pressed wash. The change fades on effects.fast (the wash is an
-     inset shadow, MOTION below). A flat card keeps the ring alone. An EntityCard with a stretched
-     title and an interactive Item are interactive cards too. */
+  /* An interactive card (one target as a whole: a stretched link or button inside) answers with its
+     ground: the hover wash over the fill, the pressed wash while pressed, faded on effects.fast (an
+     inset shadow, MOTION below). It keeps the ring alone and never lifts: no edge with a small
+     shadow (DESIGN.md, Elevation). An EntityCard with a stretched title and an interactive Item are
+     interactive cards too. */
   .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
-    @apply relative shadow-4 hover:shadow-8 active:shadow-4 has-focus-visible:ring-2 has-focus-visible:ring-ring;
+    @apply relative shadow-none has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 
   .pk-card-header {
@@ -1655,6 +1655,10 @@
 
   .pk-item-variant-default {
     @apply border-transparent;
+  }
+
+  .pk-item-variant-default[data-interactive] {
+    @apply border-border;
   }
 
   .pk-item-variant-outline {
@@ -7387,9 +7391,8 @@
     transition-property: translate, scale, opacity, background-color, color !important;
   }
 
-  /* An interactive card's hover and press: shadow-4 to shadow-8 and the wash over its fill, drawn
-     as an inset shadow so both are one interpolable box-shadow (a background-image wash cannot
-     fade). The muted shapes in it take the same wash (MARK: Entity Card). */
+  /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which
+     fades (a background-image wash cannot). The muted shapes in it take the same wash (MARK: Entity Card). */
   :is(.pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]) {
     --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
     transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
