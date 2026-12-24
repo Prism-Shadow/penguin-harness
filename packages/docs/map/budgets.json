@@ -21,7 +21,7 @@
   },
   {
     "key": "skills",
-    "limit": 35,
-    "reason": "What exists on 2026-12-24, when this limit began: the Skills of the built-in plugins and of `.agents/skills`."
+    "limit": 37,
+    "reason": "What exists on 2026-12-24, when this limit began: the Skills of the plugins that ship with the product."
   }
 ]
