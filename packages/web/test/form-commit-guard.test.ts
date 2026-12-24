@@ -48,6 +48,11 @@ const appKey = (file: SourceFile) => appKeyOf(file.id);
 /** [module, component, why its dialog closes without the guard]. */
 const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   [
+    "library/setting/src/web/own-theme-page.tsx",
+    "NameDialog",
+    "asks only what the theme is to be called: a close goes back to the page, which still holds the theme as unsaved",
+  ],
+  [
     "library/organization/src/web/company/employee-dialogs.tsx",
     "FormDialog",
     "the shared frame of the hire and edit dialogs: it closes through its onRequestClose prop, and every caller passes its useGuardedClose",
@@ -76,6 +81,14 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "library/model/src/web/models/models-page.tsx",
     "ModelOAuthDialog",
     "an authorization flow: closing abandons the flow, and its one code field is submitted by its own button",
+  ],
+];
+
+/** [module, why its Save in a shell scope is never in flight]. */
+const SAVED_AT_ONCE: ReadonlyArray<readonly [string, string]> = [
+  [
+    "library/setting/src/web/own-theme-page.tsx",
+    "the Save writes to the browser's storage and is done, or refused, before the press returns; the account follows by itself",
   ],
 ];
 
@@ -375,7 +388,10 @@ describe("the settings commit model in the source", () => {
   });
 
   it("holds the Settings and Project settings dialogs' close while a page's Save is in flight", () => {
-    const saves = SCAN.files.filter(inReach).flatMap(shellScopeSaves);
+    const saves = SCAN.files
+      .filter(inReach)
+      .filter((file) => !listed(SAVED_AT_ONCE, appKey(file)))
+      .flatMap(shellScopeSaves);
     // The pages exist and are found: a renamed scope must not turn this check into a no-op.
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.filter((s) => !s.held).map((s) => s.where)).toEqual([]);

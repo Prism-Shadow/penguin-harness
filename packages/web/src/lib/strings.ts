@@ -1335,7 +1335,7 @@ export const zh = {
       info: "只存你改过的，其余跟随原主题。",
       start: "自定义",
       startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
-      mine: (base: string) => `我的 · 基于${base}`,
+      mine: (base: string) => `我的，基于${base}`,
       row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
       edit: "编辑",
       copy: "另存一份",
@@ -1379,7 +1379,7 @@ export const zh = {
       accentFaint: (ratio: number) =>
         `强调色和主区的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
       adjust: "自动调整",
-      themeFont: (name: string) => `随主题 · ${name}`,
+      themeFont: (name: string) => `随主题：${name}`,
       covered: "“外观”里选的字体盖过了这里。",
       uncover: "改回随主题",
       accentCovered: "“外观”里选的强调色盖过了这里。",
