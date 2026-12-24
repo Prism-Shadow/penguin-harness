@@ -104,6 +104,7 @@ describe("parsePluginIndex", () => {
           {
             ...VALID_ENTRY,
             localInstall: { version: "9.9.9", libraryOnly: true, updateAvailable: false },
+            onlyOn: ["win32"],
           },
         ],
         "published",
@@ -836,6 +837,17 @@ describe("cachedRegistry", () => {
     expect(state.calls).toBe(2);
   });
 
+  it("fetches again at once after a person asked to", async () => {
+    const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
+    state.fail = "network down";
+    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => 0 });
+    await expect(cached.index()).rejects.toThrow(/network down/);
+    state.fail = null;
+    cached.askAgain?.();
+    expect(await cached.index()).toEqual([VALID_ENTRY]);
+    expect(state.calls).toBe(2);
+  });
+
   it("starts from a parked document and hands it back for parking", async () => {
     const { registry, state } = stubRegistry("remote", []);
     state.fail = "network down";
@@ -1168,6 +1180,16 @@ describe("the route's own merge", () => {
     expect(body.failures).toEqual([{ source: "dead", error: "published index answered HTTP 404" }]);
   });
 
+  it("names the systems of a package this machine cannot run, and of no other", async () => {
+    const here = { ...published, os: [process.platform] };
+    const away = { ...published, name: "@example/penguin-plugin-away", os: ["sunos"] };
+    const routes = pluginRegistryRoutes({
+      registries: [stubRegistry("published", [here, away]).registry],
+    });
+    const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
+    expect(body.plugins.map((entry) => entry.onlyOn)).toEqual([undefined, ["sunos"]]);
+  });
+
   it("drops the icons of a published document a previous App fetched and parked", async () => {
     const offline = fakeFetch(() => {
       throw new TypeError("fetch failed");
@@ -1432,6 +1454,19 @@ describe("the route's own merge", () => {
 
       await vi.advanceTimersByTimeAsync(INDEX_RETRY_MS);
       await read(routes);
+      expect(remote.calls.length).toBeGreaterThan(fetched);
+    });
+
+    it("fetches again at once when the reader asks for it", async () => {
+      const remote = fakeFetch(() => {
+        throw fetchFailed("ETIMEDOUT");
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.runAllTimersAsync();
+      const fetched = remote.calls.length;
+      await routes.request("/?retry=1");
+      await vi.runAllTimersAsync();
       expect(remote.calls.length).toBeGreaterThan(fetched);
     });
   });

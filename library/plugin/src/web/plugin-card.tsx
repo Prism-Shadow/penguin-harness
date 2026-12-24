@@ -881,7 +881,7 @@ export function PluginCard(props: PluginCardProps) {
     const mod = row.module;
     const held = props.busy || props.blocked;
     const out: RowActionItem[] = [];
-    if (opener !== null)
+    if (opener !== null && agentContent)
       out.push({
         id: "install-more",
         label: S.plugins.market.installOnAnother,
@@ -993,7 +993,8 @@ export function PluginCard(props: PluginCardProps) {
           onClick={opener.run}
         />,
       );
-    else out.push(manage);
+    // An Agent may have the plugin's Skill while the server doesn't run its module yet.
+    if (opener === null || serverStep === "enable" || serverStep === "ask") out.push(manage);
     if (plugin !== undefined && behind.length > 0) {
       const label = S.plugins.updateOnAgents(behind.length);
       out.push(

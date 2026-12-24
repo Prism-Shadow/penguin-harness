@@ -62,7 +62,7 @@ test("a server install and two Agent installs can be managed independently from 
   await guide.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
   await row.locator("[data-store-open]").click();
-  await page.getByRole("button", { name: "Install on Agent " + name, exact: true }).click();
+  await page.getByRole("button", { name: "Install on another Agent", exact: true }).click();
   await guide.locator("[data-guide-change]").click();
   await guide.getByRole("radio", { name: "Step helper", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
@@ -121,13 +121,14 @@ test("a server install and two Agent installs can be managed independently from 
   await confirmAgent.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
   // The detail's Uninstall from server, an admin's, removes the package for every Agent.
-  const remove = page.getByRole("button", { name: "Uninstall from server · " + name, exact: true });
+  const more = page.getByRole("button", { name: "More actions for " + title, exact: true });
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
   const readable = socket.answer("GET", /^\/api\/admin\/plugins\/holders\?/, {
     status: 409,
     body: { error: { code: "busy", message: "Please retry" } },
   });
-  await remove.click();
+  await more.click();
+  await page.getByRole("menuitem", { name: /^Uninstall from server/ }).click();
   const confirmServer = page.getByRole("dialog", {
     name: "Uninstall " + title + " from the server",
     exact: true,
@@ -190,9 +191,10 @@ test("an administrator activates the bundled Computer Use module from the market
   // The detail has an address of its own.
   await page.goto("/plugins?plugin=computer-use");
   expect((await status())?.active).toBe(true);
-  await page
-    .getByRole("button", { name: "Remove from this Project · computer-use", exact: true })
-    .click();
+  const more = page.getByRole("button", { name: "More actions for Computer Use", exact: true });
+  const remove = page.getByRole("menuitem", { name: /^Remove from this Project/ });
+  await more.click();
+  await remove.click();
   await page
     .getByRole("alertdialog", { name: "Remove computer-use from this Project", exact: true })
     .getByRole("button", { name: "Remove from this Project", exact: true })
@@ -200,9 +202,9 @@ test("an administrator activates the bundled Computer Use module from the market
   await expect.poll(status).toBeUndefined();
   await page.goto("/plugins");
   await row.locator("[data-store-open]").click();
-  await expect(
-    page.getByRole("button", { name: "Remove from this Project · computer-use", exact: true }),
-  ).toHaveCount(0);
+  await more.click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await expect(remove).toHaveCount(0);
 });
 
 test("a batch download goes on when the market is left", async ({ page }) => {
@@ -320,7 +322,7 @@ for (const lang of ["en", "zh"]) {
     await page.locator('[data-plugin="data-analysis"] [data-store-open]').click();
     await page
       .getByRole("button", {
-        name: (english ? "Install on Agent " : "安装到 Agent ") + "data-analysis",
+        name: english ? "Install on another Agent" : "安装到其他 Agent",
         exact: true,
       })
       .click();

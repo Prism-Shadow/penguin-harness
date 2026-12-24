@@ -77,7 +77,7 @@ test("the plugin sources open from the market and lead back to it as it was", as
 test("a plugin's options open from its card and lead back to the market", async ({ page }) => {
   await page.goto("/plugins");
   const card = page.locator('[data-plugin="task-manager"]').first();
-  await card.getByRole("button", { name: /的操作$/ }).click();
+  await card.click({ button: "right" });
   await page.getByRole("menuitem", { name: "选项" }).click();
   await expect(page).toHaveURL(/\/settings\/plugins\/@penguinharness\/task-manager$/);
   await page.getByRole("navigation", { name: "面包屑" }).getByRole("link").first().click();

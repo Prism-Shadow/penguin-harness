@@ -4329,8 +4329,6 @@ export const zh = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `检测到变更：${updated} 个可更新`,
     updateNow: "现在更新",
     builtin: "内置",
     builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
@@ -4372,13 +4370,8 @@ export const zh = {
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",
-      updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} 个可升级`,
-      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
-      noticeUpgrade: "升级",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */
@@ -4756,8 +4749,6 @@ export const zh = {
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** A sub-page's way back (plugin sources, module requests). */
     backToMarket: "回到插件市场",
-    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
-    cardMenu: (title: string) => cjk`${title} 的操作`,
     details: "详情",
     options: "选项",
     pageDesc:
@@ -4820,10 +4811,6 @@ export const zh = {
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "插件布局",
-    cardsLayout: "卡片视图",
-    listLayout: "列表视图",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
     /** The sort select: its accessible name and its options. */
@@ -5000,8 +4987,6 @@ export const zh = {
     replaceAction: "替换",
     /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
     usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
-    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
-    marketServerInstalled: "服务端已装",
     /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
     manageInstall: "管理安装",
     /** The Files tab of a plugin whose listing came back empty. */
@@ -5023,8 +5008,6 @@ export const zh = {
     noQuickAction: "这个插件没有快速开始示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速开始。",

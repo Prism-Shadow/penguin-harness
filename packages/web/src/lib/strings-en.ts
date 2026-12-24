@@ -4058,8 +4058,6 @@ export const en: Strings = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `Changes detected: ${updated} to update`,
     updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
@@ -4103,13 +4101,8 @@ export const en: Strings = {
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
-      updatable: "update available",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} can be updated`,
-      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
-      noticeUpgrade: "Update",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,
@@ -4502,7 +4495,6 @@ export const en: Strings = {
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     backToMarket: "Back to Plugins",
-    cardMenu: (title) => `Actions for ${title}`,
     details: "Details",
     options: "Options",
     pageDesc:
@@ -4575,10 +4567,6 @@ export const en: Strings = {
     showAllResults: "Show all results",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "Featured",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "Plugin layout",
-    cardsLayout: "Card view",
-    listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
     /** The sort select: its accessible name and its options. */
@@ -4763,8 +4751,6 @@ export const en: Strings = {
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
       n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
-    marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
-    marketServerInstalled: "Installed on server",
     /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
     manageInstall: "Manage install",
     /** The Files tab of a plugin whose listing came back empty. */
@@ -4787,8 +4773,6 @@ export const en: Strings = {
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",
