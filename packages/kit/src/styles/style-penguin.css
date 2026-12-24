@@ -5208,7 +5208,7 @@
     }
 
     :root[data-vibrancy] & .pk-app-shell {
-      background-color: var(--sidebar-vibrant);
+      background-color: var(--sidebar-tint, var(--sidebar-vibrant));
     }
 
     :root[data-vibrancy] & .pk-app-shell-body [data-slot="sidebar-container"] {

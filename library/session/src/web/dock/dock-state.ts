@@ -167,10 +167,11 @@ interface ScopeLayout {
   /** What the page tabs show, by tab key. An entry without its tab is left over and means nothing. */
   pages: Map<string, DockedPage>;
   /**
-   * The person unfolded the sidebar beside the open right dock, where there is no room for both:
-   * they stand together until the dock closes or the sidebar is folded by hand.
+   * The person opened the sidebar where there was no room for it beside the open right dock, so the
+   * dock is kept back, over a reload too: until it is asked for, there is room for both, or the
+   * sidebar goes by hand.
    */
-  bothHeld: boolean;
+  sidebarFirst: boolean;
 }
 
 function emptyScope(): ScopeLayout {
@@ -180,7 +181,7 @@ function emptyScope(): ScopeLayout {
     focus: "bottom",
     shell: null,
     pages: new Map(),
-    bothHeld: false,
+    sidebarFirst: false,
   };
 }
 
@@ -325,7 +326,8 @@ function sanitizeScope(key: string, stored: unknown): ScopeLayout {
     focus: scope.focus === "right" ? "right" : "bottom",
     shell: typeof scope.shell === "string" && scope.shell !== "" ? scope.shell : null,
     pages: new Map([...kept].map(([tab, { page }]) => [tab, page])),
-    bothHeld: right.open && scope.bothHeld === true,
+    // `bothHeld`: until 2026-12-24 both stood there, the dock squeezed.
+    sidebarFirst: right.open && (scope.sidebarFirst === true || scope.bothHeld === true),
   };
   const loans = new Map<string, { id: string; borrowed: boolean }>();
   for (const [tab, { native }] of kept)
@@ -434,7 +436,8 @@ export function attachDockPage(key: string, nativeId: string | null, sameScope: 
     } else if (tab !== position || sameScope) openDockPage(key, nativeId, position);
     else activateTab(key);
   };
-  if (asker ? asker.offered : !atStart) offer(show);
+  // After a reload it comes as it was left: away, too, where the sidebar took its place.
+  if (asker ? asker.offered : !atStart || layout.sidebarFirst) offer(show);
   else show();
   return isDockVisible(position);
 }
@@ -554,7 +557,7 @@ function savedScope(s: ScopeLayout) {
     focus: lost ? (beforePageFocus.get(s) ?? s.focus) : s.focus,
     ...(s.shell !== null ? { shell: s.shell } : {}),
     ...(Object.keys(pages).length ? { pages } : {}),
-    ...(s.bothHeld ? { bothHeld: true } : {}),
+    ...(s.sidebarFirst ? { sidebarFirst: true } : {}),
   };
 }
 
@@ -640,25 +643,39 @@ let atStart = true;
 function settleKeptBack(): void {
   keptBack.delete(layout);
   if (sidebarRoom().folds) keptBack.add(layout);
+  else layout.sidebarFirst = false;
+}
+
+/** The right dock is on screen again. */
+function bring(): void {
+  keptBack.delete(layout);
+  layout.sidebarFirst = false;
+  persist();
+  notify();
 }
 
 /** What is kept back comes once the window has room for both, and not as it gets narrower. */
 function bringIfRoom(): void {
   if (!keptBack.delete(layout)) return;
-  if (sidebarRoom().fits) notify();
+  if (sidebarRoom().fits) bring();
   else keptBack.add(layout);
 }
 
-/** The person unfolded the sidebar beside the open right dock, or folded it again. */
-export function holdBoth(on: boolean): void {
-  if (on === layout.bothHeld) return;
-  layout.bothHeld = on;
+/**
+ * The person opened the sidebar, and there is no room for it beside the right dock: the dock is
+ * kept back, open in the record, with everything in it as it is.
+ */
+export function giveSidebarRoom(): void {
+  if (!isDockVisible("right")) return;
+  keptBack.add(layout);
+  layout.sidebarFirst = true;
   persist();
   notify();
 }
 
-export function areBothHeld(): boolean {
-  return layout.bothHeld;
+/** The person put the sidebar away: a dock that is kept back for it, however it came to be, comes. */
+export function sidebarPutAway(): void {
+  if (isDockKeptBack()) bring();
 }
 
 /** The person went to another page (DockScope). */
@@ -669,6 +686,11 @@ export function leaveStart(): void {
 /** The shell says what room there is; asked whenever a dock opens without a press. Returns its end. */
 export function keepDockBack(room: SidebarRoom): () => void {
   sidebarRoom = room;
+  // What went for the sidebar before a reload: the window is wider now, or the sidebar away.
+  if (keptBack.delete(layout)) {
+    if (room().folds) keptBack.add(layout);
+    else bring();
+  }
   window.addEventListener("resize", bringIfRoom);
   return () => {
     sidebarRoom = NO_SHELL;
@@ -704,7 +726,7 @@ function sharePutAway(from: ScopeLayout, to: ScopeLayout): void {
     if (away) to[position].open = false;
     to[position].putAway = away;
   }
-  if (!to.right.open) to.bothHeld = false;
+  if (!to.right.open) to.sidebarFirst = false;
 }
 
 /** Writes the live layout back into the scope map and persists it. */
@@ -780,7 +802,7 @@ function notify(): void {
 function commit(): void {
   // Whatever opened a dock, it is no longer put away.
   for (const area of [layout.right, layout.bottom]) if (area.open) area.putAway = false;
-  if (!layout.right.open) layout.bothHeld = false;
+  if (!keptBack.has(layout) || !layout.right.open) layout.sidebarFirst = false;
   const conversation = windowScopes.get(scope);
   if (conversation !== undefined) {
     const target = scopes[conversation] ?? emptyScope();
@@ -910,7 +932,10 @@ function switchScope(target: string, mayHandOver: boolean): void {
   if (!handedOver) markBroughtBack(layout, "return");
   // The incoming arrangement's fullscreen is checked against what it holds now.
   reconcileFullscreen();
-  if (!handedOver && !atStart) settleKeptBack();
+  if (!handedOver) {
+    if (!atStart) settleKeptBack();
+    else if (layout.sidebarFirst) keptBack.add(layout);
+  }
   notify();
 }
 
@@ -950,14 +975,16 @@ export function docksOnScreen(): boolean {
 
 // ------------------------------------------------------------------------------- narrow
 
+/** The window's width (px) from which the right dock and the bottom one are two. */
+export const MERGED_BELOW = 1024;
 /**
- * Below 1024px (the breakpoint the pre-dock panels used) the docks merge into one bottom
- * surface. The store owns the media query so every narrow-aware decision (merged active,
- * toggle semantics, the view models) lives in one place; components just render dockViews().
+ * Below {@link MERGED_BELOW} the docks merge into one bottom surface. The store owns the media
+ * query so every narrow-aware decision (merged active, toggle semantics, the view models) lives in
+ * one place; components just render dockViews().
  */
 let narrow = false;
 if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-  const query = window.matchMedia("(max-width: 1023.98px)");
+  const query = window.matchMedia(`(max-width: ${MERGED_BELOW - 0.02}px)`);
   narrow = query.matches;
   query.addEventListener("change", (event) => {
     narrow = event.matches;
@@ -1118,7 +1145,8 @@ function activate(position: DockPosition, key: string): void {
   const shown = isDockVisible(position);
   state.active = key;
   state.open = true;
-  if (position === "right" && !(offering && shown)) {
+  // What the app opens by itself neither folds the sidebar nor undoes the person's own choice of it.
+  if (position === "right" && !(offering && (shown || layout.sidebarFirst))) {
     keptBack.delete(layout);
     if (offering && sidebarRoom().folds) keptBack.add(layout);
   }
