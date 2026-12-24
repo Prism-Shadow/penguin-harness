@@ -86,6 +86,11 @@ export const OWNER_SEES = [
     breaks: "The end of a conversation slips away while a panel is resized",
   },
   {
+    spec: "reading-resize",
+    minutes: 0.6,
+    breaks: "The words being read are gone once the window has another width",
+  },
+  {
     spec: "resize-restyle",
     minutes: 0.2,
     breaks: "Dragging an edge costs more work in every frame than it should",

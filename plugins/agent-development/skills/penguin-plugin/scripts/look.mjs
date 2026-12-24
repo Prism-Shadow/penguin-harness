@@ -357,13 +357,62 @@ const add = (state, key, text) => {
   problems.set(kind, known);
 };
 
-async function look() {
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+/**
+ * Put into every document of a trial load. Until it is sealed the page works as ever, since it may
+ * need a socket to load; from then on nothing leaves through a socket or a worker, old or new.
+ */
+const SEALABLE = `(() => {
+  let sealed = false;
+  Object.defineProperty(window, "__seal", {
+    value() {
+      sealed = true;
+      for (let i = 0; i < length; i++) try { window[i].__seal(); } catch {}
+    },
+  });
+  class Deaf extends EventTarget {
+    readyState = 3; bufferedAmount = 0; port = new MessageChannel().port1;
+    send() {} postMessage() {} close() {} terminate() {}
+  }
+  const hush = (target, name) => {
+    const real = target?.[name];
+    if (real) target[name] = function (...args) { return sealed ? false : real.apply(this, args); };
+  };
+  for (const [name, says] of [["WebSocket", "send"], ["Worker", "postMessage"], ["SharedWorker"],
+    ["WebTransport"], ["WebSocketStream"], ["BroadcastChannel", "postMessage"]]) {
+    const Real = window[name];
+    if (!Real) continue;
+    if (says) hush(Real.prototype, says);
+    window[name] = new Proxy(Real, {
+      construct(target, args, self) {
+        if (sealed) return new Deaf();
+        const made = Reflect.construct(target, args, self);
+        if (name === "SharedWorker") hush(made.port, "postMessage");
+        return made;
+      },
+    });
+  }
+  hush(window.ServiceWorker?.prototype, "postMessage");
+  hush(Navigator.prototype, "sendBeacon");
+})()`;
+
+/**
+ * Opens the page and waits until it stands. `trial` is a load to type in, thrown away afterwards:
+ * it has a storage of its own, and once it is sealed, before anything is filled in or typed, it
+ * can only read, and only from the page's own address. Until then it loads as the first one did.
+ */
+async function open(trial = false) {
+  const { browserContextId } = trial ? await browser.send("Target.createBrowserContext") : {};
+  const { targetId } = await browser.send("Target.createTarget", {
+    url: "about:blank",
+    ...(trial ? { browserContextId } : {}),
+  });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
   const errors = [];
   let refused;
-  let typing = false;
+  let sealed = false;
+  let heldBack = 0;
+  const home = new URL(plainUrl ?? base).origin;
   browser.listen((message) => {
     if (message.sessionId !== sessionId) return;
     if (message.method === "Runtime.exceptionThrown") {
@@ -377,8 +426,13 @@ async function look() {
       const url = new URL(request.url);
       const writes = !/^(GET|HEAD|OPTIONS)$/.test(request.method);
       const ours = !plainUrl && url.origin === new URL(base).origin;
-      // Looking changes no setting of the user's, and what is typed as a trial is saved nowhere.
-      const kept = writes && (typing || (ours && /^\/api\/me\b/.test(url.pathname)));
+      if (sealed && (writes || url.origin !== home)) {
+        heldBack++;
+        page("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
+        return;
+      }
+      // Looking changes no setting of the user's.
+      const kept = writes && ours && /^\/api\/me\b/.test(url.pathname);
       // Only this server gets the token.
       const step = kept
         ? page("Fetch.fulfillRequest", {
@@ -408,6 +462,12 @@ async function look() {
     await page("Page.addScriptToEvaluateOnNewDocument", {
       source: "if (window === top) delete window.WebSocket;",
     });
+  if (trial) {
+    // It opens behind the first page, and keys go only where the focus is.
+    await page("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: SEALABLE });
+    await page("Network.setBypassServiceWorker", { bypass: true });
+  }
   await page("Fetch.enable", {
     patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }],
   });
@@ -432,6 +492,68 @@ async function look() {
   const frame = plainUrl ? "window" : 'document.querySelector("iframe").contentWindow';
   const inFrame = (expression) =>
     evaluate(`${frame}.eval(${JSON.stringify(`(async () => (${expression}))()`)})`);
+  await size(1440, 900);
+  const { errorText } = await page("Page.navigate", {
+    url:
+      plainUrl ??
+      new URL(`/app/${[project, agentId, workbenchId].map(encodeURIComponent).join("/")}`, base)
+        .href,
+  });
+  if (errorText) throw new Error(`the page did not open: ${errorText}`);
+  const readiness = `(() => { try { const w = ${frame}; const d = w.document; return w.location.href === "about:blank" || d.readyState === "loading" ? "no" : (d.body.innerText.trim() ? "shown" : "empty") + (d.readyState === "complete" ? "" : " so far"); } catch { return "no"; } })()`;
+  // A page in TSX is compiled when it is first asked for, which can take a while. A picture that
+  // never comes is waited for only so long.
+  let seen = "no";
+  const since = { shown: Infinity, empty: Infinity, any: Date.now() };
+  for (;;) {
+    seen = await evaluate(readiness).catch(() => "no");
+    if (seen !== "no" && refused)
+      throw new Error(`HTTP ${refused.status} for ${new URL(refused.url).pathname}`);
+    const now = Date.now();
+    since.shown = seen === "shown so far" ? Math.min(since.shown, now) : Infinity;
+    since.empty = seen === "empty" ? Math.min(since.empty, now) : Infinity;
+    if (seen === "shown" || now - since.shown > 20_000) break;
+    if (now - since.empty > 15_000) {
+      if (trial) return null;
+      add(
+        "wide",
+        "empty",
+        `The page shows nothing 15 seconds after it loaded, so no other size was looked at.${errors[0] ? ` ${errors[0]}` : ""}`,
+      );
+      return null;
+    }
+    if (now - since.any > 90_000) throw new Error("the page did not open within 90 seconds");
+    await wait(500);
+  }
+  // The app's own button over the page isn't part of the page.
+  if (!plainUrl)
+    await evaluate(
+      `document.head.append(Object.assign(document.createElement("style"), { textContent: "button{visibility:hidden!important}" })), 0`,
+    );
+  await wait(800);
+  await inFrame(`(${inPage})(), 0`);
+  const run = async (file) => {
+    const ran = await Promise.race([
+      evaluate(
+        `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(file, "utf8")}\n})()`)}).then(() => 0)`,
+      ),
+      limit(30_000, "stuck"),
+    ]);
+    if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
+    await wait(800);
+  };
+  const seal = async () => {
+    sealed = true;
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: "__seal()" });
+    await evaluate("__seal()");
+  };
+  return { page, size, evaluate, inFrame, run, errors, heldBack: () => heldBack, seal };
+}
+
+async function look() {
+  const opened = await open();
+  if (opened === null) return;
+  const { page, size, evaluate, inFrame, run, errors } = opened;
   const capture = async (clip) => {
     const { data } = await page("Page.captureScreenshot", { format: "png", clip });
     return Buffer.from(data, "base64");
@@ -455,55 +577,6 @@ async function look() {
         document.documentElement.classList.toggle("light", ${!on}), 0`);
   };
 
-  await size(1440, 900);
-  const { errorText } = await page("Page.navigate", {
-    url:
-      plainUrl ??
-      new URL(`/app/${[project, agentId, workbenchId].map(encodeURIComponent).join("/")}`, base)
-        .href,
-  });
-  if (errorText) throw new Error(`the page did not open: ${errorText}`);
-  const readiness = `(() => { try { const w = ${frame}; const d = w.document; return w.location.href === "about:blank" || d.readyState === "loading" ? "no" : (d.body.innerText.trim() ? "shown" : "empty") + (d.readyState === "complete" ? "" : " so far"); } catch { return "no"; } })()`;
-  // A page in TSX is compiled when it is first asked for, which can take a while. A picture that
-  // never comes is waited for only so long.
-  let seen = "no";
-  const since = { shown: Infinity, empty: Infinity, any: Date.now() };
-  for (;;) {
-    seen = await evaluate(readiness).catch(() => "no");
-    if (seen !== "no" && refused)
-      throw new Error(`HTTP ${refused.status} for ${new URL(refused.url).pathname}`);
-    const now = Date.now();
-    since.shown = seen === "shown so far" ? Math.min(since.shown, now) : Infinity;
-    since.empty = seen === "empty" ? Math.min(since.empty, now) : Infinity;
-    if (seen === "shown" || now - since.shown > 20_000) break;
-    if (now - since.empty > 15_000) {
-      add(
-        "wide",
-        "empty",
-        `The page shows nothing 15 seconds after it loaded, so no other size was looked at.${errors[0] ? ` ${errors[0]}` : ""}`,
-      );
-      return;
-    }
-    if (now - since.any > 90_000) throw new Error("the page did not open within 90 seconds");
-    await wait(500);
-  }
-  // The app's own button over the page isn't part of the page.
-  if (!plainUrl)
-    await evaluate(
-      `document.head.append(Object.assign(document.createElement("style"), { textContent: "button{visibility:hidden!important}" })), 0`,
-    );
-  await wait(800);
-  await inFrame(`(${inPage})(), 0`);
-  const run = async (file) => {
-    const ran = await Promise.race([
-      evaluate(
-        `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(file, "utf8")}\n})()`)}).then(() => 0)`,
-      ),
-      limit(30_000, "stuck"),
-    ]);
-    if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
-    await wait(800);
-  };
   if (script) await run(script);
 
   await inFrame("__look.atOnce()");
@@ -625,41 +698,114 @@ async function look() {
       );
   }
   if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
-  // What is typed must stay as typed, or the page must say why not.
-  const type = async () => {
-    typing = true;
-    for (let i = 0; i < 12; i++) {
-      const typed = await inFrame(`__look.typeInto(${i})`);
-      if (typed === null) break;
-      if (!typed) continue;
-      await page("Input.insertText", { text: typed });
-      await wait(200);
-      const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
-      if (problem) add("typing", problem.key, problem.text);
-    }
-    typing = false;
-  };
-  await type();
+  const fields = await inFrame("__look.fields().length");
+  let inForm = 0;
   // The app's main form comes last: nothing has to close it again.
-  if (!dialogScript) return;
-  try {
-    await run(dialogScript);
-    await inFrame("__look.still()");
-    if (!(await inFrame("__look.dialogOpen()")))
-      note =
-        'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
-  } catch (e) {
-    noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
-    return;
+  if (dialogScript) {
+    try {
+      await run(dialogScript);
+      await inFrame("__look.still()");
+      if (!(await inFrame("__look.dialogOpen()")))
+        note =
+          'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
+      await save("dialog", 1440, 900);
+      for (const { key, text } of await inFrame('__look.layout("dialog")'))
+        add("dialog", key, text);
+      await paint("dialog");
+      inForm = await inFrame("__look.fields().length");
+    } catch (e) {
+      noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
+    }
   }
-  await save("dialog", 1440, 900);
-  for (const { key, text } of await inFrame('__look.layout("dialog")')) add("dialog", key, text);
-  await paint("dialog");
-  await type();
+  await tryTyping(fields);
+  if (dialogScript && !noDialog) await tryTyping(inForm, dialogScript);
+}
+
+/** How long the fields that are like one tried before may take. */
+const REST_MS = 10_000;
+
+/**
+ * What is typed must stay as typed, or the page must say why not; and the page must stand it.
+ * `known` fields were seen in the first load; `opener` opens the form to type into first.
+ */
+async function tryTyping(known, opener) {
+  if (known === 0) return;
+  typing.fields += known;
+  let trial;
+  let who = "";
+  try {
+    trial = await open(true);
+    if (trial === null) {
+      typing.notes.push("The page showed nothing when it was opened once more to type into it.");
+      return;
+    }
+    await trial.seal();
+    // Its own saves are refused here; what it leaves on the screen is enough to type into.
+    if (script) await trial.run(script).catch(() => {});
+    if (opener) await trial.run(opener);
+    const { page, inFrame, errors } = trial;
+    const fields = await inFrame("__look.fields()");
+    typing.fields += Math.max(0, fields.length - known);
+    let held = 0;
+    let thrown = 0;
+    /** The page is gone, and still so after a second; a save that only this trial refused excuses it. */
+    const emptied = async () => {
+      const gone = () => inFrame(`__look.emptied(${errors.length > thrown})`);
+      if (!(await gone())) return false;
+      await wait(1000);
+      return (await gone()) && trial.heldBack() === held;
+    };
+    const blame = (which) =>
+      add(
+        "typing",
+        `emptied ${which}`,
+        `${which} empties the whole page as soon as one character is typed, so nothing on it can be used any more. In React this is mostly an event read inside a state update: take \`event.target.value\` before it.${
+          errors.length > thrown ? ` The error: ${errors[thrown]}`.slice(0, 220) : ""
+        }`,
+      );
+    let until = Infinity;
+    let last = [];
+    for (const field of fields) {
+      if (!field.first) until = Math.min(until, Date.now() + REST_MS);
+      if (Date.now() > until) break;
+      held = trial.heldBack();
+      thrown = errors.length;
+      who = field.who;
+      // The app keeps the keys until its frame has the focus.
+      if (!plainUrl) await trial.evaluate('document.querySelector("iframe").focus()');
+      const typed = await inFrame(`__look.typeInto(${field.n})`);
+      if (typed) {
+        await page("Input.insertText", { text: typed });
+        await wait(200);
+        if (await inFrame("__look.landed()")) typing.tried++;
+        if (await emptied()) return blame(who);
+        const problem = await inFrame(`__look.typed(${JSON.stringify(typed)})`);
+        if (problem) add("typing", problem.key, problem.text);
+      }
+      last = [...last.slice(-1), who];
+    }
+    // A page may fall a moment after the key.
+    if (last.length === 0) return;
+    await wait(800);
+    if (await emptied()) blame(last.join(" or "));
+  } catch (e) {
+    const left =
+      trial && !(await trial.inFrame("typeof __look").catch(() => null))?.match(/object/);
+    if (left && who) typing.tried++;
+    typing.notes.push(
+      left && who
+        ? `The page went to another address after typing into ${who}.`
+        : `Typing ended early: ${e instanceof Error ? e.message.split("\n")[0] : e}.`,
+    );
+  } finally {
+    // Ended without a farewell: a page that is closed may send what was typed.
+    if (trial) await Promise.race([trial.page("Page.crash").catch(() => {}), wait(300)]);
+  }
 }
 
 const saved = [];
 let note = "";
+const typing = { tried: 0, fields: 0, notes: [] };
 let noDialog = dialogScript
   ? ""
   : "no --dialog <open.js> was given, a script that opens the app's main form";
@@ -670,9 +816,14 @@ try {
     throw new Error("it took more than 5 minutes; the page or the machine is stuck");
   const found = [...problems.values()];
   const name = plainUrl ?? workbenchId;
+  const missed = typing.tried < typing.fields || typing.notes.length > 0;
   console.log(
     `Looked at ${name}: ${problems.has("empty") ? "1440 only" : "1440, 390 and 1200×560, largest text, light and dark, under the pointer, with Tab"}. ${
-      found.length === 0 ? "Nothing wrong found." : `${found.length} to repair:`
+      found.length === 0
+        ? missed
+          ? "No problem so far, but not every field was tried."
+          : "Nothing wrong found."
+        : `${found.length} to repair:`
     }`,
   );
   found.forEach(({ text, states, all }, i) =>
@@ -681,6 +832,9 @@ try {
     ),
   );
   if (note) console.log(note);
+  for (const said of typing.notes) console.log(said);
+  if (typing.tried < typing.fields)
+    console.log(`Typed into ${typing.tried} of ${typing.fields} fields; try the others yourself.`);
   if (noDialog && dialogScript) console.log(`The dialog was not looked at: ${noDialog}.`);
   if (pictures)
     console.log(
