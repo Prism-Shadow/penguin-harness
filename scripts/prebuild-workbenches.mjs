@@ -149,7 +149,9 @@ try {
     );
   }
 } catch (err) {
-  console.error(`[prebuild-workbenches] ${err.message}\n${log.split("\n").slice(-30).join("\n")}`);
+  // The reason last and in one line: it is what a build's log ends with.
+  const why = err.message.split("\n").join(" | ");
+  console.error(`${log.split("\n").slice(-30).join("\n")}\n[prebuild-workbenches] ${why}`);
   process.exitCode = 1;
 } finally {
   if (server.exitCode === null) server.kill("SIGTERM");
