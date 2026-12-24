@@ -293,7 +293,7 @@ export function SandboxGroup({
   machine: string | null;
   /** Reads the plugin pages again, with the settings that could not be read. */
   retry?: (() => Promise<void>) | undefined;
-} & Pick<ComponentProps<typeof PluginsSection>, "layout" | "waiting">) {
+} & Pick<NonNullable<ComponentProps<typeof PluginsSection>>, "layout" | "waiting">) {
   const navigate = useNavigate();
   return (
     <PluginsSection

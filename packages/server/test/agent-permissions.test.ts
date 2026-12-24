@@ -73,7 +73,7 @@ function ableBackend(): PluginHost {
   return host;
 }
 
-const tools = defaultSystemConfig().tools.builtin;
+const tools = defaultSystemConfig().tools?.builtin ?? [];
 const permissionOfTool = (name: string) => tools.find((tool) => tool.name === name)?.permission;
 
 /** What the approval boundary does with a call of the default toolset, under `mode`. */
@@ -89,7 +89,7 @@ async function decided(mode: ApprovalMode, name: string): Promise<Answer> {
       asked = true;
       registry.decide(call.payload.tool_call_id, "allow");
     },
-  })(toolCall({ tool_call_id: "call-1", name, arguments: "{}" }));
+  })(toolCall({ toolCallId: "call-1", name, arguments: "{}" }));
   const decision = await answer;
   if (asked) return "ask";
   return decision === "allow" ? "yes" : "no";
