@@ -181,6 +181,8 @@ function canScroll(event: Event, scroller: Element | null): boolean {
 /** How long what a line is held for must have stood still to be done: the groups that a search has set
  * off, or a new width (use-far-text.ts). On a slow machine the whole of it can take longer. */
 const LINE_SETTLES_MS = 1000;
+/** How long the view must have stood still for the word the reader is at to be looked for: longer than between two steps of a wheel. */
+const SCROLL_RESTS_MS = 120;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -852,6 +854,8 @@ export const MessageStream = memo(function MessageStream({
         filling?: boolean;
         touched?: boolean;
         height?: number;
+        /** Its word is still to be found, once it is back in its place (`restingLineRef`). */
+        inPassing?: boolean;
       })
     | null
   >(null);
@@ -1166,15 +1170,36 @@ export const MessageStream = memo(function MessageStream({
    * The word that a reader who has scrolled up is at. The browser holds the text by itself, but not
    * where the transcript's own sides change with its width, and it goes by a block, not by the rows
    * of words in it. The same word is kept from one width to the next: there and back moves nothing.
+   * To find it the page is asked what stands at one place after the other, which is too much for
+   * every frame of a scroll: while it runs only the line is noted (`inPassing`).
    */
-  const restingLineRef = useRef<(ReadingLine & { edges: Edges }) | null>(null);
+  const restingLineRef = useRef<(ReadingLine & { edges: Edges; inPassing: boolean }) | null>(null);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteLine = (el: HTMLDivElement): ReadingLine | null => {
-    const line = readingWord(el);
+    const inPassing = restTimerRef.current !== null;
+    const line = inPassing ? readingLine(el) : readingWord(el);
     // Between two widths the text may stand elsewhere already, and nobody has scrolled there.
     if (heldLineRef.current === null && el.clientWidth === widthRef.current)
-      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el) };
+      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el), inPassing };
     return line;
   };
+  /** The view has moved. Once it stands still the word is looked for. */
+  const noteWordAtRest = () => {
+    if (restTimerRef.current !== null) clearTimeout(restTimerRef.current);
+    restTimerRef.current = setTimeout(() => {
+      restTimerRef.current = null;
+      const el = scrollRef.current;
+      if (el !== null && el.scrollHeight > 0 && !follow.stick && heldLineRef.current === null)
+        noteLine(el);
+    }, SCROLL_RESTS_MS);
+  };
+  useEffect(
+    () => () => {
+      if (restTimerRef.current !== null) clearTimeout(restTimerRef.current);
+      restTimerRef.current = null;
+    },
+    [],
+  );
   /** The transcript has been laid out: at another width, the reader's word is held where it was. */
   const holdAtNewWidth = (el: HTMLDivElement) => {
     const width = el.clientWidth;
@@ -1413,6 +1438,7 @@ export const MessageStream = memo(function MessageStream({
     const isMoved = line !== null && !isRewrapping && Math.abs(el.scrollTop - line.put) > 1;
     if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) letLineGo(el);
     if (heldLineRef.current === null && !isRewrapping) restingLineRef.current = null;
+    noteWordAtRest();
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
@@ -1740,6 +1766,15 @@ export const MessageStream = memo(function MessageStream({
         lastTopRef.current = el.scrollTop;
         line.put = el.scrollTop;
         line.height = el.scrollHeight;
+        // The scroll was still running as the width changed: from this first width on it is the word.
+        if (line.inPassing) {
+          const word = readingWord(el);
+          line.inPassing = false;
+          if (word !== null) {
+            restingLineRef.current = { ...word, edges: seenEdges(el), inPassing: false };
+            Object.assign(line, restingLineRef.current);
+          }
+        }
         if (!line.filling && now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
