@@ -3,7 +3,7 @@
  * The switch shows what this device will do: on only where the account wants notices and the system
  * allows them here. "Try it" shows a real one and the row says what came of it.
  */
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Button,
   Item,
@@ -45,6 +45,12 @@ export function NoticeCard() {
   const [access, setAccess] = useState<NotificationAccess>(notificationPermission);
   const [asked, setAsked] = useState(false);
   const [tried, setTried] = useState<Tried | null>(null);
+  // A refusal is lifted in the system's settings, away from this window.
+  useEffect(() => {
+    const read = () => setAccess(notificationPermission());
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, []);
   const on = wanted && access === "granted";
   const title = S.notify.taskCompleteTitle;
   const body = S.notify.taskCompleteBody(T.preview.chat);
@@ -83,7 +89,8 @@ export function NoticeCard() {
             <Button
               variant="secondary"
               size="sm"
-              disabled={access === "unsupported"}
+              // Nothing would show; the line under the name says why.
+              disabled={access === "unsupported" || access === "denied"}
               onClick={() => {
                 setTried(null);
                 void tryNotice(title, body, PENGUIN_LOGO_URL).then((answer) => {

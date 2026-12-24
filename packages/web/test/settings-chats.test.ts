@@ -125,8 +125,17 @@ describe("trying a notification", () => {
     expect(readNotificationsEnabled()).toBe(false);
   });
 
+  it("offers no try while the system refuses, and says why, until it no longer does", async () => {
+    system("denied");
+    await open();
+    expect(tryIt().disabled).toBe(true);
+    expect(row("notifications").textContent).toContain("Your system blocks them");
+    system("granted");
+    await run(() => window.dispatchEvent(new Event("focus")));
+    expect(tryIt().disabled).toBe(false);
+  });
+
   for (const [what, permission, then, said] of [
-    ["the system refuses", "denied", "onshow", "Your system blocks them"],
     ["the prompt gets no answer", "default", "onshow", "got no answer"],
     ["the system does not show it", "granted", "onerror", "didn't show it"],
   ] as const) {
