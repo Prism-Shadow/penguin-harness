@@ -54,7 +54,7 @@ import {
 } from "../../../kit/src/themes/tokens.js";
 import type { ThemeModeName } from "../../../kit/src/themes/tokens.js";
 import { parseCssRules, selectorList, stripCssComments } from "../css-rules.js";
-import type { CssDeclaration } from "../css-rules.js";
+import type { CssDeclaration, ThemeSource } from "../css-rules.js";
 
 /** The layer the base pack's rules live in, under every other pack's. */
 export const BASE_LAYER = "@layer ui-base";
@@ -88,15 +88,6 @@ const CONTRACT = new Set<string>(TOKEN_NAMES);
 
 /** A recipe's private custom property, which is not a token. */
 const PRIVATE_PROPERTY = /^--_/;
-
-/** One stylesheet of a pack: where it lives (for the messages), its text, and its layer. */
-export interface ThemeSource {
-  /** The path relative to the pack's folder, `/`-separated. */
-  readonly file: string;
-  readonly css: string;
-  /** The layer the file is served in (`ui-theme`), or null for a file imported without one. */
-  readonly layer: string | null;
-}
 
 /** A relative `@import`, with the layer it serves the file in: `@import "./a.css" layer(ui-base);`. */
 const PACK_IMPORT = /@import\s+["'](\.{1,2}\/[^"']+)["'](?:\s+layer\(\s*([\w-]+)\s*\))?\s*;/g;

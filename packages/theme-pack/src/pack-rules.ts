@@ -16,9 +16,8 @@
  * in, so an indirection never hides a decoration from R1.
  */
 import { parseCssRules, selectorList } from "./css-rules.js";
-import type { CssDeclaration, CssStyleRule } from "./css-rules.js";
+import type { CssDeclaration, CssStyleRule, ThemeSource } from "./css-rules.js";
 import { GRADIENT_RECIPES } from "./gradient-recipes.js";
-import type { ThemeSource } from "./testing/theme-tokens.js";
 
 export const PACK_RULES = {
   R1: "decoration only on its homes: no image, gradient, mask or cut-out shape elsewhere (R1, R2)",

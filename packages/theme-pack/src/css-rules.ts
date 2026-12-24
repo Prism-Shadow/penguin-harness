@@ -149,3 +149,12 @@ export function normalizeSelector(selector: string): string {
     .replace(/\[\s*([\w-]+)\s*=\s*([\w-]+)\s*\]/g, '[$1="$2"]')
     .replace(/\[\s*([\w-]+)\s*=\s*"([^"]*)"\s*\]/g, '[$1="$2"]');
 }
+
+/** One stylesheet of a pack: where it lives (for the messages), its text, and its layer. */
+export interface ThemeSource {
+  /** The path relative to the pack's folder, `/`-separated. */
+  readonly file: string;
+  readonly css: string;
+  /** The layer the file is served in (`ui-theme`), or null for a file imported without one. */
+  readonly layer: string | null;
+}
