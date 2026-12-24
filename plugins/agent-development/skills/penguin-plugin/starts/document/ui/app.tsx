@@ -63,10 +63,9 @@ const blank = (): Quote => ({
 const en = {
   quote: "Quote",
   print: "Print or save as PDF",
-  save: "Save",
   saving: "Saving…",
   saved: "Saved",
-  notSaved: "Not saved. Your entries are still here. Try again.",
+  notSaved: "Not saved. Your entries are still here.",
   loadFailed: "The quote couldn't be loaded",
   again: "Try again",
   from: "From",
@@ -93,10 +92,9 @@ const TEXT: Record<KitLocale, typeof en> = {
   zh: {
     quote: "报价单",
     print: "打印或存为 PDF",
-    save: "保存",
     saving: "正在保存…",
     saved: "已保存",
-    notSaved: "没有保存。填写的内容还在，请重试。",
+    notSaved: "没有保存，填写的内容还在。",
     loadFailed: "报价单加载失败",
     again: "重试",
     from: "报价方",
@@ -139,22 +137,42 @@ function App() {
   const { t } = useText();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [failed, setFailed] = useState(false);
-  // The quote as the server has it: null as long as it has none.
+  // It saves itself. `kept` is the quote as the server has it, `refused` the one it didn't take.
   const [kept, setKept] = useState<Quote | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<Quote | null>(null);
+  const [stored, setStored] = useState(false);
 
   const load = () =>
     fetch("../api/quote")
       .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
       .then(
         (said: { quote: Quote | null }) => {
-          setKept(said.quote);
-          setQuote(said.quote ?? blank());
+          const now = said.quote ?? blank();
+          setStored(said.quote !== null);
+          setKept(now);
+          setQuote(now);
           setFailed(false);
         },
         () => setFailed(true),
       );
   useEffect(() => void load(), []);
+
+  async function save(sent: Quote) {
+    const answer = await fetch("../api/quote", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(sent),
+    }).catch(() => null);
+    if (!answer?.ok) return setRefused(sent);
+    setKept(sent);
+    setStored(true);
+  }
+  // Half a second after the last change; whatever is typed meanwhile is another quote.
+  useEffect(() => {
+    if (quote === null || quote === kept || quote === refused) return;
+    const soon = setTimeout(() => void save(quote), 500);
+    return () => clearTimeout(soon);
+  }, [quote, kept, refused]);
 
   if (failed)
     return (
@@ -188,19 +206,6 @@ function App() {
       },
     });
   }
-  async function save() {
-    // Whatever is typed meanwhile makes another quote, which isn't saved yet.
-    const sent = quote;
-    setSaving(true);
-    const answer = await fetch("../api/quote", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(sent),
-    }).catch(() => null);
-    setSaving(false);
-    if (answer?.ok) setKept(sent);
-    else toast.add({ title: t.notSaved });
-  }
 
   return (
     <PageFrame>
@@ -209,12 +214,19 @@ function App() {
           <PageHeaderTitle>{t.quote}</PageHeaderTitle>
         </PageHeaderContent>
         <PageHeaderActions>
-          {quote === kept ? (
-            <span className="text-sm text-muted-foreground">{t.saved}</span>
+          {quote === refused ? (
+            <>
+              <span role="alert" className="text-sm text-destructive">
+                {t.notSaved}
+              </span>
+              <Button variant="outline" onClick={() => void save(quote)}>
+                {t.again}
+              </Button>
+            </>
           ) : (
-            <Button variant="outline" disabled={saving} onClick={() => void save()}>
-              {saving ? t.saving : t.save}
-            </Button>
+            <span role="status" className="text-sm text-muted-foreground">
+              {quote !== kept ? t.saving : stored ? t.saved : null}
+            </span>
           )}
           <Button onClick={() => window.print()}>
             <PrinterIcon />

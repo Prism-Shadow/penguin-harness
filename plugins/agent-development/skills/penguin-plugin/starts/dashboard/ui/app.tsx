@@ -50,6 +50,7 @@ const en = {
   range: (from: string, to: string) => `${from} to ${to}`,
   more: (share: string, count: number) => `${share} more than the ${count} days before`,
   less: (share: string, count: number) => `${share} less than the ${count} days before`,
+  same: (count: number) => `As much as the ${count} days before`,
   nothingBefore: (count: number) => `Nothing in the ${count} days before`,
   orders: (count: number) => (count === 1 ? "1 order" : `${count} orders`),
   average: (sum: string) => `${sum} each on average`,
@@ -75,6 +76,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     range: (from, to) => `${from}至${to}`,
     more: (share, count) => `比之前 ${count} 天多 ${share}`,
     less: (share, count) => `比之前 ${count} 天少 ${share}`,
+    same: (count) => `和之前 ${count} 天持平`,
     nothingBefore: (count) => `之前 ${count} 天没有销售`,
     orders: (count) => `${count} 个订单`,
     average: (sum) => `平均每单 ${sum}`,
@@ -221,7 +223,9 @@ function App() {
             <StatDescription className="text-foreground">
               {change === null
                 ? t.nothingBefore(count)
-                : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
+                : Math.round(change * 100) === 0
+                  ? t.same(count)
+                  : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
             </StatDescription>
             <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
               <span>{t.orders(now.length)}</span>

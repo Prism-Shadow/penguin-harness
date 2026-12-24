@@ -186,6 +186,7 @@ function App() {
   const [show, setShow] = useState("all");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [leaving, setLeaving] = useState<Order | null>(null);
+  const search = useRef<HTMLInputElement>(null);
 
   const load = () =>
     ask<{ orders: Order[] }>("GET", "/orders").then(
@@ -203,6 +204,8 @@ function App() {
     try {
       await ask("DELETE", `/orders/${order.id}`);
       await load();
+      // The row that had the keyboard's place is gone.
+      search.current?.focus();
     } catch {
       toast.add({ title: t.notRemoved });
     }
@@ -246,7 +249,12 @@ function App() {
         </PageHeaderContent>
         {orders.length > 0 ? (
           <PageHeaderActions>
-            <SearchInput placeholder={t.search} value={query} onValueChange={setQuery} />
+            <SearchInput
+              ref={search}
+              placeholder={t.search}
+              value={query}
+              onValueChange={setQuery}
+            />
             {add}
           </PageHeaderActions>
         ) : null}
