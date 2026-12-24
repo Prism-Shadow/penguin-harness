@@ -248,6 +248,7 @@ export class Environment implements EnvironmentInterface {
       // Completion reports of run_in_background launches converge here; the Session attaches
       // the single consumer via setBackgroundTaskListener (events before that are buffered).
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
+      withdrawReport: (event: BackgroundTaskDoneEvent) => this.bgWithdraw?.(event) ?? false,
       // Live-forwarded background-subagent messages, same single-consumer pattern.
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
@@ -381,6 +382,7 @@ export class Environment implements EnvironmentInterface {
   // Background completion reports: a single listener (the owning Session), with events fired
   // before the attach buffered so a fast completion is never lost between construction and wiring.
   private bgListener: ((event: BackgroundTaskDoneEvent) => void) | null = null;
+  private bgWithdraw: ((event: BackgroundTaskDoneEvent) => boolean) | null = null;
   private bgBuffer: BackgroundTaskDoneEvent[] = [];
   private bgDisposed = false;
   /** Host subagent run-state listener (see setSubagentStateListener); null until a host subscribes. */
@@ -400,8 +402,12 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** Attaches the single background-completion listener, flushing buffered events (see EnvironmentInterface). */
-  setBackgroundTaskListener(listener: (event: BackgroundTaskDoneEvent) => void): void {
+  setBackgroundTaskListener(
+    listener: (event: BackgroundTaskDoneEvent) => void,
+    withdraw?: (event: BackgroundTaskDoneEvent) => boolean,
+  ): void {
     this.bgListener = listener;
+    this.bgWithdraw = withdraw ?? null;
     const buffered = this.bgBuffer;
     this.bgBuffer = [];
     for (const event of buffered) this.emitBackgroundDone(event);

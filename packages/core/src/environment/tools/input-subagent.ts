@@ -261,14 +261,23 @@ export function createInputSubagentTool(
       // (includeText: false): the model reads the child's latest COMPLETE assistant text
       // below — an idempotent "what it last said" snapshot — instead of an incremental delta
       // drain. Messages and approvals flow through the window; an abort alone does not wait
-      // in it (yield 0: one drain, then the state as it is).
-      yield* collectWindow(session, {
-        yieldMs: abort ? 0 : yieldMs,
-        toolCallId,
-        includeText: false,
-        ...(waitSignal ? { signal: waitSignal } : {}),
-        ...(approve ? { approve } : {}),
-      });
+      // in it (yield 0: one drain, then the state as it is). A round this window sees settle is
+      // this call's result: the completion report of a child left unattended is held while it
+      // waits, and dropped when the call returns the round's end.
+      const release = session.holdSettleReport();
+      let sawSettle = false;
+      try {
+        yield* collectWindow(session, {
+          yieldMs: abort ? 0 : yieldMs,
+          toolCallId,
+          includeText: false,
+          ...(waitSignal ? { signal: waitSignal } : {}),
+          ...(approve ? { approve } : {}),
+        });
+        sawSettle = !signal?.aborted && !session.running;
+      } finally {
+        release(sawSettle);
+      }
 
       // Interruption only aborts this access, it doesn't end the child session.
       if (signal?.aborted) return { status: "aborted" };
@@ -310,6 +319,9 @@ export function createInputSubagentTool(
         };
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
+      // When it ended just before this call, its report may still wait to be delivered, and
+      // would repeat what the call returns.
+      if (session.report) services?.withdrawReport?.(session.report);
       const result = resultForSubagentExit(session.exit);
       // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
       const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;

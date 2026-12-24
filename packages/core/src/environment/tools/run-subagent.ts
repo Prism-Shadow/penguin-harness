@@ -324,13 +324,14 @@ export function armSubagentDoneReport(
     // Drain the delta buffer regardless (bounded memory); the report itself carries the
     // child's latest complete utterance — the same snapshot input_subagent returns.
     session.drainText();
-    notify({
+    session.report = {
       kind: "subagent",
       id: subagentId,
       label: reportLabel(prompt),
       status: exit?.status ?? "completed",
       detail: exit?.note ?? "",
       output: tailForReport(session.lastAssistantText ?? ""),
-    });
+    };
+    notify(session.report);
   });
 }
