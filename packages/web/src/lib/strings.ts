@@ -7558,6 +7558,7 @@ export const zh = {
     emptyRangeBody: "换一个更长的时间范围看看。",
     emptyFilteredTitle: "筛选后没有用量",
     clearFilters: "清除筛选",
+    noUse: "没有用量",
     emptyEverTitle: "还没有用量",
     emptyEverBody: "和 Agent 对话后，这里会显示花了多少钱、花在哪里。",
     errors: "异常",

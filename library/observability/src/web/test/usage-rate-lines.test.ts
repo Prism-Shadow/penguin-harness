@@ -16,7 +16,7 @@
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
- *   bucket with nothing to rate, and Esc closes it.
+ *   bucket with nothing to rate, and Esc closes it. A bucket without use says so and nothing else.
  */
 import { createElement, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -178,9 +178,9 @@ describe("the cache hit-rate curve", () => {
     point(4),
   ];
 
-  async function tokens() {
+  async function tokens(points = series) {
     const { container } = await mount(
-      inLocale(TokenBarChart, { label: "Token trend", series, granularity: "day" }),
+      inLocale(TokenBarChart, { label: "Token trend", series: points, granularity: "day" }),
     );
     return container;
   }
@@ -310,5 +310,18 @@ describe("the cache hit-rate curve", () => {
 
     await press("Escape");
     expect(bubble()).toBe("");
+  });
+
+  it("says that a bucket had no use, in place of a row of zeros for everyone", async () => {
+    const idle = { ...series[1]!, cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0 };
+    const chart = await tokens([series[0]!, idle, series[2]!]);
+    const svg = chart.querySelector("svg")!;
+    await run(() => svg.focus());
+    await run(() =>
+      svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
+    );
+    expect(chart.querySelector(".recharts-tooltip-wrapper")?.textContent).toBe(
+      `${bucketFullLabel("day", idle.bucket, "en")}${S.usage.noUse}`,
+    );
   });
 });

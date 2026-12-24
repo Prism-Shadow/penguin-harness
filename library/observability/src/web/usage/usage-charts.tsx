@@ -28,7 +28,6 @@ import {
   ChartContainer,
   ChartKey,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
   type ChartKeyItem,
 } from "@prismshadow/penguin-kit";
@@ -41,7 +40,6 @@ import {
   formatMoney,
   moneyTicks,
   bucketAxisLabel,
-  bucketFullLabel,
   foldEntitySeries,
   hitRateValues,
   rateRuns,
@@ -52,6 +50,7 @@ import {
   type EntitySeries,
 } from "@prismshadow/penguin-web/internal";
 import {
+  BucketTooltip,
   Empty,
   RATE_AXIS,
   SettledWidth,
@@ -308,10 +307,9 @@ export function RequestsChart({
               includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
-                <ChartTooltipContent
-                  labelFormatter={(_, payload) =>
-                    bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
-                  }
+                <BucketTooltip
+                  series={series}
+                  granularity={granularity}
                   // Each entity's row carries its requests and its success rate; the last one is
                   // followed by the bucket's total when there is more than one entity.
                   formatter={(_value, _name, item, index) => {
@@ -507,10 +505,9 @@ export function TokenBarChart({
               includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
-                <ChartTooltipContent
-                  labelFormatter={(_, payload) =>
-                    bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
-                  }
+                <BucketTooltip
+                  series={series}
+                  granularity={granularity}
                   // The three Token kinds, then the bucket's hit rate (a dash where nothing was cached).
                   formatter={(value, _name, item, index) => {
                     const k = item.dataKey as TokenBucketKey;
