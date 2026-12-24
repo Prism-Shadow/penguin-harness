@@ -34,7 +34,6 @@ import { ThemeProvider } from "../src/state/theme";
 import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
-const WORDS = S.tasks;
 const NO_TOKENS = { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0, cost: null };
 
 function session(id: string, processes: TaskProcessInfo[] = []): TaskSessionInfo {
@@ -260,7 +259,7 @@ describe("the Task Manager's rows", () => {
       users: [{ ...tree.users[0]!, sessions: [replying] }],
     });
     const stop = sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!;
-    expect(stop.textContent).toBe(WORDS.stop);
+    expect(stop.textContent).toBe(S.tasks.stop);
     await click(stop);
     const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
     expect(posts).toEqual(["/api/sessions/session-a/abort"]);
@@ -288,7 +287,7 @@ describe("the Task Manager's rows", () => {
       ],
     });
     const stop = sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!;
-    expect(stop.textContent).toBe(WORDS.stopCommands(1));
+    expect(stop.textContent).toBe(S.tasks.stopCommands(1));
     await click(stop);
     const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
     expect(posts).toEqual(["/api/me/tasks/sessions/session-a/processes/b1/signal"]);

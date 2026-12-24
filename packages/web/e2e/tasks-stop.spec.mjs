@@ -98,7 +98,10 @@ test("a row that waits for an approval opens the conversation at its question", 
     expect((await run(page, asks, `still at rest test ${n}`)).ok()).toBeTruthy();
     await expect.poll(async () => (await read(page, asks)).status).toBe("idle");
   }
-  await page.goto(`/chat/${asks}`);
+  // Within one page from here on: a reload would forget where the reader was.
+  await page.goto("/tasks");
+  await rowOf(page, asks).press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/chat/${asks}$`));
   const transcript = page.locator('[data-find-region="conversation"]');
   await expect(page.getByText("still at rest test 4")).toBeVisible();
   const box = await transcript.boundingBox();
@@ -109,11 +112,15 @@ test("a row that waits for an approval opens the conversation at its question", 
   }).toPass();
   await run(page, asks, "please list the files");
   await expect.poll(async () => (await read(page, asks)).pendingApprovalCount).toBe(1);
-  // Left where the reader was: the question is below the fold.
   const allow = page.locator('[data-slot="confirmation-action"][data-decision="allow"]');
+  await page.goBack();
+  await expect(rowOf(page, asks)).toContainText("待审批");
+  // Any other way back leads to where the reader was, with the question below the fold.
+  await page.goForward();
+  await expect(page.getByText("still at rest test 0")).toBeInViewport();
   await expect(allow).not.toBeInViewport();
 
-  await page.goto("/tasks");
+  await page.goBack();
   await expect(rowOf(page, asks)).toContainText("待审批");
   await rowOf(page, asks).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${asks}#question$`));
