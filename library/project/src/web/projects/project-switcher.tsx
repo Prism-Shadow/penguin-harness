@@ -46,17 +46,21 @@ import {
 /** `memo`: the column around it renders with every change of the conversations, which it never shows. */
 export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
   const folded = useSidebarFolded();
-  const { projects, noProjects, currentProject, setCurrentProjectId } = useProject();
+  const { projects, projectsFailure, noProjects, currentProject, setCurrentProjectId } =
+    useProject();
   const openCreate = useOpenCreateProject();
   const openSettings = useOpenProjectSettings();
   const [open, setOpen] = useState(false);
-  // No Project at all is a state of its own, not a load that never ends.
+  // No Project at all is a state of its own, not a load that never ends; nor is a list that could
+  // not be read, which the page and the list below say.
   const name = currentProject
     ? projectDisplayName(currentProject)
     : noProjects
       ? S.project.none
-      : S.common.loading;
-  const label = `${S.project.switcher} · ${name}`;
+      : projectsFailure !== null
+        ? null
+        : S.common.loading;
+  const label = name === null ? S.project.switcher : `${S.project.switcher} · ${name}`;
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -76,7 +80,9 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
           }
         >
           <RowFill icon={<ControlIcon icon={BriefcaseIcon} />}>
-            <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+            <span className="min-w-0 flex-1 truncate font-medium">
+              {name ?? S.project.switcher}
+            </span>
             <ControlIcon
               icon={ChevronsUpDownIcon}
               box={14}
