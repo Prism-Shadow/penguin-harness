@@ -150,6 +150,8 @@ export interface EntityCounts {
   requests: number[];
   completed: number[];
   denominator: number[];
+  /** What its bars show where that isn't the requests: Tokens or cost, null where it has none. */
+  values?: (number | null)[];
 }
 
 /** A drawable series of a requests chart: one entity's counts, or the folded tail. */
@@ -226,10 +228,18 @@ export function sumCounts(series: readonly EntityCounts[]): Omit<EntityCounts, "
   const buckets = series[0]?.requests.length ?? 0;
   const column = (pick: (e: EntityCounts) => number[]) =>
     Array.from({ length: buckets }, (_, i) => series.reduce((s, e) => s + (pick(e)[i] ?? 0), 0));
+  // A bucket has no sum only where none of them has a value.
+  const values = Array.from({ length: buckets }, (_, i) =>
+    series.reduce<number | null>((sum, e) => {
+      const v = e.values?.[i] ?? null;
+      return v === null ? sum : (sum ?? 0) + v;
+    }, null),
+  );
   return {
     requests: column((e) => e.requests),
     completed: column((e) => e.completed),
     denominator: column((e) => e.denominator),
+    ...(series.some((e) => e.values !== undefined) ? { values } : {}),
   };
 }
 

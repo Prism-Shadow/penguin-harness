@@ -1,23 +1,16 @@
 /**
  * Cost center stat charts, on the kit's Chart (Recharts plus the kit's parts). Every chart is a
  * time series over the page's shared date range and precision —
- * - RequestsChart: one dimension's requests and success rate on one pair of axes — per-bucket
- *   requests stacked by entity on the left count axis, one dashed success-rate line per entity
- *   on the right-hand 0–100% axis (drawn above the bars), a legend underneath. The page mounts
- *   it twice, by Agent and by Model, so both breakdowns are on screen without a toggle. Top
- *   entities keep their own chart colour and the tail folds into a neutral series labelled with
- *   how many it swallowed.
- * - TokenBarChart: per-bucket Token buckets as a three-segment stacked bar (bottom-to-top output
- *   → cacheWrite → cacheRead, one ramp, darkest at the bottom), with the cache hit rate as a
- *   dashed line **in front of the bars** on its own right-hand 0–100% axis.
- * Cost reuses TrendChart (a line over an area, with a dot per point while they stay apart).
+ * - RequestsChart: one dimension's cost, Tokens or requests per bucket, stacked by Agent or by
+ *   model. By requests, one dashed success-rate line per entity is drawn above the bars on the
+ *   right-hand 0–100% axis. Top entities keep their own chart colour and the tail folds into a
+ *   neutral series labelled with how many it swallowed.
+ * - TokenBarChart: per-bucket Tokens by kind (bottom-to-top output → cacheWrite → cacheRead, one
+ *   hue each), with the cache hit rate as a dashed line **in front of the bars** on its own
+ *   right-hand 0–100% axis.
  *
- * One x axis for the whole page: every chart is handed the same series with its empty buckets
- * already dropped (compactSeries, called once by the page), so all four run left to right over
- * the same intervals and can be read against each other. A bucket only counts as empty when
- * nothing at all was recorded in it, so an entity that was idle while another one worked keeps
- * its place in that column — as a zero and a dash, not as a missing bucket. `breaks` marks where
- * the axis skipped an interval.
+ * The Cost Center shows one of them at a time, over every bucket of the range: a day without use
+ * is an empty place on the axis. A caller that leaves such buckets out marks where with `breaks`.
  *
  * A rate line has a point on every rate it measured and breaks wherever a bucket has nothing to
  * rate (`rateRuns`); the tooltip prints a dash for such a bucket.
@@ -44,6 +37,8 @@ import {
   CHART_SLOTS,
   useLocale,
   humanizeTokens,
+  formatMoney,
+  formatMoneyAxis,
   bucketAxisLabel,
   bucketFullLabel,
   foldEntitySeries,
@@ -51,6 +46,7 @@ import {
   rateRuns,
   rateSeries,
   sumCounts,
+  type Currency,
   type EntityCounts,
   type EntitySeries,
 } from "@prismshadow/penguin-web/internal";
@@ -71,17 +67,17 @@ export { Empty } from "./chart-parts";
 
 /** The Token kinds a Token bar stacks, bottom to top. */
 export type TokenBucketKey = "output" | "cacheWrite" | "cacheRead";
-const TOKEN_KEYS: readonly TokenBucketKey[] = ["output", "cacheWrite", "cacheRead"];
+export const TOKEN_KEYS: readonly TokenBucketKey[] = ["output", "cacheWrite", "cacheRead"];
 
 /** Bucket name copy: S is a runtime live binding (switching language remounts the whole tree), so it must be read at render time and never cached at module scope. */
-function bucketLabel(key: TokenBucketKey): string {
+export function bucketLabel(key: TokenBucketKey): string {
   if (key === "cacheRead") return S.usage.colCacheRead;
   if (key === "cacheWrite") return S.usage.colCacheWrite;
   return S.usage.colOutput;
 }
 
 /** Three kinds of Token, so three hues of the kit's palette for kinds, never steps of a ramp. */
-const TOKEN_COLOR: Record<TokenBucketKey, string> = {
+export const TOKEN_COLOR: Record<TokenBucketKey, string> = {
   output: "var(--kind-1)",
   cacheWrite: "var(--kind-2)",
   cacheRead: "var(--kind-3)",
@@ -132,7 +128,7 @@ function useSeriesHighlight(config: ChartConfig) {
  * never repaints the series that stay), or the neutral for the folded tail. A series without a
  * slot falls back to its place among the drawn ones.
  */
-function entityColor(s: EntitySeries, i: number): string {
+export function entityColor(s: Pick<EntitySeries, "other" | "slot">, i: number): string {
   return s.other ? NEUTRAL_COLOR : `var(--kind-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
 }
 
@@ -188,14 +184,20 @@ export const CHART_CLASS =
 
 // —— Requests + success rate, broken down by entity ——
 
+/** What a chart's bars are high by. */
+export type UsageMeasure = "cost" | "tokens" | "requests";
+
+/** A cost axis: four equal steps up to the highest stack, or a single zero where nothing cost. */
+function costTicks(values: readonly (number | null)[]): number[] {
+  const peak = Math.max(0, ...values.map((v) => v ?? 0));
+  return peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((part) => peak * part) : [0];
+}
+
 /**
- * One dimension's requests and success rate on one pair of axes: per-bucket request counts
- * stacked by entity against the left count axis, and one success-rate line per entity against
- * the right-hand 0-100% axis. Only the top MAX_NAMED_SERIES entities are drawn by name; the rest
- * fold into a neutral tail labelled with how many it swallowed.
- *
- * The buckets are the page's compacted ones, and `entities` has been moved onto them by the same
- * kept list (compactCounts), so a column's bars and its rate points come from the same interval.
+ * One dimension's cost, Tokens or requests per bucket, stacked by entity against the left axis.
+ * By requests, each entity also has its success rate as a line against the right-hand 0-100% axis.
+ * Only the top MAX_NAMED_SERIES entities are drawn by name; the rest fold into a neutral tail
+ * labelled with how many it swallowed. `entities` is index-aligned with `series`.
  */
 export function RequestsChart({
   label,
@@ -203,19 +205,26 @@ export function RequestsChart({
   entities,
   granularity,
   breaks,
+  measure = "requests",
+  currency = "USD",
 }: {
   /** The chart's accessible name. */
   label: string;
   series: UsageSeriesPoint[];
-  /** Per-entity counts, already re-indexed onto `series` by compactCounts — the stack and its rate lines read them by position. */
+  /** Per-entity counts, aligned with `series`; `values` holds the Tokens or the cost when `measure` asks for them. */
   entities: EntityCounts[];
   granularity: UsageGranularity;
   /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
+  measure?: UsageMeasure;
+  /** The currency a cost reads in; amounts are USD. */
+  currency?: Currency;
 }) {
   const { locale } = useLocale();
   const otherLabel = S.usage.legendOther;
   const rateLegendLabel = S.usage.legendSuccessRate;
+
+  const rated = measure === "requests";
 
   const chartData = useMemo(() => {
     const drawn = foldEntitySeries(entities, otherLabel);
@@ -228,7 +237,7 @@ export function RequestsChart({
     const rows: Record<string, unknown>[] = series.map((p, i) => {
       const row: Record<string, unknown> = { bucket: p.bucket, rateLegend: totalRate[i] };
       drawn.forEach((e, si) => {
-        row[`req${si}`] = e.requests[i] ?? 0;
+        row[`req${si}`] = (e.values ?? e.requests)[i] ?? 0;
       });
       return row;
     });
@@ -250,15 +259,21 @@ export function RequestsChart({
       ),
       // Every success-rate line is the one ink, and this is its key: "the dashed lines are the
       // success rate, on the right axis". Which entity a line is, its hover and the tooltip say.
-      rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON },
+      ...(rated ? { rateLegend: { label: rateLegendLabel, icon: RATE_LEGEND_ICON } } : {}),
     };
-  }, [chartData, rateLegendLabel]);
+  }, [chartData, rateLegendLabel, rated]);
 
   const { activeKey, barOpacity, handleEnter, handleLeave, clearHover, sortLegendItems } =
     useSeriesHighlight(config);
   if (!chartData) return <Empty />;
 
   const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
+  const ticks = costTicks(totals.values ?? []);
+  const amount = (v: number | null | undefined) =>
+    measure === "cost" ? formatMoney(v, currency) : humanizeTokens(v ?? 0);
+  /** A row of the bubble: its requests with their success rate, or its amount. */
+  const figures = (e: Omit<EntityCounts, "label">, rate: (number | null)[], i: number) =>
+    rated ? [String(e.requests[i] ?? 0), formatRate(rate[i])] : [amount(e.values?.[i])];
   const rateOpacity = (si: number) =>
     activeKey === null || activeKey === "rateLegend" || activeKey === `req${si}` ? 1 : DIM_OPACITY;
 
@@ -281,15 +296,26 @@ export function RequestsChart({
           <CartesianGrid vertical={false} />
           {bucketAxis(granularity, locale)}
           <YAxis
-            domain={[0, niceCountMax(...totals.requests)]}
-            tickCount={5}
-            allowDecimals={false}
+            {...(measure === "requests"
+              ? {
+                  domain: [0, niceCountMax(...totals.requests)],
+                  tickCount: 5,
+                  allowDecimals: false,
+                  width: 32,
+                }
+              : measure === "tokens"
+                ? { tickFormatter: (v: number) => humanizeTokens(Math.round(v)), width: 44 }
+                : {
+                    domain: [0, Math.max(1e-9, ticks.at(-1)!)],
+                    ticks,
+                    tickFormatter: formatMoneyAxis(ticks, currency),
+                    width: 56,
+                  })}
             tickLine={false}
             axisLine={false}
-            width={32}
             includeHidden
           />
-          {rateAxis()}
+          {rated && rateAxis()}
           {axisBreaks(buckets, breaks)}
           <ChartTooltip
             includeHidden
@@ -312,13 +338,13 @@ export function RequestsChart({
                       <TooltipItem
                         color={entityColor(e, si)}
                         label={e.label}
-                        values={[String(e.requests[i] ?? 0), formatRate(rates[si]![i])]}
+                        values={figures(e, rates[si]!, i)}
                       />
                       {index === drawn.length - 1 && drawn.length > 1 && (
                         <TooltipItem
                           label={S.usage.bucketTotal}
                           strong
-                          values={[String(totals.requests[i] ?? 0), formatRate(totalRate[i])]}
+                          values={figures(totals, totalRate, i)}
                         />
                       )}
                     </>
@@ -333,7 +359,7 @@ export function RequestsChart({
               key={`req${si}`}
               dataKey={`req${si}`}
               name={e.label}
-              stackId="requests"
+              stackId="entities"
               fill={entityColor(e, si)}
               hide
             />
@@ -353,22 +379,25 @@ export function RequestsChart({
             {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
-            {drawn.map((e, si) => (
-              <PointedLine
-                key={`rate${si}`}
-                buckets={buckets}
-                values={rates[si]!}
-                runs={runs[si]!}
-                yAxisId={RATE_AXIS}
-                color={HIT_RATE_COLOR}
-                dash="4 3"
-                opacity={rateOpacity(si)}
-                {...RATE_POINT}
-              />
-            ))}
+            {rated &&
+              drawn.map((e, si) => (
+                <PointedLine
+                  key={`rate${si}`}
+                  buckets={buckets}
+                  values={rates[si]!}
+                  runs={runs[si]!}
+                  yAxisId={RATE_AXIS}
+                  color={HIT_RATE_COLOR}
+                  dash="4 3"
+                  opacity={rateOpacity(si)}
+                  {...RATE_POINT}
+                />
+              ))}
           </g>
           {/* The success rate's legend entry. Its values are what gives the percentage axis a scale. */}
-          <Line dataKey="rateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
+          {rated && (
+            <Line dataKey="rateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
+          )}
           <ChartLegend
             // In the order the config lists them (the series, then the rate line), not by name.
             itemSorter={sortLegendItems}
