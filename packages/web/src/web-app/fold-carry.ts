@@ -15,18 +15,25 @@
  */
 import { fitPageHeaders, fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
-import { letGo, readGrids, regrid, type Fade, type Grids, type Place } from "./fold-grid";
+import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
+import { readForms, reform, type Forms } from "./fold-forms";
+import { letGo, readColumns, regrid } from "./fold-grid";
+import { rerow } from "./fold-rows";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
-  /** What was out of the window. */
-  readonly away = new Set<HTMLElement>();
+  /** What was out of the window, and where: nothing in it is told. */
+  readonly away = new Map<HTMLElement, Place>();
   /** The transcripts that were read to their end. */
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
-  /** The grids of cards, whose cards were turning into others. */
-  grids: Grids = { columns: new Map(), seen: new Map() };
+  /** How many columns each grid of cards had. */
+  columns: ReadonlyMap<HTMLElement, number> = new Map();
+  /** What there was of the parts a page has only at some widths. */
+  forms: Forms = new Map();
+  /** What was turning into something else. */
+  seen: ReadonlyMap<HTMLElement, Seen> = new Map();
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
@@ -37,8 +44,9 @@ const TITLES = "[data-fold-title]";
 const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
-/** A conversation, beside its right dock. */
+/** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
+const BESIDE = '.pk-dock[data-side="right"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
@@ -51,13 +59,14 @@ const MEASURES_LAST = '[data-slot="document-reader"]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
-/** What draws itself anew for every width it is given, however few elements it holds. */
-const DRAWN = "iframe, canvas, .recharts-wrapper";
+/** What draws itself anew for every width it is given, however few elements it holds. A document has
+ * its outline beside it or behind a button by its width: at one on the way it would change its mind. */
+const DRAWN = 'iframe, canvas, .recharts-wrapper, [data-slot="document-reader"]';
 /** Holds a chart at the width it was drawn for and draws it anew once: it is given its final width at
  * once, and the card around it can be laid out on every frame. */
 const SETTLES = "[data-settled-width]";
 /** The most elements a box may hold to be laid out on every frame. */
-const SMALL = 400;
+const SMALL = 900;
 /** How many boxes deep the ones that keep their old width may stand. */
 const ROUNDS = 3;
 const STILL = 0.5;
@@ -126,19 +135,23 @@ export function snapshot(shell: HTMLElement): Snapshot {
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
-      if (outside(at)) return void places.away.add(el);
+      if (outside(at)) return void places.away.set(el, at);
     } else if (getComputedStyle(el).display !== "contents") return;
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
   };
-  for (const page of shell.querySelectorAll<HTMLElement>(PAGE))
-    if (page.checkVisibility({ visibilityProperty: true })) read(page);
+  const pages = [...shell.querySelectorAll<HTMLElement>(PAGE)].filter((page) =>
+    page.checkVisibility({ visibilityProperty: true }),
+  );
+  for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
-  places.grids = readGrids(shell);
+  places.columns = readColumns(shell);
+  places.forms = readForms(pages, places);
+  places.seen = readSeen(shell);
   return places;
 }
 
@@ -199,7 +212,8 @@ const painted = (style: CSSStyleDeclaration) =>
 /**
  * What puts everything in `roots` back where it stood in `before`: the parts to move, each on top
  * of its parent's move, the boxes to give their old width (those in `resized` have it already),
- * the frames a moved part would be cut by, and the frames one sees by their line or their ground.
+ * the ones that must not cut what they hold meanwhile, the frames a moved part would be cut by, and
+ * the frames one sees by their line or their ground.
  * The cards of a grid in `grids` are in other cells, though it may be as large as it was.
  */
 function compare(
@@ -207,9 +221,11 @@ function compare(
   roots: HTMLElement[],
   resized: ReadonlySet<HTMLElement>,
   grids: readonly HTMLElement[],
+  tables: ReadonlySet<Element>,
 ) {
   const moves: Move[] = [];
   const resizes: Resize[] = [];
+  const spills: HTMLElement[] = [];
   const cutters: Frame[] = [];
   const drawn: Frame[] = [];
   const above = (el: Element, all: Set<Element>) => {
@@ -230,7 +246,14 @@ function compare(
     height > innerHeight * TALL && !resized.has(el) && !painted(getComputedStyle(el));
   // Lines that wrap to fewer bring in what was past the window's edge: it comes along with the part
   // over or under it. `parts` is told nearest first, `up` if they stand above that part.
-  const bring = (parts: HTMLElement[], by: HTMLElement, x: number, y: number, up: boolean) => {
+  const bring = (
+    parts: HTMLElement[],
+    by: HTMLElement,
+    x: number,
+    y: number,
+    up: boolean,
+    live: boolean,
+  ) => {
     if (parts.length === 0) return;
     const beside = placeOf(by);
     for (const el of parts) {
@@ -239,8 +262,15 @@ function compare(
       if (outside(now) || Math.abs(now.x - beside.x) > beside.width / 2) return;
       if (tall(el, now)) {
         const inside = [...partsOf(el)];
-        bring(up ? inside.reverse() : inside, by, x, y, up);
-      } else if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
+        bring(up ? inside.reverse() : inside, by, x, y, up, live);
+        continue;
+      }
+      // Its far side comes with the edge, as that of the card over it does.
+      const was = before.away.get(el);
+      if (live && was !== undefined && !resized.has(el) && Math.abs(now.width - was.width) >= STILL)
+        if (!el.matches(DRAWN) && painted(getComputedStyle(el)) && light(el))
+          resizes.push({ el, was: { ...was, height: now.height }, now });
+      if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
     }
   };
   const visit = (el: HTMLElement, x: number, y: number, live: boolean): Ends | null => {
@@ -274,6 +304,7 @@ function compare(
       if (
         live &&
         !el.matches(DRAWN) &&
+        !tables.has(el) &&
         (clips || painted(style) || style.display === "table" || el.matches(WORDS)) &&
         light(el)
       ) {
@@ -286,7 +317,11 @@ function compare(
       } else if (!live && now.height - was.height >= STILL && painted(style)) {
         more = now.height - was.height;
         round = style.borderRadius;
-      } else if (live && clips && !painted(style) && Math.abs(farSide) < 1) {
+      } else if (live && clips && painted(style)) {
+        // A card with too much in it to be laid out on every frame (the list of all plugins) has its
+        // final width: what stood at its far side is still on its way there.
+        spills.push(el);
+      } else if (live && clips && Math.abs(farSide) < 1) {
         // A scroller that ends where it did (a document beside its list) would cut off what stands
         // there: it stays as the page's own does.
         [dx, dy, stays] = [-x, -y, true];
@@ -301,16 +336,17 @@ function compare(
     if (inside) {
       let away: HTMLElement[] = [];
       let last = el;
+      const within = live && !el.matches(TRANSCRIPT) && !tables.has(el);
       for (const part of partsOf(el)) {
-        const found = visit(part, x, y, live && !el.matches(TRANSCRIPT));
+        const found = visit(part, x, y, within);
         if (found !== null) {
-          bring(away.reverse(), part, found.first.x - x, found.first.y - y, true);
+          bring(away.reverse(), part, found.first.x - x, found.first.y - y, true, within);
           away = [];
           last = part;
           ends = { first: ends?.first ?? found.first, last: found.last };
         } else if (before.away.has(part)) away.push(part);
       }
-      if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
+      if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false, within);
     }
     if ((cuts || stays) && !el.matches(ROW)) {
       const back = stays ? now.x - was.x : startNow - startWas;
@@ -327,7 +363,7 @@ function compare(
       [startWas, startNow] = [before.get(root)!.x, root.getBoundingClientRect().x];
     visit(root, 0, 0, true);
   }
-  return { moves, resizes, cutters, drawn };
+  return { moves, resizes, spills, cutters, drawn };
 }
 
 /** A part on its way. */
@@ -357,6 +393,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
+  /** With other columns than before, which have no room in the old width: such a table is laid out
+   * once, with all its cells, and they are moved. */
+  const tables = new Set<Element>();
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const fadeOn = ({ el, from, to, begin, end }: Fade) => {
@@ -375,10 +414,23 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       fitPromptInputDetails(root);
       fitPageHeaders(root);
     }
-    const changed = roots.map((root) => regrid(root, before, placeOf, before.grids));
+    const changed = roots.map((root) => regrid(root, before, placeOf, before.columns, before.seen));
     for (const change of changed) {
       grids.push(...change.grids);
       copies.push(...change.copies);
+    }
+    const cuts = roots.flatMap((root) => {
+      const rows = rerow(root, before, placeOf, before.seen);
+      grids.push(...rows.grids);
+      copies.push(...rows.copies);
+      rows.fades.forEach(fadeOn);
+      return rows.cuts;
+    });
+    for (const root of roots.filter((el) => el.matches(PAGE))) {
+      const forms = reform(root, before, placeOf, before.forms, before.seen);
+      copies.push(...forms.copies);
+      for (const table of forms.tables) tables.add(table);
+      forms.fades.forEach(fadeOn);
     }
     /** What the grids change that moves nothing, once: with the first boxes that keep their width, or
      * after all has been read. */
@@ -388,12 +440,21 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         for (const fade of fades) fadeOn(fade);
       }
     };
+    // The conversation ends where the dock beside it starts, which goes from where it stood to where
+    // it is now. Read before anything is carried.
+    const columns = roots
+      .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
+      .flatMap((el) => {
+        const dock = el.parentElement!.querySelector<HTMLElement>(BESIDE);
+        const was = dock && before.get(dock);
+        return was ? [{ el, over: placeOf(dock).x - was.x }] : [];
+      });
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
     // frame later: what is on screen is compared where it will stand.
     const look = () => {
       for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
-      return compare(before, roots, resized, grids);
+      return compare(before, roots, resized, grids, tables);
     };
     let found = look();
     const charts = roots
@@ -435,6 +496,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       });
       found = look();
     }
+    for (const el of found.spills) go(el, () => ({ overflow: "visible" }));
     // Shown as far as its card, which clips, has closed over it.
     for (const { el, width } of charts)
       if ([...resized].some((box) => box.contains(el)))
@@ -448,13 +510,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       translate: getComputedStyle(el).translate,
       cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
     }));
-    const columns = roots
-      .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
-      .filter((el) => before.has(el))
-      .map((el) => {
-        const { x, width } = before.get(el)!;
-        return { el, off: x + width - el.getBoundingClientRect().right };
-      });
     // All has been read: from here on the page is only written to.
     lay();
     found.moves.forEach(({ el, x, y, more = 0, round }, i) => {
@@ -463,6 +518,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       // What is taller than before shows as far as what is under it has made room: a ground bit by
       // bit, its lines each as a whole.
       const clip = (lacks: number) => {
+        // A square one, like a table's cell, has no corners to keep: what it holds may still be on its
+        // way beside it.
+        if (round === "0px") return `inset(0 -100vw ${lacks}px)`;
         if (round !== undefined) return `inset(0 0 ${lacks}px round ${round})`;
         const cut = cuts.find((end) => end >= lacks - LINE_IN) ?? cuts.at(-1)!;
         return `inset(-4px -100vw ${cut}px)`;
@@ -478,12 +536,23 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         .map((cut) => rest + ((now - rest) * (cut + LINE_IN)) / more);
       go(el, at, { jumps });
     });
-    // The conversation ends where the dock beside it starts, which is on its way as well.
-    for (const { el, off } of columns)
-      if (Math.abs(off) >= STILL)
-        go(el, (fold) => ({
-          clipPath: `inset(-100vh ${(-off * (fold - rest)) / (1 - 2 * rest)}px -100vh -100vw)`,
-        }));
+    for (const { el, side, foot, round } of cuts) {
+      const ways = [foot, side];
+      const cut = (way: (typeof ways)[number], fold: number) => {
+        const lacks = way === null ? 0 : way[1] + aside(way[0] - way[1], fold);
+        return lacks > 0 ? lacks : -4;
+      };
+      // Where a side comes free, or begins to be covered.
+      const bends = ways
+        .filter((way) => way !== null && way[0] * way[1] < 0)
+        .map((way) => rest + ((now - rest) * way![1]) / (way![1] - way![0]));
+      const clipPath = (fold: number) =>
+        `inset(-4px ${cut(side, fold)}px ${cut(foot, fold)}px -4px round ${round})`;
+      go(el, (fold) => ({ clipPath: clipPath(fold) }), { bends });
+    }
+    for (const { el, over } of columns)
+      if (Math.abs(over) >= STILL)
+        go(el, (fold) => ({ clipPath: `inset(-100vh ${aside(over, fold)}px -100vh -100vw)` }));
     // A frame one sees starts at the card's edge all the way, not over the sidebar nor short of it:
     // its box starts where the page does beside the rail.
     for (const { el, back } of found.drawn)

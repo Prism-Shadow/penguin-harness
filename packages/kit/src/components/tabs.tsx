@@ -156,7 +156,8 @@ const TabLabelsContext = React.createContext<WeakMap<Element, React.ReactNode> |
  * tab itself, and the list brings it into view. The button is there only while a tab is out of
  * sight; the tabs are measured against the row and not the list, which the button narrows, so it
  * cannot flicker at the width where they just fit. A row that gets wide enough keeps the button
- * until its menu, which hangs on it, is closed, and hands the button's focus to the open tab.
+ * until its menu, which hangs on it, is closed, and hands the button's focus to the open tab. The
+ * button fades as it comes and goes.
  */
 function TabsMenu({
   listRef,
@@ -217,6 +218,7 @@ function TabsMenu({
             variant="ghost"
             size="icon-sm"
             data-slot="tabs-menu"
+            className="motion-fit [&[hidden]]:opacity-0"
             aria-label={t.allTabs}
             title={t.allTabs}
           />

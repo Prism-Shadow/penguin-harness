@@ -20,20 +20,27 @@ import {
 import { S, settingsPath } from "@prismshadow/penguin-web/internal";
 import { useSettingsNavigation } from "./settings-navigation";
 
+/**
+ * On a phone the page's actions take the room of its name, which its top says anyway; the mark
+ * before the name goes with it.
+ */
+const UNDER_ACTIONS = "group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28rem]/bar:hidden";
+
 /** The trail of the sub-page named `title`; nothing outside the Settings route. */
 export function SettingsTrail({ title }: { title: ReactNode }) {
   const at = useSettingsNavigation()?.trail;
   if (at === undefined || at.slot === null) return null;
   return createPortal(
-    <Breadcrumb>
+    // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.
+    <Breadcrumb className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-[17rem]/bar:hidden">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<Link to={settingsPath({ category: at.category })} />}>
             {S.settingsPage.categories[at.category].title}
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        <BreadcrumbItem>
+        <BreadcrumbSeparator className={UNDER_ACTIONS} />
+        <BreadcrumbItem className={UNDER_ACTIONS}>
           <BreadcrumbPage>{title}</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>

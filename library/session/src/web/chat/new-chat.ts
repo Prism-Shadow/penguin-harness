@@ -71,8 +71,8 @@ export function prepareNewChatDraft(
 ): string | null {
   const parked = parkActiveDraft(userId, projectId, storage, options);
   const key = draftKey(userId, projectId);
-  const { modelRef, skills } = loadDraft(key, storage);
-  const kept: DraftCache = {};
+  const { modelRef, skills, v } = loadDraft(key, storage);
+  const kept: DraftCache = v ? { v } : {};
   if (modelRef) kept.modelRef = modelRef;
   if (skills) kept.skills = skills;
   if (kept.modelRef || kept.skills) saveDraft(key, kept, storage);

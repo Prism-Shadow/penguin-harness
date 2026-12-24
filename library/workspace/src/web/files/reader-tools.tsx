@@ -42,7 +42,7 @@ export function ReaderTools({ reader }: { reader: MarkdownReaderState }) {
     <span className="flex shrink-0 items-center gap-1">
       {outline && (
         <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-          <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger}>
+          <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger} fits>
             <ListTreeIcon />
           </FilesMenuAction>
           <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
@@ -82,7 +82,7 @@ export function ReaderOutline({ reader }: { reader: MarkdownReaderState }) {
   if (!reader.attached || !reader.hasOutline || reader.rail) return null;
   return (
     <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-      <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger}>
+      <FilesMenuAction label={t.outline} trigger={DropdownMenuTrigger} fits>
         <ListTreeIcon />
       </FilesMenuAction>
       <DropdownMenuContent align="end" className="max-h-[60vh] w-64">

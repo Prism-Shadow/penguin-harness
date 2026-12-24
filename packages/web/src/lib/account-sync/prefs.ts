@@ -53,6 +53,8 @@ export type SyncedPrefField =
   | "fontCjk"
   | "fontMono"
   | "ownFonts"
+  | "ownThemes"
+  | "ownTheme"
   | "lang"
   | "currency"
   | "terminalTheme"
@@ -114,6 +116,21 @@ const object = (field: SyncedPrefField, key: string): SyncedPref => ({
       : null,
 });
 
+/** A list cached as its JSON text (the own themes). */
+const list = (field: SyncedPrefField, key: string): SyncedPref => ({
+  field,
+  key,
+  toAccount: (cached) => {
+    try {
+      const parsed: unknown = JSON.parse(cached);
+      return Array.isArray(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  toCache: (value) => (Array.isArray(value) ? JSON.stringify(value) : null),
+});
+
 export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("themeMode", THEME_STORAGE_KEYS.mode),
   token("themeId", THEME_STORAGE_KEYS.themeId),
@@ -123,6 +140,8 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("fontCjk", THEME_STORAGE_KEYS.fontCjk),
   token("fontMono", THEME_STORAGE_KEYS.fontMono),
   object("ownFonts", THEME_STORAGE_KEYS.ownFonts),
+  list("ownThemes", THEME_STORAGE_KEYS.ownThemes),
+  token("ownTheme", THEME_STORAGE_KEYS.ownTheme),
   token("lang", LANG_KEY),
   token("currency", CURRENCY_KEY),
   token("terminalTheme", TERMINAL_THEME_KEY),

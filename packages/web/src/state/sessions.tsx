@@ -101,7 +101,7 @@ import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbe
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import { nextNews, question, questionOf, type Question } from "../lib/session-news";
-import { noteProjectSeen } from "../lib/session-seen";
+import { noteProjectSeen, noteRunEnded } from "../lib/session-seen";
 import {
   forgetSessionMachines,
   machineForSession,
@@ -1962,6 +1962,8 @@ export function createSessionsStore() {
           if ("liveStatuses" in patch) set(patch);
           return;
         }
+        // Before the row's change and with no draw of its own: the draw for the row reads both.
+        if (!live) noteRunEnded(sessionId, lastActiveAt);
         set({
           ...patch,
           sessions: prev.map((s) =>

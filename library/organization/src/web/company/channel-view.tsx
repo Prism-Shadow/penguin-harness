@@ -763,6 +763,7 @@ export function ChannelView() {
                     names={names}
                     initialText={draft.initial}
                     onTextChange={draft.onTextChange}
+                    outsideWords={draft.outside}
                     onSend={send}
                   />
                 ) : detail !== null && detail.archived ? (

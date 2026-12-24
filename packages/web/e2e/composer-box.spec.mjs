@@ -339,7 +339,7 @@ test("each queued message lifts the conversation as softly as the first", async 
   const text = await conversation(page);
   await text.fill("slow text test");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
   for (const words of ["the first one", "the second one", "the third one"]) {
     await text.fill(words);
     const steps = page.evaluate(async () => {
@@ -367,7 +367,7 @@ test("queued messages come and are taken back while the answer's end stays in vi
   const takeBack = (n) => rows.nth(n).getByRole("button", { name: "撤回" }).click();
   await text.fill("slow text test");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
   for (const words of ["the first one", "the second one", "the third one"]) {
     await text.fill(words);
     await page.keyboard.press("Enter");
@@ -546,7 +546,7 @@ test("after a queued message is sent at once the view goes on with its answer", 
     }
     await text.fill("slow text test");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
     for (const words of [`first of ${round}`, `second of ${round}`]) {
       await text.fill(words);
       await page.keyboard.press("Enter");
@@ -571,7 +571,7 @@ test("after a queued message is sent at once the view goes on with its answer", 
     }
     await rows.first().getByRole("button", { name: "打断" }).click();
     await expect(rows).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
     await expect
       .poll(() =>
         page.evaluate(() => {

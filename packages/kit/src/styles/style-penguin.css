@@ -1961,6 +1961,17 @@
     @apply border border-transparent;
   }
 
+  /* Base UI writes its measurements on the positioner, where every descendant inherits them, again
+     while the popup opens. Only the popup reads them: stopped at its children, a write does not
+     restyle its content. A combobox is left out, its list reads the available height. */
+  :is(.pk-popover-content, .pk-hover-card-content, .pk-info-popover-content, .pk-dropdown-menu-content, .pk-context-menu-content, .pk-select-content) > * {
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
+  }
+
   /* In dark a flyout sits one step above the card and the dialog it opens over (ΔL ≈ 0.035), a
      submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
      all read `--popover`. */
@@ -2160,13 +2171,6 @@
      first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
      keys stops clear of both arrows. */
   .pk-select-list {
-    /* The popup reads the measurements Base UI writes on its positioner, the rows do not: stopped
-       here, a write does not restyle every row. */
-    --available-width: initial;
-    --available-height: initial;
-    --anchor-width: initial;
-    --anchor-height: initial;
-    --transform-origin: initial;
     @apply scroll-py-6;
   }
 
@@ -4136,9 +4140,14 @@
     }
   }
 
-  /* A hint is one line in every layout. */
+  /* A hint is one line in every layout, and ends where the text does: past it stands the button. The
+     box has to ask for the ellipsis, too, and the browser leaves it out while the box has the focus. */
   .pk-prompt-input-textarea::placeholder {
-    white-space: nowrap;
+    @apply truncate;
+  }
+
+  .pk-prompt-input-textarea {
+    text-overflow: ellipsis;
   }
 
   /* While the card changes height (`data-moving`) its surface is drawn in two pieces, so its top
@@ -5393,15 +5402,20 @@
   }
 
   /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
-     its name. A row's width and side are utilities of the control's own, hence the "!". */
+     its name, and with the icon, text and gap of the sm buttons beside it. A row's width and side, and
+     a spinner's size, are utilities of the control's own, hence the "!". */
   .pk-page-header-menu {
     @apply w-auto! min-w-48 gap-0.5 p-1;
 
     > :is(.pk-button, .pk-select-trigger), > div > .pk-button:only-child {
       @apply w-full! justify-start! border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
-      &[class*="size-icon"]::after {
-        content: attr(aria-label);
+      &[class*="size-icon"] {
+        @apply gap-1 text-[0.8125rem] [&_svg]:size-3.5!;
+
+        &::after {
+          content: attr(aria-label);
+        }
       }
     }
   }

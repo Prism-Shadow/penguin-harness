@@ -6,6 +6,7 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  watchSession,
   onModelsChanged,
   scoped,
   toastApiError,
@@ -521,6 +522,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (stream.taskState !== "idle") return; // Still working: nothing settled to have read yet.
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
+  // The end of a run comes from the server with the row's new time: what is on screen is read in
+  // that same update, before the effect above could.
+  useEffect(() => {
+    if (projectId === null || selectedSessionId === null) return undefined;
+    return watchSession(projectId, selectedSessionId);
+  }, [projectId, selectedSessionId]);
 
   const workspace = selected?.workspace ?? null;
   // Which of the files the replies name exist: kept with the Session, asked again behind it.
