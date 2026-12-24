@@ -486,6 +486,22 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
   }
 });
 
+test("layout: the phone's start page has its panel switch in the one bar", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutswitch", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/chat/new`);
+  const toggle = page.getByTestId("dock-toggle-bottom");
+  await expect(toggle).toHaveCount(1, { timeout: 60_000 });
+  const button = await toggle.boundingBox();
+  const bar = await page.locator("header", { hasText: "PenguinHarness" }).first().boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(bar.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height);
+  // The bar lies over nothing of it: the press arrives.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
   await provisionAndLogin(page.request, "layoutdropdowns", P);
   await setAccountPrefs(page.request, { lang: "en" });
