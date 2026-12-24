@@ -143,6 +143,19 @@ function setCachedMermaid(source: string, drawing: Drawing) {
   mermaidCache.set(source, drawing)
 }
 
+/**
+ * Where Mermaid lays a diagram out before its SVG is read. By itself it does so at the end of the
+ * body, where the diagram makes the page longer than the window for as long as the drawing takes.
+ * This box is over the window, as wide as the page, out of the flow and not seen.
+ */
+function layoutBox() {
+  const box = document.createElement("div")
+  box.setAttribute("aria-hidden", "true")
+  box.style.cssText = "position:fixed;inset:0;overflow:hidden;visibility:hidden;pointer-events:none"
+  document.body.append(box)
+  return box
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 function renderMermaid(source: string): Promise<Drawing> {
@@ -154,11 +167,11 @@ function renderMermaid(source: string): Promise<Drawing> {
     const mermaid = await loadMermaid()
     renders += 1
     const id = `pk-mermaid-${renders}`
+    const box = layoutBox()
     const drawing: Drawing = await mermaid
-      .render(id, source)
+      .render(id, source, box)
       .then(({ svg }) => ({ svg }), (error: unknown) => ({ error: messageOf(error) }))
-    document.getElementById(id)?.remove()
-    document.getElementById(`d${id}`)?.remove()
+      .finally(() => box.remove())
     setCachedMermaid(source, drawing)
     return drawing
   })
