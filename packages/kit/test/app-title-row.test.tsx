@@ -12,6 +12,8 @@
  * Then that action runs, an entry of a menu included; one that is disabled, unknown or said by
  *   another window runs nothing.
  *
+ * And a button given `pressed` is a switch that says so, here and to the app, with its hint.
+ *
  * And the same row is drawn on the page: its buttons run the same actions, and `disabled` holds them.
  */
 import { act, type ComponentProps } from "react"
@@ -139,4 +141,21 @@ it("draws the same row on the page", async () => {
   expect(press.present).toHaveBeenCalledOnce()
   await draw({ ...props, disabled: true })
   expect(["decks", "file", "present"].map((id) => button(id).disabled)).toEqual([true, true, true])
+})
+
+it("draws a switch as pressed while what it shows is open", async () => {
+  const onPress = vi.fn()
+  const chat = (pressed: boolean) => ({
+    title: "Harbour plan",
+    buttons: [{ id: "chat", label: "AI chat", pressed, hint: "Hide the AI chat", onPress }],
+  })
+  await draw(chat(true))
+  expect(rows()[0].row.buttons).toEqual([{ id: "chat", label: "AI chat", pressed: true, hint: "Hide the AI chat" }])
+  expect(button("chat").getAttribute("aria-pressed")).toBe("true")
+  await act(async () => button("chat").click())
+  expect(onPress).toHaveBeenCalledOnce()
+  // The page says whether it is pressed, not the press.
+  expect(button("chat").getAttribute("aria-pressed")).toBe("true")
+  await draw(chat(false))
+  expect(button("chat").getAttribute("aria-pressed")).toBe("false")
 })

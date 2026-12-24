@@ -14,6 +14,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "./dropdown-menu"
+import { Toggle } from "./toggle"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
 interface AppTitleRowAction {
@@ -34,8 +35,10 @@ type AppTitleRowButton =
       icon?: "panel" | "play"
       /** The page's one main action. */
       primary?: boolean
-      /** For a button that stays pressed while what it shows is open. */
+      /** For a switch: it stays pressed while what it shows is open. */
       pressed?: boolean
+      /** What a press does, where the label alone doesn't say it: "Hide history". */
+      hint?: string
     })
   | {
       id: string
@@ -110,12 +113,12 @@ function AppTitleRow({
     <header
       data-slot="app-title-row"
       className={cn(
-        "flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 [:root[data-title-row]_&]:hidden",
+        "flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2 sm:flex-nowrap [:root[data-title-row]_&]:hidden",
         className
       )}
       {...props}
     >
-      <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+      <div className="flex min-w-0 flex-auto items-center gap-2">
         {back && (
           <Tooltip>
             <TooltipTrigger
@@ -143,7 +146,7 @@ function AppTitleRow({
         )}
       </div>
       {buttons.length > 0 && (
-        <div className="flex max-w-full flex-wrap items-center gap-1">
+        <div className="ms-auto flex max-w-full flex-wrap items-center gap-1 sm:shrink-0">
           {buttons.map((button) =>
             "menu" in button ? (
               <RowMenu key={button.id} button={button} disabled={disabled || button.disabled === true} />
@@ -165,25 +168,36 @@ function RowButton({
   disabled: boolean
 }) {
   const Icon = button.icon && ICONS[button.icon]
-  return (
-    <Button
-      size="sm"
-      variant={button.primary ? "default" : button.pressed ? "secondary" : "ghost"}
-      data-press={button.id}
-      aria-pressed={button.pressed}
-      disabled={disabled}
-      onClick={button.onPress}
-    >
+  const shared = { size: "sm", disabled, onClick: button.onPress, "data-press": button.id } as const
+  const content = (
+    <>
       {Icon && <Icon />}
       {button.label}
-    </Button>
+    </>
+  )
+  const drawn =
+    button.pressed === undefined ? (
+      <Button variant={button.primary ? "default" : "outline"} {...shared}>
+        {content}
+      </Button>
+    ) : (
+      <Toggle variant="outline" pressed={button.pressed} {...shared}>
+        {content}
+      </Toggle>
+    )
+  if (!button.hint) return drawn
+  return (
+    <Tooltip>
+      <TooltipTrigger render={drawn} />
+      <TooltipContent>{button.hint}</TooltipContent>
+    </Tooltip>
   )
 }
 
 function RowMenu({ button, disabled }: { button: Extract<AppTitleRowButton, { menu: unknown }>; disabled: boolean }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled} render={<Button size="sm" variant="ghost" data-press={button.id} />}>
+      <DropdownMenuTrigger disabled={disabled} render={<Button size="sm" variant="outline" data-press={button.id} />}>
         {button.label}
         <ChevronDownIcon />
       </DropdownMenuTrigger>

@@ -177,7 +177,6 @@
 @source inline("aspect-video");
 @source inline("auto-cols-[minmax(0,max-content)]");
 @source inline("auto-rows-min");
-@source inline("basis-48");
 @source inline("basis-full");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");
@@ -761,12 +760,14 @@
 @source inline("sm:data-stacked:flex-nowrap");
 @source inline("sm:data-stacked:items-stretch!");
 @source inline("sm:flex");
+@source inline("sm:flex-nowrap");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");
 @source inline("sm:hidden");
 @source inline("sm:justify-end");
 @source inline("sm:min-h-0");
 @source inline("sm:mx-0");
+@source inline("sm:shrink-0");
 @source inline("sm:w-full");
 @source inline("snap-center");
 @source inline("snap-mandatory");
