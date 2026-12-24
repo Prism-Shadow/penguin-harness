@@ -753,7 +753,7 @@ function SidebarMenuButton(
       sidebar: "menu-button",
       size,
       active: isActive,
-      cell: icon !== undefined,
+      "icon-cell": icon !== undefined,
     },
   })
 

@@ -728,13 +728,13 @@ body {
   .ui-shell [data-slot="sidebar-container"] [data-list] {
     --sidebar-row-width: 0px;
   }
-  .ui-shell [data-fold-rows] [data-cell] {
+  .ui-shell [data-fold-rows] [data-icon-cell] {
     width: 100%;
     transition-property: color, background-color;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);
   }
-  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] [data-cell] {
+  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] [data-icon-cell] {
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
@@ -820,7 +820,7 @@ body {
   --foot-buttons: calc(var(--spacing) * 24);
   position: relative;
 }
-.sidebar-foot > [data-cell] {
+.sidebar-foot > [data-icon-cell] {
   width: calc(100% - var(--foot-buttons));
 }
 .sidebar-foot > [data-only="open"] {
@@ -833,7 +833,7 @@ body {
 }
 .ui-shell [data-slot="sidebar-container"] .sidebar-foot {
   --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
-  > [data-cell] {
+  > [data-icon-cell] {
     --sidebar-row-width: var(--foot-row);
     width: min(100%, var(--foot-row));
   }
@@ -844,7 +844,9 @@ body {
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-[data-cell] ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+[data-icon-cell]
+  ~ [data-only="open"]
+  > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
   inset-block-start: calc(var(--spacing) * 0.75);
 }
 /* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
@@ -862,7 +864,7 @@ body {
 .sidebar-search [data-slot="input-group-control"] {
   padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
 }
-[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-cell]) {
+[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
   gap: calc(var(--spacing) * 4.25 - 0.5rem);
   padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
 }

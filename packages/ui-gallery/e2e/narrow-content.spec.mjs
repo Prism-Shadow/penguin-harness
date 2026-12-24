@@ -370,7 +370,7 @@ test("what a sidebar entry says at its end stands at the row's end", async ({ pa
 
 test("a long name in a sidebar row leaves what follows it on the row", async ({ page }) => {
   await open(page, "/org/demo/docs-team/tickets&company=1", 1440, "m");
-  const row = page.locator("[data-cell]", { hasText: "Docs team" });
+  const row = page.locator("[data-icon-cell]", { hasText: "Docs team" });
   await expect(row).toBeVisible();
   const [end, last] = await row.evaluate((el) => [
     el.getBoundingClientRect().right,

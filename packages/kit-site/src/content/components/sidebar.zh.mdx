@@ -607,4 +607,12 @@ export function AppSidebar() {
 </Sidebar>
 ```
 
-这一列里的行用 `icon` 传图标，不要写成子元素。图标放在 6.5 个单位宽的格子里，两种状态下都一样；行里的其他内容只排一次版，在行尾截断。在这一列上把 `--sidebar-row-width` 设为展开时一行的长度，收起后标签的排版就不会变；用默认内边距时，它是 `calc(var(--sidebar-width) - var(--spacing) * 4)`。不是按钮的行（例如搜索框）可以单独使用这个格子：`SidebarMenuIcon`。
+行的图标用 `icon` 传入，不要写成子元素：这样收起前后图标都在同一位置，标签在行尾截断。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
+
+侧边栏收起时，标签不该重新换行。把展开时一行的长度告诉这一列：
+
+```css
+[data-sidebar-layout="expanded"] {
+  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+```

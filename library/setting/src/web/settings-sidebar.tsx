@@ -25,7 +25,6 @@ import {
   SidebarMenuIcon,
   SidebarMenuItem,
   SearchInput,
-  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";

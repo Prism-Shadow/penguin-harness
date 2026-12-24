@@ -605,4 +605,12 @@ With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`
 </Sidebar>
 ```
 
-A row of that column takes its icon as `icon`, not as a child. The icon stands in a cell 6.5 units wide, the same in both states, and the rest of the row is laid out once and cut at the row's end. Set `--sidebar-row-width` on the column to the row's length in the open sidebar, and a folded row keeps its label's layout: `calc(var(--sidebar-width) - var(--spacing) * 4)` with the usual padding. `SidebarMenuIcon` is that cell by itself, for a row that is no button, such as a search field.
+Pass a row's icon as `icon`, not as a child: it then stands in the same place in both states, and the label is cut at the row's end. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+
+Labels shouldn't wrap anew as the sidebar folds. Give the column the length its rows have when it is open:
+
+```css
+[data-sidebar-layout="expanded"] {
+  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+```

@@ -166,7 +166,7 @@
       [data-dock-content] > :not([data-slot="dock-header"]),
       [data-slot="dock-header"] > *,
       [data-slot="sidebar-content"] > *,
-      [data-cell] > *
+      [data-icon-cell] > *
     ) {
     --sidebar-width: initial;
   }

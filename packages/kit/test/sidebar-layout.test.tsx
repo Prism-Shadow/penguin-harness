@@ -110,7 +110,7 @@ describe("collapsing the sidebar", () => {
     render("expanded")
     const cells = () => [...host!.querySelectorAll('[data-slot="sidebar-menu-icon"]')]
     const [cell] = cells()
-    expect(cell!.closest("[data-cell]")!.textContent).toBe("AInbox")
+    expect(cell!.closest("[data-icon-cell]")!.textContent).toBe("AInbox")
     expect(cell!.textContent).toBe("A")
     act(() => toggle())
     expect(cells()).toEqual([cell])
