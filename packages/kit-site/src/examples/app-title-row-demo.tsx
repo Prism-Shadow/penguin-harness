@@ -21,7 +21,14 @@ export function AppTitleRowDemo() {
               [{ id: "history", label: "Version history", onPress: () => toast("Version history") }],
             ],
           },
-          { id: "chat", label: "AI chat", icon: "panel", pressed: panel, onPress: () => setPanel(!panel) },
+          {
+            id: "chat",
+            label: "AI chat",
+            icon: "panel",
+            pressed: panel,
+            hint: panel ? "Hide the AI chat" : "Show the AI chat",
+            onPress: () => setPanel(!panel),
+          },
           { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
         ]}
       />
