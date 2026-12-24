@@ -181,7 +181,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 Rows and columns of data, with an optional caption and footer.
 
-- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
+- Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`
 - Full page, every example's source inline: `/docs/components/table.md` on the kit site
 
 ### Usage

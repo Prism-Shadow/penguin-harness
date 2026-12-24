@@ -97,6 +97,16 @@ Table
 
 <ComponentPreview name="table-actions" />
 
+## 可打开的行 \{#rows-that-open\}
+
+把这一行的名称放进 `TableRowButton`。它盖住整行，按哪里都能打开，焦点环也围着整行。
+
+链接用 `render={<a href="…" />}`。行内其他能按或能悬停的东西加上 `relative`，让它在按钮上面。
+
+放在 [InsetGroup](/docs/components/inset-group) 里时，首列和末列会保持分组的内边距。
+
+<ComponentPreview name="table-open" />
+
 ## 数据表格 \{#data-table\}
 
 可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。

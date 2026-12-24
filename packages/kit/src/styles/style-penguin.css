@@ -363,6 +363,19 @@
     opacity: 0.4;
   }
 
+  /* A drag's landing line over or under a row of the sidebar's. */
+  [data-slot="sidebar-menu-item"][data-drop]::before {
+    content: "";
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 2px;
+    background: var(--primary);
+  }
+
+  [data-slot="sidebar-menu-item"][data-drop=after]::before {
+    inset-block: auto -2px;
+  }
+
   /* A drag's landing line, in the middle of the gap beside the item. */
   .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
     content: "";
@@ -1844,6 +1857,15 @@
     }
   }
 
+  /* A Table is a group's one child: its columns stand on the lines the rows of a group keep. */
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):first-child {
+    padding-inline-start: calc(var(--spacing) * 4);
+  }
+
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):last-child {
+    padding-inline-end: calc(var(--spacing) * 4);
+  }
+
   /* MARK: Kbd */
   .pk-kbd {
     @apply bg-foreground/8 text-foreground/85 in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5.5 w-fit min-w-5.5 gap-1 rounded-sm px-1 text-xs leading-none font-normal [&_svg:not([class*='size-'])]:size-3;
@@ -2788,6 +2810,15 @@
 
   .pk-table-cell {
     @apply p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0;
+  }
+
+  /* A row that opens something: its button covers it, and shows its focus round the whole row. */
+  .pk-table-row:has(.pk-table-row-button) {
+    @apply relative;
+  }
+
+  .pk-table-row-button:focus-visible::after {
+    @apply rounded-md ring-2 ring-ring ring-inset;
   }
 
   .pk-table-caption {
