@@ -550,6 +550,8 @@
   --edge-soft: oklch(0 0 0 / 0.06);
   /* A destination card: a step lighter than a card, in every theme and mode. */
   --tile: oklch(from var(--card) calc(l + 0.08) calc(c * min(1, 2 - 2 * l)) h);
+  /* The light behind an icon on it; an icon whose colour is known sets its own (app-icon.tsx). */
+  --icon-light: rgb(128 128 128 / 0.5);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
