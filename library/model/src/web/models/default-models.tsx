@@ -60,7 +60,6 @@ import {
   type ToolBinding,
   apiErrorText,
   notifyModelsChanged,
-  onModelsChanged,
   sameModelRef,
   S,
   useLocale,
@@ -231,6 +230,7 @@ export function useDefaultModelRows({
   owner,
   active,
   onOpenModels,
+  held,
 }: {
   projectId: string;
   /** Whose new-chat draft pin a chat default releases; null leaves drafts alone. */
@@ -239,10 +239,16 @@ export function useDefaultModelRows({
   active: boolean;
   /** Where a row nothing can serve sends the reader: the Models page. Absent there. */
   onOpenModels?: (() => void) | undefined;
+  /** The table of a page that has it already: the rows read none of their own, and give it back. */
+  held?: { table: ModelsResponse | null; onTable: (next: ModelsResponse) => void } | undefined;
 }) {
   const { locale } = useLocale();
-  const tools = useToolBindings(active ? projectId : null, null);
-  const [table, setTable] = useState<ModelsResponse | null>(null);
+  const tools = useToolBindings(active ? projectId : null, null, {
+    refreshKey: held?.table?.models,
+  });
+  const [read, setTable] = useState<ModelsResponse | null>(null);
+  const table = held ? held.table : read;
+  const reads = active && held === undefined;
   const [tableError, setTableError] = useState("");
   const [writing, setWriting] = useState(false);
   const load = useCallback(() => {
@@ -250,11 +256,15 @@ export function useDefaultModelRows({
     api.getModels(projectId, null).then(setTable, (e: unknown) => setTableError(apiErrorText(e)));
   }, [projectId]);
   useEffect(() => {
-    if (active) load();
-  }, [active, load]);
+    if (reads) load();
+  }, [reads, load]);
 
   const busy = writing || tools.busy || !owner;
   const adopt = (next: ModelsResponse) => {
+    if (held) {
+      held.onTable(next);
+      return;
+    }
     setTable(next);
     notifyModelsChanged(projectId);
   };
@@ -424,7 +434,7 @@ export function useDefaultModelRows({
     saving: writing || tools.busy,
     reload: () => {
       tools.reload();
-      load();
+      if (reads) load();
     },
     sections,
   };
@@ -435,29 +445,23 @@ export function DefaultModelsPane({
   projectId,
   userId,
   owner,
-  onChanged,
+  table,
+  onTable,
 }: {
   projectId: string;
   userId: string | null;
   owner: boolean;
-  /** The Project's table is another one now. */
-  onChanged: () => void;
+  /** The page's own table, and where it goes when a choice here changed it. */
+  table: ModelsResponse | null;
+  onTable: (next: ModelsResponse) => void;
 }) {
   const { sections, tableError, toolsError, reload } = useDefaultModelRows({
     projectId,
     userId,
     owner,
     active: true,
+    held: { table, onTable },
   });
-  const latest = useRef(onChanged);
-  latest.current = onChanged;
-  useEffect(
-    () =>
-      onModelsChanged((changed) => {
-        if (changed === projectId) latest.current();
-      }),
-    [projectId],
-  );
   const failed = tableError || toolsError;
   return (
     <section className="flex flex-col gap-4">

@@ -264,7 +264,13 @@ describe("hasKey / keyStatusText / keyStatusNote (the model card's key judgement
     // The address every new Project starts with, where no server may be running.
     const untouched = { baseUrl: "http://127.0.0.1:8000/v1" };
     expect(canUse(toRow(dto({ provider: "vllm", modelId: "qwen3-32b" })), untouched)).toBe(false);
+    // Until something answered there.
+    const atStart = toRow(dto({ provider: "vllm", modelId: "qwen3-32b" }));
+    expect(canUse(atStart, { ...untouched, clientType: "openai-chat-vllm-adapter" }, true)).toBe(
+      true,
+    );
     expect(canUse(bare)).toBe(false);
+    expect(canUse(bare, undefined, true)).toBe(false);
     expect(canUse(bare, keyedGroup)).toBe(true);
   });
 });
@@ -750,6 +756,7 @@ describe("the model dialogs' Details fold", () => {
       "contextWindow",
     ]);
     expect(foldedErrors({ modelId: "x" }, false, false)).toEqual(["modelId"]);
+    expect(foldedErrors({ modalityPrices: "x" }, false, false)).toEqual(["modalityPrices"]);
     expect(foldedErrors({}, true, false)).toEqual([]);
   });
 });

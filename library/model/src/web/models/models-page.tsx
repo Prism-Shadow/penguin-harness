@@ -190,6 +190,7 @@ import {
   refreshProjectTodos,
   useToolBindings,
   notifyModelsChanged,
+  onModelsChanged,
   requestDefaultModels,
   toastApiError,
   toastFailure,
@@ -651,14 +652,15 @@ export function hasKey(row: RowState, group?: ProviderConnectionDto): boolean {
 /**
  * Whether this row can be used: it has a key, or its server is one called without a key (vLLM, an
  * open MMSP server) at an address that somebody gave. The address a new Project starts with, this
- * computer's, says nothing about a server being there.
+ * computer's, says nothing about a server being there, until the provider has `answered`: one of its
+ * models has a good reading, has spent Tokens, or is what new chats start with.
  */
-export function canUse(row: RowState, group?: ProviderConnectionDto): boolean {
+export function canUse(row: RowState, group?: ProviderConnectionDto, answered = false): boolean {
   if (hasKey(row, group)) return true;
   const address = row.baseUrl.trim() || group?.baseUrl?.trim();
   return (
     !!address &&
-    address !== catalogGroupConnection(row.provider)?.base_url &&
+    (answered || address !== catalogGroupConnection(row.provider)?.base_url) &&
     keylessFor(row.provider, row.modelId, row.clientType, row.baseUrl, groupShape(group))
   );
 }
@@ -1017,6 +1019,8 @@ export function ModelsPage() {
   const pinnedBalance = usePinnedBalance();
 
   const [rows, setRows] = useState<RowState[] | null>(null);
+  /** The answer the rows were made from, as the defaults read it. */
+  const [stored, setStored] = useState<ModelsResponse | null>(null);
   /** Every group's stored connection (`[providers.<id>]`), off the same responses as `rows`. */
   const [providers, setProviders] = useState<ProviderConnections>({});
   const [defaultModel, setDefaultModel] = useState<ModelRefDto | undefined>(undefined);
@@ -1128,14 +1132,20 @@ export function ModelsPage() {
   const hourTick = useHourTick();
 
   /** Takes in a table the server answered with: the rows, the groups' connections, the two refs. */
+  /** While this page says that the table changed, so that it doesn't read it again itself. */
+  const telling = useRef(false);
   const adopt = useCallback(
     (res: ModelsResponse) => {
+      setStored(res);
       setRows(res.models.map(toRow));
       setProviders(res.providers ?? {});
       setDefaultModel(res.defaultModel);
       setVisionModel(res.visionModel);
       // The first-run guide is waiting for a key, or the dialog for the new rows.
-      if (projectId) notifyModelsChanged(projectId);
+      if (!projectId) return;
+      telling.current = true;
+      notifyModelsChanged(projectId);
+      telling.current = false;
     },
     [projectId],
   );
@@ -1169,6 +1179,15 @@ export function ModelsPage() {
     setSpeedResults(new Map());
     void load();
   }, [load]);
+
+  // Changed elsewhere in this window: by the defaults' dialog over this page, or the key dialog.
+  useEffect(
+    () =>
+      onModelsChanged((changed) => {
+        if (changed === projectId && !telling.current) void load();
+      }),
+    [projectId, load],
+  );
 
   // Back on the page, its table stands until the new one is here, and so does a dialog open on it.
   const readFor = useRef<string | null>(null);
@@ -1489,11 +1508,23 @@ export function ModelsPage() {
 
   if (!projectId) return null;
 
+  /** Whether a provider has shown that there is something at its address (canUse). */
+  const answered = (providerRows: readonly RowState[]): boolean =>
+    providerRows.some((row) => {
+      const key = refMapKey(row.provider, row.modelId);
+      const speed = speedResults.get(key);
+      return (
+        (usedTokens.get(key) ?? 0) > 0 ||
+        (speed !== undefined && speed !== "pending" && speed.ok && !speed.skipped) ||
+        sameModelRef(rowRef(row), defaultModel)
+      );
+    });
+
   /** The list in its parts, the favourites first in each. */
   const sections = providerSections(groups, {
     usable: (group) =>
       groupKeyStored(providers[group.provider.id]) ||
-      group.rows.some((row) => canUse(row, providers[row.provider])),
+      group.rows.some((row) => canUse(row, providers[row.provider], answered(group.rows))),
     favourite: (group) => isModelGroupPinned(group.provider.id, groupPins),
     searching,
   });
@@ -1641,6 +1672,7 @@ export function ModelsPage() {
   };
   const table = (group: (typeof groups)[number]) => (
     <ModelTable
+      answered={answered(group.rows)}
       rows={group.rows}
       group={providers[group.provider.id]}
       currency={currency}
@@ -1691,6 +1723,7 @@ export function ModelsPage() {
         provider={provider}
         rows={group.rows}
         group={connection}
+        answered={answered(group.rows)}
         favourite={favourite}
         onFavourite={toggleFavourite}
         balance={
@@ -1972,7 +2005,8 @@ export function ModelsPage() {
                 projectId={projectId}
                 userId={userId}
                 owner={isOwner}
-                onChanged={() => void load()}
+                table={stored && rows && { ...stored, defaultModel, visionModel }}
+                onTable={adopt}
               />
             ) : (
               groups.filter((group) => group.provider.id === shown).map(pane)
@@ -3544,7 +3578,11 @@ function ModelDialog({
   };
   // A wrong field inside the closed fold opens it, so no error is said out of view.
   // Keyed on which fields are wrong: a reader who folds it again is left alone until another one is.
-  const foldedWrong = foldedErrors(shownErrors, isNew, baseUrlRequired).join(" ");
+  const foldedWrong = foldedErrors(
+    submitted ? { ...fieldErrors, modalityPrices: Object.values(modalityErrors)[0] } : {},
+    isNew,
+    baseUrlRequired,
+  ).join(" ");
   useEffect(() => {
     if (foldedWrong !== "") setDetailsOpen(true);
   }, [foldedWrong]);

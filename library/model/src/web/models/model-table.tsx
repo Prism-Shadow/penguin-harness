@@ -12,7 +12,8 @@
  * - A model id its provider cannot route has the warning and the way out in a row under it.
  *
  * A column gives way to the table's own width: first the Tokens, then the context, then the
- * abilities. The dialog has them all.
+ * abilities, and with these the two prices share a column. The dialog has them all. A long name takes
+ * a second line, as models of one family differ at its end.
  */
 import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
@@ -31,7 +32,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  Truncate,
   cn,
   formatTokenCount,
 } from "@prismshadow/penguin-kit";
@@ -87,11 +87,15 @@ const AT = {
   abilities: "@max-md/models:hidden",
   context: "@max-lg/models:hidden",
   used: "@max-2xl/models:hidden",
+  /** The two prices side by side, or on a phone under each other in one column. */
+  prices: "@max-md/models:hidden",
+  price: "@md/models:hidden",
 } as const;
 
 export function ModelTable({
   rows,
   group,
+  answered = false,
   factsOf,
   currency,
   hourTick,
@@ -101,6 +105,8 @@ export function ModelTable({
   rows: readonly RowState[];
   /** The provider's stored connection: what a row's blank fields follow. */
   group: ProviderConnectionDto | undefined;
+  /** The provider's server has answered (canUse). */
+  answered?: boolean;
   factsOf: (row: RowState) => ModelRowFacts;
   currency: Currency;
   /** Bumped on the hour: the cue to read a time-of-day price again. */
@@ -138,12 +144,14 @@ export function ModelTable({
                 <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
               )}
               {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              {[S.models.columns.input, S.models.bucketOutput].map((bucket) => (
-                <TableHead key={bucket} className="text-end">
-                  {bucket}
-                  <span className="block text-xs break-keep whitespace-normal">
-                    {S.models.perMillion}
-                  </span>
+              {[
+                { words: S.models.columns.input, at: AT.prices },
+                { words: S.models.bucketOutput, at: AT.prices },
+                { words: `${S.models.columns.input} / ${S.models.bucketOutput}`, at: AT.price },
+              ].map(({ words, at }) => (
+                <TableHead key={words} className={cn("text-end", at)}>
+                  {words}
+                  <span className="block text-xs">{S.models.perMillion}</span>
                 </TableHead>
               ))}
             </TableRow>
@@ -154,8 +162,9 @@ export function ModelTable({
                 key={`${row.provider}:${row.modelId}`}
                 row={row}
                 group={group}
+                answered={answered}
                 facts={facts[i]!}
-                columns={5 + Number(used) + Number(speed)}
+                columns={6 + Number(used) + Number(speed)}
                 used={used}
                 speed={speed}
                 mark={marks}
@@ -175,6 +184,7 @@ export function ModelTable({
 function ModelTableRow({
   row,
   group,
+  answered,
   facts,
   columns,
   used,
@@ -187,6 +197,7 @@ function ModelTableRow({
 }: {
   row: RowState;
   group: ProviderConnectionDto | undefined;
+  answered: boolean;
   facts: ModelRowFacts;
   columns: number;
   used: boolean;
@@ -206,7 +217,7 @@ function ModelTableRow({
       (inheritedConnection(row.provider, row.modelId, group).clientType ?? ""),
   );
   const key = rowKey(row, group);
-  const usable = canUse(row, group);
+  const usable = canUse(row, group, answered);
   const discount = useMemo(() => discountedPrice(row), [row, hourTick]);
   const priced = Boolean(row.cacheRead || row.cacheWrite || row.output);
   // What the seller bills right now; the stored numbers are the list price.
@@ -220,6 +231,9 @@ function ModelTableRow({
       };
   const price = (bucket: "cacheRead" | "cacheWrite" | "output") =>
     cardPriceText(cardPriceSlot(shown, bucket), currency);
+  const prices = (["cacheWrite", "output"] as const).map((bucket) => (
+    <Price key={bucket} slot={cardPriceSlot(shown, bucket)} currency={currency} />
+  ));
   const modalityNote =
     row.modalityPrices !== undefined ? cardPriceNote(shown, currency) : undefined;
   const tags = modelTags({
@@ -302,20 +316,22 @@ function ModelTableRow({
         ]}
         render={<TableRow data-model={`${row.provider}/${row.modelId}`} />}
       >
-        {/* The name takes what the other columns leave, and is cut there, never the table. */}
-        <TableCell className="w-full max-w-0 min-w-36">
-          <div className="flex min-w-0 items-center gap-2">
+        {/* The name takes what the other columns leave, on as many lines as it needs there. */}
+        <TableCell className="w-full max-w-0 min-w-36 whitespace-normal">
+          <div className="flex items-center gap-2">
             {mark && <ModelMark provider={row.provider} modelId={row.modelId} name={name} />}
-            <TableRowButton
-              ref={button}
-              onClick={() => onOpen(row)}
-              className={cn("min-w-0", !usable && "text-muted-foreground")}
-            >
-              <Truncate>{name}</Truncate>
-            </TableRowButton>
-            {standing.map((t) => badge(t.key, t.label, t.title, t.tone === "info"))}
-            {key.source === "model" && badge("key", S.models.ownKey, key.masked)}
-            {!usable && group?.apiKeyMasked && badge("key", S.models.noKey)}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+              <TableRowButton
+                ref={button}
+                onClick={() => onOpen(row)}
+                className={cn("min-w-0 wrap-anywhere", !usable && "text-muted-foreground")}
+              >
+                {name}
+              </TableRowButton>
+              {standing.map((t) => badge(t.key, t.label, t.title, t.tone === "info"))}
+              {key.source === "model" && badge("key", S.models.ownKey, key.masked)}
+              {!usable && group?.apiKeyMasked && badge("key", S.models.noKey)}
+            </div>
           </div>
         </TableCell>
         <TableCell className={cn("text-muted-foreground", AT.abilities)}>
@@ -345,20 +361,29 @@ function ModelTableRow({
             <Speed row={row} speed={facts.speed} note={note} />
           </TableCell>
         )}
-        {isFreeModel(row) ? (
-          <TableCell colSpan={2} className="text-end">
-            {S.models.freeBadge}
-          </TableCell>
-        ) : priced ? (
-          (["cacheWrite", "output"] as const).map((bucket) => (
-            <TableCell key={bucket} className="text-end tabular-nums">
-              {note(priceNote, <Price slot={cardPriceSlot(shown, bucket)} currency={currency} />)}
+        {isFreeModel(row) || !priced ? (
+          [AT.prices, AT.price].map((at) => (
+            <TableCell key={at} colSpan={at === AT.prices ? 2 : 1} className={cn("text-end", at)}>
+              {isFreeModel(row) ? (
+                S.models.freeBadge
+              ) : (
+                <span className="text-muted-foreground">
+                  <Unknown words={S.models.priceUnknown} />
+                </span>
+              )}
             </TableCell>
           ))
         ) : (
-          <TableCell colSpan={2} className="text-end text-muted-foreground">
-            <Unknown words={S.models.priceUnknown} />
-          </TableCell>
+          <>
+            {prices.map((price, i) => (
+              <TableCell key={i} className={cn("text-end tabular-nums", AT.prices)}>
+                {note(priceNote, price)}
+              </TableCell>
+            ))}
+            <TableCell className={cn("text-end tabular-nums", AT.price)}>
+              {note(priceNote, prices, "flex-col items-end gap-0")}
+            </TableCell>
+          </>
         )}
       </ThingMenu>
       {fix !== null && (
@@ -382,7 +407,9 @@ function ModelTableRow({
 
 /** A bucket's price; what it is for stands under it where that isn't text. */
 function Price({ slot, currency }: { slot: CardPriceSlot; currency: Currency }) {
-  if (slot.tag === undefined || slot.tag === "tool") return cardPriceText(slot, currency);
+  if (slot.tag === undefined || slot.tag === "tool") {
+    return <span>{cardPriceText(slot, currency)}</span>;
+  }
   return (
     <span className="flex flex-col items-end">
       {cardPrice(slot.usd, currency)}

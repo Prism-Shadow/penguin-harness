@@ -77,6 +77,7 @@ import {
   MULTIMODAL_TOOLS_PACKAGE,
   type ToolBinding,
   type ToolBindingUpdate,
+  notifyModelsChanged,
   setActiveStrings,
   zh,
   en,
@@ -159,6 +160,7 @@ function modelsServer(
 ) {
   let table: ModelsResponse = { providers: {}, models };
   let refuse = false;
+  let reads = 0;
   const puts: ModelsUpdateRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
   const patches: ToolBindingUpdate[] = [];
@@ -191,7 +193,10 @@ function modelsServer(
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
-    if (req.path === "/api/projects/p1/models" && req.method === "GET") return json(table);
+    if (req.path === "/api/projects/p1/models" && req.method === "GET") {
+      reads += 1;
+      return json(table);
+    }
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
       tests.push((req.body as { modelId: string }).modelId);
       testBodies.push(req.body as ModelTestRequest);
@@ -247,6 +252,12 @@ function modelsServer(
     return apiError(404, "not_found");
   });
   return {
+    /** How often the table was asked for. */
+    reads: () => reads,
+    /** Somebody else changed the table. */
+    become: (next: ModelInfo[]) => {
+      table = { providers: {}, models: next };
+    },
     puts,
     patches,
     tests,
@@ -613,6 +624,34 @@ describe("the model config dialog", () => {
     expect(document.body.textContent).toContain(en.models.baseUrlRequired);
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(server.puts).toHaveLength(0);
+  });
+
+  it("opens the folded Details when Save finds a price by modality wrong", async () => {
+    const server = await openModelsPage();
+    await editAtlas();
+    const fold = button(en.models.details);
+    await click(fold);
+    await click(button(en.models.modalityPricesToggle));
+    await type(field(`${en.models.modalityImage} · ${en.models.bucketOutput}`), ".");
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await click(button(en.common.save));
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain(en.models.pricingInvalid);
+    expect(server.puts).toHaveLength(0);
+  });
+
+  it("reads the table once when it changed elsewhere, and the defaults follow it", async () => {
+    const server = await openModelsPage();
+    await type(searchBox(), "");
+    await click(button(en.models.defaultsEntry));
+    await waitFor(() => document.querySelector('[data-default-row="chat"]') !== null);
+    const before = server.reads();
+    server.become([]);
+    await run(() => notifyModelsChanged("p1"));
+    await waitFor(() => document.body.textContent!.includes(en.defaultModels.nothing));
+    await run(() => new Promise((done) => setTimeout(done, 50)));
+    expect(server.reads()).toBe(before + 1);
   });
 
   it("asks before Esc or Cancel drop an edit, and closes an untouched dialog at once", async () => {

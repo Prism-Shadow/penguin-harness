@@ -10,8 +10,8 @@
  * provider's connection, so those are overrides. The settings dialog has the name in its title, so
  * it shows the key with its test, then what the model is used for, and folds the rest.
  *
- * The fold starts closed every time a dialog opens; nothing remembers it. The dialog's Save stays
- * disabled while a field is wrong, so a wrong field inside the closed fold opens it: Save is never
+ * The fold starts closed every time a dialog opens; nothing remembers it. Save and Add can always be
+ * pressed; where a press finds a wrong field inside the closed fold, the fold opens, so nothing is
  * held back by an error the reader cannot see.
  */
 import type { ReactNode } from "react";
@@ -48,9 +48,19 @@ export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
   "thinking",
 ];
 
-/** A field the dialog validates, in the order the dialog shows them. */
+/**
+ * A field the dialog validates, in the order the dialog shows them; `modalityPrices` is the whole
+ * table of prices by modality.
+ */
 export type ModelDialogField =
-  "modelId" | "baseUrl" | "contextWindow" | "maxTokens" | "cacheRead" | "cacheWrite" | "output";
+  | "modelId"
+  | "baseUrl"
+  | "contextWindow"
+  | "maxTokens"
+  | "cacheRead"
+  | "cacheWrite"
+  | "output"
+  | "modalityPrices";
 
 const FIELD_ORDER: readonly ModelDialogField[] = [
   "modelId",
@@ -60,6 +70,7 @@ const FIELD_ORDER: readonly ModelDialogField[] = [
   "cacheRead",
   "cacheWrite",
   "output",
+  "modalityPrices",
 ];
 
 /** Where each validated field sits. */
@@ -71,6 +82,7 @@ const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot>> = {
   cacheRead: "pricing",
   cacheWrite: "pricing",
   output: "pricing",
+  modalityPrices: "pricing",
 };
 
 /**
@@ -88,10 +100,10 @@ export function foldedSlots(
 
 /**
  * The fields with an error that sit inside the fold, in the dialog's order. The dialog opens the
- * fold whenever this list gains a field, so the reason Save is disabled is on screen.
+ * fold whenever this list gains a field, so what a press on Save found is on screen.
  */
 export function foldedErrors(
-  errors: Partial<Record<ModelDialogField, string>>,
+  errors: Partial<Record<ModelDialogField, string | undefined>>,
   isNew: boolean,
   baseUrlRequired: boolean,
 ): ModelDialogField[] {
