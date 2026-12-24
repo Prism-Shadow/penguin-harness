@@ -69,7 +69,7 @@ export function FindBarRowDemo() {
             <FindBarNext />
           </FindBarControls>
         </FindBar>
-        <FindBarExtra icon={<HistoryIcon />} aria-label="Load earlier messages">
+        <FindBarExtra icon={<HistoryIcon />}>
           Load earlier messages
         </FindBarExtra>
       </FindBarRow>

@@ -2719,5 +2719,20 @@
  "3 files changed on the build machine.": "构建机上有 3 个文件改动。",
  "Agents that use it": "使用它的 Agent",
  "A command rule asks before this runs.": "有一条命令规则，运行前要先询问。",
- "Homepage": "主页"
+ "Homepage": "主页",
+ "Inbox, 3 waiting": "收件箱，3 条等待处理",
+ "Chats, 120 mentions": "对话，120 次提及",
+ "Settings, an update is ready": "设置，有可用更新",
+ "Research Agent, waiting for you": "研究 Agent，正在等你",
+ "Search everywhere": "全局搜索",
+ "Options": "选项",
+ "Match case": "区分大小写",
+ "Load earlier messages": "加载更早的消息",
+ "Files that will be replaced": "将被替换的文件",
+ "src/generated/part-{0}.ts": "src/generated/part-{0}.ts",
+ "listbox-demo-{0}": "listbox-demo-{0}",
+ "{0}rem": "{0}rem",
+ "Use the arrow keys": "用方向键移动",
+ "Release checklist": "发布清单",
+ "<!doctype html><html lang=\"en\"><title>Release report</title><body style=\"font:16px system-ui;margin:2rem\"><h1>Release report</h1><p>42 changes, 3 of them breaking.</p></body></html>": "<!doctype html><html lang=\"zh\"><title>发布报告</title><body style=\"font:16px system-ui;margin:2rem\"><h1>发布报告</h1><p>42 处改动，其中 3 处不兼容。</p></body></html>"
 }

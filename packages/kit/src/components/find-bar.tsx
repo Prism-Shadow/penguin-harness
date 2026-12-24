@@ -483,7 +483,7 @@ function FindBarAction({
   )
 }
 
-/** A command beside the bar in a `FindBarRow`: an icon, and its words (`children`) on a long line. */
+/** A command beside the bar in a `FindBarRow`: an icon, and on a long line its words (`children`), which name it either way. */
 function FindBarExtra({ icon, children, className, ...props }: React.ComponentProps<typeof Button> & { icon: React.ReactNode }) {
   return (
     <Button
@@ -495,7 +495,7 @@ function FindBarExtra({ icon, children, className, ...props }: React.ComponentPr
       {...props}
     >
       {icon}
-      <span className="hidden @min-2xl/find-row:inline pointer-coarse:@max-3xl/find-row:hidden">{children}</span>
+      <span className="sr-only @min-2xl/find-row:not-sr-only pointer-coarse:@max-3xl/find-row:sr-only">{children}</span>
     </Button>
   )
 }
