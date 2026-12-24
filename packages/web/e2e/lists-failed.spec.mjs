@@ -5,7 +5,8 @@
  * - Given the list of Projects fails, when a page is opened by its address, then the page says so with
  *   Retry and nothing is grey for good, the sidebar says it too, and settings still open.
  * - Given that, when the server answers again, then the page asked for opens without a press, at the
- *   address it was opened by. Retry does the same at once, and the focus goes to the page.
+ *   address it was opened by. Retry does the same at once, and the focus goes to the page, or to a
+ *   conversation's message box.
  * - Given the list of Agents fails, then the sidebar and the Agents page say that, and never in any
  *   frame that there are no conversations or no Agents; once it answers, the conversations come.
  * - Given every call about conversations fails, then the opened one says that its messages couldn't be
@@ -106,8 +107,16 @@ test("Retry reads the list of Projects at once and gives the focus to the page",
   works();
   await page.keyboard.press("Enter");
   await expect(inPage(page, "projects")).toHaveCount(0, { timeout: 4_000 });
-  await expect(page.locator("#page-main")).toBeFocused();
+  // A conversation gives it on to the message box, as whenever one is opened.
+  await expect(page.getByPlaceholder(/输入消息/)).toBeFocused();
   expect(new URL(page.url()).pathname).toBe(path("conversation"));
+
+  const again = socket.answer("GET", PROJECTS, REFUSED);
+  await page.goto("/agents");
+  await retry.focus();
+  again();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#page-main")).toBeFocused();
 });
 
 test("an unknown list of Agents is never an empty one", async ({ page }) => {
