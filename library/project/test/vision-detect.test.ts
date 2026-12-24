@@ -104,6 +104,7 @@ describe("classifyVisionProbe", () => {
     for (const msg of [
       "401 Incorrect API key provided for acme-vision-lite",
       "404 The model acme/vision-pro does not exist or you do not have access to it",
+      "400 The model `llama-3.2-90b-vision-preview` has been decommissioned and is no longer supported.",
       "404 The model acme-multimodal is not supported",
       "404 There is no vision-pro model",
       "429 Rate limit reached for acme-11b-vision-instruct",

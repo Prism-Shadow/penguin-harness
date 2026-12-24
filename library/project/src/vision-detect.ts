@@ -58,7 +58,7 @@ export const VISION_PROBE_PROMPT =
  * confusing but harmless, while the reverse would switch vision OFF on a working model.
  * So every pattern here names an image/modality concept explicitly; nothing matches on a
  * bare "invalid request". A model id or a host name can itself contain "vision" or
- * "multimodal", and an error about the key, the quota or the name quotes it, so those words
+ * "multimodal", and an error about the quota or the name quotes it, so those words
  * count only as part of a refusal.
  */
 const UNSUPPORTED_PATTERNS: readonly RegExp[] = [
