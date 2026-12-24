@@ -46,6 +46,7 @@ import {
   orgKey,
   orgPagePath,
   parseOrgKey,
+  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "./company-state";
 
@@ -84,6 +85,7 @@ export function OrgSwitcher({
   /** The work mode's choice (the frame's), which the menu ends with. */
   modes?: ReactNode;
 }) {
+  const folded = useSidebarFolded();
   const navigate = useNavigate();
   const company = useCompany();
   const onOrgCreated = useOrganizationCreated();
@@ -189,6 +191,7 @@ export function OrgSwitcher({
           {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
         </Tooltip>
         <DropdownMenuContent
+          {...(folded ? { side: "right" as const } : {})}
           align="start"
           // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
           collisionPadding={4}

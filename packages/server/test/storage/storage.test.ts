@@ -23,6 +23,9 @@
  * - Given Sessions with Traces of different sizes, the list orders them by size or by age and
  *   filters by archive state, age and Agent, marking a running one; deleting chosen ones through
  *   the archive page's batch removes their Trace files and scratchpads, and they leave the list.
+ * - Given a delete with the time the list was read: what was used, restored or sent a message since,
+ *   also while the batch goes on or while the message still loads the Session, is kept and named.
+ * - Given the same delete sent twice at once, both answers count the Sessions as done, none as kept.
  * - Given a malformed request, the answer is a 400 (an unknown Project a 404).
  * - Showing a folder is the desktop app's window's, on any server: its session opens the data
  *   root; a browser's session, even the admin's, opens nothing (403 `desktop_shell_only`).
@@ -44,6 +47,7 @@ import {
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "./plugin.js";
@@ -189,6 +193,10 @@ describe("the Storage page", () => {
     ]);
     return sessionId;
   }
+  const deleted = (client: Client, batch: { sessionIds: string[]; until: string }) =>
+    json<{ done: number; missing: string[]; kept?: string[]; failed?: string[] }>(
+      client.post("/api/me/archived-sessions/delete", batch),
+    );
   /** Starts a Task on `sessionId` that runs until it is aborted. */
   async function startRunning(sessionId: string): Promise<void> {
     t.deps.manager.adopt(
@@ -567,6 +575,28 @@ describe("the Storage page", () => {
     expect(await exists(pad)).toBe(false);
   });
 
+  it("says what can be freed by the last measurement, measuring nothing for it", async () => {
+    const client = await admin();
+    const old = await seed({ daysAgo: 40, prompt: "x".repeat(5_000) });
+    await seed({ daysAgo: 2, prompt: "new" });
+    await put(path.join(scratchpad(), old, "upload.png"), 1000);
+    await put(path.join(t.root, ".cache", "market", "cover.webp"), 64);
+    await measured(client);
+    const freeable = () => json<StorageFreeable>(client.get("/api/me/storage/freeable"));
+    const { items } = await review(client);
+    const answer = await freeable();
+    expect(answer.temporary).toEqual({
+      count: items.length,
+      bytes: items.reduce((n, item) => n + item.bytes, 0),
+    });
+    const listed = await list(client, "?olderThanDays=30");
+    expect(listed.total).toBe(1);
+    expect(answer.oldChats).toEqual({ olderThanDays: 30, count: 1, bytes: listed.totalBytes });
+    // What was written since is seen by the next measurement, not by this answer.
+    await put(path.join(t.root, ".cache", "market", "more.webp"), 4096);
+    expect((await freeable()).temporary).toEqual(answer.temporary);
+  });
+
   it("lists Sessions by size and age, and deleting chosen ones takes their files with them", async () => {
     const client = await admin();
     const big = await seed({ daysAgo: 40, prompt: "x".repeat(20_000) });
@@ -633,6 +663,85 @@ describe("the Storage page", () => {
         .status,
     ).toBe(400);
     t.deps.manager.abortTask(busy);
+  });
+
+  it("keeps a chosen Session that starts running while the batch goes on", async () => {
+    const client = await admin();
+    const first = await seed({ daysAgo: 40, prompt: "first" });
+    const late = await seed({ daysAgo: 40, prompt: "late" });
+    const { asOf } = await list(client);
+    const { sessionsRepo, manager } = t.deps;
+    // The run starts as the first one's row goes.
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    let started: Promise<void> | undefined;
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      deleteById(id);
+      started ??= startRunning(late);
+    });
+    const answer = await deleted(client, { sessionIds: [first, late], until: asOf });
+    await started;
+    expect(answer).toMatchObject({ done: 1, kept: [late] });
+    expect(sessionsRepo.findById(late)).not.toBeNull();
+    manager.abortTask(late);
+  });
+
+  it("keeps a chosen Session a message was just sent to, while that still loads it", async () => {
+    let loading = false;
+    let load = (): void => undefined;
+    const loaded = new Promise<void>((resolve) => (load = resolve));
+    await t.cleanup();
+    t = await createTestApp({
+      plugins: storagePlugin(),
+      loader: {
+        load: async (row: { sessionId: string }) => {
+          loading = true;
+          await loaded;
+          return fakeSession(row.sessionId);
+        },
+      },
+    });
+    const client = await admin();
+    const chat = await seed({ daysAgo: 40 });
+    const { asOf } = await list(client);
+    const sent = client.post(`/api/sessions/${chat}/tasks`, {
+      input: [{ type: "text", text: "please go on" }],
+    });
+    await waitFor(() => loading);
+    expect(await deleted(client, { sessionIds: [chat], until: asOf })).toMatchObject({
+      done: 0,
+      kept: [chat],
+    });
+    load();
+    expect((await sent).ok).toBe(true);
+    expect(t.deps.sessionsRepo.findById(chat)).not.toBeNull();
+  });
+
+  it("keeps a chosen Session that was taken out of the archive since the list was read", async () => {
+    const client = await admin();
+    const [restored, filed] = [await seed({ daysAgo: 40 }), await seed({ daysAgo: 40 })];
+    const archive = async (id: string, archived: boolean) =>
+      expect((await client.patch(`/api/sessions/${id}`, { archived })).status).toBe(200);
+    await archive(restored, true);
+    const { asOf } = await list(client);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await archive(restored, false);
+    await archive(filed, true);
+    const answer = await deleted(client, { sessionIds: [restored, filed], until: asOf });
+    expect(answer).toMatchObject({ done: 0, kept: [restored, filed] });
+  });
+
+  it("counts a Session another batch is deleting as done, once it is gone", async () => {
+    const client = await admin();
+    const sessionIds: string[] = [];
+    for (let i = 0; i < 25; i++) sessionIds.push(await seed({ daysAgo: 40 }));
+    const { asOf } = await list(client);
+    const twice = await Promise.all([0, 1].map(() => deleted(client, { sessionIds, until: asOf })));
+    for (const answer of twice) {
+      expect(answer.kept).toBeUndefined();
+      expect(answer.failed).toBeUndefined();
+      expect(answer.done + answer.missing.length).toBe(25);
+    }
+    expect(sessionIds.filter((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([]);
   });
 
   it("deletes the rest when one chosen Session cannot be deleted, and names that one", async () => {

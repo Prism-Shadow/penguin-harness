@@ -31,6 +31,8 @@ export abstract class MachineApi {
     method: "GET" | "POST" | "PUT" | "PATCH",
     path: string,
     body?: unknown,
+    /** How long the machine may take to answer, for a call whose work takes long; 30 s otherwise. */
+    timeoutMs?: number,
   ): Promise<MachineAnswer>;
   /**
    * A POST whose body is bytes rather than JSON, with a deadline of its own. The hot update
@@ -118,13 +120,13 @@ export function machineApi(
     });
 
   return {
-    request: (method, path, body) =>
+    request: (method, path, body, timeoutMs = 30_000) =>
       send(
         method,
         path,
         body === undefined ? null : Buffer.from(JSON.stringify(body)),
         "application/json",
-        30_000,
+        timeoutMs,
       ),
     postBytes: (path, contentType, body, timeoutMs, headers) =>
       send("POST", path, body, contentType, timeoutMs, headers),

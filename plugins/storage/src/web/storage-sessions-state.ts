@@ -7,10 +7,12 @@
  *   ago, the order); only the newest read lands, and the rows shown stay until it does. The
  *   server lists at most 500 and says when more matched.
  * - Nothing is chosen until the person chooses it: a delete here is for good. A running Session is
- *   listed but cannot be chosen. A read again keeps the choice on the rows it still lists that are
- *   not running, and drops the rest.
- * - What a delete is asked about is fixed when it is asked (`ask`): the ids, their size and when the
- *   list was read. There is nothing to ask while a list is on its way or could not be read.
+ *   listed but cannot be chosen. A tick is about the row as it stood: it carries the time that row
+ *   was read, whatever is read later, and a read that finds the row used, archived or unarchived
+ *   since, running, or not listed any more, drops it.
+ * - What a delete is asked about is fixed when it is asked (`ask`): the ids, each with the time of its
+ *   tick, and their size. There is nothing to ask while a list is on its way or could not be read,
+ *   or when the server is too old to say when it was.
  * - Deleting sends exactly those ids, a few at a time: each request is answered long before the
  *   page would give up on it, `run` counts what is done, and `stop` ends it at the next request.
  *   What was answered for leaves the list; what was not sent stays, still chosen. A request without
@@ -74,6 +76,10 @@ export interface SessionsState {
   asked: AskedDelete | null;
   /** The delete under way; null when none is. */
   run: DeleteRun | null;
+  /** What the last delete came to, until the next is asked about. */
+  ended: RemoveOutcome | null;
+  /** The review is on screen: it says itself how a delete ended. */
+  onScreen: boolean;
 }
 
 export interface DeleteRun {
@@ -85,16 +91,23 @@ export interface DeleteRun {
 
 /** What the person is asked to delete, as it stood when they were asked. */
 export interface AskedDelete {
+  /** Those with one `until` together, so that a request can name it. */
   ids: readonly string[];
   bytes: number;
-  /** When the list they were chosen from was read. */
-  until: string | undefined;
+  /** For each id, when the row that was ticked was read: used after that, it stays. */
+  until: ReadonlyMap<string, string>;
+}
+
+/** A tick: the row it was set on, and when that row was read. */
+interface Tick {
+  row: StorageSessionRow;
+  until: string;
 }
 
 /** What a delete did, in full: one message says all of it. */
 export interface RemoveOutcome {
   deleted: number;
-  /** Used again since they were listed, and left alone. */
+  /** Used, archived or unarchived since they were ticked, and left alone. */
   kept: number;
   /** Not there any more: deleted elsewhere meanwhile. */
   gone: number;
@@ -115,12 +128,12 @@ export interface SessionsStoreState extends SessionsState {
   setSelected: (next: ReadonlySet<string>) => void;
   /** The chosen Sessions, to be asked about; null when none is chosen or the list is not there. */
   ask: () => AskedDelete | null;
-  /** Deletes those of `asked` that nobody used since they were listed. */
+  /** Deletes those of `asked` that nobody used since they were ticked. */
   remove: (asked: AskedDelete) => Promise<RemoveOutcome>;
   /** Ends the delete under way once the request on its way is answered. */
   stop: () => void;
-  /** Drops the answers still on their way (the dialog is closing). */
-  dispose: () => void;
+  /** The review came on screen; gives back what to call when it leaves, which drops the reads. */
+  show: () => () => void;
 }
 
 /** A Session's size on the page: its Trace and, once measured, its scratchpad. */
@@ -133,13 +146,21 @@ export function chosenSessions(state: SessionsState): StorageSessionRow[] {
   return (state.list?.sessions ?? []).filter((row) => state.selected.has(row.sessionId));
 }
 
-/** The choice kept to the rows of `rows` that can be chosen. */
-const choosable = (rows: readonly StorageSessionRow[], wanted: (id: string) => boolean) =>
-  new Set(rows.filter((row) => !row.running && wanted(row.sessionId)).map((row) => row.sessionId));
+/** Whether a row reads as it did when it was ticked. */
+const unchanged = (row: StorageSessionRow, ticked: StorageSessionRow) =>
+  !row.running && row.lastActiveAt === ticked.lastActiveAt && row.archived === ticked.archived;
 
 export function createSessionsStore() {
   let gen = 0;
+  /** The ticks behind `selected`, by id. */
+  const ticks = new Map<string, Tick>();
   return createStore<SessionsStoreState>((set, get) => {
+    /** Drops the ticks that `stays` refuses; answers the choice that is left. */
+    const choice = (stays: (id: string, tick: Tick) => boolean): ReadonlySet<string> => {
+      for (const [id, tick] of ticks) if (!stays(id, tick)) ticks.delete(id);
+      return new Set(ticks.keys());
+    };
+
     const read = async (filters: SessionFilters) => {
       const g = ++gen;
       set({ filters, loading: true, error: null });
@@ -153,12 +174,12 @@ export function createSessionsStore() {
           sort: filters.sort,
         });
         if (g !== gen) return;
-        const { selected } = get();
-        set({
-          list,
-          loading: false,
-          selected: choosable(list.sessions, (id) => selected.has(id)),
+        const rows = new Map(list.sessions.map((row) => [row.sessionId, row]));
+        const selected = choice((id, tick) => {
+          const row = rows.get(id);
+          return row !== undefined && unchanged(row, tick.row);
         });
+        set({ list, loading: false, selected });
       } catch (err) {
         if (g !== gen) return;
         set({ loading: false, error: apiErrorText(err) });
@@ -173,28 +194,46 @@ export function createSessionsStore() {
       selected: new Set(),
       asked: null,
       run: null,
+      ended: null,
+      onScreen: false,
 
       load: read,
 
-      setSelected: (next) =>
-        set({ selected: choosable(get().list?.sessions ?? [], (id) => next.has(id)) }),
+      setSelected: (next) => {
+        const { list } = get();
+        for (const row of list?.sessions ?? []) {
+          const id = row.sessionId;
+          if (row.running || !next.has(id) || ticks.has(id)) continue;
+          // The row can tell of activity after `asOf`: it is read a moment later.
+          const { asOf } = list!;
+          const until =
+            asOf === undefined || Date.parse(row.lastActiveAt) > Date.parse(asOf)
+              ? row.lastActiveAt
+              : asOf;
+          ticks.set(id, { row, until });
+        }
+        set({ selected: choice((id) => next.has(id)) });
+      },
 
       ask: () => {
         const { list, loading, error } = get();
         const rows = chosenSessions(get());
         if (list === null || loading || error !== null || rows.length === 0) return null;
+        if (list.asOf === undefined) return null;
+        const until = new Map(rows.map(({ sessionId: id }) => [id, ticks.get(id)!.until]));
+        const times = [...new Set(until.values())];
         const asked: AskedDelete = {
-          ids: rows.map((row) => row.sessionId),
+          ids: times.flatMap((time) => [...until.keys()].filter((id) => until.get(id) === time)),
           bytes: rows.reduce((n, row) => n + sessionBytes(row), 0),
-          until: list.asOf,
+          until,
         };
-        set({ asked });
+        set({ asked, ended: null });
         return asked;
       },
 
       remove: async (asked) => {
         const { ids, until } = asked;
-        set({ asked, run: { done: 0, stopping: false } });
+        set({ asked, ended: null, run: { done: 0, stopping: false } });
         const outcome: RemoveOutcome = {
           deleted: 0,
           kept: 0,
@@ -205,12 +244,10 @@ export function createSessionsStore() {
         };
         let done = 0;
         while (done < ids.length && get().run?.stopping !== true) {
-          const part = ids.slice(done, done + BATCH_MAX);
+          const time = until.get(ids[done]!)!;
+          const part = ids.slice(done, done + BATCH_MAX).filter((id) => until.get(id) === time);
           try {
-            const answer = await api.deleteSessions({
-              sessionIds: part,
-              ...(until !== undefined ? { until } : {}),
-            });
+            const answer = await api.deleteSessions({ sessionIds: part, until: time });
             outcome.deleted += answer.done;
             outcome.kept += answer.kept?.length ?? 0;
             outcome.gone += answer.missing.length;
@@ -229,14 +266,15 @@ export function createSessionsStore() {
         // and brings back a chat that was kept, no longer chosen.
         const answered = new Set(ids.slice(0, done));
         const sent = new Set(ids.slice(0, done + outcome.unsure));
-        const { list, selected, filters } = get();
+        const { list, filters } = get();
         set({
           run: null,
+          ended: outcome,
           list: list && {
             ...list,
             sessions: list.sessions.filter((row) => !answered.has(row.sessionId)),
           },
-          selected: new Set([...selected].filter((id) => !sent.has(id))),
+          selected: choice((id) => !sent.has(id)),
         });
         void read(filters);
         return outcome;
@@ -247,8 +285,12 @@ export function createSessionsStore() {
         if (run !== null) set({ run: { ...run, stopping: true } });
       },
 
-      dispose: () => {
-        gen += 1;
+      show: () => {
+        set({ onScreen: true });
+        return () => {
+          gen += 1;
+          set({ onScreen: false });
+        };
       },
     };
   });

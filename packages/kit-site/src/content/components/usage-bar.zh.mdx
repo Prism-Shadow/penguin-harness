@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8a75e00c5fd6 */}
+{/* en: sha256:cc613260e840 */}
 
 
 <ComponentPreview name="usage-bar-demo" />
@@ -89,5 +89,7 @@ UsageBar
 ### UsageBarTrack, UsageBarLegend
 
 条本身，以及条下方的各部分列表。分别接受 `<div>` 和 `<ul>` 的 props。
+
+`UsageBarLegend` 不列出为零的部分。数值稍后才到时，设置 `showEmpty` 把它们也列出来，列表的高度就不会变。
 
 `usageBarPlaces(items)` 以百分比返回每一部分的 `{ key, left, width }`，用于你自己画的图表。

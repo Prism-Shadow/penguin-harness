@@ -271,11 +271,11 @@ for (const [width, height, textSize] of [
     expect(Math.abs((await corner(panel)) - (await corner(tile)) - inset)).toBeLessThanOrEqual(1.5);
   });
 
-/** The colour in the middle of a card's right side, where nothing is drawn, as the screen has it. */
+/** A card's colour just beside its icon, where the icon's light falls, as the screen has it. */
 async function fill(page, id) {
-  const box = await rect(card(page, id));
+  const box = await rect(card(page, id).locator(".pk-app-icon"));
   const png = await page.screenshot({
-    clip: { x: Math.round(box.right - 40), y: Math.round(box.bottom - 40), width: 4, height: 4 },
+    clip: { x: Math.round(box.right + 10), y: Math.round(box.top + 20), width: 4, height: 4 },
   });
   return page.evaluate(async (data) => {
     const image = await createImageBitmap(

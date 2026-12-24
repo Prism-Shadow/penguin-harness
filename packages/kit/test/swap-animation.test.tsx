@@ -56,8 +56,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const { style, dataset } = this as HTMLElement
     const height = running()?.now ?? (parseFloat(style.height) || Number(dataset.rows) * ROW)
-    const held = /calc\(([\d.]+)px/.exec(style.marginBottom)
-    shortest = Math.min(shortest, height + (held ? Number(held[1]) : 0))
+    shortest = Math.min(shortest, height + (parseFloat(style.marginBottom) || 0))
     return { height } as DOMRect
   })
   Element.prototype.animate = function (frames: { height: string[] }) {
@@ -93,6 +92,19 @@ describe("a list that glides to its new height", () => {
     expect(shortest).toBeGreaterThanOrEqual(150)
     expect(list().style.marginBottom).toBe("")
     expect(list().style.height).toBe("")
+  })
+
+  it("stands still where it fills a box of a height of its own", () => {
+    // The browser takes the margin's room from an element that fills a column: here all of it.
+    host.style.display = "flex"
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const height = this !== host && (this as HTMLElement).style.marginBottom !== "" ? 0 : 710
+      return { height, bottom: height } as DOMRect
+    })
+    show(3)
+    show(2)
+    expect(glides).toEqual([])
+    expect(list().style.marginBottom).toBe("")
   })
 
   it("goes on from the height drawn when the next change comes mid-glide", () => {

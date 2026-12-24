@@ -1,26 +1,24 @@
 /**
- * Settings › Personal › Storage: what the data root holds, and the cleanup of what can be
- * regenerated. A member sees the Projects they can open; an admin (the answer carries `server`)
- * the whole data root. Inset groups, a heading over each card, top to bottom:
+ * Settings › Storage & backup, the storage plugin's part: what the data takes, and making room. A
+ * member sees the Projects they can open; an admin (the answer carries `server`) the whole data root.
  *
- * - This server (My Projects for a member): the space used in a large figure and beside it when
- *   it was measured (the exact time in its tooltip) — or, while a measurement runs, a spinner and
- *   "Measuring…" with the numbers before it left in place — Refresh at the heading's end, and under
- *   the figure the kit's UsageBar by category with its legend of sizes. Why the last measurement failed, when it did, is one
- *   muted line.
- *   Until a first measurement has ended the cards stand at the height they will have, with quiet
- *   bars where the numbers go, so nothing under them moves when the numbers arrive.
- * - By Project and By folder (storage-breakdown.tsx).
- * - Clean up: a row per review, its name and the line that says its scope or its consequence, each
- *   opening a page of its own (settings-page.ts): Clean up temporary files
- *   (storage-cleanup-dialog.tsx), Clean up old chats and Manage chats (the chats list,
- *   storage-sessions-dialog.tsx, opened archived, idle for a month and all chosen, or with no
- *   filter and nothing chosen).
+ * - The space used in a large figure, beside it when it was measured (the exact time in its tooltip)
+ *   — or, while a measurement runs, a spinner and "Measuring…" with the numbers before it left in
+ *   place — and Measure again; under them the kit's UsageBar, a colour of its own for each kind of
+ *   data, with its legend of sizes. Why the last measurement failed, when it did, is one muted line.
+ *   Until a first measurement has ended the card stands at the height it will have, with quiet bars
+ *   where the numbers go, so nothing under it moves when the numbers arrive.
+ * - Free up space: caches and temporary files, the chats, and the archived chats, with what the
+ *   first two can give back in room kept for it. Each opens a page of its own: the reviews of
+ *   settings-page.ts, and the app's own archived chats.
+ *
+ * What each Project and folder takes is the plugin's second part (StorageByProject below), which the
+ * page puts further down.
  *
  * The usage and its polling live in storage-state.ts; this renders it. The last usage and what was
  * opened on the page are kept while the reader is elsewhere (storage-kept.ts).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Empty,
@@ -44,29 +42,38 @@ import {
   UsageBar,
   UsageBarLegend,
   UsageBarTrack,
-  buttonVariants,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
-import { RefreshCwIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { BroomSparklesIcon, HistoryIcon, MessageSquareTextIcon } from "kubai-icons-react/line";
+import { ArchiveIcon, BroomSparklesIcon, MessageSquareTextIcon } from "kubai-icons-react/line";
 import {
   formatDateTime,
   formatRelativeLong,
   type SettingsPageProps,
 } from "@prismshadow/penguin-web-plugin";
 import { useStore } from "zustand/react";
-import type { StorageUsage } from "../types";
+import type { StorageFreeable, StorageUsage } from "../types";
 import { FolderBreakdown, ProjectBreakdown } from "./storage-breakdown";
-import { categorySegments, formatSize, widestSegments } from "./storage-format";
-import { useUsageStore } from "./storage-kept";
+import { categorySegments, formatSize } from "./storage-format";
+import { useSharedUsageStore, useUsageStore } from "./storage-kept";
+import type { StorageState } from "./storage-state";
 import { S } from "./strings";
 import { useSwapFade } from "./swap-fade";
 
 /** The reviews: their pages' names in the address, and their rows' anchors. */
 export type StorageReview = "temporary-files" | "old-chats" | "all-chats";
 
-export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
+/** Why there is no number, when that can be said: a read or the measurement failed. */
+function problemOf(state: StorageState): string | null {
+  const { usage } = state;
+  if (usage === null || usage.measuredAt !== null) return null;
+  // A read that fails says so also while a measurement runs.
+  if (state.loadError !== null) return S.storage.loadFailed(state.loadError);
+  if (usage.measuring || state.refreshing) return null;
+  return usage.error !== undefined ? S.storage.measureFailed(usage.error) : S.storage.unavailable;
+}
+
+export function StorageSection({ openPage, openSubPage, kept }: SettingsPageProps) {
   const store = useUsageStore(kept);
   const state = useStore(store);
 
@@ -77,74 +84,58 @@ export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
   }, [store]);
 
   const usage = state.usage;
+  const measured = usage !== null && usage.measuredAt !== null;
   const load = () => void store.getState().load();
   const refresh = () => void store.getState().refresh();
 
-  // DESIGN.md §Motion, presence: the page fades in where the failure of its first read was. One box
+  // What can be freed is read off the same measurement, so it is asked for once there is one, and
+  // again with each new answer.
+  const settled = measured && !usage.measuring;
+  useEffect(() => {
+    if (settled) void store.getState().loadFreeable();
+  }, [store, usage, settled]);
+
+  // DESIGN.md §Motion, presence: the card fades in where the failure of its first read was. One box
   // holds both, so it stays.
   const view = useRef<HTMLDivElement>(null);
   const failed = usage === null && state.loadError !== null;
   useSwapFade([view], failed);
-  if (usage === null) {
-    return (
-      <div ref={view}>
-        {state.loadError !== null ? (
-          <LoadFailure reason={state.loadError} onRetry={load} />
-        ) : (
-          <UsageOverview usage={null} problem={null} refreshing={false} onRefresh={load} />
-        )}
-      </div>
-    );
-  }
-
-  const measured = usage.measuredAt !== null;
-  // Why there is no number yet. A read that fails says so also while a measurement runs.
-  const problem = measured
-    ? null
-    : state.loadError !== null
-      ? S.storage.loadFailed(state.loadError)
-      : usage.measuring || state.refreshing
-        ? null
-        : usage.error !== undefined
-          ? S.storage.measureFailed(usage.error)
-          : S.storage.unavailable;
-  const waiting = !measured && problem === null;
-
-  const reviews: ReadonlyArray<{
-    page: StorageReview;
-    icon: KubaiIconComponent;
-    title: string;
-    hint: string;
-  }> = [
-    {
-      page: "temporary-files",
-      icon: BroomSparklesIcon,
-      title: S.storage.cleanTemp,
-      hint: S.storage.cleanTempHint,
-    },
-    {
-      page: "old-chats",
-      icon: HistoryIcon,
-      title: S.storage.cleanOld,
-      hint: S.storage.cleanOldHint,
-    },
-    {
-      page: "all-chats",
-      icon: MessageSquareTextIcon,
-      title: S.storage.manageSessions,
-      hint: S.storage.manageSessionsHint,
-    },
-  ];
+  const problem = problemOf(state);
 
   return (
-    <div ref={view} className="flex flex-col gap-6">
-      <UsageOverview
-        usage={usage}
-        problem={problem}
-        refreshing={state.refreshing}
-        // A measurement that runs already is read again, not started again.
-        onRefresh={!measured && usage.measuring ? load : refresh}
+    <>
+      <div ref={view}>
+        {failed ? (
+          <LoadFailure reason={state.loadError ?? ""} onRetry={load} />
+        ) : (
+          <UsageOverview
+            usage={usage}
+            problem={problem}
+            refreshing={state.refreshing}
+            // A measurement that runs already is read again, not started again.
+            onRefresh={usage === null || (!measured && usage.measuring) ? load : refresh}
+          />
+        )}
+      </div>
+      <FreeUp
+        freeable={state.freeable}
+        waiting={!failed && problem === null && !state.freeableFailed}
+        openPage={openPage}
+        openSubPage={openSubPage}
       />
+    </>
+  );
+}
+
+/** The second part: what each Project and each folder takes, largest first. */
+export function StorageByProject({ kept }: SettingsPageProps) {
+  const store = useSharedUsageStore();
+  const state = useStore(store);
+  const { usage } = state;
+  if (usage === null) return null;
+  const waiting = usage.measuredAt === null && problemOf(state) === null;
+  return (
+    <>
       <ProjectBreakdown usage={usage} waiting={waiting} kept={kept} />
       <FolderBreakdown
         usage={usage}
@@ -153,46 +144,147 @@ export function StorageSection({ openSubPage, kept }: SettingsPageProps) {
         canReveal={state.canReveal}
         onReveal={(body) => void store.getState().reveal(body)}
       />
-      <InsetGroup>
-        <InsetGroupLabel>{S.storage.cleanup}</InsetGroupLabel>
-        <InsetGroupContent>
-          {reviews.map(({ page, title, hint, ...row }) => (
-            <Item
-              key={page}
-              size="sm"
-              data-settings-anchor={page}
-              className="w-full scroll-mt-6 text-start"
-              // The kit's Item as a button, the way the kit's own examples render one
-              render={<button type="button" onClick={() => openSubPage(page)} />}
-            >
-              <ItemMedia variant="icon">
-                <row.icon
-                  aria-hidden
-                  size={18}
-                  strokeWidth={1.75 / (18 / 16)}
-                  style={{ margin: -1 }}
-                  trigger="none"
-                />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle className="font-normal">{title}</ItemTitle>
-                <ItemDescription>{hint}</ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                {/* The whole row is the button; this is where it says so. */}
-                <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {S.storage.review}
-                </span>
-              </ItemActions>
-            </Item>
-          ))}
-        </InsetGroupContent>
-      </InsetGroup>
-    </div>
+    </>
   );
 }
 
-/** The first read failed: nothing is known of the page, so its reason and a retry stand alone. */
+/** Free up space: a row per way, its name and consequence, what it gives back, and its page. */
+function FreeUp({
+  freeable,
+  waiting,
+  openPage,
+  openSubPage,
+}: {
+  freeable: StorageFreeable | null;
+  /** Amounts not known yet are on their way. */
+  waiting: boolean;
+  openPage: SettingsPageProps["openPage"];
+  openSubPage: SettingsPageProps["openSubPage"];
+}) {
+  const f = S.storage.free;
+  return (
+    <InsetGroup>
+      <InsetGroupLabel>{f.title}</InsetGroupLabel>
+      <InsetGroupContent>
+        <FreeRow
+          anchor="temporary-files"
+          icon={BroomSparklesIcon}
+          title={S.storage.free.temp}
+          hint={S.storage.cleanTempHint}
+          amount={<Amount bytes={freeable?.temporary.bytes} waiting={waiting} />}
+        >
+          <Button size="sm" variant="outline" onClick={() => openSubPage("temporary-files")}>
+            {f.review}
+          </Button>
+        </FreeRow>
+        <FreeRow
+          anchor="all-chats"
+          icon={MessageSquareTextIcon}
+          title={S.storage.manageSessions}
+          hint={S.storage.manageSessionsHint}
+          amount={<Amount bytes={freeable?.oldChats.bytes} waiting={waiting} />}
+        >
+          <Button size="sm" variant="outline" onClick={() => openSubPage("old-chats")}>
+            {f.oldChats}
+            <OldCount count={freeable?.oldChats.count} waiting={waiting} />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={f.allChatsLabel}
+            onClick={() => openSubPage("all-chats")}
+          >
+            {f.allChats}
+          </Button>
+        </FreeRow>
+        <FreeRow anchor="archived" icon={ArchiveIcon} title={f.archived} hint={f.archivedHint}>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={f.openArchived}
+            onClick={() => openPage("archived")}
+          >
+            {f.open}
+          </Button>
+        </FreeRow>
+      </InsetGroupContent>
+    </InsetGroup>
+  );
+}
+
+function FreeRow({
+  anchor,
+  icon: Icon,
+  title,
+  hint,
+  amount,
+  children,
+}: {
+  anchor: string;
+  icon: KubaiIconComponent;
+  title: string;
+  hint: string;
+  /** What the row can give back: beside the buttons, or over them where the card is narrower. */
+  amount?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Item size="sm" data-settings-anchor={anchor} className="scroll-mt-6">
+      <ItemMedia variant="icon">
+        <Icon
+          aria-hidden
+          size={18}
+          strokeWidth={1.75 / (18 / 16)}
+          style={{ margin: -1 }}
+          trigger="none"
+        />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="font-normal">{title}</ItemTitle>
+        <ItemDescription>{hint}</ItemDescription>
+      </ItemContent>
+      <ItemActions className="flex-col items-start gap-x-2 gap-y-1.5 @md:items-end @2xl:flex-row @2xl:items-center">
+        {amount}
+        <span className="flex flex-wrap gap-2">{children}</span>
+      </ItemActions>
+    </Item>
+  );
+}
+
+/** As wide as a size is written: what an amount's room is kept for. */
+const WIDEST = 888.8 * 1024 ** 2;
+
+/**
+ * What a row can give back. Its room is kept from the start, so the row's text stays where it is
+ * when the amount arrives; where there is none to say it stays empty.
+ */
+function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
+  const f = S.storage.free;
+  return (
+    <span className="grid items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:justify-items-end">
+      <span aria-hidden className="invisible">
+        {f.amount(formatSize(WIDEST))}
+      </span>
+      {bytes !== undefined ? (
+        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : f.nothing}</span>
+      ) : (
+        waiting && <Skeleton aria-hidden className="h-4 w-24" />
+      )}
+    </span>
+  );
+}
+
+/** How many chats the button opens on, in the room of two digits from the start. */
+function OldCount({ count, waiting }: { count: number | undefined; waiting: boolean }) {
+  if (count === undefined && !waiting) return null;
+  return (
+    <span className="inline-flex min-w-[2ch] justify-center text-muted-foreground tabular-nums">
+      {count ?? <Skeleton aria-hidden className="h-4 w-[2ch]" />}
+    </span>
+  );
+}
+
+/** The first read failed: nothing is known yet, so its reason and a retry stand in the card's place. */
 function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void }) {
   return (
     <Empty className="min-h-40 border">
@@ -209,12 +301,13 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
 }
 
 /**
- * The first section: the space used, when it was measured, Refresh, and the bar by category.
+ * The space used, when it was measured, Measure again, and the bar by category. The page's title is
+ * its heading; the group is named for a screen reader.
  *
  * It keeps its height as the numbers come. The card's width alone says what shares a line: under
- * 36rem the status has its own, under 22rem Refresh too, however wide the figure is. Opened while a measurement runs, the legend keeps the
- * room of every category at its widest size, whatever is found; opened with the numbers there, it
- * takes only what it needs.
+ * 36rem the status has its own, under 22rem the button too, however wide the figure is. The legend
+ * names every category from the start, those without a byte too, and each has room for the widest
+ * size: the numbers come into their places.
  */
 function UsageOverview({
   usage,
@@ -232,26 +325,25 @@ function UsageOverview({
   const server = usage?.server;
   const measured = usage !== null && usage.measuredAt !== null;
   const waiting = !measured && problem === null;
-  // Decided once, by the first answer: null until then.
-  const [keepsRoom, setKeepsRoom] = useState<boolean | null>(null);
-  if (usage !== null && keepsRoom === null) setKeepsRoom(!measured || usage.measuring);
+  const bar = (
+    <UsageBar
+      items={categorySegments(measured ? (server?.categories ?? usage.categories) : null)}
+      label={S.storage.usageLabel}
+      // The reason there is no number stands in its room.
+      {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
+    >
+      <UsageBarTrack />
+      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[8ch]" />
+    </UsageBar>
+  );
   return (
-    <InsetGroup aria-busy={waiting || undefined}>
-      <InsetGroupLabel>
-        {usage === null ? (
-          <Skeleton aria-hidden className="inline-block h-4 w-20 align-middle" />
-        ) : server !== undefined ? (
-          S.storage.thisServer
-        ) : (
-          S.storage.myProjects
-        )}
-      </InsetGroupLabel>
+    <InsetGroup role="group" aria-label={S.storage.usageLabel} aria-busy={waiting || undefined}>
       <InsetGroupContent>
         <div className="flex flex-col gap-3 px-4 py-3">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @xl:grid-cols-[auto_minmax(0,1fr)_auto]">
             {measured ? (
               <p className="text-2xl font-semibold tabular-nums">
-                {S.storage.used(formatSize(server?.bytes ?? usage.bytes))}
+                {formatSize(server?.bytes ?? usage.bytes)}
               </p>
             ) : (
               <div aria-hidden className="flex h-[1lh] items-center text-2xl">
@@ -270,46 +362,19 @@ function UsageOverview({
               variant="outline"
               className="@max-[22rem]:order-last @max-[22rem]:col-span-2 @max-[22rem]:justify-self-start"
               disabled={waiting || refreshing || (measured && usage.measuring)}
+              // The page opens on it, and a press keeps the focus, while it measures.
+              focusableWhenDisabled
               onClick={onRefresh}
             >
-              <RefreshCwIcon data-icon="inline-start" />
               {S.storage.refresh}
             </Button>
           </div>
           <div className="grid grid-cols-1 *:[grid-area:1/1]">
-            {keepsRoom !== false && (
-              <UsageBar
-                aria-hidden
-                inert
-                className="invisible"
-                items={widestSegments()}
-                label={S.storage.usageLabel}
-              >
-                <UsageBarTrack />
-                <UsageBarLegend />
-              </UsageBar>
-            )}
-            {measured ? (
-              <UsageBar
-                items={categorySegments(server?.categories ?? usage.categories)}
-                label={S.storage.usageLabel}
-              >
-                <UsageBarTrack />
-                <UsageBarLegend />
-              </UsageBar>
-            ) : problem !== null ? (
+            {bar}
+            {problem !== null && !measured && (
               <p role="alert" className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                 {problem}
               </p>
-            ) : (
-              <div aria-hidden className="flex flex-col gap-3">
-                <Skeleton className="h-2.5 w-full rounded-full" />
-                <div className="flex flex-wrap gap-x-4 gap-y-2">
-                  {["w-24", "w-28", "w-20", "w-24", "w-16"].map((width, i) => (
-                    <Skeleton key={i} className={`h-4 ${width}`} />
-                  ))}
-                </div>
-              </div>
             )}
           </div>
           {measured && usage.error !== undefined && (
@@ -343,7 +408,9 @@ function MeasureStatusBody({ usage }: { usage: StorageUsage }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="text-sm whitespace-nowrap text-muted-foreground" />}>
-        {S.storage.measuredAt(formatRelativeLong(usage.measuredAt))}
+        {(usage.server !== undefined ? S.storage.measuredAt : S.storage.mineMeasuredAt)(
+          formatRelativeLong(usage.measuredAt),
+        )}
       </TooltipTrigger>
       <TooltipContent>{formatDateTime(usage.measuredAt)}</TooltipContent>
     </Tooltip>

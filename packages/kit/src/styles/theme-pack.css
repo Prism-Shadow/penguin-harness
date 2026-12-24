@@ -201,23 +201,32 @@
     );
   }
 
-  /* The current row's fill takes from the contrast of what is secondary on it. */
-  :root[data-theme][data-vibrancy] [data-sidebar="menu-button"][data-active] {
-    --muted-foreground: color-mix(
-      in srgb,
-      var(--sidebar-muted-foreground),
-      var(--ui-fg) calc(25% + var(--clear, 0) * var(--clear-row))
-    );
-  }
 }
 
-/* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets
-   almost a fifth of it through: the sidebar, a message, a notice, an approval. The picture can be any
-   colour, so the fills are that dense, and secondary text that much closer to the ink, for text to
-   hold 4.5:1 over black and over white alike (packages/ui/test/contrast.test.ts). An accent cannot
+/* A row's fill takes from the contrast of what is secondary on it. */
+:root[data-theme] [data-sidebar="menu-button"]:is(:hover, :active, [data-active]) {
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--sidebar-muted-foreground),
+    var(--ui-fg) calc(25% + var(--clear, 0) * var(--clear-row, 0%))
+  );
+}
+
+/* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
+.dark [data-wallpaper] {
+  --tile: oklch(from var(--card) calc(l + 0.17) c h);
+}
+
+/* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets some
+   of it through: a trace in the sidebar, almost a fifth in a message, a notice, an approval. The
+   picture can be any colour, so the fills are that dense, and secondary text that much closer to the
+   ink, for text to hold 4.5:1 over black and over white alike (packages/ui/test/contrast.test.ts). An accent cannot
    promise that, so a link there is ink with a line under it. The same names as over the window's
    material above, which is never on together with a picture. */
 @media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme] [data-wallpaper] {
+    --sidebar-over-picture: color-mix(in srgb, var(--ui-shell-field) 88%, transparent);
+  }
   :root[data-theme]
     [data-wallpaper]
     :is(
@@ -227,7 +236,7 @@
       [data-slot="alert-banner"],
       [data-slot="confirmation"]
     ):not([role="dialog"] *) {
-    --sidebar: color-mix(in srgb, var(--ui-shell-field) 82%, transparent);
+    --sidebar: var(--sidebar-over-picture);
     --card: color-mix(in srgb, var(--ui-surface) 82%, transparent);
     --muted: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
     --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));

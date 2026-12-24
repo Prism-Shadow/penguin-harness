@@ -17,8 +17,6 @@ export interface RouteSidebar {
   /** Whether `pathname` is under the route. */
   match(pathname: string): boolean;
   Column: ComponentType<SidebarColumnProps>;
-  /** The route's pages stand on a card a step back from white, so the cards on them lift off it. */
-  recessed?: boolean;
 }
 
 let routeSidebars: readonly RouteSidebar[] = [];
