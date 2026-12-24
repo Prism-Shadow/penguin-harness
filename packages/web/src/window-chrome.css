@@ -105,7 +105,7 @@ body {
 @media (width >= 48rem), (pointer: fine) {
   body {
     /* Zoomed far out, no lower than the traffic lights need, which keep their size. */
-    --shell-row: max(var(--spacing) * 7, var(--window-lights-room, 0px) * 0.2);
+    --shell-row: max(var(--spacing) * 7, var(--window-lights-room, 0px) * 0.16);
     --row-control: calc(var(--spacing) * 5.75);
     --row-field: calc(var(--spacing) * 5.375);
   }
