@@ -11,8 +11,39 @@ permissions:
   contents: read
 
 jobs:
+  # A commit of the line often stands on another branch too, pushed at the same moment or checked
+  # there before. Then its result counts here as well. A topic branch never asks: it starts at once.
+  same-hash:
+    if: >-
+      github.repository == 'mizorewww/penguin-harness' && github.event_name == 'push' &&
+      github.run_attempt == 1 && (github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
+    name: Checked already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-same-hash
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      green: ${{ steps.ask.outputs.green }}
+      pictures: ${{ steps.ask.outputs.pictures }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Without an answer everything runs.
+        run: node scripts/ci-same-hash.mjs || true
+
   verify:
-    if: github.repository == 'mizorewww/penguin-harness'
+    needs: same-hash
+    if: >-
+      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
+      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.green != 'true'
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
     concurrency:
@@ -65,6 +96,10 @@ jobs:
       - name: Verify the UI rules
         if: matrix.suite == 'Kit and docs'
         run: node scripts/check-ui-rules.mjs
+
+      - name: Test how a commit's second run is left out
+        if: matrix.suite == 'Kit and docs'
+        run: node --test scripts/test/ci-same-hash.test.mjs
 
       - name: Verify the kit and docs
         if: matrix.suite == 'Kit and docs'
@@ -156,7 +191,10 @@ jobs:
   # Draws every page of the demo app and compares it with the set of the commit before. On the line
   # it also keeps its own set, for the branches that join that commit.
   pictures:
-    if: github.repository == 'mizorewww/penguin-harness'
+    needs: same-hash
+    if: >-
+      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
+      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.pictures != 'true'
     name: Pictures
     # Named, since another system draws text a little differently.
     runs-on: ubuntu-24.04
