@@ -82,7 +82,7 @@ export const COMPUTERS = {
 export const SESSION: RunBox = {
   place: "capabilities/session",
   title: t("Session", "Session"),
-  note: t("循环，直到模型不再调用工具", "loops until the model calls no tool"),
+  note: t("循环，直到模型不再调用工具", "loops until no tool is called"),
 };
 
 export type Computer = keyof typeof COMPUTERS;
