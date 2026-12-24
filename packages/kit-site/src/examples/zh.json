@@ -1,6 +1,4 @@
 {
-  "Report": "报告问题",
-  "The server hit an internal error.": "服务器内部错误。",
  " \u001b[32m✓\u001b[39m {0} ({1} tests) {2}ms": " \u001b[32m✓\u001b[39m {0} ({1} tests) {2}ms",
  "   \u001b[2mExpected\u001b[22m [[0, 9]] \u001b[2mReceived\u001b[22m [[0, 3], [4, 9]]": "   \u001b[2mExpected\u001b[22m [[0, 9]] \u001b[2mReceived\u001b[22m [[0, 3], [4, 9]]",
  "      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m{0} passed\u001b[39m ({1})": "      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m{0} passed\u001b[39m ({1})",
@@ -1513,6 +1511,7 @@
  "Reply": "回复",
  "Reply to the agent…": "回复 Agent…",
  "Replying": "正在回复",
+ "Report": "报告问题",
  "Report date": "报告日期",
  "Report period": "报告周期",
  "Report’s in #releases. Ping @mira if anything’s off.": "报告已发到 #releases，有问题找 @mira。",
@@ -1951,6 +1950,7 @@
  "The running chat isn’t interrupted.": "不会打断正在运行的对话。",
  "The selection test times out after a refresh. Reading the session list.": "刷新后检查选中项的测试超时了。接下来读取会话列表。",
  "The selection test times out after a refresh: the list renders before its sessions have loaded. I will wait for the list before checking the selection.": "刷新后，选中项的测试会超时：列表在会话加载完之前就渲染了。我会先等列表加载完，再检查选中项。",
+ "The server hit an internal error.": "服务器内部错误。",
  "The session list e2e is flaky. Fix it.": "会话列表的 e2e 不稳定，修一下。",
  "The session list test fails only when a refresh lands between the click and the selection: the refresh rebuilds the list and drops the selected row. The list should keep its selection across a refresh, and the test should wait for the list to settle before it clicks.": "会话列表的测试只在刷新恰好落在点击和选中之间时失败：刷新会重建列表，丢掉选中的那一行。列表应当在刷新后保留选中项，测试也应当等列表稳定后再点击。",
  "The session pauses at {0} or {1} tokens, whichever comes first.": "会话花到 {0} 或用到 {1} 个 Token 时暂停，以先到者为准。",

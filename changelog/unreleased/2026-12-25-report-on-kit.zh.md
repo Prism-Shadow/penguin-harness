@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Type:** refactor
-- **Scope:** `web`, `web-plugin`
+- **Scope:** `kit`, `web`, `web-plugin`
 
 [English](2026-12-25-report-on-kit.md)
 
@@ -11,4 +11,5 @@
 ## 细节
 
 - 生成、隐藏敏感信息和打开报告的代码，从 `@prismshadow/penguin-ui` 移到 `packages/web/src/lib/report`；业务库从 `@prismshadow/penguin-web/internal` 导入。
+- 这个操作仍是红色：`Link` 新增 `tone="destructive"`，用于出错后的下一步。
 - 插件从 `@prismshadow/penguin-web-plugin` 导入类型和 `failureWords`。
