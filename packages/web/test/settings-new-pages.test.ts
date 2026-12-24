@@ -6,6 +6,7 @@
  * - Given an administrator, each of the eight pages is drawn under its own name, and the sidebar's
  *   list has the eight.
  * - Given a member, the server's page is not there: its address opens their first page.
+ * - Given a window whose sidebar lets the desktop through, Appearance has the slider for it.
  * - Given an old address in the bar, the page that has the setting now opens, at its row.
  * - Given a part an unknown plugin added to an old page, the page's address with the part's key and
  *   the key alone open the page it stands on now, and wait until the parts are known.
@@ -79,6 +80,22 @@ describe("the eight pages", () => {
     await waitFor(() => here() === "/settings/appearance");
     await run(() => void router.navigate("/settings/storage"));
     await waitFor(() => title() === "Storage");
+  });
+});
+
+describe("Appearance", () => {
+  it("has the sidebar's transparency where the search and its address say", async () => {
+    const root = document.documentElement;
+    root.setAttribute("data-vibrancy", "");
+    try {
+      await open("/settings/appearance#sidebar-transparency");
+      const row = () => document.querySelector('[data-settings-anchor="sidebar-transparency"]');
+      await waitFor(() => row() !== null);
+      expect(row()!.querySelector('input[type="range"]')).not.toBeNull();
+      expect(here()).toBe("/settings/appearance#sidebar-transparency");
+    } finally {
+      root.removeAttribute("data-vibrancy");
+    }
   });
 });
 

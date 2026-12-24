@@ -13,8 +13,8 @@
  * 3. the group's notices, as the card draws them, for a plugin that has not moved to the report;
  * 4. Options — the switches and fields as rows, what the group is under its heading; those the
  *    group marks `security` in a Security card, the `advanced` ones in a card in their fold; then
- *    the nested groups' cards. The group's Reset and Save are the footer of its last card outside the fold, else they
- *    follow everything.
+ *    the nested groups' cards, each with a Reset and a Save of its own. The group's are the footer
+ *    of its last card outside the fold, else they follow everything.
  *
  * While the group's switch is off (as drafted) the page draws the switch alone: the status, the
  * checks and the notices concern the group in use. Every word a plugin sends comes in both

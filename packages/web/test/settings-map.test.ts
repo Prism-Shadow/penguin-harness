@@ -85,6 +85,7 @@ describe("the table of what moved", () => {
     "general#company-mode": "/settings/account#company-mode",
     appearance: "/settings/appearance",
     "appearance/theme-packs": "/settings/appearance/theme-packs",
+    "appearance#sidebar-transparency": "/settings/appearance#sidebar-transparency",
     notifications: "/settings/chat#notifications",
     "notifications#notification-permission": "/settings/chat#notification-permission",
     keyboard: "/settings/keyboard",
@@ -225,7 +226,8 @@ describe("the pages a viewer has", () => {
 
 describe("the search", () => {
   it("finds every row by its names and by each of its other words", () => {
-    const here = context(admin);
+    // In a window whose sidebar lets the desktop through, so its slider's row counts too.
+    const here = { ...context(admin), sidebarMaterial: true };
     const missed: string[] = [];
     for (const row of SEARCH_ROWS) {
       if (row.when !== undefined && !row.when(here)) continue;

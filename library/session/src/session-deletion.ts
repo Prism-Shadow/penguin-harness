@@ -77,12 +77,21 @@ const ROOM_RETRY_MS = 3000;
 /** Recursion backstop for the child walk (a tampered Trace could point at an ancestor). */
 const MAX_CHILD_DEPTH = 4;
 
+/** The deletions under way, by Session: a second one asked for meanwhile waits for the first. */
+const underWay = new Map<string, Promise<void>>();
+
+/** Whether a deletion of this Session is under way: asking for it again joins that one. */
+export function deletionUnderWay(sessionId: string): boolean {
+  return underWay.has(sessionId) || waitForRoom.has(sessionId);
+}
+
 /**
  * Deletes `row` and every subagent child below it: each one's running work is aborted first
  * (new Tasks are refused with 409 meanwhile, so nothing recreates the Trace under the deletion),
  * then its scratchpad, its Trace files, its index row, its messaging bindings, its source entry
  * and every user's drafts of it go. Children are deleted before their parent. `onDeleted` hears
- * each id as it goes, so a failure part-way still announces what is already gone.
+ * each id as it goes, so a failure part-way still announces what is already gone. Asked for a
+ * Session whose deletion is under way, it waits for that one and ends, or fails, as that does.
  *
  * Resolves with the entries the OS refused to remove, across the whole tree (empty when nothing
  * stayed); when there are any, one error is recorded for them against `row`.
@@ -92,6 +101,9 @@ export async function deleteSessionTree(
   row: DeletedSession,
   onDeleted: (sessionId: string) => void,
 ): Promise<SkippedPath[]> {
+  const first = underWay.get(row.sessionId);
+  // What the OS refused is that deletion's to report.
+  if (first !== undefined) return first.then(() => []);
   const skipped: SkippedPath[] = [];
   await deleteOne(deps, row, onDeleted, new Set([row.sessionId]), 0, skipped);
   recordSkipped(deps.errors, {
@@ -134,7 +146,64 @@ function writesNow(write: () => void, written: () => void): boolean {
   return false;
 }
 
-async function deleteOne(
+/** The subagent child a pointer in `parent`'s Trace names, as its deletion takes it; null for one it leaves. */
+function deletedChild(
+  deps: Pick<SessionDeletionDeps, "sessions">,
+  parent: DeletedSession,
+  child: Awaited<ReturnType<Traces["subagentChildren"]>>[number],
+): DeletedSession | null {
+  // A pointer older than this Session came in with a fork's copy of its source's
+  // history: the child is the source's. An unreadable time proves nothing either way,
+  // and a child left behind costs less than one deleted from under another Session.
+  if (!(Date.parse(child.spawnedAt) >= Date.parse(parent.createdAt))) return null;
+  // The index row is the better witness of where the child lives; a child that never
+  // got one (a Trace another process wrote) is found through the Trace index instead.
+  const row = deps.sessions.findById(child.sessionId);
+  if (row !== null && row.projectId !== parent.projectId) return null;
+  const agentId = row?.agentId ?? child.agentId;
+  if (agentId === null) return null;
+  return {
+    sessionId: child.sessionId,
+    projectId: parent.projectId,
+    agentId,
+    // A child with no row was created when its pointer was recorded.
+    createdAt: row?.createdAt ?? child.spawnedAt,
+  };
+}
+
+/** The subagents that deleting `row` takes with it, at every depth. */
+export async function subagentsBelow(
+  deps: Pick<SessionDeletionDeps, "traces" | "sessions">,
+  row: DeletedSession,
+): Promise<string[]> {
+  const found = new Set([row.sessionId]);
+  const walk = async (parent: DeletedSession, depth: number): Promise<void> => {
+    if (depth >= MAX_CHILD_DEPTH) return;
+    for (const child of await deps.traces.subagentChildren(
+      parent.projectId,
+      parent.agentId,
+      parent.sessionId,
+    )) {
+      if (found.has(child.sessionId)) continue;
+      const next = deletedChild(deps, parent, child);
+      if (next === null) continue;
+      found.add(child.sessionId);
+      await walk(next, depth + 1);
+    }
+  };
+  await walk(row, 0);
+  found.delete(row.sessionId);
+  return [...found];
+}
+
+function deleteOne(...args: Parameters<typeof deleteNow>): Promise<void> {
+  const { sessionId } = args[1];
+  const done = deleteNow(...args).finally(() => underWay.delete(sessionId));
+  underWay.set(sessionId, done);
+  return done;
+}
+
+async function deleteNow(
   deps: SessionDeletionDeps,
   row: DeletedSession,
   onDeleted: (sessionId: string) => void,
@@ -165,32 +234,13 @@ async function deleteOne(
         row.sessionId,
       );
       for (const child of children) {
-        if (visited.has(child.sessionId)) continue;
-        // A pointer older than this Session came in with a fork's copy of its source's
-        // history: the child is the source's. An unreadable time proves nothing either way,
-        // and a child left behind costs less than one deleted from under another Session.
-        if (!(Date.parse(child.spawnedAt) >= Date.parse(row.createdAt))) continue;
+        // One already on its way out needs no second deletion; waiting for it could be waiting for
+        // one that waits for this.
+        if (visited.has(child.sessionId) || underWay.has(child.sessionId)) continue;
+        const next = deletedChild(deps, row, child);
+        if (next === null) continue;
         visited.add(child.sessionId);
-        // The index row is the better witness of where the child lives; a child that never
-        // got one (a Trace another process wrote) is found through the Trace index instead.
-        const childRow = deps.sessions.findById(child.sessionId);
-        if (childRow !== null && childRow.projectId !== row.projectId) continue;
-        const agentId = childRow?.agentId ?? child.agentId;
-        if (agentId === null) continue;
-        await deleteOne(
-          deps,
-          {
-            sessionId: child.sessionId,
-            projectId: row.projectId,
-            agentId,
-            // A child with no row was created when its pointer was recorded.
-            createdAt: childRow?.createdAt ?? child.spawnedAt,
-          },
-          onDeleted,
-          visited,
-          depth + 1,
-          skipped,
-        );
+        await deleteOne(deps, next, onDeleted, visited, depth + 1, skipped);
       }
     }
     // The session-level scratchpad (model temp files, attachments, whatever its commands wrote)

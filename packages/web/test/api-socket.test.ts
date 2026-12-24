@@ -1071,6 +1071,29 @@ describe("deadlines", () => {
     warn.mockRestore();
   });
 
+  it("waits as long as the caller says for a call whose work takes long", async () => {
+    await openViaReady();
+    const answer = socket.call("POST", "/api/me/archived-sessions/delete", {
+      body: { sessionIds: ["s"] },
+      answerTimeoutMs: 60_000,
+    });
+    const ws = last();
+    const sent = ws.frames().find((f) => "call" in f) as { id: number; call: unknown };
+    // The limit is the page's own: the server is not told.
+    expect(sent.call).toEqual({
+      method: "POST",
+      path: "/api/me/archived-sessions/delete",
+      body: { sessionIds: ["s"] },
+    });
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(10_000);
+      ws.receive({ heartbeat: true });
+    }
+    expect(ws.frames().filter((f) => "cancel" in f)).toEqual([]);
+    ws.receive({ id: sent.id, status: 200, headers: {}, body: { done: 1, missing: [] } });
+    await expect(answer).resolves.toMatchObject({ status: 200, body: { done: 1 } });
+  });
+
   it("says whether the socket carried frames while a given-up call waited", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await openViaReady();
