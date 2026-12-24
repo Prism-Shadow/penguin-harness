@@ -211,8 +211,9 @@ Draw an app with `<AppIcon app={appId} />` (main's app ids:
 party's Lucide or monochrome mark is `mark` + `hue`, its colour picture `image`. In the Web App every
 App Center surface goes through `TileIcon` (`library/workbench/src/web/app-center/app-icon-of.tsx`
 maps an entry to its app id and fallbacks). A grid of places to open (the App Center, the dock's start
-page) is the kit's `DestinationGrid`. The sidebar's destinations keep Kubai's colour style and its
-controls Kubai's line style; an app is its `AppIcon` wherever it appears.
+page) is the kit's `DestinationGrid`. In the sidebar, Agents, the App Center and
+the open apps are their `AppIcon` too; its other destinations keep Kubai's colour style and its controls
+Kubai's line style.
 
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,

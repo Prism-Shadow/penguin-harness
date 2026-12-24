@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/penguin-testing-electron",
   "version": "0.1.0",
-  "description": "Test a plugin in a real desktop shell (Electron): launch the current checkout or a given build, set it up from this harness's config and vault, install the plugin, run its test-unit modules, then clean up.",
+  "description": "Tests a plugin in the real PenguinHarness desktop app: starts your source checkout or a given build, sets it up with your settings and secrets, installs the plugin, runs its tests and cleans up.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

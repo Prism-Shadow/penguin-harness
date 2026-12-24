@@ -219,7 +219,7 @@ describe("Confirmation decision keys", () => {
     const Asking = ({ live }: { live: boolean }) => (
       <Confirmation shortcutsLive={live}>
         <ConfirmationActions>
-          <ConfirmationAction decision="allow" shortcut="Alt+Y">
+          <ConfirmationAction decision="allow" shortcut={["Alt", "Y"]}>
             Allow
           </ConfirmationAction>
         </ConfirmationActions>
@@ -227,10 +227,10 @@ describe("Confirmation decision keys", () => {
     )
     const el = render(<Asking live />)
     const key = () => el.querySelector('[data-slot="confirmation-action-key"]')!
-    expect(key().textContent).toBe("Alt+Y")
+    expect([...key().children].map((one) => one.textContent)).toEqual(["Alt", "Y"])
     expect(key().hasAttribute("data-idle")).toBe(false)
     rerender(<Asking live={false} />)
-    expect(key().textContent).toBe("Alt+Y")
+    expect([...key().children].map((one) => one.textContent)).toEqual(["Alt", "Y"])
     expect(key().hasAttribute("data-idle")).toBe(true)
   })
 

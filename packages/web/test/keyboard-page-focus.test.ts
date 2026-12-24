@@ -3,7 +3,7 @@
  * The Keyboard page (keyboard-page.tsx) for somebody who works it by the keyboard: a reset takes its
  * own button away, or leaves it with nothing to do, and the focus stays where it was.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { S } from "../src/lib/strings";
 import { KeyboardPage } from "@prismshadow/penguin-library-setting/web/keyboard-page";
@@ -49,5 +49,30 @@ describe("the Keyboard page's resets", () => {
     await waitFor(() => document.querySelector('[role="alertdialog"]') === null);
     expect(focused()).toBe(resetAll);
     expect(button(resetAll).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("a finger anywhere on a row records, a mouse only on the keys, and the reset stays its own", async () => {
+    let coarse = false;
+    const media = window.matchMedia;
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === "(pointer: coarse)" ? { ...media?.(query), matches: coarse } : media(query),
+    );
+    try {
+      await mount(h(KeyboardPage));
+      const row = document.querySelector<HTMLElement>(
+        '[data-settings-anchor="shortcut-editor.save"]',
+      )!;
+      const text = row.querySelector<HTMLElement>('[data-slot="item-title"]')!;
+      const recording = () => row.querySelector('[aria-pressed="true"]') !== null;
+      await click(text);
+      expect(recording()).toBe(false);
+      coarse = true;
+      await click(button(`${resetRow}: ${commands["editor.save"]}`));
+      expect(recording()).toBe(false);
+      await click(text);
+      expect(recording()).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
