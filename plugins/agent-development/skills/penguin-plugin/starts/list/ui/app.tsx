@@ -1,7 +1,15 @@
 // A list people add to, change and search: orders, contacts, stock, tasks.
-import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
-import { MoreHorizontalIcon, PackageIcon, PlusIcon } from "lucide-react";
+import { MoreHorizontalIcon, PackageIcon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,6 +19,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AppTitleRow,
   Button,
   DatePicker,
   Dialog,
@@ -47,11 +56,6 @@ import {
   NumberInputIncrement,
   NumberInputInput,
   PageFrame,
-  PageHeader,
-  PageHeaderActions,
-  PageHeaderContent,
-  PageHeaderDescription,
-  PageHeaderTitle,
   SearchInput,
   Segmented,
   SegmentedItem,
@@ -213,14 +217,16 @@ function App() {
 
   if (failed)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyTitle>{t.loadFailed}</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button onClick={() => void load()}>{t.again}</Button>
-        </EmptyContent>
-      </Empty>
+      <Page title={t.orders}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.loadFailed}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button onClick={() => void load()}>{t.again}</Button>
+          </EmptyContent>
+        </Empty>
+      </Page>
     );
   if (orders === null) return <Waiting />;
 
@@ -229,167 +235,170 @@ function App() {
       (show === "all" || order.done === (show === "done")) &&
       `${order.name} ${order.note}`.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const add = (
-    <Button onClick={() => setDraft(NEW)}>
-      <PlusIcon />
-      {t.add}
-    </Button>
-  );
 
   return (
-    <PageFrame>
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{t.orders}</PageHeaderTitle>
-          {orders.length > 0 ? (
-            <PageHeaderDescription>
-              {t.open(orders.filter((order) => !order.done).length)}
-            </PageHeaderDescription>
-          ) : null}
-        </PageHeaderContent>
-        {orders.length > 0 ? (
-          <PageHeaderActions>
-            <SearchInput
-              ref={search}
-              placeholder={t.search}
-              value={query}
-              onValueChange={setQuery}
-            />
-            {add}
-          </PageHeaderActions>
-        ) : null}
-      </PageHeader>
-
-      {orders.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <PackageIcon />
-            </EmptyMedia>
-            <EmptyTitle>{t.empty}</EmptyTitle>
-            <EmptyDescription>{t.emptyHint}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>{add}</EmptyContent>
-        </Empty>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <Segmented value={show} onValueChange={setShow} aria-label={t.which}>
-            <SegmentedItem value="all">{t.all}</SegmentedItem>
-            <SegmentedItem value="open">{t.stillOpen}</SegmentedItem>
-            <SegmentedItem value="done">{t.done}</SegmentedItem>
-          </Segmented>
-          {shown.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t.noMatch(query.trim())}</EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={() => (setQuery(""), setShow("all"))}>
-                  {t.showAll}
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : (
-            // Out by a row's own padding, so that names stand under the title.
-            <div className="-mx-3">
-              <ItemGroup>
-                {shown.map((order, i) => (
-                  <Fragment key={order.id}>
-                    {i > 0 ? <ItemSeparator /> : null}
-                    <Item>
-                      <ItemContent>
-                        <ItemTitle>{order.name}</ItemTitle>
-                        <ItemDescription>
-                          {[order.due && t.due(day(order.due)), order.note]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </ItemDescription>
-                      </ItemContent>
-                      <ItemContent className="items-end">
-                        <span className="tabular-nums">{money(order.amount)}</span>
-                        {order.done ? <Status status="success">{t.done}</Status> : null}
-                      </ItemContent>
-                      <ItemActions>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t.actions(order.name)}
-                              />
-                            }
-                          >
-                            <MoreHorizontalIcon />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setDraft(order)}>
-                              {t.change}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                void save({ ...order, done: !order.done }).catch(() =>
-                                  toast.add({ title: t.notSaved }),
-                                )
+    <Page
+      title={t.orders}
+      status={orders.length > 0 ? t.open(orders.filter((order) => !order.done).length) : ""}
+      buttons={[{ id: "add", label: t.add, primary: true, onPress: () => setDraft(NEW) }]}
+      disabled={draft !== null || leaving !== null}
+    >
+      <PageFrame>
+        {orders.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <PackageIcon />
+              </EmptyMedia>
+              <EmptyTitle>{t.empty}</EmptyTitle>
+              <EmptyDescription>{t.emptyHint}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented value={show} onValueChange={setShow} aria-label={t.which}>
+                <SegmentedItem value="all">{t.all}</SegmentedItem>
+                <SegmentedItem value="open">{t.stillOpen}</SegmentedItem>
+                <SegmentedItem value="done">{t.done}</SegmentedItem>
+              </Segmented>
+              <div className="w-full sm:w-60">
+                <SearchInput
+                  ref={search}
+                  placeholder={t.search}
+                  value={query}
+                  onValueChange={setQuery}
+                />
+              </div>
+            </div>
+            {shown.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t.noMatch(query.trim())}</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="outline" onClick={() => (setQuery(""), setShow("all"))}>
+                    {t.showAll}
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            ) : (
+              // Out by a row's own padding, so that names stand under the title.
+              <div className="-mx-3">
+                <ItemGroup>
+                  {shown.map((order, i) => (
+                    <Fragment key={order.id}>
+                      {i > 0 ? <ItemSeparator /> : null}
+                      <Item>
+                        <ItemContent>
+                          <ItemTitle>{order.name}</ItemTitle>
+                          <ItemDescription>
+                            {[order.due && t.due(day(order.due)), order.note]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemContent className="items-end">
+                          <span className="tabular-nums">{money(order.amount)}</span>
+                          {order.done ? <Status status="success">{t.done}</Status> : null}
+                        </ItemContent>
+                        <ItemActions>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={t.actions(order.name)}
+                                />
                               }
                             >
-                              {order.done ? t.openAgain : t.markDone}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() => setLeaving(order)}
-                            >
-                              {t.remove}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </ItemActions>
-                    </Item>
-                  </Fragment>
-                ))}
-              </ItemGroup>
-            </div>
-          )}
-        </div>
-      )}
+                              <MoreHorizontalIcon />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setDraft(order)}>
+                                {t.change}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  void save({ ...order, done: !order.done }).catch(() =>
+                                    toast.add({ title: t.notSaved }),
+                                  )
+                                }
+                              >
+                                {order.done ? t.openAgain : t.markDone}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setLeaving(order)}
+                              >
+                                {t.remove}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </ItemActions>
+                      </Item>
+                    </Fragment>
+                  ))}
+                </ItemGroup>
+              </div>
+            )}
+          </div>
+        )}
 
-      {draft ? <OrderForm start={draft} save={save} close={() => setDraft(null)} /> : null}
+        {draft ? <OrderForm start={draft} save={save} close={() => setDraft(null)} /> : null}
 
-      <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t.removeAsk(leaving?.name ?? "")}</AlertDialogTitle>
-            <AlertDialogDescription>{t.forGood}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => leaving && void remove(leaving)}
-            >
-              {t.remove}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </PageFrame>
+        <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t.removeAsk(leaving?.name ?? "")}</AlertDialogTitle>
+              <AlertDialogDescription>{t.forGood}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => leaving && void remove(leaving)}
+              >
+                {t.remove}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </PageFrame>
+    </Page>
+  );
+}
+
+/**
+ * The page under its title. In the app's window the title and the buttons stand on the window's own
+ * top row; in a dock, on a phone and in a tab this row is drawn here.
+ */
+function Page({ children, ...row }: ComponentProps<typeof AppTitleRow> & { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col">
+      <AppTitleRow {...row} />
+      {children}
+    </div>
   );
 }
 
 /** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
 function Waiting() {
+  const { t } = useText();
   return (
-    <PageFrame>
-      <div
-        aria-busy="true"
-        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
-      >
-        <Skeleton className="h-7 w-40" />
-        {[1, 2, 3, 4].map((row) => (
-          <Skeleton key={row} className="h-10 w-full" />
-        ))}
-      </div>
-    </PageFrame>
+    <Page title={t.orders}>
+      <PageFrame>
+        <div
+          aria-busy="true"
+          className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+        >
+          {[1, 2, 3, 4].map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      </PageFrame>
+    </Page>
   );
 }
 

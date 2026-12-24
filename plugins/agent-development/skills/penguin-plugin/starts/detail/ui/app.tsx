@@ -1,8 +1,9 @@
 // Things on the left, the chosen one in full on the right: tickets, patients, recipes, notes.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowLeftIcon, InboxIcon } from "lucide-react";
 import {
+  AppTitleRow,
   Button,
   DescriptionList,
   DescriptionListDetails,
@@ -134,24 +135,21 @@ function App() {
 
   if (failed)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyTitle>{t.loadFailed}</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button onClick={() => void load()}>{t.again}</Button>
-        </EmptyContent>
-      </Empty>
+      <Page title={t.tickets}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.loadFailed}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button onClick={() => void load()}>{t.again}</Button>
+          </EmptyContent>
+        </Empty>
+      </Page>
     );
   if (tickets === null) return <Waiting />;
   if (tickets.length === 0)
     return (
-      <PageFrame>
-        <PageHeader>
-          <PageHeaderContent>
-            <PageHeaderTitle>{t.tickets}</PageHeaderTitle>
-          </PageHeaderContent>
-        </PageHeader>
+      <Page title={t.tickets}>
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -161,54 +159,56 @@ function App() {
             <EmptyDescription>{t.emptyHint}</EmptyDescription>
           </EmptyHeader>
         </Empty>
-      </PageFrame>
+      </Page>
     );
 
   const open = tickets.find((ticket) => ticket.id === chosen);
   // Wide: both beside each other. Narrow: the list, or the one thing with a way back.
   return (
-    <div className="grid h-dvh md:grid-cols-[18rem_1fr]">
-      <nav
-        aria-label={t.tickets}
-        className={`overflow-y-auto p-3 md:block md:border-r ${open ? "hidden" : ""}`}
-      >
-        <SidebarMenu>
-          {tickets.map((ticket) => (
-            <SidebarMenuItem key={ticket.id}>
-              <SidebarMenuButton
-                size="lg"
-                isActive={ticket.id === chosen}
-                aria-current={ticket.id === chosen}
-                onClick={() => setChosen(ticket.id)}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{ticket.title}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {ticket.done ? `${t.done} · ${ticket.from}` : ticket.from}
+    <Page title={t.tickets}>
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] md:grid-cols-[18rem_1fr]">
+        <nav
+          aria-label={t.tickets}
+          className={`overflow-y-auto p-3 md:block md:border-r ${open ? "hidden" : ""}`}
+        >
+          <SidebarMenu>
+            {tickets.map((ticket) => (
+              <SidebarMenuItem key={ticket.id}>
+                <SidebarMenuButton
+                  size="lg"
+                  isActive={ticket.id === chosen}
+                  aria-current={ticket.id === chosen}
+                  onClick={() => setChosen(ticket.id)}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{ticket.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {ticket.done ? `${t.done} · ${ticket.from}` : ticket.from}
+                    </span>
                   </span>
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </nav>
-      {open ? (
-        <Detail
-          key={open.id}
-          ticket={open}
-          note={notes[open.id] ?? ""}
-          setNote={(text) => setNotes((now) => ({ ...now, [open.id]: text }))}
-          load={load}
-          back={() => setChosen(null)}
-        />
-      ) : (
-        <Empty className="hidden md:flex">
-          <EmptyHeader>
-            <EmptyTitle>{t.choose}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      )}
-    </div>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </nav>
+        {open ? (
+          <Detail
+            key={open.id}
+            ticket={open}
+            note={notes[open.id] ?? ""}
+            setNote={(text) => setNotes((now) => ({ ...now, [open.id]: text }))}
+            load={load}
+            back={() => setChosen(null)}
+          />
+        ) : (
+          <Empty className="hidden md:flex">
+            <EmptyHeader>
+              <EmptyTitle>{t.choose}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        )}
+      </div>
+    </Page>
   );
 }
 
@@ -322,20 +322,35 @@ function Detail(props: {
   );
 }
 
+/**
+ * The page under its title. In the app's window the title and the buttons stand on the window's own
+ * top row; in a dock, on a phone and in a tab this row is drawn here.
+ */
+function Page({ children, ...row }: ComponentProps<typeof AppTitleRow> & { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col">
+      <AppTitleRow {...row} />
+      {children}
+    </div>
+  );
+}
+
 /** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
 function Waiting() {
+  const { t } = useText();
   return (
-    <PageFrame>
-      <div
-        aria-busy="true"
-        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
-      >
-        <Skeleton className="h-7 w-40" />
-        {[1, 2, 3, 4].map((row) => (
-          <Skeleton key={row} className="h-10 w-full" />
-        ))}
-      </div>
-    </PageFrame>
+    <Page title={t.tickets}>
+      <PageFrame>
+        <div
+          aria-busy="true"
+          className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+        >
+          {[1, 2, 3, 4].map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      </PageFrame>
+    </Page>
   );
 }
 

@@ -30,7 +30,8 @@
               "titleZh": "报价单",
               "renderer": {
                 "iframe": {
-                  "src": "ui/index.html"
+                  "src": "ui/index.html",
+                  "titleRow": true
                 }
               }
             }

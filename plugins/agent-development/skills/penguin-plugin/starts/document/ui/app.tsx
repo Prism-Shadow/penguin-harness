@@ -1,9 +1,10 @@
 // A sheet to fill in, print or save as PDF: quote, invoice, certificate, packing list.
 // Everything with print:hidden stays off the paper.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { PlusIcon, PrinterIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import {
+  AppTitleRow,
   Button,
   Card,
   CardContent,
@@ -18,10 +19,6 @@ import {
   Input,
   NumberInput,
   PageFrame,
-  PageHeader,
-  PageHeaderActions,
-  PageHeaderContent,
-  PageHeaderTitle,
   Section,
   SectionAction,
   SectionContent,
@@ -176,14 +173,16 @@ function App() {
 
   if (failed)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyTitle>{t.loadFailed}</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button onClick={() => void load()}>{t.again}</Button>
-        </EmptyContent>
-      </Empty>
+      <Page title={t.quote}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.loadFailed}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button onClick={() => void load()}>{t.again}</Button>
+          </EmptyContent>
+        </Empty>
+      </Page>
     );
   if (quote === null) return <Waiting />;
 
@@ -208,163 +207,163 @@ function App() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader className="print:hidden">
-        <PageHeaderContent>
-          <PageHeaderTitle>{t.quote}</PageHeaderTitle>
-        </PageHeaderContent>
-        <PageHeaderActions>
-          {quote === refused ? (
-            <>
-              <span role="alert" className="text-sm text-destructive">
-                {t.notSaved}
-              </span>
-              <Button variant="outline" onClick={() => void save(quote)}>
-                {t.again}
-              </Button>
-            </>
-          ) : (
-            <span role="status" className="text-sm text-muted-foreground">
-              {quote !== kept ? t.saving : stored ? t.saved : null}
-            </span>
-          )}
-          <Button onClick={() => window.print()}>
-            <PrinterIcon />
-            {t.print}
-          </Button>
-        </PageHeaderActions>
-      </PageHeader>
-
-      <div className="grid gap-6 lg:grid-cols-2 print:block">
-        <div className="flex flex-col gap-6 print:hidden">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="from">{t.from}</FieldLabel>
-              <Input
-                id="from"
-                value={quote.from}
-                onChange={(event) => set({ from: event.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="to">{t.to}</FieldLabel>
-              <Input
-                id="to"
-                value={quote.to}
-                onChange={(event) => set({ to: event.target.value })}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+    <Page
+      title={t.quote}
+      status={quote === refused ? t.notSaved : quote !== kept ? t.saving : stored ? t.saved : ""}
+      buttons={[
+        ...(quote === refused
+          ? [{ id: "again", label: t.again, onPress: () => void save(quote) }]
+          : []),
+        { id: "print", label: t.print, primary: true, onPress: () => window.print() },
+      ]}
+    >
+      <PageFrame>
+        <div className="grid gap-6 lg:grid-cols-2 print:block">
+          <div className="flex flex-col gap-6 print:hidden">
+            <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="number">{t.number}</FieldLabel>
+                <FieldLabel htmlFor="from">{t.from}</FieldLabel>
                 <Input
-                  id="number"
-                  value={quote.number}
-                  onChange={(event) => set({ number: event.target.value })}
+                  id="from"
+                  value={quote.from}
+                  onChange={(event) => set({ from: event.target.value })}
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="date">{t.date}</FieldLabel>
-                <DatePicker
-                  id="date"
-                  required
-                  value={quote.date}
-                  onValueChange={(date) => set({ date })}
+                <FieldLabel htmlFor="to">{t.to}</FieldLabel>
+                <Input
+                  id="to"
+                  value={quote.to}
+                  onChange={(event) => set({ to: event.target.value })}
                 />
               </Field>
-            </div>
-          </FieldGroup>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="number">{t.number}</FieldLabel>
+                  <Input
+                    id="number"
+                    value={quote.number}
+                    onChange={(event) => set({ number: event.target.value })}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="date">{t.date}</FieldLabel>
+                  <DatePicker
+                    id="date"
+                    required
+                    value={quote.date}
+                    onValueChange={(date) => set({ date })}
+                  />
+                </Field>
+              </div>
+            </FieldGroup>
 
-          <Section>
-            <SectionHeader>
-              <SectionTitle>{t.lines}</SectionTitle>
-              <SectionAction>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => set({ lines: [...quote.lines, line()] })}
-                >
-                  <PlusIcon />
-                  {t.addLine}
-                </Button>
-              </SectionAction>
-            </SectionHeader>
-            <SectionContent className="flex flex-col gap-6">
-              {quote.lines.map((one, i) => (
-                <div key={one.id} className="flex flex-col gap-2">
-                  <div className="flex gap-2">
-                    <Input
-                      aria-label={t.whatIn(i + 1)}
-                      placeholder={t.what}
-                      value={one.what}
-                      onChange={(event) => setLine(one.id, { what: event.target.value })}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t.removeLine(i + 1)}
-                      onClick={() => removeLine(one, i)}
-                    >
-                      <Trash2Icon />
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Field>
-                      <FieldLabel htmlFor={`count-${one.id}`}>{t.count}</FieldLabel>
-                      <NumberInput
-                        id={`count-${one.id}`}
-                        min={0}
-                        value={one.count}
-                        onValueChange={(count) => setLine(one.id, { count: count ?? 0 })}
+            <Section>
+              <SectionHeader>
+                <SectionTitle>{t.lines}</SectionTitle>
+                <SectionAction>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => set({ lines: [...quote.lines, line()] })}
+                  >
+                    <PlusIcon />
+                    {t.addLine}
+                  </Button>
+                </SectionAction>
+              </SectionHeader>
+              <SectionContent className="flex flex-col gap-6">
+                {quote.lines.map((one, i) => (
+                  <div key={one.id} className="flex flex-col gap-2">
+                    <div className="flex gap-2">
+                      <Input
+                        aria-label={t.whatIn(i + 1)}
+                        placeholder={t.what}
+                        value={one.what}
+                        onChange={(event) => setLine(one.id, { what: event.target.value })}
                       />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor={`price-${one.id}`}>{t.priceField}</FieldLabel>
-                      <NumberInput
-                        id={`price-${one.id}`}
-                        min={0}
-                        value={one.price}
-                        onValueChange={(price) => setLine(one.id, { price: price ?? 0 })}
-                      />
-                    </Field>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t.removeLine(i + 1)}
+                        onClick={() => removeLine(one, i)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field>
+                        <FieldLabel htmlFor={`count-${one.id}`}>{t.count}</FieldLabel>
+                        <NumberInput
+                          id={`count-${one.id}`}
+                          min={0}
+                          value={one.count}
+                          onValueChange={(count) => setLine(one.id, { count: count ?? 0 })}
+                        />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor={`price-${one.id}`}>{t.priceField}</FieldLabel>
+                        <NumberInput
+                          id={`price-${one.id}`}
+                          min={0}
+                          value={one.price}
+                          onValueChange={(price) => setLine(one.id, { price: price ?? 0 })}
+                        />
+                      </Field>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </SectionContent>
-          </Section>
+                ))}
+              </SectionContent>
+            </Section>
 
-          <Field>
-            <FieldLabel htmlFor="note" optional>
-              {t.note}
-            </FieldLabel>
-            <Textarea
-              id="note"
-              value={quote.note}
-              onChange={(event) => set({ note: event.target.value })}
-            />
-          </Field>
+            <Field>
+              <FieldLabel htmlFor="note" optional>
+                {t.note}
+              </FieldLabel>
+              <Textarea
+                id="note"
+                value={quote.note}
+                onChange={(event) => set({ note: event.target.value })}
+              />
+            </Field>
+          </div>
+
+          <Paper quote={quote} />
         </div>
+      </PageFrame>
+    </Page>
+  );
+}
 
-        <Paper quote={quote} />
-      </div>
-    </PageFrame>
+/**
+ * The page under its title. In the app's window the title and the buttons stand on the window's own
+ * top row; in a dock, on a phone and in a tab this row is drawn here.
+ */
+function Page({ children, ...row }: ComponentProps<typeof AppTitleRow> & { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col print:block print:h-auto">
+      <AppTitleRow className="print:hidden" {...row} />
+      {children}
+    </div>
   );
 }
 
 /** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
 function Waiting() {
+  const { t } = useText();
   return (
-    <PageFrame>
-      <div
-        aria-busy="true"
-        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
-      >
-        <Skeleton className="h-7 w-40" />
-        {[1, 2, 3, 4].map((row) => (
-          <Skeleton key={row} className="h-10 w-full" />
-        ))}
-      </div>
-    </PageFrame>
+    <Page title={t.quote}>
+      <PageFrame>
+        <div
+          aria-busy="true"
+          className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+        >
+          {[1, 2, 3, 4].map((row) => (
+            <Skeleton key={row} className="h-10 w-full" />
+          ))}
+        </div>
+      </PageFrame>
+    </Page>
   );
 }
 

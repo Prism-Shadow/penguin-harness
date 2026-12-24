@@ -1,9 +1,10 @@
 // Figures at a glance: totals, how they moved, and what they are made of.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ChartColumnIcon } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
+  AppTitleRow,
   Button,
   ChartContainer,
   ChartTooltip,
@@ -15,11 +16,6 @@ import {
   EmptyMedia,
   EmptyTitle,
   PageFrame,
-  PageHeader,
-  PageHeaderActions,
-  PageHeaderContent,
-  PageHeaderDescription,
-  PageHeaderTitle,
   Section,
   SectionContent,
   SectionHeader,
@@ -29,6 +25,7 @@ import {
   Skeleton,
   Stat,
   StatDescription,
+  StatLabel,
   StatValue,
   Table,
   TableBody,
@@ -143,24 +140,21 @@ function App() {
 
   if (failed)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyTitle>{t.loadFailed}</EmptyTitle>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button onClick={() => void load()}>{t.again}</Button>
-        </EmptyContent>
-      </Empty>
+      <Page title={t.sales}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.loadFailed}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button onClick={() => void load()}>{t.again}</Button>
+          </EmptyContent>
+        </Empty>
+      </Page>
     );
   if (sales === null) return <Waiting />;
   if (sales.length === 0)
     return (
-      <PageFrame>
-        <PageHeader>
-          <PageHeaderContent>
-            <PageHeaderTitle>{t.sales}</PageHeaderTitle>
-          </PageHeaderContent>
-        </PageHeader>
+      <Page title={t.sales}>
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -170,7 +164,7 @@ function App() {
             <EmptyDescription>{t.emptyHint}</EmptyDescription>
           </EmptyHeader>
         </Empty>
-      </PageFrame>
+      </Page>
     );
 
   const count = Number(period);
@@ -189,146 +183,161 @@ function App() {
     amount: { label: t.sales, color: "var(--chart-1)" },
   } satisfies ChartConfig;
 
+  const choice = (
+    <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
+      <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
+      <SegmentedItem value="30">{t.days(30)}</SegmentedItem>
+    </Segmented>
+  );
   return (
-    <PageFrame>
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{t.sales}</PageHeaderTitle>
-          <PageHeaderDescription>
-            {t.range(dayName(days[0]!), dayName(days.at(-1)!))}
-          </PageHeaderDescription>
-        </PageHeaderContent>
-        <PageHeaderActions>
-          <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
-            <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
-            <SegmentedItem value="30">{t.days(30)}</SegmentedItem>
-          </Segmented>
-        </PageHeaderActions>
-      </PageHeader>
+    <Page title={t.sales}>
+      <PageFrame>
+        {now.length === 0 ? (
+          <>
+            {choice}
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{t.nothingNow(dayName(days[0]!), dayName(days.at(-1)!))}</EmptyTitle>
+                <EmptyDescription>
+                  {t.lastOne(
+                    dayName(
+                      sales
+                        .map((sale) => sale.day)
+                        .sort()
+                        .at(-1)!,
+                    ),
+                  )}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </>
+        ) : (
+          <div className="flex flex-col gap-8">
+            {/* The one figure the page is opened for, in words against before; the rest is a quiet line. */}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <Stat>
+                <StatLabel>{t.range(dayName(days[0]!), dayName(days.at(-1)!))}</StatLabel>
+                <StatValue>{money(total(now))}</StatValue>
+                <StatDescription className="text-foreground">
+                  {change === null
+                    ? t.nothingBefore(count)
+                    : Math.round(change * 100) === 0
+                      ? t.same(count)
+                      : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
+                </StatDescription>
+                <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
+                  <span>{t.orders(now.length)}</span>
+                  <span>{t.average(money(total(now) / now.length))}</span>
+                  {best ? <span>{t.best(best.name)}</span> : null}
+                </StatDescription>
+              </Stat>
+              {choice}
+            </div>
 
-      {now.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{t.nothingNow(dayName(days[0]!), dayName(days.at(-1)!))}</EmptyTitle>
-            <EmptyDescription>
-              {t.lastOne(
-                dayName(
-                  sales
-                    .map((sale) => sale.day)
-                    .sort()
-                    .at(-1)!,
-                ),
-              )}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="flex flex-col gap-8">
-          {/* The one figure the page is opened for, in words against before; the rest is a quiet line. */}
-          <Stat>
-            <StatValue>{money(total(now))}</StatValue>
-            <StatDescription className="text-foreground">
-              {change === null
-                ? t.nothingBefore(count)
-                : Math.round(change * 100) === 0
-                  ? t.same(count)
-                  : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
-            </StatDescription>
-            <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>{t.orders(now.length)}</span>
-              <span>{t.average(money(total(now) / now.length))}</span>
-              {best ? <span>{t.best(best.name)}</span> : null}
-            </StatDescription>
-          </Stat>
+            <Section>
+              <SectionHeader>
+                <SectionTitle>{t.perDay}</SectionTitle>
+              </SectionHeader>
+              <SectionContent>
+                <ChartContainer config={chart} className="aspect-auto h-64 w-full">
+                  <BarChart data={daily}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                      dataKey="day"
+                      tickFormatter={dayName}
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={24}
+                    />
+                    <YAxis
+                      tickFormatter={(amount) => short(Number(amount))}
+                      tickLine={false}
+                      axisLine={false}
+                      width={40}
+                    />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          labelFormatter={(day) => dayName(String(day))}
+                          valueFormatter={(amount) => money(Number(amount))}
+                        />
+                      }
+                    />
+                    <Bar
+                      dataKey="amount"
+                      fill="var(--color-amount)"
+                      radius={4}
+                      isAnimationActive={false}
+                    />
+                  </BarChart>
+                </ChartContainer>
+              </SectionContent>
+            </Section>
 
-          <Section>
-            <SectionHeader>
-              <SectionTitle>{t.perDay}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <ChartContainer config={chart} className="aspect-auto h-64 w-full">
-                <BarChart data={daily}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis
-                    dataKey="day"
-                    tickFormatter={dayName}
-                    tickLine={false}
-                    axisLine={false}
-                    minTickGap={24}
-                  />
-                  <YAxis
-                    tickFormatter={(amount) => short(Number(amount))}
-                    tickLine={false}
-                    axisLine={false}
-                    width={40}
-                  />
-                  <ChartTooltip
-                    content={
-                      <ChartTooltipContent
-                        labelFormatter={(day) => dayName(String(day))}
-                        valueFormatter={(amount) => money(Number(amount))}
-                      />
-                    }
-                  />
-                  <Bar
-                    dataKey="amount"
-                    fill="var(--color-amount)"
-                    radius={4}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ChartContainer>
-            </SectionContent>
-          </Section>
-
-          <Section>
-            <SectionHeader>
-              <SectionTitle>{t.perProduct}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t.product}</TableHead>
-                    <TableHead className="text-right">{t.sales}</TableHead>
-                    <TableHead className="text-right">{t.share}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {products.map((product) => (
-                    <TableRow key={product.name}>
-                      <TableCell>{product.name}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {money(product.amount)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {percent(product.amount / total(now))}
-                      </TableCell>
+            <Section>
+              <SectionHeader>
+                <SectionTitle>{t.perProduct}</SectionTitle>
+              </SectionHeader>
+              <SectionContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t.product}</TableHead>
+                      <TableHead className="text-right">{t.sales}</TableHead>
+                      <TableHead className="text-right">{t.share}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </SectionContent>
-          </Section>
-        </div>
-      )}
-    </PageFrame>
+                  </TableHeader>
+                  <TableBody>
+                    {products.map((product) => (
+                      <TableRow key={product.name}>
+                        <TableCell>{product.name}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {money(product.amount)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {percent(product.amount / total(now))}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </SectionContent>
+            </Section>
+          </div>
+        )}
+      </PageFrame>
+    </Page>
+  );
+}
+
+/**
+ * The page under its title. In the app's window the title and the buttons stand on the window's own
+ * top row; in a dock, on a phone and in a tab this row is drawn here.
+ */
+function Page({ children, ...row }: ComponentProps<typeof AppTitleRow> & { children: ReactNode }) {
+  return (
+    <div className="flex h-dvh flex-col">
+      <AppTitleRow {...row} />
+      {children}
+    </div>
   );
 }
 
 /** The page's shape while it loads. It fades in after a second, so a fast load shows nothing. */
 function Waiting() {
+  const { t } = useText();
   return (
-    <PageFrame>
-      <div
-        aria-busy="true"
-        className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
-      >
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-16 w-64" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    </PageFrame>
+    <Page title={t.sales}>
+      <PageFrame>
+        <div
+          aria-busy="true"
+          className="flex animate-in flex-col gap-6 fade-in [animation-delay:1s] [animation-fill-mode:backwards]"
+        >
+          <Skeleton className="h-16 w-64" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      </PageFrame>
+    </Page>
   );
 }
 
