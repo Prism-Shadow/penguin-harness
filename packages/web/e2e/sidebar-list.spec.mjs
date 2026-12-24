@@ -1401,6 +1401,8 @@ test("the row that shows the rest goes with its folder, and leaves where it stoo
   added.push(await add(top));
   await more.click();
   await expect(less).toBeVisible();
+  // Under the pointer the list stands still.
+  await page.mouse.move(900, 300);
   await page.waitForTimeout(700);
   const open = await filmed(page, async () => {
     added.push(await add(top));
