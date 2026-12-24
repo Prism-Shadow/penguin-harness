@@ -436,7 +436,8 @@ export function attachDockPage(key: string, nativeId: string | null, sameScope: 
     } else if (tab !== position || sameScope) openDockPage(key, nativeId, position);
     else activateTab(key);
   };
-  if (asker ? asker.offered : !atStart) offer(show);
+  // After a reload it comes as it was left: away, too, where the sidebar took its place.
+  if (asker ? asker.offered : !atStart || layout.sidebarFirst) offer(show);
   else show();
   return isDockVisible(position);
 }
@@ -1142,7 +1143,8 @@ function activate(position: DockPosition, key: string): void {
   const shown = isDockVisible(position);
   state.active = key;
   state.open = true;
-  if (position === "right" && !(offering && shown)) {
+  // What the app opens by itself neither folds the sidebar nor undoes the person's own choice of it.
+  if (position === "right" && !(offering && (shown || layout.sidebarFirst))) {
     keptBack.delete(layout);
     if (offering && sidebarRoom().folds) keptBack.add(layout);
   }

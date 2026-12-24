@@ -1399,6 +1399,8 @@ describe("a right dock with no room beside the sidebar", () => {
     const owner = `sidebar-first-reload-${scopeSeq}`;
     dock.setDockScope(owner);
     dock.openPanel("memory", "right");
+    dock.revealDockPage(app);
+    dock.attachDockPage(app, null, true);
     dock.giveSidebarRoom();
     /** A reload; `folds`: the sidebar is there, and the window has no room for both. */
     const reload = async (folds: boolean) => {
@@ -1406,6 +1408,7 @@ describe("a right dock with no room beside the sidebar", () => {
       const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
       fresh.setDockScope(owner);
       expect(fresh.isDockKeptBack(), "in the first frame").toBe(true);
+      expect(fresh.attachDockPage(app, null, true), "an app that comes back in it").toBe(false);
       const endFresh = fresh.keepDockBack(() => ({ folds, fits: false }));
       endFresh();
       return fresh.isDockVisible("right");
