@@ -689,6 +689,7 @@
 @source inline("pt-4");
 @source inline("px-(--cell-size)");
 @source inline("px-1");
+@source inline("px-1.5");
 @source inline("px-2");
 @source inline("px-3");
 @source inline("py-0.5");
