@@ -4,8 +4,8 @@
  * The row is the account's picture, name and role, and opens the account menu (user-menu.tsx). The
  * name has the room: the role stands only where it fits beside the whole name. The buttons are help
  * (a menu: the docs, the keyboard shortcuts, the release notes, About), the archived chats
- * (Settings › Chats › Archived) and Settings. They stay here although the account menu leads there
- * too: they are one press away. Archived chats that wait for the person are in no list, so their
+ * (Settings › Chats › Archived) and Settings, one press away. The account menu has them only while
+ * they are not on screen. Archived chats that wait for the person are in no list, so their
  * icon counts them. While the software update has something to do or something moving, its button
  * stands on a line of its own above the row: it is the update's one prompt.
  *
@@ -80,7 +80,13 @@ function FootButton({
 }) {
   const press = onClick ? { onClick } : {};
   const button = rail ? (
-    <SidebarMenuButton size="compact" className={SIDEBAR_ROW} aria-label={label} {...press} />
+    <SidebarMenuButton
+      size="compact"
+      className={SIDEBAR_ROW}
+      aria-label={label}
+      {...press}
+      data-foot-icon=""
+    />
   ) : (
     <Button
       variant="ghost"
@@ -88,6 +94,7 @@ function FootButton({
       aria-label={label}
       className="relative shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
       {...press}
+      data-foot-icon=""
     />
   );
   return (
