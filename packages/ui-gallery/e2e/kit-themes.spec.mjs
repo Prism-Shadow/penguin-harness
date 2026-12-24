@@ -193,17 +193,12 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
   const open = await width();
   expect(open).toBeGreaterThan(200);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // Hidden, the sidebar leaves the card's margin, 2 spacing units, so it follows the theme pack's
-  // spacing unit rather than the root font size.
-  const margin = await page.locator("html").evaluate((el) => {
-    const probe = document.createElement("div");
-    probe.style.width = "calc(var(--spacing) * 2)";
-    el.querySelector("body").append(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width;
-  });
-  await expect.poll(width).toBeCloseTo(margin, 0);
+  // Folded, the sidebar keeps its column of icons, and the card starts where that ends.
+  await expect.poll(width).toBeLessThan(60);
+  await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+  const column = await page.locator('[data-slot="sidebar-container"]').boundingBox();
+  expect(column.width).toBeGreaterThan(30);
+  expect(await width()).toBeCloseTo(column.x + column.width, 0);
   await page.getByRole("button", { name: "Expand sidebar" }).click();
   await expect.poll(width).toBeCloseTo(open, 0);
 });
