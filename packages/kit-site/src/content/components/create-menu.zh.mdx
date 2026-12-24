@@ -1,0 +1,64 @@
+---
+title: Create Menu
+description: One button with a plus that makes a new thing, and a menu of the ways to make it.
+descriptionZh: "一个带加号的新建按钮，点开是新建的几种方式。"
+base: base
+component: true
+---
+
+{/* en: sha256:fad646e060d8 */}
+
+{/* en: sha256:HASH */}
+
+<ComponentPreview name="create-menu-demo" previewClassName="h-72" />
+
+- 一样东西只有一个新建按钮：几种方式放在它的菜单里，不在顶栏上并排。只有一种方式时，用 [Button](/docs/components/button)。
+- 按钮写出要新建什么。每种方式写出会发生什么（「导入文件」），再用一句短话说明会得到什么或需要什么。
+- 最常用的方式排在最前。各项不带图标，中间也不画线。
+- 页面的主要操作就是新建时用填充样式，主要操作是别的事时用 `outline`。
+- 空列表可以在 [Empty](/docs/components/empty) 里把几种方式并排放成按钮：那里没有别的事可做。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { CreateMenu } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<CreateMenu
+  label="New agent"
+  ways={[
+    { key: "form", title: "Fill in a form", hint: "Name, description and plugins", onSelect: () => {} },
+    { key: "import", title: "Import a file", hint: "An agent exported elsewhere", onSelect: () => {} },
+  ]}
+/>
+```
+
+## API 参考 \{#api-reference\}
+
+### CreateMenu
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `label` | `string` | - | 按钮新建的是什么。 |
+| `ways` | `CreateWay[]` | - | 新建的几种方式，最常用的在前。 |
+| `variant` | `"default" \| "outline"` | `"default"` | 页面的主要操作是别的事时用 `outline`。 |
+| `size` | `"sm" \| "default"` | `"sm"` | 按钮高度；顶栏里用 `sm`。 |
+| `align` | `"start" \| "center" \| "end"` | `"end"` | 菜单与按钮的哪一边对齐。 |
+
+其他 `Button` 属性都交给按钮；`disabled` 会关掉全部方式。
+
+### CreateWay
+
+| 字段 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `key` | `string` | - | 在菜单内保持不变。 |
+| `title` | `string` | - | 会发生什么。 |
+| `hint` | `string` | - | 标题下的一句短话。 |
+| `hotkey` | `string` | - | 菜单打开时执行它的字母。 |
+| `disabled` | `boolean` | `false` | 这种方式现在不能用。 |
+| `onSelect` | `() => void` | - | 执行它。 |
