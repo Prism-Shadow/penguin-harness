@@ -4,7 +4,7 @@
  * 12 November 2026. jsdom lays nothing out, so the drawn chart is usage-rate-lines.test.ts's.
  *
  * - Given models with a price, the range's cost is the answer, once; a model without a price is
- *   named as left out, with a link to the models.
+ *   named as left out, with a link to that model's price.
  * - Given no model has a price, the Tokens are the answer, no figure is a dash, and the bars and the
  *   list count Tokens.
  * - Given the span before the range had use, one line says how the two compare; given it had none,
@@ -12,7 +12,9 @@
  * - Given two models, the list under the chart puts the one that cost most first, and the switch
  *   changes what both are split by. Tokens can also be split by their kind, with the cache hit rate.
  * - Given no error, there is no errors card; given one, there is.
- * - Given nothing was used, the page says so once and draws neither the chart nor the list.
+ * - Given more parts than the chart names, the list has a line before those the chart draws together.
+ * - Given nothing to show, the page says so once and draws neither the chart nor the list: nothing was
+ *   ever used, nothing in this range, or nothing with these filters, which one button clears.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -124,7 +126,7 @@ function answer(models: UsageModelSeries[], errors = 0): UsageResponse {
   };
 }
 
-async function page(usage: UsageResponse): Promise<HTMLElement> {
+async function page(usage: UsageResponse, at = "/usage"): Promise<HTMLElement> {
   stubFetch((req) => {
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
@@ -137,7 +139,11 @@ async function page(usage: UsageResponse): Promise<HTMLElement> {
     h(
       LocaleProvider,
       null,
-      h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage)))),
+      h(
+        MemoryRouter,
+        { initialEntries: [at] },
+        h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage))),
+      ),
     ),
   );
   await waitFor(() => container.querySelector('[data-slot="stat"], [data-slot="empty"]') !== null);
@@ -148,10 +154,12 @@ const text = (root: Element, slot: string) =>
   [...root.querySelectorAll(`[data-slot="${slot}"]`)].map((el) => el.textContent);
 /** The list's rows: the name, then the figure they are ranked by. */
 const rows = (root: Element) =>
-  [...root.querySelectorAll("tbody tr")].map((row) => [
-    row.querySelector('td:first-child [data-slot="truncate"]')!.textContent,
-    row.querySelector("td:last-child")!.textContent,
-  ]);
+  [...root.querySelectorAll("tbody tr")]
+    .filter((row) => row.childElementCount > 1)
+    .map((row) => [
+      row.querySelector('td:first-child [data-slot="truncate"]')!.textContent,
+      row.querySelector("td:last-child")!.textContent,
+    ]);
 const press = (root: Element, name: string) =>
   click(
     [...root.querySelectorAll<HTMLElement>('[role="radio"]')].find(
@@ -182,7 +190,10 @@ describe("the Cost Center's answer", () => {
     const root = await page(answer([model("priced", 12, 1000), model("free", null, 9000)]));
     expect(text(root, "stat-value")).toEqual(["$12.00"]);
     expect(root.textContent).toContain(S.usage.unpricedLeftOut(1, "free"));
-    expect(root.querySelector('a[href="/models"]')?.textContent).toBe(S.usage.setPrice);
+    expect(root.querySelector("a[href]")?.textContent).toBe(S.usage.setPrice);
+    expect(root.querySelector("a[href]")?.getAttribute("href")).toBe(
+      "/models?provider=made-up&model=free&price=1",
+    );
   });
 
   it("is the Tokens while nothing has a price, without a dash", async () => {
@@ -201,7 +212,7 @@ describe("how the range compares with the one before", () => {
     const usage = answer([model("priced", cost, 1000)]);
     const { total } = usage.summary;
     usage.summary.before = { ...total, cost: earlier, total: earlier === null ? 0 : 1000 };
-    const said = text(await page(usage), "stat-description").join(" ");
+    const said = text(await page(usage), "stat-value").join(" ");
     await unmountAll();
     return said;
   };
@@ -233,6 +244,17 @@ describe("what it went to", () => {
     expect(rows(root).map(([name]) => name)).toEqual(["cheap", "dear"]);
   });
 
+  it("marks where the parts begin that the chart draws together", async () => {
+    const models = Array.from({ length: 7 }, (_, i) => model(`m${i}`, 20 - i, 1000));
+    const root = await page(answer(models));
+    await press(root, S.usage.byModel);
+    const lines = [...root.querySelectorAll("tbody tr")];
+    const rest = lines.filter((row) => row.childElementCount === 1);
+    expect(rest.map((row) => row.textContent)).toEqual([S.usage.legendOther(3)]);
+    expect(lines.indexOf(rest[0]!)).toBe(4);
+    expect(rows(root)).toHaveLength(7);
+  });
+
   it("splits Tokens by kind too, with the cache hit rate, and no other measure", async () => {
     const root = await page(answer([model("dear", 12, 1000)]));
     const options = () =>
@@ -260,10 +282,32 @@ describe("what is not there", () => {
     expect(text(failed, "card-title")).toEqual([S.usage.errors]);
   });
 
-  it("says once that nothing was used", async () => {
-    const root = await page(answer([]));
-    expect(text(root, "empty-title")).toEqual([S.usage.emptyRangeTitle]);
+  const drawsNothing = (root: Element) => {
     expect(root.querySelector("table")).toBeNull();
     expect(root.querySelector('[role="radio"]')).toBeNull();
+  };
+  const used = [{ provider: "made-up", modelId: "dear" }];
+
+  it("says that nothing was ever used, without a word about filters", async () => {
+    const root = await page(answer([]));
+    expect(text(root, "empty-title")).toEqual([S.usage.emptyEverTitle]);
+    expect(root.querySelector('[data-slot="empty"] button')).toBeNull();
+    drawsNothing(root);
+  });
+
+  it("says that this range has none", async () => {
+    const root = await page({ ...answer([]), models: used });
+    expect(text(root, "empty-title")).toEqual([S.usage.emptyRangeTitle]);
+    expect(root.querySelector('[data-slot="empty"] button')).toBeNull();
+  });
+
+  it("clears the filters that hide it all", async () => {
+    const root = await page({ ...answer([]), models: used }, "/usage?agentId=scout");
+    expect(text(root, "empty-title")).toEqual([S.usage.emptyFilteredTitle]);
+    drawsNothing(root);
+    const button = root.querySelector<HTMLElement>('[data-slot="empty"] button')!;
+    expect(button.textContent).toBe(S.usage.clearFilters);
+    await click(button);
+    await waitFor(() => text(root, "empty-title")[0] === S.usage.emptyRangeTitle);
   });
 });

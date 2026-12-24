@@ -39,7 +39,7 @@ import {
   useLocale,
   humanizeTokens,
   formatMoney,
-  formatMoneyAxis,
+  moneyTicks,
   bucketAxisLabel,
   bucketFullLabel,
   foldEntitySeries,
@@ -166,12 +166,6 @@ export const CHART_CLASS =
 /** What a chart's bars are high by. */
 export type UsageMeasure = "cost" | "tokens" | "requests";
 
-/** A cost axis: four equal steps up to the highest stack, or a single zero where nothing cost. */
-function costTicks(values: readonly (number | null)[]): number[] {
-  const peak = Math.max(0, ...values.map((v) => v ?? 0));
-  return peak > 0 ? [0, 0.25, 0.5, 0.75, 1].map((part) => peak * part) : [0];
-}
-
 /**
  * One dimension's cost, Tokens or requests per bucket, stacked by entity against the left axis.
  * By requests, each entity also has its success rate as a line against the right-hand 0-100% axis.
@@ -245,7 +239,7 @@ export function RequestsChart({
   if (!chartData) return <Empty />;
 
   const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
-  const ticks = costTicks(totals.values ?? []);
+  const cost = moneyTicks(Math.max(0, ...(totals.values ?? []).map((v) => v ?? 0)), currency);
   const amount = (v: number | null | undefined) =>
     measure === "cost" ? formatMoney(v, currency) : humanizeTokens(v ?? 0);
   /** A row of the bubble: its requests with their success rate, or its amount. */
@@ -299,9 +293,9 @@ export function RequestsChart({
                 : measure === "tokens"
                   ? { tickFormatter: (v: number) => humanizeTokens(Math.round(v)), width: 44 }
                   : {
-                      domain: [0, Math.max(1e-9, ticks.at(-1)!)],
-                      ticks,
-                      tickFormatter: formatMoneyAxis(ticks, currency),
+                      domain: [0, Math.max(1e-9, cost.ticks.at(-1)!)],
+                      ticks: cost.ticks,
+                      tickFormatter: cost.label,
                       width: 56,
                     })}
               tickLine={false}
@@ -365,7 +359,6 @@ export function RequestsChart({
                   color: entityColor(e, si),
                   opacity: barOpacity(`req${si}`),
                 }))}
-                maxBarSize={24}
                 onEnter={handleEnter}
                 onLeave={handleLeave}
               />
@@ -563,7 +556,6 @@ export function TokenBarChart({
                   color: TOKEN_COLOR[k],
                   opacity: barOpacity(k),
                 }))}
-                maxBarSize={25}
                 onEnter={handleEnter}
                 onLeave={handleLeave}
               />

@@ -4,7 +4,7 @@
  * models that count toward no cost are named beside the way to give them a price.
  */
 import type { ReactNode } from "react";
-import type { UsageBucket, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, UsageBucket, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   Link,
   Stat,
@@ -20,6 +20,7 @@ import {
   rateSeries,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
+import { modelPricePath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { Link as RouterLink } from "react-router";
 import { formatRate } from "./chart-parts";
 
@@ -70,8 +71,8 @@ export function CostAnswer({
   before: { bucket: UsageBucket; name: string } | null;
   today: UsageBucket;
   series: readonly UsageSeriesPoint[];
-  /** The names of the models that ran in the range and have no price. */
-  unpriced: readonly string[];
+  /** The models that ran in the range and have no price. */
+  unpriced: readonly (ModelRefDto & { name: string })[];
   currency: Currency;
 }) {
   const priced = total.cost !== null;
@@ -82,21 +83,24 @@ export function CostAnswer({
     </span>
   );
   return (
-    <Stat className="flex-1">
+    <Stat size="lg" className="flex-1">
       <StatLabel>{range}</StatLabel>
       <StatValue className="tabular-nums">
         {priced ? formatMoney(total.cost, currency) : humanizeTokens(total.total)}
         {!priced && <StatUnit>{S.usage.tokens}</StatUnit>}
+        {ratio !== null && <StatUnit>{comparisonText(ratio, before!.name)}</StatUnit>}
       </StatValue>
-      {ratio !== null && (
-        <StatDescription className="text-foreground">
-          {comparisonText(ratio, before!.name)}
-        </StatDescription>
-      )}
       {unpriced.length > 0 && (
         <StatDescription>
-          {(priced ? S.usage.unpricedLeftOut : S.usage.unpriced)(unpriced.length, unpriced[0]!)}{" "}
-          <Link render={<RouterLink to="/models" />}>{S.usage.setPrice}</Link>
+          {(priced ? S.usage.unpricedLeftOut : S.usage.unpriced)(
+            unpriced.length,
+            unpriced[0]!.name,
+          )}{" "}
+          <Link
+            render={<RouterLink to={modelPricePath(unpriced[0]!.provider, unpriced[0]!.modelId)} />}
+          >
+            {S.usage.setPrice}
+          </Link>
         </StatDescription>
       )}
       <StatDescription className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
