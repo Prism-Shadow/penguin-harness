@@ -326,8 +326,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
                             // The new-chat page's brand. Whole or not at all: with too little room over
-                            // the message box it goes, instead of standing cut.
-                            <div className="@container-[size]/start flex h-full items-center justify-center px-4">
+                            // the message box it goes, instead of standing cut. The padding keeps it
+                            // clear of the app launcher's tab at the edge.
+                            <div className="@container-[size]/start flex h-full items-center justify-center px-8">
                               <StartBrand
                                 as="p"
                                 className="[@container_start_(height<5rem)]:hidden"

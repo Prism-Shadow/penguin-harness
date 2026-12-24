@@ -46,7 +46,7 @@ export function StartBrand({
         {/* The theme's first heading rung, as every title of the page's own size had it. */}
         <Name
           data-slot="title"
-          className="min-w-0 font-heading [font-size:var(--ui-h1-size,2.25rem)] [line-height:var(--ui-h1-lh,1.1)] [font-weight:var(--ui-h1-weight,400)] [letter-spacing:var(--ui-h1-tracking,-0.03em)] wrap-anywhere [@container_start_(width<20rem)_or_(height<15rem)]:[font-size:1.5rem]"
+          className="min-w-0 text-start font-heading [font-size:var(--ui-h1-size,2.25rem)] [line-height:var(--ui-h1-lh,1.1)] [font-weight:var(--ui-h1-weight,400)] [letter-spacing:var(--ui-h1-tracking,-0.03em)] wrap-anywhere [@container_start_(width<20rem)_or_(height<15rem)]:[font-size:1.5rem]"
         >
           <AppName />
         </Name>
