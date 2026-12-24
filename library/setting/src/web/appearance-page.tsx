@@ -325,6 +325,8 @@ const TextSizeRow = memo(function TextSizeRow({
           {...holding}
         >
           <Slider
+            // A page this long is scrolled by a finger anywhere; useLetGo gives the press up.
+            scrollsPage
             min={0}
             max={TEXT_SIZES.length - 1}
             step={1}
