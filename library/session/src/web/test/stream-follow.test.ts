@@ -34,6 +34,7 @@ import {
   followToBottom,
   holdPlace,
   placeOf,
+  scrollToFraction,
   stickToBottom,
 } from "@prismshadow/penguin-library-session/web/chat/stream-follow";
 
@@ -41,13 +42,42 @@ it.each([1, 1.25, 1.5, 2])("fills a transcript up to whole pixels of a %sx scree
   vi.stubGlobal("devicePixelRatio", scale);
   const content = { style: { marginTop: "" } } as HTMLElement;
   for (const height of [2616.046875, 2290.21875, 2181.609375, 2074]) {
-    fillUpToPixel(content, height);
+    fillUpToPixel(content, height, 800);
     const margin = parseFloat(content.style.marginTop);
     expect(margin).toBeGreaterThanOrEqual(0);
     expect(margin * scale).toBeLessThan(1);
     const pixels = (height + margin) * scale;
     expect(Math.abs(pixels - Math.round(pixels))).toBeLessThan(0.005);
   }
+  vi.unstubAllGlobals();
+});
+
+it.each([1, 1.25, 1.5, 2])("text comes back to the fraction it was left at, at %sx", (scale) => {
+  vi.stubGlobal("devicePixelRatio", scale);
+  for (const filled of ["", "0.3281px", "0.4px"])
+    for (const top of [0, 2845.328125, 2845.671875, 2846, 3056.4]) {
+      const content = { style: { marginTop: filled } } as HTMLElement;
+      const el = { scrollTop: 0, scrollHeight: 5058, clientHeight: 501 };
+      scrollToFraction(el, content, top);
+      const margin = parseFloat(content.style.marginTop);
+      expect(margin).toBeGreaterThanOrEqual(0);
+      expect(margin * scale).toBeLessThan(1);
+      expect(el.scrollTop * scale).toBeCloseTo(Math.round(el.scrollTop * scale), 6);
+      const moved = margin - el.scrollTop - ((parseFloat(filled) || 0) - top);
+      expect(Math.abs(moved)).toBeLessThan(0.005);
+    }
+  vi.unstubAllGlobals();
+});
+
+it("a transcript that fits its view stands where it stood, also once it no longer needs filling", () => {
+  vi.stubGlobal("devicePixelRatio", 2);
+  const content = { style: { marginTop: "" } } as HTMLElement;
+  fillUpToPixel(content, 412.2, 800);
+  expect(content.style.marginTop).toBe("");
+  fillUpToPixel(content, 812.2, 800);
+  expect(content.style.marginTop).toBe("0.3px");
+  fillUpToPixel(content, 412.2, 800);
+  expect(content.style.marginTop).toBe("");
   vi.unstubAllGlobals();
 });
 

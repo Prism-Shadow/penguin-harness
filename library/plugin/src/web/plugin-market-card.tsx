@@ -15,6 +15,9 @@
  * The action is named `<verb> <title>` so several cards' "Install" are told apart; a hint says on
  * hover (and as the button's description) what the word does not. While the server install the
  * action started runs, its staged bar sits under the action.
+ *
+ * A right-click on the card opens its menu: its details, and the plugin's own options when it has
+ * any for this viewer; only then is there a "…" as well, for what the card does not show.
  */
 import { useRef, type ReactNode } from "react";
 import {
@@ -40,6 +43,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
+import {
+  MENU_KEY,
+  S,
+  ThingMenu,
+  ThingMenuButton,
+  type RowActionItem,
+} from "@prismshadow/penguin-web/internal";
 
 /** Where a plugin stands, beside its name: a word, its tone, and what it means on hover. */
 export interface PluginStateBadge {
@@ -107,6 +117,8 @@ interface MarketPluginCardProps {
   version?: string | undefined;
   /** Where the plugin stands (incompatible, installed on N Agents…); null for nothing to say. */
   state?: PluginStateBadge | null | undefined;
+  /** Opens the plugin's own options; absent for one that has none. */
+  onOptions?: (() => void) | undefined;
 }
 
 /** The card's one action: the outlined button, its reason on hover when it is held. */
@@ -150,6 +162,7 @@ export function MarketPluginCard({
   name,
   version,
   state = null,
+  onOptions,
 }: MarketPluginCardProps) {
   const progress =
     typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
@@ -163,7 +176,29 @@ export function MarketPluginCard({
   };
   const noted: Partial<Noted> =
     layout === "cover" ? { className: "relative cursor-default", onClick: openFromTitle } : {};
-  const actions =
+  const menu = (): RowActionItem[] => [
+    {
+      id: "details",
+      label: S.plugins.details,
+      icon: null,
+      group: "open",
+      hotkey: MENU_KEY.open,
+      onSelect: onOpen,
+    },
+    ...(onOptions === undefined
+      ? []
+      : [
+          {
+            id: "options",
+            label: S.plugins.options,
+            icon: null,
+            group: "change" as const,
+            hotkey: MENU_KEY.settings,
+            onSelect: onOptions,
+          },
+        ]),
+  ];
+  const main =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
     ) : "mark" in action ? (
@@ -173,6 +208,13 @@ export function MarketPluginCard({
     ) : (
       <MarketActionButton action={action} title={title} />
     );
+  // Before the action, so the actions of all rows stay in one line down the list.
+  const actions = (
+    <>
+      {onOptions !== undefined && <ThingMenuButton label={S.plugins.cardMenu(title)} />}
+      {main}
+    </>
+  );
   const metaLine =
     meta === undefined ? null : metaHint === undefined ? (
       <span data-store-meta="" className="text-xs text-muted-foreground">
@@ -199,7 +241,17 @@ export function MarketPluginCard({
 
   if (layout === "row") {
     return (
-      <Item size="sm" data-plugin={name} aria-label={title} className="rounded-none py-1.5">
+      <ThingMenu
+        getItems={menu}
+        render={
+          <Item
+            size="sm"
+            data-plugin={name}
+            aria-label={title}
+            className="@container/plugin rounded-none py-1.5"
+          />
+        }
+      >
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="gap-0">
           {/* One line: the name, then the version as quiet meta and the state badge beside it. Too
@@ -229,13 +281,19 @@ export function MarketPluginCard({
           {metaLine}
           {progress}
         </ItemContent>
-        {/* On a phone the actions take their own line under the words. */}
-        <ItemActions className="max-sm:w-full max-sm:justify-end">{actions}</ItemActions>
-      </Item>
+        {/* In a narrow row (a phone, a large text beside the sidebar) the actions take their own
+            line under the words. */}
+        <ItemActions className="@max-lg/plugin:w-full @max-lg/plugin:justify-end">
+          {actions}
+        </ItemActions>
+      </ThingMenu>
     );
   }
   return (
-    <EntityCard orientation="vertical" data-plugin={name} aria-label={title}>
+    <ThingMenu
+      getItems={menu}
+      render={<EntityCard orientation="vertical" data-plugin={name} aria-label={title} />}
+    >
       <EntityCardMedia variant="image" className="aspect-video">
         {cover}
       </EntityCardMedia>
@@ -269,6 +327,6 @@ export function MarketPluginCard({
         {progress}
       </EntityCardContent>
       <EntityCardActions>{actions}</EntityCardActions>
-    </EntityCard>
+    </ThingMenu>
   );
 }

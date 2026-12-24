@@ -60,10 +60,10 @@ jumps when another conversation is opened, a menu whose keys do nothing, or a pi
 there. Each entry says in plain words what a red spec means; `owner-sees-reporter.mjs` puts those
 words into the run's summary. An entry's `known` names faults somebody is repairing: the test, how
 its error begins, and the branch. The test runs and is named, and that error does not turn the job
-red. Any other error of the same test does. A topic branch runs them, and the job "Gallery and pictures", only for a
-commit with `Final: yes` in its message, or when Kit Checks is started by hand on the branch; every
-other run says in its summary that they did not run. To run the same set here (`1/2` behind `owner-sees.mjs`
-prints the first job's half):
+red. Any other error of the same test does. A topic branch runs them, and the job "Gallery and
+pictures", only for a commit with `Final: yes` in its message, or when Kit Checks is started by hand
+on the branch; every other run says in its summary that they did not run. To run the same set here
+(`1/2` behind `owner-sees.mjs` prints the first job's half):
 
 ```sh
 pnpm --filter @prismshadow/penguin-web test:e2e $(node packages/web/e2e/owner-sees.mjs) --reporter=list,./e2e/owner-sees-reporter.mjs

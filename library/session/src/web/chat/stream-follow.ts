@@ -211,13 +211,29 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
  * Fills a transcript's height up to a whole pixel of the screen, above its text. The rows' heights
  * have fractions and the browser scrolls whole pixels, so the end would stand up to one elsewhere each time
  * rows above it come in. Not for a reply being written: its end moves anyway, and each step would
- * lay the whole transcript out once more.
+ * lay the whole transcript out once more. And not for one that fits its `view`, which stands at the
+ * top: it would move a little by whether its text changed its height after the first drawing.
  */
-export function fillUpToPixel(content: HTMLElement, height: number): void {
+export function fillUpToPixel(content: HTMLElement, height: number, view: number): void {
   // A height that is whole already may come with a rounding error.
   const whole = Math.ceil(height * devicePixelRatio - 0.004) / devicePixelRatio;
-  const margin = `${+(whole - height).toFixed(4)}px`;
+  const margin = height <= view ? "" : `${+(whole - height).toFixed(4)}px`;
   if (content.style.marginTop !== margin) content.style.marginTop = margin;
+}
+
+/**
+ * Puts a view at `top`, a place read from the layout, to the fraction. The browser takes whole pixels
+ * of the screen, so it gets the next one, and what that is too far goes above the text: words come
+ * back on the pixels they were left on. A transcript left with a filled height is drawn anew without.
+ */
+export function scrollToFraction(el: ScrollContainer, content: HTMLElement, top: number): void {
+  // A place that is whole already may come with a rounding error.
+  const whole = Math.ceil(top * devicePixelRatio - 0.004) / devicePixelRatio;
+  const margin = (parseFloat(content.style.marginTop) || 0) + whole - top;
+  // Two fractions can make more than a pixel, which the browser can scroll.
+  const over = Math.floor(margin * devicePixelRatio + 0.004) / devicePixelRatio;
+  content.style.marginTop = `${+Math.max(0, margin - over).toFixed(4)}px`;
+  el.scrollTop = whole - over;
 }
 
 /**

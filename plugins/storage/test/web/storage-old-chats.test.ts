@@ -83,6 +83,8 @@ let turns: (() => void)[] | null = null;
 
 /** A later list request waits for this. */
 let held: Promise<void> | null = null;
+/** The server doesn't say when it read the list. */
+let oldServer = false;
 
 async function open(rows: StorageSessionRow[], kept = new Map<string, unknown>()) {
   fetch = stubFetch(async (request) => {
@@ -93,7 +95,7 @@ async function open(rows: StorageSessionRow[], kept = new Map<string, unknown>()
         total: rows.length,
         totalBytes: 0,
         truncated: false,
-        asOf: AS_OF,
+        ...(oldServer ? {} : { asOf: AS_OF }),
       });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
@@ -155,6 +157,7 @@ afterEach(async () => {
   stuck = [];
   turns = null;
   held = null;
+  oldServer = false;
   localStorage.clear();
   toasts.length = 0;
   await unmountAll();
@@ -192,6 +195,16 @@ describe("clean up old chats", () => {
     await click(inConfirm(chats().confirmDelete(3)));
     await waitFor(() => toasts.length > 0);
     expect(toasts).toEqual([outcome({ deleted: 2, kept: 1 })]);
+  });
+
+  it("deletes nothing on a server that doesn't say when it read the list, and says so", async () => {
+    oldServer = true;
+    await open([row(1), row(2)]);
+    expect(document.body.textContent).toContain(chats().oldServer);
+    await click(button(chats().selectShown(2)));
+    expect(footButton().disabled || footButton().getAttribute("aria-disabled") === "true").toBe(
+      true,
+    );
   });
 
   it("says how many went and how many stayed when some could not be deleted", async () => {
