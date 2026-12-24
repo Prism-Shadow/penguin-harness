@@ -1204,6 +1204,52 @@ test("find opens and folds groups around the line the reader is at", async ({ pa
   expect(Math.abs(top - at.top), `line ${at.line}, left at ${at.top}`).toBeLessThanOrEqual(1);
 });
 
+test("closing find near the end leaves the reader at the group they were in", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const id = await conversation(page, projectId, "ten-step work history", 2, 40);
+  await page.goto(`${BASE}/chat/${id}`);
+  const pane = page.locator("[data-pane] [data-find-region=conversation]");
+  await expect(pane.locator("[data-slot=activity-card]").last()).toBeVisible();
+  await pane.hover();
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.press("ControlOrMeta+f");
+  const field = page.getByRole("search").locator("input");
+  await field.fill("words");
+  const opened = pane.locator('[data-step-view="find"]');
+  await expect(opened.first()).toBeAttached();
+  await page.waitForTimeout(1500);
+  /** The last group's head and end from the top of the view, and what is left to scroll down. */
+  const places = () =>
+    pane.evaluate((el) => {
+      const head = [...el.querySelectorAll("[data-group-header]")].at(-1);
+      const group = head.closest('[data-slot="trace-collapsible"]');
+      const { top } = el.getBoundingClientRect();
+      return {
+        head: head.getBoundingClientRect().top - top,
+        end: group.getBoundingClientRect().bottom - top,
+        height: el.clientHeight,
+        below: el.scrollHeight - el.clientHeight - el.scrollTop,
+      };
+    });
+  // A little is left below: less than the group gets shorter by from one frame to the next.
+  await pane.hover();
+  await page.mouse.wheel(0, 100_000);
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, -60);
+  await page.waitForTimeout(1500);
+  const before = await places();
+  expect(before.end, "the group's end is on screen").toBeGreaterThan(40);
+  expect(before.end).toBeLessThan(before.height);
+  expect(before.below).toBeGreaterThan(5);
+
+  await field.press("Escape");
+  await expect(opened).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  const { head } = await places();
+  expect(head, "the group's head stands for the line").toBeGreaterThan(-5);
+});
+
 test("the files a reply names are listed from the first frame", async ({ page }) => {
   test.setTimeout(600_000);
   const projectId = await setUp(page);

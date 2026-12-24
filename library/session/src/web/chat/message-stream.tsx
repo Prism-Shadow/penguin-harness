@@ -1286,6 +1286,10 @@ export const MessageStream = memo(function MessageStream({
     // the view is where it was put to hold that line: the groups have gone on folding since. Their
     // last step is a little over a pixel, and the browser may answer it by itself.
     const line = heldLineRef.current;
+    // Nor when the group got shorter by more than there was left below: the browser pulls the view
+    // up to the new end, where no reader gets by going up. The observer puts it right in this frame.
+    const end = el.scrollHeight - el.clientHeight;
+    if (line !== null && el.scrollTop < line.put && el.scrollTop >= end - 1) return;
     const isMoved = line !== null && Math.abs(el.scrollTop - line.put) > 1;
     if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) heldLineRef.current = null;
     const prevTop = lastTopRef.current;
