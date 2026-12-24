@@ -4358,6 +4358,9 @@ export const zh = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: { updates: "有更新", featured: "精选", offers: "可以安装", installed: "已安装" },
+      updateAll: "全部更新",
       showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
@@ -4716,6 +4719,8 @@ export const zh = {
       cjk`已取消更新 ${name}，仍是 ${version}。`,
     packageUpdated: (name: string, version: string) =>
       cjk`已将插件库中的 ${name} 更新到 v${version}`,
+    moreFor: (title: string) => cjk`${title} 的更多操作`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => cjk`更新到 v${version}`,
     applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
     applyConfirmRemove: (name: string) => cjk`从当前 Project 移除 ${name}`,
@@ -4830,7 +4835,7 @@ export const zh = {
     openAppHint: "在应用中心打开",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "截图",
-    detailIncludes: "包含内容",
+    detailIncludes: "它能做什么",
     detailQuickStart: "快速开始",
     quickStartSkills: (names: string) => cjk`预选技能：${names}`,
     /** The kind of one part a plugin installs, beside its name. */

@@ -73,20 +73,16 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  RefreshCwIcon,
   BotIcon,
   CheckIcon,
   CircleAlertIcon,
   DownloadIcon,
   HandIcon,
-  LayoutGridIcon,
-  ListIcon,
   PackageIcon,
   SearchXIcon,
   ServerIcon,
   TriangleAlertIcon,
   UploadIcon,
-  XIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -97,7 +93,6 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogMedia,
   AlertDialogTitle,
   AlertTitle,
   Spinner,
@@ -108,10 +103,11 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-  EntityCard,
-  EntityCardContent,
-  EntityCardMedia,
   InfoPopover,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupHeader,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
@@ -125,11 +121,6 @@ import {
   PageHeaderContent,
   PageHeaderTitle,
   SearchInput,
-  Section,
-  SectionHeader,
-  SectionTitle,
-  Segmented,
-  SegmentedItem,
   Skeleton,
   Tabs,
   TabsList,
@@ -151,7 +142,7 @@ import {
   prepareNewChatDraft,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
-import { useMarketLayout } from "./market-layout";
+import { MARKET_GROUPS, marketGroups, useStableGroups } from "./market-groups";
 import {
   S,
   PluginIcon,
@@ -161,7 +152,6 @@ import {
   bulkOutcome,
   failedList,
   firstFailure,
-  noticeCounts,
   useUpdateBadges,
   dismissTodo,
   pickDefaultAgent,
@@ -250,6 +240,7 @@ import {
   type PluginRow,
 } from "./plugin-groups";
 import {
+  agentInstallable,
   installNeedsConfirm,
   libraryUsage,
   pluginComplete,
@@ -573,9 +564,6 @@ function Market({
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
-  // turns on the cards, and the choice follows the account (market-layout.ts).
-  const [layout, chooseLayout] = useMarketLayout();
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
 
@@ -1575,10 +1563,6 @@ function Market({
         ? moduleStatesOf(row).find((m) => m.plugin === row.library!.name)
         : undefined,
     );
-  const unsatisfiedCount = useMemo(
-    () => rows.filter((row) => row.module?.unsatisfied !== undefined).length,
-    [rows],
-  );
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
   // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
@@ -1614,6 +1598,36 @@ function Market({
     sortedTabRows,
     rowIdentity,
     `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
+  );
+  /** Some row's state is still unread: nobody can say yet which group it belongs to. */
+  const undecided = visible.some(
+    (row) =>
+      row.origin === undefined &&
+      ((row.module !== undefined && tablesPending) ||
+        (row.library !== undefined && libraryPending)),
+  );
+  const nextGroups = marketGroups(
+    visible.map((row) => {
+      const status = statusOf(row);
+      const usage = usages.get(row.key);
+      const here = (usage?.usedBy.length ?? 0) > 0;
+      const running = row.module !== undefined && row.module.state !== "none";
+      return {
+        key: rowIdentity(row),
+        // A plugin with something for Agents is there once one has it, as its action says.
+        installed: row.library !== undefined && agentInstallable(row.library) ? here : running,
+        updatable:
+          (usage?.behind.length ?? 0) > 0 ||
+          (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null),
+        selected: isSelected(market, row),
+        troubled: status === "incompatible" || status === "failed",
+      };
+    }),
+    { featured: activeTab === ALL_TAB && !searching },
+  );
+  const groupsOf = useStableGroups(
+    nextGroups,
+    `${undecided}\n${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${projectId}`,
   );
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
   const hiddenMatchingHere =
@@ -1685,8 +1699,7 @@ function Market({
     const live = row.origin?.live !== false;
     const ownPackage = offersPackageUpdate(row);
     return {
-      marketCard: true,
-      layout: layout === "list" ? "row" : "cover",
+      layout: groupsOf.get(rowIdentity(row)) === "featured" ? "featured" : "row",
       currentAgentId: current?.key,
       // Matched against the single resolved visible row so at most one sheet ever opens.
       detailOpen: openVisibleRow !== undefined ? row === openVisibleRow : row === openRow,
@@ -1944,14 +1957,14 @@ function Market({
       : groups === null && rows.length === 0
         ? "loading"
         : visible.length > 0
-          ? `${allMachines && visible.some((row) => row.origin !== undefined) ? "machines" : "cards"}:${layout}`
+          ? "cards"
           : "none",
   );
 
   // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
   // moves nothing sideways), and the one column every top-level page shares.
   return (
-    <PageFrame>
+    <PageFrame contentClassName="max-w-[768px]">
       <>
         {shown && (
           <PageHeader ref={headerRef} hidden>
@@ -1996,21 +2009,6 @@ function Market({
         )}
         {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
         <div className="flex flex-col gap-3 empty:hidden">
-          {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
-          that takes all of it in one press, and the way to clear it for someone who has looked
-          and decided to stay on the installed copies. A plugin is never NEW here — one nobody
-          has installed is not waiting for anyone — so the line states the upgradable count
-          alone rather than padding it with a zero. The per-card update buttons below remain
-          the way to take just one. */}
-          {todo && (
-            <TodoNotice
-              text={S.plugins.changesUpdatable(noticeCounts(todo).updated)}
-              busy={bulkRunning}
-              onAction={() => setPendingBulk(pluginUpdatePlan(agents))}
-              onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
-            />
-          )}
-          {indexFailures.length > 0 && <SourceFailuresNotice failures={indexFailures} />}
           {indexPending > 0 && (
             <PageNotice>{S.pluginRegistry.sourcePending(indexPending)}</PageNotice>
           )}
@@ -2047,7 +2045,6 @@ function Market({
           {deployment !== null && viewingHere && deployment.restartPending && (
             <PageNotice>{S.plugins.restartPending}</PageNotice>
           )}
-          <IncompatibleNotice unsatisfied={unsatisfiedCount} />
           <ModuleRequestsNotice waiting={waitingRequests} onView={() => openView("requests")} />
         </div>
         {isAdmin && projectId !== null && (
@@ -2095,38 +2092,17 @@ function Market({
             barStuck && "sm:border-border sm:pb-2",
           )}
         >
-          {/* The bar: search and layout toggle first, then how the results are grouped and sorted;
-              on a phone the grouping and sort selects wrap to a full line underneath. */}
           <div className="flex flex-wrap items-center gap-2">
             <DeferredPluginSearch
               value={query}
               placeholder={S.plugins.searchPlaceholder}
               onCommit={setQuery}
             />
-            {/* An exclusive view switch: a Segmented, whose chip slides to the chosen layout. */}
-            <Segmented
-              className="shrink-0"
-              aria-label={S.plugins.layoutLabel}
-              size="sm"
-              value={layout}
-              onValueChange={(picked) => {
-                if (picked === "cards" || picked === "list") chooseLayout(picked);
-              }}
-            >
-              <SegmentedItem value="cards" aria-label={S.plugins.cardsLayout}>
-                <LayoutGridIcon />
-              </SegmentedItem>
-              <SegmentedItem value="list" aria-label={S.plugins.listLayout}>
-                <ListIcon />
-              </SegmentedItem>
-            </Segmented>
-            <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
-              <PluginsListControls
-                compatibleOnly={compatibleOnly}
-                hiddenIncompatible={hiddenIncompatible}
-                onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
-              />
-            </div>
+            <PluginsListControls
+              compatibleOnly={compatibleOnly}
+              hiddenIncompatible={hiddenIncompatible}
+              onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
+            />
           </div>
           {batchMode &&
             isAdmin &&
@@ -2273,41 +2249,70 @@ function Market({
                 </Button>
               </AlertAction>
             </Alert>
-          ) : groups === null && rows.length === 0 ? (
-            // The cards' own grid, so the placeholders stand in the columns the cards will take.
+          ) : (groups === null && rows.length === 0) || (undecided && error === null) ? (
             <div role="status" aria-busy="true">
               <span className="sr-only">{S.common.loading}</span>
-              <MarketGrid layout={layout}>
+              <InsetGroupContent>
                 {Array.from({ length: 6 }, (_, i) => (
-                  <MarketCardSkeleton key={i} />
+                  <MarketRowSkeleton key={i} />
                 ))}
-              </MarketGrid>
+              </InsetGroupContent>
             </div>
           ) : visible.length > 0 ? (
-            allMachines && visible.some((row) => row.origin !== undefined) ? (
-              // Across machines: a section per machine, this server first, each headed by the
-              // machine's name; the grouping (the tabs) applies inside each, and no card names its
-              // machine.
-              <div className="flex flex-col gap-10">
-                {machineSections(visible).map((section) => (
-                  <Section
-                    key={section.machineId ?? ""}
-                    data-machine={section.machineId ?? undefined}
-                    aria-label={section.label ?? S.plugins.installModel.thisServer}
-                  >
-                    <SectionHeader>
-                      <SectionTitle render={<h2 />} className="gap-2">
-                        <ServerIcon aria-hidden className="size-4 text-muted-foreground" />
-                        {section.label ?? S.plugins.installModel.thisServer}
-                      </SectionTitle>
-                    </SectionHeader>
-                    <MarketGrid layout={layout}>{cards(section.rows)}</MarketGrid>
-                  </Section>
-                ))}
-              </div>
-            ) : (
-              <MarketGrid layout={layout}>{cards(visible)}</MarketGrid>
-            )
+            <div className="flex flex-col gap-8">
+              {MARKET_GROUPS.map((id) => {
+                const list = visible.filter(
+                  (row) => row.origin === undefined && groupsOf.get(rowIdentity(row)) === id,
+                );
+                if (list.length === 0) return null;
+                return (
+                  <InsetGroup key={id} data-market-group={id}>
+                    <InsetGroupHeader>
+                      <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
+                      {id === "updates" && todo && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={bulkRunning}
+                            onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
+                          >
+                            {S.todo.dismiss}
+                          </Button>
+                          {/* With one row, its own button is this one. */}
+                          {list.length > 1 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={bulkRunning}
+                              onClick={() => setPendingBulk(pluginUpdatePlan(agents))}
+                            >
+                              {bulkRunning && <Spinner />}
+                              {S.plugins.market.updateAll}
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </InsetGroupHeader>
+                    {id === "featured" ? (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{cards(list)}</div>
+                    ) : (
+                      <InsetGroupContent>{cards(list)}</InsetGroupContent>
+                    )}
+                  </InsetGroup>
+                );
+              })}
+              {/* Another machine's plugins that say something this server's do not, under its name. */}
+              {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (
+                <InsetGroup
+                  key={section.machineId ?? ""}
+                  data-machine={section.machineId ?? undefined}
+                >
+                  <InsetGroupLabel>{section.label}</InsetGroupLabel>
+                  <InsetGroupContent>{cards(section.rows)}</InsetGroupContent>
+                </InsetGroup>
+              ))}
+            </div>
           ) : tab.elsewhere > 0 ? (
             <NoResults
               text={S.plugins.noMatchHere(tab.elsewhere)}
@@ -2331,6 +2336,9 @@ function Market({
             />
           )}
         </div>
+
+        {/* What the list may miss, after what it has. */}
+        {indexFailures.length > 0 && <SourceFailuresNotice failures={indexFailures} />}
 
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
@@ -2761,13 +2769,6 @@ const MemoPluginCardRow = memo(
   (prev, next) => prev.slotKey === next.slotKey && samePluginCardDataProps(prev.props, next.props),
 );
 
-/** How many listed plugins cannot run on this version of the host. */
-export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
-  return unsatisfied > 0 ? (
-    <PageNotice>{S.plugins.market.noticeUnsatisfied(unsatisfied)}</PageNotice>
-  ) : null;
-}
-
 /**
  * The filter bar's end: the compatibility filter, shown only while it hides something or is
  * off. The market is grouped by category (the tabs) in the curation's order; there is no
@@ -3008,59 +3009,6 @@ function PageNotice({
 }
 
 /**
- * The last stop on the plugins trail, an info `Alert` in the shape the Agents and Machines pages
- * draw it: what is waiting, in the trail's own sentence, Update now, and a ✕ to clear it. Each control's name ends in
- * the sentence, so the two read apart from any other notice's.
- */
-function TodoNotice({
-  text,
-  busy,
-  onAction,
-  onDismiss,
-}: {
-  text: string;
-  /** Holds both controls while the confirmed batch is in flight. */
-  busy: boolean;
-  onAction: () => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Alert variant="info">
-      <RefreshCwIcon aria-hidden data-update-dot />
-      <AlertTitle className="font-normal">{text}</AlertTitle>
-      <AlertAction className="flex items-center gap-1">
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          aria-label={`${S.plugins.updateNow} · ${text}`}
-          onClick={onAction}
-        >
-          {busy && <Spinner />}
-          {S.plugins.updateNow}
-        </Button>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={busy}
-                aria-label={`${S.todo.dismiss} · ${text}`}
-                onClick={onDismiss}
-              />
-            }
-          >
-            <XIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.todo.dismiss}</TooltipContent>
-        </Tooltip>
-      </AlertAction>
-    </Alert>
-  );
-}
-
-/**
  * A confirmation, as the kit's delete-impact block writes one: the question as the title, the
  * body under it (what it does, and whom it reaches), and the action in the tone of what it does —
  * destructive for a removal. While `busy` both buttons hold and the dialog stays.
@@ -3199,39 +3147,17 @@ function NoResults({
   );
 }
 
-type MarketLayout = "cards" | "list";
-
-/**
- * The market's results. Cards: a grid of `EntityCard`s, as many columns of at least 15 rem as
- * fit. List: one bordered, ruled `ItemGroup` (no gap; the rows' padding spaces them).
- */
-function MarketGrid({ layout, children }: { layout: MarketLayout; children: ReactNode }) {
-  if (layout === "list") {
-    return (
-      <ItemGroup className="gap-0 overflow-hidden rounded-xl border *:not-first:border-t-border">
-        {children}
-      </ItemGroup>
-    );
-  }
+/** A row's placeholder while the market is first read. */
+function MarketRowSkeleton() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-4">
-      {children}
-    </div>
-  );
-}
-
-/** A card's placeholder while the market is first read, in the card's own shape. */
-function MarketCardSkeleton() {
-  return (
-    <EntityCard orientation="vertical" aria-hidden>
-      <EntityCardMedia variant="image" className="aspect-video">
-        <Skeleton className="size-full" />
-      </EntityCardMedia>
-      <EntityCardContent className="gap-2">
-        <Skeleton className="h-4 w-1/2" />
-        <Skeleton className="h-3 w-5/6" />
-        <Skeleton className="h-3 w-2/3" />
-      </EntityCardContent>
-    </EntityCard>
+    <Item aria-hidden>
+      <ItemMedia>
+        <Skeleton className="size-9" />
+      </ItemMedia>
+      <ItemContent>
+        <Skeleton className="h-4 w-1/4" />
+        <Skeleton className="h-3 w-3/5" />
+      </ItemContent>
+    </Item>
   );
 }

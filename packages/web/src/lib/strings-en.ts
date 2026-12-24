@@ -4091,6 +4091,14 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: {
+        updates: "Updates",
+        featured: "Featured",
+        offers: "Available",
+        installed: "Installed",
+      },
+      updateAll: "Update all",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4465,6 +4473,8 @@ export const en: Strings = {
       `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
+    moreFor: (title: string) => `More actions for ${title}`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
     applyConfirmRemove: (name: string) => `Remove ${name} from this Project`,
