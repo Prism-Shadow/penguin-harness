@@ -109,7 +109,7 @@ export function TraceReadings({
   const r = traceReadings(f, currency);
   return (
     <section aria-label={S.traces.roundReadings} data-slot="readings">
-      <StatGroup style={{ "--stat-min": "9rem" } as CSSProperties}>
+      <StatGroup style={{ "--stat-min": "7.5rem" } as CSSProperties}>
         {r.rounds && <ReadingStat {...r.rounds} />}
         <ReadingStat
           {...r.elapsed}
