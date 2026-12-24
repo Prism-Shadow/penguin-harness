@@ -72,7 +72,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
   it("finds nothing on a sound page", async () => {
     const seen = await look(["--url", SOUND]);
     expect(seen.err).toBe("");
-    expect(seen.out).toContain("Nothing wrong found.");
+    expect(seen.out).toContain("Nothing found in the states it was seen in.");
     expect(seen.code).toBe(0);
   });
 
@@ -121,7 +121,7 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
         BARS,
       ),
     ]);
-    expect(sound.out).toContain("Nothing wrong found.");
+    expect(sound.out).toContain("Nothing found in the states it was seen in.");
   });
 
   it("runs the script it is given first, and waits for it", async () => {
@@ -244,7 +244,13 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     });
     app.stop();
     expect(err).toBe("");
-    expect(out).toMatch(/\[typing\] <textarea#note>.*empties the whole page.*value of null/);
+    // The field typed into before it may be named as well, and nothing else.
+    const typed = out.split("\n").filter((line) => line.includes("[typing]"));
+    expect(typed).toEqual([
+      expect.stringMatching(
+        /\[typing\] (<input#to>( “[^”]*”)? or )?<textarea#note>( “[^”]*”)? empties the whole page.*value of null/,
+      ),
+    ]);
   });
 
   it("names a page that one typed character empties, and lets nothing typed out of its trial", async () => {
@@ -325,7 +331,7 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
       expect(`${part}: ${said[part]}`).not.toContain("[typing]");
     expect(said.leaves).toMatch(/<p> “Pale” is hard to read[^]*went to another address.*<input#q>/);
     expect(said.many).toMatch(/not every field was tried[^]*Typed into \d+ of 300 fields/);
-    expect(said.many).not.toContain("Nothing wrong found");
+    expect(said.many).not.toContain("Nothing found in the states");
     for (const part of ["saves", "posts", "onSocket", "leaves"])
       expect(said[part]).not.toMatch(/Typed into|Typing ended|showed nothing/);
     // The forms were opened to be looked at, with what stood there; the trial's letter went nowhere.
