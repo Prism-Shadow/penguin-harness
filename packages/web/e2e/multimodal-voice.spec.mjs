@@ -147,17 +147,17 @@ async function bind(page, api, key, model) {
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
-test("a tool model's dialog binds it; its card marks it and Project settings shows it", async ({
+test("a tool model's dialog binds it; its row marks it and Project settings shows it", async ({
   page,
 }) => {
   const { api } = await seed(page);
   await bind(page, api, "s2t", null);
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("DeepSeek ASR");
-  const card = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
-  await expect(card.getByText("In use", { exact: true })).toHaveCount(0);
-  await card.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
+  const row = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
+  await expect(row.getByText("In use", { exact: true })).toHaveCount(0);
+  await row.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "DeepSeek ASR", exact: true });
   await dialog.getByRole("button", { name: "Use model", exact: true }).click();
   await page
     .getByRole("alertdialog", { name: "Use model", exact: true })
@@ -170,7 +170,7 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await card.getByText("In use", { exact: true }).hover();
+  await row.getByText("In use", { exact: true }).hover();
   await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
@@ -187,10 +187,10 @@ test("The model library displays chat audio support without an editable switch",
   await seed(page);
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
-  const card = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
-  await expect(card.getByText("Audio", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
+  const row = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
+  await expect(row.getByText("Audio", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Gemini 4 Argon", exact: true });
   await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();

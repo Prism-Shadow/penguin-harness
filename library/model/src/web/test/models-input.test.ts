@@ -700,31 +700,37 @@ describe("the model dialogs' Details fold", () => {
     expect(open).not.toMatch(/ hidden=""/);
   });
 
-  it("leaves only the model's id, name and group in view when adding", () => {
-    // Every block below the identity fields is folded: a new model follows its group.
-    expect([...foldedSlots(true)].sort()).toEqual(
-      ["actions", "apiKey", "baseUrl", "capabilities", "limits", "pricing", "thinking"].sort(),
+  it("leaves only the model's id, name and provider in view when adding", () => {
+    // Every other block is folded: a new model follows its provider.
+    expect([...foldedSlots(true, false)].sort()).toEqual(
+      ["apiKey", "baseUrl", "capabilities", "limits", "pricing", "thinking", "use"].sort(),
     );
   });
 
-  it("keeps the actions, the API key and the base URL in view on a saved model", () => {
-    const folded = foldedSlots(false);
-    for (const slot of ["actions", "apiKey", "baseUrl"] as const)
-      expect(folded.has(slot)).toBe(false);
-    for (const slot of ["limits", "pricing", "capabilities", "thinking"] as const) {
-      expect(folded.has(slot)).toBe(true);
-    }
+  it("keeps the key and the use in view on a saved model, its name being in the title", () => {
+    expect([...foldedSlots(false, false)].sort()).toEqual(
+      ["baseUrl", "capabilities", "identity", "limits", "pricing", "thinking"].sort(),
+    );
+  });
+
+  it("shows a base URL that nothing else supplies", () => {
+    expect(foldedSlots(true, true).has("baseUrl")).toBe(false);
+    expect(foldedSlots(false, true).has("baseUrl")).toBe(false);
   });
 
   it("names the wrong fields inside the fold, in the dialog's order, and none in view", () => {
-    // Adding a custom model with no base URL anywhere: the field is folded.
-    expect(foldedErrors({ baseUrl: "required" }, true)).toEqual(["baseUrl"]);
-    // The same error on a saved model is in view: nothing to open.
-    expect(foldedErrors({ baseUrl: "required" }, false)).toEqual([]);
-    // A partial price on a saved model: both missing buckets, in the dialog's order.
-    expect(foldedErrors({ output: "x", cacheWrite: "x" }, false)).toEqual(["cacheWrite", "output"]);
-    // The id is an identity field, never folded; the limit behind it is.
-    expect(foldedErrors({ modelId: "x", contextWindow: "x" }, true)).toEqual(["contextWindow"]);
-    expect(foldedErrors({}, true)).toEqual([]);
+    expect(foldedErrors({ baseUrl: "invalid" }, true, false)).toEqual(["baseUrl"]);
+    expect(foldedErrors({ baseUrl: "required" }, false, true)).toEqual([]);
+    // A partial price: both missing buckets, in the dialog's order.
+    expect(foldedErrors({ output: "x", cacheWrite: "x" }, false, false)).toEqual([
+      "cacheWrite",
+      "output",
+    ]);
+    // The id is in view when adding, and folded on a saved model.
+    expect(foldedErrors({ modelId: "x", contextWindow: "x" }, true, false)).toEqual([
+      "contextWindow",
+    ]);
+    expect(foldedErrors({ modelId: "x" }, false, false)).toEqual(["modelId"]);
+    expect(foldedErrors({}, true, false)).toEqual([]);
   });
 });

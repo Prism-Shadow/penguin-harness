@@ -129,7 +129,7 @@ async function models(page) {
   await page.goto(`${BASE}/apps`);
   await page.locator('li[data-app="system_agent/models"] > button').first().click();
   await expect(pane(page, MODELS)).toBeVisible();
-  await expect(page.getByRole("button", { name: "新增分组" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "添加 Provider" })).toBeEnabled();
 }
 
 /** App Center is on screen, and nothing of the page before holds the window. */
@@ -152,17 +152,17 @@ async function atApps(page) {
 }
 
 const DIALOGS = [
-  ["the page's own dialog", "dialog-content", "新增分组"],
-  ["a dialog the shell draws for the page", "dialog-content", "默认模型设置"],
-  ["an alert dialog", "alert-dialog-content", "更多操作", "恢复默认"],
+  ["the page's own dialog", "dialog-content", "添加 Provider", "menuitem", /填写地址和密钥/],
+  ["a dialog with the message box", "dialog-content", "添加 Provider", "menuitem", /让 AI 添加/],
+  ["an alert dialog", "alert-dialog-content", "更多操作", "button", "恢复默认"],
 ];
-for (const [kind, slot, button, entry] of DIALOGS)
+for (const [kind, slot, button, role, entry] of DIALOGS)
   test(`${kind} goes and comes with its page`, async ({ page }) => {
     await models(page);
     const opener = pane(page, MODELS).getByRole("button", { name: button }).first();
     // With the keyboard: a button the mouse pressed doesn't get the focus back from its dialog.
     await opener.press("Enter");
-    if (entry) await page.getByRole("button", { name: entry }).press("Enter");
+    await page.getByRole(role, { name: entry }).press("Enter");
     await expect(dialog(page)).toBeVisible();
     await page.waitForTimeout(300);
 
@@ -223,7 +223,8 @@ test("a conversation's rename dialog comes back with its words and its caret", a
 
 test("words not saved are asked about, and kept with their caret", async ({ page }) => {
   await models(page);
-  await page.getByRole("button", { name: "新增分组" }).first().click();
+  await page.getByRole("button", { name: "添加 Provider" }).first().click();
+  await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   const field = dialog(page).getByRole("textbox").first();
   await field.fill("Blue harbour");
   await field.evaluate((e) => e.setSelectionRange(2, 6));
@@ -245,20 +246,18 @@ test("words not saved are asked about, and kept with their caret", async ({ page
 
 test("a menu and a picker close with their page and stay closed", async ({ page }) => {
   await models(page);
-  await page.getByRole("button", { name: "默认模型设置" }).first().click();
-  await dialog(page)
+  await page.getByRole("button", { name: "默认使用" }).click();
+  await page
+    .locator('[data-default-row="chat"]')
     .getByRole("button", { name: /claude-4-8/ })
-    .first()
     .click();
   await expect.poll(() => over(page)).toContain("popover-content");
   const gone = await leave(page, () => page.goBack());
   expect(gone.pairs.filter((pair) => !pair.endsWith(MODELS))).toEqual([]);
   await atApps(page);
-  // The dialog it stood in is back, without it.
-  const back = await leave(page, () => page.goForward(), "dialog-content");
-  expect(back).toEqual({ pairs: [`dialog-content over ${MODELS}`], bare: 0 });
-  await page.keyboard.press("Escape");
-  await expect(dialog(page)).toHaveCount(0);
+  // The row it stood in is back, without it.
+  expect((await leave(page, () => page.goForward())).pairs).toEqual([]);
+  await expect(page.locator('[data-default-row="chat"]')).toBeVisible();
 
   const id = await chat(page);
   await ok(page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title: "Blue harbour" } }));
@@ -356,7 +355,8 @@ test("the folder chooser comes back with the keyboard, also from its menu", asyn
 
 test("Back and Forward faster than a page comes leave the dialog on its page", async ({ page }) => {
   await models(page);
-  await page.getByRole("button", { name: "默认模型设置" }).first().click();
+  await page.getByRole("button", { name: "添加 Provider" }).first().click();
+  await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();
   const { pairs } = await leave(page, () =>
     page.evaluate(async () => {
@@ -376,7 +376,8 @@ test("Back and Forward faster than a page comes leave the dialog on its page", a
 
 test("⌘K leaves a page with a dialog open", async ({ page }) => {
   await models(page);
-  await page.getByRole("button", { name: "默认模型设置" }).first().click();
+  await page.getByRole("button", { name: "添加 Provider" }).first().click();
+  await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(dialog(page)).toHaveCount(2);
@@ -389,7 +390,7 @@ test("⌘K leaves a page with a dialog open", async ({ page }) => {
   await leave(page, () => page.goBack());
   await expect(pane(page, MODELS)).toBeVisible();
   expect(await over(page)).toEqual(["dialog-content"]);
-  await expect(dialog(page)).toContainText("默认模型设置");
+  await expect(dialog(page)).toContainText("添加 Provider");
 });
 
 test("the dialog of a page in a dock goes and comes with that page", async ({ page }) => {
@@ -401,7 +402,8 @@ test("the dialog of a page in a dock goes and comes with that page", async ({ pa
   await dock.getByRole("button", { name: /^应用中心/ }).click();
   await pane(page, APPS).locator('li[data-app="system_agent/models"] > button').first().click();
   await pane(page, MODELS).getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("button", { name: "默认模型设置" }).click();
+  await page.getByRole("button", { name: "添加 Provider" }).click();
+  await page.getByRole("menuitem", { name: /填写地址和密钥/ }).click();
   await expect(dialog(page)).toBeVisible();
   await page.waitForTimeout(300);
 

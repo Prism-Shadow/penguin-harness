@@ -8,46 +8,31 @@
  * changing either one is a rename, submitted as a paired `renamedFrom` (the server uses it
  * to migrate the credential and pointers).
  *
- * The list is purely for "finding a model": grouped by vendor (group header = logo + vendor
- * name + count + the collapse chevron), with one card per model within a group — the card
- * shows only the display name + status badges (default / in use / vision / audio / fast / free /
- * discount), while context, pricing, and key status are folded into a single line of small text.
- * Clicking a card opens the config dialog (credentials, context, pricing, fast mode, plus set
- * as default for a chat model, use or stop using for a tool model — default-models.tsx — and
- * delete). The header's Default model settings opens every default at
- * once (default-models-layer.tsx). The group header's right side holds the group's actions in a fixed order
- * (group-header.ts): its balance (one menu: pin, refresh, when it was read), the connection
- * ("Not connected", which connects, or one "Connected" menu: Sync models on Penguin Go,
- * Reconnect, Disconnect — group-connection.tsx), Add model (an icon) on the groups
- * that take hand-added models (custom, vLLM, OpenRouter, TokenDance, SiliconFlow, Atlas Cloud,
- * Runcrate, user-defined), the speed test, and the gear last on every group: a menu with the
- * group's sort and the group settings (group-settings-menu.tsx, provider-settings-dialog.tsx).
+ * People come here to connect a provider, to see what works now, to choose the default models and
+ * to compare price, context and abilities. So the page is a list beside what is chosen in it (the
+ * kit's `ListDetail`: one of the two at a time where the page is narrow):
  *
- * Each group orders its own models (model-sort.ts): by the price billed right now, low to high
- * unless the user picked otherwise from the gear, or by name. The choice is remembered per group
- * in this browser, applies to search results too, and leaves the group order and the chat model
- * picker alone.
+ * - The list (provider-list.tsx) starts with the default models, then has the providers that can be
+ *   used now, then those not connected yet, whose favourites stay in view while the rest fold away
+ *   (chosen-provider.ts). It drags into another order and remembers what was open last.
+ * - A provider (provider-pane.tsx) shows its key by its mask, its balance once known, "Connected"
+ *   and its menu where it signs in (group-connection.tsx), the speed test, and a "…" menu with the
+ *   sort, its settings and the rest (group-settings-menu.tsx, provider-settings-dialog.tsx). Not
+ *   connected, the way to connect it stands first (provider-connect.tsx).
+ * - Its models are one table (model-table.tsx), ordered by the price billed right now, low to high
+ *   unless the person picked otherwise (model-sort.ts). A row opens the model's dialog.
+ * - A search shows its matches from every provider, one table each; the list narrows them to one.
  *
- * The groups stand in two areas (model-group-pins.ts): the favourites, always shown, then the
- * rest under one full-width bar that folds them away (folded by default). A star on each header,
- * shown on hover or focus, moves a group across; searching shows both areas, unfolded.
+ * A provider holds its connection once — base URL, key and protocol in `[providers.<id>]`,
+ * written by Connect and its settings — and a model stores only what it overrides: every field it
+ * leaves blank follows the provider (connection.ts), and a field the provider leaves blank too is
+ * the client's default; the catalog is never a fallback. The dialogs say a blank field follows the
+ * provider without repeating its value. A provider a person adds shares Custom's semantics and
+ * appears once its first model is saved: it is carried by the model entries' `provider` field.
  *
- * A group holds its connection once — base URL, key and protocol in `[providers.<id>]`,
- * written by Connect and the group settings — and a model stores only what it overrides: every
- * field it leaves blank follows the group (connection.ts), and a field the group leaves blank
- * too is the client's default; the catalog is never a fallback. The dialogs say a blank field
- * follows the group without repeating the group's value, and a card prints the key the model is
- * actually used with. The "get model id / API key" external links sit next to the
- * corresponding input's label in the dialogs, never in the header. A TokenDance banner above
- * the groups offers its connect flow until the group holds a key. The group list ends with an
- * "add group" action (user-defined groups share custom's semantics; the group appears once the
- * first model saves successfully — groups are carried by the model entry's provider field).
- *
- * The page header holds two owner-only catalog actions next to the search box, both run by the
- * server: "Add new models" adds the presets the table lacks (shown only while there are some,
- * see catalog-sync.ts) and touches nothing else; "Restore defaults", behind a danger
- * confirmation, puts every built-in model back to the catalog while keeping keys and the
- * user's own models. Nothing else ever rewrites an existing row's catalog facts.
+ * The owner's header adds a provider (by its address and key, or through the AI), adds the presets
+ * the table lacks (only while there are some, see catalog-sync.ts; it touches nothing else), and
+ * restores the defaults behind a danger confirmation, which keeps the keys and nothing else.
  *
  * Saving does a PUT full-table replace (models not present are deleted; an empty apiKey
  * means keep the existing value); only the owner can edit. The config dialog's Save (Add, for a
@@ -64,6 +49,8 @@ import {
   useMemo,
   useRef,
   useState,
+  useDeferredValue,
+  type ComponentProps,
   type DragEvent as ReactDragEvent,
   type ReactNode,
 } from "react";
@@ -92,29 +79,18 @@ import {
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  BoxesIcon,
   CircleAlertIcon,
-  ClockIcon,
   ExternalLinkIcon,
-  HandIcon,
-  PlusIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
-  SlidersHorizontalIcon,
-  StarIcon,
   TriangleAlertIcon,
   XIcon,
-  ZapIcon,
-  CopyIcon,
 } from "lucide-react";
 import {
   Alert,
   AlertAction,
   AlertDescription,
-  AlertTitle,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -123,12 +99,11 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertTitle,
   Badge,
   Button,
   Checkbox,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
+  CreateMenu,
   Dialog,
   DialogBody,
   DialogContent,
@@ -141,29 +116,26 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  EntityCard,
-  EntityCardActions,
-  EntityCardContent,
-  EntityCardFooter,
-  EntityCardTitle,
   Field,
   FieldContent,
   FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldTitle,
+  InfoPopover,
   Input,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
   InputGroupText,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
+  InsetGroup,
+  InsetGroupLabel,
   Link,
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
   MetaLine,
   MetaLineItem,
   PageFrame,
@@ -174,22 +146,12 @@ import {
   PageHeaderSecondary,
   PageHeaderTitle,
   PasswordInput,
-  InfoPopover,
   SearchInput,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
-  Segmented,
-  SegmentedItem,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  MotionItem,
-  MotionList,
   Skeleton,
   Spinner,
   Switch,
@@ -199,9 +161,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  Truncate,
-  cn,
-  formatTokenCount,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -217,19 +176,14 @@ import {
   Currency,
   formatDateTime,
   allGroupKeys,
-  discountedPrice,
   fractionOff,
   groupModelRows,
-  isFreeModel,
   pickModalityPrices,
-  cardPriceSlot,
   sameModelRef,
   userProviderInfo,
   commitModelGroupOrder,
   loadModelGroupOrder,
   saveModelGroupOrder,
-  inUseTag,
-  modelTags,
   useUpdateBadges,
   dismissTodo,
   refreshProjectTodos,
@@ -241,14 +195,10 @@ import {
   failureNode,
   toldFailure,
   toldNode,
-  MENU_KEY,
-  ThingMenu,
-  copyAndSay,
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
-  AiCreateButtons,
   clearDraftModelRef,
   dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -287,16 +237,20 @@ import {
 } from "./protocol-types";
 
 import {
-  isGroupExpanded,
-  loadExpandedProviders,
-  saveExpandedProviders,
-  toggleExpandedProvider,
-} from "./model-group-expansion";
+  DEFAULTS_VIEW,
+  loadChosenProvider,
+  providerSections,
+  saveChosenProvider,
+  shownProvider,
+} from "./chosen-provider";
+import { ProviderConnect } from "./provider-connect";
+import { ProviderList, type RowDrag } from "./provider-list";
+import { ProviderPane } from "./provider-pane";
+import { ModelTable } from "./model-table";
 import {
   initialModelGroupPins,
   initialModelGroupsFolded,
   isModelGroupPinned,
-  modelGroupLayout,
   pinsAfterDrop,
   storeModelGroupPins,
   storeModelGroupsFolded,
@@ -322,7 +276,7 @@ import {
   type ProviderConnections,
 } from "./connection";
 
-import { usageTargets, type UsageTarget } from "./default-models";
+import { DefaultModelsPane, usageTargets, type UsageTarget } from "./default-models";
 import {
   hasModalityInput,
   modalityInputErrors,
@@ -349,14 +303,9 @@ import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } fr
 
 import { KeyAuthDialog, type KeyAuthTexts } from "./key-auth-dialog";
 
-import {
-  groupHeaderActions,
-  groupKeyFromEnv,
-  groupKeyStored,
-  type GroupHeaderAction,
-} from "./group-header";
+import { groupHeaderActions, groupKeyFromEnv, groupKeyStored } from "./group-header";
 
-import { GroupBalance } from "./group-balance";
+import { askBalance, GroupBalance } from "./group-balance";
 import { DisconnectConfirm, GroupConfirm, GroupConnection } from "./group-connection";
 import { ModelMark, ProviderMark } from "../brand-mark";
 import {
@@ -368,7 +317,6 @@ import {
 } from "./model-dialog-details";
 
 import { isPinned, usePinnedBalance } from "./balance";
-import { TOKENDANCE_PROVIDER_ID, TokenDanceBanner } from "./tokendance-banner";
 import { ConnectDefaultOfferConfirm } from "./connect-default-offer";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
 import {
@@ -501,6 +449,9 @@ interface DetectOutcome {
   clientType: string;
   baseUrl?: string;
 }
+
+/** The parts of the list a row drags within. */
+type DragPart = Parameters<ComponentProps<typeof ProviderList>["dragOf"]>[1];
 
 /** Local edit state for one model row (string-typed for form use; parsed uniformly on save). */
 export interface RowState {
@@ -1071,15 +1022,22 @@ export function ModelsPage() {
   /** Target group (provider id) for adding a model: taken from the group header entry point, falling back to custom when empty. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  // Only group-header toggles are persisted. Searching temporarily reveals matching groups.
-  const [expanded, setExpanded] = useState<Set<string>>(() => loadExpandedProviders(projectId));
-  // Project resolved on first load / switched: swap in that Project's persisted expansion set.
+  /** The list filters behind the typing: a key press renders the field first. */
+  const filter = useDeferredValue(query);
+  /** The entry of the list last chosen, per Project in this browser (chosen-provider.ts). */
+  const [chosen, setChosen] = useState<string | null>(() => loadChosenProvider(projectId));
   useEffect(() => {
-    setExpanded(loadExpandedProviders(projectId));
+    setChosen(loadChosenProvider(projectId));
   }, [projectId]);
+  /** On a narrow page, whether the chosen one is on screen instead of the list. */
+  const [detail, setDetail] = useState(false);
+  /** While a search runs, the provider its answer is narrowed to. */
+  const [searchIn, setSearchIn] = useState<string | null>(null);
+  /** Keys typed and not saved yet, per provider: another one can be looked at meanwhile. */
+  const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
   /**
    * This Project's manual group order (empty = the catalog's own sequence). Hydrated and
-   * re-hydrated exactly like the expansion set above, and written back on every drop.
+   * re-hydrated like the chosen entry above, and written back on every drop.
    */
   const [groupOrder, setGroupOrder] = useState<readonly string[]>(() =>
     loadModelGroupOrder(projectId),
@@ -1088,7 +1046,7 @@ export function ModelsPage() {
     setGroupOrder(loadModelGroupOrder(projectId));
   }, [projectId]);
   /**
-   * Which groups stay out of the fold: the user's differences from the default pinned set
+   * The favourites, first in their part of the list and never folded away: the user's differences from the default pinned set
    * (model-group-pins.ts), per browser like the sidebar nav's, so not re-read on a Project switch.
    */
   const [groupPins, setGroupPins] = useState(initialModelGroupPins);
@@ -1099,16 +1057,8 @@ export function ModelsPage() {
   const [groupSorts, setGroupSorts] = useState(initialModelGroupSorts);
   /** The UI language, which a sort by name collates in. */
   const { locale } = useLocale();
-  /** Whether the collapsible groups are folded away under their bar; folded by default, remembered per browser. */
+  /** Whether the providers neither connected nor favourites are folded away; folded by default, remembered per browser. */
   const [groupsFolded, setGroupsFolded] = useState(initialModelGroupsFolded);
-  /**
-   * The group whose star takes focus once its header re-mounts in the other area: moving a
-   * group moves its section to another container, and the star that had focus goes with the
-   * old one — a keyboard user would be dropped onto <body>.
-   */
-  const lockFocusRef = useRef<string | null>(null);
-  /** The fold bar: where focus goes when the moved group lands in the folded (inert) area. */
-  const foldBarRef = useRef<HTMLButtonElement | null>(null);
   /**
    * Whether the reorder gesture is offered at all. A stored order still APPLIES without
    * it: the arrangement is per Project and implicit, so there is nothing to degrade —
@@ -1121,8 +1071,8 @@ export function ModelsPage() {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  /** Group header being dragged (its provider id) and the live drop hint (target group + which edge). */
-  const [dragGroup, setDragGroup] = useState<string | null>(null);
+  /** The row being dragged (its provider id and its part of the list) and the live drop hint (target group + which edge). */
+  const [dragGroup, setDragGroup] = useState<{ key: string; part: DragPart } | null>(null);
   const [groupDropHint, setGroupDropHint] = useState<{ key: string; after: boolean } | null>(null);
   /** Group (provider id) whose Disconnect confirmation is open (its Connected menu's last row). */
   const [disconnectFor, setDisconnectFor] = useState<string | null>(null);
@@ -1142,7 +1092,7 @@ export function ModelsPage() {
   /** User-defined group (provider id) whose delete confirmation is open (built-in groups never offer this). */
   const [deleteGroupFor, setDeleteGroupFor] = useState<string | null>(null);
   /** "Add group" popup (user-defined group): create-only hands off to that group's add-model dialog, import mode fills the group from its endpoint (see AddGroupDialog). */
-  const [addGroupOpen, setAddGroupOpen] = useState(false);
+  const [addGroupOpen, setAddGroupOpen] = useState<"create" | "import" | null>(null);
   /** "Add models with AI" dialog: the prompt goes to the Project's default agent. */
   const [aiAddOpen, setAiAddOpen] = useState(false);
   /** Initial load failure: shown inline only when the whole page has no content (there's no context to pop a toast against). */
@@ -1306,9 +1256,20 @@ export function ModelsPage() {
   const groups = useMemo(
     () =>
       rows
-        ? sortModelGroups(groupModelRows(rows, query, groupOrder), groupSorts, new Date(), locale)
+        ? sortModelGroups(
+            // The usual providers are there to be connected before the Project has a model of theirs.
+            groupModelRows(
+              rows,
+              filter,
+              groupOrder,
+              (id) => id === "custom" || (isOwner && isModelGroupPinned(id, groupPins)),
+            ),
+            groupSorts,
+            new Date(),
+            locale,
+          )
         : [],
-    [rows, query, groupOrder, groupSorts, locale, hourTick],
+    [rows, filter, groupOrder, groupPins, isOwner, groupSorts, locale, hourTick],
   );
   /**
    * Every group the library could show, empty built-ins included — the sequence a drop is
@@ -1318,8 +1279,8 @@ export function ModelsPage() {
   const allKeys = useMemo(() => allGroupKeys(rows ?? []), [rows]);
   /** Env-fallback variables the server reported a value for: the only ones a key hint may promise. */
   const envKeysDetected = useMemo(() => detectedEnvKeys(rows ?? []), [rows]);
-  /** Non-empty search query: groups are filtered to matches and force-opened while it lasts. */
-  const searching = query.trim() !== "";
+  /** While a search runs, the page shows its matches, whoever provides them. */
+  const searching = filter.trim() !== "";
 
   const followDefault = (ref: ModelRefDto) => {
     if (!projectId) return;
@@ -1367,25 +1328,17 @@ export function ModelsPage() {
     setEditing({ provider: editProvider, modelId: editModel });
   }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
-  // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
+  // The model picker's 「配置密钥」: open on the provider, once.
   const groupAsked = searchParams.get(GROUP_PARAM);
-  const [groupShown, setGroupShown] = useState<string | null>(null);
   useEffect(() => {
     if (groupAsked === null || rows === null) return;
     const next = new URLSearchParams(searchParams);
     next.delete(GROUP_PARAM);
     setSearchParams(next, { replace: true });
-    setExpanded((now) => new Set(now).add(groupAsked));
-    if (!isModelGroupPinned(groupAsked, groupPins)) setGroupsFolded(false);
-    setGroupShown(groupAsked);
-  }, [groupAsked, rows, searchParams, setSearchParams, groupPins]);
-  useEffect(() => {
-    if (groupShown === null) return;
-    document
-      .querySelector(`[data-group="${CSS.escape(groupShown)}"]`)
-      ?.scrollIntoView({ block: "start" });
-    setGroupShown(null);
-  }, [groupShown]);
+    setQuery("");
+    setChosen(groupAsked);
+    setDetail(true);
+  }, [groupAsked, rows, searchParams, setSearchParams]);
 
   /**
    * What the two catalog actions (preset-sync.tsx) run against: this Project's saved table, the
@@ -1506,7 +1459,7 @@ export function ModelsPage() {
     if (!projectId) return false;
     const ok = await persist(nextRows, defaultModel, visionModel, done, { [name]: connection });
     if (!ok) return false;
-    setAddGroupOpen(false);
+    setAddGroupOpen(null);
     return true;
   };
   const editingRow =
@@ -1519,21 +1472,35 @@ export function ModelsPage() {
 
   if (!projectId) return null;
 
-  /**
-   * Header toggles are inert while searching: every rendered group is force-opened (see
-   * isGroupExpanded), so a flip would change nothing visibly and only silently mutate the
-   * state restored once the query clears. Computed outside the state updater (sidebar
-   * toggleGroup convention): the persistence write is a side effect, and updaters must
-   * stay pure (double-invoked in StrictMode).
-   */
-  const toggleGroup = (id: string) => {
-    if (searching) return;
-    const next = toggleExpandedProvider(expanded, id);
-    setExpanded(next);
-    saveExpandedProviders(projectId, next);
+  /** The list in its parts, the favourites first in each. */
+  const sections = providerSections(groups, {
+    usable: (group) =>
+      groupKeyStored(providers[group.provider.id]) ||
+      group.rows.some((row) => hasKey(row, providers[row.provider])),
+    favourite: (group) => isModelGroupPinned(group.provider.id, groupPins),
+    searching,
+  });
+  const shown = shownProvider(chosen, sections, (group) => group.provider.id);
+
+  const choose = (entry: string | null) => {
+    setDetail(true);
+    if (searching) {
+      setSearchIn(entry);
+      return;
+    }
+    if (entry === null) return;
+    setChosen(entry);
+    saveChosenProvider(projectId, entry);
   };
 
-  /** Adopts new pin choices — the header's star and a drop across the areas — unless nothing changed. */
+  const search = (next: string) => {
+    setQuery(next);
+    setSearchIn(null);
+    // The answer, not the list, is what a narrow page shows as it is typed.
+    if (next.trim() !== "") setDetail(true);
+  };
+
+  /** Adopts new favourites (the star, and a drop beside one), unless nothing changed. */
   const savePins = (next: ModelGroupPins) => {
     if (next === groupPins) return;
     storeModelGroupPins(next);
@@ -1548,7 +1515,7 @@ export function ModelsPage() {
     setGroupSorts(next);
   };
 
-  /** Fold or unfold the collapsible groups (store-then-set, as toggleGroup). */
+  /** Fold or unfold the collapsible groups (store-then-set). */
   const toggleGroupsFolded = () => {
     const next = !groupsFolded;
     storeModelGroupsFolded(next);
@@ -1556,36 +1523,33 @@ export function ModelsPage() {
   };
 
   /**
-   * Drag-reorder wiring of one group header. Returns the props the header row spreads and
-   * the edge a drop would land on, or nothing at all when the gesture is not offered:
-   * without a drag-capable pointer, and while a search query is active — the query filters
-   * the list to matches, so a drop there would commit an arrangement made against a subset
-   * the user is about to dismiss.
+   * Drag-reorder wiring of one row of the list. Nothing at all where the gesture is not offered:
+   * without a drag-capable pointer, and while a search runs, whose matches are a part of the list a
+   * drop would arrange. A row lands only within its own part: what is connected stands above what
+   * isn't, whatever the order says.
    */
-  const groupDragProps = (key: string) => {
-    if (!canDrag || searching) {
-      return { header: {}, dropEdge: null as "above" | "below" | null };
-    }
+  const dragOf = (key: string, part: DragPart): RowDrag => {
+    if (!canDrag || searching) return { props: {}, drop: null };
     const dragging = dragGroup;
-    /** Which half of the header the pointer is in — the edge the drop would land on. */
+    /** Which half of the row the pointer is in — the edge the drop would land on. */
     const edgeOf = (e: ReactDragEvent) => {
       const rect = e.currentTarget.getBoundingClientRect();
       return e.clientY - rect.top > rect.height / 2;
     };
-    const acceptsDrop = dragging !== null && dragging !== key;
+    const acceptsDrop = dragging !== null && dragging.key !== key && dragging.part === part;
     return {
-      header: {
+      props: {
         draggable: true,
         onDragStart: (e: ReactDragEvent) => {
           // dragstart fires AT the source node, so target === currentTarget exactly when
-          // the header row itself is what the browser picked up. A drag begun on anything
+          // the row itself is what the browser picked up. A drag begun on anything
           // inside it that is natively draggable (selected text, a link) belongs to that
           // element, and claiming it would overwrite its payload and effect and turn a
-          // release over any other header into a silent reorder.
+          // release over any other row into a silent reorder.
           if (e.target !== e.currentTarget) return;
           e.dataTransfer.setData(MODEL_GROUP_DRAG_MIME, key);
           e.dataTransfer.effectAllowed = "move" as const;
-          setDragGroup(key);
+          setDragGroup({ key, part });
         },
         onDragEnd: () => {
           setDragGroup(null);
@@ -1603,9 +1567,8 @@ export function ModelsPage() {
             prev?.key === key && prev.after === after ? prev : { key, after },
           );
         },
-        // dragleave also fires when the pointer merely crosses onto one of the header's OWN
-        // children — the collapse button spans most of the row, and up to six actions
-        // follow it — so clearing unconditionally strobes the indicator. relatedTarget is
+        // dragleave also fires when the pointer merely crosses onto one of the row's OWN
+        // children, so clearing unconditionally strobes the indicator. relatedTarget is
         // where the drag is going: still inside means nothing changed.
         onDragLeave: (e: ReactDragEvent) => {
           const to = e.relatedTarget;
@@ -1615,24 +1578,24 @@ export function ModelsPage() {
         onDrop: (e: ReactDragEvent) => {
           if (!acceptsDrop || dragging === null || !isModelGroupDrag(e)) return;
           e.preventDefault();
-          const next = commitModelGroupOrder(groupOrder, allKeys, dragging, key, edgeOf(e));
+          const next = commitModelGroupOrder(groupOrder, allKeys, dragging.key, key, edgeOf(e));
           // commitModelGroupOrder hands back its input for a drop that moves nothing: no state
           // update, and no freshly allocated identical array written to storage.
           if (next !== groupOrder) {
             setGroupOrder(next);
             saveModelGroupOrder(projectId, next);
           }
-          // A drop on a header in the other area moves the group into that area too.
-          savePins(pinsAfterDrop(groupPins, dragging, key));
+          // Beside a favourite it becomes one, and beside another it is none any more.
+          savePins(pinsAfterDrop(groupPins, dragging.key, key));
           setDragGroup(null);
           setGroupDropHint(null);
         },
       },
-      dropEdge:
+      drop:
         acceptsDrop && groupDropHint?.key === key
           ? groupDropHint.after
-            ? ("below" as const)
-            : ("above" as const)
+            ? "below"
+            : "above"
           : null,
     };
   };
@@ -1643,10 +1606,6 @@ export function ModelsPage() {
   const oauthFlow = oauthFor === null ? undefined : providerInfo(oauthFor)?.bridgeAuth?.flow;
   const oauthKeyAuth = oauthFlow === undefined ? null : keyAuth()[oauthFlow];
 
-  /** TokenDance's rows, for the banner: shown while the group has models and no key of its own. */
-  const tokenDanceRows = rows?.filter((row) => row.provider === TOKENDANCE_PROVIDER_ID) ?? [];
-  const showTokenDanceBanner =
-    tokenDanceRows.length > 0 && !groupKeyStored(providers[TOKENDANCE_PROVIDER_ID]);
   /**
    * How many of a group's models use its group key: those with no key of their own that the key
    * reaches (no base URL of their own, or one on the group's origin).
@@ -1659,274 +1618,152 @@ export function ModelsPage() {
         groupKeyReaches(r.originalBaseUrl, providers[id]?.baseUrl),
     ).length ?? 0;
 
-  /**
-   * A group header's trailing side (group-header.ts decides what the group offers): what the
-   * group's account says, in words — the balance, the connection, a speed test under way — then
-   * one "⋯" menu holding every action on the group (group-settings-menu.tsx).
-   */
-  const renderGroupActions = (
-    group: (typeof groups)[number],
-    actions: readonly GroupHeaderAction[],
-    keyStored: boolean,
-    pin: { pinned: boolean; onToggle: () => void },
-  ): ReactNode => {
-    const { provider } = group;
-    const id = provider.id;
-    const running = speedRunning === id;
-    return (
-      <>
-        {actions.includes("balance") && (
-          <GroupBalance projectId={projectId} provider={provider} connection={providers[id]} />
-        )}
-        {actions.includes("connect") && (
-          // One control: "Not connected", which connects when pressed, or a "Connected" menu
-          // (Sync models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.
-          <GroupConnection
-            provider={provider}
-            connected={keyStored}
-            isOwner={isOwner}
-            busy={busy}
-            actions={{
-              onConnect: () => {
-                keyLanded.current = false;
-                setOauthFor(id);
-              },
-              onSyncModels: () => void syncPlatformModels(),
-              onDisconnect: () => setDisconnectFor(id),
-            }}
-          />
-        )}
-        {running && (
-          <Badge variant="outline" data-speed-running="">
-            <Spinner />
-            {S.models.speedTesting}
-          </Badge>
-        )}
-        <GroupSettingsControl
-          provider={provider}
-          sort={modelGroupSortOf(groupSorts, id)}
-          onSort={(sort) => chooseSort(id, sort)}
-          onSettings={isOwner ? () => setSettingsFor(id) : undefined}
-          pin={pin}
-          busy={busy}
-          actions={{
-            // Only the groups that take hand-added models: custom, vLLM, the gateways that list
-            // a fraction of what they serve, and user-defined ones. The server enforces it too
-            // (model_not_addable).
-            addModel: actions.includes("addModel")
-              ? { onClick: () => setAddingTo(id), disabled: busy }
-              : undefined,
-            // One row for both directions: it starts a run (after the confirmation) and, while
-            // this group's run is going, stops it. Every other group's waits its turn.
-            speedTest: actions.includes("speedTest")
-              ? {
-                  running,
-                  onClick: () => (running ? stopSpeedTest() : setSpeedFor(id)),
-                  disabled: busy || (running ? speedStopping : speedRunning !== null),
-                }
-              : undefined,
-            // Whole-group delete, user-defined groups only: a built-in group is catalog identity.
-            deleteGroup: actions.includes("deleteGroup")
-              ? { onClick: () => setDeleteGroupFor(id), disabled: busy }
-              : undefined,
-          }}
-        />
-      </>
-    );
+  const openRow = (row: RowState, moved = false) => {
+    setEditingMovedToCustom(moved);
+    setEditing(rowRef(row));
+  };
+  const table = (group: (typeof groups)[number]) => (
+    <ModelTable
+      rows={group.rows}
+      group={providers[group.provider.id]}
+      currency={currency}
+      hourTick={hourTick}
+      factsOf={(row) => ({
+        isDefault: sameModelRef(rowRef(row), defaultModel),
+        isVisionModel: sameModelRef(rowRef(row), visionModel),
+        inUse: usageOf(row)
+          .filter((target) => target.current)
+          .map((target) => target.title),
+        serves: usageOf(row).map((target) => target.title),
+        speed: speedResults.get(refMapKey(row.provider, row.modelId)),
+        usedTokens: usedTokens.get(refMapKey(row.provider, row.modelId)),
+      })}
+      onOpen={openRow}
+      onMoveToCustom={isOwner ? (row) => openRow(row, true) : undefined}
+    />
+  );
+  const signIn = (id: string) => {
+    keyLanded.current = false;
+    setOauthFor(id);
   };
 
-  /**
-   * One group, a kit `Section` that folds (`Collapsible`): its header — the fold trigger (the
-   * group's mark, name, count and chevron), the recommended badge, the favourite star that moves
-   * it between the favourites and the folded area, and its actions — and its model cards. The
-   * trigger's fill stays inside the page's column, and the star keeps its slot whether it shows
-   * or not, so the header has one width at rest and under the pointer.
-   */
-  const renderGroup = (group: (typeof groups)[number]) => {
-    const open = isGroupExpanded(expanded, group.provider.id, searching);
-    const pinned = isModelGroupPinned(group.provider.id, groupPins);
-    const drag = groupDragProps(group.provider.id);
-    const keyStored = groupKeyStored(providers[group.provider.id]);
-    const actions = groupHeaderActions(group.provider, {
+  /** The provider on screen, with what its header offers (group-header.ts). */
+  const pane = (group: (typeof groups)[number]) => {
+    const { provider } = group;
+    const id = provider.id;
+    const connection = providers[id];
+    const keyStored = groupKeyStored(connection);
+    const usable = sections.usable.includes(group);
+    const running = speedRunning === id;
+    const favourite = isModelGroupPinned(id, groupPins);
+    const toggleFavourite = () => savePins(withModelGroupPinned(groupPins, id, !favourite));
+    const actions = groupHeaderActions(provider, {
       isOwner,
       keyStored,
       keyFromEnv: groupKeyFromEnv(group.rows),
-      balancePinned: isPinned(pinnedBalance, projectId, group.provider.id),
+      balancePinned: isPinned(pinnedBalance, projectId, id),
     });
-    const pinVerb = pinned ? S.models.unpinGroup : S.models.pinGroup;
-    const togglePin = () => savePins(withModelGroupPinned(groupPins, group.provider.id, !pinned));
+    const addModel = actions.includes("addModel") ? () => setAddingTo(id) : undefined;
+    const lacksPresets =
+      isOwner &&
+      group.rows.length === 0 &&
+      presetDelta?.items.some((ref) => ref.startsWith(`${id}/`)) === true;
     return (
-      // The section is a size container: the header's words give way to its own width, which
-      // the sidebar narrows while the viewport stays wide.
-      <Section
-        key={group.provider.id}
-        data-group={group.provider.id}
-        data-pinned={pinned || undefined}
-        className="group/provider @container/provider relative"
-      >
-        <Collapsible
-          open={open}
-          onOpenChange={() => toggleGroup(group.provider.id)}
-          className="flex flex-col gap-3"
-        >
-          {/* The header is also the drag handle that reorders the group (groupDragProps). It
-              wraps rather than squeezing: when the name and the actions no longer fit on one
-              line, the actions take a line of their own under it, so a name is never cut to
-              make room for them. */}
-          {/* A pointer click on the header's own blank stretch (beside the name, not on a
-              control) folds the group too, so the whole bar is the target. The trigger stays the
-              control for the keyboard and screen readers. */}
-          <SectionHeader
-            {...drag.header}
-            onClick={(e) => {
-              const target = e.target as HTMLElement;
-              const blank =
-                target === e.currentTarget ||
-                (target.parentElement === e.currentTarget && target.tagName === "H2");
-              if (blank) toggleGroup(group.provider.id);
+      <ProviderPane
+        key={id}
+        provider={provider}
+        rows={group.rows}
+        group={connection}
+        favourite={favourite}
+        onFavourite={toggleFavourite}
+        balance={
+          actions.includes("balance") && (
+            <GroupBalance projectId={projectId} provider={provider} connection={connection} />
+          )
+        }
+        connection={
+          // Not connected, the card under the header is the way; a member reads the key's line.
+          actions.includes("connect") &&
+          keyStored &&
+          isOwner && (
+            <GroupConnection
+              provider={provider}
+              busy={busy}
+              actions={{
+                onConnect: () => signIn(id),
+                onSyncModels: () => void syncPlatformModels(),
+                onDisconnect: () => setDisconnectFor(id),
+              }}
+            />
+          )
+        }
+        // One button for both directions: it starts a run (after the confirmation) and, while this
+        // provider's run is going, stops it. Every other provider's waits its turn.
+        speedTest={
+          actions.includes("speedTest") && usable
+            ? {
+                running,
+                onClick: () => (running ? stopSpeedTest() : setSpeedFor(id)),
+                disabled: busy || (running ? speedStopping : speedRunning !== null),
+              }
+            : undefined
+        }
+        menu={
+          <GroupSettingsControl
+            provider={provider}
+            sort={modelGroupSortOf(groupSorts, id)}
+            onSort={(sort) => chooseSort(id, sort)}
+            onSettings={isOwner ? () => setSettingsFor(id) : undefined}
+            busy={busy}
+            actions={{
+              // Only the groups that take hand-added models: custom, vLLM, the gateways that list a
+              // fraction of what they serve, and user-defined ones. The server enforces it too
+              // (model_not_addable).
+              addModel: addModel && { onClick: addModel, disabled: busy },
+              balance: actions.includes("balance")
+                ? { onClick: () => void askBalance(projectId, provider, currency), disabled: false }
+                : undefined,
+              // User-defined groups only: a built-in group is catalog identity.
+              deleteGroup: actions.includes("deleteGroup")
+                ? { onClick: () => setDeleteGroupFor(id), disabled: busy }
+                : undefined,
             }}
-            className={`flex flex-wrap items-center ${canDrag && !searching ? "cursor-grab" : ""}`}
-          >
-            <SectionTitle className="min-w-0 flex-auto flex-nowrap gap-1">
-              <CollapsibleTrigger
-                render={<Button variant="ghost" size="sm" className="min-w-0 shrink" />}
-              >
-                <ProviderMark id={group.provider.id} label={group.provider.label} />
-                <Truncate className="min-w-0">{group.provider.label}</Truncate>
-                {/* The count as the model picker writes it: a bare number, with the words kept
-                    for assistive technology. */}
-                <span aria-hidden className="text-muted-foreground font-normal tabular-nums">
-                  {group.rows.length}
-                </span>
-                <span className="sr-only">{S.models.modelCount(group.rows.length)}</span>
-                <ChevronRightIcon
-                  data-icon="inline-end"
-                  className={`motion-chevron text-muted-foreground ${open ? "rotate-90" : ""}`}
-                />
-              </CollapsibleTrigger>
-              {group.provider.recommended && (
-                <Badge variant="outline" className="@max-lg/provider:hidden">
-                  {S.models.recommendedGroup}
-                </Badge>
-              )}
-              {/* The favourite star: a quiet ghost icon in a slot of its own. A favourite shows it
-                  filled at rest; any other group shows it on the header's hover or the star's
-                  focus. On a narrow header it leaves the row for the group's menu, which carries
-                  the same action for touch. A view preference, so members have it too. */}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      ref={(el: HTMLButtonElement | null) => {
-                        if (el === null || lockFocusRef.current !== group.provider.id) return;
-                        lockFocusRef.current = null;
-                        el.focus();
-                        // A group that lands in the folded (hidden) area cannot take focus: the
-                        // bar that unfolds it is the nearest place to stand.
-                        if (document.activeElement !== el) {
-                          queueMicrotask(() => foldBarRef.current?.focus());
-                        }
-                      }}
-                      variant="ghost"
-                      size="icon-sm"
-                      data-pin=""
-                      aria-pressed={pinned}
-                      aria-label={`${S.models.pinGroup} ${group.provider.label}`}
-                      onClick={(e) => {
-                        // A keyboard toggle follows its group into the other area (lockFocusRef).
-                        if (e.currentTarget.matches(":focus-visible")) {
-                          lockFocusRef.current = group.provider.id;
-                        }
-                        togglePin();
-                      }}
-                      className={`text-muted-foreground @max-lg/provider:hidden ${
-                        pinned
-                          ? ""
-                          : "opacity-0 group-hover/provider:opacity-100 focus-visible:opacity-100"
-                      }`}
-                    />
-                  }
-                >
-                  <StarIcon
-                    className={`transition-[fill] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${pinned ? "fill-current" : "fill-transparent"}`}
-                  />
-                </TooltipTrigger>
-                <TooltipContent>{pinVerb}</TooltipContent>
-              </Tooltip>
-            </SectionTitle>
-            <SectionAction className="ms-auto gap-1">
-              {renderGroupActions(group, actions, keyStored, { pinned, onToggle: togglePin })}
-            </SectionAction>
-          </SectionHeader>
-          <CollapsibleContent>
-            <SectionContent className="grid grid-cols-1 gap-3 p-1 @2xl/provider:grid-cols-2">
-              {group.rows.length === 0 ? (
-                // An empty group only ever occurs for custom (always shown when there's no search
-                // query, to host the add entry point).
-                <p className="text-muted-foreground col-span-full py-2 text-center text-sm">
-                  {S.models.groupEmptyHint}
-                </p>
-              ) : (
-                group.rows.map((row) => (
-                  <ModelCard
-                    key={`${row.provider}:${row.modelId}`}
-                    row={row}
-                    group={providers[row.provider]}
-                    currency={currency}
-                    isDefault={sameModelRef(rowRef(row), defaultModel)}
-                    isVisionModel={sameModelRef(rowRef(row), visionModel)}
-                    speed={speedResults.get(refMapKey(row.provider, row.modelId))}
-                    usedTokens={usedTokens.get(refMapKey(row.provider, row.modelId))}
-                    hourTick={hourTick}
-                    inUse={usageOf(row)
-                      .filter((target) => target.current)
-                      .map((target) => target.title)}
-                    onOpen={() => {
-                      setEditingMovedToCustom(false);
-                      setEditing(rowRef(row));
-                    }}
-                    onMoveToCustom={
-                      isOwner
-                        ? () => {
-                            setEditingMovedToCustom(true);
-                            setEditing(rowRef(row));
-                          }
-                        : undefined
-                    }
-                  />
-                ))
-              )}
-            </SectionContent>
-          </CollapsibleContent>
-        </Collapsible>
-        {/* The drop line, drawn against the whole group, so "below" reads as after this group
-            and its cards. Absolutely placed: it costs no layout and paints over what follows. */}
-        {drag.dropEdge !== null && (
-          <div
-            aria-hidden
-            className={`bg-primary pointer-events-none absolute inset-x-0 h-0.5 rounded-full ${
-              drag.dropEdge === "above" ? "-top-2.5" : "-bottom-2.5"
-            }`}
           />
-        )}
-      </Section>
+        }
+        connect={
+          !usable &&
+          isOwner && (
+            <ProviderConnect
+              projectId={projectId}
+              provider={provider}
+              draft={keyDrafts[id] ?? ""}
+              onDraft={(key) => setKeyDrafts((now) => ({ ...now, [id]: key }))}
+              busy={busy}
+              onSignIn={() => signIn(id)}
+              onSettings={() => setSettingsFor(id)}
+              onConnected={(res) => {
+                adopt(res);
+                toastSuccess(S.models.connectedNow(provider.label));
+                if (lacksPresets) setSyncConfirmOpen(true);
+                else if (res.defaultOffer !== undefined) offerDefault(res.defaultOffer);
+              }}
+            />
+          )
+        }
+        table={table(group)}
+        onAddModel={isOwner ? addModel : undefined}
+        onAddPresets={lacksPresets ? () => setSyncConfirmOpen(true) : undefined}
+      />
     );
   };
-
-  /** The two areas (model-group-pins.ts), each in the page's group order. */
-  const layout = modelGroupLayout(groups, (group) => group.provider.id, groupPins, {
-    searching,
-    folded: groupsFolded,
-  });
+  const matches = groups.reduce((sum, group) => sum + group.rows.length, 0);
+  const found = searchIn === null ? groups : groups.filter((g) => g.provider.id === searchIn);
 
   return (
     <PageFrame>
-      {/* The header holds search, Default model settings, "Add new models" while presets are
-            waiting, the create pair (the group form and the AI path, the one primary) and, for the
-            owner, Restore defaults in the "…" menu, where what does not fit goes too. A member
-            reads why nothing here is editable behind the title's "?". The groups scroll under the
-            header, which stands on the window's top row; on a phone it scrolls with them, as its
-            two rows would take too much of the screen. The notices sit under it. */}
+      {/* The header holds search, "Add new models" while presets are waiting, the ways to add a
+            provider and, for the owner, Restore defaults in the "…" menu, where what does not fit
+            goes too. A member reads why nothing here is editable behind the title's "?". */}
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>
@@ -1940,15 +1777,11 @@ export function ModelsPage() {
           <SearchInput
             size="sm"
             value={query}
-            onValueChange={setQuery}
+            onValueChange={search}
             placeholder={S.models.searchPlaceholder}
             aria-label={S.models.searchPlaceholder}
           />
           <PageHeaderSecondary>
-            {/* Every default at once: chat, the multimodal operations and the tools. */}
-            <Button size="sm" variant="outline" onClick={requestDefaultModels}>
-              {S.defaultModels.title}
-            </Button>
             {/* "Add new models" appears only while new presets are actually waiting; its
                 accessible name carries what is waiting. It follows what is waiting, not the
                 trail: dismissing the notice leaves this button, or those presets could never be
@@ -1960,23 +1793,37 @@ export function ModelsPage() {
                 note={syncNote}
               />
             )}
-            {/* The manual path is the group form, and says so: the page's one Add group. Only
-                    the form needs the table: AddGroupDialog is mounted behind `rows`. */}
+            {/* The form needs the table; the AI's way doesn't, as a failed load is one of the
+                things it can repair. */}
             {isOwner && (
-              <Button
-                size="sm"
+              <CreateMenu
+                label={S.models.addProvider}
                 variant="outline"
-                disabled={rows === null}
-                onClick={() => setAddGroupOpen(true)}
-              >
-                <HandIcon aria-hidden />
-                {S.models.addGroup}
-              </Button>
+                ways={[
+                  {
+                    key: "form",
+                    title: S.models.addProviderForm,
+                    hint: S.models.addProviderFormHint,
+                    disabled: rows === null,
+                    onSelect: () => setAddGroupOpen("import"),
+                  },
+                  {
+                    key: "names",
+                    title: S.models.addProviderNames,
+                    hint: S.models.addProviderNamesHint,
+                    disabled: rows === null,
+                    onSelect: () => setAddGroupOpen("create"),
+                  },
+                  {
+                    key: "ai",
+                    title: S.models.addProviderAi,
+                    hint: S.models.addProviderAiHint,
+                    onSelect: () => setAiAddOpen(true),
+                  },
+                ]}
+              />
             )}
           </PageHeaderSecondary>
-          {/* The AI path is left live without the table precisely because a failed load is
-                  one of the things it can repair. */}
-          {isOwner && <AiCreateButtons size="sm" onAi={() => setAiAddOpen(true)} />}
           {/* It resets the whole model configuration but the API keys, so it waits in the menu,
               behind a confirmation. */}
           {isOwner && (
@@ -2038,51 +1885,26 @@ export function ModelsPage() {
             </AlertAction>
           </Alert>
         )}
-
-        {/* While the TokenDance group has models but no key: its own connect flow, pitched as
-              the way to skip setting keys by hand. */}
-        {isOwner && showTokenDanceBanner && (
-          <TokenDanceBanner
-            onConnect={() => {
-              keyLanded.current = false;
-              setOauthFor(TOKENDANCE_PROVIDER_ID);
-            }}
-          />
-        )}
       </div>
 
       {rows === null ? (
         // A failed load says so above, with nothing below pretending to load.
         loadError === null && (
-          <div className="flex flex-col gap-4" aria-busy="true">
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="flex items-center gap-2 border-b pb-2">
-                <Skeleton className="size-5 rounded-md" />
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="ms-auto size-7 rounded-md" />
+          <ListDetail aria-busy="true">
+            <ListDetailList aria-label={S.models.title}>
+              <div className="flex flex-col gap-3">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <Skeleton key={i} className="h-5" />
+                ))}
               </div>
-            ))}
-          </div>
+            </ListDetailList>
+            <ListDetailContent>
+              <Skeleton className="h-80" />
+            </ListDetailContent>
+          </ListDetail>
         )
-      ) : rows.length === 0 ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BoxesIcon />
-            </EmptyMedia>
-            <EmptyTitle>{S.models.empty}</EmptyTitle>
-          </EmptyHeader>
-          {isOwner && (
-            <EmptyContent>
-              <Button size="sm" variant="outline" onClick={() => setAddingTo("custom")}>
-                <PlusIcon />
-                {S.models.addCustom}
-              </Button>
-            </EmptyContent>
-          )}
-        </Empty>
       ) : groups.length === 0 ? (
-        <Empty className="border border-dashed">
+        <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <SearchIcon />
@@ -2090,55 +1912,47 @@ export function ModelsPage() {
             <EmptyTitle>{S.models.noSearchResults}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
-            <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+            <Button size="sm" variant="outline" onClick={() => search("")}>
               {S.models.clearSearch}
             </Button>
           </EmptyContent>
         </Empty>
       ) : (
-        // The model library: the favourite groups, the bar folding the rest away, Add group.
-        // A group favourited, unfavourited, added or removed enters and leaves as a list row, and
-        // the groups around it close up (the kit's MotionList); a search filters at once.
-        <div className="relative flex flex-col gap-3">
-          <MotionList animate={!searching}>
-            {layout.shown.map((group) => (
-              <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
-            ))}
-          </MotionList>
-          {layout.fold !== null && (
-            // The fold stands above the groups it holds, so it stays put while they open and
-            // close. They stay mounted while folded (hidden), so a group a keyboard user just
-            // moved there can hand focus to the bar. A search shows every match and no bar.
-            <Collapsible
-              open={!layout.fold.folded}
-              onOpenChange={toggleGroupsFolded}
-              className="flex flex-col gap-3"
-            >
-              <CollapsibleTrigger
-                ref={foldBarRef}
-                data-slot="fold"
-                render={
-                  <Button variant="ghost" size="sm" className="text-muted-foreground w-full" />
-                }
-              >
-                {S.models.foldedGroups(layout.fold.groups.length)}
-                <ChevronDownIcon
-                  data-icon="inline-end"
-                  className={`motion-chevron ${layout.fold.folded ? "" : "rotate-180"}`}
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent keepMounted>
-                <div className="relative flex flex-col gap-3">
-                  <MotionList animate={!searching}>
-                    {layout.fold.groups.map((group) => (
-                      <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
-                    ))}
-                  </MotionList>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          )}
-        </div>
+        <ListDetail open={detail} onOpenChange={setDetail}>
+          <ListDetailList aria-label={S.models.title}>
+            <ProviderList
+              sections={sections}
+              shown={searching ? searchIn : shown}
+              onChoose={choose}
+              matches={searching ? matches : null}
+              folded={groupsFolded}
+              onFold={toggleGroupsFolded}
+              dragOf={dragOf}
+            />
+          </ListDetailList>
+          <ListDetailContent>
+            <ListDetailBack>{S.models.allProviders}</ListDetailBack>
+            {searching ? (
+              <div className="flex flex-col gap-6">
+                {found.map((group) => (
+                  <InsetGroup key={group.provider.id}>
+                    <InsetGroupLabel>{group.provider.label}</InsetGroupLabel>
+                    {table(group)}
+                  </InsetGroup>
+                ))}
+              </div>
+            ) : shown === DEFAULTS_VIEW ? (
+              <DefaultModelsPane
+                projectId={projectId}
+                userId={userId}
+                owner={isOwner}
+                onChanged={() => void load()}
+              />
+            ) : (
+              groups.filter((group) => group.provider.id === shown).map(pane)
+            )}
+          </ListDetailContent>
+        </ListDetail>
       )}
 
       <DialogPresence when={disconnectFor}>
@@ -2345,14 +2159,15 @@ export function ModelsPage() {
         />
       )}
 
-      <DialogPresence when={rows && addGroupOpen ? rows : null}>
-        {(rows, presence) => (
+      <DialogPresence when={rows && addGroupOpen ? { rows, mode: addGroupOpen } : null}>
+        {({ rows, mode }, presence) => (
           <AddGroupDialog
             projectId={projectId}
             rows={rows}
-            onClose={() => setAddGroupOpen(false)}
+            mode={mode}
+            onClose={() => setAddGroupOpen(null)}
             onManual={(name) => {
-              setAddGroupOpen(false);
+              setAddGroupOpen(null);
               setAddingTo(name);
             }}
             onImport={importGroup}
@@ -2474,9 +2289,12 @@ function AddGroupDialog({
   onClose,
   onManual,
   onImport,
+  mode,
 }: {
   projectId: string;
   rows: RowState[];
+  /** Its job, chosen in the menu that opened it: a name alone, or an endpoint and its models. */
+  mode: "create" | "import";
   onClose: () => void;
   /** Create-only confirm: open the add-model dialog for the named group. */
   onManual: (name: string) => void;
@@ -2491,8 +2309,7 @@ function AddGroupDialog({
   /**
    * What is typed or found: the name, and for an import the key, the base URL and the protocol
    * the import will speak (null until a detection lands or the user picks one), and the model
-   * ids typed into the manual box. The mode is how the dialog is used, not something typed, so
-   * switching it asks nothing on the way out.
+   * ids typed into the manual box.
    */
   const form = useFormDraft<{
     name: string;
@@ -2502,7 +2319,6 @@ function AddGroupDialog({
     typedIds: string;
   }>({ name: "", apiKey: "", baseUrl: "", clientType: null, typedIds: "" });
   const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
-  const [mode, setMode] = useState<"create" | "import">("create");
   const [detecting, setDetecting] = useState(false);
   const [detectFailed, setDetectFailed] = useState(false);
   /** The manual path: opened by the first listing that came to nothing, then kept. */
@@ -2816,8 +2632,7 @@ function AddGroupDialog({
       }}
     >
       {/* The group settings' width: the group's base URL and its protocol path read whole.
-          Anchored at the top: the import segment is taller, and switching must not move the
-          segmented control under the pointer. */}
+          Anchored at the top: the listing makes it taller under the pointer. */}
       <DialogContent className="sm:max-w-3xl" placement="top">
         <DialogHeader>
           <DialogTitle>{S.models.addGroupTitle}</DialogTitle>
@@ -2852,21 +2667,6 @@ function AddGroupDialog({
                   <FieldDescription id={nameUnder}>{S.models.groupNameHint}</FieldDescription>
                 )}
               </Field>
-              <Segmented
-                value={mode}
-                onValueChange={(next) => {
-                  // Each segment is checked by its own verb: a Confirm pressed on one says
-                  // nothing about the other's fields.
-                  setMode(next === "import" ? "import" : "create");
-                  setSubmitted(false);
-                  setError(null);
-                }}
-                aria-label={S.models.groupModeLabel}
-                className="w-full"
-              >
-                <SegmentedItem value="create">{S.models.groupModeCreate}</SegmentedItem>
-                <SegmentedItem value="import">{S.models.groupModeImport}</SegmentedItem>
-              </Segmented>
               {mode === "import" && (
                 <>
                   <Field>
@@ -2887,18 +2687,47 @@ function AddGroupDialog({
                     />
                     <FieldDescription id={keyUnder}>{S.models.groupImportKeyHint}</FieldDescription>
                   </Field>
-                  {/* The base URL with Detect beside its label and the protocol as the field's
-                    end — the model dialog's idiom, so the two flows read as one. */}
+                  {/* The base URL with the protocol as the field's end and Detect after it — the model dialog's idiom, so the two flows read as one. */}
                   <Field data-invalid={baseUrlError !== null || undefined}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
+                    <FieldLabel htmlFor={urlId}>{S.models.baseUrl}</FieldLabel>
+                    <div className="flex items-center gap-2">
+                      <InputGroup>
+                        <InputGroupInput
+                          id={urlId}
+                          required
+                          value={baseUrl}
+                          disabled={busy}
+                          aria-invalid={baseUrlError !== null || undefined}
+                          aria-describedby={urlUnder}
+                          onChange={(e) => {
+                            // An edited URL retires the previous verdict: protocol and failure tone
+                            // both described the old endpoint.
+                            detectSeq.current++;
+                            setDetecting(false);
+                            setDetectFailed(false);
+                            setError(null);
+                            form.patch({ baseUrl: e.target.value });
+                          }}
+                          className="font-mono"
+                          placeholder={S.models.baseUrlExample}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <ProtocolSuffixMenu
+                            value={clientType}
+                            path={suffixLabel}
+                            detecting={detecting}
+                            tone={detectFailed ? "warn" : null}
+                            disabled={busy}
+                            onPick={pickProtocol}
+                          />
+                        </InputGroupAddon>
+                      </InputGroup>
                       <Tooltip>
                         <TooltipTrigger
                           render={
                             <Button
                               type="button"
-                              variant="link"
-                              size="xs"
+                              variant="outline"
                               // Disabled but still hoverable and focusable: the tooltip says why.
                               disabled={busy || baseUrlMissing || detecting}
                               focusableWhenDisabled
@@ -2916,44 +2745,7 @@ function AddGroupDialog({
                         </TooltipContent>
                       </Tooltip>
                     </div>
-                    <InputGroup>
-                      <InputGroupInput
-                        id={urlId}
-                        required
-                        value={baseUrl}
-                        disabled={busy}
-                        aria-invalid={baseUrlError !== null || undefined}
-                        aria-describedby={urlUnder}
-                        onChange={(e) => {
-                          // An edited URL retires the previous verdict: protocol and failure tone
-                          // both described the old endpoint.
-                          detectSeq.current++;
-                          setDetecting(false);
-                          setDetectFailed(false);
-                          setError(null);
-                          form.patch({ baseUrl: e.target.value });
-                        }}
-                        className="font-mono"
-                        placeholder={S.models.baseUrlExample}
-                      />
-                      <InputGroupAddon align="inline-end">
-                        <ProtocolSuffixMenu
-                          value={clientType}
-                          path={suffixLabel}
-                          detecting={detecting}
-                          tone={detectFailed ? "warn" : null}
-                          disabled={busy}
-                          onPick={pickProtocol}
-                        />
-                      </InputGroupAddon>
-                    </InputGroup>
-                    {baseUrlError !== null ? (
-                      <FieldError id={urlUnder}>{baseUrlError}</FieldError>
-                    ) : (
-                      <FieldDescription id={urlUnder}>
-                        {S.models.groupImportUrlHint}
-                      </FieldDescription>
-                    )}
+                    <FieldError id={urlUnder}>{baseUrlError}</FieldError>
                   </Field>
                   {list !== null && (
                     <ImportPickList
@@ -3015,7 +2807,7 @@ function AddGroupDialog({
             </Button>
             {mode === "create" ? (
               // Always pressable: pressing it says what is missing (the kit's Forms pattern).
-              <Button type="submit">{S.common.confirm}</Button>
+              <Button type="submit">{S.models.groupNext}</Button>
             ) : // Fetch the list first, always pressable: with no base URL or no protocol yet it
             // says so under the field. Once the list is on screen, import what is ticked.
             // Once a listing came to nothing, the typed ids are what the dialog saves, and Fetch
@@ -3065,327 +2857,6 @@ function AddGroupDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Model card
-// ---------------------------------------------------------------------------
-
-/**
- * Card: a kit `EntityCard`. The title is the card's button — it stretches over the whole card
- * and opens the config dialog (the model homepage link lives in there) — with the lifetime Token
- * spend on its right; the standing marks as `Badge`s; context, pricing and key status on one
- * `MetaLine` pinned to the card's bottom edge, so a row of cards reads its facts on one line
- * whatever marks each carries: the context window first on every card (or that it is unknown),
- * then the input and output price by name (all three buckets and the unit are the item's hover),
- * then the key; the group speed-test readings (TTFT / TPS, tone-coloured) at its end. A row whose
- * model id its group cannot route adds a warning with its own action, which sits above the
- * stretched title so a press is its alone.
- */
-export function ModelCard({
-  row,
-  group,
-  currency,
-  isDefault,
-  isVisionModel,
-  speed,
-  usedTokens,
-  hourTick,
-  onOpen,
-  inUse,
-  onMoveToCustom,
-}: {
-  row: RowState;
-  /** The row's group's stored connection: what its blank fields follow. */
-  group?: ProviderConnectionDto | undefined;
-  currency: Currency;
-  isDefault: boolean;
-  isVisionModel: boolean;
-  speed?: SpeedResult | "pending";
-  /** Lifetime Tokens spent on this model; absent for a model that has never run. */
-  usedTokens?: number;
-  /** Bumped on the hour (see useHourTick): the cue to re-read a time-of-day price. */
-  hourTick: number;
-  onOpen: () => void;
-  /** The bindings this model is chosen for, by name: its In use tag and the tag's hover. */
-  inUse?: readonly string[];
-  /** Opens the config dialog with this row already moved to the custom group; absent for a member, who cannot write the config. */
-  onMoveToCustom?: () => void;
-}) {
-  /**
-   * A stored entry that sits in a vendor group under an id MMSP cannot place, judged on the
-   * protocol it is actually used with (its own, else its group's). Saving one is refused now,
-   * so this can only be a row that predates that rule — it stays in the config untouched, and
-   * the card is where its owner finds out, because every other sign of it arrives as a failed
-   * request minutes into a conversation.
-   */
-  const fix = unroutableFix(
-    row.provider,
-    row.modelId,
-    row.clientType.trim() ||
-      (inheritedConnection(row.provider, row.modelId, group).clientType ?? ""),
-  );
-  /** Where an inherited key comes from (the group, or the environment), as the key's hover note. */
-  const keyNote = keyStatusNote(row, group);
-  const keyMasked = rowKey(row, group).masked !== undefined;
-  const priced = row.cacheRead || row.cacheWrite || row.output;
-  /**
-   * What is taken off this row's list price right now: its running promotion, its live
-   * off-peak tier, or both. `discountedPrice` returns nothing for a row with neither — no
-   * promotion, and a schedule that is inside its peak windows or on a price edited away from
-   * the catalog's peak price.
-   *
-   * `hourTick` is in the dependency list for the schedule: a scheduled row's price changes on
-   * the hour with nobody touching the page, and a card left open would otherwise keep printing
-   * a rate that stopped applying.
-   */
-  const discount = useMemo(() => discountedPrice(row), [row, hourTick]);
-  // The buckets to print: what the seller bills right now. The stored numbers are the list
-  // price, so they differ whenever a discount applies.
-  const shownPrice = discount
-    ? discount.billed
-    : {
-        cacheRead: Number(row.cacheRead || "0"),
-        cacheWrite: Number(row.cacheWrite || "0"),
-        output: Number(row.output || "0"),
-        ...row.modalityPrices,
-      };
-  // Each bucket as MMSP's model page prints it: a slot showing a modality's price where its text
-  // price is 0, per call for a tool price (card-price.ts); the note lists the modality prices
-  // where it adds to the line.
-  const priceText = (bucket: "cacheRead" | "cacheWrite" | "output") =>
-    cardPriceText(cardPriceSlot(shownPrice, bucket), currency);
-  const modalityNote =
-    row.modalityPrices !== undefined ? cardPriceNote(shownPrice, currency) : undefined;
-  /** Every standing mark this row carries (model-tags.ts, shared with the model picker's rows). */
-  const tags = modelTags({
-    isDefault,
-    ...(inUse !== undefined ? { inUse } : {}),
-    // A tool model's image input is no chat capability: no "vision" tag on it.
-    vision: row.vision && row.chatEligible !== false,
-    audio: row.audioInput === true && row.chatEligible !== false,
-    isVisionModel,
-    fastMode: row.fastMode,
-    free: isFreeModel(row),
-    discount,
-  });
-  /** A mark's tone as the kit's badge variant (the model picker's mapping). */
-  // Marks name what a model is, can do or costs, never a state: neutral, the Project's own
-  // choices (default, in use) filled, the rest outlined.
-  const tagVariant = (tone: (typeof tags)[number]["tone"]) =>
-    tone === "info" ? ("secondary" as const) : ("outline" as const);
-  /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
-  const toneText: Record<SpeedTone, string> = {
-    green: "text-success",
-    yellow: "text-warning",
-    red: "text-destructive",
-  };
-  // For a word with a hover note: under the card's stretched title the pointer never reaches it and
-  // the note never shows. Positioned, and after the title in the card, it lies over it; a press
-  // there still opens the card, from the title, where the focus is again once the card closes.
-  const titleRef = useRef<HTMLButtonElement>(null);
-  const noted = {
-    className: "relative cursor-default",
-    onClick: () => {
-      titleRef.current?.focus({ preventScroll: true });
-      onOpen();
-    },
-  };
-  /** A reading with its hover note; the note is also spoken, after the reading. */
-  const reading = (note: string, body: ReactNode, className = "") => (
-    <Tooltip>
-      <TooltipTrigger
-        {...noted}
-        render={<span className={`flex shrink-0 items-center gap-1 text-xs ${className}`} />}
-      >
-        {body}
-        <span className="sr-only">, {note}</span>
-      </TooltipTrigger>
-      <TooltipContent>{note}</TooltipContent>
-    </Tooltip>
-  );
-
-  const speedReadings =
-    speed === "pending" ? (
-      <span className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs">
-        <Spinner />
-        {S.models.speedPending}
-      </span>
-    ) : speed?.skipped !== undefined ? (
-      reading(speed.skipped, S.models.speedSkipped, "text-muted-foreground")
-    ) : speed?.ok && row.chatEligible === false && speed.latencyMs !== undefined ? (
-      // A tool model is not chatted with: one reading, how long its request took, in the plain
-      // ink (what is fast differs by job, so no colour grades it).
-      reading(
-        S.models.latencyTitle,
-        <>
-          <ClockIcon className="size-3" />
-          {formatLatency(speed.latencyMs)}
-        </>,
-        "text-muted-foreground font-medium",
-      )
-    ) : speed ? (
-      speed.ok ? (
-        <span className="flex shrink-0 items-center gap-2 font-medium">
-          {speed.ttftMs !== undefined &&
-            reading(
-              S.models.ttftTitle,
-              <>
-                <ClockIcon className={cn("size-3", toneText[ttftTone(speed.ttftMs)])} />
-                {Math.round(speed.ttftMs)}ms
-              </>,
-              "text-muted-foreground",
-            )}
-          {speed.tps !== undefined &&
-            reading(
-              S.models.tpsTitle,
-              <>
-                <ZapIcon className={cn("size-3", toneText[tpsTone(speed.tps)])} />
-                {speed.tps} tok/s
-              </>,
-              "text-muted-foreground",
-            )}
-        </span>
-      ) : (
-        reading(
-          speed.message ?? S.models.speedFailed,
-          S.models.speedFailed,
-          "text-destructive font-medium",
-        )
-      )
-    ) : null;
-
-  return (
-    <ThingMenu
-      getItems={() => [
-        {
-          id: "open",
-          label: S.common.open,
-          icon: <SlidersHorizontalIcon />,
-          group: "open",
-          hotkey: MENU_KEY.open,
-          onSelect: onOpen,
-        },
-        {
-          id: "copy-id",
-          label: S.models.copyModelId,
-          icon: <CopyIcon />,
-          group: "copy",
-          hotkey: MENU_KEY.copy,
-          onSelect: () => void copyAndSay(row.modelId),
-        },
-      ]}
-      render={<EntityCard data-model={`${row.provider}/${row.modelId}`} />}
-    >
-      <EntityCardContent className="gap-1 self-stretch">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <ModelMark
-            provider={row.provider}
-            modelId={row.modelId}
-            name={modelLabelOf(row.displayName, row.modelId)}
-            className="self-center"
-          />
-          <EntityCardTitle
-            className="min-w-0 flex-1 text-left"
-            render={<button ref={titleRef} type="button" onClick={onOpen} />}
-          >
-            {modelLabelOf(row.displayName, row.modelId)}
-          </EntityCardTitle>
-          {/* What this model has spent over its whole life: context for a name you are scanning
-              past, so it is muted. A model that has never run shows nothing rather than a zero,
-              which would read as a measurement instead of an absence. */}
-          {usedTokens !== undefined &&
-            usedTokens > 0 &&
-            reading(
-              S.models.usedTokensTitle,
-              S.models.usedTokens(formatTokenCount(usedTokens)),
-              "text-muted-foreground tabular-nums",
-            )}
-        </div>
-        {tags.length > 0 && (
-          <EntityCardFooter className="mt-0.5">
-            {tags.map((tag) =>
-              tag.title !== undefined ? (
-                <Tooltip key={tag.key}>
-                  <TooltipTrigger {...noted} render={<Badge variant={tagVariant(tag.tone)} />}>
-                    {tag.label}
-                  </TooltipTrigger>
-                  <TooltipContent>{tag.title}</TooltipContent>
-                </Tooltip>
-              ) : (
-                <Badge key={tag.key} variant={tagVariant(tag.tone)}>
-                  {tag.label}
-                </Badge>
-              ),
-            )}
-          </EntityCardFooter>
-        )}
-        {/* The facts take the flexible space; the speed readings keep their own slot at the end
-            so the numbers never wrap or get pushed out. */}
-        <div className="mt-auto flex min-w-0 items-center gap-2 pt-1">
-          {/* A masked key is atomic: it never end-cuts into a second ellipsis. The line wraps to
-              a hidden second row instead, so when the readings need its room the key drops
-              whole. A text status ("not configured") stays the end-cut last item. */}
-          <MetaLine className={keyMasked ? "h-lh min-w-0 flex-1 flex-wrap" : "min-w-0 flex-1"}>
-            <MetaLineItem data-fact="context">
-              {row.contextWindow
-                ? S.models.cardContext(formatTokenCount(Number(row.contextWindow)))
-                : S.models.cardContextUnknown}
-            </MetaLineItem>
-            {/* One price, the one billed right now: input (a cache miss) and output by name; the
-                cache-hit price and the unit are the item's hover. */}
-            {priced && (
-              <MetaLineItem data-fact="price">
-                <Tooltip>
-                  <TooltipTrigger {...noted} render={<span />}>
-                    {S.models.cardPrice(priceText("cacheWrite"), priceText("output"))}
-                  </TooltipTrigger>
-                  {/* The three buckets in full, then the modality prices where they add to it. */}
-                  <TooltipContent className="whitespace-pre-line">
-                    {S.models.cardPriceTitle(
-                      priceText("cacheRead"),
-                      priceText("cacheWrite"),
-                      priceText("output"),
-                    )}
-                    {modalityNote !== undefined && `\n${modalityNote}`}
-                  </TooltipContent>
-                </Tooltip>
-              </MetaLineItem>
-            )}
-            {/* The mask of the key the model is used with — its own, its group's or a detected
-                env fallback's — or "not configured". Where an inherited key comes from is a
-                detail: it is the item's hover title. */}
-            <MetaLineItem data-fact="key" className={keyMasked ? "last:shrink-0" : undefined}>
-              {keyNote === undefined ? (
-                keyStatusText(row, group)
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger {...noted} render={<span />}>
-                    {keyStatusText(row, group)}
-                  </TooltipTrigger>
-                  <TooltipContent>{keyNote}</TooltipContent>
-                </Tooltip>
-              )}
-            </MetaLineItem>
-          </MetaLine>
-          {speedReadings}
-        </div>
-        {/* The routing warning and its way out (see unroutableFix): the move the config dialog's
-            own button performs, so the owner lands where the problem is fixed. */}
-        {fix !== null && (
-          <EntityCardActions className="mt-2 w-full flex-nowrap items-start gap-2 border-t pt-2 text-xs">
-            <TriangleAlertIcon className="text-warning mt-0.5 size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1">{S.models.vendorRowUnroutable}</span>
-            {onMoveToCustom && (
-              <Button size="xs" variant="outline" onClick={onMoveToCustom}>
-                {S.models.moveToCustomGroup}
-              </Button>
-            )}
-          </EntityCardActions>
-        )}
-      </EntityCardContent>
-    </ThingMenu>
   );
 }
 
@@ -4032,7 +3503,6 @@ function ModelDialog({
   const pendingUse = usage.filter((target) => !target.current);
   /** The ones it is chosen for: what "Stop using model" takes it off, and its In use tag. */
   const heldUse = usage.filter((target) => target.current);
-  const inUseMark = inUseTag(heldUse.map((target) => target.title));
   // Checked on Add or Save; after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const shownErrors: FieldErrors = submitted ? fieldErrors : {};
@@ -4048,7 +3518,7 @@ function ModelDialog({
   };
   // A wrong field inside the closed fold opens it, so no error is said out of view.
   // Keyed on which fields are wrong: a reader who folds it again is left alone until another one is.
-  const foldedWrong = foldedErrors(shownErrors, isNew).join(" ");
+  const foldedWrong = foldedErrors(shownErrors, isNew, baseUrlRequired).join(" ");
   useEffect(() => {
     if (foldedWrong !== "") setDetailsOpen(true);
   }, [foldedWrong]);
@@ -4417,88 +3887,58 @@ function ModelDialog({
     );
   };
 
-  /** The add dialog folds all blocks. Saved models keep the actions and connection in view. */
+  const chat = form.chatEligible !== false;
+  /** A saved model shows its key and its use, a new one what names it; the rest is in the fold. */
   const slots: Record<ModelDialogSlot, ReactNode> = {
-    // Model-level actions: test connectivity (for a new model, fill in the id and key to verify
-    // before saving), and set as the default model, or use and stop using a tool model. Each job
-    // one by one, a chat model's included, is the Default model settings dialog's. Delete sits
-    // apart, at the start of the footer.
-    actions: canEdit && (
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={testing || !form.modelId.trim()}
-          onClick={() => void runTest()}
-        >
-          {testing && <Spinner />}
-          {testing ? S.models.testing : S.models.testConnection}
-        </Button>
-        {/* One button beside the test. A chat model becomes the default chat model: that writes
-            the draft with it, so it waits for the draft to be valid, like Save. A tool model
-            cannot hold a chat: "Use model" chooses it for every binding it can serve while one
-            is still another model's (asked first), and once it holds them all "Stop using model"
-            takes it off them (at once: it only takes this model off its own assignments). A
-            binding names the saved model, so those wait while the draft holds unsaved edits. */}
-        {!isNew &&
-          (form.chatEligible !== false ? (
-            !isDefault && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={saving}
-                onClick={() => {
-                  // It writes the draft with it, so the draft is checked first, as on Save.
-                  if (check()) setConfirming("setDefault");
-                }}
-              >
-                {S.models.setDefault}
-              </Button>
-            )
-          ) : pendingUse.length > 0 ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={saving || changed || usageBusy}
-                    focusableWhenDisabled
-                    onClick={() => setConfirming("use")}
-                  />
-                }
-              >
-                {S.models.useModel}
-              </TooltipTrigger>
-              <TooltipContent>{S.models.useHint(pendingUse.map((t) => t.title))}</TooltipContent>
-            </Tooltip>
-          ) : (
-            heldUse.length > 0 && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={saving || changed || usageBusy}
-                      focusableWhenDisabled
-                      onClick={() => void submit("stopUsing")}
-                    />
-                  }
-                >
-                  {S.models.stopUsing}
-                </TooltipTrigger>
-                <TooltipContent>
-                  {S.models.stopUsingHint(heldUse.map((t) => t.title))}
-                </TooltipContent>
-              </Tooltip>
-            )
-          ))}
-      </div>
+    identity: identityFields,
+    // What the model is used for. A chat model becomes the default chat model: that writes the
+    // draft with it, so it waits for the draft to be valid, like Save. A tool model cannot hold a
+    // chat: "Use model" chooses it for every binding it can serve while one is still another
+    // model's (asked first), and once it holds them all "Stop using model" takes it off them (at
+    // once: it only takes this model off its own assignments). A binding names the saved model, so
+    // those wait while the draft holds unsaved edits. Each job one by one is the Default models'.
+    use: canEdit && !isNew && (chat || usage.length > 0) && (
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldTitle>{chat ? S.defaultModels.chatModel : S.models.useLabel}</FieldTitle>
+          <FieldDescription>
+            {chat
+              ? S.defaultModels.chatHint
+              : S.models.useJobs(
+                  (pendingUse.length > 0 ? pendingUse : heldUse).map((target) => target.title),
+                )}
+          </FieldDescription>
+        </FieldContent>
+        {chat && isDefault ? (
+          <Badge variant="secondary">{S.models.inUse}</Badge>
+        ) : chat ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={() => {
+              // It writes the draft with it, so the draft is checked first, as on Save.
+              if (check()) setConfirming("setDefault");
+            }}
+          >
+            {S.models.setDefault}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={saving || changed || usageBusy}
+            onClick={() => {
+              if (pendingUse.length > 0) setConfirming("use");
+              else void submit("stopUsing");
+            }}
+          >
+            {pendingUse.length > 0 ? S.models.useModel : S.models.stopUsing}
+          </Button>
+        )}
+      </Field>
     ),
     // The API key, with the vendor's key console beside its label.
     apiKey: (
@@ -4511,16 +3951,30 @@ function ModelDialog({
             </Link>
           )}
         </div>
-        <PasswordInput
-          id={idFor("key")}
-          value={form.apiKeyInput}
-          disabled={!canEdit}
-          onChange={(e) => set({ apiKeyInput: e.target.value, clearApiKey: false })}
-          className="font-mono"
-          autoComplete="off"
-          autoFocus={!isNew}
-          placeholder={apiKeyHint}
-        />
+        {/* The key and its test on one line: what is typed is what is tested, before it is saved. */}
+        <div className="flex items-center gap-2">
+          <PasswordInput
+            id={idFor("key")}
+            value={form.apiKeyInput}
+            disabled={!canEdit}
+            onChange={(e) => set({ apiKeyInput: e.target.value, clearApiKey: false })}
+            className="font-mono"
+            autoComplete="off"
+            autoFocus={!isNew}
+            placeholder={apiKeyHint}
+          />
+          {canEdit && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={testing || !form.modelId.trim()}
+              onClick={() => void runTest()}
+            >
+              {testing && <Spinner />}
+              {testing ? S.models.testing : S.models.testConnection}
+            </Button>
+          )}
+        </div>
         {envNote && <FieldDescription>{envNote}</FieldDescription>}
         {/* The stored key as the server masks it, when it was set, and the box that clears it. */}
         {form.credential?.apiKeyMasked && !form.apiKeyInput && (
@@ -4565,25 +4019,55 @@ function ModelDialog({
     // The base URL (required for custom / user-defined groups and the OpenAI-compatible
     // protocols — see baseUrlRequired). The end of the field shows the protocol path the client
     // appends to it, for every model and while the field is empty; for custom / user-defined
-    // groups that path IS the protocol picker (protocol-suffix.tsx), and Detect sits beside the
-    // label. No verdict is written under the field: both outcomes are toasts, and the path
+    // groups that path IS the protocol picker (protocol-suffix.tsx), and Detect follows the field. No verdict is written under the field: both outcomes are toasts, and the path
     // shows where the protocol ended up.
     baseUrl: (
       <Field data-invalid={shownErrors.baseUrl !== undefined || undefined}>
-        <div className="flex items-baseline justify-between gap-2">
-          <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
-            {S.models.baseUrl}
-          </FieldLabel>
-          {/* Always live: no API key is needed (the server falls back to the stored key and
-              then probes anonymously), and what goes wrong is said in a toast. */}
+        <FieldLabel htmlFor={idFor("url")} info={S.models.baseUrlSuffixTitle}>
+          {S.models.baseUrl}
+        </FieldLabel>
+        <div className="flex items-center gap-2">
+          <InputGroup>
+            <InputGroupInput
+              id={idFor("url")}
+              required={baseUrlRequired}
+              value={form.baseUrl}
+              disabled={!canEdit}
+              aria-invalid={shownErrors.baseUrl !== undefined || undefined}
+              // Editing the URL retires the previous run's verdict: it described the old
+              // endpoint, and leaving it up would keep asserting a result for a URL that is no
+              // longer in the field.
+              onChange={(e) => {
+                setDetectFailed(false);
+                set({ baseUrl: e.target.value });
+              }}
+              className="font-mono"
+              placeholder={baseUrlHint}
+            />
+            <InputGroupAddon align="inline-end">
+              {showProtocolPicker ? (
+                <ProtocolSuffixMenu
+                  value={protocolChoice}
+                  path={suffixLabel}
+                  detecting={detecting}
+                  tone={detectFailed ? "warn" : null}
+                  follow={followGroup}
+                  onPick={pickProtocol}
+                />
+              ) : (
+                <InputGroupText className="font-mono">{protocolPath}</InputGroupText>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
+          {/* Always live: no API key is needed (the server falls back to the stored key and then
+              probes anonymously), and what goes wrong is said in a toast. */}
           {showProtocolPicker && (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
                     type="button"
-                    variant="link"
-                    size="xs"
+                    variant="outline"
                     disabled={detecting}
                     focusableWhenDisabled
                     onClick={() => void detectFromButton()}
@@ -4597,38 +4081,6 @@ function ModelDialog({
             </Tooltip>
           )}
         </div>
-        <InputGroup>
-          <InputGroupInput
-            id={idFor("url")}
-            required={baseUrlRequired}
-            value={form.baseUrl}
-            disabled={!canEdit}
-            aria-invalid={shownErrors.baseUrl !== undefined || undefined}
-            // Editing the URL retires the previous run's verdict: it described the old
-            // endpoint, and leaving it up would keep asserting a result for a URL that is no
-            // longer in the field.
-            onChange={(e) => {
-              setDetectFailed(false);
-              set({ baseUrl: e.target.value });
-            }}
-            className="font-mono"
-            placeholder={baseUrlHint}
-          />
-          <InputGroupAddon align="inline-end">
-            {showProtocolPicker ? (
-              <ProtocolSuffixMenu
-                value={protocolChoice}
-                path={suffixLabel}
-                detecting={detecting}
-                tone={detectFailed ? "warn" : null}
-                follow={followGroup}
-                onPick={pickProtocol}
-              />
-            ) : (
-              <InputGroupText className="font-mono">{protocolPath}</InputGroupText>
-            )}
-          </InputGroupAddon>
-        </InputGroup>
         <FieldError>{shownErrors.baseUrl}</FieldError>
       </Field>
     ),
@@ -4844,7 +4296,7 @@ function ModelDialog({
       </Field>
     ),
   };
-  const folded = foldedSlots(isNew);
+  const folded = foldedSlots(isNew, baseUrlRequired);
   /** The blocks in view (`false`) or in the fold (`true`), in the dialog's order; absent ones skipped. */
   const slotNodes = (inFold: boolean) =>
     MODEL_DIALOG_SLOTS.filter((slot) => folded.has(slot) === inFold && slots[slot]).map((slot) => (
@@ -4865,7 +4317,25 @@ function ModelDialog({
           whole in the base URL field. */}
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{isNew ? S.models.addTitle : S.models.editTitle}</DialogTitle>
+          <DialogTitle>{isNew ? S.models.addTitle : modelLabel}</DialogTitle>
+          {/* A saved model's upstream id where a name stands over it, what it takes in, and its
+              maker's page. */}
+          {!isNew && (
+            <MetaLine>
+              {form.displayName?.trim() && (
+                <MetaLineItem className="font-mono">{form.modelId}</MetaLineItem>
+              )}
+              {form.vision && chat && <MetaLineItem>{S.models.visionBadge}</MetaLineItem>}
+              {showAudio && <MetaLineItem>{S.models.audioBadge}</MetaLineItem>}
+              {homepage && (
+                <MetaLineItem>
+                  <Link href={homepage} external variant="standalone">
+                    {S.models.homepage}
+                  </Link>
+                </MetaLineItem>
+              )}
+            </MetaLine>
+          )}
         </DialogHeader>
         <form
           noValidate
@@ -4881,74 +4351,8 @@ function ModelDialog({
         >
           <DialogBody>
             <FieldGroup>
-              {/* A saved model's identity as an Item: its maker's mark, its name, its upstream id
-                (when a display name stands above it) and its marks — the same ones its card
-                wears — with the model's page as the row's action. */}
-              {!isNew && (
-                <Item variant="muted" size="sm">
-                  <ItemMedia>
-                    <ModelMark provider={form.provider} modelId={form.modelId} name={modelLabel} />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>{modelLabel}</ItemTitle>
-                    {/* Tested on the trimmed value: clearing the name leaves an empty string,
-                      which is just as nameless. */}
-                    {form.displayName?.trim() && (
-                      <ItemDescription className="truncate font-mono">
-                        {form.modelId}
-                      </ItemDescription>
-                    )}
-                    {(isDefault ||
-                      inUseMark ||
-                      (form.vision && form.chatEligible !== false) ||
-                      showAudio ||
-                      isVisionModel) && (
-                      <div className="flex flex-wrap items-center gap-1 pt-1">
-                        {isDefault && <Badge>{S.models.default}</Badge>}
-                        {inUseMark && (
-                          <Tooltip>
-                            <TooltipTrigger render={<Badge variant="secondary" tabIndex={0} />}>
-                              {inUseMark.label}
-                            </TooltipTrigger>
-                            <TooltipContent>{inUseMark.title}</TooltipContent>
-                          </Tooltip>
-                        )}
-                        {form.vision && form.chatEligible !== false && (
-                          <Badge variant="outline">{S.models.visionBadge}</Badge>
-                        )}
-                        {showAudio && <Badge variant="outline">{S.models.audioBadge}</Badge>}
-                        {isVisionModel && (
-                          <Badge variant="outline">{S.models.visionModelBadge}</Badge>
-                        )}
-                      </div>
-                    )}
-                  </ItemContent>
-                  {homepage && (
-                    <ItemActions>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        nativeButton={false}
-                        render={<a href={homepage} target="_blank" rel="noopener noreferrer" />}
-                      >
-                        {S.models.homepage}
-                        <ExternalLinkIcon />
-                      </Button>
-                    </ItemActions>
-                  )}
-                </Item>
-              )}
-
-              {/* Adding a model: the identity fields alone are in view (the "get model ids" link
-                beside the id); everything else is in Details, since a new model follows its
-                group. */}
-              {isNew && identityFields}
-
-              {/* In view on a saved model: its actions, the API key and the base URL. */}
               {slotNodes(false)}
 
-              {/* Identity on a saved model: model id (renamable) + display name and group. */}
-              {!isNew && identityFields}
               {/* An entry pinned to a protocol the dialog cannot edit — a pin outside a custom-like
                 group or a client outside the picker's (a Penguin Go row the platform added, a
                 vLLM-adapter row in a custom group), or a pin from an older config: said as text.
@@ -4965,9 +4369,9 @@ function ModelDialog({
                   <FieldDescription>{S.models.clientTypeLocked(form.clientType)}</FieldDescription>
                 )}
 
-              {/* Details: the limits, the prices and the capability switches — and, when adding,
-                the connection overrides and the connectivity test too (foldedSlots). Closed on
-                every open; a wrong field inside it opens it. */}
+              {/* Details: what names a saved model, its base URL, the limits, the prices and the
+                capability switches, and when adding the key with its test too (foldedSlots). Closed
+                on every open; a wrong field inside it opens it. */}
               <DetailsFold open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}>
                 {isNew && addNote !== undefined && <FieldDescription>{addNote}</FieldDescription>}
                 {slotNodes(true)}

@@ -23,9 +23,12 @@
  * models shows the multimodal and tool groups, so the two lists cannot differ in order, names,
  * candidates or empty states.
  */
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
   Dialog,
   DialogClose,
@@ -34,15 +37,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
-  FieldTitle,
   InfoPopover,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupDescription,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Skeleton,
 } from "@prismshadow/penguin-kit";
 import { toastError } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -51,6 +56,7 @@ import {
   type ToolBinding,
   apiErrorText,
   notifyModelsChanged,
+  onModelsChanged,
   sameModelRef,
   S,
   useLocale,
@@ -122,7 +128,7 @@ export function usageTargets(
 export interface DefaultModelRow {
   key: string;
   title: string;
-  /** A line kept under the title: what this default is used for. */
+  /** A line under the title: what doesn't work while nothing is chosen, or what it is used for. */
   hint?: string;
   /** The picker. Absent: nothing can serve the row, and `empty` stands in its place. */
   control?: ReactNode;
@@ -134,66 +140,44 @@ export interface DefaultModelRow {
 export interface DefaultModelSection {
   key: string;
   title?: string;
-  /** A secondary group: its legend and names read quieter. */
-  quiet?: boolean;
   rows: readonly DefaultModelRow[];
 }
 
-/**
- * Each section as a FieldSet under its legend, a separator between them; a section with no rows
- * is left out. A row is a responsive Field: its name and hint, then its picker (or, when nothing
- * can serve it, why, and the way to the Models page).
- */
+/** Each section as an InsetGroup, a row for each default; a section with no rows is left out. */
 export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
-  const shown = sections.filter((section) => section.rows.length > 0);
   return (
-    <FieldGroup>
-      {shown.map((section, index) => (
-        <Fragment key={section.key}>
-          {index > 0 && <FieldSeparator />}
-          <FieldSet data-default-section={section.key}>
-            {section.title !== undefined && (
-              <FieldLegend variant={section.quiet === true ? "label" : "legend"}>
-                {section.title}
-              </FieldLegend>
-            )}
-            <FieldGroup>
+    <div className="flex flex-col gap-5">
+      {sections
+        .filter((section) => section.rows.length > 0)
+        .map((section) => (
+          <InsetGroup key={section.key} data-default-section={section.key}>
+            {section.title !== undefined && <InsetGroupLabel>{section.title}</InsetGroupLabel>}
+            <InsetGroupContent>
               {section.rows.map((row) => (
-                <Field key={row.key} orientation="responsive" data-default-row={row.key}>
-                  <FieldContent>
-                    <FieldTitle className={section.quiet === true ? "font-normal" : undefined}>
-                      {row.title}
-                    </FieldTitle>
-                    {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
-                  </FieldContent>
-                  <div className="min-w-0 @md/field-group:max-w-64 @md/field-group:min-w-64">
-                    {row.control ??
-                      (row.empty && (
-                        <FieldDescription>
-                          {row.empty.text}
-                          {row.empty.action && (
-                            <>
-                              {" "}
-                              <Button
-                                variant="link"
-                                size="xs"
-                                className="h-auto p-0"
-                                onClick={row.empty.action.onClick}
-                              >
-                                {row.empty.action.label}
-                              </Button>
-                            </>
-                          )}
-                        </FieldDescription>
-                      ))}
-                  </div>
-                </Field>
+                <Item key={row.key} data-default-row={row.key}>
+                  <ItemContent>
+                    <ItemTitle>{row.title}</ItemTitle>
+                    {(row.empty ?? row.hint) !== undefined && (
+                      <ItemDescription>{row.empty?.text ?? row.hint}</ItemDescription>
+                    )}
+                  </ItemContent>
+                  <ItemActions>
+                    {row.control !== undefined ? (
+                      <div className="w-64 max-w-full">{row.control}</div>
+                    ) : (
+                      row.empty?.action && (
+                        <Button size="sm" variant="outline" onClick={row.empty.action.onClick}>
+                          {row.empty.action.label}
+                        </Button>
+                      )
+                    )}
+                  </ItemActions>
+                </Item>
               ))}
-            </FieldGroup>
-          </FieldSet>
-        </Fragment>
-      ))}
-    </FieldGroup>
+            </InsetGroupContent>
+          </InsetGroup>
+        ))}
+    </div>
   );
 }
 
@@ -203,7 +187,7 @@ const refKey = (model: ModelRefDto) => JSON.stringify([model.provider, model.mod
 export interface DefaultModelGroups {
   chat: DefaultModelSection;
   multimodal: DefaultModelSection;
-  /** Web search, page reading and other plugins' bindings: shown quieter. */
+  /** Web search, page reading and other plugins' bindings. */
   tools: DefaultModelSection;
 }
 
@@ -224,8 +208,8 @@ export function useDefaultModelRows({
   userId: string | null;
   owner: boolean;
   active: boolean;
-  /** Where a row nothing can serve sends the reader: the Models page. */
-  onOpenModels: () => void;
+  /** Where a row nothing can serve sends the reader: the Models page. Absent there. */
+  onOpenModels?: (() => void) | undefined;
 }) {
   const { locale } = useLocale();
   const tools = useToolBindings(active ? projectId : null, null);
@@ -278,7 +262,9 @@ export function useDefaultModelRows({
   const byKey = new Map(models.map((m) => [refKey(m), m]));
   const empty: DefaultModelRow["empty"] = {
     text: S.defaultModels.empty,
-    action: { label: S.defaultModels.emptyAction, onClick: onOpenModels },
+    ...(onOpenModels && {
+      action: { label: S.defaultModels.emptyAction, onClick: onOpenModels },
+    }),
   };
   const pickerRow = (
     key: string,
@@ -311,11 +297,11 @@ export function useDefaultModelRows({
               title={title}
               models={choices}
               value={value ?? null}
-              emptyLabel={options.emptyLabel ?? S.voice.unbound}
+              emptyLabel={options.emptyLabel ?? S.defaultModels.choose}
               {...(options.emptyModel !== undefined ? { emptyModel: options.emptyModel } : {})}
               disabled={busy}
               onChange={onPick}
-              onOpenModels={onOpenModels}
+              {...(onOpenModels ? { onOpenModels } : {})}
               {...(options.onClear && owner ? { onClear: options.onClear } : {})}
               {...(options.clearLabel !== undefined ? { clearLabel: options.clearLabel } : {})}
             />
@@ -330,6 +316,8 @@ export function useDefaultModelRows({
     : undefined;
   const bindingRow = (binding: ToolBinding): DefaultModelRow => {
     const follows = binding.key === TEXT_ROW && isMultimodalBinding(binding);
+    const without =
+      S.defaultModels.without[binding.key] ?? S.defaultModels.withoutTool(binding.title[locale]);
     return pickerRow(
       binding.key,
       binding.title[locale],
@@ -339,6 +327,7 @@ export function useDefaultModelRows({
         if (!sameModelRef(model, binding.model)) void tools.bind(binding.key, model);
       },
       {
+        ...(binding.model || (follows && defaultChat) ? {} : { hint: without }),
         ...(binding.model ? { onClear: () => void tools.bind(binding.key, null) } : {}),
         ...(follows && defaultChat
           ? {
@@ -362,7 +351,10 @@ export function useDefaultModelRows({
           models.filter(servesVision),
           table?.visionModel,
           (model) => void chooseVision(model),
-          { purpose: "chat" },
+          {
+            purpose: "chat",
+            ...(table?.visionModel ? {} : { hint: S.defaultModels.without.vision! }),
+          },
         ),
       ];
     }
@@ -389,7 +381,6 @@ export function useDefaultModelRows({
         tools: {
           key: "tools",
           title: S.defaultModels.tools,
-          quiet: true,
           rows: bindings.filter((b) => !isMultimodalBinding(b)).map(bindingRow),
         },
       }
@@ -408,6 +399,57 @@ export function useDefaultModelRows({
     },
     sections,
   };
+}
+
+/** Every default on the Models page, beside its list. Each choice is written as it is made. */
+export function DefaultModelsPane({
+  projectId,
+  userId,
+  owner,
+  onChanged,
+}: {
+  projectId: string;
+  userId: string | null;
+  owner: boolean;
+  /** The Project's table is another one now. */
+  onChanged: () => void;
+}) {
+  const { sections, tableError, toolsError, reload } = useDefaultModelRows({
+    projectId,
+    userId,
+    owner,
+    active: true,
+  });
+  const latest = useRef(onChanged);
+  latest.current = onChanged;
+  useEffect(
+    () =>
+      onModelsChanged((changed) => {
+        if (changed === projectId) latest.current();
+      }),
+    [projectId],
+  );
+  const failed = tableError || toolsError;
+  return (
+    <section className="flex flex-col gap-4">
+      {!owner && <InsetGroupDescription>{S.defaultModels.paneHintMember}</InsetGroupDescription>}
+      {failed && (
+        <Alert variant="destructive">
+          <AlertDescription>{failed}</AlertDescription>
+          <AlertAction>
+            <Button size="sm" variant="outline" onClick={reload}>
+              {S.common.retry}
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+      {sections ? (
+        <DefaultModelSections sections={[sections.chat, sections.multimodal, sections.tools]} />
+      ) : (
+        !failed && <Skeleton className="h-60" />
+      )}
+    </section>
+  );
 }
 
 export function ProjectDefaultModelsDialog({

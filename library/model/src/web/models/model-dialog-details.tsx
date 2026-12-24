@@ -4,11 +4,11 @@
  *
  * Both dialogs fold the fields a model rarely changes after it is set up: the context window and
  * the max output length, pricing, fast mode, and the thinking levels the pickers list.
- * Only the add dialog offers vision and audio switches with manual detection. It
- * shows by default only what names the model — its id, display name and group — and also folds
- * the connection overrides (API key, base URL with its protocol and Detect) and the connectivity
- * test: a new model follows its group's connection, so those are overrides. The settings dialog
- * keeps the API key and base URL in view.
+ * Only the add dialog offers vision and audio switches with manual detection. The add dialog shows
+ * what names the model — its id, display name and provider — and also folds the key with its
+ * connectivity test and the base URL with its protocol and Detect: a new model follows its
+ * provider's connection, so those are overrides. The settings dialog has the name in its title, so
+ * it shows the key with its test, then what the model is used for, and folds the rest.
  *
  * The fold starts closed every time a dialog opens; nothing remembers it. The dialog's Save stays
  * disabled while a field is wrong, so a wrong field inside the closed fold opens it: Save is never
@@ -21,11 +21,11 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 /** A block of a model dialog below its identity fields. */
 export type ModelDialogSlot =
-  /**
-   * The row of model actions: the connectivity test (and, on a saved model, default, default for
-   * the multimodal operations it can serve, and remove).
-   */
-  | "actions"
+  /** The upstream id, the display name and the provider. */
+  | "identity"
+  /** What a saved model is used for: the default chat model, or the jobs a tool model serves. */
+  | "use"
+  /** The API key, with the connectivity test on its line. */
   | "apiKey"
   | "baseUrl"
   /** Context window and max output length. */
@@ -38,8 +38,9 @@ export type ModelDialogSlot =
 
 /** The blocks in the order the dialog shows them, wherever each is placed. */
 export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
-  "actions",
   "apiKey",
+  "use",
+  "identity",
   "baseUrl",
   "limits",
   "pricing",
@@ -61,9 +62,9 @@ const FIELD_ORDER: readonly ModelDialogField[] = [
   "output",
 ];
 
-/** Where each validated field sits; the model id is an identity field, never folded. */
-const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot | null>> = {
-  modelId: null,
+/** Where each validated field sits. */
+const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot>> = {
+  modelId: "identity",
   baseUrl: "baseUrl",
   contextWindow: "limits",
   maxTokens: "limits",
@@ -72,13 +73,17 @@ const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot | null>> = {
   output: "pricing",
 };
 
-/** The blocks inside the fold: the add dialog folds the connection and the test as well. */
-export function foldedSlots(isNew: boolean): ReadonlySet<ModelDialogSlot> {
-  return new Set<ModelDialogSlot>(
-    isNew
-      ? ["actions", "apiKey", "baseUrl", "limits", "pricing", "capabilities", "thinking"]
-      : ["limits", "pricing", "capabilities", "thinking"],
-  );
+/**
+ * The blocks inside the fold. A new model shows what names it, a saved one its key and its use; a
+ * base URL nothing else supplies is in view in both.
+ */
+export function foldedSlots(
+  isNew: boolean,
+  baseUrlRequired: boolean,
+): ReadonlySet<ModelDialogSlot> {
+  const inView = new Set<ModelDialogSlot>(isNew ? ["identity"] : ["apiKey", "use"]);
+  if (baseUrlRequired) inView.add("baseUrl");
+  return new Set(MODEL_DIALOG_SLOTS.filter((slot) => !inView.has(slot)));
 }
 
 /**
@@ -88,13 +93,12 @@ export function foldedSlots(isNew: boolean): ReadonlySet<ModelDialogSlot> {
 export function foldedErrors(
   errors: Partial<Record<ModelDialogField, string>>,
   isNew: boolean,
+  baseUrlRequired: boolean,
 ): ModelDialogField[] {
-  const folded = foldedSlots(isNew);
-  return FIELD_ORDER.filter((field) => {
-    if (errors[field] === undefined) return false;
-    const slot = FIELD_SLOT[field];
-    return slot !== null && folded.has(slot);
-  });
+  const folded = foldedSlots(isNew, baseUrlRequired);
+  return FIELD_ORDER.filter(
+    (field) => errors[field] !== undefined && folded.has(FIELD_SLOT[field]),
+  );
 }
 
 /**

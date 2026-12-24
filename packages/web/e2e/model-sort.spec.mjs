@@ -1,16 +1,16 @@
 /**
- * The gear on a models-page group header, driven in a browser (the unit suites render it to
- * static markup and cannot press anything):
+ * The "…" menu of a provider on the Models page, driven in a browser (the unit suites render it
+ * to static markup and cannot press anything):
  *
- * - With nothing chosen, a group lists its models by the price billed now, low to high, so its
+ * - With nothing chosen, a provider lists its models by the price billed now, low to high, so its
  *   free models lead.
- * - The gear opens a menu from the keyboard, its focus on the first sort with the current one
+ * - The button opens a menu from the keyboard, its focus on the first sort with the current one
  *   checked; the arrows walk it, Enter picks "Name (A→Z)", the menu closes and focus is back on
- *   the gear. The group then lists its models by name, digit runs read as numbers.
- * - The choice survives a reload, and leaves the other groups on price.
- * - Escape closes the menu onto the gear, but not after the mouse pressed it: the next Space would
- *   open it again. "Group settings…" still opens the group settings dialog, which hands focus back
- *   to the gear when it closes.
+ *   it. The provider then lists its models by name, digit runs read as numbers.
+ * - The choice survives a reload, and leaves the other providers on price.
+ * - Escape closes the menu onto its button, but not after the mouse pressed it: the next Space would
+ *   open it again. "Provider settings…" opens the settings dialog, which hands focus back
+ *   to the button when it closes.
  * - Picking "Price (low to high)" again restores the first order.
  */
 import { test, expect } from "@playwright/test";
@@ -19,34 +19,32 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 
-/** The name and the Free tag of every card in a group's section, in the order shown. */
-const cards = (section) =>
-  section.evaluate((el) =>
-    [...el.querySelectorAll("[data-model]")].map((card) => ({
-      name: card.querySelector('[data-slot="entity-card-title"]').textContent.trim(),
-      free: [...card.querySelectorAll('[data-slot="badge"]')].some(
-        (badge) => badge.textContent.trim() === "Free",
-      ),
+/** The name of every row on screen, and whether its price reads Free, in the order shown. */
+const models = (page) =>
+  page.locator("[data-provider]").evaluate((el) =>
+    [...el.querySelectorAll("[data-model]")].map((row) => ({
+      name: row.querySelector('[data-slot="table-row-button"]').textContent.trim(),
+      free: row.lastElementChild.textContent.trim() === "Free",
     })),
   );
 
-test("models: a group's gear sorts its models and still opens its settings", async ({ page }) => {
+test("models: a provider's menu sorts its models and opens its settings", async ({ page }) => {
   await provisionAndLogin(page.request, "modelsortuser", "password123");
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/models`);
 
-  const openRouter = page.getByRole("button", { name: /^OpenRouter\s*\d+ models/ });
-  await openRouter.click();
-  const section = page.locator('[data-group="openrouter"]');
-  const byPrice = await cards(section);
+  /** Opens a provider from the list, and reads its models. */
+  const open = async (id) => {
+    await page.locator(`[data-group="${id}"] button`).click();
+    await expect(page.locator(`[data-provider="${id}"] [data-model]`).first()).toBeVisible();
+    return models(page);
+  };
+  const tokenDanceByPrice = await open("tokendance");
+  const byPrice = await open("openrouter");
   expect(byPrice.length, "OpenRouter holds the catalog's rows").toBeGreaterThan(3);
-  const firstPaid = byPrice.findIndex((card) => !card.free);
+  const firstPaid = byPrice.findIndex((row) => !row.free);
   expect(firstPaid, "a free model leads the default order").toBeGreaterThan(0);
-  expect(byPrice.slice(firstPaid).some((card) => card.free)).toBe(false);
-  const tokenDanceHeader = page.getByRole("button", { name: /^TokenDance\s*\d+ models/ });
-  await tokenDanceHeader.click();
-  const tokenDance = page.locator('[data-group="tokendance"]');
-  const tokenDanceByPrice = await cards(tokenDance);
+  expect(byPrice.slice(firstPaid).some((row) => row.free)).toBe(false);
 
   // Keyboard: open, walk, pick.
   const gear = page.getByRole("button", { name: "More actions OpenRouter", exact: true });
@@ -71,15 +69,16 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   await expect(gear).toBeFocused();
 
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-  const byName = (await cards(section)).map((card) => card.name);
+  const byName = (await models(page)).map((row) => row.name);
   expect(byName).toEqual([...byName].sort(collator.compare));
-  expect(byName).not.toEqual(byPrice.map((card) => card.name));
+  expect(byName).not.toEqual(byPrice.map((row) => row.name));
 
-  // Remembered in this browser, for this group alone.
+  // Remembered in this browser, for this provider alone; so is the provider.
   await page.reload();
   await expect(gear).toBeVisible();
-  expect((await cards(section)).map((card) => card.name)).toEqual(byName);
-  expect(await cards(tokenDance)).toEqual(tokenDanceByPrice);
+  expect((await models(page)).map((row) => row.name)).toEqual(byName);
+  expect(await open("tokendance")).toEqual(tokenDanceByPrice);
+  await open("openrouter");
   await gear.click();
   await expect(byNameItem).toHaveAttribute("aria-checked", "true");
   await expect(priceAsc).toHaveAttribute("aria-checked", "false");
@@ -91,15 +90,15 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   await page.keyboard.press("Space");
   await expect(gear).toHaveAttribute("aria-expanded", "false");
 
-  // By key Escape closes onto the gear; Group settings… opens the dialog as the gear used to.
+  // By key Escape closes onto the gear; Provider settings… opens the dialog.
   await gear.press("Enter");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(gear).toBeFocused();
   await gear.press("Enter");
-  await menu.getByRole("menuitem", { name: "Group settings…" }).press("Enter");
-  const dialog = page.getByRole("dialog", { name: "OpenRouter group settings" });
+  await menu.getByRole("menuitem", { name: "Provider settings…" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "OpenRouter settings" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -109,5 +108,5 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   await gear.click();
   await priceAsc.click();
   await expect(menu).toBeHidden();
-  expect(await cards(section)).toEqual(byPrice);
+  expect(await models(page)).toEqual(byPrice);
 });
