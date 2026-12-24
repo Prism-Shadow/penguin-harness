@@ -66,12 +66,13 @@ function addPages(
         });
       // A page that links the shared components' stylesheet gets no base stylesheet, as in the
       // app (lib/workbench-theme.ts): its unlayered rules would beat the components' layered ones.
-      const baseSheet = usesKit(dir) || /<link\b[^>]*\bdata-penguin-ui\b/.test(document)
-        ? ""
-        : '<link rel="stylesheet" data-workbench-base href="' +
-          base +
-          prefix +
-          '/workbench-ui.css">';
+      const baseSheet =
+        usesKit(dir) || /<link\b[^>]*\bdata-penguin-ui\b/.test(document)
+          ? ""
+          : '<link rel="stylesheet" data-workbench-base href="' +
+            base +
+            prefix +
+            '/workbench-ui.css">';
       content = document.replace(
         "<head>",
         "<head>" +

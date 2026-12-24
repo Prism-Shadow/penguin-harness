@@ -113,11 +113,9 @@ it("leaves out what is wrong and keeps the rest", () => {
 });
 
 it("is said by the built-in apps with one and the same helper", () => {
-  const said = [
-    "use-bento-slides/workbenches/slides",
-    "multimodal-tools/workbenches/images",
-  ].map((app) =>
-    readFileSync(new URL(`../../../plugins/${app}/ui/title-row.js`, import.meta.url), "utf8"),
+  const said = ["use-bento-slides/workbenches/slides", "multimodal-tools/workbenches/images"].map(
+    (app) =>
+      readFileSync(new URL(`../../../plugins/${app}/ui/title-row.js`, import.meta.url), "utf8"),
   );
   expect(new Set(said).size).toBe(1);
 });
