@@ -1,0 +1,63 @@
+{
+  "round": "0003-gdn-lean",
+  "stage": "R3",
+  "config": {
+    "model": "Qwen3.8-27B-bf16",
+    "method": "LoRA r=16 alpha=32 on 256 decoder linears; base frozen and replicated",
+    "devices": "single node, 2 x Ascend 950PR, HCCL",
+    "seq_len": 1024,
+    "micro_batch": 1,
+    "grad_accum": 1,
+    "timed_steps": 8,
+    "warmup_steps": 2,
+    "seed": 1234
+  },
+  "attempts": [
+    {
+      "tag": "r3_gdn_lean",
+      "commit": "rsi:30_gdn_lean",
+      "step_time_ms": 1059.256,
+      "tokens_per_s": 1933.4,
+      "mfu": 0.6386,
+      "peak_hbm_gb": 106.66,
+      "comm_stall_pct": null,
+      "loss_first": 12.945992,
+      "loss_last": 12.652463,
+      "status": "ok",
+      "decision": "kept"
+    },
+    {
+      "tag": "r3_gdn_lean_confirm",
+      "commit": "rsi:30_gdn_lean",
+      "step_time_ms": 1057.794,
+      "tokens_per_s": 1936.1,
+      "mfu": 0.6395,
+      "peak_hbm_gb": 106.66,
+      "comm_stall_pct": null,
+      "loss_first": 12.948950,
+      "loss_last": 12.654119,
+      "status": "ok",
+      "decision": "confirmed"
+    }
+  ],
+  "baseline_tag": "r2_ddp_replicate",
+  "baseline_step_time_ms": 1106.055,
+  "kept_tag": "r3_gdn_lean",
+  "kept_step_time_ms": 1059.256,
+  "delta_pct": -4.2,
+  "keep_threshold_pct": 3.0,
+  "numerical_equivalence": {
+    "forward": "bitwise equal to the reference on production shapes",
+    "dq": 0.0,
+    "dk_max_abs": 1.5e-05,
+    "dk_rel": 7.6e-05,
+    "dv": 0.0,
+    "dg": 3.7e-08,
+    "dbeta": 3.0e-08,
+    "isolated_layer_ms": {
+      "reference": 13.07,
+      "changes_1_5": 11.85
+    }
+  },
+  "verdict": "R3 kept"
+}

@@ -1,0 +1,37 @@
+W1121 04:42:37.942000 945207 site-packages/torch/distributed/run.py:852]
+W1121 04:42:37.942000 945207 site-packages/torch/distributed/run.py:852] *****************************************
+W1121 04:42:37.942000 945207 site-packages/torch/distributed/run.py:852] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+W1121 04:42:37.942000 945207 site-packages/torch/distributed/run.py:852] *****************************************
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights: 100%|██████████| 851/851 [00:00<00:00, 12438.33it/s]
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights: 100%|██████████| 851/851 [00:00<00:00, 10393.91it/s]
+[rsi] fsdp block class=Qwen3_5DecoderLayer count=64
+[2026-11-21 04:43:09] [WARNING] [945288] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[2026-11-21 04:43:26] [INFO] [945490] profiler.py: Start parsing profiling data in sync mode at: /opt/ascend-train-rsi/prof_r1/b22315e20138_945289_20261121044309552_ascend_pt
+|[2026-11-21 04:43:26] [INFO] [945499] profiler.py: Start parsing profiling data in sync mode at: /opt/ascend-train-rsi/prof_r1/b22315e20138_945288_20261121044309671_ascend_pt
+|//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||//--\\||/-/[2026-11-21 04:44:07] [INFO] [945514] profiler.py: CANN profiling data parsed in a total time of 0:00:41.036916
+-\[2026-11-21 04:44:08] [INFO] [945505] profiler.py: CANN profiling data parsed in a total time of 0:00:42.022848
+\|/|/--\\||//--\\||/[2026-11-21 04:44:19] [INFO] [945499] profiler.py: All profiling data parsed in a total time of 0:00:53.017792
+-{"status": "ok", "step_time_ms": 2471.377, "tokens_per_s": 828.7, "mfu": 0.1369, "peak_hbm_gb": 90.49, "comm_stall_pct": null, "loss_first": 12.946851, "loss_last": 12.818747, "lora_modules": 256, "params_b": 13.488}
+[2026-11-21 04:44:20] [INFO] [945490] profiler.py: All profiling data parsed in a total time of 0:00:53.934307

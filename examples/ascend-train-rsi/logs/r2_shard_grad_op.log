@@ -1,0 +1,206 @@
+W1121 04:47:22.998000 947114 site-packages/torch/distributed/run.py:852]
+W1121 04:47:22.998000 947114 site-packages/torch/distributed/run.py:852] *****************************************
+W1121 04:47:22.998000 947114 site-packages/torch/distributed/run.py:852] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+W1121 04:47:22.998000 947114 site-packages/torch/distributed/run.py:852] *****************************************
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:  62%|██████▏   | 528/851 [00:00<00:00, 5273.78it/s]Loading weights: 100%|██████████| 851/851 [00:00<00:00, 7233.38it/s]
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights: 100%|██████████| 851/851 [00:00<00:00, 10591.05it/s]
+[rsi] fsdp block class=Qwen3_5DecoderLayer count=64
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+E1121 04:47:53.661376 947195 ../torch_npu/csrc/core/npu/NPUCachingAllocator.cpp:1380] [rank:0] NPU out of memory. Tried to allocate 734.00 MiB (NPU 0; 123.16 GiB total capacity; 120.88 GiB already allocated; 120.88 GiB current active; 710.59 MiB free; 121.30 GiB reserved in total by PyTorch).If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.
+[rank0]: Traceback (most recent call last):
+[rank0]:   File "/opt/ascend-train-rsi/train_step.py", line 281, in <module>
+[rank0]:     main()
+[rank0]:   File "/opt/ascend-train-rsi/train_step.py", line 239, in main
+[rank0]:     out = model(input_ids=ids, labels=ids)
+[rank0]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank0]:     return self._call_impl(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank0]:     return forward_call(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py", line 858, in forward
+[rank0]:     output = self._fsdp_wrapped_module(*args, **kwargs)
+[rank0]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank0]:     return self._call_impl(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank0]:     return forward_call(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/generic.py", line 943, in wrapper
+[rank0]:     output = func(self, *args, **kwargs)
+[rank0]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py", line 1698, in forward
+[rank0]:     outputs: BaseModelOutputWithPast = self.model(
+[rank0]:                                        ^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank0]:     return self._call_impl(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank0]:     return forward_call(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/generic.py", line 1081, in wrapper
+[rank0]:     output = func(self, *args, **kwargs)
+[rank0]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/output_capturing.py", line 361, in wrapper
+[rank0]:     outputs = func(self, *args, **kwargs)
+[rank0]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py", line 1273, in forward
+[rank0]:     hidden_states = decoder_layer(
+[rank0]:                     ^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank0]:     return self._call_impl(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank0]:     return forward_call(*args, **kwargs)
+[rank0]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py", line 844, in forward
+[rank0]:     args, kwargs = _pre_forward(
+[rank0]:                    ^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 386, in _pre_forward
+[rank0]:     unshard_fn(state, handle)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 421, in _pre_forward_unshard
+[rank0]:     _unshard(state, handle, state._unshard_stream, state._pre_unshard_stream)
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 305, in _unshard
+[rank0]:     handle.unshard()
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 1384, in unshard
+[rank0]:     unsharded_flat_param = self._alloc_padded_unsharded_flat_param()
+[rank0]:                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 1411, in _alloc_padded_unsharded_flat_param
+[rank0]:     _alloc_storage(unsharded_flat_param, flat_param._padded_unsharded_size)  # type: ignore[attr-defined]
+[rank0]:     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 184, in _alloc_storage
+[rank0]:     tensor._typed_storage()._resize_(size.numel())
+[rank0]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/storage.py", line 1261, in _resize_
+[rank0]:     self._untyped_storage.resize_(size * self._element_size())
+[rank0]: torch.OutOfMemoryError: NPU out of memory. Tried to allocate 734.00 MiB (NPU 0; 123.16 GiB total capacity; 120.88 GiB already allocated; 120.88 GiB current active; 710.59 MiB free; 121.30 GiB reserved in total by PyTorch).If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.
+E1121 04:47:53.712868 947196 ../torch_npu/csrc/core/npu/NPUCachingAllocator.cpp:1380] [rank:1] NPU out of memory. Tried to allocate 734.00 MiB (NPU 1; 123.16 GiB total capacity; 120.88 GiB already allocated; 120.88 GiB current active; 719.93 MiB free; 121.30 GiB reserved in total by PyTorch).If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.
+[rank1]: Traceback (most recent call last):
+[rank1]:   File "/opt/ascend-train-rsi/train_step.py", line 281, in <module>
+[rank1]:     main()
+[rank1]:   File "/opt/ascend-train-rsi/train_step.py", line 239, in main
+[rank1]:     out = model(input_ids=ids, labels=ids)
+[rank1]:           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank1]:     return self._call_impl(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank1]:     return forward_call(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py", line 858, in forward
+[rank1]:     output = self._fsdp_wrapped_module(*args, **kwargs)
+[rank1]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank1]:     return self._call_impl(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank1]:     return forward_call(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/generic.py", line 943, in wrapper
+[rank1]:     output = func(self, *args, **kwargs)
+[rank1]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py", line 1698, in forward
+[rank1]:     outputs: BaseModelOutputWithPast = self.model(
+[rank1]:                                        ^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank1]:     return self._call_impl(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank1]:     return forward_call(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/generic.py", line 1081, in wrapper
+[rank1]:     output = func(self, *args, **kwargs)
+[rank1]:              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/utils/output_capturing.py", line 361, in wrapper
+[rank1]:     outputs = func(self, *args, **kwargs)
+[rank1]:               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/transformers/models/qwen3_5/modeling_qwen3_5.py", line 1273, in forward
+[rank1]:     hidden_states = decoder_layer(
+[rank1]:                     ^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1776, in _wrapped_call_impl
+[rank1]:     return self._call_impl(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/nn/modules/module.py", line 1787, in _call_impl
+[rank1]:     return forward_call(*args, **kwargs)
+[rank1]:            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/fully_sharded_data_parallel.py", line 844, in forward
+[rank1]:     args, kwargs = _pre_forward(
+[rank1]:                    ^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 386, in _pre_forward
+[rank1]:     unshard_fn(state, handle)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 421, in _pre_forward_unshard
+[rank1]:     _unshard(state, handle, state._unshard_stream, state._pre_unshard_stream)
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_runtime_utils.py", line 305, in _unshard
+[rank1]:     handle.unshard()
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 1384, in unshard
+[rank1]:     unsharded_flat_param = self._alloc_padded_unsharded_flat_param()
+[rank1]:                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/fsdp/_flat_param.py", line 1411, in _alloc_padded_unsharded_flat_param
+[rank1]:     _alloc_storage(unsharded_flat_param, flat_param._padded_unsharded_size)  # type: ignore[attr-defined]
+[rank1]:     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/utils.py", line 184, in _alloc_storage
+[rank1]:     tensor._typed_storage()._resize_(size.numel())
+[rank1]:   File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/storage.py", line 1261, in _resize_
+[rank1]:     self._untyped_storage.resize_(size * self._element_size())
+[rank1]: torch.OutOfMemoryError: NPU out of memory. Tried to allocate 734.00 MiB (NPU 1; 123.16 GiB total capacity; 120.88 GiB already allocated; 120.88 GiB current active; 719.93 MiB free; 121.30 GiB reserved in total by PyTorch).If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.
+[ERROR] 2026-11-21-04:47:59 (PID:947196, Device:1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+[ERROR] 2026-11-21-04:48:00 (PID:947195, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+W1121 04:48:05.452000 947114 site-packages/torch/distributed/elastic/multiprocessing/api.py:1010] Sending process 947195 closing signal SIGTERM
+E1121 04:48:05.616000 947114 site-packages/torch/distributed/elastic/multiprocessing/api.py:984] failed (exitcode: 1) local_rank: 1 (pid: 947196) of binary: /opt/miniconda3/envs/ascend/bin/python3.11
+Traceback (most recent call last):
+  File "/opt/miniconda3/envs/ascend/bin/torchrun", line 6, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/elastic/multiprocessing/errors/__init__.py", line 362, in wrapper
+    return f(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/run.py", line 991, in main
+    run(args)
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/run.py", line 982, in run
+    elastic_launch(
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/launcher/api.py", line 170, in __call__
+    return launch_agent(self._config, self._entrypoint, list(args))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/distributed/launcher/api.py", line 317, in launch_agent
+    raise ChildFailedError(
+torch.distributed.elastic.multiprocessing.errors.ChildFailedError:
+============================================================
+/opt/ascend-train-rsi/train_step.py FAILED
+------------------------------------------------------------
+Failures:
+[1]:
+  time      : 2026-11-21_04:48:05
+  host      : b22315e20138
+  rank      : 0 (local_rank: 0)
+  exitcode  : -15 (pid: 947195)
+  error_file: <N/A>
+  traceback : Signal 15 (SIGTERM) received by PID 947195
+------------------------------------------------------------
+Root Cause (first observed failure):
+[0]:
+  time      : 2026-11-21_04:48:05
+  host      : b22315e20138
+  rank      : 1 (local_rank: 1)
+  exitcode  : 1 (pid: 947196)
+  error_file: <N/A>
+  traceback : To enable traceback see: https://pytorch.org/docs/stable/elastic/errors.html
+============================================================
+[ERROR] 2026-11-21-04:48:05 (PID:947114, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
