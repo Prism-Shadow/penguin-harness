@@ -158,6 +158,9 @@ describe("what asks for a hand", () => {
 
   it("is counted for the row above the board, and a closed ticket asks for nothing", () => {
     expect(showCounts(res, about)).toEqual({ all: 6, blocked: 2, overdue: 1, mine: 2 });
+    // A closed ticket may still carry its reason; it is held up no more.
+    const shut = ticket({ ticketId: "shut", status: "done", blocked: "no key" });
+    expect(showCounts(board({ done: [shut] }), about)).toMatchObject({ all: 1, blocked: 0 });
     // The reader's own ticket that is held up by somebody else waits for that person.
     const own = ticket({
       ticketId: "own",

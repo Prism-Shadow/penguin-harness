@@ -72,7 +72,7 @@ export function isShown(
   show: TicketShow,
   { me, todayKey }: { me: string | null; todayKey: string },
 ): boolean {
-  if (show === "blocked") return isBlocked(t);
+  if (show === "blocked") return isOpen(t.status) && isBlocked(t);
   if (show === "overdue") return isOpen(t.status) && isOverdue(t.due, todayKey);
   if (show === "mine") return waitsForMe(t, me);
   return true;

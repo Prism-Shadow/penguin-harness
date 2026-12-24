@@ -8,6 +8,9 @@ import { toast } from "@prismshadow/penguin-kit";
 
 import { S, api, offerUndo } from "@prismshadow/penguin-web/internal";
 
+/** Undos go one after the other: the older of two moves can be taken back once the newer one is. */
+let lastUndo: Promise<unknown> = Promise.resolve();
+
 /**
  * Moves it and offers the way back at once, before the server has answered: the reader sees the
  * mistake then. A write that fails takes the offer away again and throws.
@@ -48,11 +51,21 @@ export async function moveTicket({
   const withdraw = offerUndo(said, async () => {
     undoing = true;
     draw?.(ticket.status);
-    try {
-      await written;
-      const undone = await api.undoOrgTicketMove(projectId, orgId, ticket.ticketId, {
+    const before = lastUndo;
+    const undoes = (async () => {
+      await before;
+      // A move that was refused is said by whoever asked for it: there is nothing to take back.
+      const moved = await written.catch(() => null);
+      if (moved === null) return null;
+      return api.undoOrgTicketMove(projectId, orgId, ticket.ticketId, {
         status: ticket.status,
+        movedAt: moved.history.findLast((entry) => entry.action === "moved")?.at ?? "",
       });
+    })();
+    lastUndo = undoes.catch(() => {});
+    try {
+      const undone = await undoes;
+      if (undone === null) return;
       if (undone.ticket.running && !ticket.running) {
         toast.warning(S.company.tickets.undoneRunning(ticket.title));
       } else if (undone.told.length > 0) {

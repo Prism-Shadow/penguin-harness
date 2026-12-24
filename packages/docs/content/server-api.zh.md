@@ -810,7 +810,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | GET / POST | `/:orgId/tickets` | 按列组织的看板，附无法解析的文件 / 创建工单 |
 | GET / PUT | `/:orgId/tickets/:ticketId` | 工单详情 / 更新工单 |
 | POST | `/:orgId/tickets/:ticketId/move` | `{status, reason?}`；移动到 `rejected` 时必须给出原因 |
-| POST | `/:orgId/tickets/:ticketId/undo-move` | 撤销你的上一次移动：`status` 是移动前所在的列。返回 `ticket` 和 `told`（巡检已经列出这次移动的员工）。之后工单又被改过时返回 `409 ticket_changed` |
+| POST | `/:orgId/tickets/:ticketId/undo-move` | 撤销你的一次移动：`status` 是移动前所在的列，`movedAt` 是它在 `history` 中那条记录的 `at`。返回 `ticket` 和 `told`（巡检已经列出这次移动的员工）。这次移动已不是工单的最后一次改动时返回 `409 ticket_changed` |
 | POST | `/:orgId/tickets/:ticketId/block` | `{reason, by?}`，`by` 是工单 id 或主体；工单仍留在原列 |
 | POST | `/:orgId/tickets/:ticketId/unblock` | 解除阻塞 |
 | POST | `/:orgId/tickets/:ticketId/progress` | `{text}`：向 `## Progress` 追加一句纯文本 |

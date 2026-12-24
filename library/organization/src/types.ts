@@ -673,10 +673,12 @@ export interface OrgTicketMoveRequest {
   reason?: string;
 }
 
-/** Takes the last move back. */
+/** Takes one move back, while it is the last thing written into the ticket. */
 export interface OrgTicketMoveUndoRequest {
   /** The column it was moved from. */
   status: OrgTicketStatus;
+  /** Which move: the `at` of its history entry. */
+  movedAt: string;
 }
 
 export interface OrgTicketMoveUndone {

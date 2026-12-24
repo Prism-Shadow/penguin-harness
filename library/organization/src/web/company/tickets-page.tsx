@@ -331,7 +331,7 @@ export function TicketsPage() {
     return (
       <>
         <BoardCardTitle className="line-clamp-3">{t.title}</BoardCardTitle>
-        {isBlocked(t) && (
+        {open && isBlocked(t) && (
           <BoardCardNotice>
             <OctagonPauseIcon aria-hidden />
             <span className="line-clamp-3">

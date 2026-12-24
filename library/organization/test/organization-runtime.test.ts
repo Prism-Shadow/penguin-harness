@@ -50,6 +50,7 @@ import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
 import type { CompanyServerEvent } from "../src/organization.js";
+import type { OrgTicketStatus } from "@prismshadow/penguin-library-organization/types";
 import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
@@ -1405,6 +1406,8 @@ describe("organization runtime", () => {
         { title: "Closed one", slug: "a-closed", owner: `agent:${HR}` },
         alice,
       );
+      // A closed ticket keeps the reason it was held up for, and is held up no more.
+      await service.blockTicket(P, ORG, closed.ticketId, "a missing key", "user:alice", alice);
       await service.moveTicket(P, ORG, closed.ticketId, "done", undefined, alice);
       const open = await service.createTicket(
         P,
@@ -1414,7 +1417,10 @@ describe("organization runtime", () => {
       );
 
       // The list tells a board of closed tickets from an empty one.
-      expect(await service.list(P)).toMatchObject([{ openTickets: 2, ticketCount: 3 }]);
+      expect(await service.list(P)).toMatchObject([
+        { openTickets: 2, blockedTickets: 1, ticketCount: 3 },
+      ]);
+      expect((await service.detail(P, ORG, "alice")).pending!.blockedByMe).toEqual([]);
 
       const inbox = (await service.detail(P, ORG, "alice")).inbox!;
       // Newest first, and only the lines that name this person (the ticket changes the
@@ -2192,6 +2198,24 @@ describe("organization runtime", () => {
       const alice = { userId: "alice" };
       const told = (agent: string) =>
         cache.takeDeskNotices(P, ORG, agent).map((n) => [n.ticketId, n.change]);
+      /** Undoes the move that is the ticket's last one now, or that of `movedAt`. */
+      const undo = async (
+        ticketId: string,
+        status: OrgTicketStatus,
+        actor: { userId: string },
+        movedAt?: string,
+      ) => {
+        const last = (await service.ticket(P, ORG, ticketId)).history.findLast(
+          (entry) => entry.action === "moved",
+        )!.at;
+        return service.undoTicketMove(
+          P,
+          ORG,
+          ticketId,
+          { status, movedAt: movedAt ?? last },
+          actor,
+        );
+      };
 
       it("leaves the ticket as it was, and tells nobody of the move or of the way back", async () => {
         const t = await service.createTicket(
@@ -2211,7 +2235,7 @@ describe("organization runtime", () => {
         told(CEO);
         const before = await service.ticket(P, ORG, t.ticketId);
         await service.moveTicket(P, ORG, t.ticketId, "rejected", "Not this year", alice);
-        const undone = await service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice);
+        const undone = await undo(t.ticketId, "proposed", alice);
         expect(undone.told).toEqual([]);
         expect(undone.ticket.body).toBe(before.body);
         expect(undone.ticket).toMatchObject({ status: "proposed", result: "" });
@@ -2233,7 +2257,7 @@ describe("organization runtime", () => {
         await service.moveTicket(P, ORG, t.ticketId, "done", undefined, alice);
         // The CEO's sweep comes in between.
         expect(told(CEO)).toEqual([[t.ticketId, "done"]]);
-        const undone = await service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice);
+        const undone = await undo(t.ticketId, "proposed", alice);
         expect(undone.told).toEqual([CEO]);
         expect(told(HR)).toEqual([]);
       });
@@ -2242,21 +2266,40 @@ describe("organization runtime", () => {
         const t = await service.createTicket(P, ORG, { title: "Fairy lights" }, alice);
         await service.moveTicket(P, ORG, t.ticketId, "rejected", "Not this year", alice);
         await service.moveTicket(P, ORG, t.ticketId, "in_progress", undefined, alice);
-        const { ticket } = await service.undoTicketMove(P, ORG, t.ticketId, "rejected", alice);
+        const { ticket } = await undo(t.ticketId, "rejected", alice);
         expect(ticket).toMatchObject({ status: "rejected", result: "Not this year" });
         expect(ticket.closedAt).toBeDefined();
+      });
+
+      it("takes back the move it stands for, not a later one of the same person", async () => {
+        const t = await service.createTicket(P, ORG, { title: "Write docs" }, alice);
+        const first = await service.moveTicket(P, ORG, t.ticketId, "in_progress", undefined, alice);
+        nowMs += 1000;
+        await service.moveTicket(P, ORG, t.ticketId, "review", undefined, alice);
+        const at = first.history.at(-1)!.at;
+        await expect(undo(t.ticketId, "proposed", alice, at)).rejects.toMatchObject({
+          status: 409,
+          code: "ticket_changed",
+        });
+        // One after the other, the newer first, both go.
+        await undo(t.ticketId, "in_progress", alice);
+        const { ticket } = await undo(t.ticketId, "proposed", alice, at);
+        expect(ticket.status).toBe("proposed");
+        expect(ticket.history.some((entry) => entry.action === "moved")).toBe(false);
       });
 
       it("is refused once the ticket was written again, or to somebody else", async () => {
         const t = await service.createTicket(P, ORG, { title: "Write docs" }, alice);
         await service.moveTicket(P, ORG, t.ticketId, "in_progress", undefined, alice);
-        await expect(
-          service.undoTicketMove(P, ORG, t.ticketId, "proposed", { userId: "bob" }),
-        ).rejects.toMatchObject({ status: 409, code: "ticket_changed" });
+        await expect(undo(t.ticketId, "proposed", { userId: "bob" })).rejects.toMatchObject({
+          status: 409,
+          code: "ticket_changed",
+        });
         await service.progressTicket(P, ORG, t.ticketId, "First page is there.", alice);
-        await expect(
-          service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice),
-        ).rejects.toMatchObject({ status: 409, code: "ticket_changed" });
+        await expect(undo(t.ticketId, "proposed", alice)).rejects.toMatchObject({
+          status: 409,
+          code: "ticket_changed",
+        });
         expect((await service.ticket(P, ORG, t.ticketId)).status).toBe("in_progress");
       });
     });

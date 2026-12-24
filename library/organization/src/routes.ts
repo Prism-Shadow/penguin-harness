@@ -743,9 +743,16 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
     const ticketId = requireTicketId(c.req.param("ticketId"));
     member(c, projectId);
     const body = await readJson(c);
-    const from = requireEnum(body, "status", ORG_TICKET_COLUMNS as readonly OrgTicketStatus[]);
+    const status = requireEnum(body, "status", ORG_TICKET_COLUMNS as readonly OrgTicketStatus[]);
+    const movedAt = requireString(body, "movedAt");
     return c.json(
-      await deps.orgService.undoTicketMove(projectId, orgId, ticketId, from, actorOf(c, body)),
+      await deps.orgService.undoTicketMove(
+        projectId,
+        orgId,
+        ticketId,
+        { status, movedAt },
+        actorOf(c, body),
+      ),
     );
   });
 

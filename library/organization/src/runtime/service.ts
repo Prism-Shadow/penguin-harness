@@ -35,6 +35,7 @@ import type {
   OrgSessionsResponse,
   OrgTicketCreateRequest,
   OrgTicketDetail,
+  OrgTicketMoveUndoRequest,
   OrgTicketMoveUndone,
   OrgTicketHistoryAction,
   OrgTicketItem,
@@ -155,6 +156,10 @@ export interface EmploymentCensus {
   /** The organizations whose `org_chart.yaml` is missing or does not parse, with their names. */
   unreadableCharts: UnreadableChart[];
 }
+
+/** Whether a ticket waits for something: a closed one may still carry its reason, and waits no more. */
+const isHeldUp = (status: OrgTicketStatus, blocked: string | undefined): boolean =>
+  status !== "done" && status !== "rejected" && (blocked ?? "") !== "";
 
 const notFound = (orgId: string): HttpError =>
   new HttpError(404, "org_not_found", `Organization does not exist: ${orgId}`);
@@ -377,8 +382,7 @@ export class OrganizationService {
       runningCount: running,
       pausedCount: paused.size,
       openTickets: tickets.filter((t) => t.column !== "done" && t.column !== "rejected").length,
-      blockedTickets: tickets.filter((t) => t.doc.blocked !== undefined && t.doc.blocked !== "")
-        .length,
+      blockedTickets: tickets.filter((t) => isHeldUp(t.column, t.doc.blocked)).length,
       ticketCount: tickets.length,
       createdBy: org.config.createdBy,
       spend: {
@@ -473,7 +477,7 @@ export class OrganizationService {
       pending: {
         mentions,
         reviewTickets: items.filter((t) => t.status === "review"),
-        blockedByMe: items.filter((t) => t.blockedBy === me),
+        blockedByMe: items.filter((t) => isHeldUp(t.status, t.blocked) && t.blockedBy === me),
       },
       recentMessages: recent?.messages.slice(-20) ?? [],
       inbox: this.inbox(spend, items, tickets, recent?.messages ?? [], me),
@@ -488,7 +492,7 @@ export class OrganizationService {
    *
    * - `mentions`: the all-hands messages of the window `recentMessages` reads (the
    *   organization's current day) that name the caller or `all`, newest first.
-   * - `blockedTickets`: every ticket carrying a `blocked` reason, whoever it waits on —
+   * - `blockedTickets`: every open ticket carrying a `blocked` reason, whoever it waits on —
    *   uncapped, because a blocked ticket is work nobody is doing.
    * - `doneTickets`: tickets in `done` that closed in the current budget period, `closedAt`
    *   taken from the last `moved`-to-`done` history entry. A ticket whose file was moved by
@@ -523,7 +527,7 @@ export class OrganizationService {
       .slice(0, INBOX_PAGE);
     return {
       mentions,
-      blockedTickets: items.filter((t) => (t.blocked ?? "") !== "").sort(newestFirst),
+      blockedTickets: items.filter((t) => isHeldUp(t.status, t.blocked)).sort(newestFirst),
       doneTickets,
     };
   }
@@ -1865,15 +1869,15 @@ export class OrganizationService {
   }
 
   /**
-   * Takes the ticket's last move back: the file as it was before it, history included, and what the
+   * Takes the move of `movedAt` back: the file as it was before it, history included, and what the
    * move queued for employees. `told` names the employees whose sweep took it already. Refused when
-   * the ticket has been written since, or by anybody but the one who moved it.
+   * it isn't the last thing written into the ticket, or by anybody but the one who moved it.
    */
   async undoTicketMove(
     projectId: string,
     orgId: string,
     ticketId: string,
-    from: OrgTicketStatus,
+    { status: from, movedAt }: OrgTicketMoveUndoRequest,
     actor: Actor,
   ): Promise<OrgTicketMoveUndone> {
     const told = new Set<string>();
@@ -1886,6 +1890,7 @@ export class OrganizationService {
       const [column, ...rest] = (move?.note ?? "").split(": ");
       if (
         move?.action !== "moved" ||
+        move.at !== movedAt ||
         column !== t.column ||
         from === t.column ||
         move.by !== this.actorPrincipal(org, actor)
@@ -3141,7 +3146,7 @@ export abstract class OrgService {
     projectId: string,
     orgId: string,
     ticketId: string,
-    from: OrgTicketStatus,
+    move: OrgTicketMoveUndoRequest,
     actor: Actor,
   ): Promise<OrgTicketMoveUndone>;
   abstract unblockTicket(

@@ -4,7 +4,8 @@
  * - Undo is offered at once, draws the ticket back at once, and says nothing when nobody knew.
  * - When an employee had already read of the move, or work began meanwhile, a line says so.
  * - Undone before the move is answered, the board is read once, after both are written.
- * - A move the server refuses takes the offer away and fails.
+ * - Of two moves undone in a row, the newer goes first, each named by its own time.
+ * - A move the server refuses takes the offer away and fails once, also with Undo pressed meanwhile.
  *
  * And the drawn moves: a board read before the write doesn't put the ticket back.
  */
@@ -44,11 +45,15 @@ beforeEach(async () => {
   drawn = [];
   stubFetch(async ({ path, body }) => {
     const act = path.slice(BASE.length + 1);
-    sent.push(`${act} ${(body as { status: string }).status}`);
+    const { status, movedAt } = body as { status: string; movedAt?: string };
+    sent.push([act, status, ...(movedAt === undefined ? [] : [movedAt])].join(" "));
+    const at = `at-${sent.length}`;
     await hold;
     if (refuses) return apiError(500, "internal");
     return json(
-      act === "move" ? {} : { ticket: { ...ticket, running: undone.running }, told: undone.told },
+      act === "move"
+        ? { ...ticket, history: [{ at, by: "user:carol", action: "moved", note: status }] }
+        : { ticket: { ...ticket, running: undone.running }, told: undone.told },
     );
   });
   await mount(h(Toaster));
@@ -77,7 +82,7 @@ describe("moving a ticket", () => {
     );
     await click(undo()!);
     await settle();
-    expect(sent).toEqual(["move done", "undo-move proposed"]);
+    expect(sent).toEqual(["move done", "undo-move proposed at-1"]);
     expect(drawn).toEqual(["done", "read", "proposed", "read"]);
     expect(undo()).toBeUndefined();
     expect(said()).not.toContain(S.company.tickets.undoneTold(["Mina"]));
@@ -107,8 +112,39 @@ describe("moving a ticket", () => {
     expect(drawn).toEqual(["done", "proposed"]);
     answer();
     await settle();
-    expect(sent).toEqual(["move done", "undo-move proposed"]);
+    expect(sent).toEqual(["move done", "undo-move proposed at-1"]);
     expect(drawn).toEqual(["done", "proposed", "read"]);
+  });
+
+  it("is undone after a newer one of the same ticket", async () => {
+    await run(move);
+    await run(move);
+    await run(() => {
+      undo()!.click();
+      undo()!.click();
+    });
+    await settle();
+    expect(sent).toEqual([
+      "move done",
+      "move done",
+      "undo-move proposed at-2",
+      "undo-move proposed at-1",
+    ]);
+  });
+
+  it("says a refusal once, with Undo pressed before it came", async () => {
+    refuses = true;
+    let answer = () => {};
+    hold = new Promise<void>((resolve) => (answer = resolve));
+    let failed: unknown;
+    await run(() => void move().catch((e: unknown) => (failed = e)));
+    await click(undo()!);
+    answer();
+    await settle();
+    expect(failed).toMatchObject({ status: 500 });
+    expect(sent).toEqual(["move done"]);
+    // The page that asked for the move says it; Undo adds nothing.
+    expect(document.querySelectorAll("[data-slot=toast]")).toHaveLength(0);
   });
 
   it("offers nothing when the server refused it", async () => {
