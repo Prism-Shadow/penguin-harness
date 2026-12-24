@@ -251,6 +251,7 @@ describe("clean up old chats", () => {
     const label = boxes()[1]!.closest("label")!;
     expect(label.textContent).toContain(chats().pinned);
     expect(boxes()[0]!.closest("label")!.textContent).not.toContain(chats().pinned);
+    expect(document.body.textContent).toContain(chats().leftOut(1));
     await click(button(chats().selectShown(2)));
     expect(chosen()).toBe(2);
     await click(boxes()[1]!);
@@ -277,7 +278,13 @@ describe("clean up old chats", () => {
     expect(toasts).toEqual([`info: ${outcome({ deleted: 20, left: 10 })}`]);
     expect(deletes()).toHaveLength(2);
     expect(chosen()).toBe(10);
+    // The same words stay on the page until the next question.
+    const words = outcome({ deleted: 20, left: 10 });
+    expect(document.body.textContent).toContain(words);
     await waitFor(() => dialogs().length === 0);
+    await waitFor(() => !footButton().disabled);
+    await click(footButton());
+    expect(document.body.textContent).not.toContain(words);
   });
 
   it("goes on for a reader who left, counts again on coming back, and tells the end", async () => {

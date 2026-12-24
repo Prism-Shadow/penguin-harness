@@ -20,11 +20,14 @@
  *   delete (the one way a conversation is deleted) does it. A chat used since it was listed is kept.
  *   While many go, the dialog counts them and can stop; it is there again for a reader who left and
  *   came back. One message says how many went, and how many stayed and why, wherever the reader is
- *   by then; the list is read again. Deleting a chat does not move the measurement by itself, so a
+ *   by then; unless all of them went, the same words stand over the list until the next delete. The
+ *   list is read again. Deleting a chat does not move the measurement by itself, so a
  *   new one is asked for.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Input,
   Select,
@@ -65,6 +68,7 @@ import {
   createSessionsStore,
   sessionBytes,
   BATCH_MAX,
+  type RemoveOutcome,
   type SessionFilters,
 } from "./storage-sessions-state";
 import { S } from "./strings";
@@ -149,6 +153,14 @@ function rowOf(row: StorageSessionRow, pinned: boolean): ReviewItem {
   };
 }
 
+/** What a delete came to, in words. Chats nobody answered for are their own reason. */
+function resultText(outcome: RemoveOutcome): string {
+  const { chats } = S.storage;
+  const { failure, unsure } = outcome;
+  const said = chats.outcome(outcome);
+  return failure === undefined || unsure > 0 ? said : chats.brokeOff(said, failure.reason);
+}
+
 /** More conversations than this go at once only after their count is typed. */
 const TYPE_ABOVE = 10;
 
@@ -209,7 +221,10 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     return () => clearTimeout(timer);
   }, [store, agent, listing, days, sort]);
 
-  const { asked, run } = state;
+  const { asked, run, ended } = state;
+  const going = asked?.ids.length ?? 0;
+  /** Not all of what was asked about went. */
+  const stayed = ended !== null && ended.deleted < going;
   const chosen = chosenSessions(state);
   const count = chosen.length;
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
@@ -232,14 +247,11 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     setConfirming(false);
     const outcome = await removing;
     const { deleted, failed, unsure, left, failure } = outcome;
-    const said = S.storage.chats.outcome(outcome);
+    const said = resultText(outcome);
     if (failure !== undefined) {
       // Refused before anything was done: the reason is all there is to say.
       if (left === asked.ids.length) reportFailure(failure.reason, failure.error);
-      else {
-        const text = S.storage.chats.brokeOff(said, failure.reason);
-        toastApiError(failure.error, { text });
-      }
+      else toastApiError(failure.error, { text: said });
     } else if (failed > 0) toastError(said);
     else if (left > 0 || deleted === 0) toastInfo(said);
     else toastSuccess(said);
@@ -248,6 +260,7 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
 
   const list = state.list;
   const pinned = useMemo(() => pinnedOf(list?.sessions ?? []), [list]);
+  const apart = (list?.sessions ?? []).filter((row) => row.running || pinned.has(row.sessionId));
   const group: ReviewGroup | null =
     list === null || list.sessions.length === 0
       ? null
@@ -255,13 +268,10 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
           key: "chats",
           label: S.storage.chats.group,
           total: formatSize(list.sessions.reduce((n, row) => n + sessionBytes(row), 0)),
-          selectAll: S.storage.chats.selectShown(
-            list.sessions.filter((row) => !row.running && !pinned.has(row.sessionId)).length,
-          ),
+          selectAll: S.storage.chats.selectShown(list.sessions.length - apart.length),
+          ...(apart.length > 0 ? { note: S.storage.chats.leftOut(apart.length) } : {}),
           items: list.sessions.map((row) => rowOf(row, pinned.has(row.sessionId))),
         };
-
-  const going = asked?.ids.length ?? 0;
 
   const agentOptions = [
     { value: ALL_AGENTS, label: S.storage.chats.allAgents },
@@ -341,6 +351,17 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
           )
         ) : (
           <>
+            {stayed && (
+              // A status: the toast has said it already.
+              <Alert
+                role="status"
+                variant={
+                  ended.failure !== undefined || ended.failed > 0 ? "destructive" : "default"
+                }
+              >
+                <AlertDescription className="tabular-nums">{resultText(ended)}</AlertDescription>
+              </Alert>
+            )}
             {state.error !== null && (
               <p className="px-4 text-sm text-muted-foreground">
                 {S.storage.chats.loadFailed(state.error)}

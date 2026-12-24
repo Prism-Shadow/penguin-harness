@@ -150,6 +150,8 @@ const zh = {
       group: "对话",
       /** The one press that chooses every row listed. */
       selectShown: (n: number): string => `全选列出的 ${n} 个`,
+      /** Under the list's heading, when that press leaves some out. */
+      leftOut: (n: number): string => `置顶或正在运行的 ${n} 个不会被全选`,
       /** The foot: nothing chosen yet, then how many of those listed. */
       chooseFirst: "勾选要删除的对话",
       chosen: (n: number, of: number): string => `已选 ${n} 个，共列出 ${of} 个`,
@@ -170,7 +172,7 @@ const zh = {
       deletingBody: "可以随时停止：删掉的无法恢复，还没轮到的会保留。离开这个页面也会继续删除。",
       deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
       stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
-      /** The toast after a delete: what became of every chat asked about. */
+      /** The toast after a delete: what became of every chat asked about, in the three lines it has. */
       outcome: (o: DeleteCounts): string =>
         [
           o.deleted > 0 || o.kept + o.gone + o.failed + o.unsure === 0
@@ -179,13 +181,13 @@ const zh = {
           o.kept > 0 ? `${o.kept} 个又有了新活动，已保留` : "",
           o.gone > 0 ? `${o.gone} 个之前已被删除` : "",
           o.failed > 0 ? `${o.failed} 个没能删除，还在` : "",
-          o.unsure > 0 ? `${o.unsure} 个没有等到回应，可能已经删掉` : "",
-          o.left > 0 ? `其余 ${o.left} 个没有动` : "",
+          o.unsure > 0 ? `${o.unsure} 个没有回应，可能已删除` : "",
+          o.left > 0 ? `${o.left} 个没有动` : "",
         ]
           .filter((part) => part !== "")
           .join("。"),
-      /** The same, when a request failed on the way: what ended it. */
-      brokeOff: (said: string, reason: string): string => `${said}。中断的原因：${reason}`,
+      /** The same, when the server refused on the way: why. */
+      brokeOff: (said: string, reason: string): string => `${said}。原因：${reason}`,
     },
   },
 
@@ -320,6 +322,10 @@ const en: typeof zh = {
       group: "Chats",
       selectShown: (n: number): string =>
         n === 1 ? "Select the 1 listed" : `Select all ${n} listed`,
+      leftOut: (n: number): string =>
+        n === 1
+          ? "Select all leaves out 1 chat that is pinned or running"
+          : `Select all leaves out ${n} chats that are pinned or running`,
       chooseFirst: "Tick the chats to delete",
       chosen: (n: number, of: number): string => `${n} of ${of} chosen`,
       deleteChosen: (n: number, size: string): string =>
@@ -353,12 +359,12 @@ const en: typeof zh = {
           o.failed > 0
             ? `${o.failed} could not be deleted and ${o.failed === 1 ? "is" : "are"} still there`
             : "",
-          o.unsure > 0 ? `No answer came for ${o.unsure} more, which may be gone` : "",
-          o.left > 0 ? `The other ${o.left} ${o.left === 1 ? "was" : "were"} left alone` : "",
+          o.unsure > 0 ? `No answer for ${o.unsure}, maybe gone` : "",
+          o.left > 0 ? `${o.left} left alone` : "",
         ]
           .filter((part) => part !== "")
           .join(". "),
-      brokeOff: (said: string, reason: string): string => `${said}. What ended it: ${reason}`,
+      brokeOff: (said: string, reason: string): string => `${said}. Reason: ${reason}`,
     },
   },
 
