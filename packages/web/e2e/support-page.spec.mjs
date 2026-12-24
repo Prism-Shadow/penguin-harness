@@ -8,6 +8,7 @@
  * - And the person's words stand at the column's end, the answer at its start, and the box to go on
  *   is as wide as both and at the window's foot, at every width and at the largest text, with
  *   nothing wider than the window.
+ * - And Escape closes a source that is open before it leads back.
  * - And on a phone a row keeps its title, its state and its time.
  * - And the page speaks the app's language, also when that changes while it is open.
  */
@@ -92,6 +93,19 @@ test("a question opens under the window's row, stays through a reload and leads 
   await row.getByRole("button", { name: "所有问题" }).click();
   await expect(line).toBeFocused();
   await expect(row.getByRole("button", { name: "新建问题" })).toBeVisible();
+});
+
+test("Escape closes a source first, and only then leads back", async ({ page }) => {
+  const { frame } = await open(page, QUESTIONS);
+  await frame.getByRole("button", { name: QUESTIONS[0].title }).click({ timeout: 60_000 });
+  const source = frame.locator('a[href="https://example.com/docs"]').first();
+  await frame.locator('[data-slot="citation-trigger"]').click();
+  await expect(source).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(source).toBeHidden();
+  await expect(frame.getByRole("textbox", { name: "补充信息或继续追问" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(frame.getByRole("button", { name: QUESTIONS[0].title })).toBeFocused();
 });
 
 for (const textSize of ["m", "xl"]) {

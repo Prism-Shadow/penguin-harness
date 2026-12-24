@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import {
-  AppTitleRow,
   Alert,
   AlertAction,
   AlertTitle,
+  AppTitleRow,
   Button,
   Empty,
   EmptyContent,
@@ -38,6 +38,7 @@ export interface Search {
 const STATUSES: readonly TicketStatus[] = ["running", "answered", "failed", "open", "resolved"];
 /** From how many questions on they are searched rather than looked through. */
 const SEARCH_FROM = 5;
+
 /** The first words of an answer, without its marks. */
 const gist = (text = "") =>
   text

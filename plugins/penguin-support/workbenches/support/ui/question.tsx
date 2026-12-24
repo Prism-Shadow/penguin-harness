@@ -103,11 +103,11 @@ export function Question({
     }
     await store.refresh();
   };
-  const { unread } = ticket;
+  const { id, unread } = ticket;
+  const { seen } = store;
   useEffect(() => {
-    // Seen here, so no row calls it new; should this fail, the row says so once more.
-    if (unread) store.send("/tickets/" + ticket.id, { action: "read" }).catch(console.error);
-  }, [unread, ticket.id]);
+    if (unread) seen(id);
+  }, [unread, id, seen]);
 
   return (
     <div className="flex h-dvh flex-col">

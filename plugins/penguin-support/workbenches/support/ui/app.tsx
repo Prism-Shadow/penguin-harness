@@ -65,7 +65,8 @@ function usePlace(): [Place, (place: Place) => void] {
   return [place, go];
 }
 
-function Unread({ copy, store }: { copy: Strings; store: Tickets }) {
+/** The page until the questions have been read once, or why they could not be. */
+function Loading({ copy, store }: { copy: Strings; store: Tickets }) {
   return (
     <div className="flex h-dvh flex-col">
       <AppTitleRow title={copy.title} />
@@ -133,7 +134,7 @@ function App() {
     draft: drafts[key] ?? "",
     setDraft: (text) => setDrafts((now) => ({ ...now, [key]: text })),
   });
-  if (tickets === null) return <Unread copy={copy} store={store} />;
+  if (tickets === null) return <Loading copy={copy} store={store} />;
   if (ticket) return <Question key={ticket.id} {...view} {...draftOf(ticket.id)} ticket={ticket} />;
   if (tickets.length === 0 || place === "/new")
     return <Ask {...view} {...draftOf("new")} first={tickets.length === 0} />;

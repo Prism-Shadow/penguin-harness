@@ -92,6 +92,8 @@ export interface Tickets {
   refresh: () => Promise<Ticket[] | null>;
   /** Sends a change and takes its answer in; throws what went wrong. Null while another is on its way. */
   send: (route: string, body: object) => Promise<Ticket | null>;
+  /** The question's answer was opened. Holds nothing up: no press waits for it. */
+  seen: (id: string) => void;
 }
 
 export function useTickets(copy: Strings): Tickets {
@@ -149,7 +151,13 @@ export function useTickets(copy: Strings): Tickets {
     }
   }, []);
 
-  return { tickets, unread, busy, refresh, send };
+  const seen = useCallback((id: string) => {
+    setTickets((now) => now && now.map((one) => (one.id === id ? { ...one, unread: false } : one)));
+    // Should this fail, the next read says so: the row calls it new once more.
+    api(words.current, "/tickets/" + id, { action: "read" }).catch(console.error);
+  }, []);
+
+  return { tickets, unread, busy, refresh, send, seen };
 }
 
 const useShown = () => {
