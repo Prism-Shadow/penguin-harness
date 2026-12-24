@@ -58,6 +58,8 @@ export interface ReviewGroup {
   note?: string;
   /** The group's size together, as printed. */
   total?: string;
+  /** What its Select all says, where that is more than "Select all". */
+  selectAll?: string;
   items: readonly ReviewItem[];
 }
 
@@ -115,11 +117,13 @@ export function ReviewList({
                   aria-label={
                     groupChosen(group, selected)
                       ? S.storage.deselectAllOf(group.label)
-                      : S.storage.selectAllOf(group.label)
+                      : (group.selectAll ?? S.storage.selectAllOf(group.label))
                   }
                   onClick={() => toggleGroup(group)}
                 >
-                  {groupChosen(group, selected) ? S.storage.deselectAll : S.storage.selectAll}
+                  {groupChosen(group, selected)
+                    ? S.storage.deselectAll
+                    : (group.selectAll ?? S.storage.selectAll)}
                 </Button>
               )}
             </div>

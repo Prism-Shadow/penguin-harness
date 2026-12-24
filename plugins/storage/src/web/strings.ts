@@ -58,7 +58,7 @@ const zh = {
     /** Its page's line. */
     cleanTempInfo: "只列出可以再生的文件，删除前先在这里核对。",
     cleanOld: "清理旧对话",
-    cleanOldHint: "已归档、30 天以上没有活动的对话。",
+    cleanOldHint: "30 天以上没有活动的对话，要删哪些由你勾选。",
     manageSessions: "管理对话",
     manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区。",
     review: "审阅",
@@ -71,6 +71,8 @@ const zh = {
     count: (n: number): string => `${n} 项`,
     select: (title: string): string => `选择「${title}」`,
     selected: (n: number, size: string): string => `已选 ${n} 项，${size}`,
+    /** Over the field of a confirmation that takes many at once. */
+    typeToConfirm: (what: string): string => `输入 ${what} 以确认`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
     /** Clean up temporary files. */
     temp: {
@@ -121,6 +123,14 @@ const zh = {
       sortFilter: "排序",
       sort: { size: "大小", age: "最近活动" },
       group: "对话",
+      /** The one press that chooses every row listed. */
+      selectShown: (n: number): string => `全选列出的 ${n} 个`,
+      /** The foot: nothing chosen yet, then how many of those listed. */
+      chooseFirst: "勾选要删除的对话",
+      chosen: (n: number, of: number): string => `已选 ${n} 个，共列出 ${of} 个`,
+      deleteChosen: (n: number, size: string): string =>
+        n === 0 ? "删除对话" : `删除 ${n} 个对话（${size}）`,
+      confirmDelete: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
       archived: "已归档",
       running: "正在运行",
       truncated: (n: number): string => `只列出了前 ${n} 条`,
@@ -128,7 +138,7 @@ const zh = {
       loadFailed: (reason: string): string => `无法读取对话：${reason}`,
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
-        `所选的 ${n} 个对话连同它们的 Trace、草稿区与子会话将被永久删除，释放约 ${size}。`,
+        `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
       deleted: (n: number): string => `已删除 ${n} 个对话`,
     },
   },
@@ -181,7 +191,7 @@ const en: typeof zh = {
     cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches.",
     cleanTempInfo: "Only what can be made again is listed; check it here before it goes.",
     cleanOld: "Clean up old chats",
-    cleanOldHint: "Archived chats idle for 30 days or more.",
+    cleanOldHint: "Chats idle for 30 days or more. You choose which ones go.",
     manageSessions: "Manage chats",
     manageSessionsHint: "Deleted for good, with their Traces and scratchpads.",
     review: "Review",
@@ -192,6 +202,7 @@ const en: typeof zh = {
     count: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     select: (title: string): string => `Select ${title}`,
     selected: (n: number, size: string): string => `${n} selected, ${size}`,
+    typeToConfirm: (what: string): string => `Type ${what} to confirm`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     temp: {
       idleDays: "Idle days",
@@ -249,6 +260,13 @@ const en: typeof zh = {
       sortFilter: "Sort",
       sort: { size: "Size", age: "Last activity" },
       group: "Chats",
+      selectShown: (n: number): string =>
+        n === 1 ? "Select the 1 listed" : `Select all ${n} listed`,
+      chooseFirst: "Tick the chats to delete",
+      chosen: (n: number, of: number): string => `${n} of ${of} listed chosen`,
+      deleteChosen: (n: number, size: string): string =>
+        n === 0 ? "Delete chats" : `Delete ${n === 1 ? "1 chat" : `${n} chats`} (${size})`,
+      confirmDelete: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
       archived: "Archived",
       running: "Running",
       truncated: (n: number): string => `Only the first ${n} are listed`,
@@ -257,8 +275,8 @@ const en: typeof zh = {
       confirmTitle: (n: number): string => (n === 1 ? "Delete chat?" : `Delete ${n} chats?`),
       confirmBody: (n: number, size: string): string =>
         n === 1
-          ? `The chosen chat will be deleted permanently with its Trace, scratchpad and subagents, freeing about ${size}.`
-          : `The ${n} chosen chats will be deleted permanently with their Traces, scratchpads and subagents, freeing about ${size}.`,
+          ? `The chat will be deleted with its Trace, scratchpad and subagents, freeing about ${size}. This can't be undone.`
+          : `These ${n} chats will be deleted with their Traces, scratchpads and subagents, freeing about ${size}. This can't be undone.`,
       deleted: (n: number): string => (n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`),
     },
   },

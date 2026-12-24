@@ -6,9 +6,9 @@
  * - The list is read for the filters (an Agent, archived or not, last active more than N days
  *   ago, the order); only the newest read lands, and the rows shown stay until it does. The
  *   server lists at most 500 and says when more matched.
- * - A running Session is listed but cannot be chosen. A read that opens with everything chosen
- *   (Clean up old chats) chooses every row but those. A read again keeps the choice on the rows
- *   it still lists that are not running, and drops the rest.
+ * - Nothing is chosen until the person chooses it: a delete here is for good. A running Session is
+ *   listed but cannot be chosen. A read again keeps the choice on the rows it still lists that are
+ *   not running, and drops the rest.
  * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), takes those
  *   rows off the list at once, then reads it again.
  *
@@ -44,10 +44,10 @@ export const ALL_SESSIONS: SessionFilters = {
   sort: "size",
 };
 
-/** Archived and idle for a month, everything chosen: Clean up old chats as it opens. */
+/** Idle for a month, archived or not: Clean up old chats as it opens. */
 export const OLD_SESSIONS: SessionFilters = {
   agent: null,
-  listing: "archived",
+  listing: "all",
   olderThanDays: 30,
   sort: "size",
 };
@@ -66,8 +66,8 @@ export interface SessionsState {
 }
 
 export interface SessionsStoreState extends SessionsState {
-  /** Reads the list for `filters`; `chooseAll` chooses every row that can be chosen once it lands. */
-  load: (filters: SessionFilters, options?: { chooseAll?: boolean }) => Promise<void>;
+  /** Reads the list for `filters`. */
+  load: (filters: SessionFilters) => Promise<void>;
   /** Sets the choice; a running Session is never in it. */
   setSelected: (next: ReadonlySet<string>) => void;
   /** Deletes the chosen Sessions; the number deleted, or null when the server refused. */
@@ -95,7 +95,7 @@ export function createSessionsStore(
 ) {
   let gen = 0;
   return createStore<SessionsStoreState>((set, get) => {
-    const read = async (filters: SessionFilters, chooseAll: boolean) => {
+    const read = async (filters: SessionFilters) => {
       const g = ++gen;
       set({ filters, loading: true, error: null });
       try {
@@ -112,7 +112,7 @@ export function createSessionsStore(
         set({
           list,
           loading: false,
-          selected: choosable(list.sessions, chooseAll ? () => true : (id) => selected.has(id)),
+          selected: choosable(list.sessions, (id) => selected.has(id)),
         });
       } catch (err) {
         if (g !== gen) return;
@@ -128,7 +128,7 @@ export function createSessionsStore(
       selected: new Set(),
       busy: false,
 
-      load: (filters, options) => read(filters, options?.chooseAll === true),
+      load: read,
 
       setSelected: (next) =>
         set({ selected: choosable(get().list?.sessions ?? [], (id) => next.has(id)) }),
@@ -160,7 +160,7 @@ export function createSessionsStore(
             });
           }
           set({ busy: false });
-          await read(get().filters, false);
+          await read(get().filters);
         }
       },
 

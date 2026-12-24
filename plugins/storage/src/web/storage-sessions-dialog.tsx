@@ -6,16 +6,17 @@
  *
  * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
  *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
- *   old chats opens on archived, idle for a month, everything chosen; Manage chats with no filter
- *   and nothing chosen. The filters, the list and the choice are kept while the reader is on
- *   another page.
+ *   old chats opens on what was idle for a month, Manage chats with no filter. Neither chooses
+ *   anything by itself: a chat deleted here is gone for good. The filters, the list and the choice
+ *   are kept while the reader is on another page.
  * - One group of rows (storage-review-list.tsx): the title, an Archived badge, a running mark on a
  *   conversation under way — which cannot be chosen — where it lives, its last activity and its
  *   size (its Trace and its scratchpad). The server lists at most 500; a muted line says so when
  *   more matched.
- * - The foot counts the choice and its size; Delete asks first, then deletes through the archive
- *   page's batch delete (the one way a conversation is deleted), says how many went and lists
- *   again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
+ * - The head's button chooses every row listed and says how many that is. The foot's button names
+ *   the count and the size; it asks first (the count to type when it is more than ten), then deletes
+ *   through the archive page's batch delete (the one way a conversation is deleted), says how many
+ *   went and lists again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
  */
 import { useEffect, useState } from "react";
 import {
@@ -123,10 +124,13 @@ function rowOf(row: StorageSessionRow): ReviewItem {
   };
 }
 
-/** What a review opens on: its first filters, and whether its first list is all chosen. */
+/** More conversations than this go at once only after their count is typed. */
+const TYPE_ABOVE = 10;
+
+/** What a review opens on: its first filters. */
 const PRESETS = {
-  old: { start: OLD_SESSIONS, chooseAll: true, title: () => S.storage.cleanOld },
-  all: { start: ALL_SESSIONS, chooseAll: false, title: () => S.storage.manageSessions },
+  old: { start: OLD_SESSIONS, title: () => S.storage.cleanOld },
+  all: { start: ALL_SESSIONS, title: () => S.storage.manageSessions },
 } as const;
 
 /** The filters as they stand in their controls. */
@@ -145,7 +149,7 @@ export const StorageAllChatsReview = (props: SettingsPageProps) => (
 );
 
 function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "old" | "all" }) {
-  const { start, chooseAll, title } = PRESETS[preset];
+  const { start, title } = PRESETS[preset];
   const store = useKept(kept, `review:${preset}`, () => createSessionsStore(reportFailure));
   const state = useStore(store);
   // The Agent filter offers the usage's Projects and Agents.
@@ -174,15 +178,11 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     const current = store.getState();
     const typed = current.list !== null && current.filters.olderThanDays !== olderThanDays;
     const timer = setTimeout(
-      () => {
-        // Clean up old chats chooses everything on its first list, and only then.
-        const first = store.getState().list === null;
-        void store.getState().load(filters, { chooseAll: chooseAll && first });
-      },
+      () => void store.getState().load(filters),
       typed ? DAYS_DEBOUNCE_MS : 0,
     );
     return () => clearTimeout(timer);
-  }, [store, chooseAll, agent, listing, days, sort]);
+  }, [store, agent, listing, days, sort]);
 
   const chosen = chosenSessions(state);
   const count = chosen.length;
@@ -204,6 +204,9 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
           key: "chats",
           label: S.storage.chats.group,
           total: formatSize(list.sessions.reduce((n, row) => n + sessionBytes(row), 0)),
+          selectAll: S.storage.chats.selectShown(
+            list.sessions.filter((row) => !row.running).length,
+          ),
           items: list.sessions.map((row) => rowOf(row)),
         };
 
@@ -311,7 +314,12 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
         group === null ? null : (
           <ReviewFoot
             count={count}
-            bytes={bytes}
+            status={
+              count === 0
+                ? S.storage.chats.chooseFirst
+                : S.storage.chats.chosen(count, list?.sessions.length ?? 0)
+            }
+            label={S.storage.chats.deleteChosen(count, formatSize(bytes))}
             busy={state.busy}
             onDelete={() => setConfirming(true)}
           />
@@ -321,6 +329,8 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
         open={confirming}
         title={S.storage.chats.confirmTitle(count)}
         body={S.storage.chats.confirmBody(count, formatSize(bytes))}
+        label={S.storage.chats.confirmDelete(count)}
+        typed={count > TYPE_ABOVE ? String(count) : undefined}
         busy={state.busy}
         onClose={() => setConfirming(false)}
         onConfirm={() => void remove()}

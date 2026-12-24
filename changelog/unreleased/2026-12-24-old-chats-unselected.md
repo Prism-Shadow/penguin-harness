@@ -1,0 +1,9 @@
+# Clean up old chats selects nothing by itself
+
+- **Date:** 2026-12-24
+- **Type:** fix
+- **Scope:** `plugins`, `docs`
+
+[中文版](2026-12-24-old-chats-unselected.zh.md)
+
+Settings › Clean up old chats opened with every chat in its list selected for permanent deletion. It now opens on the chats idle for 30 days or more, archived or not, with nothing selected. One button over the list selects every chat shown and says how many that is. The button at the bottom names the number of chats and the space they free, and so does the confirmation, which says that this can't be undone. For more than ten chats their number has to be typed first. Manage chats works the same way.

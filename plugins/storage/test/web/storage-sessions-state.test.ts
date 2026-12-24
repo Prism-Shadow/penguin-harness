@@ -4,8 +4,7 @@
  * against the fetch fake, which answers as the storage list and the archive batch delete do.
  *
  * - Given the filters, every one rides on the list request, and none that is unset does.
- * - Given a list that opens with everything chosen, every row is chosen but a running one; and a
- *   running row cannot be chosen by hand either.
+ * - Given a list just read, nothing in it is chosen, and a running row cannot be chosen by hand.
  * - Given chosen conversations deleted, exactly those ids go to the one batch delete, they leave
  *   the list at once, and the list is read again; the rows not chosen stay.
  * - Given a delete the server refuses, the rows stay and the failure is reported.
@@ -89,12 +88,17 @@ describe("the conversation list", () => {
     expect(wide).toEqual({ listing: "all", sort: "size" });
   });
 
-  it("never chooses a running conversation, opened with everything chosen or by hand", async () => {
+  it("chooses nothing by itself, and never a running conversation", async () => {
     rows = [row("idle-1"), row("busy", true), row("idle-2")];
     serve();
     const store = createSessionsStore();
-    await store.getState().load(OLD_SESSIONS, { chooseAll: true });
-    expect([...store.getState().selected].sort()).toEqual(["idle-1", "idle-2"]);
+    await store.getState().load(OLD_SESSIONS);
+    expect(Object.fromEntries(fetch.requests[0]!.query)).toEqual({
+      listing: "all",
+      olderThanDays: "30",
+      sort: "size",
+    });
+    expect([...store.getState().selected]).toEqual([]);
     store.getState().setSelected(new Set(["busy", "idle-1"]));
     expect([...store.getState().selected]).toEqual(["idle-1"]);
   });
