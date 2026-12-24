@@ -407,19 +407,11 @@ async function rollPackage(name, subpaths, modules) {
   if (licence !== undefined) cpSync(path.join(packageDir(name), licence), path.join(dir, licence));
 }
 
-/** Lucide's: each of its 5,000 names repeats one long type, and a picture in a comment. */
+/** Lucide's: each of its 5,000 names has a picture of itself in a comment. */
 function shortenIconTypes(modules) {
   const file = path.join(modules, "lucide-react/index.d.ts");
   const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.ES2022, true);
-  const text = ts.createPrinter({ removeComments: true }).printFile(source);
-  let icons = 0;
-  const long = /(declare const \w+): \w+\.ForwardRefExoticComponent<.*>;/g;
-  const short = text.replace(long, (_, name) => {
-    icons++;
-    return `${name}: LucideIcon;`;
-  });
-  if (icons < 1000) throw new Error("lucide's types are not written as they were");
-  writeFileSync(file, short);
+  writeFileSync(file, ts.createPrinter({ removeComments: true }).printFile(source));
 }
 
 async function buildTypes() {
