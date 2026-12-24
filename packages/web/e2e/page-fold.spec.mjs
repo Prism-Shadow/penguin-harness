@@ -478,6 +478,30 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
   });
 });
 
+test("a panel that has just made room for the sidebar comes back from the edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  await foldSidebar(page, true);
+  await page.waitForTimeout(400);
+  // The sidebar opens, and is turned back once the panel is out of sight, or about to be.
+  for (const part of [0.6, 0.8, 0.95]) {
+    await page.evaluate(() => window.__page.turn());
+    await page.evaluate((at) => window.__page.at(at), part);
+    const { off } = await page.evaluate(() => window.__page.turn());
+    expect.soft(off, `${part} of the way`).toEqual([]);
+    await page.evaluate(() => window.__page.finish());
+    await page.waitForTimeout(400);
+  }
+});
+
 test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {
   test.setTimeout(600_000);
   await page.addInitScript(standInBridge, "darwin");
