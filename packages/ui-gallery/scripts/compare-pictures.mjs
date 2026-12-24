@@ -50,8 +50,8 @@ const PIXELS = { colour: 16, aside: 1 };
 
 /**
  * From one runner of Kit Checks to another an unchanged page comes out at 0. The faintest faults of
- * picture-breaks.mjs, in `pixels`: two words of quiet text at half their contrast 19, a small icon in
- * another colour 52. (23 December 2026)
+ * picture-breaks.mjs, in `pixels`: two words of quiet text at half their contrast 22, a small icon in
+ * another colour 40. (24 December 2026)
  *
  * What stays below: an icon a little smaller or turned, on some pages, and the ground of a single
  * card off by less than 6 levels.
