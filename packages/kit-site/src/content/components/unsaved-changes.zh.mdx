@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0e8933169257 */}
+{/* en: sha256:07e61a7db499 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -38,6 +38,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
   )
 }
 ```
+
+「保存」和「重置」用 `unchanged={!dirty}`：有修改之前不能点。正在保存时另外加上 `disabled={busy}`，两个条件有一个成立，按钮就不能点。
 
 「取消」按钮也用 `close`。保存成功后，用服务器返回的值调用 `adopt`，再直接关闭对话框。
 

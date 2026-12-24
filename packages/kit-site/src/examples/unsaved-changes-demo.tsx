@@ -44,7 +44,7 @@ export default function UnsavedChangesDemo() {
               <Button type="button" variant="outline" onClick={close}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={!dirty}>
+              <Button type="submit" unchanged={!dirty}>
                 Save
               </Button>
             </DialogFooter>

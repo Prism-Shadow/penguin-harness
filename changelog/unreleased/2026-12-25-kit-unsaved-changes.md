@@ -10,5 +10,6 @@
 
 ## Details
 
+- `Button` takes `unchanged` for Save and Reset: off until the form has an edit, also beside a `disabled` of its own.
 - In the app, forms of both libraries share one registry until the last one has changed over (`packages/web/src/lib/unsaved/join-forms.ts`). A dialog that holds both kinds asks once.
 - That file is the only place that may take `markUnsaved`, `clearUnsaved`, `markSaving`, `clearSaving` and `isSaving` from the old library, so its limits have these five names now.
