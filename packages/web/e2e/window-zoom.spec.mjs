@@ -147,8 +147,8 @@ for (const folded of [false, true]) {
         expect(now, `frame ${i}, ${at}`).toEqual({ css: frame.css, first, line, last, card });
       }
       if (card === null) continue;
-      // At 25 % the whole row is as high as the lights are.
-      if (zoom > 0.3) expect(card.top * zoom, at).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
+      expect(placed * zoom, `the lights' top, ${at}`).toBeGreaterThanOrEqual(LIGHTS_HALF);
+      expect(card.top * zoom, at).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
       if (!folded) expect(card.left, `the card's edge, ${at}`).toBeGreaterThanOrEqual(last);
     }
   });

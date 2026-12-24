@@ -104,7 +104,8 @@ body {
 }
 @media (width >= 48rem), (pointer: fine) {
   body {
-    --shell-row: calc(var(--spacing) * 7);
+    /* Zoomed far out, no lower than the traffic lights need, which keep their size. */
+    --shell-row: max(var(--spacing) * 7, var(--window-lights-room, 0px) * 0.2);
     --row-control: calc(var(--spacing) * 5.75);
     --row-field: calc(var(--spacing) * 5.375);
   }
@@ -568,7 +569,8 @@ body {
       order: var(--find-line, 0);
       flex: calc(1.5 * (1 - var(--find-line, 0))) 1 calc(300% * var(--find-line, 0));
       max-width: calc(34rem + 100vw * var(--find-line, 0));
-      margin-inline-start: calc(var(--trigger-room) * -1 * var(--find-line, 0));
+      margin-inline: calc(var(--trigger-room) * -1 * var(--find-line, 0))
+        calc(var(--spacing) * 2 * var(--find-line, 0));
       padding-block: calc(var(--find-room) * var(--find-line, 0))
         calc(var(--spacing) * 2 * var(--find-line, 0));
     }
@@ -902,6 +904,12 @@ body {
 /* A conversation's row keeps their room, and a right dock's, which is then between the two. */
 .ui-shell [data-session-toolbar] {
   padding-inline-end: calc(var(--spacing) * 2);
+}
+/* An open find bar's own line has the same inset at both ends. */
+@container session-toolbar (width < 48rem) {
+  .ui-shell [data-session-toolbar] > [data-find-slot] {
+    margin-inline-end: calc(var(--spacing) * 2);
+  }
 }
 .ui-shell [data-session-toolbar]::after {
   content: "";
