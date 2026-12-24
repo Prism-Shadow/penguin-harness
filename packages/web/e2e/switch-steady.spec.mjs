@@ -884,11 +884,7 @@ for (const way of ["the sidebar", "Back", "Agents"]) {
       requestAnimationFrame(tick);
     }, id);
     if (way === "Agents") {
-      await page
-        .locator('[data-slot="sidebar"]')
-        .getByText("Agents", { exact: true })
-        .first()
-        .click();
+      await page.locator('[data-slot=sidebar] a[href="/agents"]').first().click();
       await expect(page).toHaveURL(/agents/);
     } else {
       await row(page, other).click();
