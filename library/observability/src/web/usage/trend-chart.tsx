@@ -151,15 +151,17 @@ export function TrendChart({
             </linearGradient>
           </defs>
           <Area dataKey="cost" stroke={COST_COLOR} hide />
-          <PointedLine
-            buckets={buckets}
-            values={costs}
-            runs={runs}
-            color={COST_COLOR}
-            radius={dotted ? 2.5 : undefined}
-            activeRadius={4}
-            area={`url(#${fillId})`}
-          />
+          <g className="usage-marks">
+            <PointedLine
+              buckets={buckets}
+              values={costs}
+              runs={runs}
+              color={COST_COLOR}
+              radius={dotted ? 2.5 : undefined}
+              activeRadius={4}
+              area={`url(#${fillId})`}
+            />
+          </g>
           {/* One series needs no key; beside a neighbour the band its legend takes stays reserved
             (NoLegend), so the two plots share their zero line and date labels. */}
           {paired && <ChartLegend content={NoLegend} />}

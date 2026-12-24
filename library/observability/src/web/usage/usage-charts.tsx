@@ -338,33 +338,35 @@ export function RequestsChart({
               hide
             />
           ))}
-          <StackedBars
-            rows={rows}
-            series={drawn.map((e, si) => ({
-              key: `req${si}`,
-              color: entityColor(e, si),
-              opacity: barOpacity(`req${si}`),
-            }))}
-            maxBarSize={24}
-            onEnter={handleEnter}
-            onLeave={handleLeave}
-          />
-          {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
+          <g className="usage-marks">
+            <StackedBars
+              rows={rows}
+              series={drawn.map((e, si) => ({
+                key: `req${si}`,
+                color: entityColor(e, si),
+                opacity: barOpacity(`req${si}`),
+              }))}
+              maxBarSize={24}
+              onEnter={handleEnter}
+              onLeave={handleLeave}
+            />
+            {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
-          {drawn.map((e, si) => (
-            <PointedLine
-              key={`rate${si}`}
-              buckets={buckets}
-              values={rates[si]!}
-              runs={runs[si]!}
-              yAxisId={RATE_AXIS}
-              color={HIT_RATE_COLOR}
-              dash="4 3"
-              opacity={rateOpacity(si)}
-              {...RATE_POINT}
-            />
-          ))}
+            {drawn.map((e, si) => (
+              <PointedLine
+                key={`rate${si}`}
+                buckets={buckets}
+                values={rates[si]!}
+                runs={runs[si]!}
+                yAxisId={RATE_AXIS}
+                color={HIT_RATE_COLOR}
+                dash="4 3"
+                opacity={rateOpacity(si)}
+                {...RATE_POINT}
+              />
+            ))}
+          </g>
           {/* The success rate's legend entry. Its values are what gives the percentage axis a scale. */}
           <Line dataKey="rateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
           <ChartLegend
@@ -521,28 +523,30 @@ export function TokenBarChart({
               hide
             />
           ))}
-          <StackedBars
-            rows={rows}
-            series={TOKEN_KEYS.map((k) => ({
-              key: k,
-              color: TOKEN_COLOR[k],
-              opacity: barOpacity(k),
-            }))}
-            maxBarSize={25}
-            onEnter={handleEnter}
-            onLeave={handleLeave}
-          />
-          {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
-          <PointedLine
-            buckets={buckets}
-            values={rates}
-            runs={runs}
-            yAxisId={RATE_AXIS}
-            color={HIT_RATE_COLOR}
-            dash="5 4"
-            opacity={hitRateOpacity}
-            {...RATE_POINT}
-          />
+          <g className="usage-marks">
+            <StackedBars
+              rows={rows}
+              series={TOKEN_KEYS.map((k) => ({
+                key: k,
+                color: TOKEN_COLOR[k],
+                opacity: barOpacity(k),
+              }))}
+              maxBarSize={25}
+              onEnter={handleEnter}
+              onLeave={handleLeave}
+            />
+            {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
+            <PointedLine
+              buckets={buckets}
+              values={rates}
+              runs={runs}
+              yAxisId={RATE_AXIS}
+              color={HIT_RATE_COLOR}
+              dash="5 4"
+              opacity={hitRateOpacity}
+              {...RATE_POINT}
+            />
+          </g>
           {/* The hit rate's legend entry. Its values are what gives the percentage axis a scale. */}
           <Line dataKey="hitRateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
           <ChartLegend

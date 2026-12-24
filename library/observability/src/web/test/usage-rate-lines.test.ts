@@ -75,6 +75,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  document.documentElement.removeAttribute("style");
 });
 
 /** The charts write their dates in the UI language (useLocale), so they mount inside the provider. */
@@ -228,6 +229,8 @@ describe("the cache hit-rate curve", () => {
   });
 
   it("follows its card's width: the plot is stretched, the words around it are only moved", async () => {
+    // Long enough that the chart is not drawn anew in the middle of the check.
+    document.documentElement.style.setProperty("--duration-spring-effects-fast", "60s");
     const chart = await tokens();
     const grid = chart.querySelector(".recharts-cartesian-grid-horizontal line")!;
     const [start, end] = ["x1", "x2"].map((name) => Number(grid.getAttribute(name))) as [
@@ -235,25 +238,34 @@ describe("the cache hit-rate curve", () => {
       number,
     ];
     const style = (el: Element | undefined | null) => (el as HTMLElement | SVGElement).style;
-    const words = [...chart.querySelectorAll(".recharts-cartesian-axis-tick-label text")];
-    const right = words.find((el) => el.textContent === "100%");
-    const left = words.find((el) => Number(el.getAttribute("x")) < start);
+    const axis = (word: (el: Element) => boolean) =>
+      [...chart.querySelectorAll(".recharts-yAxis-tick-labels text")]
+        .find(word)!
+        .closest(".recharts-yAxis-tick-labels");
+    const right = axis((el) => el.textContent === "100%");
+    const left = axis((el) => Number(el.getAttribute("x")) < start);
+    const dates = [...chart.querySelectorAll(".recharts-xAxis-tick-labels > g")];
     const card = chart.querySelector("[data-settled-width]")!.parentElement!;
     const legend = chart.querySelector(".recharts-legend-wrapper");
     const room = parseFloat(style(legend).width);
 
     await run(() => resized.forEach((tell) => tell(card, CARD.width + 60)));
     const wide = 1 + 60 / (end - start);
-    for (const part of [".usage-bars", ".usage-line", ".recharts-cartesian-grid"])
+    for (const part of [".usage-marks", ".recharts-cartesian-grid"])
       expect(style(chart.querySelector(part)).transform).toBe(
         `translateX(${start * (1 - wide)}px) scaleX(${wide})`,
       );
     expect(style(right).transform).toBe("translateX(60px)");
     expect(style(left).transform).toBe("");
+    expect(dates).not.toHaveLength(0);
+    for (const date of dates) {
+      const share = (Number(date.querySelector("text")!.getAttribute("x")) - start) / (end - start);
+      expect(style(date).transform).toBe(`translateX(${60 * share}px)`);
+    }
     expect(parseFloat(style(legend).width)).toBe(room + 60);
 
     await run(() => resized.forEach((tell) => tell(card, CARD.width)));
-    expect(style(chart.querySelector(".usage-bars")).transform).toBe("");
+    expect(style(chart.querySelector(".usage-marks")).transform).toBe("");
     expect(style(right).transform).toBe("");
     expect(parseFloat(style(legend).width)).toBe(room);
   });

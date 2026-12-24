@@ -217,7 +217,7 @@ function inTurn(redraw: Redraw): () => void {
 
 /** What of a drawn chart is as wide as its plot. */
 const PLOT =
-  ".recharts-cartesian-grid, .recharts-reference-line, .usage-bars, .usage-line, .recharts-tooltip-cursor";
+  ".recharts-cartesian-grid, .recharts-reference-line, .usage-marks, .recharts-tooltip-cursor";
 
 /**
  * Fits a drawn chart into a card that is `more` px wider: the plot is stretched, and what is written
@@ -231,10 +231,20 @@ function fitOf(box: HTMLElement): ((more: number) => void) | null {
   const at = (el: Element, name: string) => Number(el.getAttribute(name));
   const [start, end] = [at(line, "x1"), at(line, "x2")];
   if (!(end > start)) return null;
-  const plot = [...svg.querySelectorAll<SVGElement>(PLOT)];
+  const all = (what: string) => [...svg.querySelectorAll<SVGElement>(what)];
+  const plot = all(PLOT);
+  const place = (el: Element) => at(el.querySelector("text") ?? el, "x");
+  // Groups, not the words in them: a moved text is laid out anew. The axis on the left stays, the one
+  // on the right goes the whole way as one.
   const words = [
-    ...svg.querySelectorAll<SVGElement>(".recharts-cartesian-axis-tick-label text"),
-  ].map((el) => ({ el, share: (at(el, "x") - start) / (end - start) }));
+    ...all(".recharts-xAxis-tick-labels > g").map((el) => ({
+      el,
+      share: (place(el) - start) / (end - start),
+    })),
+    ...all(".recharts-yAxis-tick-labels")
+      .filter((axis) => place(axis) > end)
+      .map((el) => ({ el, share: 1 })),
+  ];
   const legend = box.querySelector<HTMLElement>(".recharts-legend-wrapper");
   const room = parseFloat(legend?.style.width ?? "");
   return (more) => {
@@ -243,9 +253,8 @@ function fitOf(box: HTMLElement): ((more: number) => void) | null {
     svg.style.overflow = still ? "" : "visible";
     for (const el of plot)
       el.style.transform = still ? "" : `translateX(${start * (1 - wide)}px) scaleX(${wide})`;
-    // The axis on the left stays, the one on the right goes the whole way.
     for (const { el, share } of words)
-      if (share > 0) el.style.transform = still ? "" : `translateX(${more * Math.min(share, 1)}px)`;
+      el.style.transform = still ? "" : `translateX(${more * share}px)`;
     // Text, which wraps as it does in the chart drawn anew.
     if (legend !== null && room > 0) legend.style.width = `${room + more}px`;
   };
