@@ -905,7 +905,6 @@ export function PluginCard(props: PluginCardProps) {
         label: S.plugins.exportPlugin,
         icon: null,
         group: "change",
-        hint: S.plugins.exportPluginHint,
         onSelect: () => void exportPlugin(archiveUrl),
       });
     // An admin's. A module the build ships leaves this Project alone; a removal another Project

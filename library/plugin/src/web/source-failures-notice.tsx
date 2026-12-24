@@ -28,8 +28,14 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 type Failures = PluginIndexResponse["failures"];
 
-/** Which sources and why, folded. */
-export function SourceFailureDetails({ failures }: { failures: Failures }) {
+/** Which sources and why, folded; `centered` under the sentence of an empty list. */
+export function SourceFailureDetails({
+  failures,
+  centered = false,
+}: {
+  failures: Failures;
+  centered?: boolean;
+}) {
   // Each report is made when its failure arrives (a new listing), not when it is pressed, so the
   // time it states is when the server said so.
   const reported = useMemo(
@@ -45,7 +51,7 @@ export function SourceFailureDetails({ failures }: { failures: Failures }) {
     [failures],
   );
   return (
-    <Fold>
+    <Fold {...(centered ? { className: "flex w-full flex-col items-center" } : {})}>
       <FoldTrigger size="xs">{S.pluginRegistry.sourceDetails}</FoldTrigger>
       <FoldContent keepMounted>
         <ul aria-label={S.pluginRegistry.sourceFailures} className="flex flex-col gap-2 pt-1">

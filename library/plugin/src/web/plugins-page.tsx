@@ -2318,7 +2318,7 @@ function Market({
               {...(indexFailures.length > 0
                 ? {
                     action: { label: S.common.retry, onClick: retrySources },
-                    more: <SourceFailureDetails failures={indexFailures} />,
+                    more: <SourceFailureDetails centered failures={indexFailures} />,
                   }
                 : {})}
             />

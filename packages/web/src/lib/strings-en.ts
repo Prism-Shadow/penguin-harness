@@ -4652,9 +4652,7 @@ export const en: Strings = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "Export",
-    exportPluginHint:
-      "Download the plugin's package as a zip, which another server imports as it is with Import plugin",
+    exportPlugin: "Export as zip",
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>

@@ -4887,8 +4887,7 @@ export const zh = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "导出",
-    exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
+    exportPlugin: "导出为 zip",
     deletePlugin: "删除",
     deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>

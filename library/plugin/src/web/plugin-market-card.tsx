@@ -26,7 +26,6 @@ import {
   EntityCardActions,
   EntityCardContent,
   EntityCardDescription,
-  EntityCardMedia,
   EntityCardTitle,
   Item,
   ItemActions,
@@ -180,7 +179,8 @@ export function MarketPluginCard({
         getItems={items}
         render={<EntityCard orientation="vertical" data-plugin={name} aria-label={title} />}
       >
-        <EntityCardMedia>{icon}</EntityCardMedia>
+        {/* The drawing stands by itself, as in a row: no tile behind it. */}
+        <div className="flex">{icon}</div>
         <EntityCardContent>
           <EntityCardTitle render={<button type="button" data-store-open="" onClick={onOpen} />}>
             {title}
