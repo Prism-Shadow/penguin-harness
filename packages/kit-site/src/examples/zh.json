@@ -361,6 +361,8 @@
  "Shift": "Shift",
  "Back": "后退",
  "Back to chats": "返回对话列表",
+ "Back up all": "全部备份",
+ "Back up {0} parts": "备份 {0} 项",
  "Bad response": "回复得不好",
  "Base UI components with the shadcn/ui API": "基于 Base UI、沿用 shadcn/ui API 的组件",
  "Base URL": "Base URL",

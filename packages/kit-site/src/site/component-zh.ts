@@ -73,6 +73,7 @@ export const componentZh: Record<string, string> = {
   "inset-group": "分组列表",
   item: "列表项",
   kbd: "按键",
+  "keep-room": "预留位置",
   label: "标签",
   link: "链接",
   "log-view": "日志视图",
