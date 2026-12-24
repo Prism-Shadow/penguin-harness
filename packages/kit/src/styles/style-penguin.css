@@ -2914,6 +2914,18 @@
   }
 
 
+  .pk-hinted {
+    @apply rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+
+  .pk-hinted-mark {
+    @apply inline-flex shrink-0 align-[-0.125em];
+  }
+
+  .pk-hinted-dotted {
+    @apply text-muted-foreground underline decoration-dotted underline-offset-2;
+  }
+
   .pk-tooltip-arrow {
     @apply size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px];
   }
