@@ -74,7 +74,7 @@ export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
-export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
+export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
 export {
   OpenOnly,
   SIDEBAR_ROW,
