@@ -17,7 +17,9 @@
  * journaled in the cache (`penguin.syncPending.<user>`), so the next sign-in keeps the cached
  * value instead of overwriting it with the account's older one, and sends it again. That is what
  * makes "the account wins" safe offline, across a crash, and for a draft too large for the
- * account (which stays pending, and so stays in the one browser it was typed in).
+ * account (which stays pending, and so stays in the one browser it was typed in). The journal is
+ * one per browser while every window has its own state: a window reads it again before the
+ * account's answer replaces anything, and takes off it only what it sent itself.
  *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
@@ -140,12 +142,27 @@ function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] }
   }
 }
 
-function writeJournal(s: SyncState): void {
+/** Every edit still unsent in this browser: this window's, and those its other windows noted. */
+function unsentEdits(s: SyncState): { prefs: Set<PendingPref>; drafts: Set<string> } {
+  const journal = readJournal(s.userId);
+  return {
+    prefs: new Set([...journal.prefs, ...s.prefs]),
+    drafts: new Set([...journal.drafts, ...s.drafts]),
+  };
+}
+
+/** Notes this window's pending edits and drops the `done` ones; other windows' entries stay. */
+function writeJournal(s: SyncState, done: readonly string[] = []): void {
+  const { prefs, drafts } = unsentEdits(s);
+  for (const name of done) {
+    if (name.startsWith("p:")) prefs.delete(name.slice(2) as PendingPref);
+    else drafts.delete(name.slice(2));
+  }
   rawSet(
     syncPendingKey(s.userId),
-    s.prefs.size === 0 && s.drafts.size === 0
+    prefs.size === 0 && drafts.size === 0
       ? null
-      : JSON.stringify({ prefs: [...s.prefs], drafts: [...s.drafts] }),
+      : JSON.stringify({ prefs: [...prefs], drafts: [...drafts] }),
   );
 }
 
@@ -207,12 +224,14 @@ function refusedForGood(err: unknown): boolean {
 
 /** Clears the names a successful send carried, unless they were edited again meanwhile. */
 function settle(s: SyncState, sent: ReadonlyMap<string, number>): void {
+  const done: string[] = [];
   for (const [name, edits] of sent) {
     if ((s.edits.get(name) ?? 0) !== edits) continue;
+    done.push(name);
     if (name.startsWith("p:")) s.prefs.delete(name.slice(2) as PendingPref);
     else s.drafts.delete(name.slice(2));
   }
-  writeJournal(s);
+  writeJournal(s, done);
 }
 
 async function sendPrefs(s: SyncState): Promise<void> {
@@ -309,12 +328,13 @@ function send(s: SyncState): Promise<void> {
  * the image (the caller's wait bounds this like the reads).
  */
 function applyPrefs(s: SyncState, account: UiPrefs): Promise<void> {
+  const unsent = unsentEdits(s).prefs;
   const plan = planPrefs(
     account,
     { getItem: rawGet },
     {
       importing: rawGet(PREFS_IMPORTED_KEY) === null,
-      pending: s.prefs,
+      pending: unsent,
     },
   );
   for (const [key, value] of plan.cache) rawSet(key, value);
@@ -323,6 +343,8 @@ function applyPrefs(s: SyncState, account: UiPrefs): Promise<void> {
     rawSet(BACKGROUND_IMAGE_ID_KEY, null);
   }
   for (const field of plan.upload) {
+    // Edited in another window since this one asked: that window sends it.
+    if (unsent.has(field) && !s.prefs.has(field)) continue;
     s.prefs.add(field);
     markEdit(s, `p:${field}`);
   }
@@ -337,7 +359,7 @@ async function fetchImage(s: SyncState): Promise<void> {
   try {
     const { image, imageId } = await api.getBackgroundImage();
     // Signed out meanwhile, or an image picked here since: neither may be overwritten.
-    if (state !== s || s.prefs.has(BACKGROUND_IMAGE)) return;
+    if (state !== s || unsentEdits(s).prefs.has(BACKGROUND_IMAGE)) return;
     rawSet(BACKGROUND_IMAGE_KEY, image);
     rawSet(BACKGROUND_IMAGE_ID_KEY, image === null ? null : imageId);
     noteAccountApplied();
@@ -347,13 +369,16 @@ async function fetchImage(s: SyncState): Promise<void> {
 }
 
 function applyDrafts(s: SyncState, account: Record<string, unknown>): void {
+  const unsent = unsentEdits(s).drafts;
   const plan = planDrafts(account, cachedEntries(), {
     userId: s.userId,
     importing: rawGet(draftsImportedKey(s.userId)) === null,
-    pending: s.drafts,
+    pending: unsent,
   });
   for (const [key, value] of plan.cache) rawSet(key, value);
   for (const key of plan.upload) {
+    // Typed in another window since this one asked: that window sends it.
+    if (unsent.has(key) && !s.drafts.has(key)) continue;
     s.drafts.add(key);
     markEdit(s, `d:${key}`);
   }

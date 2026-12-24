@@ -20,6 +20,9 @@
  * - Signed in: an edit is cached at once and reaches the account after the debounce; one whose
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
+ * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
+ *   typed or chosen in one while the other still waits for the account's answer stays cached and
+ *   goes up; a window whose edits arrived takes only those off the list, not the other's.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
@@ -29,8 +32,10 @@ import { writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
 import {
+  DRAFT_FLUSH_MS,
   PREF_FLUSH_MS,
   PREFS_IMPORTED_KEY,
+  draftsImportedKey,
   flushAccountSync,
   startAccountSync,
   stopAccountSync,
@@ -39,6 +44,7 @@ import {
 import { resetReadStores } from "../src/lib/read-store";
 import { readThemePrefs } from "../src/state/theme-prefs";
 import { apiError, json, stubFetch } from "./helpers/fetch";
+import type { FetchRequest } from "./helpers/fetch";
 import { memoryStorage, stubLocalStorage } from "./helpers/storage";
 
 const IMAGE = "data:image/png;base64,AAAA";
@@ -231,6 +237,145 @@ describe("carrying edits to the account", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(prefs.themeId).toBe("geek");
     expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+});
+
+describe("two windows of one browser", () => {
+  const DRAFT = "penguin.chatDraft.ann.p";
+  const OTHER = "penguin.chatDraft.session.ann.s-1";
+  const text = (value: string) => JSON.stringify({ text: value });
+
+  /** One more window: the same storage and server, its own copy of the modules. */
+  async function openWindow() {
+    vi.resetModules();
+    const cache = await import("../src/lib/account-sync/cache");
+    const sync = await import("../src/lib/account-sync/sync");
+    windows.push(sync);
+    return { ...cache, ...sync };
+  }
+  const windows: Array<{ stopAccountSync: () => void }> = [];
+
+  /**
+   * An account over the fake wire. `hold` keeps back the answers to later reads under a path, as
+   * the account stood when asked, until the returned function is called.
+   */
+  function account(held: { prefs?: Record<string, unknown>; drafts?: Record<string, unknown> }) {
+    const prefs = { ...held.prefs };
+    const drafts = { ...held.drafts };
+    let holding: { path: string; until: Promise<void> } | null = null;
+    const answerTo = (req: FetchRequest): Response => {
+      if (req.path === "/api/me/background-image") {
+        return json({ image: IMAGE, imageId: prefs.backgroundImageId });
+      }
+      if (req.path !== "/api/me/prefs" && req.path !== "/api/me/drafts") {
+        return apiError(404, "not_found");
+      }
+      const store = req.path === "/api/me/prefs" ? prefs : drafts;
+      if (req.method !== "GET") {
+        const body = req.body as { drafts?: object };
+        Object.assign(store, body.drafts ?? body);
+      }
+      return json(store === prefs ? { prefs } : { drafts });
+    };
+    const { requests } = stubFetch(async (req) => {
+      const answer = answerTo(req);
+      if (req.method === "GET" && holding !== null && req.path.startsWith(holding.path)) {
+        await holding.until;
+      }
+      return answer;
+    });
+    return {
+      requests,
+      prefs,
+      drafts,
+      hold(path: string): () => void {
+        let release = (): void => {};
+        holding = { path, until: new Promise((resolve) => (release = resolve)) };
+        return () => {
+          holding = null;
+          release();
+        };
+      },
+    };
+  }
+
+  const pending = (store: Storage): unknown =>
+    JSON.parse(store.getItem(syncPendingKey("ann")) ?? "null");
+  const signedInBefore = { [PREFS_IMPORTED_KEY]: "1", [draftsImportedKey("ann")]: "1" };
+
+  afterEach(() => {
+    for (const w of windows.splice(0)) w.stopAccountSync();
+    vi.useRealTimers();
+  });
+
+  it("keeps what was typed and chosen in one while the other waits for the account", async () => {
+    vi.useFakeTimers();
+    const store = stubLocalStorage(memoryStorage(signedInBefore));
+    const server = account({
+      prefs: { themeId: "modern" },
+      drafts: { "session:s-1": { text: "older" } },
+    });
+    const first = await openWindow();
+    await first.startAccountSync("ann");
+
+    const second = await openWindow();
+    const answer = server.hold("/api/me/");
+    const opened = second.startAccountSync("ann");
+    first.syncedStorage.setItem(DRAFT, text("hello"));
+    first.syncedStorage.setItem(OTHER, text("newer"));
+    first.writeCached("penguin.themeId", "geek");
+    answer();
+    await opened;
+    expect(store.getItem(DRAFT)).toBe(text("hello"));
+    expect(store.getItem(OTHER)).toBe(text("newer"));
+    expect(store.getItem("penguin.themeId")).toBe("geek");
+
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect(server.drafts).toEqual({
+      "chat:p": { text: "hello" },
+      "session:s-1": { text: "newer" },
+    });
+    expect(server.prefs.themeId).toBe("geek");
+    expect(pending(store)).toBeNull();
+  });
+
+  it("keeps a background image picked in one while the other fetches the account's", async () => {
+    const picked = "data:image/png;base64,BBBB";
+    const store = stubLocalStorage(memoryStorage(signedInBefore));
+    const server = account({});
+    const first = await openWindow();
+    await first.startAccountSync("ann");
+
+    server.prefs.backgroundImageId = "img-2";
+    const second = await openWindow();
+    const answer = server.hold("/api/me/background-image");
+    const opened = second.startAccountSync("ann");
+    await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
+    first.writeCached("penguin.background.image", picked);
+    answer();
+    await opened;
+    expect(store.getItem("penguin.background.image")).toBe(picked);
+  });
+
+  it("takes only its own edits off the list of unsent ones", async () => {
+    vi.useFakeTimers();
+    const store = stubLocalStorage(memoryStorage(signedInBefore));
+    account({});
+    const first = await openWindow();
+    await first.startAccountSync("ann");
+    const second = await openWindow();
+    await second.startAccountSync("ann");
+
+    first.syncedStorage.setItem(DRAFT, text("hello"));
+    second.syncedStorage.setItem(OTHER, text("reply"));
+    expect(pending(store)).toEqual({ prefs: [], drafts: ["chat:p", "session:s-1"] });
+    await second.flushAccountSync();
+    expect(pending(store)).toEqual({ prefs: [], drafts: ["chat:p"] });
+
+    // The first window closes before it sent: the next one to open keeps the text.
+    first.stopAccountSync();
+    await (await openWindow()).startAccountSync("ann");
+    expect(store.getItem(DRAFT)).toBe(text("hello"));
   });
 });
 
