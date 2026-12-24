@@ -1,15 +1,14 @@
 /**
- * Settings › Server in a browser: the picture of who goes through the proxy, and the test beside it.
+ * Settings › Server in a browser: the proxy's address and switches, and the speed test under them.
  * No provider is ever asked: the test's answers are made here, on the app's socket, which its calls
  * ride (api-socket.mjs), and on plain HTTP.
  *
- * - Given the page, nobody has been asked for anything; the test asks each provider once, and its
- *   result stands at the provider's name without moving what is under the picture.
- * - Given a switch, its line changes from one way to the other and nothing on the page moves.
+ * - Given the page, nobody has been asked for anything and no provider is listed; the test asks
+ *   each provider once, its list opens under the button, and no result moves anything.
  * - Given an address with a password, typed key by key, the box masks it as soon as the address is
  *   one with a password, goes on taking keys where the caret is, and the page never shows it.
- * - Given any width from 1440 to 320 px and either language, no name is cut, no box lies over
- *   another one, and each line of the drawing ends at the middle of the box it leads to.
+ * - Given any width from 1440 to 320 px and either language, no provider's name or result is cut
+ *   or touches the other.
  *
  * The page is one of the eight (settings-map.ts); a build that still has the old ones skips this.
  */
@@ -18,10 +17,12 @@ import { watchApi } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
-const ROUTE = '[data-slot="proxy-route"]';
+const RESULTS = '[data-slot="probe-results"]';
 const row = (page, anchor) => page.locator(`[data-settings-anchor="${anchor}"]`);
 
 let asked;
+/** What the answers wait for. */
+let hold;
 let api;
 
 async function open(page, settings = {}) {
@@ -33,24 +34,27 @@ async function open(page, settings = {}) {
   });
   expect(saved.ok()).toBe(true);
   asked = [];
+  hold = undefined;
   const answer = (path) => {
     const provider = path.split("/").pop();
     asked.push(provider);
     const outcome = provider === "gemini" ? "timeout" : "reachable";
     return { probe: { provider, url: "", outcome, ms: 187 } };
   };
-  await page.route("**/api/admin/settings/proxy-probe/*", (route) =>
-    route.fulfill({ json: answer(route.request().url()) }),
-  );
+  await page.route("**/api/admin/settings/proxy-probe/*", async (route) => {
+    const json = answer(route.request().url());
+    await hold;
+    await route.fulfill({ json });
+  });
   api = await watchApi(page);
-  api.answer("POST", /^\/api\/admin\/settings\/proxy-probe\//, (call) => ({
-    status: 200,
-    body: answer(call.path),
-  }));
+  api.answer("POST", /^\/api\/admin\/settings\/proxy-probe\//, async (call) => {
+    const body = answer(call.path);
+    await hold;
+    return { status: 200, body };
+  });
   await page.goto(`${BASE}/settings/server`);
   await expect(page.locator("h1").first()).toBeVisible();
-  test.skip((await page.locator(ROUTE).count()) === 0 && !page.url().endsWith("/server"));
-  await expect(page.locator(`${ROUTE} [data-shown]`).first()).toBeAttached();
+  test.skip(!page.url().endsWith("/server"));
   await expect(row(page, "proxy-app").getByRole("switch")).toBeEnabled();
 }
 
@@ -63,45 +67,36 @@ test.afterEach(async ({ page }) => {
   });
 });
 
-/** How far under the picture's top the address stands: a click may scroll the page. */
+/** How far under the address the test's button stands: a click may scroll the page. */
 const place = async (page) => {
-  const [route, address] = await Promise.all(
-    [page.locator(ROUTE), row(page, "proxy-address")].map((part) => part.boundingBox()),
+  const [address, button] = await Promise.all(
+    [row(page, "proxy-address"), testButton(page)].map((part) => part.boundingBox()),
   );
-  return address.y - route.y;
+  return button.y - address.y;
 };
+const testButton = (page) => row(page, "proxy-probe").locator("button[aria-busy]");
 
-test("the test asks nobody before it is pressed, and moves nothing", async ({ page }) => {
+test("the test asks nobody before it is pressed, and its results move nothing", async ({
+  page,
+}) => {
   await open(page);
   expect(asked).toEqual([]);
-  const button = row(page, "proxy-probe").locator("button[aria-busy]");
+  await expect(page.locator(RESULTS)).toHaveCount(0);
   const before = await place(page);
-  await button.click();
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  await testButton(page).click();
+  await expect(page.locator(`${RESULTS} li`)).toHaveCount(6);
+  const running = await page.locator(RESULTS).boundingBox();
+  release();
   await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
   expect(asked.sort()).toEqual(["anthropic", "bigmodel", "deepseek", "gemini", "openai", "zai"]);
-  await expect(page.locator(`${ROUTE} [data-status="success"][data-slot="status"]`)).toHaveCount(5);
-  await expect(page.locator(`${ROUTE} [data-status="error"][data-slot="status"]`)).toHaveCount(1);
+  await expect(page.locator(`${RESULTS} [data-status="success"][data-slot="status"]`)).toHaveCount(
+    5,
+  );
+  await expect(page.locator(`${RESULTS} [data-status="error"][data-slot="status"]`)).toHaveCount(1);
+  expect((await page.locator(RESULTS).boundingBox()).height).toBe(running.height);
   expect(await place(page)).toBe(before);
-});
-
-test("a switch turns its line and moves nothing", async ({ page }) => {
-  await open(page);
-  const before = await place(page);
-  const ways = (who) =>
-    page
-      .locator(`${ROUTE} [data-line="${who}"][data-shown]`)
-      .evaluateAll((lines) => [...new Set(lines.map((line) => line.dataset.way))].join());
-  for (const [anchor, who, other] of [
-    ["proxy-agent", "agents", "app"],
-    ["proxy-app", "app", "agents"],
-  ]) {
-    const rest = await ways(other);
-    await row(page, anchor).getByRole("switch").click();
-    await expect.poll(() => ways(who)).toBe("direct");
-    expect(await ways(other)).toBe(rest);
-    await expect(row(page, anchor).getByRole("switch")).toBeEnabled();
-    expect(await place(page)).toBe(before);
-  }
 });
 
 test("a typed password is masked, and never on the page", async ({ page }) => {
@@ -115,51 +110,34 @@ test("a typed password is masked, and never on the page", async ({ page }) => {
   await page.keyboard.type("anders");
   await expect(box).toHaveValue("http://me:••••••@127.0.0.1:7890");
   await page.locator('[data-slot="inset-group-footer"]:not([hidden]) button').last().click();
-  await expect(page.locator('[data-slot="proxy-hub"]')).toContainText("127.0.0.1:7890");
+  await expect.poll(() => api.sent("PUT", /^\/api\/admin\/settings$/).length).toBe(1);
   const saved = api.sent("PUT", /^\/api\/admin\/settings$/).map((call) => call.body);
   expect(saved).toEqual([{ proxyUrl: "http://me:anders@127.0.0.1:7890" }]);
   expect(await page.content()).not.toMatch(/geheim|anders/);
 });
 
-/** What is wrong with the picture as it is laid out: cut names, boxes over each other, loose lines. */
-function faults(route) {
+/** What is wrong with the list as it is laid out: cut or outside, or a name and its result touching. */
+function faults(list) {
   const found = [];
-  // On a narrow page it is a list, without the proxy's box and the lines.
-  const boxes = [...route.querySelectorAll("[data-box]")]
-    .filter((el) => el.getClientRects().length > 0)
-    .map((el) => [el, el.getBoundingClientRect()]);
-  const room = route.getBoundingClientRect();
-  for (const [el, box] of boxes) {
-    const name = el.textContent;
-    for (const part of [el, ...el.querySelectorAll("*:not(svg, svg *, .sr-only)")])
+  const room = list.getBoundingClientRect();
+  for (const line of list.querySelectorAll("li")) {
+    const said = line.textContent;
+    for (const part of [line, ...line.querySelectorAll("*:not(svg, svg *, .sr-only)")])
       if (part.scrollWidth > part.clientWidth + 1 && part.clientWidth > 0)
-        found.push(`cut: ${name}`);
-    if (box.left < room.left || box.right > room.right) found.push(`outside: ${name}`);
-    for (const [other, its] of boxes)
-      if (
-        other !== el &&
-        box.left < its.right &&
-        its.left < box.right &&
-        box.top < its.bottom &&
-        its.top < box.bottom
-      )
-        found.push(`over each other: ${name} / ${other.textContent}`);
-  }
-  for (const line of route.querySelectorAll("path[data-shown]")) {
-    if (line.closest("svg").getClientRects().length === 0) continue;
-    const to = line.getScreenCTM();
-    const end = line.getPointAtLength(line.getTotalLength()).matrixTransform(to);
-    const near = boxes.some(
-      ([, box]) =>
-        Math.abs(end.x - box.left) < 2 && Math.abs(end.y - (box.top + box.bottom) / 2) < 2,
-    );
-    if (!near) found.push(`${line.dataset.line} ${line.dataset.way} ends at ${end.x},${end.y}`);
+        found.push(`cut: ${said}`);
+    const [name, result] = [line.children[1], line.children[2]].map((part) => {
+      const words = document.createRange();
+      words.selectNodeContents(part);
+      return words.getBoundingClientRect();
+    });
+    if (result.right > room.right || name.left < room.left) found.push(`outside: ${said}`);
+    if (result.top < name.bottom && result.left < name.right + 4) found.push(`touching: ${said}`);
   }
   return found;
 }
 
 for (const lang of ["zh", "en"])
-  test(`the picture holds at every width, in ${lang}`, async ({ page }) => {
+  test(`the results hold at every width, in ${lang}`, async ({ page }) => {
     test.setTimeout(120_000);
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
     await page.request.put(`${BASE}/api/me/prefs`, { headers: { origin: BASE }, data: { lang } });
@@ -169,6 +147,6 @@ for (const lang of ["zh", "en"])
     for (let width = 1440; width >= 320; width -= 40) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => new Promise(requestAnimationFrame));
-      expect(await page.locator(ROUTE).evaluate(faults), `at ${width}`).toEqual([]);
+      expect(await page.locator(RESULTS).evaluate(faults), `at ${width}`).toEqual([]);
     }
   });

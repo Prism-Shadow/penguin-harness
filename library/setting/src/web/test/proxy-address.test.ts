@@ -6,14 +6,12 @@
  * - An address without a password is shown as it is.
  * - A mask that was cut into is no password any more; one typed over it is the new password.
  * - The caret stays where the person was: behind the mask after a password's character.
- * - The drawing's text has the host, the port and any scheme but http, and nothing of a user.
  */
 import { describe, expect, it } from "vitest";
 import {
   PASSWORD_MASK as M,
   maskedAddress,
   proxyAddressShape,
-  proxyPlace,
   unmaskedAddress,
 } from "../proxy-address";
 import { caretIn } from "../proxy-address-input";
@@ -70,13 +68,6 @@ it("shows an address without a password as it is", () => {
   ]) {
     expect(maskedAddress(address)).toBe(address);
   }
-});
-
-it("names where the proxy is, without the user", () => {
-  expect(proxyPlace("http://me:secret@10.0.0.2:3128")).toBe("10.0.0.2:3128");
-  expect(proxyPlace("socks5://me:secret@host:1080/x?y=secret")).toBe("socks5://host:1080");
-  expect(proxyPlace("https://host:8443")).toBe("https://host:8443");
-  expect(proxyPlace("")).toBeNull();
 });
 
 it("tells what can be an address at all", () => {

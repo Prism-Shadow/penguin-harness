@@ -1,7 +1,7 @@
 /**
  * A proxy's address as a person reads and types it. It may hold a user name and a password
  * (`http://me:secret@10.0.0.2:3128`); the password is never on screen: the box shows a mask in its
- * place, a drawing or a sentence only where the proxy is (`proxyPlace`).
+ * place.
  */
 
 /** What stands in the box for a password, whatever its length. */
@@ -49,14 +49,4 @@ function parsed(address: string): URL | null {
 export function proxyAddressShape(text: string): boolean {
   // Blank clears the address: follow the system proxy.
   return text.trim() === "" || parsed(text) !== null;
-}
-
-/**
- * Where a stored address leads, in a few words: the host and the port, after the scheme when it is
- * not plain http. No user name, no password, no path. Null when it is no address.
- */
-export function proxyPlace(address: string): string | null {
-  const url = parsed(address);
-  if (url === null) return null;
-  return url.protocol === "http:" ? url.host : `${url.protocol}//${url.host}`;
 }

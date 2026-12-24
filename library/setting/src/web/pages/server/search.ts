@@ -10,7 +10,7 @@ const named = (pick: (t: typeof TEXTS.zh) => string) => ({
   zh: pick(TEXTS.zh),
   en: pick(TEXTS.en),
 });
-const PROXY = ["代理", "proxy", "proxies", "谁走代理", "直连", "direct"];
+const PROXY = ["代理", "proxy", "proxies", "直连", "direct"];
 
 export const ROWS: readonly SearchRow[] = [
   {

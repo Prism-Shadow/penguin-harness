@@ -1,19 +1,16 @@
 /**
- * The server's way out: on top the picture of who goes through the proxy (route-picture.tsx) with
- * the test beside it, whose results stand at each provider's mark, then the address and the two
- * switches. What they do, and when, is use-proxy-settings.ts's.
+ * The server's way out: the proxy's address and the two switches that say who uses it, then the
+ * speed test. What they do, and when, is use-proxy-settings.ts's.
  *
- * The picture follows the switches at once and shows the saved address, which is the one in use:
- * a typed one shows there once it is saved. The test goes by the saved address too, and asks
- * nobody before it is pressed. A password in the address is in neither the box nor the picture.
+ * The test asks nobody before it is pressed; its providers are listed from then on, each with its
+ * own result, and go when a change makes the results untrue. A password in the address is not in
+ * the box.
  */
 import { Button, InfoPopover, Spinner } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import type { ProxyProbeProvider } from "@prismshadow/penguin-server/api";
 import { BotIcon, GaugeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
-import { proxyPlace, PASSWORD_MASK } from "../../proxy-address";
+import { PASSWORD_MASK } from "../../proxy-address";
 import { ProxyAddressInput } from "../../proxy-address-input";
-import { PROVIDER_LABEL } from "../../proxy-providers";
 import {
   SettingsCard,
   SettingsFormFooter,
@@ -21,11 +18,8 @@ import {
   SettingsSwitchRow,
 } from "../../settings-kit";
 import { useProxySettings, type ProxySettingsState } from "../../use-proxy-settings";
-import { RoutePicture } from "./route-picture";
+import { ProbeResults } from "./probe-results";
 import { T } from "./strings";
-
-/** The providers there will be, until the server has named them. */
-const KNOWN = Object.keys(PROVIDER_LABEL) as ProxyProbeProvider[];
 
 /** How the last whole test went, in one line that is always there, so a result moves nothing. */
 function summary({ results, probing, targets }: ProxySettingsState["probe"]): string {
@@ -39,58 +33,15 @@ function summary({ results, probing, targets }: ProxySettingsState["probe"]): st
 }
 
 export function ServerProxy() {
-  const { settings, hydrated, forApp, forAgent, held, heldHint, address, probe } =
-    useProxySettings();
-  const { targets, probing } = probe;
-  const providers = targets?.length ? targets.map((t) => t.provider) : KNOWN;
+  const { hydrated, forApp, forAgent, held, heldHint, address, probe } = useProxySettings();
+  const { targets, results, probing } = probe;
   return (
     <>
-      <SettingsCard title={T.route.title} footnote={T.route.note}>
-        <RoutePicture
-          through={hydrated ? { app: forApp.value, agents: forAgent.value } : null}
-          proxy={settings?.proxyUrl ? proxyPlace(settings.proxyUrl) : null}
-          providers={providers}
-          results={probe.results}
-          probing={probing}
-        />
-        <SettingsRow
-          anchor="proxy-probe"
-          icon={GaugeIcon}
-          label={
-            <span className="inline-flex items-center gap-1">
-              {T.probe.label}
-              {targets !== null && targets.length > 0 && (
-                <InfoPopover subject={T.probe.label}>
-                  {T.probe.addresses}
-                  {targets.map((t) => (
-                    <span key={t.provider} className="mt-1 block font-mono text-xs wrap-anywhere">
-                      {t.url}
-                    </span>
-                  ))}
-                </InfoPopover>
-              )}
-            </span>
-          }
-          description={address.dirty ? T.probe.savedOnly : T.probe.hint}
-          status={<span role="status">{summary(probe)}</span>}
-        >
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!hydrated || targets === null || targets.length === 0 || probing}
-            aria-busy={probing}
-            onClick={probe.run}
-          >
-            {probing && <Spinner />}
-            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
-          </Button>
-        </SettingsRow>
-      </SettingsCard>
-
       <SettingsCard
         anchor="proxy"
         title={T.proxy.title}
         description={S.settingsPage.scopeServer}
+        footnote={T.proxy.note}
         footer={
           <SettingsFormFooter
             dirty={address.dirty}
@@ -137,6 +88,49 @@ export function ServerProxy() {
           onChange={(next) => void forAgent.set(next)}
           disabled={held}
         />
+      </SettingsCard>
+
+      {/* The test goes by the saved address, so it follows the form and its Save. */}
+      <SettingsCard>
+        <SettingsRow
+          anchor="proxy-probe"
+          icon={GaugeIcon}
+          label={
+            <span className="inline-flex items-center gap-1">
+              {T.probe.label}
+              {targets !== null && targets.length > 0 && (
+                <InfoPopover subject={T.probe.label}>
+                  {T.probe.addresses}
+                  {targets.map((t) => (
+                    <span key={t.provider} className="mt-1 block font-mono text-xs wrap-anywhere">
+                      {t.url}
+                    </span>
+                  ))}
+                </InfoPopover>
+              )}
+            </span>
+          }
+          description={address.dirty ? T.probe.savedOnly : T.probe.hint}
+          status={<span role="status">{summary(probe)}</span>}
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!hydrated || targets === null || targets.length === 0 || probing}
+            aria-busy={probing}
+            onClick={probe.run}
+          >
+            {probing && <Spinner />}
+            {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
+          </Button>
+        </SettingsRow>
+        {targets !== null && results !== null && (probing || results.size > 0) && (
+          <ProbeResults
+            providers={targets.map((t) => t.provider)}
+            results={results}
+            probing={probing}
+          />
+        )}
       </SettingsCard>
     </>
   );
