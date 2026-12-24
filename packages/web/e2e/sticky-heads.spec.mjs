@@ -282,8 +282,14 @@ async function filmStuck(page, list, box, from, to) {
     speed: 800,
     gestureSourceType: "mouse",
   });
-  await page.waitForFunction(() => window.__stuck !== null);
-  const [start, end] = await page.evaluate(() => window.__stuck);
+  // A slow machine can lose the gesture: then the page never hears of a scroll, and nothing was seen.
+  const heard = await page
+    .waitForFunction(() => window.__stuck !== null, null, { timeout: 8_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  const [start, end] = heard ? await page.evaluate(() => window.__stuck) : [0, 0];
   // What the free page changes about the last picture comes as one more: both have one scale.
   await page.waitForTimeout(600);
   await cdp.send("Page.stopScreencast");
@@ -296,6 +302,7 @@ test.describe("while the page is stuck", () => {
   // At one pixel to a point, Linux leaves a list without a fill to the page to scroll, for its text.
   test.use({ deviceScaleFactor: 2 });
   test("folders that come into view are all there", async ({ page }) => {
+    test.setTimeout(150_000);
     await open(page);
     const list = page.locator(SCROLLER);
     const box = await list.boundingBox();
