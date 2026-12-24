@@ -3,13 +3,20 @@
  * A ticket's move and its Undo (ticket-move.ts), against the fetch fake:
  * - Undo is offered at once, draws the ticket back at once, and says nothing when nobody knew.
  * - When an employee had already read of the move, or work began meanwhile, a line says so.
+ * - Undone before the move is answered, the board is read once, after both are written.
  * - A move the server refuses takes the offer away and fails.
+ *
+ * And the drawn moves: a board read before the write doesn't put the ticket back.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import { moveTicket } from "@prismshadow/penguin-library-organization/web/company/ticket-move";
+import type { OrgTicketsResponse } from "@prismshadow/penguin-server/api";
+import {
+  drawnMoves,
+  moveTicket,
+} from "@prismshadow/penguin-library-organization/web/company/ticket-move";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { click, mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
@@ -23,6 +30,8 @@ const ticket = {
 
 let undone: { running: boolean; told: string[] };
 let refuses: boolean;
+/** What the answer waits for. */
+let hold: Promise<void> | undefined;
 let sent: string[];
 /** The columns the ticket was drawn in, and when the board was read again. */
 let drawn: string[];
@@ -30,11 +39,13 @@ let drawn: string[];
 beforeEach(async () => {
   undone = { running: false, told: [] };
   refuses = false;
+  hold = undefined;
   sent = [];
   drawn = [];
-  stubFetch(({ path, body }) => {
+  stubFetch(async ({ path, body }) => {
     const act = path.slice(BASE.length + 1);
     sent.push(`${act} ${(body as { status: string }).status}`);
+    await hold;
     if (refuses) return apiError(500, "internal");
     return json(
       act === "move" ? {} : { ticket: { ...ticket, running: undone.running }, told: undone.told },
@@ -88,10 +99,64 @@ describe("moving a ticket", () => {
     expect(said()).toContain(S.company.tickets.undoneRunning("Write docs"));
   });
 
+  it("is undone before the server has answered it", async () => {
+    let answer = () => {};
+    hold = new Promise<void>((resolve) => (answer = resolve));
+    await run(() => void move());
+    await click(undo()!);
+    expect(drawn).toEqual(["done", "proposed"]);
+    answer();
+    await settle();
+    expect(sent).toEqual(["move done", "undo-move proposed"]);
+    expect(drawn).toEqual(["done", "proposed", "read"]);
+  });
+
   it("offers nothing when the server refused it", async () => {
     refuses = true;
     await run(() => expect(move()).rejects.toMatchObject({ status: 500 }));
     await settle();
     expect(undo()).toBeUndefined();
+  });
+});
+
+describe("the drawn moves", () => {
+  const board = (status: string) =>
+    ({
+      columns: {
+        proposed: [],
+        in_progress: [],
+        review: [],
+        done: [],
+        rejected: [],
+        [status]: [ticket],
+      },
+    }) as unknown as OrgTicketsResponse;
+  const where = (b: OrgTicketsResponse | null) =>
+    b === null ? null : Object.entries(b.columns).find(([, held]) => held.length > 0)![0];
+
+  it("outlast a board read before the write, and end with one read after it", () => {
+    const moves = drawnMoves();
+    const early = moves.read();
+    const written = moves.draw("t1", "done", "2026-12-25T00:00:00Z");
+    expect(where(early(board("proposed")))).toBe("done");
+    written();
+    expect(where(moves.read()(board("review")))).toBe("review");
+  });
+
+  it("keep an undone ticket in its old column while the move's own reading arrives", () => {
+    const moves = drawnMoves();
+    moves.draw("t1", "done", "2026-12-25T00:00:00Z")();
+    const afterMove = moves.read();
+    const undone = moves.draw("t1", "proposed", "2026-12-25T00:00:05Z");
+    expect(where(afterMove(board("done")))).toBe("proposed");
+    undone();
+    expect(where(moves.read()(board("proposed")))).toBe("proposed");
+  });
+
+  it("a reading that a later one overtook is not shown", () => {
+    const moves = drawnMoves();
+    const first = moves.read();
+    expect(where(moves.read()(board("done")))).toBe("done");
+    expect(first(board("proposed"))).toBeNull();
   });
 });

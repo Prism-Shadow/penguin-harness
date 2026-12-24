@@ -44,7 +44,9 @@ export async function moveTicket({
     ...(reason !== undefined ? { reason } : {}),
   });
   const said = S.company.tickets.movedTo(ticket.title, S.company.tickets.columns[to] ?? to);
+  let undoing = false;
   const withdraw = offerUndo(said, async () => {
+    undoing = true;
     draw?.(ticket.status);
     try {
       await written;
@@ -63,7 +65,8 @@ export async function moveTicket({
   });
   try {
     await written;
-    changed();
+    // An Undo pressed meanwhile reads again itself, once it is written too.
+    if (!undoing) changed();
   } catch (e) {
     withdraw();
     throw e;
@@ -90,4 +93,36 @@ export function withMoved(
   const closes = to === "done" || to === "rejected";
   columns[to] = [...columns[to], { ...rest, status: to, ...(closes ? { closedAt: now } : {}) }];
   return { ...board, columns };
+}
+
+/**
+ * The moves drawn before the server has written them. A reading of the board that began earlier and
+ * arrives in between still has the ticket in its old column: the drawn place outlasts it, until a
+ * reading that began after the write.
+ */
+export function drawnMoves() {
+  let moves: Array<{ ticketId: string; to: OrgTicketStatus; at: string; written: boolean }> = [];
+  let begun = 0;
+  let shown = 0;
+  return {
+    /** Keeps a ticket in `to`; call the result once the server has written it, or refused it. */
+    draw(ticketId: string, to: OrgTicketStatus, at: string): () => void {
+      const move = { ticketId, to, at, written: false };
+      moves = [...moves.filter((m) => m.ticketId !== ticketId), move];
+      return () => {
+        move.written = true;
+      };
+    },
+    /** A reading begins; the result says what to show of its answer, null when a later one is shown. */
+    read(): (board: OrgTicketsResponse) => OrgTicketsResponse | null {
+      const turn = ++begun;
+      const known = moves.filter((m) => m.written);
+      return (board) => {
+        if (turn < shown) return null;
+        shown = turn;
+        moves = moves.filter((m) => !known.includes(m));
+        return moves.reduce((b, m) => withMoved(b, m.ticketId, m.to, m.at), board);
+      };
+    },
+  };
 }

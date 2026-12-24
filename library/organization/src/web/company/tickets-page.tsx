@@ -134,7 +134,7 @@ import {
 } from "./ticket-dialog";
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import { dayKey } from "./calendar-geom";
-import { moveTicket, withMoved } from "./ticket-move";
+import { drawnMoves, moveTicket, withMoved } from "./ticket-move";
 
 export function TicketsPage() {
   const { projectId, orgId, org } = useOrg();
@@ -153,17 +153,22 @@ export function TicketsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const me = user ? `user:${user.userId}` : null;
 
+  const [moves] = useState(drawnMoves);
   const load = useCallback(async () => {
+    const arrived = moves.read();
     // Each half stands without the other: the board with ids for names, the names for a new ticket.
     const [b, c] = await Promise.allSettled([
       api.listOrgTickets(projectId, orgId),
       api.getOrgChart(projectId, orgId),
     ]);
-    if (b.status === "fulfilled") setBoard(b.value);
+    if (b.status === "fulfilled") {
+      const next = arrived(b.value);
+      if (next !== null) setBoard(next);
+    }
     if (c.status === "fulfilled") setChart(c.value);
     const refused = [b, c].find((half) => half.status === "rejected");
     setFailed(refused === undefined ? null : { cause: refused.reason });
-  }, [projectId, orgId]);
+  }, [projectId, orgId, moves]);
   const { tickets: ticketsVersion, runs } = company.versions;
   useEffect(() => {
     void load();
@@ -252,6 +257,7 @@ export function TicketsPage() {
 
   /** Puts the card into its new column at once; a write that fails puts it back and says why. */
   const moveNow = async (ticket: OrgTicketItem, to: OrgTicketStatus, reason?: string) => {
+    let written = () => {};
     try {
       await moveTicket({
         projectId,
@@ -260,15 +266,20 @@ export function TicketsPage() {
         to,
         ...(reason !== undefined ? { reason } : {}),
         nameOf: (id) => names.get(id) ?? id,
-        draw: (status) =>
-          setBoard((was) =>
-            was === null ? was : withMoved(was, ticket.ticketId, status, new Date().toISOString()),
-          ),
+        draw: (status) => {
+          const at = new Date().toISOString();
+          written = moves.draw(ticket.ticketId, status, at);
+          setBoard((was) => (was === null ? was : withMoved(was, ticket.ticketId, status, at)));
+        },
         // One signal for a ticket written here: this board, the open dialog and the
         // organization summaries all refetch off it.
-        changed: company.ticketsChanged,
+        changed: () => {
+          written();
+          company.ticketsChanged();
+        },
       });
     } catch (e) {
+      written();
       toastApiError(e);
       void load();
     }
