@@ -254,8 +254,13 @@ describe("a message sent before the page knows all it needs", () => {
     const world = draftWorld({
       agents: () => (down ? apiError(503, "server_unavailable") : undefined),
     });
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+      shouldAdvanceTime: true,
+    });
     const router = await typed();
-    await settle();
+    // Read by itself at 1 s and 3 s, and then said to have failed: the next read is 4 s away.
+    await run(() => vi.advanceTimersByTimeAsync(3_100));
     const before = agentReads(world);
     down = false;
     await click(button(S.chat.send));
