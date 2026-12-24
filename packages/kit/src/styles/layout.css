@@ -617,7 +617,6 @@
 @source inline("min-w-32");
 @source inline("min-w-4");
 @source inline("min-w-[14ch]");
-@source inline("min-w-[8ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
