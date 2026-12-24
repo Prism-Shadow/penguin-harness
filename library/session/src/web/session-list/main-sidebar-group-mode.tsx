@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { DeleteWorkspaceTarget } from "./delete-workspace";
 import { usePinnedSessions } from "./use-pinned-sessions";
 import { loadWorkspaceRegistry, type WorkspaceEntry } from "./workspace-registry";
 
@@ -57,20 +58,10 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
   } | null>(null);
   const [workspaceAliasText, setWorkspaceAliasText] = useState("");
   /**
-   * Workspace group pending its delete confirmation (null = none): label = the group's displayed
-   * name for the confirm copy, key = its workspaceGroupKey, count = the active conversations the
-   * confirm says will be archived.
+   * Workspace group pending its delete confirmation (null = none), with what the confirm says will
+   * be archived (delete-workspace.ts).
    */
-  const [deletingWorkspace, setDeletingWorkspace] = useState<{
-    path: string;
-    machineId: string | null;
-    label: string;
-    key: string;
-    count: number;
-    /** How many of them are at work, and how many wait for an approval. */
-    running: number;
-    waiting: number;
-  } | null>(null);
+  const [deletingWorkspace, setDeletingWorkspace] = useState<DeleteWorkspaceTarget | null>(null);
   /** The confirmed delete is archiving the group's conversations on the server. */
   const [deletingWorkspaceBusy, setDeletingWorkspaceBusy] = useState(false);
   return {
