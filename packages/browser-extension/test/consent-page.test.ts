@@ -91,11 +91,11 @@ describe("cookie access, asked for only by an import the user allows", () => {
     expect(chrome.cookies).toBeUndefined();
   });
 
-  it("pushes neither answer, and Enter alone says no", async () => {
+  it("pushes neither answer, and Enter alone answers nothing", async () => {
     const { page } = await startImport();
     const [allow, deny] = [page.control(copy.consentAllow), page.control(copy.consentDeny)];
     expect(allow.className).toBe(deny.className);
-    expect(deny.ownerDocument.activeElement).toBe(deny);
+    expect(deny.ownerDocument.activeElement?.textContent).toBe(copy.consentTitle);
   });
 
   it("asks Chrome for the access from the Allow click, then hands the cookies over", async () => {

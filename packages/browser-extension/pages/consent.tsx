@@ -7,7 +7,7 @@
  * is gone (answered, timed out, or the worker restarted) says so and offers nothing to press.
  */
 import { Button, Heading, StatusIcon, Text, type RunStatus } from "@prismshadow/penguin-kit";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { requestCookieAccess } from "../src/cookie-access.js";
 import type { ConsentRequest } from "../src/cookie-export.js";
 import type { Strings } from "../src/strings.js";
@@ -30,6 +30,9 @@ function Consent() {
   const [request, setRequest] = useState<ConsentRequest | null>(null);
   const [end, setEnd] = useState<End | null>(null);
   const [busy, setBusy] = useState(false);
+  // The question has the focus when it opens, not an answer: Enter alone answers nothing.
+  const question = useRef<HTMLHeadingElement>(null);
+  useEffect(() => question.current?.focus(), [request]);
   useEffect(() => {
     document.title = strings.consentTitle;
   }, [strings]);
@@ -77,7 +80,14 @@ function Consent() {
   else if (request !== null)
     content = (
       <>
-        <Heading level={4} render={<h1 />} aria-level={1}>
+        <Heading
+          ref={question}
+          tabIndex={-1}
+          level={4}
+          render={<h1 />}
+          aria-level={1}
+          className="outline-none"
+        >
           {strings.consentTitle}
         </Heading>
         <p id="body" className="mt-3 text-sm wrap-anywhere">
@@ -87,11 +97,11 @@ function Consent() {
           {strings.consentCaution}
         </Text>
         <div className="mt-6 flex flex-wrap gap-2">
-          {/* Allowing gives sign-ins away: neither answer is pushed, and Enter alone says no. */}
+          {/* Allowing gives sign-ins away: neither answer is pushed. */}
           <Button id="allow" variant="outline" disabled={busy} onClick={() => void allow()}>
             {strings.consentAllow}
           </Button>
-          <Button id="deny" variant="outline" autoFocus disabled={busy} onClick={() => void deny()}>
+          <Button id="deny" variant="outline" disabled={busy} onClick={() => void deny()}>
             {strings.consentDeny}
           </Button>
         </div>
