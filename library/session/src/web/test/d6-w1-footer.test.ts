@@ -39,7 +39,9 @@ describe("composer footer on the transcript's column (W1-01)", () => {
     expect(source("../chat/body/main-chat-body.tsx")).toMatch(/<ComposerFooter[\s>]/);
     expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");
     expect(TRANSCRIPT_COLUMN).toMatch(/^mx-auto max-w-3xl /);
-    expect(stream).toContain("contentClassName={`${TRANSCRIPT_COLUMN} pb-(--transcript-end,--spacing(7))`}");
+    expect(stream).toContain(
+      "contentClassName={`${TRANSCRIPT_COLUMN} pb-(--transcript-end,--spacing(7))`}",
+    );
   });
 });
 
