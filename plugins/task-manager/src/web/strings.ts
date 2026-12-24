@@ -131,8 +131,9 @@ const zh = {
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
-    /** The switch of system-usage collection (the plugin's setting), an administrator's; and the member's note while it is off. */
+    /** The switch of system-usage collection (the plugin's setting), an administrator's, while it is off; its entry in the header's menu while it is on; the member's note while it is off. */
     usage: "采集 CPU 与内存",
+    usageStop: "停止采集 CPU 与内存",
     usageInfo: "对本服务端上的所有人生效。只在本页打开时读取，无需更高权限。",
     usageOffMember: "未采集 CPU 与内存。管理员可以在本页开启。",
     usageFailed: (on: boolean, reason: string): string =>
@@ -244,6 +245,7 @@ const en: typeof zh = {
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     pid: (pid: number): string => `pid ${pid}`,
     usage: "Collect CPU and memory",
+    usageStop: "Stop collecting CPU and memory",
     usageInfo:
       "For everyone on this server. Read only while this page is open, with no extra permissions.",
     usageOffMember: "CPU and memory are not collected. An administrator can turn this on here.",

@@ -22,8 +22,8 @@
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
  * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
- * drawn. The switch for it stands under the summary, an administrator's, on or off; a member is
- * told who has it while it is off.
+ * drawn, and a card under the summary has an administrator's switch; a member is told who has it.
+ * While it is on, stopping it is in the header's "…" menu.
  *
  * Composition (the kit's dashboard block): PageHeader with a Segmented view switch and the
  * refresh button, a StatGroup of outline Stats for the machine, and a Card per table: a Table
@@ -47,6 +47,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   Alert,
@@ -79,6 +80,7 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderMore,
   PageHeaderTitle,
   InfoPopover,
   Item,
@@ -124,6 +126,7 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
   ChevronRightIcon,
+  GaugeIcon,
   MessagesSquareIcon,
   RefreshCwIcon,
   UserIcon,
@@ -142,6 +145,7 @@ import type {
   TaskProcessInfo,
   TaskProcessSignal,
   TaskSessionInfo,
+  TaskSystemUsage,
   TaskTokens,
   TaskTreeResponse,
   TaskUserInfo,
@@ -301,74 +305,107 @@ function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => vo
 
 /** The address of the switch on this page (`/tasks#collect`), for a link or an old bookmark of it. */
 const COLLECT_HASH = "#collect";
-/** How long the switch an address named stays ringed. */
+/** How long the control an address named stays ringed. */
 const LIT_MS = 1600;
 
-/** Brings the switch into view with the focus, once per history entry whose address names it. */
-function useCollectLanding() {
-  const row = useRef<HTMLDivElement>(null);
+/**
+ * Whether the server collects CPU and memory, and an administrator's way to change it. It is the
+ * plugin's own setting, so wherever else its options are drawn, the same value stands. There is one
+ * control at a time: a card that says what it does while collection is off, and an entry of the
+ * header's "…" menu while it is on, when the figures themselves say it. The focus goes from the one
+ * to the other as they change places, and `/tasks#collect` lands on the one that is there.
+ */
+function useCollecting(
+  usage: TaskSystemUsage | undefined,
+  /** Reads the page again; resolves with its answer on screen. */
+  refresh: () => Promise<void>,
+) {
+  /** The value being written, until the page's own answer has it. */
+  const [writing, setWriting] = useState<boolean | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLElement>(null);
+  /** The control that was pressed goes as its answer comes, with the focus in it. */
+  const moved = useRef(false);
   const landed = useRef<unknown>(null);
+  const collecting = usage?.collecting;
+  const canChange = usage?.canChange === true;
+
+  const control = () =>
+    card.current?.querySelector<HTMLElement>('[role="switch"]') ??
+    header.current?.querySelector<HTMLElement>(
+      '[data-slot="page-header-actions"] [aria-haspopup="dialog"]',
+    ) ??
+    null;
+
   useEffect(() => {
-    const el = row.current;
-    // The router's own name for the entry; the page is kept, and shown again by Back.
+    if (!moved.current) return;
+    moved.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      control()?.focus({ preventScroll: true });
+    }
+  }, [collecting]);
+
+  // Once per history entry: the page is kept, and shown again by Back.
+  useEffect(() => {
+    if (!canChange || window.location.hash !== COLLECT_HASH) return;
     const entry = (window.history.state as { key?: string } | null)?.key ?? "first";
-    if (window.location.hash !== COLLECT_HASH || el === null || landed.current === entry) return;
+    if (landed.current === entry) return;
     landed.current = entry;
-    el.scrollIntoView({ block: "center" });
-    el.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
-    el.setAttribute("data-highlight", "");
-    const unlit = window.setTimeout(() => el.removeAttribute("data-highlight"), LIT_MS);
+    const at = control();
+    if (at === null) return;
+    const lit = card.current ?? at;
+    lit.scrollIntoView({ block: "nearest" });
+    at.focus({ preventScroll: true });
+    lit.setAttribute("data-highlight", "");
+    const unlit = window.setTimeout(() => lit.removeAttribute("data-highlight"), LIT_MS);
     return () => {
       clearTimeout(unlit);
-      el.removeAttribute("data-highlight");
+      lit.removeAttribute("data-highlight");
     };
-  }, []);
-  return row;
+  }, [canChange]);
+
+  const write = async (collect: boolean) => {
+    if (writing !== null) return;
+    setWriting(collect);
+    moved.current = true;
+    try {
+      await setSystemUsage(collect);
+      await refresh();
+    } catch (err) {
+      moved.current = false;
+      toastApiError(err, { text: S.tasks.usageFailed(collect, apiErrorText(err)) });
+    } finally {
+      setWriting(null);
+    }
+  };
+  return { card, header, on: writing ?? collecting, write };
 }
 
-/**
- * Whether the server collects CPU and memory: an administrator's switch, in one place whether it is
- * on or off, and a member's note while it is off. It is the plugin's own setting, so wherever else
- * its options are drawn, the same value stands. The switch shows the new value at once and goes
- * back, saying why, when it was refused; the figures come with the next answer.
- */
-function UsageControl({
-  collecting,
+/** While CPU and memory are not collected: an administrator's switch, a member's note. */
+function UsageOffCard({
   canChange,
-  onChanged,
+  on,
+  onChange,
+  ref,
 }: {
-  collecting: boolean;
   canChange: boolean;
-  /** Reads the page again; resolves with its answer on screen. */
-  onChanged: () => Promise<void>;
+  /** The new value at once, while it is being written; it goes back when that is refused. */
+  on: boolean;
+  onChange: (collect: boolean) => void;
+  ref: Ref<HTMLDivElement>;
 }) {
   const words = S.tasks;
   const id = useId();
-  const row = useCollectLanding();
-  /** The value being written, until the page's own answer has it. */
-  const [writing, setWriting] = useState<boolean | null>(null);
   if (!canChange) {
-    return collecting ? null : (
+    return (
       <Alert>
         <AlertDescription>{words.usageOffMember}</AlertDescription>
       </Alert>
     );
   }
-  const write = async (collect: boolean) => {
-    if (writing !== null) return;
-    setWriting(collect);
-    try {
-      await setSystemUsage(collect);
-      await onChanged();
-    } catch (err) {
-      toastApiError(err, { text: words.usageFailed(collect, apiErrorText(err)) });
-    } finally {
-      setWriting(null);
-    }
-  };
   return (
     <Item
-      ref={row}
+      ref={ref}
       variant="outline"
       size="sm"
       className="flex-nowrap data-highlight:ring-2 data-highlight:ring-ring"
@@ -381,10 +418,10 @@ function UsageControl({
       </ItemContent>
       <ItemActions>
         <Switch
-          checked={writing ?? collecting}
+          checked={on}
           aria-labelledby={`${id}-name`}
           aria-describedby={`${id}-info`}
-          onCheckedChange={(collect) => void write(collect)}
+          onCheckedChange={onChange}
         />
       </ItemActions>
     </Item>
@@ -679,6 +716,8 @@ function TasksHeader({
   usageShown,
   refreshing,
   onRefresh,
+  onStopCollecting,
+  ref,
 }: {
   viewMode: ViewMode;
   onViewMode: (mode: ViewMode) => void;
@@ -688,6 +727,9 @@ function TasksHeader({
   usageShown: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  /** Turns the collection of CPU and memory off; null while it is off, and for a member. */
+  onStopCollecting: (() => void) | null;
+  ref: Ref<HTMLElement>;
 }) {
   const words = S.tasks;
   const sortKeys: readonly { value: SortKey; label: string }[] = [
@@ -719,7 +761,7 @@ function TasksHeader({
   return (
     <>
       <span ref={mark} aria-hidden className={cn("absolute", STACKED)} />
-      <PageHeader>
+      <PageHeader ref={ref}>
         <PageHeaderContent>
           <PageHeaderTitle className="flex items-center gap-1">
             {words.title}
@@ -783,6 +825,14 @@ function TasksHeader({
             <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
           </Segmented>
           <RefreshButton busy={refreshing} onRefresh={onRefresh} />
+          {onStopCollecting !== null && (
+            <PageHeaderMore>
+              <Button size="sm" variant="outline" onClick={onStopCollecting}>
+                <GaugeIcon />
+                {words.usageStop}
+              </Button>
+            </PageHeaderMore>
+          )}
         </PageHeaderActions>
       </PageHeader>
     </>
@@ -814,8 +864,12 @@ export function TaskManagerPage() {
     );
   }, []);
 
+  const usage = tree?.systemUsage;
+  const collecting = useCollecting(usage, refresh);
+
   const header = (
     <TasksHeader
+      ref={collecting.header}
       viewMode={viewMode}
       onViewMode={setViewMode}
       sort={sort}
@@ -823,6 +877,9 @@ export function TaskManagerPage() {
       usageShown={tree?.systemUsage?.collecting ?? true}
       refreshing={refreshing}
       onRefresh={manualRefresh}
+      onStopCollecting={
+        usage?.collecting === true && usage.canChange ? () => void collecting.write(false) : null
+      }
     />
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
@@ -940,7 +997,14 @@ export function TaskManagerPage() {
           </StatDescription>
         </Stat>
       </StatGroup>
-      {tree.systemUsage !== undefined && <UsageControl {...tree.systemUsage} onChanged={refresh} />}
+      {usage?.collecting === false && (
+        <UsageOffCard
+          ref={collecting.card}
+          canChange={usage.canChange}
+          on={collecting.on === true}
+          onChange={(collect) => void collecting.write(collect)}
+        />
+      )}
 
       {allShownSessions.length === 0 ? (
         <Empty>

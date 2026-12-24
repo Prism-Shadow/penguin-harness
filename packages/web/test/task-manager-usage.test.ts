@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The Task Manager's switch for collecting CPU and memory (the task-manager plugin's web half): the
- * one place that turns it on and off.
+ * The Task Manager's switch for collecting CPU and memory (the task-manager plugin's web half): one
+ * control at a time, for on and for off.
  *
- * - Given an administrator, the switch stands on the page whether collection is on or off, shows
- *   the new value at once, and writes the plugin's own setting; the page's next answer has it.
+ * - Given an administrator and collection off, a card has the switch: it shows the new value at once,
+ *   writes the plugin's own setting, and leaves the page once the figures are there. Stopping is then
+ *   in the header's "…" menu, and brings the card back. The focus goes to the one that is there.
  * - Given a write the server refuses, the switch goes back.
- * - Given `/tasks#collect`, the switch has the focus.
+ * - Given `/tasks#collect`, the focus is on the switch, or on the "…" menu while collection is on.
  * - Given a member, there is no switch: a line says who has it while collection is off, and nothing
  *   while it is on.
  * - Given a server older than the setting, there is neither.
@@ -56,6 +57,13 @@ async function open(systemUsage: TaskSystemUsage | undefined) {
 
 const toggle = (page: Element) => page.querySelector<HTMLElement>('[role="switch"]');
 const isOn = (page: Element) => toggle(page)?.getAttribute("aria-checked");
+/** The header's "…" button; undefined while the menu would be empty. */
+const more = (page: Element) =>
+  [...page.querySelectorAll<HTMLElement>("button")].find(
+    (el) =>
+      el.getAttribute("aria-label") === "更多操作" ||
+      el.getAttribute("aria-label") === "More actions",
+  );
 const NOTE = "未采集 CPU 与内存";
 
 beforeEach(() => {
@@ -74,13 +82,22 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("turns collection on and off in one place for an administrator", async () => {
+it("turns collection on from the card and off from the header's menu", async () => {
   const page = await open({ collecting: false, canChange: true });
   expect(isOn(page)).toBe("false");
+  expect(more(page)).toBeUndefined();
+  toggle(page)!.focus();
   await click(toggle(page)!);
-  await waitFor(() => isOn(page) === "true");
-  await click(toggle(page)!);
+  await waitFor(() => toggle(page) === null);
+  expect(document.activeElement).toBe(more(page));
+  await click(more(page)!);
+  const stop = [...document.querySelectorAll<HTMLElement>(".pk-page-header-menu button")].find(
+    (el) => el.textContent === "停止采集 CPU 与内存",
+  )!;
+  await click(stop);
   await waitFor(() => isOn(page) === "false");
+  expect(more(page)).toBeUndefined();
+  await waitFor(() => document.activeElement === toggle(page));
   expect(writes).toEqual([
     { name: "task-manager", values: { collectSystemUsage: true } },
     { name: "task-manager", values: { collectSystemUsage: false } },
@@ -89,8 +106,11 @@ it("turns collection on and off in one place for an administrator", async () => 
 
 it("takes the focus when the address names it", async () => {
   window.history.replaceState(null, "", "/tasks#collect");
-  const page = await open({ collecting: false, canChange: true });
-  expect(document.activeElement).toBe(toggle(page));
+  const off = await open({ collecting: false, canChange: true });
+  expect(document.activeElement).toBe(toggle(off));
+  await unmountAll();
+  const on = await open({ collecting: true, canChange: true });
+  expect(document.activeElement).toBe(more(on));
   window.history.replaceState(null, "", "/tasks");
 });
 
