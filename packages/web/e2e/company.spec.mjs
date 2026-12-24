@@ -177,7 +177,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
               const box = person.getBoundingClientRect();
               return box.width < 100 || box.left < chart.left - 1 || box.right > chart.right + 1;
             });
-            return [people.length, outside.length, document.documentElement.scrollWidth > innerWidth];
+            return [
+              people.length,
+              outside.length,
+              document.documentElement.scrollWidth > innerWidth,
+            ];
           }),
         { message: `everybody inside the page at ${width}px` },
       )
