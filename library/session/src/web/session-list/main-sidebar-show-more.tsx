@@ -89,10 +89,14 @@ export function RevealRows({
     above.current = rows.at(-1)?.dataset.sessionId;
     // `motion` makes a leaving row inert; the browser takes its focus only with the next frame.
     if (!focused.matches(":focus-visible") || focused.closest("[inert]") === null) return;
+    let to = rows.at(-1);
     const other = list.current!.querySelector<HTMLElement>("li:not([inert]) button");
-    // What the reader asked for starts where the row was. Where nothing came, it is the last one.
-    const next = rows[rows.findIndex((row) => row.dataset.sessionId === last) + 1];
-    const to = focused.closest("[data-reveals]") ? (next ?? rows.at(-1)) : (other ?? rows.at(-1));
+    // Opened, the rest begins where the row was. Folded, "show the rest" is back in its place. With
+    // neither row left the count has gone down to a page.
+    if (other !== null)
+      to = focused.closest("[data-reveals]")
+        ? (rows[rows.findIndex((row) => row.dataset.sessionId === last) + 1] ?? to)
+        : other;
     to?.focus({ preventScroll: true });
   });
   return (
