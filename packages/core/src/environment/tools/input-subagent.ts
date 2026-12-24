@@ -18,10 +18,12 @@
  * the child's messages and passes queued approval requests through (see subagent/session.ts),
  * then returns the child's latest COMPLETE assistant text — every poll reads as "what it last
  * said", not an incremental delta drain (live rendering still flows to the frontend through
- * the origin-tagged messages). A poll is detachable (the user's "send to background" on the
- * running call): the wait ends at once, the round in flight is left unattended the same way,
- * and the call returns a `DETACHED_TOOL_NOTE_PREFIX` note telling the model the result will
- * arrive on its own.
+ * the origin-tagged messages). A poll answers for one round, the one in flight as it begins or
+ * else the last: the end and the completion report are that round's, and the text is what the
+ * child had said last as of it, whatever it has been asked since. A poll is detachable (the
+ * user's "send to background" on the running call): the wait ends at once, the round in flight
+ * is left unattended the same way, and the call returns a `DETACHED_TOOL_NOTE_PREFIX` note
+ * telling the model the result will arrive on its own.
  *
  * Unlike a command's process, a subagent session is never destroyed: a released `subagent_id`
  * (idle eviction freed its slot) is resumed through the runner and continues — there is no
@@ -185,13 +187,17 @@ export function createInputSubagentTool(
       // for the aborted round to settle so the prompt below starts a fresh round rather than
       // steering the dying one; an abort alone waits only briefly, to report the settled state
       // when it is near-instant — the wait is bounded by this call's own signal either way.
+      //
+      // The round this call is about: the one in flight now, or else the last. A later one can
+      // start on the child while the call waits, or while a line it yields is handed over.
+      const { round } = session;
       let aborted = false;
       if (abort) {
         if (session.abortRun()) {
           aborted = true;
           yield delta(`[aborting subagent ${subagentId}'s current run]\n`);
           const settleBy = empty ? Date.now() + ABORT_SETTLE_WAIT_MS : Number.POSITIVE_INFINITY;
-          while (session.running && signal?.aborted !== true && Date.now() < settleBy) {
+          while (round?.running && signal?.aborted !== true && Date.now() < settleBy) {
             await session.waitWake(Math.min(200, Math.max(1, settleBy - Date.now())));
           }
         } else {
@@ -207,12 +213,10 @@ export function createInputSubagentTool(
         // on an idle child, so the running/idle race settles on whichever side is true at
         // delivery. Either way the call returns at once: nothing here waits on the child.
         let ack: string;
-        let label: string;
         if (session.steer([userText(prompt, "parent_agent")])) {
           ack = `[steering message queued for subagent ${subagentId}; it reads it at its next step]`;
-          // The model now waits on the round it steered, whoever started it.
-          session.claimRoundReport();
-          label = session.roundPrompt || prompt;
+          // Of the round that takes the message: another can have started since this call began.
+          if (session.round) session.round.prompt ||= prompt;
         } else if (!session.running) {
           // startRun expresses edge cases like already-disposed via throw, collapsed here into failed (the tool never throws outward).
           try {
@@ -225,7 +229,6 @@ export function createInputSubagentTool(
           ack = aborted
             ? `[subagent ${subagentId} interrupted and redirected: a new run started with this prompt]`
             : `[follow-up run started on subagent ${subagentId}]`;
-          label = prompt;
         } else {
           // Running, but the handle predates steering (an older embedder's SubagentRunner).
           yield delta(
@@ -234,19 +237,13 @@ export function createInputSubagentTool(
           );
           return { status: "fatal" };
         }
+        // The model now waits on the round that took the message, whoever started it. Armed in
+        // the same tick, before the acknowledgement goes out: the round can end meanwhile. The
+        // session may be a fresh instance (resumed after its slot was freed) or one that was
+        // only ever polled, and neither carries a report; one that already does gets it
+        // replaced, and a round is reported once either way.
+        leaveSubagentUnattended(session, registeredIdOf(session) ?? subagentId, services, approve);
         yield delta(ack + "\n");
-        // Armed after the round started, never before: on an idle session with a previous
-        // exit, arming fires at once for that earlier round. The session may be a fresh
-        // instance (resumed after its slot was freed) or one that was only ever polled, and
-        // neither carries a report; one that already does gets it replaced, so the report
-        // names this round and still fires once.
-        leaveSubagentUnattended(
-          session,
-          registeredIdOf(session) ?? subagentId,
-          label,
-          services,
-          approve,
-        );
         // No approval hint: the standing sink just attached carries a queued request to the
         // user itself, so "poll to review" would send the model after work it is not doing.
         return {
@@ -261,11 +258,11 @@ export function createInputSubagentTool(
       // (includeText: false): the model reads the child's latest COMPLETE assistant text
       // below — an idempotent "what it last said" snapshot — instead of an incremental delta
       // drain. Messages and approvals flow through the window; an abort alone does not wait
-      // in it (yield 0: one drain, then the state as it is). A round this window sees settle is
-      // this call's result: the completion report of a child left unattended is held while it
-      // waits, and dropped when the call returns the round's end.
-      const release = session.holdSettleReport();
-      let sawSettle = false;
+      // in it (yield 0: one drain, then the state as it is). A round this window sees end is
+      // this call's result: its completion report is held while the call waits, and dropped when
+      // the call returns the end.
+      const release = round?.hold();
+      let ended = false;
       try {
         yield* collectWindow(session, {
           yieldMs: abort ? 0 : yieldMs,
@@ -274,28 +271,25 @@ export function createInputSubagentTool(
           ...(waitSignal ? { signal: waitSignal } : {}),
           ...(approve ? { approve } : {}),
         });
-        sawSettle = !signal?.aborted && !session.running;
+        ended = !signal?.aborted && !round?.running;
       } finally {
-        release(sawSettle);
+        release?.(ended);
       }
 
       // Interruption only aborts this access, it doesn't end the child session.
       if (signal?.aborted) return { status: "aborted" };
-      const latest = session.lastAssistantText;
+      // What the call returns is settled here, before the text goes out: a round that ends while
+      // the text is handed over was still running for this call, and reports its end itself.
+      const latest = round?.lastSaid ?? null;
+      const detached = !ended && !aborted && detachSignal?.aborted === true;
+      if (detached) {
+        // Moved to the background by the user mid-wait. The round in flight — one the model
+        // started, or one it was only polling — is handed everything an unattended round
+        // needs; nobody is going to poll for it.
+        leaveSubagentUnattended(session, registeredIdOf(session) ?? subagentId, services, approve);
+      }
       if (latest !== null) yield delta(latest);
-      if (session.running && detachSignal?.aborted) {
-        // Moved to the background by the user mid-wait. Whichever round is in flight — one this
-        // call started, or one it was only polling (a deadline-promoted launch carries no
-        // report) — is handed everything an unattended round needs, its report labelled with
-        // what the round was asked to do; nobody is going to poll for it.
-        session.claimRoundReport();
-        leaveSubagentUnattended(
-          session,
-          registeredIdOf(session) ?? subagentId,
-          session.roundPrompt,
-          services,
-          approve,
-        );
+      if (detached) {
         return {
           status: "completed",
           note:
@@ -306,13 +300,13 @@ export function createInputSubagentTool(
             `run if the user asks]`,
         };
       }
-      if (session.running && aborted) {
+      if (!ended && aborted) {
         return {
           status: "completed",
           note: `[abort issued; the current run of subagent_id ${subagentId} is still stopping]`,
         };
       }
-      if (session.running) {
+      if (!ended) {
         return {
           status: "completed",
           note: `[subagent still running with subagent_id ${subagentId}]` + approvalHint(session),
@@ -321,11 +315,23 @@ export function createInputSubagentTool(
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
       // When it ended just before this call, its report may still wait to be delivered, and
       // would repeat what the call returns.
-      if (session.report) services?.withdrawReport?.(session.report);
-      const result = resultForSubagentExit(session.exit);
-      // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
-      const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
-      const note = result.note !== undefined ? `${result.note} ${idleHint}` : idleHint;
+      if (round?.report && services?.withdrawReport?.(round.report)) round.report = null;
+      const result = resultForSubagentExit(round?.exit ?? null);
+      // Byte-stable prefixes: the web chip and Trace readers parse `[subagent idle with subagent_id X;`
+      // and `[subagent still running with subagent_id X`, and a restarted server takes the latter
+      // for a report the model is still owed. That is so when a round started since is to be
+      // reported, or its report waits to be delivered; one the user started is not.
+      const next = session.round === round ? null : session.round;
+      const state =
+        next?.reports || next?.report
+          ? `[subagent still running with subagent_id ${subagentId}; the round above has ended, ` +
+            `and a later message has started another]`
+          : `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
+      const older =
+        latest !== null && round?.answer === null
+          ? " [the reply above is from an earlier round]"
+          : "";
+      const note = `${result.note ?? ""}${older} ${state}`.trimStart();
       return {
         ...result,
         note: result.status === "completed" ? `${note}\n${subagentReuseHint(subagentId)}` : note,

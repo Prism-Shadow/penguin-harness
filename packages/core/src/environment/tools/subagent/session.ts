@@ -13,8 +13,8 @@
  *   drops the oldest (only affects frontend replay — the child Session's own Trace loses no
  *   data);
  * - **Text buffer**: assistant text deltas from the direct child layer (origin one hop), fed back
- *   as the parent tool's own output to the LLM; capped in capacity (prevents memory bloat),
- *   overflow drops the oldest with a marker;
+ *   as the parent tool's own output to the LLM; one per round, so that a call never reads another
+ *   round's; capped in capacity (prevents memory bloat), overflow drops the oldest with a marker;
  * - **Approval queue**: the child session's tool approval requests. While running in the
  *   background, the parent session may have no active tool call to forward approval through, so
  *   the request is queued and the child session blocks waiting; the parent tool call
@@ -61,6 +61,71 @@ export interface SubagentExit {
 }
 
 /**
+ * One round of the child: what it was asked, how it ended, and the completion report its end owes
+ * the parent. The next round can start the moment this one is over, before a caller that waited
+ * on it has woken up or its report has gone out, so both go by the round and not by the child.
+ */
+export class SubagentRound {
+  running = true;
+  /** Its terminal state; null while it runs. */
+  exit: SubagentExit | null = null;
+  /** The child's most recent complete assistant text in it; null before it says anything (see the pump). */
+  answer: string | null = null;
+  /** Its text deltas that no call has read yet, including the drop marker. */
+  readonly unread = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier subagent output");
+  /** The completion report sent for it, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
+  /** Callers waiting on the round itself (see hold). */
+  private waiting = 0;
+  /** Sends the report that came due while they waited. */
+  private due: (() => void) | null = null;
+
+  constructor(
+    /** What it was asked to do: the text it was started with, else the model's first message to it. */
+    public prompt: string,
+    /** What the child had said last when the round began; null for nothing. */
+    private readonly saidBefore: string | null,
+    /** Whether its end is still to be reported: not for a round the host started (see startRun) or one that was aborted, unless a call has left it unattended since (see claimRoundReport); nor once it was reported, or seen by a caller that returns it. */
+    public reports: boolean,
+  ) {}
+
+  /** What the child has said last as of this round, words from before it included: the idempotent snapshot a poll returns. */
+  get lastSaid(): string | null {
+    return this.answer ?? this.saidBefore;
+  }
+
+  /** Reports the round's end through `send`, at most once: now, or when the callers waiting on the round have all let go of it without seeing the end. */
+  reportEnd(send: () => void): void {
+    if (!this.reports) return;
+    if (this.waiting > 0) {
+      this.due = send;
+      return;
+    }
+    this.reports = false;
+    send();
+  }
+
+  /**
+   * Holds the report back while a caller waits on the round itself (input_subagent's poll
+   * window). The returned release takes whether the caller saw the round end: if it did, its own
+   * result carries the outcome and nothing is left to report; if it did not (it gave up first), a
+   * report that came due meanwhile is sent now, unless another caller still waits. A round still
+   * running at the release reports its end as usual.
+   */
+  hold(): (sawEnd: boolean) => void {
+    this.waiting += 1;
+    let held = true;
+    return (sawEnd) => {
+      if (!held) return;
+      held = false;
+      this.waiting -= 1;
+      if (sawEnd) this.reports = false;
+      if (this.due) this.reportEnd(this.due);
+    };
+  }
+}
+
+/**
  * A pending approval request: the settled guard makes the decision first-to-arrive-wins
  * (late/duplicate decisions are ignored). `context` is what the child's policy wrapper said
  * about the call (a command-policy `ask` reason), handed on to whichever sink answers it.
@@ -86,12 +151,11 @@ export class ManagedSubagentSession {
   private runCtrl: AbortController | null = null;
 
   private messages: AmspRecord[] = [];
-  private readonly textBuffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier subagent output");
 
-  private isRunning = false;
+  /** The round in flight, or else the last one; null before any. */
+  round: SubagentRound | null = null;
   /** The current round, then the handle's release after a kill: what whenSettled resolves on. */
   private settled: Promise<void> = Promise.resolve();
-  private exitInfo: SubagentExit | null = null;
   private killed = false;
 
   private readonly approvals: PendingApproval[] = [];
@@ -142,12 +206,7 @@ export class ManagedSubagentSession {
 
   /** Whether a round of the task is currently running. */
   get running(): boolean {
-    return this.isRunning;
-  }
-
-  /** Terminal state of the most recent run; null if no round has ever completed. */
-  get exit(): SubagentExit | null {
-    return this.exitInfo;
+    return this.round?.running ?? false;
   }
 
   /** Number of pending approval requests (the parent tool uses this to hint the model to poll again). */
@@ -157,7 +216,7 @@ export class ManagedSubagentSession {
 
   /** Whether there's unread output (buffered messages or text); used to re-check the predicate before waiting (see collect.ts). */
   get hasPending(): boolean {
-    return this.messages.length > 0 || !this.textBuffer.isEmpty;
+    return this.messages.length > 0 || this.round?.unread.isEmpty === false;
   }
 
   /** Whether the session has been killed/disposed (used by the manager's live index to drop dead entries lazily). */
@@ -171,33 +230,22 @@ export class ManagedSubagentSession {
    * owns their `sender`, so a model dispatch and a human's panel message stay distinguishable
    * in the child's Trace. `opts.suppressDoneReport` keeps the settle watcher quiet for this round — a HOST-initiated
    * round is the user's own conversation with the child, not work the model dispatched, so the
-   * parent must not receive a completion notice for it. Throws if already disposed or still
-   * running (converted to an explanatory output by the caller).
+   * parent must not receive a completion notice for it. Returns the round. Throws if already
+   * disposed or still running (converted to an explanatory output by the caller).
    */
-  startRun(messages: AmspRecord[], opts?: { suppressDoneReport?: boolean }): void {
+  startRun(messages: AmspRecord[], opts?: { suppressDoneReport?: boolean }): SubagentRound {
     if (this.killed) throw new Error("subagent session disposed");
-    if (this.isRunning) throw new Error("subagent is still running");
-    this.isRunning = true;
-    this.exitInfo = null;
-    // The last round's report is on its own from here: what a call returns is this round's.
-    this.report = null;
-    this.reportCurrentRun = opts?.suppressDoneReport !== true;
-    this.roundText = roundInputText(messages);
+    if (this.running) throw new Error("subagent is still running");
+    const round = new SubagentRound(
+      roundInputText(messages),
+      this.round?.lastSaid ?? null,
+      opts?.suppressDoneReport !== true,
+    );
+    this.round = round;
     this.runCtrl = new AbortController();
     this.notifyState();
-    this.settled = this.pump(messages, this.runCtrl);
-  }
-
-  /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
-  private roundText = "";
-
-  /**
-   * What the current (or last) round was asked to do: the text it was started with. A
-   * completion report armed by a call that did not start the round (a poll moved to the
-   * background) labels the report with it, so the notice names the work, not the poll.
-   */
-  get roundPrompt(): string {
-    return this.roundText;
+    this.settled = this.pump(round, messages, this.runCtrl);
+    return round;
   }
 
   /**
@@ -207,7 +255,7 @@ export class ManagedSubagentSession {
    * result will arrive on its own. No-op when idle; an abort later still silences it.
    */
   claimRoundReport(): void {
-    if (this.isRunning) this.reportCurrentRun = true;
+    if (this.round?.running) this.round.reports = true;
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */
@@ -221,7 +269,7 @@ export class ManagedSubagentSession {
    * steering: the caller then falls back to a follow-up run or reports "not running".
    */
   steer(messages: AmspRecord[]): boolean {
-    if (this.killed || !this.isRunning) return false;
+    if (this.killed || !this.running) return false;
     return this.handle.steer?.(messages) ?? false;
   }
 
@@ -232,11 +280,11 @@ export class ManagedSubagentSession {
    * waitWake/running like any other run end.
    */
   abortRun(): boolean {
-    if (this.killed || !this.isRunning) return false;
+    if (this.killed || !this.round?.running) return false;
     // An abort is always an explicit actor's gesture whose outcome that actor sees directly
     // (the input_subagent call's own result, or the panel the user pressed stop on): the
     // settling round must not additionally fire a completion report at the parent.
-    this.reportCurrentRun = false;
+    this.round.reports = false;
     for (const req of [...this.approvals]) this.settle(req, "deny");
     this.runCtrl?.abort();
     return true;
@@ -285,7 +333,7 @@ export class ManagedSubagentSession {
     return this.handle.abortBackgroundSubagentRun?.(childSessionId) ?? false;
   }
 
-  // Run-state observer (host liveness): fired on every isRunning flip — startRun and the
+  // Run-state observer (host liveness): fired on every flip of `running` — startRun and the
   // pump's settle. The event carries no payload; observers re-read `running`.
   private stateListener: (() => void) | null = null;
 
@@ -306,19 +354,6 @@ export class ManagedSubagentSession {
     return out;
   }
 
-  /** Takes the currently unread child Agent text (including the drop marker); clears the buffer. */
-  drainText(): string {
-    return this.textBuffer.drain();
-  }
-
-  /** The child's most recent complete assistant text, across every round; null before it says anything (see the pump). */
-  private lastAnswer: string | null = null;
-
-  /** What the child last said — the idempotent snapshot input_subagent returns and a completion report carries. */
-  get lastAssistantText(): string | null {
-    return this.lastAnswer;
-  }
-
   /** External wakeup (e.g. the parent tool call was aborted): makes a waiting `waitWake` return immediately. */
   wakeup(): void {
     this.wakeSignal.notify();
@@ -327,12 +362,13 @@ export class ManagedSubagentSession {
   // Settle watcher (completion reports of a session left running unattended): once armed, fires
   // at the end of EVERY round (later input_subagent rounds included), until disarmed. A round
   // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
-  private settleWatcher: (() => void) | null = null;
+  private settleWatcher: ((round: SubagentRound) => void) | null = null;
 
-  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
-  onSettled(cb: () => void): void {
+  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state still to be reported. */
+  onSettled(cb: (round: SubagentRound) => void): void {
     this.settleWatcher = cb;
-    if (!this.isRunning && this.exitInfo !== null) queueMicrotask(() => this.fireSettleWatcher());
+    const { round } = this;
+    if (round && !round.running) queueMicrotask(() => this.fireSettleWatcher(round));
   }
 
   /** Disarms the completion-report watcher (deliberate kill / dispose). */
@@ -346,7 +382,8 @@ export class ManagedSubagentSession {
    * then still owed a result, so it is not quiescent (see Session.hasOutstandingBackgroundWork).
    */
   get reportsRound(): boolean {
-    return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+    if (this.killed || this.settleWatcher === null || !this.round) return false;
+    return this.round.running && this.round.reports;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
@@ -387,46 +424,9 @@ export class ManagedSubagentSession {
     for (const msg of backlog) tap(msg);
   }
 
-  /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
-  private reportCurrentRun = true;
-
-  /** The completion report sent for the last round, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
-  report: BackgroundTaskDoneEvent | null = null;
-  /** Callers waiting on the round itself (see holdSettleReport); while there is one, a settle is due, not fired. */
-  private reportHolds = 0;
-  private reportDue = false;
-
-  private fireSettleWatcher(): void {
+  private fireSettleWatcher(round: SubagentRound): void {
     const cb = this.settleWatcher;
-    if (!cb || this.killed || !this.reportCurrentRun) return;
-    if (this.reportHolds > 0) {
-      this.reportDue = true;
-      return;
-    }
-    cb();
-  }
-
-  /**
-   * Holds back the completion report while a caller waits on the child itself
-   * (input_subagent's poll window): a round that settles inside the hold does not fire the
-   * settle watcher. The returned release takes whether the caller saw the round end: if it
-   * did, its own result carries the outcome and the report is dropped; if it did not (it gave
-   * up first), a report that came due inside the hold fires now, unless another caller still
-   * waits. A round still running at the release reports on settle as usual.
-   */
-  holdSettleReport(): (sawSettle: boolean) => void {
-    this.reportHolds += 1;
-    let held = true;
-    return (sawSettle) => {
-      if (!held) return;
-      held = false;
-      this.reportHolds -= 1;
-      if (sawSettle) this.reportDue = false;
-      else if (this.reportDue && this.reportHolds === 0) {
-        this.reportDue = false;
-        this.fireSettleWatcher();
-      }
-    };
+    if (cb && !this.killed) round.reportEnd(() => cb(round));
   }
 
   /** Waits for "woken up" or `ms` to expire, whichever comes first. */
@@ -467,7 +467,7 @@ export class ManagedSubagentSession {
     this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
-    if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
+    if (!this.running) this.settled = Promise.resolve(this.handle.dispose());
     this.wakeSignal.notify();
   }
 
@@ -481,7 +481,11 @@ export class ManagedSubagentSession {
   // -------------------------------------------------------------------------
 
   /** Drives one round of `handle.run`: buffers messages and text, settling the terminal state when it ends. */
-  private async pump(messages: AmspRecord[], runCtrl: AbortController): Promise<void> {
+  private async pump(
+    round: SubagentRound,
+    messages: AmspRecord[],
+    runCtrl: AbortController,
+  ): Promise<void> {
     let wroteAny = false;
     // Whether the round was cut off early (a user abort, a terminal LLM failure, a
     // mid-task compaction failure): read from the run generator's return value — the
@@ -518,7 +522,7 @@ export class ManagedSubagentSession {
             p.text
           ) {
             wroteAny = true;
-            this.appendText(p.text);
+            round.unread.append(p.text);
           } else if (
             p.type === "text" &&
             (p as { role?: string }).role === "assistant" &&
@@ -529,7 +533,7 @@ export class ManagedSubagentSession {
             // and what a completion report carries — an idempotent "what it last said"
             // snapshot rather than an incremental delta drain.
             wroteAny = true;
-            this.lastAnswer = p.text;
+            round.answer = p.text;
           }
         }
         this.wakeSignal.notify();
@@ -538,30 +542,30 @@ export class ManagedSubagentSession {
         // The note reaches the parent model: the cause code plus the raw detail.
         const detail = cut.errorMessage;
         const cause = cut.errorCode ?? (cut.kind === "abort" ? "aborted" : cut.kind);
-        this.exitInfo = {
+        round.exit = {
           status: "failed",
           note: `[subagent ${cut.kind === "abort" ? "aborted" : "failed"}: ${cause}${detail ? ` — ${detail}` : ""}]`,
         };
       } else if (!wroteAny) {
-        this.exitInfo = {
+        round.exit = {
           status: "completed",
           note: "[subagent finished without a text answer]",
         };
       } else {
-        this.exitInfo = { status: "completed" };
+        round.exit = { status: "completed" };
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.exitInfo = { status: "failed", note: `[subagent error: ${message}]` };
+      round.exit = { status: "failed", note: `[subagent error: ${message}]` };
     } finally {
       try {
         // The round is over only once the killed child's own release (its children's) is.
         if (this.killed) await this.handle.dispose();
       } finally {
-        this.isRunning = false;
+        round.running = false;
         this.wakeSignal.notify();
         this.notifyState();
-        this.fireSettleWatcher();
+        this.fireSettleWatcher(round);
       }
     }
   }
@@ -576,10 +580,6 @@ export class ManagedSubagentSession {
     this.messages.push(msg);
     // Overflow drops the oldest: only affects frontend replay — the child Session's Trace and text buffer are unaffected.
     if (this.messages.length > MESSAGE_BUFFER_CAP) this.messages.shift();
-  }
-
-  private appendText(text: string): void {
-    this.textBuffer.append(text);
   }
 
   // -------------------------------------------------------------------------
