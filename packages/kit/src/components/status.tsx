@@ -127,7 +127,9 @@ function StatusLabel({ className, children, ...props }: React.ComponentProps<"sp
     <span
       ref={ref}
       data-slot="status-label"
-      className={cn("pk-status-label min-w-0 truncate", className)}
+      // On the baseline, and so the Status with it: in a line of words the icon beside it would
+      // else stand on the line and push the row taller.
+      className={cn("pk-status-label min-w-0 self-baseline truncate", className)}
       {...props}
     >
       {children ?? word}
