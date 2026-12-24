@@ -199,6 +199,7 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(field("Note").value).toBe("far too long");
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
   });
 
@@ -245,7 +246,7 @@ describe("a plugin settings card", () => {
             },
           },
         },
-        values: { sources: ["https://one.example/index.json"] },
+        values: { sources: ["https://one.example/index.json", "https://two.example/index.json"] },
       },
       {
         name: "plugin-mirrors",
@@ -272,7 +273,11 @@ describe("a plugin settings card", () => {
       if (request.path === "/api/admin/plugin-config" && request.method === "PUT") {
         const body = request.body as { name: string; values: Record<string, unknown> };
         if (JSON.stringify(body).includes("not a url")) {
-          return apiError(400, "plugin_config_invalid", '"sources" must be an http(s) URL');
+          return apiError(
+            400,
+            "plugin_config_invalid",
+            '"sources" must be an http(s) URL: not a url',
+          );
         }
         const updated = members.map((m) =>
           m.name === body.name ? { ...m, values: { ...m.values, ...body.values } } : m,
@@ -323,19 +328,20 @@ describe("a plugin settings card", () => {
     // Adding to the empty mirrors list picks the first available option; Save shows in its card.
     await click(addButtons[1]!);
     expect(offered()).toEqual(["plugin-mirrors"]);
-    const address = root.container.querySelector<HTMLInputElement>(
+    const address = root.container.querySelectorAll<HTMLInputElement>(
       '[data-plugin-config="plugin-index"] input',
-    )!;
+    )[1]!;
     await type(address, "not a url");
     expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
 
-    // Refused: named in its own card, and the mirrors wait untouched.
+    // Refused: named in its own card, its line has the focus, and the mirrors wait untouched.
     await click(own("plugin-index", "Save")!);
     const alerts = () =>
       [...root.container.querySelectorAll('[role="alert"]')].map((a) =>
         a.closest("[data-plugin-config]")!.getAttribute("data-plugin-config"),
       );
     expect(alerts()).toEqual(["plugin-index"]);
+    expect(document.activeElement).toBe(address);
     expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
 
     // The mirrors are saved alone; the address stays typed and named, and leaving would ask.
@@ -350,7 +356,7 @@ describe("a plugin settings card", () => {
     expect(hasUnsaved()).toBe(true);
 
     await click(own("plugin-index", "Reset")!);
-    expect(address.value).toBe("https://one.example/index.json");
+    expect(address.value).toBe("https://two.example/index.json");
     expect(alerts()).toEqual([]);
     expect(offered()).toEqual([]);
     expect(hasUnsaved()).toBe(false);

@@ -23,7 +23,7 @@
  * plugin's own value and draws as not known. Whether an action asks before it runs is the
  * settings page's decision (plugins-section.tsx), not this layout's.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -280,6 +280,7 @@ export function placedActions(report: PluginStatusReport | undefined): Set<strin
 }
 
 export function PluginGroupPage({
+  ref,
   entry,
   live,
   titled,
@@ -292,6 +293,7 @@ export function PluginGroupPage({
   nested,
   footer,
 }: {
+  ref?: Ref<HTMLDivElement>;
   entry: PluginConfigEntry;
   /** The group is in use: its switch, as drafted, is on (or it has none). */
   live: boolean;
@@ -404,7 +406,7 @@ export function PluginGroupPage({
           : "none";
 
   return (
-    <div data-plugin-config={entry.name} className="flex flex-col gap-6">
+    <div ref={ref} data-plugin-config={entry.name} className="flex flex-col gap-6">
       {titled && <h2 className="text-lg font-semibold">{title}</h2>}
       {strip && (
         <SettingsCard title={S.settingsPage.sections.status}>
