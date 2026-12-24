@@ -13,6 +13,10 @@
  *   that conversation once the Agents are known.
  * - Given every call about conversations fails, then the opened one says that its messages couldn't be
  *   read, with Retry, and the sidebar that the list couldn't; both go without a press.
+ * - Given only the messages of a conversation in the list can't be read, then the conversation says so,
+ *   with Retry, and shows them without a press once the server answers.
+ * - Given a conversation on screen that has to be read again, when that fails, then its messages stay
+ *   where they are under one line with Retry, which goes with the answer.
  * - Given the lists are on screen, when every later read of them fails, then they stay as they are.
  */
 import { test, expect } from "@playwright/test";
@@ -176,6 +180,52 @@ test("a conversation nobody answers for says so, and opens when the server answe
   await expect(sidebar(page).getByText("Weekly notes")).toBeVisible(BY_ITSELF);
   await expect(page.locator("[data-list-failed]")).toHaveCount(0);
   expect(new URL(page.url()).pathname).toBe(path("conversation"));
+});
+
+test("a listed conversation whose messages can't be read says so, and shows them later", async ({
+  page,
+}) => {
+  const { socket, path } = await start(page, "lists_history");
+  const works = socket.answer("GET", /\/sessions\/[^/]+\/history(\?|$)/, REFUSED);
+  await page.goto(path("conversation"));
+  const failed = page.locator("main").getByText("历史消息加载失败");
+  await expect(failed).toBeVisible();
+  await expect(retryIn(page.locator("main"))).toBeVisible();
+  await expect(grey(page)).toHaveCount(0);
+  await expect(sidebar(page).getByTestId("session-row")).toHaveCount(3);
+  works();
+  await expect(failed).toHaveCount(0, BY_ITSELF);
+  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+});
+
+test("messages on screen stay when they can't be read again", async ({ page }) => {
+  const { socket, path } = await start(page, "lists_reread");
+  await page.goto(path("conversation"));
+  const transcript = page.getByRole("region", { name: "对话", exact: true });
+  const box = page.getByPlaceholder(/输入消息/);
+  await box.fill("find marker test");
+  await box.press("Enter");
+  await expect(transcript).toContainText("A second paragraph also says findmarker.");
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(transcript).toContainText("A second paragraph also says findmarker.");
+  await page.waitForTimeout(1_000);
+  const place = async () => [
+    await transcript.innerText(),
+    await transcript.evaluate((el) => [el.scrollTop, el.scrollHeight]),
+  ];
+  const before = await place();
+  const works = socket.answer("GET", /\/sessions\/[^/]+\/history(\?|$)/, REFUSED);
+  const output = socket.calls.find((call) => /\/sessions\/[^/]+\/stream$/.test(call.path)).path;
+  socket.emit(output, "server_event", { type: "resync_required" });
+  const line = page.locator("[data-history-unread]");
+  await expect(line).toContainText("无法加载最新消息");
+  expect(await place()).toEqual(before);
+  await expect(page.locator("main").getByText("历史消息加载失败")).toHaveCount(0);
+  works();
+  await retryIn(line).click();
+  await expect(line).toHaveCount(0);
+  expect(await place()).toEqual(before);
 });
 
 test("lists on screen stay when a later read of them fails", async ({ page }) => {

@@ -176,9 +176,21 @@ describe("the Appearance page", () => {
     expect(range()!.getAttribute("aria-label")).toBe(T.sidebarClarity.title);
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
     expect(painted()).toBe("");
-    await run(() =>
-      range()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
-    );
+    const press = (key: string) =>
+      run(() => range()!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+    // A theme that is nearly opaque by itself: the whole way is the clear side.
+    expect(range()!.value).toBe("0");
+    await press("End");
+    expect(range()!.getAttribute("aria-valuetext")).toBe("100%");
+    await waitForMotion(() => localStorage.getItem("penguin.sidebarClarity") !== null);
+    expect(painted()).toBe("1");
+    expect(localStorage.getItem("penguin.sidebarClarity")).toBe("100");
+    await click(undo());
+    // One with a weaker tint has both sides.
+    await run(() => root.style.setProperty("--sidebar-vibrant", "rgba(207, 224, 210, 0.45)"));
+    expect(range()!.value).toBe("50");
+    expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
+    await press("Home");
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.opaque);
     await waitForMotion(() => localStorage.getItem("penguin.sidebarClarity") !== null);
     expect(painted()).toBe("-1");
@@ -187,6 +199,8 @@ describe("the Appearance page", () => {
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
     expect(painted()).toBe("0");
     expect(localStorage.getItem("penguin.sidebarClarity")).toBeNull();
+    await run(() => root.style.removeProperty("--sidebar-vibrant"));
+    expect(range()!.value).toBe("0");
     // Under a picture, or in a theme that keeps the sidebar opaque, the mark goes, and the row.
     await run(() => root.removeAttribute("data-vibrancy"));
     expect(range()).toBeNull();

@@ -183,6 +183,7 @@ export type {
   OlderHistoryState,
   PendingApproval,
   StreamController,
+  UnreadHistory,
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,
@@ -455,6 +456,7 @@ export * from "./lib/frame-audio";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
+export * from "./lib/frame-print";
 export * from "./lib/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";

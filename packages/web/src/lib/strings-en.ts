@@ -5950,6 +5950,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
+    historyRefused: "The server refused to send it.",
+    historyTooOften: "Too many requests. Try again shortly.",
+    historyUnread: "Couldn’t load the latest messages",
     machineAway: {
       reconnecting: (alias: string) => `${alias} is reconnecting`,
       reconnectStopped: (alias: string) => `${alias} is out of reach and stopped reconnecting`,

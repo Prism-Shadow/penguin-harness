@@ -1077,6 +1077,51 @@ test("the organization's row leaves out a Project's name that would be cut to a 
   }
 });
 
+test("in a low window a company's lists take the room of the foot's icons", async ({ page }) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_low", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  const icons = page.locator(".sidebar-foot-rail");
+  for (const size of ["m", "xl"]) {
+    await setAccountPrefs(page.request, { textSize: size });
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.goto(`${BASE}/org`);
+    const channel = page.locator(".main-lists .sidebar-row").first();
+    await expect(channel).toBeVisible();
+    if ((await page.locator('.ui-shell[data-sidebar="collapsed"]').count()) === 0)
+      await page.locator('[data-slot="window-nav"] button').first().click();
+    await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    await expect(icons, size).toBeHidden();
+    const [list, row, account] = await Promise.all(
+      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > .sidebar-row")].map(
+        (part) => part.boundingBox(),
+      ),
+    );
+    expect(list.height, size).toBeGreaterThan(row.height * 2.5);
+    expect(list.y + list.height, size).toBeLessThanOrEqual(account.y + 1);
+    // What the icons open is in the account's menu.
+    await page.locator(".sidebar-foot > .sidebar-row").click();
+    for (const name of ["帮助", "已归档对话", "设置"])
+      await expect(page.getByRole("menuitem", { name }).first(), size).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(icons, size).toBeVisible();
+    // Outside a company the column has the room for them.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await setAccountPrefs(page.request, { textSize: size, workMode: "dev" });
+    await page.goto(`${BASE}/apps`);
+    await expect(page.locator(".main-lists")).toBeAttached();
+    await expect(icons, size).toBeVisible();
+    await setAccountPrefs(page.request, { textSize: size, workMode: "company" });
+  }
+});
+
 test("a channel whose details do not load says so clear of the card's corners", async ({
   page,
 }) => {
