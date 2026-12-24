@@ -251,7 +251,10 @@ export function ContextGauge({
             }
           >
             <ContextRing className="size-4" />
-            <span>{unknown ? "–" : `${Math.round(pct * 100)}%`}</span>
+            {/* Room for two digits, as in the kit's ContextTrigger. */}
+            <span className="inline-grid after:invisible after:h-0 after:content-['00%']">
+              {unknown ? "–" : `${Math.round(pct * 100)}%`}
+            </span>
           </TooltipTrigger>
           <TooltipContent>{usageText}</TooltipContent>
         </Tooltip>

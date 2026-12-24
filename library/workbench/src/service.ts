@@ -998,6 +998,18 @@ export class WorkbenchService implements Workbenches {
     return out;
   }
 
+  /** What the first of these to be opened would wait for, started while the viewer looks at them. */
+  expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
+    void this.builds.warm(
+      apps
+        .filter((app) => !this.loaded.has(key(projectId, app.agentId, app.workbenchId)))
+        .map((app) => ({
+          agentDir: agentDir(this.paths.root, projectId, app.agentId),
+          id: app.workbenchId,
+        })),
+    );
+  }
+
   async appCenterIcon(
     projectId: string,
     agentId: string,
