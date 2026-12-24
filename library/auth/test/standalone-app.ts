@@ -55,11 +55,7 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
+import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,6 +109,7 @@ export interface AuthTestAppOptions {
 export interface AuthTestApp {
   app: Hono<AppEnv>;
   db: DatabaseSync;
+  drafts: UserDraftsRepo;
   config: AuthTestConfigCapability;
   authService: AuthService;
   adminService: AdminService;
@@ -221,16 +218,13 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       authService,
       config,
       prefsRepo,
-      draftsRepo,
+      drafts: accountDrafts(draftsRepo, () => {}),
       backgroundImages,
       fonts,
       serverSettingsRepo,
       usersRepo: users,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
@@ -257,6 +251,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   return {
     app,
     db,
+    drafts: draftsRepo,
     config,
     authService,
     adminService,
