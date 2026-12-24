@@ -23,6 +23,7 @@ import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
+import { keepEqual } from "../lib/keep-equal";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
 import { S } from "../lib/strings";
 import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
@@ -195,12 +196,17 @@ function createProjectStore(initialProjectId?: string) {
         const res = await api.listAgents(projectId, null);
         if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
-        set({
-          agents: scoped(projectId, res.agents),
-          currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
-        });
+        const held = get();
+        const agents = keepEqual<ProjectStoreState["agents"]>(
+          held.agents,
+          scoped(projectId, res.agents),
+        );
+        const currentAgentId = agentOf(res.agents, wanted)?.agentId ?? null;
+        // Read again after every turn, and mostly the same: any write draws the page again.
+        if (agents !== held.agents || currentAgentId !== held.currentAgentId)
+          set({ agents, currentAgentId });
       } finally {
-        if (isLatest()) set({ agentsLoading: false });
+        if (isLatest() && get().agentsLoading) set({ agentsLoading: false });
       }
     },
 

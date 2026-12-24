@@ -229,6 +229,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     setMemoryRequest,
     setSubagentFocus,
     setSubagentTaskScope,
+    onApprove,
+    onSendToBackground,
+    onRetry,
+    onFork,
   });
   actionRefs.current = {
     selected,
@@ -239,7 +243,20 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     setMemoryRequest,
     setSubagentFocus,
     setSubagentTaskScope,
+    onApprove,
+    onSendToBackground,
+    onRetry,
+    onFork,
   };
+  // The conversation's own row is read again at the start and the end of every run, and these four
+  // are new with it: the messages get them by way of the ref, and stay as they are.
+  const [presses] = useState(() => ({
+    onApprove: ((...given) =>
+      actionRefs.current.onApprove(...given)) as StreamRenderContext["onApprove"],
+    onSendToBackground: (toolCallId: string) => actionRefs.current.onSendToBackground(toolCallId),
+    onRetry: () => actionRefs.current.onRetry(),
+    onFork: (target: ForkTarget) => actionRefs.current.onFork(target),
+  }));
   const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>((stats, model) => {
     const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
     return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
@@ -311,14 +328,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     () => ({
       pendingApprovals: stream.pendingApprovals,
       bodies: stream.bodies,
-      onApprove,
-      onSendToBackground,
+      onApprove: presses.onApprove,
+      onSendToBackground: presses.onSendToBackground,
       origin: EMPTY_ORIGIN,
       taskRunning,
       taskCost,
       onRetryNow,
       onGiveUp,
-      ...(canRetry ? { onRetry, onEditStopped } : {}),
+      ...(canRetry ? { onRetry: presses.onRetry, onEditStopped } : {}),
       onShowFailure,
       onFixRequest,
       lockedSettings,
@@ -331,14 +348,16 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       workspace,
       files,
       ...(fileActs ? { fileActs } : {}),
-      onFork,
+      onFork: presses.onFork,
       a2uiActions,
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       stream.pendingApprovals,
+      // The table is changed in place: the messages that show a request are drawn again with it.
+      stream.approvalsVersion,
       stream.bodies,
-      onApprove,
-      onSendToBackground,
+      presses,
       taskRunning,
       taskCost,
       onRetryNow,
@@ -347,7 +366,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onFixRequest,
       lockedSettings,
       canRetry,
-      onRetry,
       onEditStopped,
       openWorkspaceFile,
       listedSubagents,
@@ -358,7 +376,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       workspace,
       files,
       fileActs,
-      onFork,
       a2uiActions,
       pricingOf,
       modelPricing,

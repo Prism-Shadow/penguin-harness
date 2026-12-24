@@ -1082,12 +1082,12 @@
 }
 
 /* The user's font pairing (boot.ts, `FONT_LATIN_OPTIONS` / `FONT_CJK_OPTIONS`): a chosen Latin
-   face replaces the sans — every theme's chrome face (`--ui-font-ui`) reads it, and the mono
-   face, which no pairing touches, stays — and a chosen CJK face replaces `--ui-font-cjk`, which
+   face replaces the sans — every theme's chrome face (`--ui-font-ui`) reads it — and a chosen CJK face replaces `--ui-font-cjk`, which
    every theme's sans stack reads for Han (the mono stacks that read it follow too: Han inside
-   code takes the chosen face, the Latin code face stays). No attribute is
-   the theme's own choice, declared in its theme file. Only faces the app bundles are listed, so
-   a choice never names a family the page cannot load; the Latin stacks keep the CJK face ahead
+   code takes the chosen face). The Latin code face is changed only by a code font of the reader's
+   own. No attribute is the theme's own choice, declared in its theme file. Named are faces the
+   app bundles and the reader's own (`own`, declared by `ownFontFace`), each with a bundled face
+   behind it, so a choice never leaves a text without a font; the Latin stacks keep the CJK face ahead
    of the generic fallbacks, and a Latin face first, so ASCII always renders in the chosen face.
    The system CJK stack names the platform faces the themes already fall back on. */
 @layer ui-font {
@@ -1103,7 +1103,20 @@
       "IBM Plex Sans Variable", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
   }
   :root[data-font-latin="misans"] {
-    --ui-font-sans: "MiSans", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+    --ui-font-sans: "MiSans Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  :root[data-font-latin="own"] {
+    --ui-font-sans: "Penguin Own Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  /* What the reader's own Chinese font lacks is written in the bundled one, a slice at a time. */
+  :root[data-font-cjk="own"] {
+    --ui-font-cjk: "Penguin Own CJK", "MiSans", "PingFang SC", "Microsoft YaHei";
+  }
+  /* The one choice that reaches code: the reader's own, with the Chinese it may bring. */
+  :root[data-font-mono="own"] {
+    --ui-font-mono:
+      "Penguin Own Mono", "JetBrains Mono Variable", ui-monospace, Menlo, var(--ui-font-cjk),
+      monospace;
   }
   :root[data-font-cjk="system"] {
     --ui-font-cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";

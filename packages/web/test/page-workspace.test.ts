@@ -11,6 +11,8 @@ import {
 const a: OpenPage = { id: "chat:a", kind: "session", title: "A", path: "/chat/a" };
 const b: OpenPage = { id: "chat:b", kind: "session", title: "B", path: "/chat/b" };
 const x: OpenPage = { id: "app:x", kind: "window", title: "X", path: "/apps?app=x" };
+const apps: OpenPage = { id: "catalog", kind: "catalog", title: "Apps", path: "/apps?folder=f" };
+const models: OpenPage = { id: "app:models", kind: "system", title: "Models", path: "/models" };
 const y: OpenPage = { id: "app:y", kind: "window", title: "Y", path: "/apps?app=y" };
 
 describe("the open pages in a browser window", () => {
@@ -24,13 +26,13 @@ describe("the open pages in a browser window", () => {
       expect(visitPage(next, page)).toBe(next);
     }
     const switched = visitPage(visitPage(dock, y), x);
-    expect(switched.pages).toEqual([a, x, y]);
+    expect(switched.pages).toMatchObject([a, x, y]);
     expect(switched.visible).toEqual([x.id]);
   });
   it("reorders open pages without changing the visible one", () => {
     const state = visitPage(visitPage(emptyLayout, a), b);
     const next = reorderPage(state, b.id, a.id);
-    expect(next.pages).toEqual([b, a]);
+    expect(next.pages).toMatchObject([b, a]);
     expect(next.visible).toEqual([b.id]);
   });
   it("closing the active page chooses a visible neighbor and excludes minimized pages", () => {
@@ -40,11 +42,27 @@ describe("the open pages in a browser window", () => {
     expect(state.visible).toEqual([a.id]);
     expect(closePage(closePage(state, x.id), a.id)).toEqual(emptyLayout);
   });
+  const visits = (...pages: OpenPage[]) => pages.reduce(visitPage, emptyLayout);
+  it("closing an app returns to the page it was opened from, not to the app beside it", () => {
+    expect(closePage(visits(apps, models), models.id).focus).toBe(apps.id);
+    expect(closePage(visits(apps, x, apps, models), models.id).focus).toBe(apps.id);
+    expect(closePage(visits(apps, models, apps, x), x.id).focus).toBe(apps.id);
+    expect(closePage(visits(a, x, b, y), y.id).focus).toBe(b.id);
+    // Reached again from a conversation or App Center it returns there; from another app it keeps
+    // the page it had.
+    expect(closePage(visits(apps, models, b, models), models.id).focus).toBe(b.id);
+    expect(closePage(visits(apps, models, b, x, models), models.id).focus).toBe(apps.id);
+    expect(closePage(visits(b, models, apps, models), models.id).focus).toBe(apps.id);
+  });
+  it("closing an app whose opener is closed, too, shows a neighbor", () => {
+    const state = closePage(visits(a, b, x), b.id);
+    expect(closePage(state, x.id).focus).toBe(a.id);
+  });
   it("updates an app's inner address and title without reopening it", () => {
     const state = visitPage(visitPage(emptyLayout, a), x);
     const moved = { ...x, title: "Report", path: "/apps?app=x&at=detail" };
     const next = visitPage(state, moved);
-    expect(next.pages).toEqual([a, moved]);
+    expect(next.pages).toMatchObject([a, moved]);
     expect(next.visible).toEqual([x.id]);
   });
 });

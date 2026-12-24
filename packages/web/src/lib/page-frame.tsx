@@ -37,7 +37,8 @@ export interface PageFrameProps extends FrameLocation {
 }
 
 export function PageFrame({ src, title, projectId, appKey, ...location }: PageFrameProps) {
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk, fontMono, ownFonts } =
+    useTheme();
   const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -55,7 +56,19 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
   useEffect(() => {
     const id = requestAnimationFrame(stamp);
     return () => cancelAnimationFrame(id);
-  }, [stamp, dark, appliedTheme, accent, textSize, fontLatin, fontCjk, lang, projectId]);
+  }, [
+    stamp,
+    dark,
+    appliedTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    lang,
+    projectId,
+  ]);
   useLayoutEffect(() => followAppearance(frameRef.current, stamp), [stamp]);
 
   const detachKeys = useRef<() => void>(() => undefined);

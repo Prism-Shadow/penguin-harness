@@ -17,7 +17,10 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { QueuedSteering } from "@prismshadow/penguin-library-session/web/chat/queued-steering";
+import {
+  QueuedSteering,
+  queuedWords,
+} from "@prismshadow/penguin-library-session/web/chat/queued-steering";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -223,8 +226,16 @@ describe("steers not delivered yet", () => {
     expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
   });
 
-  it("draws nothing when none waits", async () => {
+  it("a follow-up's row counts what its text cannot show, a recording too", () => {
+    expect(queuedWords({ text: "Listen\n to this", images: 0, audio: 1, files: 0 })).toEqual({
+      text: "Listen to this",
+      meta: S.chat.audioInMessage(1),
+    });
+  });
+
+  it("draws no row when none waits", async () => {
     const container = await showTray([]);
-    expect(container.innerHTML).toBe("");
+    // The list stays for the last row's way out; empty, it is hidden by its style.
+    expect(container.querySelector("ul")!.childElementCount).toBe(0);
   });
 });

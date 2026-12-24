@@ -38,7 +38,7 @@ function Appearance() {
   return h(AppShell, {
     nav: "Navigation",
     background: image === null ? undefined : backgroundStyle(image, settings),
-    children: h(BackgroundControls, { setImage, setSettings }),
+    children: h(BackgroundControls, { setImage, setSettings, undone: 0 }),
   });
 }
 const wallpaper = () => document.querySelector<HTMLElement>(".ui-shell > [data-wallpaper-layer]");

@@ -577,6 +577,7 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
     let steps: Step[] = []
     let shown = -1
     let last = 0
+    let floor = 0
     let height = 0
     const names = () => [...row.querySelectorAll<HTMLElement>(":scope > [data-shorten]")]
     const show = (n: number) => {
@@ -588,23 +589,12 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       const least = steps[n]?.least
       if (least) names().forEach((el, i) => (el.style.minWidth = least[i]!))
     }
-    const fit = () => {
-      const width = row.offsetWidth
-      if (!width) return
-      const n = steps.findIndex((step) => step.need <= width)
-      show(n < 0 ? steps.length - 1 : n)
-    }
-    const measure = () => {
-      height = row.offsetHeight
-      steps = []
-      shown = -1
-      if (!height) return
-      const floor = SHORTEST_REM * px(getComputedStyle(document.documentElement).fontSize)
-      last = Math.max(0, ...[...row.querySelectorAll<HTMLElement>("[data-leave]")].map((el) => Number(el.dataset.leave)))
+    // Measures the steps up to `to` that are not measured yet: the browser lays the row out for each.
+    const read = (to: number) => {
       const items = names()
       for (const el of items) el.style.minWidth = "max-content"
       row.style.width = "max-content"
-      for (let n = 0; n <= last + 1; n++) {
+      for (let n = steps.length; n <= to; n++) {
         show(n)
         const natural = items.map((el) => el.getBoundingClientRect().width)
         const least = natural.map((width, i) => (n < Number(items[i]!.dataset.shorten) ? width : Math.min(width, floor)))
@@ -613,6 +603,23 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       }
       row.style.width = ""
       shown = -1
+    }
+    const fit = () => {
+      const width = row.offsetWidth
+      if (!width) return
+      // Most rows have room for everything: the steps are measured once one does not.
+      if (steps[0]!.need > width && steps.length === 1) read(last + 1)
+      const n = steps.findIndex((step) => step.need <= width)
+      show(n < 0 ? steps.length - 1 : n)
+    }
+    const measure = () => {
+      height = row.offsetHeight
+      steps = []
+      shown = -1
+      if (!height) return
+      floor = SHORTEST_REM * px(getComputedStyle(document.documentElement).fontSize)
+      last = Math.max(0, ...[...row.querySelectorAll<HTMLElement>("[data-leave]")].map((el) => Number(el.dataset.leave)))
+      read(0)
       fit()
     }
     const words = new MutationObserver(measure)
