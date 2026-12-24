@@ -26,6 +26,10 @@
  * - Given an action on a whole group, the page waits for its answer far longer than for any other
  *   call: the server goes through the group one by one, and giving up would report a failure while
  *   it goes on.
+ * - Given a row picked and used after that, a delete leaves it, whatever the page has read since:
+ *   it goes out with the time its row was read, a read that shows it changed unticks it, and what
+ *   the server kept is reported and stays on the page. A delete without an answer is reported as
+ *   one that may still go on; one the server refused is not.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -194,6 +198,7 @@ function serve(request: FetchRequest): Response {
       sessionIds?: string[];
       filter?: Record<string, unknown>;
       machineId?: string;
+      until?: string;
     };
     const machine = body.machineId ?? null;
     // The filter's query part matches as the listing does; its rows left out stay.
@@ -210,8 +215,13 @@ function serve(request: FetchRequest): Response {
         .map((s) => s.sessionId)
         .filter((id) => !exclude.includes(id))
     ).filter((id) => (onMachine.get(id) ?? null) === machine);
-    rows = rows.filter((s) => !ids.includes(s.sessionId));
-    return json({ done: ids.length, missing: [] });
+    const { until } = body;
+    const kept = rows
+      .filter((s) => ids.includes(s.sessionId) && until !== undefined && s.lastActiveAt > until)
+      .map((s) => s.sessionId);
+    const went = ids.filter((id) => !kept.includes(id));
+    rows = rows.filter((s) => !went.includes(s.sessionId));
+    return json({ done: went.length, missing: [], ...(kept.length > 0 ? { kept } : {}) });
   }
   return apiError(404, "not_found");
 }
@@ -611,6 +621,56 @@ describe("the archive page", () => {
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
       filter: { projectId: "p", workspace: "/a", until: counted },
+    });
+  });
+
+  describe("a chat used after it was picked", () => {
+    /** `a-00` and `a-01` picked; then a run in `a-01`. */
+    async function pickedThenUsed(...hooks: Parameters<typeof createArchiveStore>) {
+      rows = run("a", "/a", 3);
+      const store = createArchiveStore(...hooks);
+      await store.getState().load(ALL);
+      for (const id of ["a-00", "a-01"]) {
+        store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), id);
+      }
+      const until = asOf;
+      rows = rows.map((s) =>
+        s.sessionId === "a-01" ? { ...s, lastActiveAt: "2026-10-11T10:02:00.000Z" } : s,
+      );
+      asOf = "2026-10-11T10:05:00.000Z";
+      fetch.requests.length = 0;
+      return { store, until };
+    }
+
+    it("stays, is reported, and is still on the page", async () => {
+      const stayed: unknown[] = [];
+      const { store, until } = await pickedThenUsed(undefined, (counts) => stayed.push(counts));
+      expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00", "a-01"], until });
+      expect(ids(rows).sort()).toEqual(["a-01", "a-02"]);
+      expect(stayed).toEqual([{ kept: 1, failed: 0 }]);
+      expect(shownIds(store, "/a")).toEqual(["a-01", "a-02"]);
+      expect(selectedCount(store.getState())).toBe(0);
+    });
+
+    it("is unticked by a read that shows it changed; the others go as they were picked", async () => {
+      const { store, until } = await pickedThenUsed();
+      await store.getState().refresh();
+      expect(selectedCount(store.getState())).toBe(1);
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+    });
+
+    it("says that a delete without an answer may go on, and not so of one that was refused", async () => {
+      const said: Array<boolean | undefined> = [];
+      const { store } = await pickedThenUsed((_reason, _err, mayGoOn) => said.push(mayGoOn));
+      refuse = true;
+      await store.getState().remove({ kind: "selection" });
+      await store.getState().unarchive({ kind: "selection" });
+      fetch = stubFetch(() => apiError(403, "forbidden"));
+      await store.getState().remove({ kind: "selection" });
+      expect(said).toEqual([true, false, false]);
     });
   });
 

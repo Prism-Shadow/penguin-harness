@@ -60,6 +60,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
@@ -133,8 +134,18 @@ function WaitingRows({ rows }: { rows: number }) {
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err, mayGoOn) =>
+        toastApiError(err, {
+          text: mayGoOn
+            ? S.archivedSessions.deleteUnanswered(reason)
+            : S.archivedSessions.actionFailed(reason),
+        }),
+      ({ kept, failed }) => {
+        const said = S.archivedSessions.stayed(kept, failed);
+        if (failed > 0) toastError(said);
+        else toastInfo(said);
+      },
     ),
   );
   const state = useStore(store);

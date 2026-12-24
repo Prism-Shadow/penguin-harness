@@ -10,8 +10,9 @@
  * - The selection: rows chosen one by one, and groups chosen whole with Select all — every
  *   Session the group's count saw, loaded or not, but the rows unticked since and those a row's
  *   own button has acted on. A whole group is pinned to the time its count was read at, so
- *   acting on it touches no Session archived, created or run after that. Turning a page keeps
- *   it: it names Sessions, not places.
+ *   acting on it touches no Session archived, created or run after that. A row picked carries the
+ *   time it was read at the same way: used after that, a delete keeps it (and says so), and the
+ *   next read unticks it. Turning a page keeps the selection: it names Sessions, not places.
  * - A new query or filter starts over: no rows, every group on its first page, no selection.
  * - An action takes its rows off the page at once, then reads the counts and every shown group
  *   again (as far as each was read, so each keeps its page), so what is left is the server's
@@ -37,6 +38,7 @@ import type {
   ArchivedSessionGroupsResponse,
   ArchivedSessionSource,
   ArchivedSessionsBatch,
+  ArchivedSessionsBatchResponse,
   ArchivedSessionsQuery,
   ServerEvent,
   SessionInfo,
@@ -44,6 +46,7 @@ import type {
 import * as api from "@prismshadow/penguin-web/internal";
 import { isPageSource } from "@prismshadow/amsp/records";
 import {
+  ApiError,
   apiErrorText,
   activityKeyOf,
   failureOf,
@@ -125,13 +128,20 @@ export interface WholeGroup {
   excluded: ReadonlySet<string>;
 }
 
-/** What is chosen: rows one by one, and groups whole (by groupKey). */
+/** A row picked, as it stood then: a delete keeps it when it was used after `until`. */
+export interface PickedRow {
+  /** When it was read, by the clock of the server it is on. */
+  until: string;
+  lastActiveAt: string;
+}
+
+/** What is chosen: rows one by one (by id), and groups whole (by groupKey). */
 export interface ArchiveSelection {
-  picked: ReadonlySet<string>;
+  picked: ReadonlyMap<string, PickedRow>;
   wholes: ReadonlyMap<string, WholeGroup>;
 }
 
-const NO_SELECTION: ArchiveSelection = { picked: new Set(), wholes: new Map() };
+const NO_SELECTION: ArchiveSelection = { picked: new Map(), wholes: new Map() };
 
 export interface ArchiveState {
   filters: ArchiveFilters;
@@ -275,7 +285,9 @@ export function touchesArchive(ev: ServerEvent): boolean {
 }
 
 export function createArchiveStore(
-  onError: (message: string, error: unknown) => void = () => undefined,
+  onError: (message: string, error: unknown, mayGoOn?: boolean) => void = () => undefined,
+  /** Hears how many Sessions a delete left: used since they were picked, or not deletable. */
+  onStayed: (counts: { kept: number; failed: number }) => void = () => undefined,
 ) {
   /** Invalidates the answers of a read (a load or a refresh) that a newer one replaced. */
   let gen = 0;
@@ -385,16 +397,18 @@ export function createArchiveStore(
         groups.slice(0, get().groupLimit).filter((group) => filling.has(groupKey(group))),
       );
       if (g !== gen) return;
-      // A row picked that the page no longer holds (unarchived or deleted elsewhere) is
-      // unchosen, and so is a whole group that is gone.
-      const held = new Set(
-        [...get().rows.values()].flatMap((r) => r.sessions.map((s) => s.sessionId)),
+      // A row picked that the page no longer holds (unarchived or deleted elsewhere), or that was
+      // used since, is unchosen, and so is a whole group that is gone.
+      const held = new Map(
+        [...get().rows.values()].flatMap((r) =>
+          r.sessions.map((s) => [s.sessionId, s.lastActiveAt] as const),
+        ),
       );
       const { picked, wholes } = get().selection;
-      const keptPicks = [...picked].filter((id) => held.has(id));
+      const keptPicks = [...picked].filter(([id, row]) => held.get(id) === row.lastActiveAt);
       const keptWholes = [...wholes].filter(([key]) => present.has(key));
       if (keptPicks.length !== picked.size || keptWholes.length !== wholes.size) {
-        set({ selection: { picked: new Set(keptPicks), wholes: new Map(keptWholes) } });
+        set({ selection: { picked: new Map(keptPicks), wholes: new Map(keptWholes) } });
       }
     };
 
@@ -470,7 +484,7 @@ export function createArchiveStore(
       set({
         rows,
         selection: {
-          picked: new Set([...picked].filter((id) => !ids.has(id))),
+          picked: new Map([...picked].filter(([id]) => !ids.has(id))),
           wholes: keptWholes,
         },
       });
@@ -489,23 +503,36 @@ export function createArchiveStore(
     /**
      * The batch requests for a target: chunks of ids for the rows named or picked — one run of
      * chunks per server they are on — and one filter per whole group, pinned to the time its count
-     * was read at, without its unticked rows. A machine's batch names the machine.
+     * was read at, without its unticked rows. For a delete the rows picked go with the time
+     * they were read at, those of one time together. A machine's batch names the machine.
      */
-    const batchesOf = (target: ArchiveTarget): ArchivedSessionsBatch[] => {
-      const byMachine = new Map<string | undefined, string[]>();
-      if (target.kind === "ids") byMachine.set(target.machineId, target.ids);
+    const batchesOf = (
+      target: ArchiveTarget,
+      action: "unarchive" | "delete",
+    ): ArchivedSessionsBatch[] => {
+      const together = new Map<string, { ids: string[]; machineId?: string; until?: string }>();
+      if (target.kind === "ids") together.set("", target);
       else {
         const held = machinesOfHeld();
-        for (const id of get().selection.picked) {
+        for (const [id, row] of get().selection.picked) {
           const machineId = held.get(id);
-          byMachine.set(machineId, [...(byMachine.get(machineId) ?? []), id]);
+          const until = action === "delete" ? row.until : undefined;
+          const key = `${machineId ?? ""} ${until ?? ""}`;
+          const batch = together.get(key) ?? {
+            ids: [],
+            ...(until !== undefined ? { until } : {}),
+            ...(machineId !== undefined ? { machineId } : {}),
+          };
+          batch.ids.push(id);
+          together.set(key, batch);
         }
       }
       const out: ArchivedSessionsBatch[] = [];
-      for (const [machineId, ids] of byMachine) {
+      for (const { ids, until, machineId } of together.values()) {
         for (let i = 0; i < ids.length; i += BATCH_MAX) {
           out.push({
             sessionIds: ids.slice(i, i + BATCH_MAX),
+            ...(until !== undefined ? { until } : {}),
             ...(machineId !== undefined ? { machineId } : {}),
           });
         }
@@ -529,7 +556,7 @@ export function createArchiveStore(
     /** The rows a target names that the page holds, to take off at once. */
     const heldIds = (target: ArchiveTarget): Set<string> => {
       if (target.kind === "ids") return new Set(target.ids);
-      const out = new Set(get().selection.picked);
+      const out = new Set(get().selection.picked.keys());
       for (const [key, whole] of get().selection.wholes) {
         for (const s of get().rows.get(key)?.sessions ?? []) {
           if (!whole.excluded.has(s.sessionId)) out.add(s.sessionId);
@@ -540,17 +567,28 @@ export function createArchiveStore(
 
     const act = async (
       target: ArchiveTarget,
-      call: (batch: ArchivedSessionsBatch) => Promise<unknown>,
+      call: (batch: ArchivedSessionsBatch) => Promise<ArchivedSessionsBatchResponse>,
+      action: "unarchive" | "delete",
     ): Promise<boolean> => {
       set({ busy: true });
       try {
         const held = heldIds(target);
-        for (const batch of batchesOf(target)) await call(batch);
+        let kept = 0;
+        let failed = 0;
+        for (const batch of batchesOf(target, action)) {
+          const answer = await call(batch);
+          kept += answer.kept?.length ?? 0;
+          failed += answer.failed?.length ?? 0;
+          for (const id of [...(answer.kept ?? []), ...(answer.failed ?? [])]) held.delete(id);
+        }
         dropRows(held);
         if (target.kind === "selection") set({ selection: NO_SELECTION });
+        if (kept + failed > 0) onStayed({ kept, failed });
         return true;
       } catch (err) {
-        onError(apiErrorText(err), err);
+        // Without the server's own refusal nobody knows how far a delete came, or whether it goes on.
+        const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
+        onError(apiErrorText(err), err, action === "delete" && !refused);
         return false;
       } finally {
         set({ busy: false });
@@ -657,9 +695,19 @@ export function createArchiveStore(
           set({ selection: { picked, wholes: next } });
           return;
         }
-        const next = new Set(picked);
-        if (next.has(sessionId)) next.delete(sessionId);
-        else next.add(sessionId);
+        const next = new Map(picked);
+        if (!next.delete(sessionId)) {
+          const row = get()
+            .rows.get(key)
+            ?.sessions.find((s) => s.sessionId === sessionId);
+          const group = get().groups?.find((g) => groupKey(g) === key);
+          const asOf = group?.asOf ?? get().asOf;
+          if (row === undefined || asOf === null) return;
+          // The rows are read after the counts, and can tell of activity since.
+          const { lastActiveAt } = row;
+          const until = Date.parse(lastActiveAt) > Date.parse(asOf) ? lastActiveAt : asOf;
+          next.set(sessionId, { until, lastActiveAt });
+        }
         set({ selection: { picked: next, wholes } });
       },
 
@@ -669,7 +717,7 @@ export function createArchiveStore(
         if (group === undefined || state.asOf === null) return;
         // The group's rows picked one by one are folded into the whole group, or dropped with it.
         const held = new Set((state.rows.get(key)?.sessions ?? []).map((s) => s.sessionId));
-        const picked = new Set([...state.selection.picked].filter((id) => !held.has(id)));
+        const picked = new Map([...state.selection.picked].filter(([id]) => !held.has(id)));
         const wholes = new Map(state.selection.wholes);
         if (wholeGroupChosen(state, group)) wholes.delete(key);
         else {
@@ -688,12 +736,18 @@ export function createArchiveStore(
 
       clearSelection: () => set({ selection: NO_SELECTION }),
 
-      unarchive: (target) => act(target, (batch) => api.unarchiveSessions(batch)),
+      unarchive: (target) => act(target, (batch) => api.unarchiveSessions(batch), "unarchive"),
 
       // A delete that left files on disk names them; the Sessions are deleted either way.
       remove: (target) =>
-        act(target, async (batch) =>
-          showDeletionLeftovers("session", await api.deleteSessions(batch)),
+        act(
+          target,
+          async (batch) => {
+            const answer = await api.deleteSessions(batch);
+            showDeletionLeftovers("session", answer);
+            return answer;
+          },
+          "delete",
         ),
 
       noteEvent: (ev) => {
