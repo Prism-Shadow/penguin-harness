@@ -8,9 +8,7 @@
  * - Given any word today's search knows, it finds the same setting, whose result opens where the
  *   table says that setting is now; an old page's name finds its settings too.
  */
-import { describe, expect, it, vi } from "vitest";
-
-vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
+import { describe, expect, it } from "vitest";
 
 import {
   LEGACY_SETTINGS_KEYS,
@@ -23,7 +21,6 @@ import {
 } from "../src/lib/settings-categories";
 import {
   MOVED,
-  NEW_SETTINGS,
   SETTINGS_PAGES,
   isSettingsPage,
   newPlace,
@@ -64,8 +61,6 @@ function targetOf(address: string) {
 }
 
 describe("the table of what moved", () => {
-  it("is on in this suite", () => expect(NEW_SETTINGS).toBe(true));
-
   const expected: Record<string, string> = {
     account: "/settings/account",
     "account#password": "/settings/account#password",

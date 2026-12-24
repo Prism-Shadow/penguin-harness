@@ -11,7 +11,7 @@ import {
   contributedRows,
   pluginRows,
 } from "@prismshadow/penguin-library-setting/web/settings-search-index";
-import { contributionsOf } from "@prismshadow/penguin-library-setting/web/settings-model";
+import { broughtBy } from "@prismshadow/penguin-library-setting/web/settings-model";
 import type { ContributedSection } from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
@@ -89,8 +89,8 @@ export const viewer = (isAdmin: boolean, sessionVia: SettingsViewer["sessionVia"
   const v: SettingsViewer = { isAdmin, sessionVia };
   const context: SearchContext = {
     viewer: v,
-    categories: visibleSettingsCategories(v, contributionsOf(SHIPPED, v)),
-    brought: contributionsOf(SHIPPED, v).categories,
+    categories: visibleSettingsCategories(v),
+    brought: broughtBy(SHIPPED, v),
     companyMode: true,
   };
   return context;
