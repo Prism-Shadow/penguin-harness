@@ -90,9 +90,9 @@ password above. No model key is needed for any of this.
 Port 7368 in use? Another dev backend has it: add `PORT=<free port>` before `pnpm dev`, and the Web
 App follows.
 
-Leave it running for step 6. To stop it, run `kill %1` in the same shell and check that nothing answers on port 7365. From
-another shell, end the `concurrently` process of this checkout instead. Then delete `dev.log` and
-the directory after `Data root:` in it.
+Leave it running for step 6. To stop it, run `kill %1` in the same shell and check that nothing
+answers on port 7365. From another shell, end the `concurrently` process of this checkout instead.
+Then delete `dev.log` and the directory after `Data root:` in it.
 
 Everything else about running it (the other surfaces, their ports and data roots, sign-in links,
 what looks broken and is not) is in
