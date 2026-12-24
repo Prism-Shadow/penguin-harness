@@ -24,12 +24,12 @@ import { T } from "./strings";
 /** How the last whole test went, in one line that is always there, so a result moves nothing. */
 function summary({ results, probing, targets }: ProxySettingsState["probe"]): string {
   if (probing) return "\u00a0";
-  if (results === null || targets === null || results.size < targets.length) return T.probe.idle;
+  if (results === null || targets === null || results.size === 0) return T.probe.idle;
   const reached = [...results.values()].filter((r) => r.outcome === "reachable").length;
   if (reached === 0) return T.probe.noneReached;
-  return reached === results.size
+  return reached === targets.length
     ? T.probe.allReached(reached)
-    : T.probe.someReached(reached, results.size);
+    : T.probe.someReached(reached, targets.length);
 }
 
 export function ServerProxy() {

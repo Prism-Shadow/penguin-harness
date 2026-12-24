@@ -24,7 +24,7 @@ const zh = {
     passwordKept: "地址里有密码，这里不显示。",
     forApp: "应用自己走代理",
     forAgent: "Agent 的命令走代理",
-    note: "本机和内网的地址总是直接连接。",
+    note: "应用自己访问本机和内网的地址时，总是直接连接。",
   },
 };
 
@@ -49,7 +49,7 @@ const en: typeof zh = {
     passwordKept: "The address holds a password, which isn’t shown here.",
     forApp: "The app itself uses the proxy",
     forAgent: "The Agents’ commands use the proxy",
-    note: "Addresses on this computer and the local network are always reached directly.",
+    note: "The app itself always reaches this computer and the local network directly.",
   },
 };
 

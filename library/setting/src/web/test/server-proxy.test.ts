@@ -100,6 +100,13 @@ describe("a password in the address", () => {
     const box = field("Proxy address");
     expect(box.value).toBe(`http://me:${PASSWORD_MASK}@10.0.0.2:3128`);
     expect(document.documentElement.outerHTML).not.toContain("secret");
+    // One stroke too many, then the host put right.
+    await type(box, `http://me:${PASSWORD_MASK}10.0.0.2:3128`);
+    expect(box.value).toBe(`http://me:${PASSWORD_MASK}10.0.0.2:3128`);
+    await type(box, `http://me${PASSWORD_MASK}@10.0.0.3:3128`);
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    expect(document.documentElement.outerHTML).not.toContain("secret");
     await type(box, `http://me:${PASSWORD_MASK}@10.0.0.3:3128`);
     await click(button("Save"));
     await settle();
@@ -126,6 +133,7 @@ describe("the test", () => {
     await click(button("Test"));
     await waitFor(() => !document.body.textContent!.includes("Testing"));
     expect(providers()).toEqual(["OpenAI187 ms", "GeminiTimed out", "DeepSeek"]);
+    expect(document.body.textContent).toContain("1 of 3 answered");
   });
 
   it("keeps its results for the commands' switch and drops them for the app's", async () => {
