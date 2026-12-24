@@ -150,6 +150,7 @@ test("a server install and two Agent installs can be managed independently from 
 test("an administrator activates the bundled Computer Use module from the market despite an existing Agent Skill", async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   const projectId = "market_computer_use";
@@ -177,7 +178,8 @@ test("an administrator activates the bundled Computer Use module from the market
   await page.getByRole("button", { name: "Install computer-use", exact: true }).click();
   const flow = page.getByRole("dialog", { name: "Install Computer Use", exact: true });
   await flow.locator("[data-guide-install]").click();
-  await expect.poll(async () => (await status())?.active, { timeout: 20000 }).toBe(true);
+  // The first answer waits until the server has put its modules together again: 32 s on a busy Mac.
+  await expect.poll(async () => (await status())?.active, { timeout: 90_000 }).toBe(true);
   await flow.getByRole("button", { name: "Done", exact: true }).click();
   await expect(flow).toHaveCount(0);
   const settings = await page.request.put(BASE + "/api/admin/plugin-config", {
