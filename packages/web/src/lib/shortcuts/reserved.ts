@@ -274,29 +274,6 @@ const SHELL_BY_PLATFORM: Record<Platform, readonly string[]> = {
   mac: [],
 };
 
-/** An entry of the shell's menu that has keys. */
-export type MenuItem =
-  | "undo"
-  | "redo"
-  | "cut"
-  | "copy"
-  | "paste"
-  | "pasteStyle"
-  | "selectAll"
-  | "newWindow"
-  | "closeWindow"
-  | "reload"
-  | "forceReload"
-  | "devTools"
-  | "actualSize"
-  | "zoomIn"
-  | "zoomOut"
-  | "fullScreen"
-  | "minimize"
-  | "hide"
-  | "hideOthers"
-  | "quit";
-
 /**
  * The keys the shell's menu holds itself: Electron's role accelerators and, on macOS, New Window's
  * (packages/desktop/src/app-menu.ts for macOS, menu.ts for the Windows and Linux bar: `editMenu`,
@@ -306,66 +283,66 @@ export type MenuItem =
  * `CommandOrControl+Plus`, which Electron's accelerator parser turns into Shift+= (the plus is a
  * shifted character); `quit` has no accelerator on Windows; `redo` is Control+Y on Windows only.
  */
-const MENU_BY_PLATFORM: Record<Platform, Readonly<Record<string, MenuItem>>> = {
-  mac: {
-    "Mod+KeyZ": "undo",
-    "Mod+Shift+KeyZ": "redo",
-    "Mod+KeyX": "cut",
-    "Mod+KeyC": "copy",
-    "Mod+KeyV": "paste",
-    "Mod+Alt+Shift+KeyV": "pasteStyle",
-    "Mod+KeyA": "selectAll",
-    "Mod+Shift+KeyN": "newWindow",
-    "Mod+KeyW": "closeWindow", // into the tray, while it is kept there
-    "Mod+Shift+KeyW": "closeWindow", // also while Mod+W closes a panel's tab
-    "Mod+KeyR": "reload",
-    "Mod+Shift+KeyR": "forceReload",
-    "Mod+Alt+KeyI": "devTools",
-    "Mod+Digit0": "actualSize",
-    "Mod+Equal": "zoomIn",
-    "Mod+Shift+Equal": "zoomIn",
-    "Mod+Minus": "zoomOut",
-    "Mod+Ctrl+KeyF": "fullScreen",
-    "Mod+KeyM": "minimize",
-    "Mod+KeyH": "hide",
-    "Mod+Alt+KeyH": "hideOthers",
-    "Mod+KeyQ": "quit",
-  },
-  windows: {
-    "Ctrl+KeyZ": "undo",
-    "Ctrl+KeyY": "redo",
-    "Ctrl+KeyX": "cut",
-    "Ctrl+KeyC": "copy",
-    "Ctrl+KeyV": "paste",
-    "Ctrl+KeyA": "selectAll",
-    "Ctrl+KeyR": "reload",
-    "Ctrl+Shift+KeyR": "forceReload",
-    "Ctrl+Shift+KeyI": "devTools",
-    "Ctrl+Digit0": "actualSize",
-    "Ctrl+Shift+Equal": "zoomIn",
-    "Ctrl+Minus": "zoomOut",
-    F11: "fullScreen",
-    "Ctrl+KeyM": "minimize",
-    "Ctrl+KeyW": "closeWindow", // hides it to the tray
-  },
-  linux: {
-    "Ctrl+KeyZ": "undo",
-    "Ctrl+Shift+KeyZ": "redo",
-    "Ctrl+KeyX": "cut",
-    "Ctrl+KeyC": "copy",
-    "Ctrl+KeyV": "paste",
-    "Ctrl+KeyA": "selectAll",
-    "Ctrl+KeyR": "reload",
-    "Ctrl+Shift+KeyR": "forceReload",
-    "Ctrl+Shift+KeyI": "devTools",
-    "Ctrl+Digit0": "actualSize",
-    "Ctrl+Shift+Equal": "zoomIn",
-    "Ctrl+Minus": "zoomOut",
-    F11: "fullScreen",
-    "Ctrl+KeyM": "minimize",
-    "Ctrl+KeyW": "closeWindow", // hides it to the tray
-    "Ctrl+KeyQ": "quit",
-  },
+const MENU_BY_PLATFORM: Record<Platform, readonly string[]> = {
+  mac: [
+    "Mod+KeyZ", // undo
+    "Mod+Shift+KeyZ", // redo
+    "Mod+KeyX", // cut
+    "Mod+KeyC", // copy
+    "Mod+KeyV", // paste
+    "Mod+Alt+Shift+KeyV", // paste and match style
+    "Mod+KeyA", // select all
+    "Mod+Shift+KeyN", // new window
+    "Mod+KeyW", // close the window (into the tray, while it is kept there)
+    "Mod+Shift+KeyW", // close the window, also while Mod+W closes a panel's tab
+    "Mod+KeyR", // reload
+    "Mod+Shift+KeyR", // force reload
+    "Mod+Alt+KeyI", // toggle DevTools
+    "Mod+Digit0", // actual size
+    "Mod+Equal", // zoom in
+    "Mod+Shift+Equal", // zoom in
+    "Mod+Minus", // zoom out
+    "Mod+Ctrl+KeyF", // toggle full screen
+    "Mod+KeyM", // minimize
+    "Mod+KeyH", // hide
+    "Mod+Alt+KeyH", // hide others
+    "Mod+KeyQ", // quit
+  ],
+  windows: [
+    "Ctrl+KeyZ", // undo
+    "Ctrl+KeyY", // redo
+    "Ctrl+KeyX", // cut
+    "Ctrl+KeyC", // copy
+    "Ctrl+KeyV", // paste
+    "Ctrl+KeyA", // select all
+    "Ctrl+KeyR", // reload
+    "Ctrl+Shift+KeyR", // force reload
+    "Ctrl+Shift+KeyI", // toggle DevTools
+    "Ctrl+Digit0", // actual size
+    "Ctrl+Shift+Equal", // zoom in
+    "Ctrl+Minus", // zoom out
+    "F11", // toggle full screen
+    "Ctrl+KeyM", // minimize
+    "Ctrl+KeyW", // close (hides the window to the tray)
+  ],
+  linux: [
+    "Ctrl+KeyZ", // undo
+    "Ctrl+Shift+KeyZ", // redo
+    "Ctrl+KeyX", // cut
+    "Ctrl+KeyC", // copy
+    "Ctrl+KeyV", // paste
+    "Ctrl+KeyA", // select all
+    "Ctrl+KeyR", // reload
+    "Ctrl+Shift+KeyR", // force reload
+    "Ctrl+Shift+KeyI", // toggle DevTools
+    "Ctrl+Digit0", // actual size
+    "Ctrl+Shift+Equal", // zoom in
+    "Ctrl+Minus", // zoom out
+    "F11", // toggle full screen
+    "Ctrl+KeyM", // minimize
+    "Ctrl+KeyW", // close (hides the window to the tray)
+    "Ctrl+KeyQ", // quit
+  ],
 };
 
 /** What each key types, as `navigator.keyboard.getLayoutMap()` tells it; null where it does not. */
@@ -428,38 +405,32 @@ export function browserCommon(chord: Chord, platform: Platform, layout: Layout =
   );
 }
 
-/** The keys of the desktop menu's own entries, and which entry each runs. */
-export function menuKeys(
-  platform: Platform,
-  layout: Layout = null,
-): { chord: Chord; item: MenuItem }[] {
-  const entries = MENU_BY_PLATFORM[platform];
-  const items = Object.values(entries);
-  return table("menu", Object.keys(entries), platform, layout).map((chord, index) => ({
-    chord,
-    item: items[index]!,
-  }));
-}
+const KEPT = {
+  copy: "Mod+KeyC",
+  cut: "Mod+KeyX",
+  paste: "Mod+KeyV",
+  selectAll: "Mod+KeyA",
+  quit: "Mod+KeyQ",
+};
 
-/** The entry of the desktop menu that a chord runs, or null. */
-export function menuItemOn(
-  chord: Chord,
-  platform: Platform,
-  layout: Layout = null,
-): MenuItem | null {
-  return menuKeys(platform, layout).find((entry) => chordEquals(entry.chord, chord))?.item ?? null;
-}
-
-const KEPT: ReadonlySet<MenuItem> = new Set(["copy", "cut", "paste", "selectAll", "quit"]);
+/** What every app does with one of the keys below. */
+export type KeptAction = keyof typeof KEPT;
 
 /**
  * What every app does with the chord, so that no command may take it: with Copy gone from its keys
- * nobody could copy by keyboard any more. The keys are kept for each platform and serve a browser
- * tab and the desktop app alike, so a tab refuses them too. One that was set before stays.
+ * nobody could copy by keyboard any more. They serve a browser tab and the desktop app alike, so
+ * both refuse them. One that was set before stays. Windows has no key for Quit.
  */
-export function keptFor(chord: Chord, platform: Platform, layout: Layout = null): MenuItem | null {
-  const item = menuItemOn(chord, platform, layout);
-  return item !== null && KEPT.has(item) ? item : null;
+export function keptFor(
+  chord: Chord,
+  platform: Platform,
+  layout: Layout = null,
+): KeptAction | null {
+  const at = table("kept", Object.values(KEPT), platform, layout).findIndex((entry) =>
+    chordEquals(entry, chord),
+  );
+  const action = (Object.keys(KEPT) as KeptAction[])[at] ?? null;
+  return action === "quit" && platform === "windows" ? null : action;
 }
 
 export function desktopReserved(
@@ -468,7 +439,7 @@ export function desktopReserved(
   layout: Layout = null,
 ): "shell" | "menu" | null {
   if (inTable(chord, table("shell", SHELL_BY_PLATFORM[platform], platform, layout))) return "shell";
-  if (menuItemOn(chord, platform, layout) !== null) return "menu";
+  if (inTable(chord, table("menu", MENU_BY_PLATFORM[platform], platform, layout))) return "menu";
   return null;
 }
 

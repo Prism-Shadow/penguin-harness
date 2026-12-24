@@ -9,10 +9,10 @@ import {
   isBindableChord,
   isModifierCode,
 } from "@prismshadow/penguin-web/internal";
-import type { Chord, KeyLike, MenuItem, Platform } from "@prismshadow/penguin-web/internal";
+import type { Chord, KeyLike, KeptAction, Platform } from "@prismshadow/penguin-web/internal";
 
-/** Why a key was refused: it only types, or it is kept for an entry that every app has. */
-export type RecorderNotice = "needsModifier" | { kept: MenuItem };
+/** Why a key was refused: it only types, or every app does something else with it. */
+export type RecorderNotice = "needsModifier" | { kept: KeptAction };
 
 export type RecorderState =
   | { phase: "idle" }
@@ -48,14 +48,14 @@ function modifiersOf(e: KeyLike, platform: Platform): Chord | null {
  * One keydown while recording. Escape alone cancels; Backspace or Delete alone unbinds; a
  * modifier-only press previews; a key without a real modifier (Mod, Ctrl, Alt off a Mac; Shift
  * alone is typing) that is not an F key is refused with a notice, since a global chord on it
- * would steal typing from every input, and so is one that `kept` names an entry for; anything else
- * commits.
+ * would steal typing from every input, and so is one that `kept` says every app needs; anything
+ * else commits.
  */
 export function recorderStep(
   state: RecorderState,
   e: KeyLike,
   platform: Platform,
-  kept?: (chord: Chord) => MenuItem | null,
+  kept?: (chord: Chord) => KeptAction | null,
 ): RecorderStep {
   if (state.phase !== "recording") return { state };
   if (e.repeat === true || e.isComposing === true) return { state };

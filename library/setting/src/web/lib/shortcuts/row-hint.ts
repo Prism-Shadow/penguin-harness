@@ -1,5 +1,5 @@
 /**
- * What the Keyboard page says about a command's keys, in the list and under the drawn keyboard.
+ * What the Keyboard page says about a command's keys, in its row.
  */
 import {
   S,
@@ -18,7 +18,6 @@ import {
   systemReserved,
   type Chord,
   type CommandId,
-  type MenuItem,
   type ShortcutCommand,
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, type Conflict } from "./conflicts";
@@ -82,7 +81,7 @@ export function rowHint(
 }
 
 /** What the system, the browser or the desktop menu does with a chord, whoever it is bound to. */
-export function claimOn(chord: Chord): RowHint | null {
+function claimOn(chord: Chord): RowHint | null {
   const platform = currentPlatform();
   const layout = keyboardLayout();
   if (systemReserved(chord, platform, layout)) {
@@ -100,10 +99,6 @@ export function claimOn(chord: Chord): RowHint | null {
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }
-
-/** An entry of the app's menu by its whole name. */
-export const menuEntry = (item: MenuItem): string =>
-  S.shortcuts.menuEntries[item] ?? S.shortcuts.menuNames[item];
 
 /** The longest warnings a row can carry (rowHint): one of each wording, which wrap differently. */
 export function longestWarnings(): string[] {

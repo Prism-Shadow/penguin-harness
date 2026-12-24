@@ -1,6 +1,5 @@
 /**
- * The Keyboard page: the drawn keyboard (drawn-keyboard.tsx), and every rebindable command in its
- * group, each row a recorder showing the current chord. General is open; the other groups are folded
+ * The Keyboard page: every rebindable command in its group, each row a recorder showing the current chord. General is open; the other groups are folded
  * under their name and count, and an address or a search that names one of their rows opens them.
  * Everything applies on the spot — the store writes the browser mirror and the account's prefs — so
  * there is no Save button: Undo changes, in the bar over the page, puts back what this visit changed.
@@ -40,13 +39,11 @@ import {
   type ShortcutCommand,
   type Chord,
 } from "@prismshadow/penguin-web/internal";
-import { DrawnKeyboard } from "./drawn-keyboard";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { useKeymapChanges, type KeymapChanges } from "./lib/shortcuts/keymap-changes";
 import { longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
 import { SettingsFold } from "./pages/fold";
 import { ShortcutRecorder } from "./shortcut-recorder";
-import { Room } from "./shortcut-room";
 import { SettingsActions } from "./settings-trail";
 import {
   ConfirmDialog,
@@ -56,6 +53,17 @@ import {
   sentences,
   type RowIcon,
 } from "./settings-kit";
+
+/** The lines a sentence takes, kept free of it: nothing here to see, to read out or to find. */
+function Room({ of, className }: { of: string; className?: string }) {
+  return (
+    <ItemDescription
+      aria-hidden
+      data-room={of}
+      className={cn("invisible line-clamp-none before:content-[attr(data-room)]", className)}
+    />
+  );
+}
 
 /** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
 function ClaimGlyph({ attention }: { attention: boolean }) {
@@ -169,7 +177,6 @@ function ShortcutRow({
           )}
           <ShortcutRecorder
             ref={recorder}
-            id={cmd.id}
             name={name}
             chord={chord}
             onCommit={(next) => change.set(cmd.id, next)}
@@ -263,99 +270,90 @@ export function KeyboardPage() {
     ));
 
   return (
-    <div className="@container/page">
-      <div className="flex flex-col gap-6">
-        <SettingsActions>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!changed}
-            // Pressed, it turns itself off: the keyboard's place stays on it.
-            focusableWhenDisabled
-            onClick={undo}
+    <div className="flex flex-col gap-6">
+      <SettingsActions>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!changed}
+          // Pressed, it turns itself off: the keyboard's place stays on it.
+          focusableWhenDisabled
+          onClick={undo}
+        >
+          <Undo2Icon />
+          {S.settings.undoChanges}
+        </Button>
+      </SettingsActions>
+      {groups.map(({ group, commands }) =>
+        group === "general" ? (
+          <SettingsCard
+            key={group}
+            className={EVEN_ROWS}
+            title={S.shortcuts.groups[group]}
+            // The legend for the browser's mark, over the first card while some row carries it.
+            description={sentences(
+              S.settings.shortcutsInfo,
+              currentHost() !== "desktop" && S.settings.shortcutsBrowserInfo,
+              sharedWithBrowser && S.shortcuts.browserCommonLegend,
+            )}
           >
-            <Undo2Icon />
-            {S.settings.undoChanges}
-          </Button>
-        </SettingsActions>
-        <DrawnKeyboard
-          // Narrower, the words on its keys would be too small to read: the list alone.
-          className="hidden @min-[660px]/page:flex"
-          keymap={keymap}
-          conflicts={conflicts}
-          onCommit={change.set}
-        />
-        {groups.map(({ group, commands }) =>
-          group === "general" ? (
-            <SettingsCard
-              key={group}
-              className={EVEN_ROWS}
-              title={S.shortcuts.groups[group]}
-              // The legend for the browser's mark, over the first card while some row carries it.
-              description={sentences(
-                S.settings.shortcutsInfo,
-                currentHost() !== "desktop" && S.settings.shortcutsBrowserInfo,
-                sharedWithBrowser && S.shortcuts.browserCommonLegend,
-              )}
-            >
-              {rows(commands)}
-            </SettingsCard>
-          ) : (
-            <SettingsFold
-              key={group}
-              id={`keyboard-${group}`}
-              title={S.shortcuts.groups[group]}
-              // Folded, the rows would say it out of sight.
-              holds={
-                commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)
-                  ? S.shortcuts.groupConflict(commands.length)
-                  : `${commands.length}`
-              }
-            >
-              <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
-            </SettingsFold>
-          ),
-        )}
-        <SettingsCard>
-          <KeyRow
-            anchor="reset-shortcuts"
-            icon={RotateCcwIcon}
-            keys={
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={overriddenCount === 0}
-                // The question gives the focus back to it, when there is nothing left to reset.
-                focusableWhenDisabled
-                aria-label={S.shortcuts.resetAll}
-                onClick={() => setConfirmReset(true)}
-              >
-                {S.common.reset}
-              </Button>
+            {rows(commands)}
+          </SettingsCard>
+        ) : (
+          <SettingsFold
+            key={group}
+            id={`keyboard-${group}`}
+            title={S.shortcuts.groups[group]}
+            // Folded, the rows would say it out of sight.
+            holds={
+              commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)
+                ? S.shortcuts.groupConflict(commands.length)
+                : `${commands.length}`
             }
           >
-            <ItemTitle className="font-normal">
-              <span className="min-w-0">{S.shortcuts.resetAll}</span>
-            </ItemTitle>
-            <ItemDescription>{S.settingsPage.hints.resetShortcuts}</ItemDescription>
-          </KeyRow>
-        </SettingsCard>
-        {confirmReset && (
-          <ConfirmDialog
-            open
-            title={S.shortcuts.resetAll}
-            onClose={() => setConfirmReset(false)}
-            onConfirm={() => {
-              change.resetAll();
-              setConfirmReset(false);
-            }}
-            confirmLabel={S.shortcuts.resetAll}
-            cancelLabel={S.common.cancel}
-          >
-            {S.shortcuts.resetAllBody(overriddenCount)}
-          </ConfirmDialog>
-        )}
-      </div>
+            <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
+          </SettingsFold>
+        ),
+      )}
+      <SettingsCard>
+        <KeyRow
+          anchor="reset-shortcuts"
+          icon={RotateCcwIcon}
+          keys={
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={overriddenCount === 0}
+              // The question gives the focus back to it, when there is nothing left to reset.
+              focusableWhenDisabled
+              aria-label={S.shortcuts.resetAll}
+              onClick={() => setConfirmReset(true)}
+            >
+              {S.common.reset}
+            </Button>
+          }
+        >
+          <ItemTitle className="font-normal">
+            <span className="min-w-0">{S.shortcuts.resetAll}</span>
+          </ItemTitle>
+          <ItemDescription>{S.settingsPage.hints.resetShortcuts}</ItemDescription>
+        </KeyRow>
+      </SettingsCard>
+      {confirmReset && (
+        <ConfirmDialog
+          open
+          title={S.shortcuts.resetAll}
+          onClose={() => setConfirmReset(false)}
+          onConfirm={() => {
+            change.resetAll();
+            setConfirmReset(false);
+          }}
+          confirmLabel={S.shortcuts.resetAll}
+          cancelLabel={S.common.cancel}
+        >
+          {S.shortcuts.resetAllBody(overriddenCount)}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }
