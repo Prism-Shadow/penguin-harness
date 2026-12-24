@@ -40,10 +40,12 @@ import {
   useOpenCreateProject,
   useOpenProjectSettings,
   useProject,
+  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 
 /** `memo`: the column around it renders with every change of the conversations, which it never shows. */
 export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
+  const folded = useSidebarFolded();
   const { projects, projectsFailure, noProjects, currentProject, setCurrentProjectId } =
     useProject();
   const openCreate = useOpenCreateProject();
@@ -93,6 +95,7 @@ export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
+        {...(folded ? { side: "right" as const } : {})}
         align="start"
         // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
         collisionPadding={4}

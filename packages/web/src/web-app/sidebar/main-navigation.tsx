@@ -15,7 +15,8 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { SIDEBAR_ROW, RowFill } from "./fold-row";
+import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { CornerDot } from "../../components/ui/corner-mark";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon, pageApp } from "./nav-icon";
 import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
@@ -33,9 +34,41 @@ interface NavEntryView {
   /** The app id whose drawing the row wears instead of `icon`, for a page that has one. */
   app?: string | undefined;
   /**
-   * The rows this entry carries below it (a page's `parent`), drawn indented under it.
+   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The folded
+   * sidebar draws entries only, and lights the parent while a child is open.
    */
   children?: readonly NavEntryView[];
+}
+
+/**
+ * A page entry's row. It reads the fold itself, for what is lit and what the hint says in each
+ * state, so that folding renders these rows and not the column around them.
+ */
+function NavRow({
+  to,
+  active,
+  activeFolded,
+  hint,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof SidebarMenuButton>, "isActive" | "tooltip" | "render"> & {
+  to: string;
+  active: boolean;
+  activeFolded: boolean;
+  hint: (folded: boolean) => ComponentProps<typeof SidebarMenuButton>["tooltip"];
+}) {
+  const folded = useSidebarFolded();
+  const lit = folded ? activeFolded : active;
+  return (
+    <SidebarMenuButton
+      size="compact"
+      className={cn(SIDEBAR_ROW, ROW_MENU_MARK, className)}
+      isActive={lit}
+      render={<Link to={to} aria-current={lit ? "page" : undefined} />}
+      tooltip={hint(folded)}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -43,7 +76,8 @@ interface NavEntryView {
  * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
- * while its grid is what shows. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
+ * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
+ * for them. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
  * is in its panel: no page's row is lit then, since the conversation's is.
  */
 export function createMainSidebarNavigation(
@@ -135,9 +169,9 @@ export function createMainSidebarNavigation(
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
    * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The row ends with the count and its word where there is
-   * room for them after the name, and the hint says what they are. The accessible name keeps the
-   * label as its prefix.
+   * whose hint joins their sentences. Open, the row ends with the count and its word where there is
+   * room for them after the name, and the hint says what they are; folded, a dot is on the icon's
+   * corner and the hint names the row too. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -159,9 +193,10 @@ export function createMainSidebarNavigation(
       pendingNavPath !== null
         ? pendingNavPath === to
         : isCurrent(to) || (to === APP_CENTER_PATH && onSystemApp && !inPanel);
-    // An app's own row is lit in its place, where the sidebar shows one.
+    // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
+    // that row nor the entry's children, and the entry stands for them.
     const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
-    const lit = current && !ownRowLit;
+    const childOpen = (children ?? []).some((child) => child.to !== null && isCurrent(child.to));
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -178,19 +213,31 @@ export function createMainSidebarNavigation(
         {cloneElement(
           pageTrigger(
             to,
-            <SidebarMenuButton
-              size="compact"
-              className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
-              isActive={lit}
-              render={<Link to={to} aria-current={lit ? "page" : undefined} />}
+            <NavRow
+              to={to}
+              active={current && !ownRowLit}
+              activeFolded={current || childOpen}
               onClick={handleNavClick}
               {...(note !== null ? { "aria-label": name } : {})}
               // The sentence is not on screen beside the label: the hint shows it.
-              tooltip={note !== null ? { hidden: false, children: note.text } : label}
+              hint={(folded) =>
+                note !== null ? { hidden: false, children: folded ? name : note.text } : label
+              }
             />,
           ),
           undefined,
-          <RowFill icon={<DestinationIcon name={icon} app={app} />}>
+          <RowFill
+            icon={
+              <>
+                <DestinationIcon name={icon} app={app} />
+                {note !== null && (
+                  <span data-only="rail" className="absolute inset-0">
+                    <CornerDot />
+                  </span>
+                )}
+              </>
+            }
+          >
             {/* One line of what wraps: a count that has no room beside the name drops off it. In the
                 row, not a `SidebarMenuBadge` over it, for which the row would keep room. */}
             <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 overflow-hidden">
@@ -204,8 +251,8 @@ export function createMainSidebarNavigation(
           </RowFill>,
         )}
         {children !== undefined && children.length > 0 && (
-          /* A child is a plain indented row under its parent. */
-          <SidebarMenuSub>
+          /* A child is a plain indented row under its parent, the open sidebar's alone. */
+          <SidebarMenuSub data-only="open">
             {children.map((child) => {
               if (child.to === null)
                 return (

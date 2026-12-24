@@ -35,6 +35,7 @@ import {
   parseSettingsPath,
   settingsPath,
   useAuth,
+  useSidebarFolded,
   type SettingsCategoryKey,
   type SidebarColumnProps,
 } from "@prismshadow/penguin-web/internal";
@@ -102,6 +103,7 @@ export function SettingsNavList({
               <SidebarGroupLabel
                 id={`settings-group-${group.key}`}
                 render={<h2 />}
+                data-only="open"
                 className="h-7 text-sidebar-foreground/85"
               >
                 {headings[group.key]}
@@ -134,11 +136,31 @@ export function SettingsNavList({
   );
 }
 
-/** The search field in its row, its magnifier where every row has its icon. */
-function SearchRow(props: ComponentProps<typeof SearchInput>) {
+/**
+ * The search field in its row. Folded, the row is the field's icon and nothing of the field can be
+ * reached; the icon unfolds the sidebar and puts the caret in the field.
+ */
+function SearchRow(props: Omit<ComponentProps<typeof SearchInput>, "ref">) {
+  const folded = useSidebarFolded();
+  const { setOpen } = useSidebar();
+  const field = useRef<HTMLInputElement | null>(null);
   return (
     <div className="sidebar-search relative">
-      <SearchInput size="sm" {...props} />
+      <div data-only="open">
+        <SearchInput ref={field} size="sm" {...props} />
+      </div>
+      {folded && (
+        <SidebarMenuButton
+          size="compact"
+          className={`absolute inset-0 ${SIDEBAR_ROW}`}
+          aria-label={S.settingsPage.searchLabel}
+          tooltip={S.settingsPage.searchLabel}
+          onClick={() => {
+            flushSync(() => setOpen(true));
+            field.current?.focus();
+          }}
+        />
+      )}
       <RowIcon>
         <ControlIcon icon={SearchIcon} />
       </RowIcon>

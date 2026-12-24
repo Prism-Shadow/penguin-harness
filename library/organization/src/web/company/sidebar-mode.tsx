@@ -4,6 +4,7 @@ import {
   useLocale,
   S,
   COMPANY_NAV_KEYS,
+  OpenOnly,
   isOrgRoute,
   orgPagePath,
   parseOrgKey,
@@ -107,7 +108,12 @@ export const companySwitcher: SidebarSection = { Full: OrgSwitcher };
 function Channels({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
   // No organization to list: the create block, not an empty channel list.
-  if (navOrg === null) return <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />;
+  if (navOrg === null)
+    return (
+      <OpenOnly>
+        <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />
+      </OpenOnly>
+    );
   return (
     <ChannelSidebar
       projectId={navOrg.projectId}
@@ -117,7 +123,7 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export const companyChannels: SidebarSection = { Full: Channels };
+export const companyChannels: SidebarSection = { Full: Channels, foldsInPlace: true };
 
 function Desks({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
@@ -133,7 +139,7 @@ function Desks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export const companyDesks: SidebarSection = { Full: Desks };
+export const companyDesks: SidebarSection = { Full: Desks, foldsInPlace: true };
 
 /**
  * The company-mode nav rows for the organization's contributed pages, with each page's
