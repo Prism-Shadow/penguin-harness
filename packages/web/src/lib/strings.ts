@@ -5766,15 +5766,15 @@ export const zh = {
     steerQueued: "排队中",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "排队中的引导",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "引导",
-    steerModeSteerHint: "立即引导：随下一轮对话送达运行中的 Agent",
+    steerModeSteerHint: "随下一轮对话送达运行中的 Agent。",
     steerModeFollowUp: "排队",
-    steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
+    steerModeFollowUpHint: "等本轮运行结束后自动发送。",
     steerModeInterrupt: "打断",
-    steerModeInterruptHint: "打断本轮：停止运行，消息接在被打断的那一轮之后立即发送",
-    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
+    steerModeInterruptHint: "停止本轮运行，立即发送。",
+    /** Settings › Chat: whether pictures go as they were picked, and what that means. */
     uploadOriginal: "上传原图",
     uploadOriginalInfo:
       "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
@@ -6051,15 +6051,17 @@ export const zh = {
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "作为文件发送",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
     /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
     recordAudio: "录音",
-    recordAudioUnsupported: "当前模型不支持音频",
-    /** Under "Upload file" in the "+" menu, on a model that hears audio. */
-    uploadFileAudioDesc: "WAV 和 MP3 会由模型直接听取",
+    recordAudioUnsupported: "当前模型不支持",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "能听 WAV、MP3",
     recordingFull: "录音满十分钟，已停止并附加到消息。",
     recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */

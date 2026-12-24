@@ -59,8 +59,6 @@ export { APPROVAL_MODES } from "./approval-mode";
 
 export { useNewChat } from "./use-new-chat";
 
-export { STEER_MODE_KEY } from "./steer-mode";
-
 export { HistoryFileLoading } from "./history-loading";
 
 // The transcript's own drawing of its items, for a picture of a conversation (Settings).
