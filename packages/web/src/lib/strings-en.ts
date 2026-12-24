@@ -5406,7 +5406,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
         `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can turn on Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       effects: {
         "write-outside-workspace": "Writes outside the workspace are blocked",
         "write-anywhere": "No file can be written",

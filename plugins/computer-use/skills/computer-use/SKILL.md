@@ -34,7 +34,7 @@ Exit code 0 and `data.penguin.ready: true` mean you can start. Otherwise read `d
 - `install_failed`, `not_installed`: agent-desktop could not be installed; `data.penguin.install.detail` says why. Tell the user an administrator can pick another npm registry (or the npm registry mirror) under **Plugins › Plugin sources** and select **Retry** under **Plugins › Computer Use › Options**, or give an agent-desktop installed by other means in its advanced **agent-desktop program path**.
 - `unsupported`: this machine is not one agent-desktop runs on (macOS, Windows or Linux with glibc 2.35 or later, on x64 or arm64).
 - `admin_only`: see above.
-- `checks`: `data.penguin.checks` lists what is missing (`ok: false`), each with what to do: on macOS the Accessibility permission for PenguinHarness (the card has **Open System Settings**), on Linux a desktop session with a window manager, on Windows the signed-in user's desktop.
+- `checks`: `data.penguin.checks` lists what is missing (`ok: false`), each with what to do: on macOS the Accessibility permission for PenguinHarness (**Plugins › Computer Use › Options** has **Open System Settings**), on Linux a desktop session with a window manager, on Windows the signed-in user's desktop.
 
 `data.penguin.settings` says what the administrator allows beyond the defaults: `allowMembers`, `physicalInput`, `clipboardRead`, `notificationRead` (all off unless allowed), and `pauseWhileUserActive` (off unless enabled).
 

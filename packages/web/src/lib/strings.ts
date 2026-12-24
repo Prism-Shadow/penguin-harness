@@ -5668,7 +5668,7 @@ export const zh = {
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
         `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中打开「沙箱」并改选「${presetName}」，由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       effects: {
         "write-outside-workspace": "工作区外的写入会被拦截",
         "write-anywhere": "不能写入任何文件",

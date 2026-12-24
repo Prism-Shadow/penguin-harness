@@ -44,4 +44,4 @@ Tell the user what the review lists and how much the ticked items would free. Me
 
 ## Removing
 
-Never remove anything yourself. `penguin storage clean --yes` takes a person's sign-in and refuses yours (`human_required`). Point the user to **Settings › Storage & backup › Clean up temporary files**, where they review and confirm, or to running `penguin storage clean --yes` in their own terminal. To free the space Traces take, they delete chats in **Settings › Storage & backup › Manage chats**.
+Never remove anything yourself. `penguin storage clean --yes` takes a person's sign-in and refuses yours (`human_required`). Point the user to **Settings › Storage & backup**, **Caches and temporary files › Review**, where they review and confirm, or to running `penguin storage clean --yes` in their own terminal. To free the space Traces take, they delete chats in **Settings › Storage & backup**, under **Manage chats**.

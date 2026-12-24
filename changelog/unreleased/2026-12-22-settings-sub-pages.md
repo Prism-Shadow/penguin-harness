@@ -13,5 +13,5 @@ The three storage reviews (temporary files, old chats, all chats) replaced the S
 - Each review now has an address. Back, forward and a link work, and what you selected, filtered and typed is still there when you return during the session.
 - Archived chats, plugin sources, module requests, plugin pages and the reviews have the top the categories have: a colour icon that plays once when you enter, and the title in the same size at the same height. The icon lines up with the title, also over a long description.
 - The bar over a page under a category says where you are, with a link back to the category.
-- Archived chats is listed once on Conversations & storage, at the top.
+- Archived chats is listed once on Storage & backup, under **Free up space**.
 - A plugin's web half can bring pages under its Settings page (`SettingsSectionCode.pages`), which open with `openSubPage` and keep their state in `kept`. What must stay in reach, such as a selection's total and Delete, goes in `foot`, under what scrolls.
