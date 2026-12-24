@@ -17,7 +17,7 @@
  * theme pack, and its face is `TERMINAL_FONT_FAMILY` with a wide face cut to the grid.
  */
 import type { CSSProperties } from "react";
-import { OWN_FONT_FACES } from "@prismshadow/penguin-ui/boot";
+import { OWN_FONT_FACES } from "@prismshadow/penguin-kit/boot";
 import { useTheme } from "@prismshadow/penguin-web/internal";
 
 export interface TerminalChrome {

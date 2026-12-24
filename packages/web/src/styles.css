@@ -21,12 +21,12 @@
  */
 @layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @import "tailwindcss";
-@import "@prismshadow/penguin-ui/theme.css";
-@import "@prismshadow/penguin-ui/themes/modern/index.css";
-@import "@prismshadow/penguin-ui/themes/github/index.css";
-@import "@prismshadow/penguin-ui/themes/geek/index.css";
-@import "@prismshadow/penguin-ui/themes/doodle/index.css";
-@import "@prismshadow/penguin-ui/fonts.css";
+@import "../../kit/src/themes/theme.css";
+@import "../../kit/src/themes/modern/index.css";
+@import "../../kit/src/themes/github/index.css";
+@import "../../kit/src/themes/geek/index.css";
+@import "../../kit/src/themes/doodle/index.css";
+@import "../../kit/src/fonts/index.css";
 /* The component kit (P4): imported after the UI package, so where both name a theme variable
    (`--color-accent`, `--color-surface`, `--color-overlay`, `--color-chart-1…5`, the font, radius
    and shadow scales) the kit's wins. The theme-pack bridge (P3.5) then maps kit tokens onto the

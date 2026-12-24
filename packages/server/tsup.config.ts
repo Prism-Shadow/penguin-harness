@@ -122,9 +122,7 @@ export default defineConfig({
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
   // inlined here so this package's published dist stays self-contained. So is the theme-pack
   // validator, a private source package; its own dependencies (css-tree, fflate) stay imports and
-  // are this package's dependencies. And so is the UI package's clean-baseline rule table, the
-  // one subpath of it the server imports (`@prismshadow/penguin-ui/pack-rules`, which reaches
-  // nothing but two small modules): the published UI package does not export it.
+  // are this package's dependencies. And so is the UI package, for the chat's Markdown rules that messages go out by.
   noExternal: [
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.

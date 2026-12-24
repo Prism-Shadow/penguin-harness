@@ -45,7 +45,7 @@ import {
   type OwnFontKind,
   type OwnFonts,
   type ThemePaint,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import {
   S,
   useThemePackList,

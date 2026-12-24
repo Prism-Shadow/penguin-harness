@@ -13,7 +13,7 @@
 import { createElement as h, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import { AppearancePage } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { remember, toRestore } from "@prismshadow/penguin-library-setting/web/lib/look-undo";
 import { SettingsNavigationProvider } from "@prismshadow/penguin-library-setting/web/settings-navigation";

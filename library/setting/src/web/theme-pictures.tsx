@@ -11,8 +11,8 @@
  */
 import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
-import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
+import type { ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   accentSwatches,
   effectiveAccent,

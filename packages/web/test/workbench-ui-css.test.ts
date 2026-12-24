@@ -10,7 +10,7 @@ import {
   THEME_MODES,
   TOKEN_NAMES,
   TONES,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit/themes";
 import { contrastRatio, parseColor } from "../../ui/src/testing/color";
 import { analyzePack, resolveThemeValue } from "../../ui/src/testing/theme-tokens";
 

@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-kit/themes";
 import {
   analyzePack,
   composite,

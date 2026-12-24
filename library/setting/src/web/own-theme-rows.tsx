@@ -15,7 +15,8 @@ import {
   FileUpload,
   useFileUpload,
 } from "@prismshadow/penguin-kit";
-import { INITIAL_THEME_ID, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import {
   OWN_THEMES_MAX,
   OWN_THEME_FILE_MAX,

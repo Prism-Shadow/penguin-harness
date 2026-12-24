@@ -150,12 +150,6 @@ export default defineConfig({
         ),
       },
       {
-        find: "@prismshadow/penguin-ui/pack-rules",
-        replacement: fileURLToPath(
-          new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
-        ),
-      },
-      {
         find: "@prismshadow/penguin-ui",
         replacement: fileURLToPath(new URL("../../packages/ui/src", import.meta.url)),
       },
