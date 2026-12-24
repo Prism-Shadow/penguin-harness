@@ -37,6 +37,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   BoxDraft,
   forgetSentFiles,
+  isDraftKnown,
   messageOut,
   randomHex,
   syncedStorage,
@@ -100,7 +101,11 @@ function putDraft(key: string, draft: DraftCache): void {
 
 const boxDraftOf = (key: string, was: DraftCache) =>
   new BoxDraft<DraftCache>(
-    { read: () => storedDraft(key), write: (draft) => putDraft(key, draft) },
+    {
+      read: () => storedDraft(key),
+      write: (draft) => putDraft(key, draft),
+      isKnown: () => isDraftKnown(key),
+    },
     kept(was),
   );
 

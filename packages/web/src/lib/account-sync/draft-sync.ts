@@ -171,6 +171,22 @@ export class DraftSync {
     return [...new Set([...there, ...this.known(`${key}:`)])];
   }
 
+  /**
+   * The draft cached under `cacheKey` goes with its conversation, whose server drops it from the
+   * account. That is no edit: another window's or device's box keeps its words (box-draft.ts).
+   */
+  forget(cacheKey: string): void {
+    const key = accountKeyOf(cacheKey, this.userId)!;
+    this.edited.delete(key);
+    // First, for a window that hears of the draft at once.
+    this.see(key, null);
+    rawSet(cacheKey, null);
+  }
+
+  knows(cacheKey: string): boolean {
+    return this.seen(accountKeyOf(cacheKey, this.userId)!) !== null;
+  }
+
   /** The person changed what is cached under `cacheKey`; true when that is a draft of theirs. */
   onWrite(cacheKey: string): boolean {
     const keys = this.draftsAt(cacheKey);
@@ -263,7 +279,9 @@ export class DraftSync {
         .catch(() => null);
       if (answer === null) continue;
       if (answer.taken) hasOne = true;
-      const { messages = [], ...seen } = this.seen(key)!;
+      const known = this.seen(key);
+      if (known === null) break;
+      const { messages = [], ...seen } = known;
       // It can still be on its way: then the account says so once it is there.
       const next = messages.map((one): Message => {
         if (one.name !== name) return one;

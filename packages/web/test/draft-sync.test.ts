@@ -22,6 +22,8 @@
  * - Given a server that accepted a message and ended before it wrote it down, its words stay in the
  *   box once its page knows, and are on the account again.
  * - Given an older copy of the account was put back, the words here reach it with the next edit.
+ * - Given a conversation deleted in this browser, its draft goes without a word to the account:
+ *   to any other box it would say that the person had cleared it.
  * - Given an account out of reach, a message waits for it only so long, and names its save.
  *
  * And a box on screen (box-draft.ts):
@@ -30,6 +32,7 @@
  *   with them, and they come in later, once.
  * - What is written in the place of a draft that went is not compared with it, also when the answer
  *   about that one comes late: words are never stored without an id.
+ * - One that went with its conversation leaves the box its words.
  * - A draft that was sent elsewhere leaves the box; one the browser has no room for costs it nothing.
  */
 import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-drafts";
@@ -48,6 +51,8 @@ import {
   DRAFT_FLUSH_MS,
   draftsImportedKey,
   flushAccountSync,
+  forgetDraft,
+  isDraftKnown,
   leaveDraft,
   startAccountSync,
   stopAccountSync,
@@ -301,6 +306,23 @@ describe("the drafts of a browser and the account's", () => {
     expect(held()).toMatchObject({ [KEY]: { text: "w1 w2 w3 w4" } });
   });
 
+  it("forgets the draft of a deleted conversation, and tells nobody that it was cleared", async () => {
+    await startAccountSync("ann");
+    type("hello");
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    const saved = held();
+    expect(saved).toMatchObject({ [KEY]: { text: "hello" } });
+    type("hello world");
+    forgetDraft(CACHE);
+    expect(isDraftKnown(CACHE)).toBe(false);
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS * 2);
+    expect(cached()).toBeNull();
+    // The server drops it with the conversation (session-deletion.ts).
+    expect(held()).toEqual(saved);
+    type("written again");
+    expect(isDraftKnown(CACHE)).toBe(true);
+  });
+
   it("lets a message go when the account can't be reached", async () => {
     await reload();
     type("hello");
@@ -397,6 +419,18 @@ describe("a box and the draft stored for it", () => {
     stored = JSON.stringify({ id: "b", text: "", sending: { ...sending, text: "" } });
     one.save({ id: "a", text: "fix", sending: { ...sending, to: "s1" } } as object, show);
     expect(JSON.parse(stored)).toMatchObject({ text: "", sending: { text: "" } });
+  });
+
+  it("keeps the words of a draft that went with its conversation", () => {
+    box("hello");
+    let isKnown = true;
+    const write = (draft: object) => void (stored = JSON.stringify(draft));
+    const slot = { read: () => stored, write, isKnown: () => isKnown };
+    const one = new BoxDraft<{ id?: string; text?: string }>(slot, { id: "a", text: "hello" });
+    stored = null;
+    isKnown = false;
+    expect(one.save({ id: "a", text: "hello and more" }, show)?.text).toBe("hello and more");
+    expect(text()).toBe("hello and more");
   });
 
   it("keeps the words that the browser has no room for", () => {

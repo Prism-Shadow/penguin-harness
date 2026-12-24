@@ -479,7 +479,7 @@ export * from "./state/user-events";
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
-export { leaveDraft, messageOut } from "./lib/account-sync/sync";
+export { forgetDraft, isDraftKnown, leaveDraft, messageOut } from "./lib/account-sync/sync";
 export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";

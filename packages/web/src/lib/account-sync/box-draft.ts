@@ -14,6 +14,11 @@ import { fieldsOf, isSame, joinBox, textOf, type Fields } from "./join-drafts";
 export interface DraftSlot<T> {
   read: () => string | null;
   write: (draft: T) => void;
+  /**
+   * Whether this browser knows of a draft there, or of one that was. It forgets a draft that goes
+   * with its conversation, and nobody took the words out of that one.
+   */
+  isKnown?: () => boolean;
 }
 
 /** Puts a text in the box, whose places move by `place`; false while the box can't take it. */
@@ -44,8 +49,8 @@ export class BoxDraft<T extends { id?: string; text?: string }> {
     const theirs = fieldsOf(JSON.parse(found ?? "null"));
     // With no draft there, this box's options are nobody else's to have changed.
     const was = found === null ? shared(this.was as Fields) : (this.was as Fields);
-    // It never got into the cache: nobody took it away there.
-    const isMissing = found === null && !this.isStored;
+    // It never got into the cache, or went with its conversation: nobody took its words away there.
+    const isMissing = found === null && !(this.isStored && (this.slot.isKnown?.() ?? true));
     const { draft, place } = joinBox(isMissing ? {} : was, theirs, mine as Fields);
     if (!isSame(draft, theirs)) this.slot.write(draft as T);
     const written = fieldsOf(JSON.parse(this.slot.read() ?? "null"));

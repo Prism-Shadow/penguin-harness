@@ -291,6 +291,15 @@ export function leaveDraft(cacheKey: string, text: string, entryId?: string): Le
 export const messageOut = (cacheKey: string, id: string, entryId?: string): string | undefined =>
   state?.drafts.messageOut(cacheKey, id, entryId);
 
+/** A conversation is deleted, and the draft cached under `cacheKey` with it (draft-sync.ts `forget`). */
+export function forgetDraft(cacheKey: string): void {
+  if (state === null) rawSet(cacheKey, null);
+  else state.drafts.forget(cacheKey);
+}
+
+/** Whether a draft is or was cached under `cacheKey`, and did not go with its conversation. */
+export const isDraftKnown = (cacheKey: string): boolean => state?.drafts.knows(cacheKey) ?? true;
+
 // ------------------------------------------------------------------------- lifecycle
 
 /**
