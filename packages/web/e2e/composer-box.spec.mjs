@@ -100,15 +100,15 @@ async function conversation(
   return text;
 }
 
-/** How far the transcript stands off its end (px); 0 when all of it fits. */
+/** How far the transcript stands off its end (px); 0 when all of it fits, Infinity until it is drawn. */
 const fromEnd = (page) =>
   page.evaluate(() => {
     const el = document.querySelector("[data-pane] [data-find-region=conversation]");
+    if (!el?.querySelector("[data-stream-block]")) return Infinity;
     const scroller = [el, ...el.querySelectorAll("*")].find(
       (n) => n.scrollHeight > n.clientHeight + 100 && getComputedStyle(n).overflowY !== "visible",
     );
-    if (scroller) return scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-    return el.querySelector("[data-stream-block]") ? 0 : Infinity;
+    return scroller ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop : 0;
   });
 
 /** The box's height before `act` and on every painted frame until it is done, each value once. */

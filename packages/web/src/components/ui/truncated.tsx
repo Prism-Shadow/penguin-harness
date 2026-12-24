@@ -1,11 +1,12 @@
 /**
- * Single-line truncated text: attaches a tooltip (the kit's `Tooltip`, hover or focus to see
- * the full text) **only when actually truncated**.
+ * Single-line truncated text: has a tooltip (the kit's `Tooltip`, hover or focus to see the full
+ * text) **only while actually truncated**.
  *
- * Overflow is measured lazily on pointer enter or focus so mounting lists of rows never forces
- * synchronous layout or allocates per-row ResizeObservers/Tooltip listeners while at rest. A line
- * found cut is watched from then on: the window can widen, or the text shorten, under a pointer that
- * rests on it, and a whole line has no hint.
+ * Overflow is measured lazily, when the pointer or the focus comes, so mounting never forces
+ * synchronous layout. The line is the tooltip's trigger from the start: exchanged for one on arrival,
+ * it would come under a pointer that already rests, and no tooltip opens over that. A line found cut
+ * is watched from then on: the window can widen, or the text shorten, under a pointer that rests on
+ * it, and a whole line has no hint.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -23,17 +24,18 @@ export function Truncated({
   codeTooltip?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  /** Whether the line is measurably cut when inspected on hover/focus: only then does it mount a Tooltip. */
+  /** Whether the line is measurably cut, as last inspected on hover or focus. */
   const [cut, setCut] = useState(false);
 
-  const checkOverflow = useCallback(() => {
+  const checkOverflow = useCallback((): boolean => {
     const el = ref.current;
-    if (!el) return;
+    if (!el) return false;
     const text = document.createRange();
     text.selectNodeContents(el);
     const isCut =
       revealDistancePx(text.getBoundingClientRect().width, el.getBoundingClientRect().width) > 0;
-    setCut((prev) => (prev === isCut ? prev : isCut));
+    setCut(isCut);
+    return isCut;
   }, []);
 
   useEffect(() => {
@@ -44,27 +46,29 @@ export function Truncated({
     return () => observer.disconnect();
   }, [cut, text, checkOverflow]);
 
-  const line = (
-    <span
-      ref={ref}
-      className={cn("block truncate", className)}
-      onPointerEnter={checkOverflow}
-      onFocus={checkOverflow}
-    >
-      {text}
-    </span>
-  );
-  if (!cut) return line;
-  // The line is cut: the tooltip says it whole.
+  /** The tooltip hears of the pointer or the focus only over a line that is cut. */
+  const ask = (event: { preventBaseUIHandler: () => void }) => {
+    if (!cut && !checkOverflow()) event.preventBaseUIHandler();
+  };
+
   return (
     <Tooltip>
-      <TooltipTrigger render={line} />
-      <TooltipContent
-        side="bottom"
-        className={cn("max-w-96 break-words", codeTooltip && "font-mono whitespace-pre-wrap")}
+      <TooltipTrigger
+        render={<span ref={ref} className={cn("block truncate", className)} />}
+        onPointerEnter={ask}
+        onPointerMove={ask}
+        onFocus={ask}
       >
         {text}
-      </TooltipContent>
+      </TooltipTrigger>
+      {cut && (
+        <TooltipContent
+          side="bottom"
+          className={cn("max-w-96 break-words", codeTooltip && "font-mono whitespace-pre-wrap")}
+        >
+          {text}
+        </TooltipContent>
+      )}
     </Tooltip>
   );
 }
