@@ -322,26 +322,27 @@ test("the hint in a channel's box ends before the send button, with an ellipsis"
   await expect.poll(async () => (await hint()).words).toBe("Message #发布");
 });
 
-test("the Agents page's actions are on its row while they fit, and rows of the menu otherwise", async ({
+test("the App Center's actions are on its row while they fit, and rows of the menu otherwise", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "heads_room", "password123");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/agents");
+  await page.goto("/apps");
   const row = page.locator('[data-slot="page-header-actions"]');
   const more = row.getByRole("button", { name: "更多操作" });
+  const newGroup = row.getByRole("button", { name: "新建分组" });
+  const create = row.getByRole("button", { name: "用 AI 创建" });
   const wide = async () => {
-    for (const name of ["手动创建", "导入 Agent", "用 AI 创建"])
-      await expect(row.getByRole("button", { name })).toBeVisible();
-    await expect(row.getByRole("combobox")).toBeVisible();
-    await expect(more).toHaveCount(0);
+    await expect(newGroup).toBeVisible();
+    await expect(create).toBeVisible();
+    await expect(row.getByRole("searchbox")).toBeVisible();
   };
   await wide();
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 780, height: 900 });
+  await expect(newGroup).toHaveCount(0);
   await more.click();
   const menu = page.locator(".pk-page-header-menu");
-  await expect(menu.getByRole("button")).toHaveText(["手动创建", "导入 Agent"]);
-  await expect(menu.getByRole("combobox")).toHaveCount(0);
+  await expect(menu.getByRole("button")).toHaveText(["新建分组", "已隐藏的应用", "恢复默认排列"]);
   const rows = await menu.locator("button").evaluateAll((all) =>
     all.map((el) => {
       const [box, around] = [el, el.parentElement].map((one) => one.getBoundingClientRect());
@@ -359,7 +360,7 @@ test("the Agents page's actions are on its row while they fit, and rows of the m
     expect(words).toBeLessThan(12);
   }
   await page.keyboard.press("Escape");
-  await expect(row.getByRole("combobox")).toBeVisible();
+  await expect(create).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await wide();
 });
@@ -405,7 +406,6 @@ test("every row of every page's menu has one gap, one icon size and one text siz
   }
   const seen = Object.values(looks).flat();
   expect(seen).toContain("models: Add provider");
-  expect(seen).toContain("agents: Import Agent");
   expect(Object.keys(looks), JSON.stringify(looks, null, 1)).toHaveLength(1);
 });
 

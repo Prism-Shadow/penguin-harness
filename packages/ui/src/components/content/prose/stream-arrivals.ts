@@ -145,13 +145,19 @@ function disconnectTracker(host: Element): void {
   tracker.sheetListeners.clear();
 }
 
+/** Whether the stylesheet started it. A host that can't tell has no other. */
+const isThemes = (animation: Animation): boolean =>
+  typeof CSSAnimation !== "function" || animation instanceof CSSAnimation;
+
 function pinElement(el: Element, pinState?: WeakMap<Element, PinRecord>): boolean {
   const value = el.getAttribute(ARRIVE);
   if (value === null) return false;
   const at = Number(value);
   if (!Number.isFinite(at)) return false;
   if (typeof el.getAnimations !== "function") return false;
-  const animations = el.getAnimations();
+  // The theme's fade, not what a script plays on the element beside it: a page that slides carries
+  // its paragraphs so, and on this clock one that just came would be at its place at once.
+  const animations = el.getAnimations().filter(isThemes);
   for (let i = 0; i < animations.length; i++) {
     const animation = animations[i]!;
     if (animation.startTime !== at) animation.startTime = at;

@@ -82,6 +82,9 @@ jobs:
       PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The UI rules look for who raised a limit since the branch began.
+          fetch-depth: ${{ matrix.suite == 'Kit and docs' && '0' || '1' }}
       # The names of these two steps are read by scripts/ci-same-hash.mjs.
       - name: "Left out: What the owner sees, Gallery and pictures"
         if: >-
@@ -330,7 +333,7 @@ jobs:
       # since Playwright empties the one it writes to.
       - name: Test interactions and themes
         if: steps.gallery.outcome == 'success' && needs.same-hash.outputs.green != 'true'
-        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs design-rules.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
 
       - name: Preserve failures and traces
         if: ${{ !cancelled() && steps.gallery.outcome == 'success' }}

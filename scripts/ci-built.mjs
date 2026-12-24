@@ -123,7 +123,11 @@ async function take(kind) {
   );
 }
 
-/** What a build has left: every file that is not in the commit, outside node_modules. */
+/**
+ * What a build has left: every file that is not in the commit, outside what `pnpm install` made. A
+ * `node_modules` inside a dist is the build's own: the declarations that Workbench pages are checked
+ * against lie in one.
+ */
 export const built = (kind, cwd = process.cwd()) =>
   git(
     cwd,
@@ -132,6 +136,8 @@ export const built = (kind, cwd = process.cwd()) =>
     "-z",
     "-x",
     "node_modules",
+    "-x",
+    "!**/dist/**/node_modules",
     "-x",
     "test-results",
     "--",
