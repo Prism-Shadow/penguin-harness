@@ -4986,7 +4986,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statElapsed: "Elapsed",
     statApiTime: "Model API time",
     statToolTime: "Tool wall time",
-    statSubagentsOnly: "Background subagents only",
+    statSubagentsOnly: "Subagents only",
     usagePartCacheRead: "Cached input",
     usagePartCacheWrite: "Uncached input",
     usagePartOutput: "Output",
