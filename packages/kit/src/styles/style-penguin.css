@@ -1934,6 +1934,17 @@
     @apply border border-transparent;
   }
 
+  /* Base UI writes its measurements on the positioner, where every descendant inherits them, again
+     while the popup opens. Only the popup reads them: stopped at its children, a write does not
+     restyle its content. A combobox is left out, its list reads the available height. */
+  :is(.pk-popover-content, .pk-hover-card-content, .pk-info-popover-content, .pk-dropdown-menu-content, .pk-context-menu-content, .pk-select-content) > * {
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
+  }
+
   /* In dark a flyout sits one step above the card and the dialog it opens over (ΔL ≈ 0.035), a
      submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
      all read `--popover`. */
@@ -2133,13 +2144,6 @@
      first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
      keys stops clear of both arrows. */
   .pk-select-list {
-    /* The popup reads the measurements Base UI writes on its positioner, the rows do not: stopped
-       here, a write does not restyle every row. */
-    --available-width: initial;
-    --available-height: initial;
-    --anchor-width: initial;
-    --anchor-height: initial;
-    --transform-origin: initial;
     @apply scroll-py-6;
   }
 
