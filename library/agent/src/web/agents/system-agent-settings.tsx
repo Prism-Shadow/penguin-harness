@@ -3,55 +3,16 @@ import { useNavigate } from "react-router";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import { Button } from "@prismshadow/penguin-kit";
 import {
-  AlarmClockIcon,
-  AppWindowIcon,
-  BotIcon,
-  BrainIcon,
-  Building2Icon,
-  ChartColumnIcon,
-  CpuIcon,
-  EyeIcon,
-  FolderIcon,
-  LayoutGridIcon,
-  PuzzleIcon,
-  SendIcon,
-  ServerIcon,
-  SquareTerminalIcon,
-  UsersIcon,
-} from "lucide-react";
-import {
   localizedText,
   S,
   useRestoreApp,
   systemAppKey,
   useSystemApps,
   useLocale,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
-import type { IconComponent } from "./kit-parts";
+import { TileIcon, systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
 import { PartList, PartRow } from "./part-row";
-
-/** A platform page's icon (its name in the UI package's registry), drawn from lucide. */
-const APP_ICONS: Record<string, IconComponent> = {
-  alarmClock: AlarmClockIcon,
-  barChart: ChartColumnIcon,
-  brain: BrainIcon,
-  building: Building2Icon,
-  chip: CpuIcon,
-  eye: EyeIcon,
-  folder: FolderIcon,
-  paperPlane: SendIcon,
-  puzzle: PuzzleIcon,
-  robot: BotIcon,
-  robotPair: UsersIcon,
-  server: ServerIcon,
-  terminalWindow: SquareTerminalIcon,
-  tiles: LayoutGridIcon,
-};
-
-/** A platform app's icon: its page's, else the window. */
-function appIcon(icon: string | undefined): IconComponent {
-  return (icon !== undefined && Object.hasOwn(APP_ICONS, icon) && APP_ICONS[icon]) || AppWindowIcon;
-}
 
 /** The overview: who the system Agent is, and where its State lives. */
 export function SystemAgentOverview({ data }: { data: AgentConfigResponse }) {
@@ -68,23 +29,24 @@ export function SystemAgentOverview({ data }: { data: AgentConfigResponse }) {
 
 /**
  * The system Agent's Workbenches sub-page: the platform apps it serves, read-only, one row each
- * with Open, which uses the same running window as the app's App Center shortcut.
+ * with Open, which uses the same running window as the app's App Center shortcut, and the icon
+ * the App Center draws it with (owner 2026-12-24: one thing, one icon).
  */
 export function SystemAgentApps() {
   const apps = useSystemApps();
+  const projectId = useProject().currentProject?.projectId ?? null;
+  const shortcuts = systemShortcutsOf(apps, projectId);
   const { locale } = useLocale();
   const navigate = useNavigate();
   const restore = useRestoreApp();
   return (
     <PartList label={S.agentPlugins.subPages.workbenches} empty={S.agent.systemAppsEmpty}>
-      {apps.map((app) => {
+      {apps.map((app, i) => {
         const title = localizedText(locale, app.title, app.titleZh);
-        const Icon = appIcon(app.icon);
         return (
           <PartRow
             key={app.key}
-            leading={<Icon aria-hidden />}
-            leadingVariant="icon"
+            leading={<TileIcon shortcut={shortcuts[i]!} size={36} />}
             title={title}
             trailing={
               <Button

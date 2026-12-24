@@ -222,6 +222,16 @@ describe("settings search", () => {
     expect(searchSettings("机器", member).map((r) => r.row.id)).not.toContain("machines");
   });
 
+  it("opens the Cost Center itself by each word for it, and offers it once", () => {
+    for (const word of ["成本", "用量", "费用", "usage", "cost"]) {
+      const found = searchSettings(word, admin).filter((r) => r.label === zh.nav.usage);
+      expect(
+        found.map((r) => r.to),
+        word,
+      ).toEqual(["/usage"]);
+    }
+  });
+
   it("opens a category, a row by its anchor, or a sub-page", () => {
     expect(searchSettings("外观", admin)[0]?.to).toBe("/settings/appearance");
     expect(searchSettings("币种", admin)[0]?.to).toBe("/settings/usage#currency");
@@ -248,6 +258,11 @@ describe("settings search", () => {
     ["浏览器自动化", `/settings/plugins/${encodeURIComponent(BROWSER)}`],
     ["Chrome 扩展", `/settings/plugins/${encodeURIComponent(BROWSER)}#chrome-extension`],
     ["采集", `/settings/plugins/${encodeURIComponent(COMPUTER)}#field:computer-use.capture`],
+    ["导入", "/settings/appearance#customize"],
+    ["自定义", "/settings/appearance#customize"],
+    ["圆角", "/settings/appearance#customize"],
+    ["customize", "/settings/appearance#customize"],
+    ["corners", "/settings/appearance#customize"],
   ])("finds %s", (query, to) => {
     expect(find(query).map((r) => decodeURIComponent(r.to))).toContain(decodeURIComponent(to));
   });
