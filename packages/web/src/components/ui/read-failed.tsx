@@ -6,7 +6,7 @@
  * The one who shows it keeps the failure until a read succeeds: cleared at the start of a try, the
  * alert would blink and drop the focus of the button that was just pressed.
  */
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { CircleAlertIcon } from "lucide-react";
 import {
   Alert,
@@ -26,6 +26,22 @@ import { ListRetry } from "./list-failed";
 
 /** What takes the focus of a Retry that went with the failure: the part of the page around it. */
 const AROUND = '[role="tabpanel"], [role="dialog"], [tabindex="-1"]';
+
+/** Gives the focus to the part of the page around `box` when `box` goes with the focus in it. */
+export function useFocusAround(box: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null) return;
+    return () => {
+      if (!el.contains(document.activeElement)) return;
+      const place = el.parentElement?.closest<HTMLElement>(AROUND);
+      queueMicrotask(() => {
+        if (!el.isConnected && document.activeElement === document.body)
+          place?.focus({ preventScroll: true });
+      });
+    };
+  }, [box]);
+}
 
 export interface ReadFailedProps {
   /** What could not be read, in the reader's words: "Couldn't load the machines". */
@@ -50,17 +66,7 @@ export function ReadFailed({
 }: ReadFailedProps) {
   const box = useRef<HTMLDivElement>(null);
   useAskAgain(mayPass(cause) ? title : null, () => void onRetry());
-  useLayoutEffect(() => {
-    const el = box.current!;
-    return () => {
-      if (!el.contains(document.activeElement)) return;
-      const place = el.parentElement?.closest<HTMLElement>(AROUND);
-      queueMicrotask(() => {
-        if (!el.isConnected && document.activeElement === document.body)
-          place?.focus({ preventScroll: true });
-      });
-    };
-  }, []);
+  useFocusAround(box);
   const reason: ReactNode = failureNode(cause, context);
   const retry = <ListRetry size="sm" onRetry={async () => void (await onRetry())} />;
   if (whole) {

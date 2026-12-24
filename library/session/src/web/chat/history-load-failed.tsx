@@ -22,7 +22,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@prismshado
 import { ChevronRightIcon, CircleXIcon, ServerIcon } from "lucide-react";
 import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { HistoryMachineRetry } from "./history-machine-retry";
-import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  machineForSession,
+  machineLink,
+  useFocusAround,
+  useMachines,
+} from "@prismshadow/penguin-web/internal";
 
 import { machineAway } from "./machine-away";
 import { endTyping } from "./type-ahead";
@@ -73,6 +79,9 @@ export function HistoryLoadFailed({
     onRetry();
   }, [link, onRetry]);
 
+  // The messages take Retry away with the focus on it.
+  const presses = useRef<HTMLDivElement>(null);
+  useFocusAround(presses);
   // Retry shows the read a press asked for, never the page's own tries.
   const [pressed, setPressed] = useState(false);
   useEffect(() => {
@@ -88,7 +97,7 @@ export function HistoryLoadFailed({
         title={S.chat.historyLoadFailed}
         description={error}
       >
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div ref={presses} className="flex flex-wrap items-center justify-center gap-2">
           <LineAction
             busy={pressed}
             onClick={() => {

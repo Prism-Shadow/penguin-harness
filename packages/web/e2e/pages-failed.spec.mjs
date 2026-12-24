@@ -8,9 +8,13 @@
  * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
  * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
  * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
+ * - Given a conversation's messages can't be read, when Retry is pressed from the keyboard, then it
+ *   keeps the focus and its width until the next refusal, the page's own tries don't show on it, and
+ *   when the messages come the focus stays in the page.
+ * - Given someone who is no administrator opens the machines, then the page says whose it is.
  */
 import { test, expect } from "@playwright/test";
-import { ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, provisionAndLogin, userFor } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { shellPages } from "./shell-pages.mjs";
@@ -146,4 +150,56 @@ test("without the employees the ticket board and the calendar still stand", asyn
   await page.goto(path.replace("tickets", "calendar"));
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-cal-week]").first()).toBeVisible();
+});
+
+test("Retry keeps the focus while a conversation's messages are read again", async ({ page }) => {
+  const { socket, path } = await start(page, { of: "conversation" });
+  let broken = true;
+  let asked = 0;
+  socket.onCall((call) => {
+    if (!broken || !/\/sessions\/[^/]+\/history/.test(call.path)) return;
+    asked += 1;
+    socket.silence(call);
+    setTimeout(() => socket.emit(call.path, "error", REFUSED.body.error), 150);
+  });
+  await page.goto(path);
+  const retry = retryIn(page.locator("main"));
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  const { width } = await retry.boundingBox();
+
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  expect((await retry.boundingBox()).width).toBe(width);
+  await expect(retry).not.toHaveAttribute("aria-disabled", "true");
+  await expect(retry).toBeFocused();
+
+  await retry.evaluate((el) => {
+    window.changed = 0;
+    new MutationObserver(() => (window.changed += 1)).observe(el, {
+      attributes: true,
+      attributeFilter: ["aria-disabled", "disabled"],
+    });
+  });
+  const before = asked;
+  await expect.poll(() => asked, BY_ITSELF).toBeGreaterThan(before);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.changed)).toBe(0);
+  await expect(retry).toBeFocused();
+
+  broken = false;
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest("main") !== null))
+    .toBe(true);
+});
+
+test("the machines page tells who is no administrator whose it is", async ({ page }) => {
+  await provisionAndLogin(page.request, userFor("no_machines"), "password123");
+  await page.goto("/machines");
+  await expect(page.locator("main").getByText("只有管理员可以管理机器。")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(grey(page)).toHaveCount(0);
 });
