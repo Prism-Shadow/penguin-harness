@@ -30,7 +30,15 @@
  * the Overview tab's first field changes it (agent-avatar-field.tsx), saved on its own the moment
  * a crop is confirmed rather than with the tab's Save.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type {
@@ -217,13 +225,7 @@ export function AgentSettingsPage() {
   const params = useParams<{ agentId: string }>();
   const agentId = params.agentId ?? "";
   useDocumentTitle(S.agent.settings);
-  const {
-    currentProject,
-    noProjects,
-    agents,
-    agentsLoading,
-    reloadAgents: reloadHere,
-  } = useProject();
+  const { currentProject, noProjects, agents, reloadAgents: reloadHere } = useProject();
   const projectId = currentProject?.projectId ?? null;
   // The route's Agent is one of the Project the page was opened in: a Project switch leaves for
   // the new Project's Agents, where every tab would otherwise answer "This agent no longer exists."
@@ -312,7 +314,7 @@ export function AgentSettingsPage() {
   const [missing, setMissing] = useState(false);
 
   const load = useCallback(
-    (opts?: { keepStale?: boolean }) => {
+    async (opts?: { keepStale?: boolean; keepError?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
       if (!projectId || !agentId || scope === null || !reachable) return;
       // keepStale refreshes in place: dropping data would skeleton the page, unmount the tab
@@ -321,8 +323,9 @@ export function AgentSettingsPage() {
       // answer is tagged with the Agent it was asked about, so a late one for the Agent just
       // left is never read as this one's.
       if (!opts?.keepStale) setDataRead(null);
-      setErrorRead(null);
-      api
+      // keepError: Retry stands beside the message until the answer is there.
+      if (!opts?.keepError) setErrorRead(null);
+      await api
         .getAgentConfig(projectId, agentId, machineId)
         .then((res) => setDataRead(scoped(scope, res)))
         .catch((e: unknown) => {
@@ -336,19 +339,37 @@ export function AgentSettingsPage() {
   );
 
   useEffect(() => {
-    if (!switchedAway) load();
+    if (!switchedAway) void load();
   }, [load, switchedAway]);
 
+  const [asking, setAsking] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  const retry = async () => {
+    retried.current = true;
+    setAsking(true);
+    // The same answer may come back within a frame or two: it is seen to have been asked for.
+    await Promise.all([load({ keepError: true }), new Promise((done) => setTimeout(done, 400))]);
+    setAsking(false);
+  };
+  // Retry goes as the answer comes: the focus it leaves on nothing goes to the page's header.
+  useLayoutEffect(() => {
+    if (data === null) return;
+    if (retried.current && document.activeElement === document.body)
+      top.current?.focus({ preventScroll: true });
+    retried.current = false;
+  }, [data]);
+
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
-  const refreshConfig = useCallback(() => load({ keepStale: true }), [load]);
+  const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
 
   /** A replace from file landed (the dialog said so): it overwrote the entire Agent State, so every tab's data needs a refresh. */
-  const onImported = useCallback(() => load(), [load]);
+  const onImported = useCallback(() => void load(), [load]);
 
   /** Config reset succeeded: the whole system_config.yaml was replaced, so reload every tab's data (and the list's tool counts). */
   const onConfigReset = useCallback(() => {
     toastSuccess(S.agent.resetConfigDone);
-    load();
+    void load();
     void reloadAgents();
   }, [load, reloadAgents]);
 
@@ -359,7 +380,7 @@ export function AgentSettingsPage() {
    * the merge report.
    */
   const onKernelUpdated = useCallback(() => {
-    load({ keepStale: true });
+    void load({ keepStale: true });
     void reloadAgents();
   }, [load, reloadAgents]);
 
@@ -430,7 +451,7 @@ export function AgentSettingsPage() {
   // focus, and one that came only then would push the page down.
   const frame = (title: ReactNode, content: ReactNode) => (
     <PageColumn width="sm" className="no-scrollbar">
-      <div className="flex flex-col gap-2">
+      <div ref={top} tabIndex={-1} className="flex flex-col gap-2 outline-none">
         {back}
         <PageHeader>
           <PageHeaderMedia>
@@ -449,7 +470,7 @@ export function AgentSettingsPage() {
   /** Neither the list nor the config is read: its name and its tabs (the system Agent has few) are not known. */
   const unknown = facts === undefined;
   const name = unknown ? S.agent.settings : system ? S.agent.systemName : (facts.name ?? agentId);
-  /** The title's place, without a word, until something can say the name. */
+  /** The title's place, without a word, while something can still say the name. */
   const unnamed = (
     <>
       <span className="sr-only">{S.common.loading}</span>
@@ -469,7 +490,7 @@ export function AgentSettingsPage() {
   if (error && !data) {
     // The page cannot show without the Agent: say so in the page's frame, whose way back stays.
     return frame(
-      unknown && machineId === null && agentsLoading ? unnamed : name,
+      name,
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -478,6 +499,20 @@ export function AgentSettingsPage() {
           <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
           <EmptyDescription className="text-foreground">{error}</EmptyDescription>
         </EmptyHeader>
+        {!missing && (
+          <EmptyContent>
+            <Button
+              variant="outline"
+              disabled={asking}
+              focusableWhenDisabled
+              onClick={() => void retry()}
+            >
+              {/* The spinner stands over the word, so the button keeps its width. */}
+              <span className={asking ? "opacity-0" : undefined}>{S.common.retry}</span>
+              {asking && <Spinner className="absolute" />}
+            </Button>
+          </EmptyContent>
+        )}
       </Empty>,
     );
   }
