@@ -139,7 +139,17 @@ const zh = {
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
-      deleted: (n: number): string => `已删除 ${n} 个对话`,
+      /** The toast after a delete: what went, what was kept because it was used again, what was gone already. */
+      outcome: (deleted: number, kept: number, gone: number): string =>
+        [
+          deleted > 0 || kept + gone === 0 ? `已删除 ${deleted} 个对话` : "",
+          kept > 0 ? `${kept} 个又有了新活动，已保留` : "",
+          gone > 0 ? `${gone} 个之前已被删除` : "",
+        ]
+          .filter((part) => part !== "")
+          .join("。"),
+      /** The same, when a request failed on the way: what stopped the rest. */
+      stopped: (done: string, reason: string): string => `${done}。其余的没有删完：${reason}`,
     },
   },
 
@@ -277,7 +287,20 @@ const en: typeof zh = {
         n === 1
           ? `The chat will be deleted with its Trace, scratchpad and subagents, freeing about ${size}. This can't be undone.`
           : `These ${n} chats will be deleted with their Traces, scratchpads and subagents, freeing about ${size}. This can't be undone.`,
-      deleted: (n: number): string => (n === 1 ? "Deleted 1 chat" : `Deleted ${n} chats`),
+      outcome: (deleted: number, kept: number, gone: number): string =>
+        [
+          deleted > 0 || kept + gone === 0
+            ? deleted === 1
+              ? "Deleted 1 chat"
+              : `Deleted ${deleted} chats`
+            : "",
+          kept > 0 ? `${kept} ${kept === 1 ? "was" : "were"} used again and kept` : "",
+          gone > 0 ? `${gone} ${gone === 1 ? "was" : "were"} deleted already` : "",
+        ]
+          .filter((part) => part !== "")
+          .join(". "),
+      stopped: (done: string, reason: string): string =>
+        `${done}. The rest did not finish: ${reason}`,
     },
   },
 

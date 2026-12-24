@@ -608,6 +608,33 @@ describe("the Storage page", () => {
     t.deps.manager.abortTask(running);
   });
 
+  it("keeps a chosen Session that was used since the list was read, or is in use, and names it", async () => {
+    const client = await admin();
+    const old = await seed({ daysAgo: 40, prompt: "old" });
+    const again = await seed({ daysAgo: 40, prompt: "used again" });
+    const busy = await seed({ daysAgo: 40, prompt: "busy" });
+    const { sessions, asOf } = await list(client, "?olderThanDays=30");
+    expect(sessions.map((s) => s.sessionId).sort()).toEqual([old, again, busy].sort());
+    t.deps.sessionsRepo.touchLastActive(again, new Date(Date.parse(asOf) + 1000).toISOString());
+    await startRunning(busy);
+
+    const res = await client.post("/api/me/archived-sessions/delete", {
+      sessionIds: [old, again, busy],
+      until: asOf,
+    });
+    const answer = (await res.json()) as { done: number; missing: string[]; kept: string[] };
+    expect(answer).toMatchObject({ done: 1, missing: [] });
+    expect(answer.kept.sort()).toEqual([again, busy].sort());
+    expect(t.deps.sessionsRepo.findById(old)).toBeNull();
+    expect(t.deps.sessionsRepo.findById(again)).not.toBeNull();
+    expect(t.deps.manager.statusOf(busy)).not.toBe("idle");
+    expect(
+      (await client.post("/api/me/archived-sessions/delete", { sessionIds: [old], until: "soon" }))
+        .status,
+    ).toBe(400);
+    t.deps.manager.abortTask(busy);
+  });
+
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {
     const client = await admin();
     for (const days of ["0", "3651", "1.5", "x"]) {

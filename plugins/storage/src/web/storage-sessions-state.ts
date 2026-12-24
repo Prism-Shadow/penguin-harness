@@ -65,13 +65,24 @@ export interface SessionsState {
   busy: boolean;
 }
 
+/** What a delete did, in full: one message says all of it. */
+export interface RemoveOutcome {
+  deleted: number;
+  /** Used again since they were listed, and left alone. */
+  kept: number;
+  /** Not there any more: deleted elsewhere meanwhile. */
+  gone: number;
+  /** Why the rest was not deleted, when a request failed. */
+  failure?: { reason: string; error: unknown };
+}
+
 export interface SessionsStoreState extends SessionsState {
   /** Reads the list for `filters`. */
   load: (filters: SessionFilters) => Promise<void>;
   /** Sets the choice; a running Session is never in it. */
   setSelected: (next: ReadonlySet<string>) => void;
-  /** Deletes the chosen Sessions; the number deleted, or null when the server refused. */
-  remove: () => Promise<number | null>;
+  /** Deletes the chosen Sessions that nobody used since they were listed; null when none is chosen. */
+  remove: () => Promise<RemoveOutcome | null>;
   /** Drops the answers still on their way (the dialog is closing). */
   dispose: () => void;
 }
@@ -90,9 +101,7 @@ export function chosenSessions(state: SessionsState): StorageSessionRow[] {
 const choosable = (rows: readonly StorageSessionRow[], wanted: (id: string) => boolean) =>
   new Set(rows.filter((row) => !row.running && wanted(row.sessionId)).map((row) => row.sessionId));
 
-export function createSessionsStore(
-  onError: (message: string, error: unknown) => void = () => undefined,
-) {
+export function createSessionsStore() {
   let gen = 0;
   return createStore<SessionsStoreState>((set, get) => {
     const read = async (filters: SessionFilters) => {
@@ -135,28 +144,34 @@ export function createSessionsStore(
 
       remove: async () => {
         const ids = chosenSessions(get()).map((row) => row.sessionId);
+        const until = get().list?.asOf;
         if (ids.length === 0) return null;
         set({ busy: true });
-        let done = 0;
-        const gone = new Set<string>();
+        const outcome: RemoveOutcome = { deleted: 0, kept: 0, gone: 0 };
+        const sent = new Set<string>();
         try {
           for (let i = 0; i < ids.length; i += BATCH_MAX) {
             const part = ids.slice(i, i + BATCH_MAX);
-            const answer = await api.deleteSessions({ sessionIds: part });
-            done += answer.done;
-            for (const id of part) gone.add(id);
+            const answer = await api.deleteSessions({
+              sessionIds: part,
+              ...(until !== undefined ? { until } : {}),
+            });
+            outcome.deleted += answer.done;
+            outcome.kept += answer.kept?.length ?? 0;
+            outcome.gone += answer.missing.length;
+            for (const id of part) sent.add(id);
           }
-          return done;
+          return outcome;
         } catch (err) {
-          onError(apiErrorText(err), err);
-          return done > 0 ? done : null;
+          return { ...outcome, failure: { reason: apiErrorText(err), error: err } };
         } finally {
-          // What was sent is off the list at once; the read below is the server's word on the rest.
+          // What was sent is off the list at once; the read below is the server's word on the rest,
+          // and brings back a chat that was kept, no longer chosen.
           const list = get().list;
-          if (list !== null && gone.size > 0) {
+          if (list !== null && sent.size > 0) {
             set({
-              list: { ...list, sessions: list.sessions.filter((row) => !gone.has(row.sessionId)) },
-              selected: new Set([...get().selected].filter((id) => !gone.has(id))),
+              list: { ...list, sessions: list.sessions.filter((row) => !sent.has(row.sessionId)) },
+              selected: new Set([...get().selected].filter((id) => !sent.has(id))),
             });
           }
           set({ busy: false });

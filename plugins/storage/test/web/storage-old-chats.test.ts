@@ -11,7 +11,7 @@
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { StorageSessionRow } from "../../src/types";
 import { formatSize } from "../../src/web/storage-format";
@@ -34,6 +34,12 @@ import {
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
 
+const toasts = vi.hoisted(() => [] as string[]);
+vi.mock("@prismshadow/penguin-ui", async (original) => ({
+  ...(await original<typeof import("@prismshadow/penguin-ui")>()),
+  toastSuccess: (text: string) => toasts.push(text),
+}));
+
 const MB = 1024 ** 2;
 /** Read when used: the words are those of the language on screen. */
 const chats = () => S.storage.chats;
@@ -55,14 +61,24 @@ function row(n: number, running = false): StorageSessionRow {
 }
 
 let fetch: FakeFetch;
+const AS_OF = "2026-10-05T12:00:00.000Z";
+/** Used since they were listed: the fake server keeps them. */
+let usedAgain: string[] = [];
 
 async function open(rows: StorageSessionRow[]) {
   fetch = stubFetch((request) => {
     if (request.path === "/api/me/storage/sessions") {
-      return json({ sessions: rows, total: rows.length, totalBytes: 0, truncated: false });
+      return json({
+        sessions: rows,
+        total: rows.length,
+        totalBytes: 0,
+        truncated: false,
+        asOf: AS_OF,
+      });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
-      return json({ done: (request.body as { sessionIds: string[] }).sessionIds.length });
+      const n = (request.body as { sessionIds: string[] }).sessionIds.length - usedAgain.length;
+      return json({ done: n, missing: [], ...(usedAgain.length > 0 ? { kept: usedAgain } : {}) });
     }
     return apiError(404, "not_found");
   });
@@ -90,7 +106,11 @@ const deletes = () =>
 const inConfirm = (label: string) =>
   [...dialogs().at(-1)!.querySelectorAll("button")].find((b) => b.textContent === label)!;
 
-afterEach(unmountAll);
+afterEach(async () => {
+  usedAgain = [];
+  toasts.length = 0;
+  await unmountAll();
+});
 
 describe("clean up old chats", () => {
   it("opens on 30 days without activity, with nothing chosen", async () => {
@@ -113,7 +133,17 @@ describe("clean up old chats", () => {
     expect(deletes()).toEqual([]);
     await click(inConfirm(chats().confirmDelete(2)));
     await waitFor(() => deletes().length > 0);
-    expect(deletes()).toEqual([{ sessionIds: ["s-1", "s-3"] }]);
+    expect(deletes()).toEqual([{ sessionIds: ["s-1", "s-3"], until: AS_OF }]);
+  });
+
+  it("says that a chat used since it was listed was kept", async () => {
+    await open([row(1), row(2), row(3)]);
+    usedAgain = ["s-2"];
+    await click(button(chats().selectShown(3)));
+    await click(footButton());
+    await click(inConfirm(chats().confirmDelete(3)));
+    await waitFor(() => toasts.length > 0);
+    expect(toasts).toEqual([chats().outcome(2, 1, 0)]);
   });
 
   it("chooses all it shows in one press, and asks for the count above ten", async () => {
