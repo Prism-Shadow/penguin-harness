@@ -11,6 +11,7 @@
  * to say, once, when a booted contribution names a plugin the disk read does not list.
  */
 import {
+  currentLibraryPlugins,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,
@@ -40,6 +41,11 @@ import type {
 export abstract class PluginLibrary {
   /** Every plugin in the library, the shipped ones and the operator's, sorted by name. */
   abstract list(): LibraryPlugin[];
+  /**
+   * `list` for a request a page makes while it opens: the files are checked a few milliseconds at
+   * a time. `recent`: a check of the last moments will do (core's currentLibraryPlugins).
+   */
+  abstract current(opts?: { recent?: boolean }): Promise<LibraryPlugin[]>;
   /** The library by category, in display order (empty categories left out). */
   abstract groups(): ResolvedPluginGroup[];
   /** One plugin by name; undefined when the library has none. */
@@ -79,6 +85,9 @@ export interface PluginLibrarySlots {
 class DiskPluginLibrary implements PluginLibrary {
   list(): LibraryPlugin[] {
     return loadLibraryPlugins();
+  }
+  current(opts?: { recent?: boolean }): Promise<LibraryPlugin[]> {
+    return currentLibraryPlugins(opts);
   }
   groups(): ResolvedPluginGroup[] {
     return loadPluginGroups();
