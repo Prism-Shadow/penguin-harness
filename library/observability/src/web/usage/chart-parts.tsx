@@ -12,17 +12,26 @@
  * - The **tooltip** is the kit's `ChartTooltipContent`; `TooltipItem` is the row its `formatter`
  *   returns. The **legend** is the kit's `ChartKey`, under the plot.
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { ReferenceLine, YAxis } from "recharts";
 import {
   ChartSwatch,
+  ChartTooltipContent,
   Empty as KitEmpty,
   EmptyDescription,
   cn,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 
-import { S, formatPercent } from "@prismshadow/penguin-web/internal";
+import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
+import { S, bucketFullLabel, formatPercent, useLocale } from "@prismshadow/penguin-web/internal";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors panel passes its own copy). */
 export function Empty({ text }: { text?: string }) {
@@ -126,6 +135,33 @@ export function TooltipItem({
         <span className="font-medium text-foreground tabular-nums">{values.join(" · ")}</span>
       </div>
     </div>
+  );
+}
+
+/** The kit's tooltip for one bucket of `series`; a bucket without a request says so in place of its rows. */
+export function BucketTooltip({
+  series,
+  payload,
+  formatter,
+  granularity,
+  ...props
+}: { series: readonly UsageSeriesPoint[]; granularity: UsageGranularity } & ComponentProps<
+  typeof ChartTooltipContent
+>) {
+  const { locale } = useLocale();
+  const bucket = (payload?.[0]?.payload as { bucket?: string } | undefined)?.bucket;
+  const idle = series.some((p) => p.bucket === bucket && p.requests === 0 && p.total === 0);
+  return (
+    <ChartTooltipContent
+      {...props}
+      labelFormatter={() =>
+        bucket === undefined ? "" : bucketFullLabel(granularity, bucket, locale)
+      }
+      payload={idle ? payload?.slice(0, 1) : payload}
+      formatter={
+        idle ? () => <span className="text-muted-foreground">{S.usage.noUse}</span> : formatter
+      }
+    />
   );
 }
 

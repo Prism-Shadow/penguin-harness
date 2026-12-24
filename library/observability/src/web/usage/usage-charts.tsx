@@ -28,7 +28,6 @@ import {
   ChartContainer,
   ChartKey,
   ChartTooltip,
-  ChartTooltipContent,
   type ChartConfig,
   type ChartKeyItem,
 } from "@prismshadow/penguin-kit";
@@ -39,9 +38,9 @@ import {
   useLocale,
   humanizeTokens,
   formatMoney,
+  countTicks,
   moneyTicks,
   bucketAxisLabel,
-  bucketFullLabel,
   foldEntitySeries,
   hitRateValues,
   rateRuns,
@@ -52,6 +51,7 @@ import {
   type EntitySeries,
 } from "@prismshadow/penguin-web/internal";
 import {
+  BucketTooltip,
   Empty,
   RATE_AXIS,
   SettledWidth,
@@ -121,11 +121,6 @@ function useSeriesHighlight(config: ChartConfig) {
  */
 export function entityColor(s: Pick<EntitySeries, "other" | "slot">, i: number): string {
   return s.other ? NEUTRAL_COLOR : `var(--kind-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
-}
-
-/** Smallest multiple of 4 that covers the data (at least 4), so quartered gridlines land on integers. */
-function niceCountMax(...values: number[]): number {
-  return Math.max(4, Math.ceil(Math.max(0, ...values) / 4) * 4);
 }
 
 /**
@@ -242,6 +237,7 @@ export function RequestsChart({
   if (!chartData) return <Empty />;
 
   const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
+  const counts = countTicks(Math.max(0, ...totals.requests));
   const cost = moneyTicks(Math.max(0, ...(totals.values ?? []).map((v) => v ?? 0)), currency);
   const amount = (v: number | null | undefined) =>
     measure === "cost" ? formatMoney(v, currency) : humanizeTokens(v ?? 0);
@@ -288,9 +284,8 @@ export function RequestsChart({
             <YAxis
               {...(measure === "requests"
                 ? {
-                    domain: [0, niceCountMax(...totals.requests)],
-                    tickCount: 5,
-                    allowDecimals: false,
+                    domain: [0, counts.at(-1)!],
+                    ticks: counts,
                     width: 32,
                   }
                 : measure === "tokens"
@@ -311,10 +306,9 @@ export function RequestsChart({
               includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
-                <ChartTooltipContent
-                  labelFormatter={(_, payload) =>
-                    bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
-                  }
+                <BucketTooltip
+                  series={series}
+                  granularity={granularity}
                   // Each entity's row carries its requests and its success rate; the last one is
                   // followed by the bucket's total when there is more than one entity.
                   formatter={(_value, _name, item, index) => {
@@ -512,10 +506,9 @@ export function TokenBarChart({
               includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
-                <ChartTooltipContent
-                  labelFormatter={(_, payload) =>
-                    bucketFullLabel(granularity, String(payload[0]?.payload?.bucket ?? ""), locale)
-                  }
+                <BucketTooltip
+                  series={series}
+                  granularity={granularity}
                   // The three Token kinds, then the bucket's hit rate (a dash where nothing was cached).
                   formatter={(value, _name, item, index) => {
                     const k = item.dataKey as TokenBucketKey;

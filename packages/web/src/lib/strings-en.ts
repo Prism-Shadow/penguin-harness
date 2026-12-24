@@ -7199,6 +7199,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     emptyRangeBody: "Try a longer time range.",
     emptyFilteredTitle: "No usage with these filters",
     clearFilters: "Clear filters",
+    noUse: "No usage",
     emptyEverTitle: "No usage yet",
     emptyEverBody: "Once you chat with an Agent, this shows what it cost and what it went to.",
     errors: "Errors",

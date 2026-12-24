@@ -31,7 +31,7 @@ export interface RankedRow {
   rest?: boolean;
   /** What the rows are ranked by; its bar's length. */
   value: number;
-  /** One figure for each of the list's columns, in their order. */
+  /** One figure for each of the list's columns, in their order; empty where it has none. */
   figures: readonly string[];
 }
 
@@ -83,12 +83,18 @@ export function CostRanking({
               <Fragment key={row.key}>
                 {row.rest && !rows[at - 1]?.rest && (
                   <TableRow>
-                    <TableCell colSpan={columns.length + 2} className="text-muted-foreground">
+                    {/* A cell for each column, not one colSpan: that would keep the room of the
+                        columns a narrow page hides. */}
+                    <TableCell className="text-muted-foreground">
                       <span className="flex items-center gap-2">
                         <ChartSwatch color={row.color} />
                         {restLabel}
                       </span>
                     </TableCell>
+                    <TableCell />
+                    {columns.map((column, i) => (
+                      <TableCell key={column} className={i === last ? undefined : NARROW_HIDDEN} />
+                    ))}
                   </TableRow>
                 )}
                 <TableRow>
@@ -97,13 +103,18 @@ export function CostRanking({
                       {row.mark}
                       <Truncate className="min-w-0">{row.name}</Truncate>
                     </span>
-                    <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
-                      {columns.slice(0, last).map((column, i) => (
-                        <span key={column}>
-                          {column} {row.figures[i]}
-                        </span>
-                      ))}
-                    </span>
+                    {row.figures.slice(0, last).some(Boolean) && (
+                      <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
+                        {columns.slice(0, last).map(
+                          (column, i) =>
+                            row.figures[i] && (
+                              <span key={column}>
+                                {column} {row.figures[i]}
+                              </span>
+                            ),
+                        )}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <UsageBar
