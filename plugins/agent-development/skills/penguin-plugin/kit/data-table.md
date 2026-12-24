@@ -9,6 +9,9 @@ import { useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
 import {
   Button,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
   Pagination,
   PaginationContent,
   PaginationItem,
@@ -37,7 +40,9 @@ export function PartsTable({ parts }: { parts: Part[] }) {
     .filter((part) => part.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => (by === "name" ? a.name.localeCompare(b.name) : a.count - b.count) * (down ? -1 : 1))
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE))
-  const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+  // Fewer rows than before: the last page there is, not an empty one.
+  const at = Math.min(page, pages)
+  const shown = found.slice((at - 1) * PER_PAGE, at * PER_PAGE)
 
   /** A column's title that sorts: pressed again, it turns the order round. */
   const sorter = (column: typeof by, title: string) => (
@@ -66,42 +71,50 @@ export function PartsTable({ parts }: { parts: Part[] }) {
           setPage(1)
         }}
       />
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead aria-sort={sorted("name")}>{sorter("name", "Part")}</TableHead>
-            <TableHead aria-sort={sorted("count")} className="text-right">
-              {sorter("count", "In stock")}
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {shown.map((part) => (
-            <TableRow key={part.id}>
-              <TableCell>{part.name}</TableCell>
-              <TableCell className="text-right tabular-nums">{part.count}</TableCell>
+      {found.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{query.trim() ? `No part matches “${query.trim()}”` : "No parts yet"}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead aria-sort={sorted("name")}>{sorter("name", "Part")}</TableHead>
+              <TableHead aria-sort={sorted("count")} className="text-right">
+                {sorter("count", "In stock")}
+              </TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {shown.map((part) => (
+              <TableRow key={part.id}>
+                <TableCell>{part.name}</TableCell>
+                <TableCell className="text-right tabular-nums">{part.count}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
       {pages > 1 ? (
         <Pagination aria-label="Pages of parts">
           <PaginationContent>
             <PaginationItem>
               <PaginationPrevious
                 render={<button type="button" />}
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
+                disabled={at === 1}
+                onClick={() => setPage(at - 1)}
               />
             </PaginationItem>
             <PaginationItem>
-              <PaginationPageField page={page} pageCount={pages} onPageChange={setPage} />
+              <PaginationPageField page={at} pageCount={pages} onPageChange={setPage} />
             </PaginationItem>
             <PaginationItem>
               <PaginationNext
                 render={<button type="button" />}
-                disabled={page === pages}
-                onClick={() => setPage(page + 1)}
+                disabled={at === pages}
+                onClick={() => setPage(at + 1)}
               />
             </PaginationItem>
           </PaginationContent>
