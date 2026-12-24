@@ -58,6 +58,28 @@ test("the keys show what they run with the modifiers held", async ({ page }) => 
   await expect(key(page, "KeyK")).toHaveAttribute("data-look", "command");
 });
 
+test("a key under the pointer says in full, in the line under the drawing, what it is", async ({
+  page,
+}) => {
+  await open(page);
+  const above = (await line(page).boundingBox()).height;
+  for (const [code, words] of [
+    ["KeyB", "Show or hide the sidebar"],
+    ["Slash", "Free"],
+    ["KeyD", "Browser uses it too"],
+    ["KeyT", "only works in the desktop app"],
+    ["Tab", "no app receives it"],
+  ]) {
+    await key(page, code).hover();
+    await expect(line(page)).toContainText(words);
+    // Nothing below the line moves for it.
+    expect((await line(page).boundingBox()).height).toBe(above);
+  }
+  // Away from the keys it is the clicked command again.
+  await page.locator("[data-settings-page] h1").first().hover();
+  await expect(line(page)).toContainText("⌘K");
+});
+
 test("a free key clicked is the command's new key, and Undo changes takes it back", async ({
   page,
 }) => {

@@ -312,7 +312,7 @@ const Keys = memo(function Keys({
   layer: Layer;
   chosen: Chord | null;
   onKey: (key: DrawnKey) => void;
-  /** The code of the key under the pointer; null when it left the keys. */
+  /** The code of the key under the pointer; null on one that is in no shortcut by itself, or none. */
   onPoint: (code: string | null) => void;
 }) {
   const platform = currentPlatform();
@@ -323,11 +323,15 @@ const Keys = memo(function Keys({
     () => false,
   );
   const rows = useMemo(() => drawnRows(platform, iso || looksIso(layout)), [platform, iso, layout]);
-  const codeAt = ({ target }: MouseEvent) =>
-    target instanceof Element ? target.closest<HTMLElement>("[data-key]")?.dataset.key : undefined;
+  const keyAt = ({ target }: MouseEvent) => {
+    const code =
+      target instanceof Element
+        ? target.closest<HTMLElement>("[data-key]")?.dataset.key
+        : undefined;
+    return rows.flat().find((one) => one.code === code);
+  };
   const press = (event: MouseEvent) => {
-    const code = codeAt(event);
-    const key = rows.flat().find((one) => one.code === code);
+    const key = keyAt(event);
     if (key !== undefined) onKey(key);
   };
   return (
@@ -340,7 +344,12 @@ const Keys = memo(function Keys({
         // The focus stays on the control that a recording began at.
         onMouseDown={(event) => event.preventDefault()}
         onClick={press}
-        onMouseOver={(event) => onPoint(codeAt(event) ?? null)}
+        onMouseOver={(event) => {
+          const key = keyAt(event);
+          onPoint(
+            key?.holds === undefined && key?.inert === undefined ? (key?.code ?? null) : null,
+          );
+        }}
         onMouseLeave={() => onPoint(null)}
         onContextMenu={(event) => {
           // On a Mac a click with ⌃ held arrives as this and not as a click.
@@ -394,18 +403,32 @@ const needed = () => S.shortcuts.drawing.needs(NEEDED[currentPlatform()]);
 const Legend = memo(function Legend({ typing }: { typing: boolean }) {
   const { drawing } = S.shortcuts;
   const browser = currentHost() === "browser";
-  const entries: [Look, string][] = [
-    ["command", drawing.taken],
-    ["free", drawing.free],
-    ["shared", browser ? drawing.sharedBrowser : drawing.sharedMenu],
-    ["reserved", typing ? needed() : browser ? drawing.reservedEither : drawing.reservedSystem],
+  // Both reasons for a key that is not to be had keep their place: the words that change under a held
+  // key would have the whole page measured again.
+  const entries: { look: Look; texts: [text: string, shown: boolean][] }[] = [
+    { look: "command", texts: [[drawing.taken, true]] },
+    { look: "free", texts: [[drawing.free, true]] },
+    { look: "shared", texts: [[browser ? drawing.sharedBrowser : drawing.sharedMenu, true]] },
+    {
+      look: "reserved",
+      texts: [
+        [browser ? drawing.reservedEither : drawing.reservedSystem, !typing],
+        [needed(), typing],
+      ],
+    },
   ];
   return (
     <div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {entries.map(([look, text]) => (
+      {entries.map(({ look, texts }) => (
         <span key={look} className="flex items-center gap-1.5">
           <span className={cn("size-3.5 rounded-sm border", CAP[look])} />
-          {text}
+          <span className="grid *:col-start-1 *:row-start-1">
+            {texts.map(([text, shown]) => (
+              <span key={text} className={cn(!shown && "invisible")}>
+                {text}
+              </span>
+            ))}
+          </span>
         </span>
       ))}
     </div>
@@ -457,12 +480,14 @@ export function DrawnKeyboard({
     return () => showKeysOf(latest.current.get(recorded) ?? null);
   }, [recorded, showKeysOf]);
 
-  // A taken key under the pointer says what it is; the command that was clicked comes back after it.
-  const under =
-    pointed === null || recorded !== null
-      ? undefined
-      : whatRuns({ ...layer, code: pointed }, keymap);
-  const line: Subject = under?.kind === "command" ? { id: under.id } : subject;
+  // A key under the pointer says in full what it is, at the size of the page's words; what was
+  // clicked comes back after it.
+  const subjectOf = (chord: Chord): Subject => {
+    const use = whatRuns(chord, keymap);
+    return use.kind === "command" ? { id: use.id } : { chord };
+  };
+  const line =
+    pointed === null || recorded !== null ? subject : subjectOf({ ...layer, code: pointed });
 
   const live = useRef({ layer, keymap, recorded, holding: held !== null });
   live.current = { layer, keymap, recorded, holding: held !== null };
