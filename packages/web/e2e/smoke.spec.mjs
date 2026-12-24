@@ -228,7 +228,7 @@ test("compact activity follows two approvals while preserving the first reader's
   await expect(rows.first()).not.toContainText("I will check");
 
   const total = group.locator("[data-step-elapsed] [data-slot=elapsed-time]");
-  // Under a second of work is no figure while it waits.
+  // While it waits, work of a few milliseconds has no figure.
   const waitingTime = await total.allInnerTexts();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
@@ -339,7 +339,8 @@ test("the live tool count and clock end the caption's line in each display mode"
         const geometry = await header.evaluate((el) => {
           const summary = el.querySelector("[data-step-summary]").getBoundingClientRect();
           const tally = el.querySelector("[data-step-count]");
-          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]");
+          // While it waits, work of a few milliseconds has no clock: the count ends the line then.
+          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]") ?? tally;
           const styles = (node) => {
             const css = getComputedStyle(node);
             return [
@@ -354,7 +355,7 @@ test("the live tool count and clock end the caption's line in each display mode"
             clock = timer.getBoundingClientRect();
           return {
             afterSummary: count.left - summary.right,
-            afterCount: clock.left - count.right,
+            afterCount: timer === tally ? null : clock.left - count.right,
             baseline: Math.abs(count.bottom - clock.bottom),
             right: clock.right,
             // The figures end the line, against its chevron.
@@ -374,8 +375,10 @@ test("the live tool count and clock end the caption's line in each display mode"
           continue;
         }
         expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
-        expect(geometry.afterCount).toBeGreaterThan(0);
-        expect(geometry.afterCount).toBeLessThan(18);
+        if (geometry.afterCount !== null) {
+          expect(geometry.afterCount).toBeGreaterThan(0);
+          expect(geometry.afterCount).toBeLessThan(18);
+        }
         expect(geometry.baseline).toBeLessThanOrEqual(1);
         expect(geometry.countStyle).toEqual(geometry.clockStyle);
         expect(geometry.countStyle).toContain("tabular-nums");

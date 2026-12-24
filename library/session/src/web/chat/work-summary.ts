@@ -5,24 +5,27 @@ import { exitText, isDenied, isFailed } from "./tool-activity";
 
 /**
  * The group's calls that were refused, those that failed, and whether these are all of them; and of
- * the commands that ran but did not end well, how each ended.
+ * the commands that ran but did not end well, how each ended, and whether these are all of the calls.
  */
 export function undoneWork(items: readonly ChatItem[]): {
   denied: ToolCallItem[];
   failed: ToolCallItem[];
   all: boolean;
   exits: string[];
+  exited: boolean;
 } {
   const calls = items.filter((it): it is ToolCallItem => it.kind === "tool_call" && !it.outputOnly);
   const denied = calls.filter(isDenied);
   const failed = calls.filter(isFailed);
+  const exits = calls.flatMap((call) =>
+    isDenied(call) || isFailed(call) ? [] : (exitText(call) ?? []),
+  );
   return {
     denied,
     failed,
     all: calls.length > 0 && denied.length + failed.length === calls.length,
-    exits: calls.flatMap((call) =>
-      isDenied(call) || isFailed(call) ? [] : (exitText(call) ?? []),
-    ),
+    exits,
+    exited: calls.length > 0 && exits.length === calls.length,
   };
 }
 

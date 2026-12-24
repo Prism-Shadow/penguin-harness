@@ -129,7 +129,11 @@ export interface ActivityGroupProps {
   /** Compact keeps the title in the line, not the current step. */
   titled?: boolean;
   terminal?:
-    | { state: "done" | "failed" | "stopped" | "denied"; label: string; durationMs?: number }
+    | {
+        state: "done" | "exited" | "failed" | "stopped" | "denied";
+        label: string;
+        durationMs?: number;
+      }
     | undefined;
   stepNavigation?: ActivityStepNavigation;
   /** Stable key within the session for persisting expand/collapse disclosures across unmounts. */

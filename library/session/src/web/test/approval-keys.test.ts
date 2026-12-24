@@ -50,7 +50,7 @@ import {
   type PendingApproval,
   type ToolCallItem,
 } from "@prismshadow/penguin-web/internal";
-import { SessionToolCall } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
+import { ToolApproval } from "@prismshadow/penguin-library-session/web/chat/tool-approval";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
@@ -111,7 +111,7 @@ function Page({ waits, beside = [], again = "" }: Shown) {
         h(
           PaneFocus.Provider,
           { key: item.id, value: !beside.includes(ids[at]!) },
-          h("div", { "data-call": "" }, h(SessionToolCall, { item: item as ToolCallItem, ctx })),
+          h("div", { "data-call": "" }, h(ToolApproval, { item: item as ToolCallItem, ctx })),
         ),
       ),
     ),
@@ -123,10 +123,10 @@ const card = (at: number) =>
   document
     .querySelectorAll("[data-call]")
     [at]!.querySelector<HTMLElement>("[data-slot=confirmation]")!;
-/** The keys a card's buttons show now, Deny before Allow. */
+/** The keys that answer a card now, as its buttons tell them, Deny before Allow. */
 const keysOf = (at: number) =>
-  [...card(at).querySelectorAll("[data-slot=confirmation-action-key]:not([data-idle])")].map(
-    (keys) => [...keys.children].map((key) => key.textContent).join("+"),
+  [...card(at).querySelectorAll("[data-decision][aria-keyshortcuts]")].map(
+    (answer) => answer.getAttribute("aria-keyshortcuts")!.split(" ")[0],
   );
 const keyEvent = (type: "keydown" | "keyup", code: string, init: KeyboardEventInit) =>
   new KeyboardEvent(type, {

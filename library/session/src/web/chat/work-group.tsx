@@ -84,11 +84,13 @@ function runHead(
   // once the reply has moved past it. "Done" would be read as the run's state, and the run may
   // still be writing its reply under this very group.
   const thinkingOnly = items.every((it) => it.kind === "thinking");
-  const { denied, failed, all } = undoneWork(items);
+  const { denied, failed, all, exited } = undoneWork(items);
   const deniedBy = new Set(denied.map(decisionText));
-  const undone = all && (outcome ? outcome.state === "done" : !running);
+  const over = outcome ? outcome.state === "done" : !running;
+  const undone = all && over;
   const refused = undone && failed.length === 0;
-  const settled = undone ? (refused ? "denied" : "failed") : undefined;
+  // Without a tick where nothing but commands with an error code is in it.
+  const settled = undone ? (refused ? "denied" : "failed") : over && exited ? "exited" : undefined;
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
@@ -116,9 +118,10 @@ function runHead(
     // The title doubles as status: "Running", "Waiting for you", then "Done".
     title,
     ...(startMs !== undefined ? { startMs } : {}),
-    // As on its rows: what never ran has no time. Nor has a wait that came before anything took any.
+    // As on its rows: what never ran has no time. Nor is there a figure
+    // for a wait that came before anything took any.
     durationMs:
-      refused || (waiting && outcome === undefined && (durationMs ?? 0) < 1000)
+      refused || (waiting && outcome === undefined && (durationMs ?? 0) < 100)
         ? undefined
         : durationMs,
   };

@@ -77,8 +77,7 @@ test("an edit is asked about as one change, under the steps, at every width", as
   const keys = page.locator('[data-slot="tooltip-content"] [data-slot="confirmation-action-key"]');
   await expect(keys).toBeVisible();
   await expect(keys).not.toHaveAttribute("data-idle");
-  const chord = await allow.getAttribute("aria-keyshortcuts");
-  expect(chord).toBeTruthy();
+  const [chord] = (await allow.getAttribute("aria-keyshortcuts")).split(" ");
   await page.keyboard.press(chord);
   await expect(title).toHaveText("允许运行这条命令？");
 });
