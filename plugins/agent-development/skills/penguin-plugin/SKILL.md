@@ -333,6 +333,9 @@ model selection and turn progress.
   text out of it must not close it. Trap focus while open and restore focus to the opener on close.
   Native `<dialog>.showModal()` provides the keyboard and focus foundation, but implement and test
   backdrop dismissal yourself.
+- To print, call `window.print()` in the page itself and write the paper's layout under
+  `@media print`: the app prints a light copy of the page as it stands. A window the page opens
+  can't print.
 
 **Progress and recovery**
 

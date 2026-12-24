@@ -109,7 +109,7 @@ test("dragging the sidebar's edge leaves the sidebar's rows alone", async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   await provisionAndLogin(page.request, U, P);
   await page.goto(`${BASE}/agents`);
-  await fill(page, '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
+  await fill(page, '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"] [data-list]');
   const sidebar = page.locator('[data-slot="sidebar-container"]');
   const before = (await sidebar.boundingBox()).width;
   const passes = await restyledByDragging(
