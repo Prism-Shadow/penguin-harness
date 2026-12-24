@@ -128,7 +128,7 @@ body {
   --window-controls-width: 138px;
 }
 :root[data-window-platform="linux"] body {
-  --window-controls-width: calc(var(--spacing) * 25.5);
+  --window-controls-width: calc(var(--spacing) * 27);
 }
 /* From the window's top to the line the row's buttons stand on: the traffic lights are placed on it
    by its height (`WindowChrome`), which changes with everything that moves the line. */

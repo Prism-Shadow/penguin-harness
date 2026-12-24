@@ -256,12 +256,7 @@ function DeskRow({
   );
   const content = (
     <RowFill
-      icon={
-        <>
-          <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />
-          <RailRunMark running={activity !== null} />
-        </>
-      }
+      icon={<EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />}
     >
       {/* Who, then the note that tells them apart (deskRowLabel); the note yields first when
           the row runs out of room. */}
