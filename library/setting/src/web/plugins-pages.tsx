@@ -36,13 +36,17 @@ type Page = PluginPage<SettingsSectionCode>;
 
 /**
  * This viewer's plugin pages, null until the library (and an admin's plugin settings) answered; why
- * those settings could not be read (`failed`), and a way to ask for them again.
+ * those settings could not be read (`failed`), and a way to ask for them again. `machine`: one an
+ * address names, which is asked without waiting for the list of connected machines.
  */
 export function usePluginPages(
   model: SettingsModel,
   market?: MarketHoldings,
+  machine?: string | null,
 ): {
   pages: Page[] | null;
+  /** Whether a machine may still bring a page: it has not answered yet. */
+  waiting: boolean;
   failed?: string | undefined;
   retry?: (() => Promise<void>) | undefined;
   /** The plugins each connected machine has settings of, as it has answered (an administrator's). */
@@ -50,7 +54,10 @@ export function usePluginPages(
 } {
   const locale = webLocale();
   const isAdmin = model.viewer.isAdmin;
-  const machineIds = useSessionsIfAny()?.machineIds;
+  const sessions = useSessionsIfAny();
+  const connected = sessions?.machineIds ?? [];
+  const machineIds =
+    machine == null || connected.includes(machine) ? connected : [...connected, machine];
   const index = usePluginPagesIndex(
     market === undefined || market.library !== null,
     isAdmin,
@@ -74,7 +81,10 @@ export function usePluginPages(
       ),
     [index],
   );
-  return { pages, failed: index?.failed, retry: index?.retry, machines };
+  // Which machines are connected is known with the list of conversations.
+  const listed = sessions === null || !sessions.loading || sessions.failure !== null;
+  const waiting = index === null || index.waiting || (isAdmin && !listed);
+  return { pages, waiting, failed: index?.failed, retry: index?.retry, machines };
 }
 
 /**
@@ -125,6 +135,10 @@ function PluginHero({ page }: { page: Page }) {
     </SubPageHero>
   );
 }
+
+/** Whether `key` is a contributed page of its own, which waits for no machine. */
+const contributes = (model: SettingsModel, key: string): boolean =>
+  model.contributed.some((s) => s.data.key === key);
 
 /** While the plugin pages are not known yet. */
 function Waiting() {
@@ -185,9 +199,10 @@ export function PluginOptionsPage({
   machine: string | null;
   model: SettingsModel;
 }) {
-  const { pages } = usePluginPages(model);
-  if (pages === null) return <Waiting />;
-  const page = pages.find((p) => p.package === name);
+  const { pages, waiting } = usePluginPages(model, undefined, machine);
+  const page = pages?.find((p) => p.package === name);
+  // A plugin that only a machine has is known once that machine has answered.
+  if (page === undefined && waiting && !contributes(model, name)) return <Waiting />;
   if (page === undefined) return <StandalonePage sectionKey={name} model={model} />;
   if (isSandboxBackend(name)) {
     return <Navigate replace to={settingsPath({ category: "access", sub: [name] })} />;
@@ -229,9 +244,10 @@ export function SandboxBackendPage({
   machine: string | null;
   model: SettingsModel;
 }) {
-  const { pages } = usePluginPages(model);
-  if (pages === null) return <Waiting />;
-  const page = pages.find((p) => p.package === name);
+  const { pages, waiting } = usePluginPages(model, undefined, machine);
+  const page = pages?.find((p) => p.package === name);
+  // A plugin that only a machine has is known once that machine has answered.
+  if (page === undefined && waiting && !contributes(model, name)) return <Waiting />;
   if (page === undefined) return <Navigate replace to={settingsPath({ category: "access" })} />;
   return <PluginSubPage page={page} machine={machine} model={model} />;
 }

@@ -119,6 +119,7 @@ export const rowsFor = (context: SearchContext) => {
     entries: context.viewer.isAdmin ? ENTRIES : [],
     library: LIBRARY,
     machines: [],
+    waiting: false,
     retry: () => Promise.resolve(),
   });
   return [...SEARCH_ROWS, ...contributedRows(model, marks), ...rows];
