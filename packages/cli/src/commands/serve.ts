@@ -26,11 +26,10 @@
  * Docs: /docs/cli § "penguin server / penguin web".
  */
 import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
 import path from "node:path";
 import {
   DEFAULT_SERVER_PORT,
-  SERVER_RESTART_EXIT_CODE,
+  superviseServer,
   resolveRoot,
 } from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
@@ -140,55 +139,7 @@ async function existingInstanceUrl(): Promise<string | null> {
 /** Marks the service child a supervising `penguin server|web` spawned: it runs the server in-process. */
 export const SERVE_CHILD_ENV = "PENGUIN_SERVE_CHILD";
 
-/** What the supervisor does when its child exits (pure; exported for unit tests). */
-export function supervisorDecision(
-  exit: { code: number | null; signal: NodeJS.Signals | null },
-  stopping: boolean,
-): { action: "respawn" } | { action: "exit"; code: number } {
-  // The restart code is the child's own request to be relaunched; a signal-terminated
-  // child reports no code and is simply gone. Once the supervisor itself was told to stop,
-  // nothing is relaunched, whatever the child's last word.
-  if (!stopping && exit.code === SERVER_RESTART_EXIT_CODE) return { action: "respawn" };
-  return { action: "exit", code: exit.code ?? (exit.signal !== null ? 1 : 0) };
-}
-
-/**
- * Runs the service as a child of this process and keeps it running across restart
- * requests. Returns once the first child is spawned; the process then lives as long as
- * the child does (the handle keeps the event loop alive) and takes its exit code.
- */
-function supervise(cliEntry: string, host: string, port: number, t: CliMessages): void {
-  let stopping = false;
-  let child: ChildProcess | null = null;
-  const spawnChild = (): void => {
-    child = spawn(process.execPath, [cliEntry, "server", "--port", String(port), "--host", host], {
-      stdio: "inherit",
-      env: { ...process.env, [SERVE_CHILD_ENV]: "1", PENGUIN_SUPERVISED: "1" },
-    });
-    child.on("exit", (code, signal) => {
-      const decision = supervisorDecision({ code, signal }, stopping);
-      if (decision.action === "respawn") {
-        process.stdout.write(`${t.serve.restarting}\n`);
-        spawnChild();
-        return;
-      }
-      process.exitCode = decision.code;
-    });
-  };
-  // A signal aimed at the supervisor alone (`kill <pid>`) must reach the service; one from
-  // the terminal already reached both, and the child's shutdown is idempotent. Windows has
-  // no signal to forward — the console delivers Ctrl+C to every process attached to it —
-  // and kill() there is a hard TerminateProcess that would cut a shutdown short.
-  if (process.platform !== "win32") {
-    for (const signal of ["SIGINT", "SIGTERM"] as const) {
-      process.on(signal, () => {
-        stopping = true;
-        child?.kill(signal);
-      });
-    }
-  }
-  spawnChild();
-}
+export { supervisorDecision } from "@prismshadow/penguin-core/runtime-env";
 
 async function startServer(
   opts: { port?: string; host?: string },
@@ -210,7 +161,13 @@ async function startServer(
   // The same re-runnable entry is what makes supervision possible: the child is exactly
   // this command again, marked as the child so it does not supervise in turn.
   if (cliEntry !== null && process.env[SERVE_CHILD_ENV] !== "1") {
-    supervise(cliEntry, host, port, t);
+    superviseServer((restarting) => {
+      if (restarting) process.stdout.write(`${t.serve.restarting}\n`);
+      return spawn(process.execPath, [cliEntry, "server", "--port", String(port), "--host", host], {
+        stdio: "inherit",
+        env: { ...process.env, [SERVE_CHILD_ENV]: "1", PENGUIN_SUPERVISED: "1" },
+      });
+    });
     return { host, port };
   }
   await import("@prismshadow/penguin-server");

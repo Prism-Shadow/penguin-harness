@@ -125,6 +125,10 @@
       "types": "./dist/service.d.ts",
       "import": "./dist/service.js"
     },
+    "./standalone": {
+      "types": "./dist/standalone.d.ts",
+      "import": "./dist/standalone.js"
+    },
     "./store": {
       "types": "./dist/store.d.ts",
       "import": "./dist/store.js"

@@ -9,6 +9,46 @@
  */
 export const SERVER_RESTART_EXIT_CODE = 75;
 
+/** What the supervisor does when its child exits (pure; exported for unit tests). */
+export function supervisorDecision(
+  exit: { code: number | null; signal: NodeJS.Signals | null },
+  stopping: boolean,
+): { action: "respawn" } | { action: "exit"; code: number } {
+  if (!stopping && exit.code === SERVER_RESTART_EXIT_CODE) return { action: "respawn" };
+  return { action: "exit", code: exit.code ?? (exit.signal !== null ? 1 : 0) };
+}
+
+/**
+ * Runs the service as a child process and keeps it running across restart requests (exit code 75).
+ * Forwards SIGINT/SIGTERM on POSIX and mirrors the child's exit code on exit.
+ */
+export function superviseServer(
+  start: (restarting: boolean) => import("node:child_process").ChildProcess,
+): void {
+  let stopping = false;
+  let child: ReturnType<typeof start>;
+  const spawnChild = (restarting: boolean): void => {
+    child = start(restarting);
+    child.on("exit", (code, signal) => {
+      const decision = supervisorDecision({ code, signal }, stopping);
+      if (decision.action === "respawn") {
+        spawnChild(true);
+        return;
+      }
+      process.exitCode = decision.code;
+    });
+  };
+  if (process.platform !== "win32") {
+    for (const signal of ["SIGINT", "SIGTERM"] as const) {
+      process.on(signal, () => {
+        stopping = true;
+        child.kill(signal);
+      });
+    }
+  }
+  spawnChild(false);
+}
+
 /** The `abortCode` an AbortSignal's reason carries when a graceful server shutdown stopped the run. */
 const SERVER_SHUTDOWN = "server_shutdown";
 

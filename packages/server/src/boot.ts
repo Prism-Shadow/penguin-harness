@@ -2,16 +2,15 @@
  * Production product boot sequence loaded lazily by `src/index.ts` ONLY after the HTTP
  * listener(s) are bound and `<root>/server.owner` + `<root>/server.lock` are claimed.
  *
- * Composes `HmrHost` and `hmrMain` directly behind the single lazy boundary, preserves
- * desktop `start-progress` reporting across every step and failure path, and routes normal
- * shutdown, `SIGTERM` during async startup, and boot failures through one ordered teardown
- * path so `HmrHost.dispose()` runs once and DB/channels/docs/plugins settle before releasing
- * root ownership.
+ * Host-generic lifecycle: composes `HmrHost` and `hmrMain`, booting either a standalone
+ * `PlatformBundle` (`standalone: true`, bare Host resources + HTTP seam + HMR static web) or
+ * the full PenguinHarness product (lazily initializing SQLite/plugins/capabilities on demand
+ * when a full bundle boots or promotes via `hmr.reload()`).
  */
 import fs from "node:fs";
 import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
-import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
+import { HmrHost, hmrMain, type Hmr, type PlatformBundle } from "@prismshadow/penguin-hmr";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { openDatabase } from "@prismshadow/penguin-library-db/database";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -21,9 +20,21 @@ import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
+import {
+  assembleServerBoot,
+  createApp,
+  createStandaloneApp,
+  registerHostCapabilities,
+  type HostCapabilities,
+  type ServerBoot,
+} from "./app.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
+import {
+  HMR_CONFIG_RESOURCE_ID,
+  HMR_CONTROL_RESOURCE_ID,
+  HMR_HOST_RESOURCE_ID,
+} from "./hmr/capabilities.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
 import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
@@ -74,6 +85,8 @@ class PenguinProduct {
   private config!: ServerConfig;
   private plugins: PluginHost | undefined;
   private host: ServerHmrHost | undefined;
+  private control: Hmr<PlatformApi> | undefined;
+  private fullCaps: HostCapabilities | undefined;
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
   private activeStartup: Promise<void> | undefined;
@@ -90,20 +103,11 @@ class PenguinProduct {
     installGlobalProxyDispatcher();
     this.config = resolveServerConfig();
     this.config.port = this.server.port;
-    this.reportListening();
 
     try {
-      if (this.signals.isShuttingDown()) return;
-      await this.migrateDataRoot();
-      if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
       await this.startPlatform();
-      if (this.signals.isShuttingDown()) return;
-      this.installRuntimeErrorHandlers();
-      await this.printFirstLoginNotice();
-      if (this.signals.isShuttingDown()) return;
-      this.announce();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
         await this.server.close(() => this.teardown()).catch(() => {});
@@ -128,27 +132,80 @@ class PenguinProduct {
     if (this.signals.isShuttingDown()) throw SHUTTING_DOWN;
   }
 
+  /** Lazily initializes full product capabilities (DB, migrations, plugins) when a full bundle boots. */
+  private async prepareForBundle(bundle: PlatformBundle): Promise<void> {
+    if (bundle.standalone || this.fullCaps !== undefined) return;
+    this.checkOpen();
+    this.reportListening();
+    await this.migrateDataRoot();
+    this.checkOpen();
+    await this.loadPlugins(this.host!);
+    this.checkOpen();
+    this.progress.step("build-platform");
+    this.fullCaps = await registerHostCapabilities(
+      this.config,
+      this.host!,
+      this.control!,
+      [],
+      this.plugins,
+    );
+  }
+
+  private async onPlatformActive(instance: Instance<PlatformApi>): Promise<void> {
+    if (this.deps !== undefined) {
+      this.deps.instance = instance;
+      return;
+    }
+    if (typeof instance.api.business !== "function" || instance.api.business() === null) {
+      this.server.serve(createStandaloneApp(this.control!, this.host!, this.config.webDist));
+      return;
+    }
+    this.checkOpen();
+    this.deps = assembleServerBoot(
+      this.config,
+      this.host!,
+      this.control!,
+      this.fullCaps!,
+      instance,
+    );
+    this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
+    this.applyPersistedProxy();
+    await this.seedAdmin();
+    this.checkOpen();
+    this.server.serve(this.buildApp());
+    this.installRuntimeErrorHandlers();
+    await this.printFirstLoginNotice();
+    this.checkOpen();
+    this.announce();
+  }
+
   private async startPlatform(): Promise<void> {
-    const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    const host = new HmrHost<PlatformApi>(
+      this.config.root,
+      packagedPlatform,
+      (instance, bundle) =>
+        bundle.standalone
+          ? typeof instance.api.http === "function"
+            ? null
+            : "standalone platform must provide http()"
+          : instance.api.business?.()
+            ? null
+            : "the restored platform did not provide a server application",
+      (bundle) => this.prepareForBundle(bundle),
+    );
     this.host = host;
+    host.resources.register(HMR_CONFIG_RESOURCE_ID, this.config);
+    host.resources.register(HMR_HOST_RESOURCE_ID, host);
     try {
       await this.runTracked(async () => {
         await hmrMain(
           host,
-          (instance) => this.replace(instance),
+          (instance) => this.onPlatformActive(instance),
           async (hmr) => {
-            this.checkOpen();
-            await this.loadPlugins(host);
-            this.checkOpen();
-            await this.buildDeps(hmr);
-            this.checkOpen();
-            this.applyPersistedProxy();
-            await this.seedAdmin();
-            this.checkOpen();
+            this.control = hmr;
+            host.resources.register(HMR_CONTROL_RESOURCE_ID, hmr);
           },
         );
-        this.checkOpen();
-        this.server.serve(this.buildApp());
       });
     } catch (err) {
       if (err === SHUTTING_DOWN || this.signals.isShuttingDown()) return;
@@ -191,7 +248,7 @@ class PenguinProduct {
             (outcome.source.revision ? ` (${outcome.source.revision})` : ""),
         );
       } else if (outcome.kind === "failed") {
-        console.warn(`[server] could not copy the harness image: ${outcome.detail}`);
+        console.warn(`[server] could not provision the harness image: ${outcome.detail}`);
       }
     });
   }
@@ -199,16 +256,14 @@ class PenguinProduct {
   private async migrateDataRoot(): Promise<void> {
     this.progress.step("migrate-data-root");
     let failure: unknown = null;
-    await this.runTracked(async () => {
-      const db = openDatabase(this.config.dbPath);
-      try {
-        await migrateRootLayout(this.config.root, db, (line) => console.log(line));
-      } catch (err) {
-        failure = err;
-      } finally {
-        db.close();
-      }
-    });
+    const db = openDatabase(this.config.dbPath);
+    try {
+      await migrateRootLayout(this.config.root, db, (line) => console.log(line));
+    } catch (err) {
+      failure = err;
+    } finally {
+      db.close();
+    }
     if (failure === null) return;
     const name = failure instanceof Error ? failure.name : "Error";
     console.error(`${name}: ${failure instanceof Error ? failure.message : String(failure)}`);
@@ -221,19 +276,8 @@ class PenguinProduct {
 
   private async loadPlugins(host: ServerHmrHost): Promise<void> {
     this.progress.step("load-plugins");
-    this.host = host;
     ensurePluginPlatformPorts();
     this.plugins = await loadPluginHost(host.resources, this.config.root);
-  }
-
-  private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
-    this.progress.step("build-platform");
-    this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
-    this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
-  }
-
-  private replace(instance: Instance<PlatformApi>): void {
-    if (this.deps !== undefined) this.deps.instance = instance;
   }
 
   private applyPersistedProxy(): void {
@@ -314,11 +358,6 @@ class PenguinProduct {
     return loopbackHostRoles(this.config.host)?.app ?? this.config.host;
   }
 
-  /**
-   * Single idempotent product teardown invoked inside `server.close(...)` after listeners close
-   * and before root ownership is released: disposes `HmrHost` once first, then tears down
-   * channels, docs sync, SQLite DB, and plugins.
-   */
   private async teardown(): Promise<void> {
     const host = this.host;
     this.host = undefined;
@@ -330,13 +369,19 @@ class PenguinProduct {
       }
     }
     const deps = this.deps;
+    const caps = this.fullCaps;
     this.deps = undefined;
-    if (deps !== undefined) {
+    this.fullCaps = undefined;
+    const channels = deps?.channels ?? caps?.channels;
+    const db = deps?.db ?? caps?.db;
+    if (channels !== undefined) {
       try {
-        deps.channels.dispose();
+        channels.dispose();
       } catch (err) {
         logTeardownError("channels dispose", err);
       }
+    }
+    if (deps !== undefined) {
       try {
         await Promise.race([
           docsSyncSettled(this.config.root),
@@ -345,8 +390,10 @@ class PenguinProduct {
       } catch (err) {
         logTeardownError("docs sync settle", err);
       }
+    }
+    if (db !== undefined) {
       try {
-        deps.db.close();
+        db.close();
       } catch (err) {
         logTeardownError("db close", err);
       }
@@ -365,13 +412,6 @@ class PenguinProduct {
     }
   }
 
-  /**
-   * Single ordered shutdown across early signals, desktop stop, SIGINT/SIGTERM, and
-   * uncaughtException: stop start-progress heartbeats, wait for any active async startup step,
-   * drain App runs, remove our port file, then close sockets, tear down product resources, and
-   * release root ownership before exiting. Leaving `exitCode` undefined preserves a preset
-   * `process.exitCode` (e.g. `SERVER_RESTART_EXIT_CODE` from `services/process-restart.ts`).
-   */
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
     this.progress.done();
     console.log(`Received ${signal}, shutting down…`);

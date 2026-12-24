@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Install Penguin Harness</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 480px; margin: 12vh auto; padding: 0 16px; color: #111; }
+  button { padding: 8px 14px; cursor: pointer; }
+  #retry { display: none; }
+</style>
+</head>
+<body>
+<h1>Install Penguin Harness</h1>
+<p id="msg">Preparing installation…</p>
+<button id="retry" type="button">Retry</button>
+<script>
+const token = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+const msg = document.getElementById("msg");
+const btn = document.getElementById("retry");
+btn.onclick = async () => {
+  btn.style.display = "none";
+  await fetch("/api/retry", { method: "POST", headers: { "x-penguin-bootstrap-token": token } });
+};
+async function poll() {
+  try {
+    const r = await fetch("/api/status", { headers: { "x-penguin-bootstrap-token": token } });
+    if (r.ok) {
+      const s = await r.json();
+      msg.textContent = s.phase === "error"
+        ? "Download failed: " + s.name
+        : s.phase === "booting"
+          ? "Starting Harness…"
+          : "Installing " + (s.name || "packages") + " (" + s.fetched + "/" + s.total + ")";
+      btn.style.display = s.phase === "error" ? "inline-block" : "none";
+    } else if (r.status === 404 || r.status === 401) {
+      location.replace("/");
+      return;
+    }
+  } catch {}
+  setTimeout(poll, 300);
+}
+poll();
+</script>
+</body>
+</html>

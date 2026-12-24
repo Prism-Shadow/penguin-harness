@@ -30,7 +30,7 @@ export const HMR_PROBE_PATH = `${HMR_ROUTE_PREFIX}/assets/probe`;
 export const HMR_BLOBS_PATH = `${HMR_ROUTE_PREFIX}/blobs`;
 
 /** What the product does with a generation once it is current. */
-export type Replace<Api extends Park> = (instance: Instance<Api>) => void;
+export type Replace<Api extends Park> = (instance: Instance<Api>) => void | Promise<void>;
 
 /** The frozen operations, as the product sees them. */
 export interface Hmr<Api extends Park> {
@@ -48,6 +48,8 @@ export interface Hmr<Api extends Park> {
    * new one is current.
    */
   upgrade(target: UpgradeAllTarget): Promise<UpgradeOutcome>;
+  /** Switches live to the committed `harness.json` on disk (serialized with upgrades). */
+  reload(): Promise<void>;
   /**
    * The channel's endpoints, framework-free: a Request in, a Response out — what the routes
    * the product declares under HMR_ROUTE_PREFIX answer with. HMR_PROBE_PATH names blobs and
@@ -81,11 +83,15 @@ export function hmrControl<Api extends Park>(host: HmrHost<Api>, replace: Replac
       // one re-booted after the pushed one failed — and the product is told either way. A
       // double fault leaves nothing current: ensure() throws, and the product keeps its last.
       try {
-        replace(await host.ensure());
+        await replace(await host.ensure());
       } catch {
         // No generation is current; the upgrade channel stays reachable to push a good one.
       }
       return outcome;
+    },
+    reload: async () => {
+      const next = await host.reloadFromDisk();
+      await replace(next);
     },
   };
   return hmr;
@@ -98,7 +104,7 @@ export async function hmrMain<Api extends Park>(
 ): Promise<Hmr<Api>> {
   const hmr = hmrControl(host, replace);
   await start(hmr);
-  replace(await host.ensure());
+  await replace(await host.ensure());
   return hmr;
 }
 

@@ -87,6 +87,8 @@ export interface PlatformBundle {
   iface: AnyIface;
   impl: AnyImpl;
   context: Json;
+  /** Self-contained App that boots on bare Host resources without full product capabilities. */
+  standalone?: boolean;
 }
 
 /** Optional provenance recorded with a pushed version (never executed here). */
@@ -196,6 +198,11 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
+    private readonly admitRestore?: (
+      instance: Instance<Api>,
+      bundle: PlatformBundle,
+    ) => string | null,
+    private readonly beforeBoot?: (bundle: PlatformBundle) => Promise<void>,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
@@ -242,6 +249,7 @@ export class HmrHost<Api extends Park = Park> {
       await this.restore();
       if (this.instance === null) {
         const bundle = this.packaged;
+        await this.beforeBoot?.(bundle);
         this.instance = (await boot(
           bundle.impl,
           bundle.iface,
@@ -276,12 +284,55 @@ export class HmrHost<Api extends Park = Park> {
    * not a resumed state — state is never written to disk (see the module doc), so a
    * restart always resumes the pushed CODE with a clean slate, never last run's doc.
    */
+  /** Validates and loads the committed `harness.json` tuple (platform + cli + web + optional assets). */
+  private async readCommitted(manifest: Manifest): Promise<{
+    bundle: PlatformBundle;
+    webMem: Map<string, Buffer>;
+    assetsDir: string | null;
+  }> {
+    if (manifest.platform === undefined) throw new Error("harness.json has no `platform` entry");
+    if (manifest.cli === undefined) throw new Error("harness.json has no `cli` entry");
+    if (manifest.web === undefined) throw new Error("harness.json has no `web` entry");
+    const cliPath = path.join(this.hmrDir, manifest.cli.bundle);
+    if (!fs.existsSync(cliPath)) {
+      throw new Error(`cli bundle '${manifest.cli.bundle}' does not exist`);
+    }
+    let assetsDir: string | null = null;
+    if (manifest.assets !== undefined) {
+      assetsDir = path.join(this.hmrDir, manifest.assets.dir);
+      if (!fs.existsSync(assetsDir)) {
+        throw new Error(`assets dir '${manifest.assets.dir}' does not exist`);
+      }
+    }
+    const gz = await fsp.readFile(path.join(this.hmrDir, manifest.web.manifest));
+    const webMem = filesMapFromGzip(gz);
+    if (!webMem.has("index.html")) {
+      throw new Error(`web dist '${manifest.web.manifest}' has no index.html`);
+    }
+    const bundle = await this.importBundleFile(path.join(this.hmrDir, manifest.platform.bundle));
+    return { bundle, webMem, assetsDir };
+  }
+
+  private async bootAndAdmit(bundle: PlatformBundle): Promise<Instance<Api>> {
+    await this.beforeBoot?.(bundle);
+    const instance = (await boot(
+      bundle.impl,
+      bundle.iface,
+      initialDoc(bundle.iface, bundle.context),
+      this.resources,
+    )) as Instance<Api>;
+    try {
+      const refusal = this.admitRestore?.(instance, bundle);
+      if (refusal) throw new Error(refusal);
+    } catch (err) {
+      instance.dispose();
+      await (instance.api as { drained?: () => Promise<void> | undefined }).drained?.();
+      throw err;
+    }
+    return instance;
+  }
+
   private async restore(): Promise<void> {
-    // No file is the only silent case: nothing has ever been pushed to this root. A file
-    // that cannot be read or parsed is a FAULT — this root does hold a committed version
-    // and it is now unreachable — so it is named rather than served as "nothing pushed",
-    // which would boot the packaged platform and let the next push overwrite the record
-    // with no one ever having been told.
     let raw: string;
     try {
       raw = await fsp.readFile(this.manifestPath, "utf8");
@@ -301,58 +352,76 @@ export class HmrHost<Api extends Park = Park> {
       );
       return;
     }
-    if (manifest.platform === undefined && manifest.web === undefined) {
-      return; // nothing committed yet
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      this.warn("harness.json is not an object; booting the packaged platform");
+      return;
     }
+    if (Object.keys(manifest).length === 0) return;
     try {
-      if (manifest.platform === undefined) {
-        throw new Error("harness.json has no `platform` entry");
-      }
-      if (manifest.cli === undefined) {
-        throw new Error("harness.json has no `cli` entry");
-      }
-      if (manifest.web === undefined) {
-        throw new Error("harness.json has no `web` entry");
-      }
-      const cliPath = path.join(this.hmrDir, manifest.cli.bundle);
-      if (!fs.existsSync(cliPath)) {
-        throw new Error(`cli bundle '${manifest.cli.bundle}' does not exist`);
-      }
-      // Republished before boot, same ordering as an upgrade: a resumed platform loads its
-      // native modules out of the assets the version was committed with.
-      if (manifest.assets !== undefined) {
-        const assetsDir = path.join(this.hmrDir, manifest.assets.dir);
-        if (!fs.existsSync(assetsDir)) {
-          throw new Error(`assets dir '${manifest.assets.dir}' does not exist`);
-        }
-        this.publishAssets(assetsDir);
-      }
-      const bundle = await this.importBundleFile(path.join(this.hmrDir, manifest.platform.bundle));
-      const gz = await fsp.readFile(path.join(this.hmrDir, manifest.web.manifest));
-      const webMem = filesMapFromGzip(gz);
-      // The same floor a push is held to (doUpgradeAll): a web version without its entry
-      // page would be committed as "restored" and then answer 404 to every navigation,
-      // with nothing in the log to say why. Failing here lands on the packaged default
-      // instead, and names the reason.
-      if (!webMem.has("index.html")) {
-        throw new Error(`web dist '${manifest.web.manifest}' has no index.html`);
-      }
-      // Everything validated: commit together. boot() runs last so a boot failure
-      // leaves nothing partially applied either.
-      const instance = (await boot(
-        bundle.impl,
-        bundle.iface,
-        initialDoc(bundle.iface, bundle.context),
-        this.resources,
-      )) as Instance<Api>;
+      const { bundle, webMem, assetsDir } = await this.readCommitted(manifest);
+      if (assetsDir !== null) this.publishAssets(assetsDir);
+      const instance = await this.bootAndAdmit(bundle);
       this.instance = instance;
       this.current = bundle;
       this.webMem = webMem;
     } catch (err) {
+      this.publishAssets(null);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
-          `using the packaged default: ${errMsg(err)}`,
+          `using the packaged default without changing harness.json: ${errMsg(err)}`,
       );
+    }
+  }
+
+  /** Switches live to the version currently committed in `harness.json`, serialized on `opQueue`. */
+  reloadFromDisk(): Promise<Instance<Api>> {
+    const run = this.opQueue.then(() => this.doReloadFromDisk());
+    this.opQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private async doReloadFromDisk(): Promise<Instance<Api>> {
+    const current = await this.ensure();
+    const manifest = JSON.parse(await fsp.readFile(this.manifestPath, "utf8")) as Manifest;
+    const { bundle, webMem, assetsDir } = await this.readCommitted(manifest);
+    const previousAssets = this.assets;
+    this.publishAssets(assetsDir);
+    try {
+      let nextInstance: Instance<Api>;
+      if (this.current.standalone) {
+        current.dispose();
+        await (current.api as { drained?: () => Promise<void> | undefined }).drained?.();
+        nextInstance = await this.bootAndAdmit(bundle);
+      } else {
+        await this.beforeBoot?.(bundle);
+        const result = await upgrade({
+          current,
+          impl: bundle.impl,
+          iface: bundle.iface,
+          resources: this.resources,
+          ...(this.admitRestore !== undefined
+            ? { admit: ((inst: Instance<Api>) => this.admitRestore!(inst, bundle)) as never }
+            : {}),
+        });
+        if (result.status !== "ok") {
+          const detail =
+            result.status === "failed"
+              ? errMsg(result.error)
+              : `blocked (${[...result.dropped, ...result.missing, ...result.invalid].join(", ")})`;
+          throw new Error(`reload failed: ${detail}`);
+        }
+        nextInstance = result.instance as Instance<Api>;
+      }
+      this.instance = nextInstance;
+      this.current = bundle;
+      this.webMem = webMem;
+      return nextInstance;
+    } catch (err) {
+      this.publishAssets(previousAssets);
+      throw err;
     }
   }
 
@@ -728,12 +797,28 @@ export class HmrHost<Api extends Park = Park> {
 
   /** Writes and atomically replaces harness.json (the single commit point for a whole version). */
   private async commitManifest(next: () => Manifest): Promise<void> {
+    let installActivation: Manifest["installActivation"];
+    try {
+      const raw = await fsp.readFile(this.manifestPath, "utf8");
+      const act = (JSON.parse(raw) as Manifest | null)?.installActivation;
+      if (
+        act &&
+        typeof act.image === "string" &&
+        act.image &&
+        typeof act.id === "string" &&
+        act.id
+      ) {
+        installActivation = { image: act.image, id: act.id };
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT" && !(err instanceof SyntaxError)) {
+        throw err;
+      }
+    }
     await fsp.mkdir(this.hmrDir, { recursive: true });
-    const manifest = next();
+    const manifest: Manifest = installActivation ? { ...next(), installActivation } : next();
     const tmp = `${this.manifestPath}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2));
-    // Atomic within the same directory/filesystem (libuv maps this to
-    // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
+    await fsp.writeFile(tmp, JSON.stringify(manifest, null, 2), { flush: true });
     await fsp.rename(tmp, this.manifestPath);
     await this.pruneStore(manifest);
   }

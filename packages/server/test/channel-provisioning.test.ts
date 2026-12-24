@@ -5,13 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
 import { readHarnessMeta } from "../src/harness-meta.js";
-import { carriedBody, syncCarriedImage } from "../src/carried-image.js";
+import { activateCarriedImage, carriedBody, syncCarriedImage } from "../src/carried-image.js";
+import { HmrHost } from "@prismshadow/penguin-hmr";
 import { writePushedBuild } from "../src/hmr/pushed-build.js";
 import type { PushedBuild } from "../src/hmr/pushed-build.js";
 import { ShippedImage } from "../src/machines/shipped-image.js";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { resolveCli } from "../src/services/cli-shim.js";
-import type { Manifest } from "@prismshadow/penguin-hmr/manifest";
 
 const made: string[] = [];
 
@@ -82,12 +82,11 @@ const PACKAGED = {
 } as never;
 
 /** A hot push through the layer's own host: the provisioning every pushed root has run. */
-async function pushThroughHost(root: string, cli = CLI): Promise<void> {
-  const { HmrHost } = await import("@prismshadow/penguin-hmr");
+async function pushThroughHost(root: string, cli = CLI, persisted = true): Promise<void> {
   const host = new HmrHost(root, PACKAGED);
   try {
     const outcome = await host.upgradeAll({ platform: PLATFORM_SOURCE, cli, web: WEB });
-    expect(outcome).toMatchObject({ status: "ok", persisted: true });
+    expect(outcome).toMatchObject({ status: "ok", persisted });
   } finally {
     host.dispose();
   }
@@ -190,7 +189,7 @@ describe("every channel's carried image provisions the root it serves", () => {
   }
 });
 
-describe("the reconciliation is idempotent and defers to a push", () => {
+describe("unified Home selection on ordinary launch", () => {
   it("a second start over the same root copies nothing", async () => {
     const dist = await tmp("penguin-sync-current-dist-");
     const body = await packImage(dist);
@@ -200,75 +199,77 @@ describe("the reconciliation is idempotent and defers to a push", () => {
     const record = path.join(root, "hmr", "harness.json");
     const before = await fs.stat(record);
     const bytes = await fs.readFile(record);
-    // Every start after the first: no record rewrite or artifact copy.
     await expect(syncCarriedImage(root, body)).resolves.toMatchObject({ kind: "current" });
     expect(await fs.readFile(record)).toEqual(bytes);
     expect((await fs.stat(record)).mtimeMs).toBe(before.mtimeMs);
     await expectRecordAndAnswer(root);
   });
 
-  it("an upgraded installation copies its newer body over the older image's record", async () => {
-    const oldDist = await tmp("penguin-sync-upgrade-old-");
-    const oldBody = await packImage(oldDist);
-    const root = await tmp("penguin-sync-upgrade-root-");
-    await syncCarriedImage(root, oldBody);
-
-    // The "new" program carries a changed CLI — a genuinely different build, so the
-    // record's bundle must rise to it.
-    const newDist = await tmp("penguin-sync-upgrade-new-");
-    const newerBody = await packImage(newDist, { ...BUILD, cli: CLI + "// v2\n" });
-    await expect(syncCarriedImage(root, newerBody)).resolves.toMatchObject({ kind: "copied" });
-
-    const meta = await readHarnessMeta(root);
-    if (meta.kind === "meta") {
-      const bundle = await fs.readFile(path.join(root, "hmr", meta.manifest.cli!.bundle!), "utf8");
-      expect(bundle).toBe(CLI + "// v2\n");
-    }
-  });
-
-  // The mirror of the upgrade case, fixing the boundary the reconciliation lives
-  // under: the image follows whatever package started last, downgrades included —
-  // the content-hash id proves identity, not recency, so an older package started
-  // after a newer one lays its own image and the record follows it.
-  it("a downgraded installation copies its older body over the newer image's record", async () => {
-    const newDist = await tmp("penguin-sync-downgrade-new-");
-    const newerBody = await packImage(newDist, { ...BUILD, cli: CLI + "// v2\n" });
-    const root = await tmp("penguin-sync-downgrade-root-");
-    await syncCarriedImage(root, newerBody);
-
-    const oldDist = await tmp("penguin-sync-downgrade-old-");
-    const oldBody = await packImage(oldDist);
-    await expect(syncCarriedImage(root, oldBody)).resolves.toMatchObject({ kind: "copied" });
-
-    const meta = await readHarnessMeta(root);
-    if (meta.kind === "meta") {
-      const bundle = await fs.readFile(path.join(root, "hmr", meta.manifest.cli!.bundle!), "utf8");
-      expect(bundle).toBe(CLI);
-    }
-    await expectRecordAndAnswer(root);
-  });
-
-  // The same image id, but a record pointer outside that image's namespace: the check
-  // must treat this as incomplete. Mapping a prefix-mismatched pointer to an empty
-  // relative path would resolve to the store directory itself and let a start answer
-  // "current" while the CLI still resolves to a missing bundle.
-  it("a same-image record pointing outside its own namespace is repaired, not trusted", async () => {
-    const dist = await tmp("penguin-sync-namespace-dist-");
+  it("repairs missing files only from the selected image, preserving the activation receipt", async () => {
+    const root = await tmp("penguin-repair-");
+    const dist = path.join(await tmp("penguin-body-"), "dist");
     const body = await packImage(dist);
-    const root = await tmp("penguin-sync-namespace-root-");
-    await syncCarriedImage(root, body);
-
+    const apps = path.join(dist, "app-plugins");
+    await fs.mkdir(path.join(apps, "setting"), { recursive: true });
+    await fs.writeFile(path.join(apps, "package.json"), '{"dependencies":{"setting":"1"}}');
+    const entry = path.join(apps, "setting/index.js");
+    await fs.writeFile(entry, "initial");
+    const other = await packImage(await tmp("penguin-other-"), { ...BUILD, cli: CLI + "// newer" });
+    await activateCarriedImage(root, body, { activation: "original" });
     const record = path.join(root, "hmr", "harness.json");
-    const manifest = JSON.parse(await fs.readFile(record, "utf8")) as Manifest;
-    expect(manifest.source).toMatchObject({ image: expect.any(String) });
-    manifest.cli!.bundle = "store/carried/foreign-image/cli/0123456789abcdef.mjs";
-    await fs.writeFile(record, JSON.stringify(manifest));
+    const bytes = await fs.readFile(record, "utf8");
+    const cli = path.join(root, "hmr", JSON.parse(bytes).cli.bundle);
 
-    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({ kind: "copied" });
-    await expectRecordAndAnswer(root);
+    // Ordinary launch never switches to a different image.
+    await syncCarriedImage(root, other);
+    expect(await fs.readFile(record, "utf8")).toBe(bytes);
+
+    // Missing loose libraries are repaired when the matching image is present.
+    const libraries = path.join(root, "hmr", JSON.parse(bytes).assets.dir, "plugins/app-plugins");
+    await fs.rm(libraries, { recursive: true });
+    await syncCarriedImage(root, body);
+    expect(await fs.readFile(path.join(libraries, "setting/index.js"), "utf8")).toBe("initial");
+
+    // Missing CLI file is repaired only by the matching image, keeping harness.json untouched.
+    await fs.unlink(cli);
+    await syncCarriedImage(root, other);
+    await expect(fs.stat(cli)).rejects.toMatchObject({ code: "ENOENT" });
+    await syncCarriedImage(root, body);
+    expect(await fs.readFile(cli, "utf8")).toBe(CLI);
+    expect(await fs.readFile(record, "utf8")).toBe(bytes);
   });
 
-  it("a hot-pushed root keeps its record: the copy never outlives a push", async () => {
+  it("does not mistake a corrupt record for an empty Home", async () => {
+    const root = await tmp("penguin-corrupt-");
+    const body = await packImage(await tmp("penguin-body-"));
+    const record = path.join(root, "hmr", "harness.json");
+    await fs.mkdir(path.dirname(record), { recursive: true });
+    const receipt = { installActivation: { image: "old-image", id: "old-install" } };
+    for (const damaged of ["{not json", JSON.stringify(receipt)]) {
+      await fs.writeFile(record, damaged);
+      await syncCarriedImage(root, body);
+      expect(await fs.readFile(record, "utf8")).toBe(damaged);
+    }
+    expect((await activateCarriedImage(root, body)).kind).toBe("activated");
+  });
+
+  it("does not give a failed release's assets to the packaged platform", async () => {
+    const root = await tmp("penguin-assets-");
+    await packImage(root, {
+      ...BUILD,
+      platform: 'throw new Error("cannot start");',
+      assets: { files: { "native.dat": "b2s=" } },
+    });
+    const host = new HmrHost(root, PACKAGED);
+    try {
+      await host.ensure();
+      expect(host.assetsDir()).toBeNull();
+    } finally {
+      host.dispose();
+    }
+  });
+
+  it("a hot-pushed root keeps its record: ordinary launch never overwrites a push", async () => {
     const dist = await tmp("penguin-sync-pushed-dist-");
     const body = await packImage(dist);
     const root = await tmp("penguin-sync-pushed-root-");
@@ -286,31 +287,10 @@ describe("the reconciliation is idempotent and defers to a push", () => {
     const after = await readHarnessMeta(root);
     expect(after).toEqual(before);
     expect(await fs.readFile(path.join(root, "hmr", "harness.json"))).toEqual(bytes);
-    // And the pushed CLI, not the carried one, is what the record resolves.
     if (after.kind === "meta") {
       const bundle = await fs.readFile(path.join(root, "hmr", after.manifest.cli!.bundle!), "utf8");
       expect(bundle).toBe("export async function cli() { return 42; }\n");
     }
-  });
-
-  it("an unreadable record is left alone, and a start without a body does nothing", async () => {
-    const dist = await tmp("penguin-sync-broken-dist-");
-    const body = await packImage(dist);
-    const root = await tmp("penguin-sync-broken-root-");
-    await fs.mkdir(path.join(root, "hmr"), { recursive: true });
-    await fs.writeFile(path.join(root, "hmr", "harness.json"), "{ not json");
-
-    await expect(syncCarriedImage(root, body)).resolves.toMatchObject({
-      kind: "kept",
-      reason: "unreadable-record",
-    });
-    expect((await readHarnessMeta(root)).kind).toBe("broken");
-    expect(await fs.readFile(path.join(root, "hmr", "harness.json"), "utf8")).toBe("{ not json");
-
-    await expect(syncCarriedImage(root, null)).resolves.toMatchObject({
-      kind: "absent",
-      reason: "no-body",
-    });
   });
 
   it("a peer's copied state provisions the receiving root as-is, no copy of ours over it", async () => {
@@ -335,8 +315,6 @@ describe("the reconciliation is idempotent and defers to a push", () => {
       bundle: path.join(peerRoot, "hmr", peer.manifest.cli!.bundle!),
     });
 
-    // A start on the peer — if its program carries a body — defers: the sender's pushed
-    // record has no mark of ours.
     const bytes = await fs.readFile(path.join(peerRoot, "hmr", "harness.json"));
     const dist = await tmp("penguin-channel-peer-body-");
     await expect(syncCarriedImage(peerRoot, await packImage(dist))).resolves.toMatchObject({
@@ -347,9 +325,6 @@ describe("the reconciliation is idempotent and defers to a push", () => {
   });
 
   it("a record laid down as a checkout/release install image is a meta the CLI answers", async () => {
-    // The writer an install (writePushedBuild) uses is the one the copy uses, so a root
-    // provisioned by any writer answers the same. This is the release-tarball-installs-
-    // from-image path machines-api exercises end to end.
     const root = await tmp("penguin-channel-image-");
     await writePushedBuild(path.join(root, "hmr"), BUILD, new Date(0));
     const meta = await readHarnessMeta(root);

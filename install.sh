@@ -18,6 +18,10 @@
 #                              installation beside the one the command belongs to
 #   --keep-download           keep the verified download in <install dir>/.cache/download after a successful
 #                              install (by default it is deleted once the install works)
+#   --manifest <path|url>     install or update from a pinned release manifest.json (requires --registry)
+#   --registry <url>          content-addressed blob registry base URL (HTTPS, or loopback HTTP fixture)
+#   PENGUIN_HOME=<dir>        data root activated by --manifest (default ~/.penguin/data)
+#   --start                   launch Server (a fresh manifest install serves Onboarding first)
 #
 # Each Release attaches exactly one artifact per target: penguin-<target>.tar.gz, a shallow
 # installer bundle holding this script, the program payload (payload.tar.gz) and the payload's
@@ -53,6 +57,12 @@ MODIFY_PATH=1
 KEEP_DOWNLOAD=0
 UNIVERSAL=0
 ARCHIVE="${PENGUIN_ARCHIVE:-}"
+MANIFEST_MODE=0
+[ -z "${PENGUIN_MANIFEST+x}${PENGUIN_REGISTRY+x}" ] || MANIFEST_MODE=1
+MANIFEST_SPEC="${PENGUIN_MANIFEST:-}"
+REGISTRY_BASE="${PENGUIN_REGISTRY:-}"
+START_SERVER=0
+runtime_part=""
 SOURCE_MODE="${PENGUIN_DOWNLOAD_SOURCE:-auto}"
 DOWNLOAD_BASE_URL="${PENGUIN_DOWNLOAD_BASE_URL:-}"
 DOWNLOAD_FALLBACK_BASE_URL="${PENGUIN_DOWNLOAD_FALLBACK_BASE_URL:-}"
@@ -89,6 +99,14 @@ PAYLOAD_NAME="payload.tar.gz"
 # The release workflow replaces this token with the immutable tag before publishing both the
 # standalone installer and the copies sealed inside the Linux, macOS and universal bundles.
 EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"
+# Stamped by scripts/pack-installer.mjs (installer SHA-512, optional HTTPS URL, target, and runtime pin).
+PINNED_INSTALLER_SHA512="__PENGUIN_INSTALLER_SHA512__"
+PINNED_INSTALLER_URL="__PENGUIN_INSTALLER_URL__"
+PINNED_TARGET="__PENGUIN_TARGET__"
+PINNED_RUNTIME_VERSION="__PENGUIN_RUNTIME_VERSION__"
+PINNED_RUNTIME_INTEGRITY="__PENGUIN_RUNTIME_INTEGRITY__"
+PINNED_RUNTIME_BLOB_KEY="__PENGUIN_RUNTIME_BLOB_KEY__"
+PINNED_RUNTIME_SHA512="__PENGUIN_RUNTIME_SHA512__"
 
 fail() {
   echo "error: $1" >&2
@@ -100,6 +118,18 @@ validate_https_url() {
     https://*) ;;
     *) fail "$1 must be an absolute HTTPS URL" ;;
   esac
+}
+
+validate_registry_base() {
+  case "$1" in *\?* | *#* | *\\* | *[![:graph:]]*) fail "invalid registry URL" ;; esac
+  authority="${1#*://}"; authority="${authority%%/*}"
+  case "$authority" in '' | *@*) fail "registry host required without credentials" ;; esac
+  case "$1" in
+    https://*) ;;
+    http://localhost | http://127.0.0.1 | 'http://[::1]' | http://localhost:* | http://127.0.0.1:* | 'http://[::1]':*) ;;
+    *) fail "--registry requires HTTPS outside loopback" ;;
+  esac
+  while [ "${REGISTRY_BASE%/}" != "$REGISTRY_BASE" ]; do REGISTRY_BASE="${REGISTRY_BASE%/}"; done
 }
 
 is_release_tag() {
@@ -150,6 +180,21 @@ while [ $# -gt 0 ]; do
       ARCHIVE="$2"
       shift 2
       ;;
+    --manifest | --registry | --manifest=* | --registry=*)
+      option="${1%%=*}"
+      case "$1" in
+        *=*) value="${1#*=}" ;;
+        *) [ $# -ge 2 ] || fail "$option requires a value"; shift; value="$1" ;;
+      esac
+      [ -n "$value" ] || fail "$option requires a value"
+      if [ "$option" = --manifest ]; then MANIFEST_SPEC="$value"; else REGISTRY_BASE="$value"; fi
+      MANIFEST_MODE=1
+      shift
+      ;;
+    --start)
+      START_SERVER=1
+      shift
+      ;;
     *)
       fail "unknown option: $1"
       ;;
@@ -172,6 +217,20 @@ if [ "$UNIVERSAL" -eq 0 ]; then
   TARGET="$os-$arch"
 fi
 ASSET="penguin-$TARGET.tar.gz"
+
+if [ "$MANIFEST_MODE" -eq 1 ]; then
+  [ -n "$MANIFEST_SPEC" ] || fail "--manifest/PENGUIN_MANIFEST must not be empty (and requires --registry BASE)"
+  [ -n "$REGISTRY_BASE" ] || fail "--registry/PENGUIN_REGISTRY must not be empty (and requires --manifest PATH_OR_HTTPS)"
+  [ -z "$ARCHIVE$VERSION" ] && [ "$UNIVERSAL" -eq 0 ] \
+    || fail "--manifest cannot be combined with --archive, --version, or --universal"
+  case "$PINNED_TARGET" in
+    linux-x64 | linux-arm64 | darwin-x64 | darwin-arm64) ;;
+    *) fail "manifest mode requires packed install.sh with pinned POSIX target" ;;
+  esac
+  [ "$TARGET" = "$PINNED_TARGET" ] \
+    || fail "packed installer targets $PINNED_TARGET, but this host is $TARGET"
+  validate_registry_base "$REGISTRY_BASE"
+fi
 
 if [ -n "$ARCHIVE" ] && [ -n "$VERSION" ]; then
   fail "--archive/PENGUIN_ARCHIVE cannot be combined with --version/PENGUIN_VERSION"
@@ -228,6 +287,7 @@ LOCK_FILE="$INSTALL_DIR/.installer.lock"
 LOCK_DIR="$INSTALL_DIR/.installer.lock.d"
 LOCK_KIND=""
 CACHE_DIR="$INSTALL_DIR/.cache/download"
+BLOB_CACHE_DIR="$INSTALL_DIR/.cache/blobs"
 CACHED_ARCHIVE="$CACHE_DIR/$ASSET"
 PART_ARCHIVE="$CACHED_ARCHIVE.part"
 TMP=""
@@ -316,6 +376,7 @@ cleanup() {
   if [ "$SWAP_ACTIVE" -eq 1 ]; then
     rollback_install || rollback_ok=0
   fi
+  [ -z "$runtime_part" ] || rm -f "$runtime_part"
   [ -z "$TMP" ] || rm -rf "$TMP"
   [ -z "$STAGING" ] || rm -rf "$STAGING"
   if [ -n "$OLD_DIR" ] && [ "$rollback_ok" -eq 1 ]; then
@@ -342,7 +403,7 @@ cleanup() {
   # A failed first install leaves no install home behind, unless it holds a download to resume
   # (rmdir only removes empty directories).
   if [ "$status" -ne 0 ] && [ "$CREATED_INSTALL_DIR" -eq 1 ] && [ -n "$LOCK_KIND" ]; then
-    rmdir "$CACHE_DIR" "$INSTALL_DIR/.cache" 2>/dev/null
+    rmdir "$BLOB_CACHE_DIR" "$CACHE_DIR" "$INSTALL_DIR/.cache" 2>/dev/null
     if [ "$(ls -A "$INSTALL_DIR" 2>/dev/null)" = ".installer.lock" ]; then
       rm -f "$LOCK_FILE"
     fi
@@ -370,7 +431,7 @@ lock_owner_alive() {
   # After a restart the pid may belong to an unrelated program; an installer runs in a shell.
   loa_command="$(ps -p "$1" -o comm= 2>/dev/null | sed 's/^ *//; s/ *$//')"
   case "${loa_command##*/}" in
-    '' | *sh | busybox) return 0 ;;
+    '' | *sh | busybox | node) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -424,6 +485,12 @@ acquire_install_lock() {
 recover_interrupted_swaps() {
   for rs_old in "$INSTALL_DIR"/.old.*; do
     [ -d "$rs_old" ] || continue
+    if [ -f "$rs_old/.owner-pid" ]; then
+      rs_pid="$(sed -n '1p' "$rs_old/.owner-pid" 2>/dev/null || :)"
+      if lock_owner_alive "$rs_pid"; then
+        fail "another PenguinHarness install or onboarding into $INSTALL_DIR is still running (process $rs_pid)."
+      fi
+    fi
     if [ -f "$rs_old/.committed" ]; then
       rm -rf "$rs_old"
       continue
@@ -493,7 +560,7 @@ sweep_stale_work() {
     ss_archive_dir="$(CDPATH= cd "$(dirname "$ARCHIVE")" && pwd)"
   fi
   # This installer's own: the lock is held, so no live run owns any of them.
-  for ss_dir in "$INSTALL_DIR"/.install.* "$INSTALL_DIR"/.staging.*; do
+  for ss_dir in "$INSTALL_DIR"/.install.* "$INSTALL_DIR"/.staging.* "$BLOB_CACHE_DIR"/.sha512-*.tgz.tmp-*; do
     [ -e "$ss_dir" ] || [ -L "$ss_dir" ] || continue
     if [ "$ss_said" -eq 0 ]; then
       echo "Removing files left by an earlier interrupted install ..."
@@ -609,6 +676,97 @@ sha256_file() {
   else
     fail "sha256sum or shasum is required for checksum verification"
   fi
+}
+
+sha512_file() {
+  if command -v sha512sum >/dev/null 2>&1; then
+    sha512sum "$1" | awk '{ print $1 }' | tr 'A-F' 'a-f'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 512 "$1" | awk '{ print $1 }' | tr 'A-F' 'a-f'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha512 "$1" | awk '{ print $NF }' | tr 'A-F' 'a-f'
+  else
+    fail "sha512sum, shasum, or openssl is required for SHA-512 verification"
+  fi
+}
+
+file_matches_sha512() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ "$(sha512_file "$1")" = "$2" ]
+}
+
+download_pinned() {
+  url="$1"; dest="$2"
+  set -- --connect-timeout 10 --speed-limit 1024 --speed-time 30
+  case "$url" in
+    https://*) curl -q -gfsSL --proto '=https' --proto-redir '=https' "$@" "$url" -o "$dest" ;;
+    http://*)
+      status="$(curl -q -gfsS --proto '=http' --max-redirs 0 "$@" -w '%{http_code}' "$url" -o "$dest")" || return 1
+      case "$status" in
+        2??) ;;
+        3??) fail "refused HTTP redirect ($status) for loopback URL: $url" ;;
+        *) fail "unexpected HTTP status ($status) for loopback URL: $url" ;;
+      esac
+      ;;
+    *) fail "invalid download URL" ;;
+  esac
+}
+
+# Shell only verifies the first Node process + bootstrap module; Host owns release staging & Home commit.
+bootstrap_from_manifest() {
+  for hash in "$PINNED_INSTALLER_SHA512" "$PINNED_RUNTIME_SHA512"; do
+    case "$hash" in '' | *[!0123456789abcdef]*) fail "manifest mode requires packed install.sh with SHA-512 pin" ;; esac
+    [ "${#hash}" -eq 128 ] || fail "manifest mode requires packed install.sh with SHA-512 pin"
+  done
+  case "$PINNED_RUNTIME_BLOB_KEY" in '' | *[!0-9A-Za-z_-]*) fail "invalid runtime blob key" ;; esac
+
+  VERIFIED_INSTALLER="$(CDPATH= cd -- "$TMP" && pwd -P)/installer.mjs"
+  svi_sibling=""
+  if [ -f "$0" ] && [ "$(basename -- "$0")" = "install.sh" ]; then
+    svi_sibling="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)/installer.mjs"
+  fi
+  if [ -n "$svi_sibling" ] && { [ -e "$svi_sibling" ] || [ -L "$svi_sibling" ]; }; then
+    [ -f "$svi_sibling" ] || fail "sibling installer.mjs is not a regular file: $svi_sibling"
+    cat < "$svi_sibling" > "$VERIFIED_INSTALLER" || fail "failed to copy sibling installer.mjs"
+  elif [ -n "$PINNED_INSTALLER_URL" ]; then
+    validate_https_url "pinned installer URL" "$PINNED_INSTALLER_URL"
+    download_pinned "$PINNED_INSTALLER_URL" "$VERIFIED_INSTALLER" || fail "failed to download pinned installer.mjs"
+  else
+    fail "manifest mode requires sibling installer.mjs next to install.sh or a build-time HTTPS installer URL"
+  fi
+  file_matches_sha512 "$VERIFIED_INSTALLER" "$PINNED_INSTALLER_SHA512" \
+    || fail "SHA-512 checksum mismatch for installer.mjs."
+
+  runtime="$BLOB_CACHE_DIR/sha512-$PINNED_RUNTIME_BLOB_KEY.tgz"
+  mkdir -p "$BLOB_CACHE_DIR" || fail "cannot create blob cache directory in $INSTALL_DIR"
+  if ! file_matches_sha512 "$runtime" "$PINNED_RUNTIME_SHA512"; then
+    echo "Downloading runtime @prismshadow/penguin-runtime-node-$PINNED_TARGET@$PINNED_RUNTIME_VERSION ..."
+    runtime_part="$(mktemp "$BLOB_CACHE_DIR/.sha512-$PINNED_RUNTIME_BLOB_KEY.tgz.tmp-XXXXXX")"
+    download_pinned "$REGISTRY_BASE/blob/v1/sha512:$PINNED_RUNTIME_BLOB_KEY" "$runtime_part" \
+      || fail "failed to download runtime"
+    file_matches_sha512 "$runtime_part" "$PINNED_RUNTIME_SHA512" \
+      || fail "SHA-512 checksum mismatch for runtime."
+    [ ! -d "$runtime" ] || rm -rf "$runtime"
+    mv -f "$runtime_part" "$runtime" || fail "cannot cache runtime"
+    runtime_part=""
+  fi
+
+  tar -tvzf "$runtime" package/bin/node > "$TMP/runtime.list" \
+    && LC_ALL=C awk 'NR != 1 || !/^-..x/ { exit 1 } END { if (NR != 1) exit 1 }' "$TMP/runtime.list" \
+    || fail "runtime package must contain one executable package/bin/node"
+  tar -xOzf "$runtime" package/bin/node > "$TMP/node" || fail "cannot extract runtime"
+  chmod 700 "$TMP/node"
+
+  set -- \
+    --manifest "$MANIFEST_SPEC" \
+    --registry "$REGISTRY_BASE" \
+    --install-dir "$INSTALL_DIR" \
+    --cache "$BLOB_CACHE_DIR" \
+    --runtime-version "$PINNED_RUNTIME_VERSION" \
+    --runtime-integrity "$PINNED_RUNTIME_INTEGRITY" \
+    --lock-kind "$LOCK_KIND"
+  [ "$MODIFY_PATH" -eq 0 ] || set -- "$@" --bin-link "$BIN_DIR/penguin"
+  [ "$START_SERVER" -eq 0 ] || set -- "$@" --start
+  exec "$TMP/node" "$VERIFIED_INSTALLER" "$@"
 }
 
 is_positive_integer() {
@@ -1023,6 +1181,10 @@ BUNDLE_DIR=""
 # inside a bundle. A forwarder or `curl | sh` run never satisfies that (no file, or a random
 # temp name), so an online installer cannot be steered by archives someone planted next to a
 # temporary script in a shared directory.
+if [ "$MANIFEST_MODE" -eq 1 ]; then
+  bootstrap_from_manifest
+fi
+
 SIBLING_PAYLOAD=""
 if [ -z "$ARCHIVE" ] && [ -f "$0" ] && [ "$(basename "$0")" = "install.sh" ]; then
   script_dir="$(CDPATH= cd "$(dirname "$0")" && pwd)"
@@ -1291,3 +1453,15 @@ echo "Get started:"
 echo "  $PENGUIN_COMMAND --help    # all commands"
 echo "  $PENGUIN_COMMAND web       # start the Web UI at http://127.0.0.1:7364 (a first-login link is printed on first start)"
 echo "  $PENGUIN_COMMAND server    # headless server (PORT / HOST to override)"
+
+if [ "$START_SERVER" -eq 1 ]; then
+  trap - EXIT HUP INT TERM
+  if [ "$LOCK_KIND" = "flock" ]; then
+    exec 9>&-
+  elif [ "$LOCK_KIND" = "dir" ]; then
+    rm -rf "$LOCK_DIR"
+  fi
+  LOCK_KIND=""
+  [ -z "$TMP" ] || rm -rf "$TMP"
+  exec "$INSTALL_DIR/bin/penguin" server
+fi

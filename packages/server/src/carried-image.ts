@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readHarnessMeta } from "./harness-meta.js";
+import { acquireRootOwner, type ServerLock } from "./lock.js";
 import {
   carriedStoreComplete,
   carriedStorePointers,
@@ -23,50 +24,82 @@ export { carriedStore as carriedBody } from "@prismshadow/penguin-library-machin
 export type SyncOutcome =
   | { kind: "copied"; source: CarriedSource }
   | { kind: "current" }
-  | { kind: "kept"; reason: "pushed" | "unreadable-record" | "unreadable-body" }
+  | { kind: "kept"; reason: "pushed" | "existing" | "unreadable-record" | "unreadable-body" }
   | { kind: "absent"; reason: "no-body" }
   | { kind: "failed"; detail: string };
 
-/** No record: copy. Same image: current — unless the store is broken, then repair. Older
- * image: upgrade. Push or peer: defer. */
+export type ActivateOutcome =
+  | { kind: "activated"; source: CarriedSource }
+  | { kind: "busy"; existing: ServerLock | null }
+  | { kind: "absent"; reason: "no-body" }
+  | { kind: "failed"; detail: string };
+
+/** Ordinary launch seeds an empty Home once, repairs missing files of the same image, and never switches to a different release. */
 export async function syncCarriedImage(root: string, dir: string | null): Promise<SyncOutcome> {
   if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
   let source: CarriedSource;
+  let libraries: string | null;
   try {
-    ({ source } = await readCarriedStore(dir));
+    ({ source, libraries } = await readCarriedStore(dir));
   } catch {
     return { kind: "kept", reason: "unreadable-body" };
   }
   const meta = await readHarnessMeta(root);
   if (meta.kind === "broken") return { kind: "kept", reason: "unreadable-record" };
+  if (meta.kind === "none" && fs.existsSync(path.join(root, "hmr", "harness.json"))) {
+    const raw = fs.readFileSync(path.join(root, "hmr", "harness.json"), "utf8").trim();
+    if (raw !== "{}") return { kind: "kept", reason: "unreadable-record" };
+  }
+  let repair = false;
   if (meta.kind === "meta") {
     const marked = meta.manifest.source as Partial<CarriedSource> | undefined;
     if (marked?.channel !== "shipped-image") return { kind: "kept", reason: "pushed" };
-    if (marked.image === source.image) {
-      // Same image as the record: usually current. But a record naming a store that lost
-      // a file (a partial copy, a pruned artifact) is not usable — laying the carried
-      // body again is what repairs it, and the immutable namespace makes that safe.
-      // The record's pointers already carry the namespace (store/carried/<image>/…), so
-      // the strip here is that whole prefix, not just `store/`. A pointer outside that
-      // namespace is a malformed record, not an empty relative path — it counts as
-      // incomplete, so laying the carried body repairs it rather than the check
-      // passing on the store directory itself.
-      const prefix = `store/carried/${source.image}/`;
-      const pointers = carriedStorePointers(meta.manifest);
-      const outside = pointers.find((value) => !value.startsWith(prefix));
-      const complete = outside
-        ? { ok: false as const, reason: `invalid carried store pointer: ${outside}` }
-        : await carriedStoreComplete(
-            path.join(root, "hmr", "store", "carried", source.image),
-            pointers.map((value) => value.slice(prefix.length)),
-          );
-      if (complete.ok) return { kind: "current" };
-    }
+    if (marked.image !== source.image) return { kind: "kept", reason: "existing" };
+    const prefix = `store/carried/${source.image}/`;
+    const pointers = [
+      ...carriedStorePointers(meta.manifest),
+      ...(libraries && meta.manifest.assets?.dir
+        ? [`${meta.manifest.assets.dir}/plugins/app-plugins/package.json`]
+        : []),
+    ];
+    const outside = pointers.find((value) => !value.startsWith(prefix));
+    const complete = outside
+      ? { ok: false as const, reason: `invalid carried store pointer: ${outside}` }
+      : await carriedStoreComplete(
+          path.join(root, "hmr", "store", "carried", source.image),
+          pointers.map((value) => value.slice(prefix.length)),
+        );
+    if (complete.ok) return { kind: "current" };
+    repair = true;
   }
   try {
-    await layCarriedStore(dir, path.join(root, "hmr"));
+    await layCarriedStore(dir, path.join(root, "hmr"), { repair });
     return { kind: "copied", source };
   } catch (err) {
     return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Explicit carried-image activation onto a stopped Home, serialized on `<root>/server.owner`. */
+export async function activateCarriedImage(
+  root: string,
+  dir: string | null,
+  options?: { activation?: string },
+): Promise<ActivateOutcome> {
+  const home = path.resolve(root);
+  if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
+  const claim = await acquireRootOwner(home);
+  if (!claim.ok) return { kind: "busy", existing: claim.existing };
+  try {
+    const source = await layCarriedStore(dir, path.join(home, "hmr"), options);
+    return { kind: "activated", source };
+  } catch (err) {
+    return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
+  } finally {
+    try {
+      claim.owner.release();
+    } catch {
+      // Best-effort unlock.
+    }
   }
 }

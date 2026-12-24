@@ -21,4 +21,5 @@ export declare function assertAppPluginsBuilt(plugins: readonly LibraryPluginPac
 export declare function stageAppPlugins(
   destDir: string,
   plugins: readonly LibraryPluginPackage[],
+  options?: { bodies?: boolean },
 ): Promise<Record<string, string>>;

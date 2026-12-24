@@ -49,6 +49,30 @@
       "types": "./dist/carried-store.d.ts",
       "import": "./dist/carried-store.js"
     },
+    "./manifest-install/manifest": {
+      "types": "./dist/manifest-install/manifest.d.ts",
+      "import": "./dist/manifest-install/manifest.js"
+    },
+    "./manifest-install/download": {
+      "types": "./dist/manifest-install/download.d.ts",
+      "import": "./dist/manifest-install/download.js"
+    },
+    "./manifest-install/stage": {
+      "types": "./dist/manifest-install/stage.d.ts",
+      "import": "./dist/manifest-install/stage.js"
+    },
+    "./manifest-install/commit": {
+      "types": "./dist/manifest-install/commit.d.ts",
+      "import": "./dist/manifest-install/commit.js"
+    },
+    "./manifest-install/cli": {
+      "types": "./dist/manifest-install/cli.d.ts",
+      "import": "./dist/manifest-install/cli.js"
+    },
+    "./manifest-install/onboarding-bundle": {
+      "types": "./dist/manifest-install/onboarding-bundle.d.ts",
+      "import": "./dist/manifest-install/onboarding-bundle.js"
+    },
     "./checkout-image": {
       "types": "./dist/checkout-image.d.ts",
       "import": "./dist/checkout-image.js"
@@ -285,8 +309,10 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "hono": "4.13.24",
+    "semver": "^7.8.6",
     "tar": "^8.1.6",
     "ws": "^8.23.1"
   },
@@ -295,6 +321,7 @@
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "@types/semver": "^7.8.0",
     "@types/ws": "^8.18.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

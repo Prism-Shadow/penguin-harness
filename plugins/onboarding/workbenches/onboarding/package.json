@@ -1,0 +1,40 @@
+{
+  "name": "onboarding-workbench",
+  "version": "1.0.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.24.1",
+    "appCenter": {
+      "show": false
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "penguin#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "onboarding.main",
+              "key": "onboarding",
+              "title": "Install Penguin Harness",
+              "titleZh": "安装 Penguin Harness",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

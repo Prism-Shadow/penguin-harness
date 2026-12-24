@@ -71,6 +71,8 @@ export interface Manifest {
    * Absent on older records.
    */
   blobs?: string[];
+  /** Last manifest-install activation receipt preserved across subsequent hot pushes. */
+  installActivation?: { image: string; id: string };
 }
 
 /** A string field of an untrusted manifest, or null unless it is a non-empty string. */

@@ -1,4 +1,4 @@
-# PenguinHarness one-line installer for Windows.
+﻿# PenguinHarness one-line installer for Windows.
 #
 #   irm https://penguin.ooo/install.ps1 | iex
 #
@@ -45,7 +45,9 @@ param(
   [string]$InstallDir = "",
   [string]$ArchivePath = "",
   [switch]$NoModifyPath,
-  [switch]$KeepDownload
+  [switch]$KeepDownload,
+  [string]$Manifest = "",
+  [string]$Registry = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -598,6 +600,21 @@ function Restore-PreviousInstall(
       Move-Item -LiteralPath $Previous -Destination (Join-Path $InstallDir $d) -ErrorAction Stop
     }
   }
+}
+
+# --- Reject explicit pinned manifest/registry requests until Windows runtime artifacts exist ---
+$ExplicitPinnedArg = $PSBoundParameters.ContainsKey("Manifest") -or
+  $PSBoundParameters.ContainsKey("Registry") -or
+  @(@($Version, $InstallDir, $ArchivePath) + @($args) | Where-Object {
+    $_ -is [string] -and $_ -match '^--?(manifest|registry)(=|$)'
+  }).Count -gt 0
+$ExplicitPinnedEnv = ($null -ne [Environment]::GetEnvironmentVariable("PENGUIN_MANIFEST")) -or
+  ($null -ne [Environment]::GetEnvironmentVariable("PENGUIN_REGISTRY"))
+if ($ExplicitPinnedArg -or $ExplicitPinnedEnv) {
+  Fail "pinned manifest/registry installs are not supported on Windows yet; omit -Manifest/-Registry and PENGUIN_MANIFEST/PENGUIN_REGISTRY to run the standard Windows installer."
+}
+if (@($args).Count -gt 0) {
+  Fail "unknown option or unexpected argument: $($args[0])"
 }
 
 # --- Resolve options (parameters win over env vars, mirroring install.sh's --version) ---

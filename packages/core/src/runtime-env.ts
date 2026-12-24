@@ -8,6 +8,10 @@
  * `@prismshadow/penguin-core` barrel.
  */
 export { DEFAULT_DEV_SERVER_PORT, DEFAULT_SERVER_PORT } from "./internal/ports.js";
-export { SERVER_RESTART_EXIT_CODE } from "./internal/server-lifecycle.js";
+export {
+  SERVER_RESTART_EXIT_CODE,
+  superviseServer,
+  supervisorDecision,
+} from "./internal/server-lifecycle.js";
 export { NODE_FLOOR, meetsNodeFloor, nodeFloorRefusal } from "./node-floor.js";
 export { resolveRoot } from "./state/paths.js";

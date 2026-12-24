@@ -108,17 +108,19 @@ export function assertAppPluginsBuilt(plugins) {
   }
 }
 
-/** Verify the complete set before replacing the host's installed app plugins. */
-export async function stageAppPlugins(destDir, plugins) {
-  assertAppPluginsBuilt(plugins);
+/** Stages built library packages into flat `destDir/package.json` plus optional package bodies. */
+export async function stageAppPlugins(destDir, plugins, { bodies = true } = {}) {
+  if (bodies) assertAppPluginsBuilt(plugins);
   await fsp.rm(destDir, { recursive: true, force: true });
   await fsp.mkdir(destDir, { recursive: true });
-  for (const plugin of plugins) {
-    const target = path.join(destDir, ...plugin.name.split("/"));
-    await fsp.mkdir(target, { recursive: true });
-    for (const rel of ["package.json", "ifaces.json", "dist"]) {
-      const from = path.join(plugin.dir, rel);
-      await fsp.cp(from, path.join(target, rel), { recursive: true });
+  if (bodies) {
+    for (const plugin of plugins) {
+      const target = path.join(destDir, ...plugin.name.split("/"));
+      await fsp.mkdir(target, { recursive: true });
+      for (const rel of ["package.json", "ifaces.json", "dist"]) {
+        const from = path.join(plugin.dir, rel);
+        await fsp.cp(from, path.join(target, rel), { recursive: true });
+      }
     }
   }
   const container = appPluginsContainerManifest(plugins);

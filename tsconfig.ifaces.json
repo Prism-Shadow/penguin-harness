@@ -12,6 +12,9 @@
       "@prismshadow/penguin-core/plugin-categories": [
         "./packages/core/src/plugin/category-manifest.ts"
       ],
+      "@prismshadow/penguin-library-machine/carried-store": [
+        "./library/machine/src/carried-store.ts"
+      ],
       "@prismshadow/penguin-core/plugin-host": ["./packages/core/src/plugin/host.ts"],
       "@prismshadow/penguin-core/plugin-index": ["./packages/core/src/plugin/index-document.ts"],
       "@prismshadow/penguin-core/pricing-table": ["./packages/core/src/state/pricing-table.ts"],
