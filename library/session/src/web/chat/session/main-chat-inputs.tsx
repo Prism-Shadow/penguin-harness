@@ -54,6 +54,7 @@ export function useMainChatInputs() {
   );
   const {
     loading: sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -169,6 +170,7 @@ export function useMainChatInputs() {
     listRows,
     allConversations,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
