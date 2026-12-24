@@ -857,6 +857,7 @@ const TOGGLES: ReadonlyArray<{ id: CommandId; words: string[] }> = [
   { id: "dock.toggleBottom", words: ["dock", "panel", "底部", "下侧"] },
   { id: "terminal.toggle", words: ["terminal", "shell", "终端"] },
   { id: "terminal.new", words: ["terminal", "shell", "终端"] },
+  { id: "appearance.reset", words: ["theme", "font", "主题", "字体", "外观"] },
 ];
 
 function useShellCommands(actions: ShellActions): PaletteItem[] {
