@@ -214,6 +214,38 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     expect(writes).toEqual([]);
     expect(out).toMatch(/with Tab.*<input#n>.*same with and without/);
   });
+
+  it("sees a page that one typed character empties, and puts a filled field back", async () => {
+    const writes: string[] = [];
+    const page = await serve((method, url) => {
+      if (method !== "GET") writes.push(url);
+      return [
+        200,
+        `<!doctype html><style>:focus-visible{outline:2px solid #06c}</style>
+         <div id="root"><h1>Quote</h1><label>To <input id="to" value="Li"></label>
+         ${url.includes("sound") ? "" : '<label>Note <textarea id="note">13% VAT</textarea></label>'}<p id="kept"></p></div>
+         <script>
+           let timer;
+           to.oninput = () => { clearTimeout(timer); kept.textContent = "Kept as " + to.value;
+             timer = setTimeout(() => fetch("/save", { method: "POST", body: to.value }), 400); };
+           if (window.note) note.oninput = () => { root.remove(); throw new TypeError("value of null"); };
+         </script>`,
+      ];
+    });
+    const broken = await look(["--url", page.url]);
+    expect(broken.code).toBe(1);
+    expect(broken.out).toMatch(/\[typing\] <textarea#note>.*empties the whole page.*value of null/);
+    expect(broken.out).not.toMatch(/<input#to>/);
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    const say = path.join(dir, "say.js");
+    await writeFile(say, `document.querySelector("#kept").style.color = "#ccc"`);
+    const sound = await look(["--url", `${page.url}sound`, "--dialog", say]);
+    page.stop();
+    await rm(dir, { recursive: true, force: true });
+    // The last look reads what the field holds again.
+    expect(sound.out).toMatch(/\[dialog\] <p#kept> “Kept as Li”/);
+    expect(writes).toEqual([]);
+  });
 });
 
 describe("the look without what it needs", () => {

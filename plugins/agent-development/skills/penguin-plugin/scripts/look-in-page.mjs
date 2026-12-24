@@ -584,28 +584,35 @@ export function inPage() {
     },
     blur: () => (focused?.blur(), 0),
     refocus: () => (focused?.focus({ focusVisible: true }), 0),
-    /** Focuses the n-th empty field and gives what to type into it: null after the last, "" to skip. */
+    /** Focuses the n-th field and gives what to type into it: null after the last, "" to skip. */
     typeInto(n) {
       const el = [...top().querySelectorAll(FIELD)].filter(shown)[n];
       if (!el) return null;
       if (
-        el.value ||
         el.disabled ||
         el.readOnly ||
-        !/^(text|search|textarea|number)$/.test(el.type)
+        !/^(text|search|textarea|number|email|tel|url|password)$/.test(el.type)
       )
         return "";
       const max = el.maxLength;
       const number = el.type === "number" || /decimal|numeric/.test(el.inputMode);
-      if (!number && !(max > 0 && max <= 500)) return "";
       el.focus();
       if (document.activeElement !== el) return "";
-      field = { el, before: said(el) };
+      field = { el, before: said(el), value: el.value, who: name(el) };
+      // Into a field that holds something, or without a limit, one character: the page must stand it.
+      if (el.value || (!number && !(max > 0 && max <= 500))) return number ? "1" : "a";
       return number ? "-5" : "a".repeat(max + 10);
     },
     /** What the page made of it. A page that says so on screen, or named its limit, is in the right. */
     typed(n, typed) {
-      const { el, before } = field;
+      const { el, before, value, who } = field;
+      // What the page throws on a character often takes all of it away.
+      if (!document.body.innerText.trim())
+        return {
+          gone: true,
+          key: `emptied ${who}`,
+          text: `${who} empties the whole page as soon as one character is typed, so nothing on it can be used any more. In React this is mostly an event read inside a state update: take \`event.target.value\` before it.`,
+        };
       const now = el.value;
       const told = said(el) !== before || el.matches(":invalid, [aria-invalid=true]");
       const hint = (el.getAttribute("aria-describedby") ?? "")
@@ -616,12 +623,12 @@ export function inPage() {
         `${hint} ${el.placeholder} ${el.closest("label")?.innerText ?? ""}`,
       );
       const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement;
-      Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, "");
+      Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, value);
       el.dispatchEvent(
         new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }),
       );
       el.blur();
-      if (told) return null;
+      if (told || value || typed.length < 2) return null;
       if (typed === "-5")
         return now === "" || Number(now.replace(/[−–]/g, "-").replace(/[^\d.-]/g, "")) === -5
           ? null

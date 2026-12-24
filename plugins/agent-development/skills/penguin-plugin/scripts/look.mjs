@@ -628,21 +628,30 @@ async function look() {
   // What is typed must stay as typed, or the page must say why not.
   const type = async () => {
     typing = true;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       const typed = await inFrame(`__look.typeInto(${i})`);
       if (typed === null) break;
       if (!typed) continue;
       await page("Input.insertText", { text: typed });
       await wait(200);
       const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
-      if (problem) add("typing", problem.key, problem.text);
+      if (!problem) continue;
+      const thrown = errors.length > 0 && problem.gone ? ` The error: ${errors.at(-1)}` : "";
+      add("typing", problem.key, `${problem.text}${thrown.slice(0, 220)}`);
+      if (problem.gone) return false;
     }
-    typing = false;
+    return true;
   };
-  await type();
+  if (!(await type())) {
+    noDialog = "a character typed before had emptied the page";
+    return;
+  }
   // The app's main form comes last: nothing has to close it again.
   if (!dialogScript) return;
   try {
+    // A page that saves a moment after the last change must not save the trial's.
+    await wait(1200);
+    typing = false;
     await run(dialogScript);
     await inFrame("__look.still()");
     if (!(await inFrame("__look.dialogOpen()")))
