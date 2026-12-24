@@ -76,9 +76,7 @@ const FOOTNOTE_AND_REF_DOC = [
 const CITATION_DOC =
   "Claim one [1] and missing [9] in `code [1]` and [link [1]](https://example.com).";
 
-const CITATIONS = [
-  { url: "https://example.com/src-1", title: "Source One", summary: "Excerpt" },
-];
+const CITATIONS = [{ url: "https://example.com/src-1", title: "Source One", summary: "Excerpt" }];
 
 const WHOLE_PIPELINE = {
   components: documentGrammar.components,
@@ -89,8 +87,7 @@ const WHOLE_PIPELINE = {
 };
 
 /** Normalize only Base UI's generated `useId()` tooltip IDs; never strip DOM text/newlines. */
-const stripGeneratedIds = (html: string) =>
-  html.replace(/id="base-ui-[^"]+"/g, 'id="base-ui-ID"');
+const stripGeneratedIds = (html: string) => html.replace(/id="base-ui-[^"]+"/g, 'id="base-ui-ID"');
 
 const snapshotChildNodes = (el: Element) =>
   Array.from(el.childNodes).map((n) => [
@@ -203,10 +200,7 @@ describe("documentGrammar streaming and settled DOM parity", () => {
         "U+3000 ideographic space mid-paragraph and standalone",
         "第一行\n\u3000\n第二行\n\n\u3000\n\n第三行",
       ],
-      [
-        "U+00A0 NBSP mid-paragraph and standalone",
-        "a\n\u00A0\nb\n\n\u00A0\n\nc",
-      ],
+      ["U+00A0 NBSP mid-paragraph and standalone", "a\n\u00A0\nb\n\n\u00A0\n\nc"],
       [
         "other Unicode spaces, BOM, vertical tab, and form feed",
         "p1\n\u2002\np1b\n\n\u2003\n\n\u2009\n\n\u202F\n\n\u205F\n\n\uFEFF\n\nv1\n\v\nv2\n\n\f\n\nend",
@@ -305,20 +299,32 @@ describe("documentGrammar streaming and settled DOM parity", () => {
     await streamed.rerender(
       React.createElement(PathCapsulesProvider, {
         projectId: "proj_1",
-        children: React.createElement(Markdown, { pipeline: documentGrammar, streaming: true }, firstPart),
+        children: React.createElement(
+          Markdown,
+          { pipeline: documentGrammar, streaming: true },
+          firstPart,
+        ),
       }),
     );
     const firstP = streamed.container.querySelector("p");
     await streamed.rerender(
       React.createElement(PathCapsulesProvider, {
         projectId: "proj_1",
-        children: React.createElement(Markdown, { pipeline: documentGrammar, streaming: false }, pathDoc),
+        children: React.createElement(
+          Markdown,
+          { pipeline: documentGrammar, streaming: false },
+          pathDoc,
+        ),
       }),
     );
     await history.rerender(
       React.createElement(PathCapsulesProvider, {
         projectId: "proj_1",
-        children: React.createElement(Markdown, { pipeline: WHOLE_PIPELINE, streaming: false }, pathDoc),
+        children: React.createElement(
+          Markdown,
+          { pipeline: WHOLE_PIPELINE, streaming: false },
+          pathDoc,
+        ),
       }),
     );
     expect(streamed.container.querySelector("p")).toBe(firstP);
@@ -451,7 +457,7 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
     }
   });
 
-  it("re-pins live arrivals synchronously before paint on React <Activity> hide/reveal and disconnects observers once arrivals clear (Item 13 & D4)", async () => {
+  it("shows words left mid-fade in full ink on React <Activity> reveal, fades what comes after, and disconnects observers once arrivals clear (Item 13 & D4)", async () => {
     vi.useFakeTimers({
       toFake: [
         "setTimeout",
@@ -542,21 +548,32 @@ describe("ReplyMarkdown veil, Activity reveal re-pinning, and observer disconnec
       }
 
       // Reveal session via <Activity mode="visible"> (session switch back mid-stream).
-      // Every live [data-arrive] MUST be re-pinned synchronously before paint (no animationstart!).
+      // What was there stands in full ink: no run of it is left to fade a second time.
       await act(async () => {
         setMode?.("visible");
       });
-      for (const el of arriving) {
-        expect(isHidden(el)).toBe(false);
-        const expected = Number(el.getAttribute("data-arrive"));
-        expect(anims.get(el)?.[0]?.startTime).toBe(expected);
+      expect(isHidden(host)).toBe(false);
+      expect(host.textContent!.trim()).toBe("Streaming words arriving now");
+      expect(host.querySelector("[data-arrive]")).toBeNull();
+
+      // What comes from then on fades in, pinned to its arrival.
+      await act(async () => {
+        setReply?.({ text: "Streaming words arriving now and later ", streaming: true });
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(80);
+      });
+      const later = [...host.querySelectorAll("[data-arrive]")];
+      expect(later.length).toBeGreaterThan(0);
+      for (const el of later) {
+        expect(anims.get(el)?.[0]?.startTime).toBe(Number(el.getAttribute("data-arrive")));
       }
 
       // D4: Finish stream and let arrivals expire -> observers disconnect and listener is removed.
       const disconnectsBefore = disconnectSpy.mock.calls.length;
       const animAdds = addSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
       await act(async () => {
-        setReply?.({ text: "Streaming words arriving now done.", streaming: false });
+        setReply?.({ text: "Streaming words arriving now and later done.", streaming: false });
       });
       await act(async () => {
         vi.advanceTimersByTime(1500);

@@ -22,7 +22,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -34,7 +34,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   page,
 }) => {
   // Draft keys are isolated by user x Project/Session (#68); building the key needs userId (i.e. the username).
-  const userId = (await provisionAndLogin(page.request, U, P)).userId;
+  const userId = (await provisionAndLogin(page.request, userFor(U), P)).userId;
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -69,10 +69,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
-  // No Session exists yet: entering the site lands on the draft page (its greeting marks the draft page).
+  // No Session exists yet: entering the site lands on the draft page (its title marks the draft page).
   const frames = await watchSocket(page);
   await page.goto(`${BASE}/chat`);
-  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
   const ta = page.locator('[data-pane] [data-slot="composer"] textarea');
 
@@ -202,7 +202,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.reload();
   const wsLabel = basename(namedWs);
   await groupCommand(wsLabel, "新建对话");
-  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
   const place = page.locator("main").getByRole("button", { name: /, 工作区$/ });
   await expect(place).toContainText(wsLabel);
 

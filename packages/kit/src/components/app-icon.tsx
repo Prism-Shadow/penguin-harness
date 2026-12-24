@@ -37,15 +37,13 @@ const files = (import.meta as ImportMeta & { glob: Glob }).glob("../assets/app-i
 }) as Record<string, string>
 for (const path in files) ART[path.slice(20, -4)] = files[path]
 
-// A plugin that is one app wears that app's drawing.
+// A plugin that is one app wears that app's drawing. Everything else has a drawing of its own.
 const SAME: Record<string, string> = {
-  "browser-automation": "builtin-browser",
   "task-manager": "tasks",
   storage: "storage",
   "use-bento-slides": "use-bento-slides--slides",
   "penguin-support": "penguin-support--support",
   "rsi-workbench": "rsi-workbench--benchmark",
-  "agent-state-gitcl": "@penguinharness--agent-state-gix",
 }
 
 function AppIcon({
