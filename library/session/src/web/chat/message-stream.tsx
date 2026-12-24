@@ -1604,8 +1604,10 @@ export const MessageStream = memo(function MessageStream({
         if (node) {
           const rel = measureBlockRelativeTop(el, node);
           const drift = rel.top - sliceAnchor.anchorOffsetPx;
-          if (Math.abs(drift) >= 0.5) {
-            el.scrollTop = Math.max(0, el.scrollTop + drift);
+          // The layout itself counts in 64ths of a px.
+          if (Math.abs(drift) >= 1 / 64) {
+            const content = el.firstElementChild as HTMLElement;
+            scrollToFraction(el, content, Math.max(0, el.scrollTop + drift));
             lastTopRef.current = el.scrollTop;
           }
         }
