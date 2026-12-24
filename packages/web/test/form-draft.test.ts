@@ -9,7 +9,8 @@
  * - A cleared number is a different value from the stored one: dirty.
  * - Reset puts the stored value back; a successful save's adopt makes the answer the new
  *   baseline, clean.
- * - A save's answer leaves what was typed since it was sent, dirty against the new baseline.
+ * - A save's answer leaves what was typed since it was sent, dirty against the new baseline, also
+ *   when the page takes the answer over before the form does.
  * - A reload of the stored value re-seeds a clean draft, and keeps a dirty one while moving
  *   its baseline.
  * - A dirty form is registered for every leave to find, and only while dirty.
@@ -109,20 +110,43 @@ describe("a form's draft", () => {
     expect(state()).toBe("clean");
   });
 
-  it("keeps what was typed while a save ran, and takes the answer when nothing was", async () => {
+  /** Saves "sent", with `since` typed meanwhile; the page takes the answer over before the form does. */
+  async function saveWith(since: string, answer: string | null, stored = "old") {
     let form!: ReturnType<typeof useFormDraft<string>>;
-    const Form = () => {
-      form = useFormDraft("a");
+    const Form = ({ value }: { value: string }) => {
+      form = useFormDraft(value);
       return null;
     };
-    await mount(h(Form));
+    const page = await mount(h(Form, { value: stored }));
     await run(() => form.setDraft("sent"));
-    const sent = form.draft;
-    await run(() => form.setDraft("sent, and more"));
-    await run(() => form.adopt("Sent", sent));
-    expect([form.draft, form.baseline, form.dirty]).toEqual(["sent, and more", "Sent", true]);
-    await run(() => form.adopt("Sent, and more", form.draft));
-    expect([form.draft, form.dirty]).toEqual(["Sent, and more", false]);
+    let respond = () => {};
+    let saved!: Promise<void>;
+    await run(() => {
+      saved = form.save(async (draft) => {
+        expect(draft).toBe("sent");
+        await new Promise<void>((resolve) => (respond = resolve));
+        return answer;
+      });
+    });
+    await run(() => form.setDraft(since));
+    expect(form.dirty).toBe(true);
+    if (answer !== null) await page.rerender(h(Form, { value: answer }));
+    await run(async () => {
+      respond();
+      await saved;
+    });
+    return [form.draft, form.baseline, form.dirty];
+  }
+
+  it("keeps what was typed while a save ran, the old stored value and nothing included", async () => {
+    expect(await saveWith("sent, and more", "Sent")).toEqual(["sent, and more", "Sent", true]);
+    expect(await saveWith("old", "Sent")).toEqual(["old", "Sent", true]);
+    expect(await saveWith("", "Sent", "")).toEqual(["", "Sent", true]);
+  });
+
+  it("takes a save's answer when nothing was typed since, and nothing from a refused one", async () => {
+    expect(await saveWith("sent", "Sent")).toEqual(["Sent", "Sent", false]);
+    expect(await saveWith("sent", null)).toEqual(["sent", "old", true]);
   });
 
   it("follows a reload while clean, and keeps the typed text while dirty", async () => {
