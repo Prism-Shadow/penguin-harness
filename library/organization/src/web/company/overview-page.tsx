@@ -13,14 +13,7 @@
  * Loading discipline: the skeleton shows only until the first response or the first error;
  * a failed refresh keeps what was last read on screen under one error Alert with its retry.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useNavigate } from "react-router";
 import type {
