@@ -24,6 +24,9 @@ function lengthsOf(card: HTMLElement): Lengths {
   };
 }
 
+/** From here on the surface over an opening sidebar covers less than a twentieth. */
+const FAINT = 0.95;
+
 /** Every kind of part, and its way in these lengths. */
 function ways({ open, hidden, stop }: Lengths): [selector: string, path: Path][] {
   const edge = (fold: number) => hidden + (open - hidden) * fold;
@@ -34,6 +37,14 @@ function ways({ open, hidden, stop }: Lengths): [selector: string, path: Path][]
     // The page's surface comes up over the chrome and the card; over a wallpaper the card goes.
     [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
     ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
+    // The sidebar is under that surface, but for the last bit, which is too faint to show its bands.
+    [
+      ".pk-app-shell-body > [data-collapsible]",
+      {
+        at: (fold) => ({ zIndex: fold > FAINT ? "var(--layer-sticky)" : "auto" }),
+        jumps: [FAINT],
+      },
+    ],
     // The bar's hairline (its opacity says whether anything is scrolled under it), and the docks' lines out to the edges.
     ...[".pk-page-bar:not([data-disabled])", "[data-page-viewport]"].map(
       (selector): [string, Path] => [

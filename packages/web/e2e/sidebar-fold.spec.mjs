@@ -136,7 +136,7 @@ function installRecorder() {
         icons: window.__fold.shared.map(([el]) => (el.isConnected ? box(el) : null)),
       };
     },
-    /** The sidebar's and the top row's controls that something else would be pressed instead of. */
+    /** The buttons whose place answers for something else than what one sees there. */
     covered: () =>
       [
         ...document.querySelectorAll(
@@ -151,7 +151,9 @@ function installRecorder() {
           const column = el.closest('[data-slot="sidebar-container"]');
           if (column !== null && at.left >= box(column).right) return false;
           const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
-          return !el.contains(hit);
+          // A hidden sidebar is under the page, and is not to take the page's presses.
+          const hidden = column !== null && window.__fold.sample().fold < 0.5;
+          return el.contains(hit) === hidden;
         })
         .map((el) => el.getAttribute("aria-label") ?? el.textContent),
     /** Presses the button, samples every frame until the fold rests, turning back at `turnAt`. */
@@ -269,7 +271,7 @@ async function holdStill(page, { expected, title = true }) {
     // As much of the page's surface as the edge has come of its way, over the whole window.
     expect(Math.abs(frame.surface.shown - (1 - frame.fold))).toBeLessThan(0.02);
     expect(frame.surface.short).toBeLessThanOrEqual(0);
-    if (frame.fold > 0 && frame.fold < 1) expect(frame.surface.over).toBe(true);
+    if (frame.fold > 0 && frame.fold < 0.9) expect(frame.surface.over).toBe(true);
   }
   expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
   // The card begins under the row.

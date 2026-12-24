@@ -324,15 +324,22 @@ body {
       transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
     }
     /* A dock grown over the page covers what the page has scrolled, and a tab, a page or a dock that
-       is not shown keeps its mark. */
+       is not shown keeps its mark. What isn't shown is named by its own box: `[inert] *` would look at
+       a whole sidebar's rows again as it is hidden. */
     &
       .pk-page-bar:has([data-under-bar]:not(.pk-dock *)):not(
         :has(.pk-dock[data-fullscreen])
       )::after,
     &
       [data-page-viewport]:has(
-        :is(.pk-dock[data-side="right"], [data-pane="right"])
-          [data-under-bar]:not([inert] *, [hidden] *, [data-hidden] *)
+        :is(
+            .pk-dock[data-side="right"][data-state="open"]
+              :not([data-covered])
+              > div
+              > [data-dock-panel]:not([hidden], [data-hidden]),
+            [data-pane="right"]
+          )
+          [data-under-bar]
       )::after {
       opacity: 1;
     }
@@ -356,11 +363,13 @@ body {
     z-index: var(--layer-sticky);
   }
   /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
-     bands. */
-  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
-    > .pk-app-shell-body
-    > [data-collapsible] {
+     bands. Open, it is back on top while the last of the surface goes (web-app/fold-parts.ts), so
+     a press on a row that has come into place reaches it. */
+  .ui-shell[data-sidebar="collapsed"] > .pk-app-shell-body > [data-collapsible] {
     z-index: auto;
+    isolation: isolate;
+  }
+  .ui-shell[data-folding] > .pk-app-shell-body > [data-collapsible] {
     isolation: isolate;
   }
   .ui-shell [data-slot="sidebar-container"] {
@@ -688,16 +697,22 @@ body {
     margin-block-end: var(--page-foot);
   }
   /* With no card a page scrolls down to the window's edge, not to a line above it. The room it gains
-     is empty room at its end, so nothing in it stands elsewhere. */
-  .ui-shell[data-sidebar="collapsed"] [data-page-viewport] > [data-pane="right"] {
+     is empty room at its end, so nothing in it stands elsewhere. It shows in that room only once
+     the fold is over: before, the chrome is still there. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    [data-page-viewport]
+    > [data-pane="right"] {
+    overflow-clip-margin: var(--card-gap);
+  }
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
+    > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
+    border-radius: 0;
     overflow-clip-margin: var(--card-gap);
   }
   .ui-shell[data-sidebar="collapsed"]
     :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
     > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
-    border-radius: 0;
-    overflow-clip-margin: var(--card-gap);
-
     & :is(.pk-page-frame, [data-pane-scroller]):not(.pk-dock *) {
       height: calc(100% + var(--card-gap));
       margin-block-end: calc(var(--card-gap) * -1);
