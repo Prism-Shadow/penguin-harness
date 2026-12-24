@@ -60,7 +60,6 @@ import {
   DRAFTS_MAX_TOTAL_CHARS,
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
-import { draftMark } from "@prismshadow/penguin-library-workspace/drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -118,8 +117,6 @@ export interface AuthTestApp {
   authService: AuthService;
   adminService: AdminService;
   liveStreams: LiveStreamRegistry;
-  /** The drafts announced to the users' pages, with their marks, oldest first. */
-  announced: Array<[key: string, mark: string]>;
   root: string;
   /** Initial password of the seeded admin (null when seeding generated a random one). */
   adminPassword: string | null;
@@ -162,7 +159,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const fonts = wire(UserFontsRepo, { db });
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
   const liveStreams = new LiveStreamRegistry();
-  const announced: Array<[key: string, mark: string]> = [];
   const clock = { now: options.now ?? (() => new Date()) };
   // A project stand-in: no migrated test asserts on Projects, but seeding and account
   // creation call provisionInitialProject, which succeeds as a no-op here.
@@ -235,9 +231,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       parseDraftsPatch,
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
-      announceDrafts: (_userId, changed) => {
-        for (const { key, valueJson } of changed) announced.push([key, draftMark(valueJson)]);
-      },
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
@@ -268,7 +261,6 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     authService,
     adminService,
     liveStreams,
-    announced,
     root,
     adminPassword: config.seedAdminPassword,
     /** Closes the database; a root the harness created is removed with it. */
