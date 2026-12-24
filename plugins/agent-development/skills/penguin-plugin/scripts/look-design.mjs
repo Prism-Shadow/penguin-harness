@@ -90,8 +90,8 @@ export function design() {
     // At work it says so itself.
     if (el.matches("[aria-busy=true]") || /(…|\.\.\.)$/.test(words(el))) continue;
     if (el.getAnimations({ subtree: true }).some((a) => a.playState === "running")) continue;
-    // An edit form's Save waits for a change, and what it waits for can't be read off the page.
-    if (/^(save|保存)/i.test(words(el))) continue;
+    // An edit form's Save waits for a change, and the kit's Button marks it so: `unchanged`.
+    if (el.hasAttribute("data-unchanged")) continue;
     const linked = (el.getAttribute("aria-describedby") ?? "")
       .split(/\s+/)
       .some((id) => document.getElementById(id)?.innerText?.trim());
