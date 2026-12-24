@@ -63,6 +63,9 @@ import {
   Status,
   Textarea,
   toast,
+  UnsavedChangesPrompt,
+  useFormDraft,
+  useGuardedClose,
   useKitLocale,
   type KitLocale,
 } from "@prismshadow/penguin-kit";
@@ -93,9 +96,6 @@ const en = {
   cancel: "Cancel",
   save: "Save",
   saving: "Saving…",
-  discardAsk: "Discard unsaved changes?",
-  discard: "Discard",
-  keepEditing: "Keep editing",
   empty: "No orders yet",
   emptyHint: "Add one to see what is due and what it is worth.",
   noMatch: (query: string) => (query ? `No order matches “${query}”` : "No orders here"),
@@ -135,9 +135,6 @@ const TEXT: Record<KitLocale, typeof en> = {
     cancel: "取消",
     save: "保存",
     saving: "正在保存…",
-    discardAsk: "放弃未保存的更改？",
-    discard: "放弃",
-    keepEditing: "继续编辑",
     empty: "还没有订单",
     emptyHint: "添加后，可以在这里看到到期日和金额。",
     noMatch: (query) => (query ? `没有符合“${query}”的订单` : "这里没有订单"),
@@ -347,6 +344,7 @@ function App() {
         )}
 
         {draft ? <OrderForm start={draft} save={save} close={() => setDraft(null)} /> : null}
+        <UnsavedChangesPrompt />
 
         <AlertDialog open={leaving !== null} onOpenChange={(open) => !open && setLeaving(null)}>
           <AlertDialogContent>
@@ -409,24 +407,19 @@ function OrderForm(props: {
   close: () => void;
 }) {
   const { t } = useText();
-  const [draft, setDraft] = useState(props.start);
+  const { draft, patch, scope } = useFormDraft(props.start);
   const [pressed, setPressed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState("");
-  const [asking, setAsking] = useState(false);
   const name = useRef<HTMLInputElement>(null);
   const amount = useRef<HTMLInputElement>(null);
   /** Nothing is taken while it saves: the form closes then, and would lose it. */
   const set = (part: Partial<Draft>) => {
-    if (!busy) setDraft((now) => ({ ...now, ...part }));
+    if (!busy) patch(part);
   };
 
-  /** Closes the form, and asks first when something typed would be lost. */
-  function leave() {
-    if (busy) return;
-    if (JSON.stringify(draft) === JSON.stringify(props.start)) props.close();
-    else setAsking(true);
-  }
+  // Asks first when something typed would be lost.
+  const leave = useGuardedClose(props.close, scope, { locked: busy });
 
   const noName = !draft.name.trim();
   const noAmount = draft.amount === null;
@@ -510,19 +503,6 @@ function OrderForm(props: {
             {busy ? t.saving : t.save}
           </Button>
         </DialogFooter>
-        <AlertDialog open={asking} onOpenChange={setAsking}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t.discardAsk}</AlertDialogTitle>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t.keepEditing}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={props.close}>
-                {t.discard}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </DialogContent>
     </Dialog>
   );
