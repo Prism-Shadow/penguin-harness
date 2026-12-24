@@ -1,0 +1,21 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { CornerCount, CornerDot, CornerMark, cappedCount } from "../src/components/corner-mark"
+import { StatusIcon } from "../src/components/status"
+
+describe("corner marks", () => {
+  it("say nothing to a screen reader: what wears them does", () => {
+    for (const mark of [<CornerCount count={3} />, <CornerDot />, <CornerMark><StatusIcon status="pending" /></CornerMark>])
+      expect(renderToStaticMarkup(mark)).toMatch(/^<span aria-hidden="true"/)
+  })
+
+  it("show a count in full up to the most there is room for", () => {
+    expect(renderToStaticMarkup(<CornerCount count={9} max={9} />)).toContain(">9<")
+    expect(renderToStaticMarkup(<CornerCount count={10} max={9} />)).toContain(">9+<")
+    expect(cappedCount(100)).toBe("99+")
+  })
+
+  it("sit in the corner that is asked for", () => {
+    expect(renderToStaticMarkup(<CornerMark corner="bottom-start" />)).toMatch(/start-0 bottom-0/)
+  })
+})
