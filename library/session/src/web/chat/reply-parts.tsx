@@ -4,8 +4,9 @@
  *
  * - The room is what the blocks had when the conversation was left (`ReplyRooms`). A block that is
  *   new, or stands in another width or type, is estimated from the ones that are known.
- * - A block is drawn when the reader comes within a screen of it, in small steps, or at once where
- *   the screen itself would be empty: a jump, a drag of the scrollbar.
+ * - Blocks are drawn as the reader comes within a screen of them, one step a frame, what is on the
+ *   screen first. After a jump, or a quick drag of the scrollbar, the lines of the spacer can be
+ *   seen for a frame or two. A step takes as many blocks as the last ones say fit in `STEP_MS`.
  * - A screen reader finds a button in the spacer that draws the rest. Where the app knows that one is
  *   in use (the desktop shell says so), nothing is left out.
  * - What needs the whole text gets it first: find, a jump to a prompt, select all, a copy that
@@ -25,6 +26,7 @@ import {
 import { flushSync } from "react-dom";
 import { Button, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import { FindRevealContext, S, useAssistiveTechnology } from "@prismshadow/penguin-web/internal";
+import { SPACER, roomsFrom, splitGap, topsOf, type Gap } from "./reply-rooms";
 import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
@@ -39,18 +41,11 @@ export interface ReplyRooms {
   top: number;
 }
 
-/** Blocks `from` up to, not including, `to`, with a spacer `px` tall in their place. */
-interface Gap {
-  from: number;
-  to: number;
-  px: number;
-}
-
 const VIEWPORT = '[data-slot="message-scroller-viewport"]';
-const SPACER = "[data-reply-spacer]";
 /** Screens drawn above the end, or around the place a reader left. */
 const OPENING = 1.25;
-/** Characters a step ahead of the reader may have: about 2 ms to parse and build. */
+/** What a step may take, its style and layout included, and the characters it starts with. */
+const STEP_MS = 4;
 const STEP_CHARS = 400;
 /** How long after a move of more than half a screen nothing is drawn ahead. */
 const RUSH_MS = 100;
@@ -121,7 +116,7 @@ export function useReplyParts({
     let from = length;
     let to = length;
     if (following?.() === true) {
-      for (let px = 0; from > 0 && px < screen * OPENING; ) px += roomOf(--from);
+      for (let px = 0; from > 0 && px < screen * OPENING;) px += roomOf(--from);
     } else {
       if (left === undefined) return [];
       from = 0;
@@ -156,7 +151,7 @@ export function useReplyParts({
           <div
             key={`gap-${gap.from}`}
             data-reply-spacer=""
-            className="relative"
+            className="relative bg-[repeating-linear-gradient(transparent_0_9px,var(--muted)_9px_17px,transparent_17px_28px)]"
             style={{ height: gap.px, overflowAnchor: "none" }}
           >
             {/* Out of sight until the keyboard is on it, beside the text it goes on from. */}
@@ -208,76 +203,64 @@ export function useReplyParts({
     first.focus({ preventScroll: true });
   };
 
-  /**
-   * Draws what is missing on the screen, or a step of what is within `reach` px of it. Answers
-   * whether it drew anything.
-   */
+  const charsRef = useRef(STEP_CHARS);
+  /** Draws one step: what is missing on the screen, else within `reach` px of it. Whether it drew. */
   const draw = useCallback(
     (reach: number) => {
       const el = host.current;
       const scroller = el?.closest(VIEWPORT);
       const list = gapsRef.current;
       if (!el || !scroller || list.length === 0) return false;
+      const began = performance.now();
       const screen = scroller.getBoundingClientRect();
       if (screen.height === 0) return false;
       const spacers = el.querySelectorAll<HTMLElement>(`:scope > ${SPACER}`);
-      for (const [index, gap] of list.entries()) {
-        const box = spacers[index]?.getBoundingClientRect();
-        if (box === undefined) return false;
-        const near = box.bottom > screen.top - reach && box.top < screen.bottom + reach;
-        if (!near) continue;
-        const inView = box.bottom > screen.top && box.top < screen.bottom;
-        const above = box.bottom <= screen.bottom;
-        let { from, to } = gap;
-        if (inView) {
-          // The screen, and a little on both sides.
-          const margin = screen.height / 8;
-          let y = box.top;
-          while (from < gap.to - 1 && y + roomOf(from) < screen.top - margin) y += roomOf(from++);
-          to = from;
-          while (to < gap.to && y < screen.bottom + margin) y += roomOf(to++);
-        } else {
-          let chars = 0;
-          const fits = (i: number) => {
-            const [start, end] = blocksRef.current[i]!;
-            if (chars > 0 && chars + end - start > STEP_CHARS) return false;
-            chars += end - start;
-            return true;
-          };
-          if (above) {
-            from = to;
-            while (from > gap.from && fits(from - 1)) from -= 1;
-          } else {
-            to = from;
-            while (to < gap.to && fits(to)) to += 1;
-          }
-        }
-        const over = from > gap.from ? { from: gap.from, to: from, px: 0 } : null;
-        const under = to < gap.to ? { from: to, to: gap.to, px: 0 } : null;
-        // Their rooms in the measure this gap has: it may have been put right since.
-        const scale = gap.px / Math.max(1, roomFrom(gap.from, gap.to));
-        if (over) over.px = roomFrom(over.from, over.to) * scale;
-        if (under) under.px = roomFrom(under.from, under.to) * scale;
-        const next = [...list.slice(0, index), over, under, ...list.slice(index + 1)].filter(
-          (g): g is Gap => g !== null,
+      const boxes = list.map((_, i) => spacers[i]?.getBoundingClientRect());
+      const near = (px: number) =>
+        boxes.findIndex(
+          (box) => box && box.bottom > screen.top - px + 1 && box.top < screen.bottom + px - 1,
         );
-        const after = spacers[index]!.nextElementSibling;
-        const rest = under ?? over;
-        holdRef.current =
-          rest !== null && after !== null
-            ? {
-                el: after,
-                at: after.getBoundingClientRect().top - el.getBoundingClientRect().top,
-                gap: rest,
-              }
-            : null;
-        gapsRef.current = next;
-        flushSync(() => setGaps(next));
+      let index = near(0);
+      if (index < 0) index = near(reach);
+      if (index < 0) return false;
+      const [gap, box] = [list[index]!, boxes[index]!];
+      let chars = 0;
+      const fits = (i: number) => {
+        const [start, end] = blocksRef.current[i]!;
+        if (chars > 0 && chars + end - start > charsRef.current) return false;
+        chars += end - start;
         return true;
+      };
+      let { from, to } = gap;
+      if (box.top < screen.top && box.bottom <= screen.bottom) {
+        // It ends on the screen, or above it: on from the text under it.
+        from = to;
+        while (from > gap.from && fits(from - 1)) from -= 1;
+      } else {
+        for (let y = box.top; from < gap.to - 1 && y + roomOf(from) <= screen.top; from += 1)
+          y += roomOf(from);
+        to = from;
+        while (to < gap.to && fits(to)) to += 1;
       }
-      return false;
+      const { over, under } = splitGap(gap, from, to, roomOf);
+      const next = list.flatMap((g) => (g === gap ? [over, under].filter((p) => p !== null) : [g]));
+      const after = spacers[index]!.nextElementSibling;
+      const rest = under ?? over;
+      holdRef.current =
+        rest !== null && after !== null
+          ? {
+              el: after,
+              at: after.getBoundingClientRect().top - el.getBoundingClientRect().top,
+              gap: rest,
+            }
+          : null;
+      gapsRef.current = next;
+      flushSync(() => setGaps(next));
+      const took = performance.now() - began;
+      charsRef.current = Math.min(2000, Math.max(100, (chars * STEP_MS) / Math.max(1, took)));
+      return true;
     },
-    [host, roomOf, roomFrom],
+    [host, roomOf],
   );
 
   const partly = opening && (gaps === null || gaps.length > 0);
@@ -287,25 +270,29 @@ export function useReplyParts({
     if (!partly || !scroller) return;
     let frame = 0;
     let top = scroller.scrollTop;
-    let rushed = 0;
-    const ahead = (now: number) => {
+    let rushed = -Infinity;
+    const step = (now: number) => {
       frame = 0;
-      // On a drag through the length what is ahead is not where it will stop.
-      if (now - rushed < RUSH_MS) frame = requestAnimationFrame(ahead);
-      else if (following?.() !== true && draw(scroller.clientHeight))
-        frame = requestAnimationFrame(ahead);
+      const isRushing = now - rushed < RUSH_MS;
+      const reach = isRushing || following?.() === true ? 0 : scroller.clientHeight;
+      if (draw(reach) || isRushing) look();
+    };
+    // From a scroll or a resize this still runs before the frame is painted.
+    const look = () => {
+      if (frame === 0) frame = requestAnimationFrame(step);
     };
     const onScroll = () => {
-      // Scroll events come before the frame is painted: the screen is never empty.
-      for (let i = 0; i < 3 && draw(0); i += 1);
       if (Math.abs(scroller.scrollTop - top) > scroller.clientHeight / 2)
         rushed = performance.now();
       top = scroller.scrollTop;
-      if (frame === 0) frame = requestAnimationFrame(ahead);
+      look();
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    const sized = new ResizeObserver(look);
+    sized.observe(scroller);
     return () => {
       scroller.removeEventListener("scroll", onScroll);
+      sized.disconnect();
       cancelAnimationFrame(frame);
     };
   }, [partly, host, following, draw]);
@@ -375,44 +362,21 @@ export function useReplyParts({
       const scroller = el.closest(VIEWPORT);
       const box = el.getBoundingClientRect();
       if (!scroller || box.height === 0) return;
-      const known = measure(el, blockRoots.current, gapsRef.current);
-      if (known === null) return;
+      const tops = topsOf(el, blockRoots.current, gapsRef.current);
+      if (tops === null) return;
+      const { rooms: known, refused } = roomsFrom(tops, box.height);
+      if (refused > 0) console.warn(`[reply] ${refused} of ${tops.length} heights not kept`);
       const now = lookOf(el);
       const kept = now === lookRef.current ? rooms.current : [];
       leaveRef.current({
         look: now,
-        rooms: known.map((room, i) => room ?? kept[i]),
+        rooms: known.map((room, i) =>
+          room === undefined || gapsRef.current.some((g) => g.from === i) ? kept[i] : room,
+        ),
         top: scroller.getBoundingClientRect().top - box.top,
       });
     };
   }, [host]);
 
   return { leftOut: partly ? leftOut : undefined, blockRoots };
-}
-
-/** The room of each block that is drawn. Null when the elements can't be told apart. */
-function measure(
-  host: HTMLElement,
-  roots: readonly number[],
-  gaps: readonly Gap[],
-): (number | undefined)[] | null {
-  const tops: (number | undefined)[] = [];
-  const out: (number | undefined)[] = [];
-  let at = 0;
-  for (let i = 0; i < roots.length; ) {
-    const gap = gaps.find((g) => g.from === i);
-    const el = host.children[at];
-    if (el === undefined) return null;
-    const isSpacer = el.matches(SPACER);
-    if (isSpacer !== (gap !== undefined)) return null;
-    tops[i] = el.getBoundingClientRect().top;
-    at += gap !== undefined ? 1 : roots[i]!;
-    i = gap !== undefined ? gap.to : i + 1;
-  }
-  // A caret may stand after the last one.
-  if (host.children.length - at > 1) return null;
-  const inGap = (i: number) => gaps.some((g) => i >= g.from && i < g.to);
-  for (let i = 0; i < roots.length - 1; i += 1)
-    out[i] = !inGap(i) && tops[i] !== undefined && tops[i + 1] !== undefined ? tops[i + 1]! - tops[i]! : undefined;
-  return out;
 }
