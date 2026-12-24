@@ -8,6 +8,10 @@
  * - And the window's buttons, the page's title and its actions share one line, and the page's
  *   content starts right under it.
  * - And of the content card only the start edge moves: its top, its end and its bottom never do.
+ * - And the page's surface comes up over the whole window with that edge, on every frame, and goes
+ *   with it: hidden, the window is one surface, and open, a card on the chrome.
+ * - And hidden, what the card's edge said is still seen: a hairline under the bar while something is
+ *   scrolled under it, the panels' lines out to the window's edges, and a page down to its bottom.
  * - And every control on screen can be pressed where it stands, in both states, from the frame in
  *   which the card arrives; hidden, nothing of the sidebar is left, and what waits in it is a dot on
  *   its button, in whose name it is said.
@@ -92,6 +96,7 @@ function installRecorder() {
     folded: () => shell().dataset.sidebar === "collapsed",
     sample: () => {
       const card = document.querySelector(".shell-card");
+      const ground = document.querySelector(".shell-ground");
       const nav = box(document.querySelector('[data-slot="window-nav"] button'));
       const top = bar();
       const title = top?.querySelector("h1, [data-slot=chat-header-title]");
@@ -99,6 +104,18 @@ function installRecorder() {
       return {
         fold: Number.parseFloat(getComputedStyle(card).getPropertyValue("--fold")),
         card: box(card),
+        /** The page's surface under everything: how much of it shows, and what it leaves uncovered. */
+        surface: {
+          shown: Number.parseFloat(getComputedStyle(ground).opacity),
+          /** The sidebar is under it: its headings' fills would stand out of it as bands. */
+          over: getComputedStyle(document.querySelector('[data-slot="sidebar"]')).zIndex === "auto",
+          short: Math.max(
+            box(ground).left,
+            box(ground).top,
+            innerWidth - box(ground).right,
+            innerHeight - box(ground).bottom,
+          ),
+        },
         row: {
           center: (nav.top + nav.bottom) / 2,
           end: Math.max(
@@ -107,6 +124,10 @@ function installRecorder() {
             ),
           ),
         },
+        /** How far the page reaches below the card on the way, where the chrome still shows. */
+        past: [...document.querySelectorAll("[data-folding] .pk-page-frame")]
+          .filter(seen)
+          .map((el) => box(el).bottom - box(document.querySelector(".shell-card")).bottom),
         bar: top === undefined ? null : box(top),
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
@@ -119,7 +140,7 @@ function installRecorder() {
         icons: window.__fold.shared.map(([el]) => (el.isConnected ? box(el) : null)),
       };
     },
-    /** The sidebar's and the top row's controls that something else would be pressed instead of. */
+    /** The buttons whose place answers for something else than what one sees there. */
     covered: () =>
       [
         ...document.querySelectorAll(
@@ -134,7 +155,9 @@ function installRecorder() {
           const column = el.closest('[data-slot="sidebar-container"]');
           if (column !== null && at.left >= box(column).right) return false;
           const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
-          return !el.contains(hit);
+          // A hidden sidebar is under the page, and is not to take the page's presses.
+          const hidden = column !== null && window.__fold.sample().fold < 0.5;
+          return el.contains(hit) === hidden;
         })
         .map((el) => el.getAttribute("aria-label") ?? el.textContent),
     /** Presses the button, samples every frame until the fold rests, turning back at `turnAt`. */
@@ -249,10 +272,32 @@ async function holdStill(page, { expected, title = true }) {
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
+    // As much of the page's surface as the edge has come of its way, over the whole window.
+    expect(Math.abs(frame.surface.shown - (1 - frame.fold))).toBeLessThan(0.02);
+    expect(frame.surface.short).toBeLessThanOrEqual(0);
+    if (frame.fold > 0 && frame.fold < 0.9) expect(frame.surface.over).toBe(true);
   }
+  expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
   // The card begins under the row.
   expect(Math.abs(rest.card.top - rest.contentTop)).toBeLessThan(1);
   return Math.max(...Object.values(moved));
+}
+
+/** The colours on screen at some points of the window, read off a picture of it. */
+async function colours(page, points) {
+  const picture = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ([picture, points]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${picture}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const px = image.width / innerWidth;
+      return points.map(([x, y]) => canvas.getImageData(x * px, y * px, 1, 1).data.join());
+    },
+    [picture, points],
+  );
 }
 
 /** A user of its own, in Chinese, in one theme pack; the last browser choices apply on load. */
@@ -553,6 +598,175 @@ test("a full page has its title on the row, after the traffic lights", async ({ 
   expect(title.x).toBeLessThan(100);
   expect(Math.abs(title.y + title.height / 2 - box.y - box.height / 2)).toBeLessThan(1);
   expect(box.x).toBeCloseTo(card.x, 0);
+});
+
+test("with the sidebar hidden a page runs to the window's bottom, with a hairline under the bar once it is scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await provisionAndLogin(page.request, "fold_scroll", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/models`);
+  const frame = page.locator(".pk-page-frame:visible");
+  await expect(frame.locator("button").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  // Long enough to scroll, whatever the page holds here.
+  await frame.evaluate((el) => {
+    const more = document.createElement("div");
+    more.style.height = "900px";
+    el.firstElementChild.append(more);
+  });
+  const row = await page.evaluate(() => window.__fold.sample().contentTop);
+  /** The line's pixel in the window's first column, over the gap beside the page, and one above it. */
+  const line = async () => {
+    const [on, over] = await colours(page, [
+      [0, row - 0.5],
+      [0, row - 8],
+    ]);
+    return on !== over;
+  };
+  const top = () =>
+    frame.evaluate((el) => {
+      const first = el.firstElementChild.getBoundingClientRect().top;
+      return [
+        first,
+        el.scrollTop,
+        el.scrollHeight - el.clientHeight,
+        el.getBoundingClientRect().bottom,
+      ];
+    });
+  const open = await top();
+  const hiding = await page.evaluate(() => window.__fold.record(null));
+  expect(hiding.some((frame) => frame.past.length > 0)).toBe(true);
+  expect(Math.max(...hiding.flatMap((frame) => frame.past))).toBeLessThanOrEqual(0.5);
+  const hidden = await top();
+  expect(hidden.slice(0, 3)).toEqual(open.slice(0, 3));
+  expect(hidden[3]).toBe(420);
+  expect(open[3]).toBeLessThan(420);
+  expect(await line(), "at the top").toBe(false);
+  await frame.evaluate((el) => el.scrollTo(0, 1e6));
+  await page.waitForTimeout(400);
+  expect(await line(), "scrolled").toBe(true);
+  const end = await top();
+  await page.evaluate(() => window.__fold.record(null));
+  // Nothing moves at the end of the scroll either, and beside the open sidebar the card's edge is
+  // the only line.
+  expect((await top()).slice(0, 3)).toEqual(end.slice(0, 3));
+  expect(await line(), "open").toBe(false);
+  // Back in the hidden state, a page that has become too short to scroll has nothing under the bar.
+  await page.evaluate(() => window.__fold.record(null));
+  expect(await line(), "hidden again").toBe(true);
+  await frame.evaluate((el) => el.firstElementChild.lastElementChild.remove());
+  await frame.evaluate((el) => el.firstElementChild.style.setProperty("display", "none"));
+  await page.waitForTimeout(400);
+  expect(await line(), "too short to scroll").toBe(false);
+});
+
+test("Trace's own header stays at the bar's edge as its panel scrolls, beside the sidebar and without it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await provisionAndLogin(page.request, "fold_trace_head", P);
+  await prepare(page, {});
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-right").click();
+  const dock = page.locator('.pk-dock[data-side="right"]');
+  await dock.getByRole("button", { name: /Trace/ }).click();
+  const head = dock.locator('[data-dock-panel] [data-slot="dock-sub-bar"]:visible').first();
+  await expect(head).toBeVisible();
+  for (const state of ["open", "hidden"]) {
+    const off = await head.evaluate((bar) => {
+      let box = bar.parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      const more = document.createElement("div");
+      more.style.cssText = "height: 1200px; flex: none";
+      bar.parentElement.append(more);
+      box.scrollTo(0, 300);
+      const by = [box.scrollTop, bar.getBoundingClientRect().top - box.getBoundingClientRect().top];
+      more.remove();
+      return by;
+    });
+    expect(off[0], state).toBeGreaterThan(200);
+    expect(Math.abs(off[1]), state).toBeLessThan(1);
+    await page.evaluate(() => window.__fold.record(null));
+  }
+});
+
+test("a panel's scroller under the bar draws the hairline too, and only while it is shown", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await provisionAndLogin(page.request, "fold_panel_line", P);
+  await prepare(page, { choices: { "penguin.sidebarCollapsed": "1" } });
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-right").click();
+  const dock = page.locator('.pk-dock[data-side="right"]');
+  await dock.getByRole("button", { name: "定时任务" }).click();
+  await expect(dock.getByRole("tab", { name: "定时任务" })).toBeVisible();
+  await page.waitForTimeout(800);
+  const row = await page.evaluate(() => window.__fold.sample().contentTop);
+  const line = async () => {
+    await page.waitForTimeout(400);
+    const [on, over] = await colours(page, [
+      [0, row - 0.5],
+      [0, row - 8],
+    ]);
+    return on !== over;
+  };
+  expect(await line(), "at the top").toBe(false);
+  // Whatever scrolls at the bar's edge there, by where it stands.
+  await dock.evaluate((el, row) => {
+    const scroller = [...el.querySelectorAll("[data-dock-panel] *")].find(
+      (box) =>
+        /auto|scroll/.test(getComputedStyle(box).overflowY) &&
+        Math.abs(box.getBoundingClientRect().top - row) < 2,
+    );
+    const more = document.createElement("div");
+    more.style.cssText = "height: 900px; flex: none";
+    scroller.append(more);
+    scroller.scrollTo(0, 40);
+  }, row);
+  expect(await line(), "scrolled").toBe(true);
+  await page.getByTestId("dock-toggle-right").click();
+  await page.waitForTimeout(600);
+  expect(await line(), "closed").toBe(false);
+});
+
+test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_lines", P);
+  await prepare(page, {});
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-bottom").click();
+  await page.waitForTimeout(800);
+  const at = (side) =>
+    page
+      .locator(`.pk-dock[data-side="${side}"]`)
+      .evaluate((el) => [el.getBoundingClientRect().left, el.getBoundingClientRect().top]);
+  /** Whether a line is there at the first point and not at the second. */
+  const drawn = async (on, beside) => {
+    const [a, b] = await colours(page, [on, beside]);
+    return a !== b;
+  };
+  const [, bottom] = await at("bottom");
+  const sides = async () => [
+    await drawn([1, bottom + 0.5], [1, bottom - 6]),
+    await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
+  ];
+  expect(await sides(), "open").toEqual([false, false]);
+  await page.evaluate(() => window.__fold.record(null));
+  expect(await sides(), "hidden").toEqual([true, true]);
+  expect((await at("bottom"))[1]).toBe(bottom);
+  await page.getByTestId("dock-toggle-right").click();
+  await page.waitForTimeout(800);
+  const [right] = await at("right");
+  const foot = () => drawn([right + 0.5, 798], [right - 6, 798]);
+  expect(await foot(), "hidden").toBe(true);
+  await page.evaluate(() => window.__fold.record(null));
+  const [beside] = await at("right");
+  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(false);
 });
 
 test("a notice stands under the row, and the page's title and actions stay on it", async ({

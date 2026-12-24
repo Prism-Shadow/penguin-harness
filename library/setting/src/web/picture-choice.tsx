@@ -4,8 +4,9 @@
  * itself covers the whole option and is not drawn; what it says is drawn by the picture's ring and
  * the weight of the name, so the chosen one is not told by colour alone.
  */
-import { useId, type ReactNode } from "react";
-import { RadioGroup, RadioGroupItem, cn } from "@prismshadow/penguin-kit";
+import { useId, type ComponentProps, type ReactNode } from "react";
+import { PlusIcon } from "lucide-react";
+import { Button, RadioGroup, RadioGroupItem, cn } from "@prismshadow/penguin-kit";
 
 export function PictureChoices<T extends string>({
   value,
@@ -86,5 +87,37 @@ export function PictureChoice({
         )}
       </span>
     </label>
+  );
+}
+
+/** After the last choice, the way to one that is not among them: a button drawn as an empty picture. */
+export function PlusTile({
+  picture,
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof Button> & {
+  /** The picture's size. */
+  picture: string;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      className={cn(
+        "group/plus flex h-auto w-full min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent aria-expanded:bg-transparent",
+        className,
+      )}
+      {...props}
+    >
+      <span
+        className={cn(
+          "flex w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/plus:border-foreground/40 group-aria-expanded/plus:border-foreground/40 group-focus-visible/plus:outline-2 group-focus-visible/plus:outline-offset-2",
+          picture,
+        )}
+      >
+        <PlusIcon aria-hidden className="size-5" />
+      </span>
+      {children}
+    </Button>
   );
 }

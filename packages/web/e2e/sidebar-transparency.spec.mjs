@@ -20,6 +20,7 @@ import { standInBridge } from "./window-bridge.mjs";
 
 const BASE = process.env.BASE_URL;
 const ROW = "[data-settings-anchor=sidebar-transparency]";
+const BAR = '[data-slot="page-bar-row"]';
 /** "Restore the default look" (lib/shortcuts/registry.ts). */
 const RESTORE = process.platform === "darwin" ? "Meta+Alt+Shift+Digit0" : "Alt+Shift+Digit0";
 
@@ -165,9 +166,9 @@ test("another window follows, and restoring the default look puts both back", as
 
 test("the quiet text follows the clear end once the value is set", async ({ page }) => {
   await open(page);
-  const quiet = () =>
+  const quiet = (on = '[data-slot="sidebar"]') =>
     page
-      .locator('[data-slot="sidebar"]')
+      .locator(on)
       .first()
       .evaluate((el) => {
         const probe = el.appendChild(document.createElement("i"));
@@ -178,7 +179,9 @@ test("the quiet text follows the clear end once the value is set", async ({ page
       });
   const rest = await quiet();
   await page.getByRole("slider", { name: "Sidebar transparency" }).press("End");
-  await expect.poll(quiet).toBeGreaterThan(rest + 0.04);
+  await expect.poll(() => quiet()).toBeGreaterThan(rest + 0.04);
+  // The bar's quiet words stand on the same ground.
+  await expect.poll(async () => (await quiet(BAR)) - (await quiet())).toBeCloseTo(0, 3);
   // It came in parts, and none of them is left with a value of its own.
   await expect(page.locator("[data-ink-part]")).toHaveCount(0);
   // A shell and a sidebar drawn anew have it as well.
@@ -190,7 +193,7 @@ test("the quiet text follows the clear end once the value is set", async ({ page
   });
   expect([await tint(page), await quiet()]).toEqual([clear, ink]);
   await page.getByRole("slider", { name: "Sidebar transparency" }).press("Home");
-  await expect.poll(quiet).toBeCloseTo(rest, 3);
+  await expect.poll(() => quiet()).toBeCloseTo(rest, 3);
 });
 
 test("the quiet texts in view take their colour in the same frame", async ({ page }) => {

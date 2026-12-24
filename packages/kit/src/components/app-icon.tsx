@@ -1,4 +1,5 @@
 import * as React from "react"
+import { APP_ICON_LIGHTS, TILE_LIGHTS } from "../lib/app-icon-lights"
 import { cn } from "../lib/utils"
 
 // An app's icon. Every app and plugin we ship wears the owner's own drawing (2026-12-24): flat, in
@@ -69,11 +70,14 @@ function AppIcon({
   // is looked up only among plugins (a bare name is ours, as main's `pluginArtOf`), so none can take
   // an app's drawing by naming itself after an app id.
   const name = plugin?.replace(/^@penguinharness\//, "")
-  const own = app !== undefined ? ART[app.replace("/", "--")] : name && ART[SAME[name] ?? `@penguinharness--${name}`]
+  const file = app !== undefined ? app.replace("/", "--") : name && (SAME[name] ?? `@penguinharness--${name}`)
+  const own = file && ART[file]
   const picture = !own && image !== failed && image
   const marked = !own && !picture && mark
   // A picture sits on the white tile, a mark on its hue's; a drawing on none.
   const tile = picture ? "white" : marked && hue
+  // The colour a destination card lights up in behind it. Nobody knows that of another's picture.
+  const light = own ? APP_ICON_LIGHTS[file!] : marked ? TILE_LIGHTS[hue] : !picture && APP_ICON_LIGHTS.default
   return (
     <span
       data-form={!tile ? "drawing" : size < 28 ? "small" : "tile"}
@@ -83,8 +87,9 @@ function AppIcon({
         width: `${size / 16}rem`,
         height: `${size / 16}rem`,
         ...(tile && { background: `var(--app-tile-${tile})` }),
+        ...(light && { "--icon-light": light }),
         ...style,
-      }}
+      } as React.CSSProperties}
       {...props}
     >
       {marked ? React.createElement(marked) : <img src={picture || own || ART.default} alt="" onError={() => setFailed(image)} />}

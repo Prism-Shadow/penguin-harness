@@ -31,11 +31,16 @@ async function open(page) {
     ownFonts: null,
   });
   await page.goto(`${BASE}/settings/appearance`);
-  await expect(page.getByRole("radiogroup", { name: "Latin font" })).toBeVisible({
-    timeout: 60_000,
-  });
+  await unfold(page);
 }
-const row = (page) => page.locator("[data-settings-anchor=fonts]");
+/** The three choices are behind the fonts' one line, which stays open over a reload. */
+async function unfold(page) {
+  const change = page.getByRole("button", { name: "Change fonts" });
+  await expect(change).toBeVisible({ timeout: 60_000 });
+  if ((await change.getAttribute("aria-expanded")) === "false") await change.click();
+  await expect(page.getByRole("radiogroup", { name: "Latin font" })).toBeVisible();
+}
+const row = (page) => page.locator("[data-settings-anchor=latin-font]");
 const dialog = (page) => page.getByRole("dialog", { name: "Choose a Latin font" });
 const choice = (page) => page.evaluate(() => document.documentElement.dataset.fontLatin ?? null);
 async function add(page, file) {
@@ -70,7 +75,8 @@ test("a font file is added, used, kept over a reload and undone", async ({ page 
   await expect(dialog(page)).toHaveCount(0);
   await page.waitForTimeout(1_000);
   await page.reload();
-  await expect(row(page).getByRole("radio").nth(5)).toBeChecked({ timeout: 60_000 });
+  await unfold(page);
+  await expect(row(page).getByRole("radio").nth(5)).toBeChecked();
   expect(await drawn()).toContain("Penguin Own Latin");
 
   await row(page).getByRole("button", { name: "Other font" }).click();
@@ -148,6 +154,7 @@ for (const [width, height, textSize] of [
     await setAccountPrefs(page.request, { textSize });
     await page.setViewportSize({ width, height });
     await page.reload();
+    await unfold(page);
     await add(page, plum);
     await expect(dialog(page).getByText("saved to your account")).toBeAttached();
     const box = await dialog(page).boundingBox();

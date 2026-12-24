@@ -1,7 +1,7 @@
 /**
  * The App Center's cards: the kit's destination card (`DestinationCard`), as a phone's app library
  * draws its places — the app's name at the top-left and its full-colour icon (the kit's `AppIcon`,
- * our own drawings) at the bottom-left, on a soft raised fill, nothing else. The
+ * our own drawings) at the bottom-left, on the brightest surface, nothing else. The
  * whole title and the Agent that owns the app are the card's accessible name. The card's `hint`
  * says only what the card does not show: why a building card does not open, what a failed card's
  * mark means, what waits on its page. A name too long for its card is the kit's to show whole.
@@ -147,7 +147,7 @@ export function TileIcon({
       {icon}
       <span
         data-workbench-owner={owner.id}
-        className="pointer-events-none absolute -right-1 -bottom-1 flex rounded-md ring-2 ring-muted"
+        className="pointer-events-none absolute -right-1 -bottom-1 flex rounded-md ring-2 ring-(--tile)"
       >
         <AgentAvatar id={owner.id} src={owner.src} size={Math.max(10, Math.round(size * 0.4))} />
       </span>
@@ -216,9 +216,13 @@ function TileMarks({ kind, running }: { kind: TileBadgeKind | null; running: boo
 export function TilePlaceholder() {
   return (
     <DestinationItem>
-      <DestinationCard render={<Skeleton className="pointer-events-none rounded-3xl" />}>
-        <DestinationCardTitle />
-        <DestinationCardIcon className="h-[2.5rem]" />
+      <DestinationCard render={<div />} className="pointer-events-none">
+        <DestinationCardTitle>
+          <Skeleton className="mt-0.5 h-4 w-2/3 bg-foreground/7" />
+        </DestinationCardTitle>
+        <DestinationCardIcon>
+          <Skeleton className="size-[2.5rem] rounded-xl bg-foreground/7" />
+        </DestinationCardIcon>
       </DestinationCard>
     </DestinationItem>
   );
@@ -313,11 +317,7 @@ export const AppTile = memo(function AppTile({
         {/* A failed or unavailable app dims its icon only: the card stays pressable, so its name
             keeps full ink (the warning mark says what is wrong). */}
         <DestinationCardIcon
-          className={cn(
-            "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-            building && "opacity-50",
-            (failed || shortcut.unavailable) && "opacity-60",
-          )}
+          className={cn(building && "opacity-50", (failed || shortcut.unavailable) && "opacity-60")}
         >
           <TileIcon shortcut={shortcut} owner={owner} />
         </DestinationCardIcon>
@@ -346,7 +346,8 @@ export const folderPanelId = (id: string) => `app-center-folder-${id}`;
  * has more room, centred on it, since a panel opened below a first-row folder would land on the next
  * section's head. Where neither side has room for it, as on a phone, it lies over the card, whole.
  * The panel is as wide as its apps and at most as tall as the window: the folder's name stays, and
- * its apps scroll under it. Its corner runs round its cards' corner.
+ * its apps scroll under it. Its corner runs round its cards' corner, and its ground is the recessed
+ * plane, so that its cards lie on it as they do on the page.
  */
 export function FolderCard({
   id,
@@ -460,7 +461,7 @@ export function FolderCard({
           <DestinationCardTitle>
             <PhraseText text={name} />
           </DestinationCardTitle>
-          <DestinationCardIcon>{icons}</DestinationCardIcon>
+          <DestinationCardIcon className="@container">{icons}</DestinationCardIcon>
           {marks}
         </PopoverTrigger>
         {last.current !== null && (
@@ -471,7 +472,7 @@ export function FolderCard({
             initialFocus={() => usedCard() ?? true}
             onFocusCapture={remember}
             onClickCapture={remember}
-            className="max-h-(--available-height) w-auto max-w-[calc(100vw-2rem)] gap-0 rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
+            className="max-h-(--available-height) w-auto max-w-[calc(100vw-2rem)] gap-0 bg-surface rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
           >
             {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its
                 apps. It starts where the names on the cards do. */}
@@ -516,8 +517,9 @@ export const FolderTile = memo(function FolderTile({
       hint={note ?? undefined}
       arranged
       icons={
-        // One line of them: those a narrow card has no room for wrap out of sight.
-        <span className="flex h-[1.5rem] flex-wrap gap-1 overflow-clip [overflow-clip-margin:--spacing(1)]">
+        // One line of them: a narrow card shows three or two. Nothing cuts them off, or it would cut
+        // the light behind them.
+        <span className="flex h-[1.5rem] gap-1 @max-[7rem]:[&>:nth-child(4)]:hidden @max-[5.2rem]:[&>:nth-child(3)]:hidden">
           {folder.apps.slice(0, 4).map((app) => (
             <TileIcon key={app.id} shortcut={app.shortcut} size={MINI_PX} owner={ownerOf(app)} />
           ))}

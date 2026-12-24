@@ -57,6 +57,8 @@ import {
   unmountAll,
   waitFor,
 } from "./helpers/dom";
+import { section } from "./helpers/settings-search-rows";
+import { mixedIconLists } from "../e2e/one-icon-kind.mjs";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter | null = null;
@@ -339,6 +341,17 @@ describe("Settings as a route", () => {
     await waitFor(() => rows().some((r) => r.includes("Acme Helper")));
     expect(rows()).toEqual(["Plugin sources", "Module requests", "Acme Browser", "Acme Helper"]);
     expect(document.querySelector('a[aria-label="Module requests, 1 waiting"]')).not.toBeNull();
+  });
+
+  it("keeps a contributed page without a plugin apart from the plugins and their icons", async () => {
+    setContributedSections([
+      section("gauge", { label: () => "Gauge", Body: () => null }, { visibility: "everyone" }),
+    ]);
+    server(ADMIN_ME, { requests: WAITING });
+    await open("/settings/plugins");
+    await waitFor(() => rows().includes("Acme Helper"));
+    expect(rows().at(-1)).toBe("Gauge");
+    expect(mixedIconLists()).toEqual([]);
   });
 
   it("gives a member only the plugin with a part for them, and never reads plugin settings", async () => {
