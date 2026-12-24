@@ -889,6 +889,50 @@ function __addSharedWinBlur(win, fn) {
         );
         return { code: next, map: null };
       }
+      // A row on its way out of a list is lifted out of the flow. By a style sheet of its own, as
+      // framer has it, the browser goes through the styles of the whole page once more in the frame
+      // in which the rows move: here the row is given them itself, and its own ones back if it stays.
+      if (id.includes("framer-motion") && id.endsWith("/AnimatePresence/PopChild.mjs")) {
+        ensureVersion(id, "framer-motion", "15.0.2");
+        let next = replaceExact(
+          code,
+          `        const style = doc.createElement("style");
+        if (nonce)
+            style.nonce = nonce;
+        const parent = root ?? doc.head;
+        parent.appendChild(style);`,
+          `        const own = new Map();
+        const style = { sheet: {
+            insertRule(rule) {
+                for (const part of rule.slice(rule.indexOf("{") + 1, -1).split(";")) {
+                    const [name, value] = part.replace("!important", "").split(":");
+                    if (!own.has(name))
+                        own.set(name, [element.style.getPropertyValue(name), element.style.getPropertyPriority(name)]);
+                    element.style.setProperty(name, value, "important");
+                }
+            },
+            deleteRule() { },
+        } };`,
+          "PopChild.mjs style sheet",
+        );
+        next = replaceExact(
+          next,
+          `            if (parent.contains(style)) {
+                parent.removeChild(style);
+            }`,
+          `            style.sheet = null;
+            for (const [name, [value, priority]] of own)
+                element.style.setProperty(name, value, priority);`,
+          "PopChild.mjs cleanup",
+        );
+        next = replaceExact(
+          next,
+          "        const doc = element.ownerDocument;\n",
+          "",
+          "PopChild.mjs document",
+        );
+        return { code: next, map: null };
+      }
       if (id.includes("@base-ui/react") && id.endsWith("/tabs/indicator/TabsIndicator.mjs")) {
         ensureVersion(id, "@base-ui/react", "1.9.0");
         const startNeedle = `  const rerender = useForcedRerendering();`;
