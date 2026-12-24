@@ -65,6 +65,18 @@ describe("what is read", () => {
     expect(findings).toEqual([]);
   });
 
+  it("sees no comment in a string, and no string in a comment", () => {
+    const found = (text: string) =>
+      scan([css(text)], { surface: "product" }).findings.map((f) => `${f.line} ${f.rule}`);
+    // The folders of a glob spell the start of a comment; the next real one would end it.
+    const sources = "@source not \"../library/*/src/test\";\n@source not '../plugins/*/test';\n";
+    expect(found(`${sources}/* The brand's. */\n@theme { --color-brand: #4285f4 }`)).toEqual([]);
+    expect(found(`${sources}.a { color: #a13f38 }\n/* The end. */`)).toEqual(["3 fixed-color"]);
+    expect(found("/* It's theirs. */\n.a { color: #a13f38 }\n/* Isn't it? */")).toEqual([
+      "2 fixed-color",
+    ]);
+  });
+
   it("fails when no file is one it reads", () => {
     expect(() => plain()).toThrow(NothingScanned);
     expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(NothingScanned);
