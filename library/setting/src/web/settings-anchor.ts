@@ -17,6 +17,8 @@ import { useEffect, useRef } from "react";
 const LIT_MS = 1600;
 const WAIT_MS = 4000;
 const SETTLE_MS = 2000;
+/** The longest a row is held in place on a page that is still loading. */
+const HOLD_MS = 15000;
 /** By when a fold opened for a row is at its height; after that it moves by hand as always. */
 const OPENED_MS = 300;
 
@@ -45,15 +47,17 @@ function place(target: HTMLElement, scroller: HTMLElement): void {
 }
 
 /**
- * Keeps `target` placed while the page settles: each frame for `SETTLE_MS`, it is placed again
- * when it has moved or changed height, or the page has: a row in a fold that opens stays where it
- * was while the page grows to reach it. The hold ends early on the reader's first scroll intent.
+ * Keeps `target` placed while the page settles: until `SETTLE_MS` after its last change, and not
+ * while it still waits for an answer (a skeleton stands on it), it is placed again when it has moved
+ * or changed height, or the page has: a row in a fold that opens stays where it was while the page
+ * grows to reach it. The hold ends early on the reader's first scroll intent.
  */
 function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   let frame = 0;
   let last = target.getBoundingClientRect();
   let tall = scroller.scrollHeight;
-  const until = performance.now() + SETTLE_MS;
+  const start = performance.now();
+  let until = start + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
     for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
@@ -66,9 +70,15 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
       tall = scroller.scrollHeight;
       place(target, scroller);
       last = target.getBoundingClientRect();
+      until = Math.min(performance.now(), start + HOLD_MS) + SETTLE_MS;
     }
     // Checked last: one frame longer than the whole wait is still put right.
-    if (performance.now() > until) return stop();
+    const time = performance.now();
+    if (time > until) {
+      const loading = scroller.querySelector('[data-slot="skeleton"]') !== null;
+      if (!loading || time > start + HOLD_MS) return stop();
+      until = time + SETTLE_MS;
+    }
     frame = requestAnimationFrame(tick);
   };
   for (const type of READER_INTENT)

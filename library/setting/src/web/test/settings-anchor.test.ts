@@ -18,6 +18,8 @@
  * - Given a slider whose handle is hidden until it is measured, when it is shown, then it is focused.
  * - Given a page that grows once the setting has landed (its fold is still opening), then the
  *   setting is placed again though it has not moved.
+ * - Given a page that still waits for an answer after the moment it is given to settle, when the
+ *   answer makes it grow, then the setting is placed again.
  * - Given a page being replaced that is not inert yet, when the setting lands in the same main area,
  *   then focus moves to it too.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
@@ -228,4 +230,35 @@ it("places a row again while the page around it grows", async () => {
   await waitFor(() => placed.mock.calls.length > landed, 60);
   placed.mockRestore();
   grows.mockRestore();
+});
+
+it.each([
+  ["places a row again when a page that still loads grows late", true],
+  ["lets a page that has settled grow as it likes", false],
+])("%s", async (_, loading) => {
+  const placed = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  let height = 100;
+  let later = 0;
+  const now = performance.now.bind(performance);
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now() + later);
+  const grows = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => height);
+  function Page() {
+    const root = useSettingsAnchor("limits", "visit");
+    return h(
+      "div",
+      { ref: root },
+      loading && h("div", { "data-slot": "skeleton" }),
+      h("section", { "data-settings-anchor": "limits" }, h("button", null, "Save")),
+    );
+  }
+  await mount(h(Page));
+  const frames = () => run(() => new Promise<void>((done) => setTimeout(done, 100)));
+  await frames();
+  later = 3000;
+  await frames();
+  const landed = placed.mock.calls.length;
+  height = 900;
+  await frames();
+  expect(placed.mock.calls.length > landed).toBe(loading);
+  for (const spy of [placed, clock, grows]) spy.mockRestore();
 });
