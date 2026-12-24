@@ -83,9 +83,7 @@ export const Folder = memo(
             // other are both pale half way.
             <LineIcon icon={open ? FolderOpenIcon : FolderIcon} />
           ) : (
-            // As wide as the rows' icon slot (ICON_BOX), whatever the text size.
-            // ui-allow hand-forced: the old library's drawing has its size in px, on the element
-            <AgentAvatar id={agent.agentId} src={agent.src} size={16} className="size-4!" />
+            <AgentAvatar id={agent.agentId} src={agent.src} size="xs" />
           )
         }
         label={shown.label}
