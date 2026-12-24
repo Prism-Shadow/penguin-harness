@@ -475,7 +475,8 @@ function ScheduleFormDialog({
         if (!next) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      {/* Another repeat has other fields: the top edge stays and only the lower one moves. */}
+      <DialogContent placement="top" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{editing !== null ? S.schedule.editTitle : S.schedule.addTitle}</DialogTitle>
         </DialogHeader>

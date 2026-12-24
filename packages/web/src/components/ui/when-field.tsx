@@ -170,7 +170,7 @@ export function WhenField({
         {repeat === "weekly" && (
           <ToggleGroup
             multiple={daysKnown}
-            variant="outline"
+            variant="solid"
             spacing={1}
             aria-label={words.days}
             value={daysOfWeek(value)}
