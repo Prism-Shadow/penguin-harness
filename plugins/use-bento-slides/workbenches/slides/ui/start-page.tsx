@@ -68,7 +68,7 @@ function Tile({
       {...props}
     >
       <ItemHeader>{picture}</ItemHeader>
-      <ItemContent className="px-1 pb-1">
+      <ItemContent className={cn("px-1 pb-1", !small && "pe-8")}>
         <ItemTitle>{title}</ItemTitle>
         {about && <ItemDescription>{about}</ItemDescription>}
       </ItemContent>

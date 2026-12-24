@@ -17,7 +17,9 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     // The keys go where the focus is, and the press that began this was in another document.
+    // A frame that already counts as focused here takes no focus again, so it is let go first.
     const take = () => {
+      frame.current?.blur();
       window.focus();
       frame.current?.focus();
     };
