@@ -164,6 +164,25 @@ export function readWorkspaces(repo: string): Workspace[] {
   });
 }
 
+/** A plugin that ships with the product and lives in another repository. */
+export interface PinnedPlugin {
+  short: string;
+  /** `Prism-Shadow/penguin-harness-apps` */
+  repository: string;
+}
+
+/** The server pins them by the address of a release archive. */
+export function readPinnedPlugins(repo: string): PinnedPlugin[] {
+  const file = path.join(repo, "packages/server/package.json");
+  const { devDependencies = {} } = JSON.parse(fs.readFileSync(file, "utf8")) as Manifest;
+  return Object.entries(devDependencies).flatMap(([name, from]) => {
+    const repository = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/releases\//.exec(from)?.[1];
+    return name.startsWith("@penguinharness/") && repository !== undefined
+      ? [{ short: name.slice("@penguinharness/".length), repository }]
+      : [];
+  });
+}
+
 /**
  * Each node's height in a dependency graph: 0 depends on nothing in it, and every other node sits
  * one above the highest it depends on. Nodes that depend on each other in a circle have no order
