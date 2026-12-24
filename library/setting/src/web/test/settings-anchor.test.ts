@@ -13,9 +13,14 @@
  * - Given a row that explains itself behind a mark before its control, then the control is focused,
  *   not the mark.
  * - Given a control that takes no focus (its part not on screen), then the next one is focused.
+ * - Given a picker that is invisible while its choices are on their way, when they are there, then
+ *   it is focused.
+ * - Given a slider whose handle is hidden until it is measured, when it is shown, then it is focused.
+ * - Given a page that grows once the setting has landed (its fold is still opening), then the
+ *   setting is placed again though it has not moved.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
  */
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { useSettingsAnchor } from "@prismshadow/penguin-library-setting/web/settings-anchor";
@@ -142,8 +147,76 @@ it("goes on to the next control when one takes no focus", async () => {
   expect(document.activeElement?.textContent).toBe("Shown");
 });
 
+it("takes it when a picker is shown whose choices were on their way", async () => {
+  // What is invisible takes no focus in a browser; jsdom does not know that.
+  const asShown = (el: HTMLElement | null) => {
+    if (el === null) return;
+    el.focus = () => {
+      if (!el.classList.contains("invisible")) HTMLElement.prototype.focus.call(el);
+    };
+  };
+  function Row({ choices }: { choices: boolean }) {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h("button", { ref: asShown, ...(choices ? {} : { className: "invisible" }) }, "Auto"),
+      ),
+    );
+  }
+  const row = await mount(h(Row, { choices: false }));
+  expect(document.activeElement).toBe(document.body);
+  await row.rerender(h(Row, { choices: true }));
+  await waitFor(() => focused() === "BUTTON");
+});
+
+it("takes it when a slider shows its handle, hidden until it is measured", async () => {
+  // What is invisible takes no focus in a browser; jsdom does not know that.
+  const asShown = (el: HTMLElement | null) => {
+    if (el === null) return;
+    el.focus = () => {
+      if (el.parentElement?.style.visibility !== "hidden") HTMLElement.prototype.focus.call(el);
+    };
+  };
+  function Row({ measured }: { measured: boolean }) {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h(
+          "div",
+          { style: measured ? {} : { visibility: "hidden" } },
+          h("input", { ref: asShown, type: "range" }),
+        ),
+      ),
+    );
+  }
+  const row = await mount(h(Row, { measured: false }));
+  expect(document.activeElement).toBe(document.body);
+  await row.rerender(h(Row, { measured: true }));
+  await waitFor(() => focused() === "INPUT");
+});
+
 it("leaves focus in a field that stays on screen", async () => {
   await inTheOtherPage(false);
   await run(() => setStage("ready"));
   expect(focused()).toBe("TEXTAREA");
+});
+
+it("places a row again while the page around it grows", async () => {
+  const placed = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  let height = 100;
+  const grows = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => height);
+  await mount(h(Limits, { read: true }));
+  const landed = placed.mock.calls.length;
+  height = 900;
+  await waitFor(() => placed.mock.calls.length > landed, 60);
+  placed.mockRestore();
+  grows.mockRestore();
 });

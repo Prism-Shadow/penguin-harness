@@ -5,11 +5,11 @@
  * or more pixels, whose `resize` brings the shell's new factor.
  *
  * - Given any step from 25 % to 500 %, the row's first button starts after the lights, by the same
- *   distance in the window's points and, zoomed in, by its focus ring's, and the lights are placed
+ *   distance in the window's points and, zoomed in, by the page's, and the lights are placed
  *   on that button's line, with the sidebar open and folded, and on the phone's bar where the zoom
  *   makes the page that narrow.
  * - Given the sidebar at the narrowest it can be dragged to, the card starts after back and
- *   forward; folded, the card starts under the lights.
+ *   forward and search; in both states it starts under the lights.
  * - Given a zoom step, everything on the row and the card's edges are at their new places in the
  *   first frame that shows it: nothing glides there under the lights.
  * - Given the sidebar's sheet on a phone-width page, its first row starts under the lights.
@@ -24,8 +24,9 @@ const BASE = process.env.BASE_URL;
 const WINDOW = { width: 1440, height: 900 };
 /** The lights' right edge in it: 16 in (packages/desktop/src/title-bar.ts), 60 wide on macOS 27. */
 const LIGHTS_END = 76;
-/** The first button's focus ring, in the page's pixels: 2 and its offset of 2. */
-const RING = 4;
+/** The air after them: as many of the window's points, or more of the page's pixels zoomed in
+ * (web-app/window-chrome.tsx). */
+const AIR = 17;
 /** Half their height. */
 const LIGHTS_HALF = 7;
 /** Electron's zoom steps: half a level each, 1.2 to the level's power, between Chromium's bounds. */
@@ -138,7 +139,7 @@ for (const folded of [false, true]) {
       const at = `${folded ? "folded" : "open"} at ${Math.round(zoom * 100)} %`;
       const frames = await zoomTo(page, zoom);
       const { first, line, last, card, placed } = frames.at(-1);
-      const start = LIGHTS_END + RING * Math.max(1, zoom);
+      const start = LIGHTS_END + AIR * Math.max(1, zoom);
       expect(Math.abs(first * zoom - start), `the first button, ${at}`).toBeLessThan(0.5);
       expect(Math.abs(placed - line) * zoom, `the lights' line, ${at}`).toBeLessThan(0.6);
       for (const [i, frame] of frames.entries()) {
@@ -146,9 +147,8 @@ for (const folded of [false, true]) {
         expect(now, `frame ${i}, ${at}`).toEqual({ css: frame.css, first, line, last, card });
       }
       if (card === null) continue;
-      // At 25 % the whole row is as high as the lights are.
-      if (folded && zoom > 0.3)
-        expect(card.top * zoom, at).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
+      expect(placed * zoom, `the lights' top, ${at}`).toBeGreaterThanOrEqual(LIGHTS_HALF);
+      expect(card.top * zoom, at).toBeGreaterThan(placed * zoom + LIGHTS_HALF);
       if (!folded) expect(card.left, `the card's edge, ${at}`).toBeGreaterThanOrEqual(last);
     }
   });
@@ -185,7 +185,7 @@ test("a page that fills the window takes the lights along", async ({ page }) => 
   await expect(page.locator('[data-slot="window-nav"]')).toHaveCount(0);
   const at100 = await page.evaluate(() => window.placedRow);
   expect(at100).toBeGreaterThan(LIGHTS_HALF);
-  // Narrower than a phone's, the page drops the gap over its row.
+  // As narrow as a phone, the row has a hairline under it, and its middle is that much higher.
   await page.setViewportSize(viewport(2));
   await expect.poll(() => page.evaluate(() => window.placedRow)).toBeLessThan(at100);
   await page.setViewportSize(viewport(0.5));

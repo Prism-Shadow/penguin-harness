@@ -17,8 +17,13 @@
  * time after which it stays within REST_DELTA of 1 with a speed under REST_SPEED (0.05 of the distance per second).
  * motion's own defaults (`restDelta` 0.01) would end visibly early on a 400px move, so this uses
  * 0.001: under half a pixel at that distance. The curve is
- * sampled every millisecond, then simplified (Ramer-Douglas-Peucker, tolerance 0.001 of the
- * distance) into the fewest `linear()` stops that keep that error.
+ * sampled every millisecond and written as the shortest `linear()` that stays within 0.001 of the
+ * distance (`linearEasing`).
+ *
+ * Over its own time a spring's curve depends on its damping ratio alone; stiffness only sets how
+ * long it takes. So a family's speeds with one ratio share the default's curve and keep their own
+ * duration. Sampled apart they differ by up to 0.011, all of it from where each is cut off as at
+ * rest (`fast` and `slow` meet REST_SPEED at another share of their time).
  *
  *   node scripts/gen-motion-tokens.mjs           write both files
  *   node scripts/gen-motion-tokens.mjs --check   write nothing; exit 1 when either is stale
@@ -56,6 +61,9 @@ const DT = 0.0001
 const REST_DELTA = 0.001
 const REST_SPEED = 0.05
 const TOLERANCE = 0.001
+/** The places a stop may stand at (every 0.5%), and how many points of the curve a line is held to. */
+const STOPS = 200
+const CHECKS = 400
 
 /** Positions at every millisecond until the spring rests, from 0 to 1 at rest. */
 export function simulate({ stiffness, dampingRatio }) {
@@ -82,43 +90,54 @@ export function simulate({ stiffness, dampingRatio }) {
   return { samples: samples.slice(0, ms + 1), ms, damping: c }
 }
 
-/** Ramer-Douglas-Peucker on (index, value) points, keeping the first and last. */
-function simplify(points, tolerance) {
-  const keep = new Uint8Array(points.length)
-  keep[0] = keep[points.length - 1] = 1
-  const stack = [[0, points.length - 1]]
-  while (stack.length) {
-    const [a, b] = stack.pop()
-    let worst = -1
-    let index = -1
-    for (let i = a + 1; i < b; i++) {
-      // Vertical distance to the chord: linear() interpolates value over time, so that is the error.
-      const t = (points[i][0] - points[a][0]) / (points[b][0] - points[a][0])
-      const d = Math.abs(points[i][1] - (points[a][1] + t * (points[b][1] - points[a][1])))
-      if (d > worst) {
-        worst = d
-        index = i
-      }
-    }
-    if (worst > tolerance) {
-      keep[index] = 1
-      stack.push([a, index], [index, b])
-    }
-  }
-  return points.filter((_, i) => keep[i])
-}
-
 const round = (n, places) => Number(n.toFixed(places))
 
+/** `0.5` as `.5`, the way it is written in the built sheet. */
+const width = (n) => String(n).replace(/^0(?=\.)/, "").length
+
+/**
+ * The shortest `linear()` whose straight lines stay within TOLERANCE of the samples. A stop stands
+ * at a multiple of half a percent and may lie beside the curve rather than on it: lines that cross
+ * the curve cover more of it than chords, whose error is all on one side. No stop lies further past
+ * the end than the spring goes: what slides 320px would stand beyond its place for some frames.
+ */
 export function linearEasing(samples) {
   const last = samples.length - 1
-  const pts = samples.map((v, i) => [i / last, v])
-  pts[last][1] = 1
-  const kept = simplify(pts, TOLERANCE)
-  const stops = kept.map(([t, v], i) =>
-    i === 0 || i === kept.length - 1 ? String(round(v, 3)) : `${round(v, 3)} ${round(t * 100, 1)}%`
-  )
-  return `linear(${stops.join(", ")})`
+  const curve = (t) => {
+    const i = Math.min(last - 1, Math.floor(t * last))
+    return samples[i] + (samples[i + 1] - samples[i]) * (t * last - i)
+  }
+  const at = Array.from({ length: CHECKS + 1 }, (_, i) => (i === CHECKS ? 1 : curve(i / CHECKS)))
+  const furthest = Math.max(1, Math.floor(Math.max(...samples) * 1000) / 1000)
+  const stops = [{ t: 0, v: 0, cost: 0 }]
+  for (let i = 1; i < STOPS; i++)
+    for (const beside of [0, -TOLERANCE, TOLERANCE]) {
+      const t = i / STOPS
+      const v = Math.min(round(curve(t) + beside, 3), furthest)
+      if (Math.abs(v - curve(t)) <= TOLERANCE)
+        stops.push({ t, v, cost: Infinity, add: width(v) + width(round(t * 100, 1)) + 3 })
+    }
+  stops.push({ t: 1, v: 1, cost: Infinity, add: 1 })
+  const holds = (a, b) => {
+    const slope = (b.v - a.v) / (b.t - a.t)
+    for (let i = Math.ceil(a.t * CHECKS); i <= b.t * CHECKS; i++)
+      if (Math.abs(a.v + slope * (i / CHECKS - a.t) - at[i]) > TOLERANCE + 1e-9) return false
+    return true
+  }
+  // The cheapest way to each stop, from left to right.
+  stops.forEach((a, i) => {
+    if (a.cost === Infinity) return
+    for (const b of stops.slice(i + 1))
+      if (b.t > a.t && a.cost + b.add < b.cost && holds(a, b)) {
+        b.cost = a.cost + b.add
+        b.from = a
+      }
+  })
+  const kept = []
+  for (let stop = stops.at(-1); stop; stop = stop.from) kept.unshift(stop)
+  if (kept[0].t !== 0) throw new Error("No linear() within the tolerance: use more STOPS")
+  const text = kept.map(({ t, v }) => (t === 0 || t === 1 ? String(v) : `${v} ${round(t * 100, 1)}%`))
+  return `linear(${text.join(", ")})`
 }
 
 function build() {
@@ -129,11 +148,12 @@ function build() {
     for (const [speed, spring] of Object.entries(speeds)) {
       const { samples, ms, damping } = simulate(spring)
       const overshoot = Math.max(...samples) - 1
+      const shared = speed !== "default" && spring.dampingRatio === speeds.default.dampingRatio
       css.push(
         `  /* ${family} ${speed}: stiffness ${spring.stiffness}, damping ratio ${spring.dampingRatio}; settles in ${ms}ms` +
           (overshoot > 0.0005 ? `, overshoots ${round(overshoot * 100, 1)}%` : "") +
           ` */`,
-        `  --ease-spring-${family}-${speed}: ${linearEasing(samples)};`,
+        `  --ease-spring-${family}-${speed}: ${shared ? `var(--ease-spring-${family}-default)` : linearEasing(samples)};`,
         `  --duration-spring-${family}-${speed}: ${ms}ms;`
       )
       entries.push(

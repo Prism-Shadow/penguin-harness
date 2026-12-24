@@ -49,7 +49,7 @@ export interface CompanyContextValue {
   /** The open organization's channels; null until the first listing arrives. */
   channels: OrgChannelItem[] | null;
   channelsError: ReactNode;
-  /** Unread and @me summed over the channels the user belongs to — the sidebar's and the rail's badges. */
+  /** Unread and @me summed over the channels the user belongs to — the sidebar's badges. */
   channelUnread: number;
   channelMentions: number;
   reloadChannels: () => Promise<void>;

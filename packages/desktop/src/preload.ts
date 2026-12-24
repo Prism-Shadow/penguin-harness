@@ -7,6 +7,7 @@
  *
  * - `minimize()`, `toggleMaximize()` and `close()`;
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
+ * - `isFullScreen()` and `onFullScreenChange(listener)`: macOS takes the traffic lights away there;
  * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
  * - `zoomFactor()` and `onZoomChange(listener)`: the page's zoom, which those lights do not take
@@ -49,39 +50,41 @@ import { noticeBridge } from "./notice-bridge.js";
 import { windowZoom } from "./window-zoom.js";
 import type { ZoomedPage } from "./window-zoom.js";
 
-let maximized = false;
-const listeners = new Set<(maximized: boolean) => void>();
-
-function adoptMaximized(next: boolean): void {
-  if (next === maximized) return;
-  maximized = next;
-  for (const listener of listeners) listener(next);
+/** A state of the window: what the shell last said of it, and who hears of the next change. */
+function windowState(changed: string, question: string) {
+  let now = false;
+  const listeners = new Set<(state: boolean) => void>();
+  const adopt = (value: unknown): void => {
+    const next = value === true;
+    if (next === now) return;
+    now = next;
+    for (const listener of listeners) listener(next);
+  };
+  ipcRenderer.on(changed, (_event, value: unknown) => adopt(value));
+  // A reload of a maximized window starts here, so the state is asked for once on every load.
+  ipcRenderer.invoke(question).then(adopt, () => undefined);
+  return {
+    is: (): boolean => now,
+    onChange: (listener: (state: boolean) => void): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
-ipcRenderer.on(WINDOW_CONTROL_CHANNEL.maximizedChanged, (_event, value: unknown) =>
-  adoptMaximized(value === true),
+const maximized = windowState(
+  WINDOW_CONTROL_CHANNEL.maximizedChanged,
+  WINDOW_CONTROL_CHANNEL.isMaximized,
 );
-// A reload of a maximized window starts here, so the state is asked for once on every load.
-ipcRenderer.invoke(WINDOW_CONTROL_CHANNEL.isMaximized).then(
-  (value: unknown) => adoptMaximized(value === true),
-  () => undefined,
+const fullScreen = windowState(
+  WINDOW_CONTROL_CHANNEL.fullScreenChanged,
+  WINDOW_CONTROL_CHANNEL.isFullScreen,
 );
-
-let vibrant = false;
-const vibrancyListeners = new Set<(vibrant: boolean) => void>();
-
-function adoptVibrant(next: boolean): void {
-  if (next === vibrant) return;
-  vibrant = next;
-  for (const listener of vibrancyListeners) listener(next);
-}
-
-ipcRenderer.on(WINDOW_MATERIAL_CHANNEL.vibrancyChanged, (_event, value: unknown) =>
-  adoptVibrant(value === true),
-);
-ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL.isVibrant).then(
-  (value: unknown) => adoptVibrant(value === true),
-  () => undefined,
+const vibrant = windowState(
+  WINDOW_MATERIAL_CHANNEL.vibrancyChanged,
+  WINDOW_MATERIAL_CHANNEL.isVibrant,
 );
 
 const send = (action: WindowControlAction) => (): void =>
@@ -106,34 +109,26 @@ const downloads = {
 };
 
 contextBridge.exposeInMainWorld("penguinMenu", menuBridge(ipcRenderer));
-contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer, process.platform));
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,
-  isMaximized: (): boolean => maximized,
-  onMaximizedChange: (listener: (maximized: boolean) => void): (() => void) => {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  },
+  isMaximized: maximized.is,
+  onMaximizedChange: maximized.onChange,
+  isFullScreen: fullScreen.is,
+  onFullScreenChange: fullScreen.onChange,
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
   ...windowZoom(webFrame, window, ipcRenderer),
   setVibrancy: (on: boolean): void =>
     ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setVibrancy, on === true),
-  isVibrant: (): boolean => vibrant,
+  isVibrant: vibrant.is,
   setAppearance: (mode: string): void => {
     if (mode === "light" || mode === "dark" || mode === "system")
       ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setAppearance, mode);
   },
-  onVibrancyChange: (listener: (vibrant: boolean) => void): (() => void) => {
-    vibrancyListeners.add(listener);
-    return () => {
-      vibrancyListeners.delete(listener);
-    };
-  },
+  onVibrancyChange: vibrant.onChange,
   ...(process.argv.includes(SECOND_WINDOW_ARGUMENT) ? {} : { downloads }),
 });
 

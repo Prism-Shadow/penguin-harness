@@ -154,7 +154,7 @@ export default function SystemCheck() {
                         <ItemDescription>{c.finding}</ItemDescription>
                       </ItemContent>
                       {c.action || c.details ? (
-                        <ItemActions className="max-sm:basis-full max-sm:pl-7">
+                        <ItemActions className="flex-wrap max-sm:basis-full max-sm:pl-7">
                           {c.details ? (
                             <CollapsibleTrigger
                               render={<Button variant="ghost" size="sm" className="group" aria-label={t.detailsOf(c.title)} />}

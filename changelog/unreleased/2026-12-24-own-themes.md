@@ -6,7 +6,7 @@
 
 [中文版](2026-12-24-own-themes.zh.md)
 
-Settings › Appearance › Customize now starts from the theme you use and lets you change its colors for light and dark, its fonts, its corners and its spacing. The app wears every change while you make it. Your themes stand among the others and are kept in your account.
+In Settings › Appearance, **Make or import** now starts from the theme you use and lets you change its colors for light and dark, its fonts, its corners and its spacing. The app wears every change while you make it. Your themes stand among the others and are kept in your account.
 
 ## Details
 

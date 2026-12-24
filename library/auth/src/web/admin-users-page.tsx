@@ -171,8 +171,13 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
           ))}
           {settled && (
             <Item size="sm">
-              <ItemMedia variant="icon">
-                <ControlIcon icon={UserPlusIcon} />
+              {/* Round as the people above it: the rows of one list have one kind of icon. */}
+              <ItemMedia>
+                <Avatar aria-hidden className="size-8">
+                  <AvatarFallback>
+                    <ControlIcon icon={UserPlusIcon} />
+                  </AvatarFallback>
+                </Avatar>
               </ItemMedia>
               <ItemContent>
                 <ItemTitle id={createId} className="font-normal">

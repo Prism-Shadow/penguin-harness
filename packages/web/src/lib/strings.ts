@@ -120,8 +120,6 @@ export const zh = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "最近一次对话",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
@@ -136,7 +134,7 @@ export const zh = {
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -608,9 +606,17 @@ export const zh = {
       terminal: "终端",
       editor: "编辑器",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "复制",
+      cut: "剪切",
+      paste: "粘贴",
+      selectAll: "全选",
+      quit: "退出",
+    },
     unbound: "未设置",
     /** The recorder button's tooltip. */
-    rebind: "更改快捷键",
+    rebind: "点按更改",
     record: "按下快捷键…",
     recordHint: "Esc 取消 · Backspace 清除",
     needsModifier: "需要配合 Ctrl 或 Alt（macOS 为 ⌘ 或 ⌃），Shift 只能与它们一起使用；或使用 F 键",
@@ -622,11 +628,16 @@ export const zh = {
     conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
+    /** On a folded group's name, while a key in it is taken twice. */
+    groupConflict: (n: number): string => `${n} 条，有重复的快捷键`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
     /** Said once above the list, beside the mark the rows it applies to carry. */
     browserCommonLegend:
       "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
+    systemReserved: "系统保留了这个组合，应用收不到",
+    /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
+    kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
   },
@@ -708,12 +719,14 @@ export const zh = {
             : `新终端会在上次的对话旁打开，位于 ${folder}。`,
         noConversation: "终端在对话旁打开，请先开始一个对话。",
         open: "新建终端",
+        gone: (title: string) => `“${title}”的终端在此期间已经关闭`,
       },
       "builtin-browser": {
         title: "没有打开的浏览器页面",
         beside: () => "浏览器会在上次的对话旁打开。",
         noConversation: "浏览器在对话旁打开，请先开始一个对话。",
         open: "打开浏览器",
+        gone: (title: string) => `“${title}”的浏览器页面在此期间已经关闭`,
       },
     },
     emptySessions: "未找到匹配的会话。",
@@ -740,12 +753,15 @@ export const zh = {
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
+    /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
+    moveAllToRight: "整个面板移到右侧",
+    moveAllToBottom: "整个面板移到下方",
     /** Boundary drag handle between a dock and the chat content (double-click resets). */
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
     /** Appended to it where this conversation has it open but the window has no room for it. */
-    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
+    rightDockKept: "此对话已打开，窗口较窄时暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
@@ -807,6 +823,26 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** In the confirm while a long delete runs, and once Stop is pressed. */
+    stop: "停止",
+    deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+    stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
+    /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
+    cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有回应：部分对话可能已删除，或还在删除。${reason}`,
+    /** After a delete that left some: used since they were picked, not deletable, or out of the archive by then. */
+    stayed: (kept: number, failed: number, gone = 0): string =>
+      [
+        kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
+        failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+        gone > 0 ? `${gone} 个对话已不在归档里，没有动` : "",
+      ]
+        .filter((part) => part !== "")
+        .join("。"),
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>
@@ -839,7 +875,26 @@ export const zh = {
       app: "应用",
       admin: "管理",
       extend: "扩展与开发",
+      // The eight pages' (settings-map.ts); General & updates stands alone under none.
+      personal: "个人",
+      agent: "Agent 与数据",
+      server: "管理",
     },
+    /** The eight pages, by purpose; a member's page is named by what it holds for them. */
+    pages: {
+      appearance: "外观",
+      chat: "对话与通知",
+      keyboard: "快捷键",
+      account: "账户与用户",
+      access: "Agent 权限",
+      storage: "存储与备份",
+      server: "服务端",
+      general: "通用与更新",
+    },
+    memberPages: { account: "账户", storage: "存储" },
+    /** A page's fold: what more of the same is under, and what is for experts. */
+    more: "更多",
+    advanced: "高级",
     /** A row's button to its sub-page. */
     configure: "设置",
     back: "后退",
@@ -861,8 +916,6 @@ export const zh = {
     updates: "软件更新",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
-    /** Conversations: the Trace import's file row. */
-    traceFile: "Trace 文件",
     /** Notifications: what this device lets the app do. */
     permission: "系统权限",
     permissionGranted: "已允许",
@@ -876,8 +929,6 @@ export const zh = {
       taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
-      text: "文字",
-      terminal: "终端",
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
@@ -896,9 +947,6 @@ export const zh = {
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
-      traceProject: "只列出你拥有的 Project。",
-      traceAgent: "导入的对话归到这个 Agent 名下。",
-      traceFile: "一个 .jsonl 文件，选好就开始导入。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
       cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
       costCenter: "查看用量和费用的明细。",
@@ -920,7 +968,7 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
-      "appearance.reset": "主题、强调色和字体回到默认，自定义主题会保留。",
+      "appearance.reset": "主题、强调色、字体和侧边栏透明度回到默认，自定义主题会保留。",
       "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
       "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
       "notice.undo": "出现带“撤销”的提示时可用。",
@@ -939,7 +987,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的 Project 菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -951,11 +999,11 @@ export const zh = {
       },
       conversations: {
         title: "对话与存储",
-        description: "不在侧栏的对话、它们在服务端占的空间，以及导入 Trace。",
+        description: "数据占的空间、不在侧栏的对话，以及导入对话记录。",
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
+        description: "界面语言、对话的显示方式，以及 Project 菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1050,18 +1098,22 @@ export const zh = {
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "按账号和平台分别保存。浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
+    shortcutsInfo: "按账号和平台分别保存。",
+    /** After it in a browser tab only. */
+    shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
-    /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "导入 Trace",
-    importTraceInfo:
-      "从其他部署导出的 .jsonl Trace 文件，会成为所选 Project 中所选 Agent 的一个对话。",
-    importTraceProject: "导入到 Project",
-    importTraceAgent: "导入到 Agent",
-    importTracePick: "选择文件",
+    /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
+    importTrace: "导入对话记录",
+    importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",
+    importTracePick: "选择文件…",
+    importTraceTo: "放进哪里？",
+    importTraceProject: "Project",
+    importTraceProjectHint: "只列出你拥有的 Project。",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "这个 Project 里没有可以放进去的 Agent。",
+    importTraceRun: "导入",
     importTraceRunning: "导入中…",
-    importTraceDone: (target: string) => `Trace 已导入到 ${target}`,
+    importTraceDone: (target: string) => `已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
@@ -1072,6 +1124,8 @@ export const zh = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
     proxyAddressPlaceholder: "系统代理",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced: "密码要写在「:」和「@」之间；用户名和密码里不能直接有 / ? # \\。",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1107,6 +1161,9 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -1279,6 +1336,14 @@ export const zh = {
       noProject: "请先打开一个项目：后端会安装到当前项目。",
     },
     theme: "主题",
+    /** Appearance, on a Mac: the desktop seen through the sidebar. Not the background picture's. */
+    sidebarClarity: {
+      title: "侧边栏透明度",
+      info: "桌面透出多少。只对这台 Mac 生效。",
+      opaque: "不透明",
+      default: "默认",
+      saveFailed: "无法保存侧边栏透明度，请检查这台 Mac 的剩余空间。",
+    },
     background: {
       title: "背景图片",
       info: "保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。",
@@ -1333,8 +1398,8 @@ export const zh = {
     customize: {
       title: "自定义主题",
       info: "只存你改过的，其余跟随原主题。",
-      start: "自定义",
-      startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
+      tile: "自定义或导入",
+      start: "自定义这个主题",
       mine: (base: string) => `我的，基于${base}`,
       row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
       edit: "编辑",
@@ -1344,8 +1409,7 @@ export const zh = {
       removeTitle: (name: string) => `删除“${name}”？`,
       removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
       exportTheme: "导出",
-      importTheme: "导入主题",
-      importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
+      importTheme: "导入主题文件…",
       imported: (name: string) => `已导入“${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
@@ -1405,9 +1469,6 @@ export const zh = {
     },
     themePacks: {
       title: "主题包",
-      /** The row that opens the packs' own page, as an admin and as a member may use it. */
-      manage: "导入、导出与移除",
-      view: "查看与导出",
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
@@ -1466,6 +1527,7 @@ export const zh = {
     ownFont: {
       choose: "其他字体",
       missing: "此设备上没有",
+      lacking: (names: string) => `此设备上没有${names}。`,
       title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
       search: "搜索字体",
       searchOrName: "搜索，或输入字体名",
@@ -1550,7 +1612,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -4678,8 +4740,12 @@ export const zh = {
     machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
+    /** A sub-page's way back (plugin sources, module requests). */
+    backToMarket: "回到插件市场",
+    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
+    cardMenu: (title: string) => cjk`${title} 的操作`,
+    details: "详情",
+    options: "选项",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7410,6 +7476,9 @@ export const zh = {
 
   usage: {
     title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
@@ -7785,8 +7854,6 @@ export const zh = {
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
       temporary: "临时",
-      /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
-      temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
       /** The Temporary group header's action: removes every entry at once; the sessions themselves are kept. */
       closeAllTemporary: "全部关闭",
@@ -7814,7 +7881,6 @@ export const zh = {
       employeesCount: (n: number): string => `${n} 位员工`,
       period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      refreshFailed: "刷新失败，显示的是上次读取的数据",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "使命",
       expand: "展开",
@@ -7954,7 +8020,6 @@ export const zh = {
       legend: "运行态图例",
       employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
-      refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
@@ -8045,7 +8110,6 @@ export const zh = {
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
-      loadFailed: (error: string): string => `日历加载失败：${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -8175,7 +8239,6 @@ export const zh = {
       move: "移动",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
-      loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -8243,7 +8306,6 @@ export const zh = {
       warnedAt: (at: string): string => `${at} 达到预警比例`,
       pausedAt: (at: string): string => `${at} 达到暂停比例`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode
@@ -8302,7 +8364,6 @@ export const zh = {
       unarchived: "已取消归档",
       archivedNotice: "这个频道已归档，只读。取消归档后才能继续发言。",
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
-      channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
@@ -8438,6 +8499,34 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "刷新失败，显示的是上次读取的数据",
+    usage: "无法加载成本数据",
+    machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥保险柜",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
+    agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
+    orgFinance: "无法加载财务数据",
+    orgChart: "无法加载组织图",
+    orgBoard: "无法加载工单看板",
+    orgCalendar: "无法加载日历",
+    orgEmployees: "无法加载员工列表",
+    orgTicket: "无法加载这个工单",
+    channelMessages: "无法加载这个频道的消息",
+    channel: "无法加载这个频道的信息",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

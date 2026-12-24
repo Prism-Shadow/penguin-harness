@@ -12,6 +12,7 @@ import {
   CommandItem,
   CommandList,
   Kbd,
+  KbdGroup,
   Separator,
   Sheet,
   SheetContent,
@@ -105,7 +106,7 @@ function SearchCommand() {
         <span className="sr-only sm:not-sr-only sm:truncate">{t.search}</span>
         {/* The shortcut is a hint, not part of the name: hidden from the accessibility tree so the
             visible label matches the accessible name (WCAG 2.5.3). It is announced by aria-keyshortcuts. */}
-        <Kbd aria-hidden className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
+        <KbdGroup aria-hidden className="ml-auto hidden sm:inline-flex"><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
         <Command filter={searchScore}>

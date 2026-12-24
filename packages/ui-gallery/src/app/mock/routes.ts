@@ -231,6 +231,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -247,6 +248,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -281,6 +283,21 @@ function costOf(day: Pick<UsageDay, "cacheRead" | "cacheWrite" | "output" | "pro
     (day.cacheRead * rate.cacheRead + day.cacheWrite * rate.cacheWrite + day.output * rate.output) /
     1_000_000
   );
+}
+
+/**
+ * The usage of a conversation that is not among the thirty days: the requests of its own records,
+ * as a server has it. Without it the header's cost is only the page's own estimate, which is there
+ * or not by whether a frame is drawn before the page hears that the conversation is idle.
+ */
+function requestsOf(store: DemoStore, sessionId: string) {
+  const provider = store.session(sessionId)?.provider ?? "";
+  return (store.transcript(sessionId)?.history ?? []).flatMap((record) => {
+    const payload = payloadOf(record);
+    if (payload?.type !== "token_usage") return [];
+    const { cache_read: cacheRead, cache_write: cacheWrite, output } = payload.request;
+    return [{ provider, cacheRead, cacheWrite, output, requests: 1 }];
+  });
 }
 
 export const router = new Router();
@@ -1578,6 +1595,7 @@ router
 router
   .get("/api/me/storage", ({ store }): StorageUsage => storageUsage(store))
   .post("/api/me/storage/refresh", ({ store }): StorageUsage => refreshStorage(store))
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/cleanup", ({ store, query }): StorageCleanupReview => {
     const days = Number(query.get("olderThanDays") ?? 7);
     return cleanupReview(store, Number.isInteger(days) && days >= 1 && days <= 3650 ? days : 7);
@@ -2277,7 +2295,8 @@ router
     "/api/projects/:projectId/usage/sessions/:sessionId",
     ({ store, params }): UsageSessionResponse => {
       const sessionId = params.sessionId ?? "";
-      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const recorded = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const days = recorded.length > 0 ? recorded : requestsOf(store, sessionId);
       if (days.length === 0) return { usage: null };
       const usage: NonNullable<UsageSessionResponse["usage"]> = {
         key: sessionId,

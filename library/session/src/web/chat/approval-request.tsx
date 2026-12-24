@@ -124,7 +124,7 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
  * and below, are in `em`, as the words grow with the text's size.
  */
 export const ANSWERS =
-  "@container/answers @max-[21em]/answers:[&_[data-slot=confirmation-action-key]]:hidden";
+  "@container/answers @max-[28em]/answers:[&_[data-slot=confirmation-action-key]]:hidden";
 
 /**
  * In the buttons' row while the start of `card` is above what is in sight: says so, and brings it.
@@ -157,7 +157,7 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
       size="sm"
       variant="outline"
       className={cn(
-        "me-auto rounded-full px-2.5 @min-[29em]/answers:px-3",
+        "me-auto rounded-full px-2.5 @min-[33em]/answers:px-3",
         !above && "invisible @min-[16em]/answers:hidden",
       )}
       onClick={() => {
@@ -171,7 +171,7 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
       }}
     >
       <ArrowUpIcon />
-      <span className="sr-only @min-[29em]/answers:not-sr-only">{S.chat.approvalStart}</span>
+      <span className="sr-only @min-[33em]/answers:not-sr-only">{S.chat.approvalStart}</span>
     </Button>
   );
 }

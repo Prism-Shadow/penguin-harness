@@ -11,6 +11,8 @@
  * - Given a company channel longer than the window, when the reader stands above its end, every
  *   line keeps its full ink as well; and when messages arrive meanwhile, the button that counts
  *   them is as wide as its label, not as the column.
+ * - Given an approval that comes while the reader stands further up, the button is there and leads
+ *   to it; while the approval's answers are in sight at the foot, no button lies on them.
  */
 import { test, expect, request } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
@@ -40,21 +42,29 @@ async function signIn(page, userId) {
   return api;
 }
 
-/** A conversation whose reply is several windows long, read to its end. */
-async function longConversation(page) {
-  const api = await signIn(page, "latestbutton");
-  const created = await page.request.post(`${api}/agents/default_agent/sessions`, { data: model });
-  expect(created.ok(), await created.text()).toBeTruthy();
-  const { sessionId } = (await created.json()).session;
+/** Starts a task in the conversation, as a message sent from another window does. */
+async function say(page, sessionId, text) {
   const task = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
-    data: { input: [{ type: "text", text: "scroll bounce test" }] },
+    data: { input: [{ type: "text", text }] },
   });
   expect(task.ok(), await task.text()).toBeTruthy();
+}
+
+/** A conversation whose reply is several windows long, read to its end; returns its id. */
+async function longConversation(page, settings = {}) {
+  const api = await signIn(page, "latestbutton");
+  const created = await page.request.post(`${api}/agents/default_agent/sessions`, {
+    data: { ...model, ...settings },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const { sessionId } = (await created.json()).session;
+  await say(page, sessionId, "scroll bounce test");
   await page.goto(`/chat/${sessionId}`);
   // Written to its end: until then the transcript still follows, and the newest lines fade in.
   await expect(page.locator(PANE).getByText(/^Paragraph 80\./)).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(`${PANE} [data-slot="message-footer"]`).last()).toBeVisible();
   await expect.poll(async () => (await look(page)).faded).toEqual([]);
+  return sessionId;
 }
 
 /** What the reader sees of the transcript's lines, and everything painted over them. */
@@ -83,7 +93,8 @@ const look = (page) =>
         if (r.bottom <= box.top + 1 || r.top >= foot.top || r.width < 1) continue;
         lines.push([Math.round(r.top), Math.round(r.bottom)]);
         const y = Math.min(r.top + r.height / 2, foot.top - 1);
-        if (y <= box.top) continue;
+        // A point is looked up by whole pixels, and the view's edge may lie between two.
+        if (y <= box.top + 1) continue;
         for (let x = r.left + 1; x < r.right; x += 6) {
           for (const el of document.elementsFromPoint(x, y)) {
             if (el.contains(node.parentElement) || node.parentElement.contains(el)) break;
@@ -175,6 +186,46 @@ test("the button moves no line as it comes, and is gone at the end", async ({ pa
   await expect
     .poll(() => view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
     .toBeLessThanOrEqual(1);
+});
+
+test("the button leads to an approval and never lies on its answers", async ({ page }) => {
+  const sessionId = await longConversation(page, { approvalMode: "always-ask" });
+  const view = page.locator(`${PANE} [data-find-region]`);
+  const button = page.locator(BUTTON);
+  await view.hover();
+  await page.mouse.wheel(0, -900);
+  await expect(button).toBeVisible();
+
+  // It comes below what the reader sees: the button stays, and goes there.
+  // (The mock goes on writing paragraphs in this conversation, unless asked for a background command.)
+  await say(page, sessionId, "background server test");
+  const answers = page.locator(`${PANE} [data-slot="confirmation-actions"]`);
+  await expect(answers).toBeAttached({ timeout: 30_000 });
+  await expect(answers).not.toBeInViewport();
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(answers).toBeInViewport({ ratio: 1 });
+  await expect(button).toHaveCount(0);
+
+  // Up from the end by the wheel, a little at a time: the answers go under the foot step by step.
+  await view.hover();
+  let inSight = 0;
+  for (;;) {
+    await page.mouse.wheel(0, -20);
+    await page.waitForTimeout(400);
+    const { left, under } = await view.evaluate((el) => ({
+      left: el.scrollHeight - el.scrollTop - el.clientHeight,
+      under:
+        el.querySelector('[data-slot="confirmation-actions"]').getBoundingClientRect().top -
+        el.getBoundingClientRect().bottom,
+    }));
+    expect(left, "away from the end").toBeGreaterThan(1);
+    if (under >= 0) break;
+    inSight++;
+    await expect(button, `${left} px from the end, the answers in sight`).toHaveCount(0);
+  }
+  expect(inSight, "positions with the answers at the foot").toBeGreaterThanOrEqual(3);
+  await expect(button, "answers under the foot").toBeVisible();
 });
 
 test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({

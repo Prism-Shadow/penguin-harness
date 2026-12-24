@@ -81,6 +81,10 @@
    guards this). */
 @source "../../../plugins/*/src/web/**/*.{ts,tsx}";
 @source "../../../library/*/src/web/**/*.{ts,tsx}";
+/* No tests: a class that only a test names is no part of the app. */
+@source not "../test";
+@source not "../e2e";
+@source not "../../../library/*/src/web/test";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
@@ -111,7 +115,7 @@
   }
   /* The desktop window's drag handle (index.html): a transparent strip across the window's top,
      zero tall in a browser, on every page — the sign-in page and a full-page Workbench draw no
-     top row of their own. In the app window it is the gap above the panes (window-chrome.css).
+     top row of their own.
      Anything clickable over it opts out with no-drag: the window's controls do. */
   .window-drag-strip {
     position: fixed;
@@ -161,10 +165,8 @@
       [data-top-row] > * > *,
       [data-dock-content] > :not([data-slot="dock-header"]),
       [data-slot="dock-header"] > *,
-      [data-slot="sidebar-content"][data-only] > *,
-      [data-fold-rows] > *,
-      [data-only="rail"],
-      .sidebar-row-fill > *
+      [data-slot="sidebar-content"] > *,
+      .sidebar-row > *
     ) {
     --sidebar-width: initial;
   }

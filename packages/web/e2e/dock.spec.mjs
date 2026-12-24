@@ -36,6 +36,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -127,7 +128,7 @@ async function pasteFromMenu(page) {
 
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
-  await page.getByTestId(`dock-toggle-${position}`).click();
+  await page.getByTestId(`dock-toggle-${position}`).filter({ visible: true }).click();
   // The other dock may be open on its own start page.
   await page
     .locator(`[data-testid="dock"][data-position="${position}"][data-open="true"]`)
@@ -395,6 +396,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   const middle = host.locator("[data-session-column]");
   const toolbar = host.locator("[data-session-toolbar]");
   const heading = toolbar.locator("[data-fold-title]");
+  const search = page.locator('[data-slot="window-nav"] button').last();
   const handle = host.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
   const right = dockAt(page, "right");
   const bottom = dockAt(page, "bottom");
@@ -425,8 +427,8 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(async () => {
-        const [app, column, bar, title, side, divider, lower] = await Promise.all(
-          [host, middle, toolbar, heading, right, handle, bottom].map(edges),
+        const [app, column, bar, title, side, divider, lower, nav] = await Promise.all(
+          [host, middle, toolbar, heading, right, handle, bottom, search].map(edges),
         );
         return Math.max(
           Math.abs(app.top - side.top),
@@ -435,10 +437,9 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
           Math.abs(bar.right - side.left),
           Math.abs(lower.right - side.left),
           Math.abs(column.left - app.left),
-          // Beside the folded sidebar the bar's box stays where it was, and the title reaches
-          // back out of it to the column's start.
+          // The title starts with the column, or after the window's buttons with the sidebar hidden.
           app.left - title.left,
-          title.left - app.left - 24,
+          title.left - Math.max(app.left, nav.right) - 24,
           // The divider lies over the edge: one grabs the line one sees.
           divider.left - side.left,
           side.left - divider.right,
@@ -485,7 +486,12 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     if (await nav.evaluate((el) => el.contains(document.activeElement))) break;
   }
   expect(await nav.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  await right.getByTestId("dock-fullscreen").click();
+  // The switches stand over it and still answer: its own puts it away, and brings it back docked.
+  const own = page.getByTestId("dock-toggle-right");
+  await own.click();
+  await expect(right).toHaveCount(0);
+  await own.click();
+  await expect(right).toHaveAttribute("data-state", "open");
   await expect(right).not.toHaveAttribute("data-fullscreen");
   await info.focus();
   await page.keyboard.press("Enter");
@@ -580,7 +586,7 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await input.press("Enter");
   await expect(page.getByText("Auth restored; hello again.", { exact: true })).toBeVisible();
   await openViaPicker(page, "right", "workspace");
-  await dockAt(page, "right").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "right"));
   const bottom = dockAt(page, "bottom");
   expect((await bottom.boundingBox()).height).toBeGreaterThan(24);
   await bottom.getByTestId("dock-fullscreen").click();
@@ -691,8 +697,8 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   const traceTab = `[data-tab-id=":app:session-tool/trace/${projectId}//${sessionId}"]`;
   await expect(right.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Header button: the whole dock (both tabs) onto the bottom edge.
-  await right.getByTestId("dock-move").click();
+  // From the "+" menu: the whole dock (both tabs) onto the bottom edge.
+  await moveDock(right);
   await expect(dockAt(page, "right")).toHaveCount(0);
   const bottom = dockAt(page, "bottom");
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
@@ -733,7 +739,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
 
   // Files from the bottom dock's start page, moved to the right edge, then Trace at the bottom.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(
     dockAt(page, "right").locator('[data-tab-id="workspace"][aria-selected="true"]'),
   ).toBeVisible();
@@ -799,7 +805,7 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
   await page.getByPlaceholder(/输入消息/).waitFor();
   // A Files panel tab on the right, which the stored arrangement keeps across the reloads below.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(dockAt(page, "right").locator('[data-tab-id="workspace"]')).toBeVisible();
   await page.keyboard.press("Control+Backquote");
   await expect(

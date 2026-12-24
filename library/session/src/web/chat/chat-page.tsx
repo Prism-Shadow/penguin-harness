@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Skeleton } from "@prismshadow/penguin-kit";
 import {
+  ListFailedState,
   NoProjectState,
   publishPageAgent,
   usePageWorkspace,
@@ -34,16 +35,25 @@ export function ChatPage() {
     [focused, projectId, pageAgentId, pageMachineId],
   );
   const ready = Boolean(projectId && (controller.draft || pageAgentId));
+  // Without the lists nobody knows which conversation was last, nor whose a named one is that isn't
+  // there; one still being looked for is waited for.
+  const looking =
+    controller.routeSessionPending &&
+    !controller.routeSessionOffline &&
+    controller.probeUnanswered === null;
+  const listFailure = looking ? null : controller.listFailure;
   // Skeleton → page cross-fades in one box that stays (DESIGN.md §Motion): the page fades in
   // where the skeleton was.
   const boxRef = useRef<HTMLDivElement>(null);
-  useSwapFade(boxRef, ready);
+  useSwapFade(boxRef, ready || listFailure !== null);
   // No Project at all is an answer, not a wait: the page says so and offers to create one.
   if (noProjects) return <NoProjectState />;
   return (
     <div ref={boxRef} className="h-full">
       {ready && projectId ? (
         <ChatPageBody controller={controller} projectId={projectId} focused={focused} />
+      ) : listFailure !== null ? (
+        <ListFailedState failure={listFailure} />
       ) : (
         <div className="p-6">
           <Skeleton className="h-6 w-64" />

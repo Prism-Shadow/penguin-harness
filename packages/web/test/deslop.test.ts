@@ -68,13 +68,12 @@ const POLICY: DeslopPolicy = {
 const ALLOWLIST: DeslopAllowlist = {
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
-  "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
   "library/setting/src/web/proxy-section.tsx": { 24: [1, "W10"] },
   "library/trace/src/web/traces/trace-panel.tsx": { 24: [1, "W10"] },
-  "lib/strings-en.ts": { 24: [21, "W10"] },
-  "lib/strings.ts": { 24: [21, "W10"] },
+  "lib/strings-en.ts": { 24: [20, "W10"] },
+  "lib/strings.ts": { 24: [20, "W10"] },
 };
 
 /**

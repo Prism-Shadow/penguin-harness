@@ -663,13 +663,29 @@ function useAnswers(
   return answers;
 }
 
-/** The sources without the items one before them lists already: a row stands in one group. */
-function listedOnce(sources: readonly SourceRows[], perSource: number): SourceRows[] {
+/**
+ * The sources without what one before them lists already, by its id or by the place it opens: a row
+ * stands in one group, and a place is offered once (the app Models, not also Settings' row for its
+ * page). A row that is on the page already (`standing`) stays, whichever group finds its place later.
+ */
+function listedOnce(
+  sources: readonly SourceRows[],
+  perSource: number,
+  standing: readonly PaletteItem[],
+): SourceRows[] {
   const taken = new Set<string>();
+  const stands = new Set(standing.map((item) => item.id));
+  const places = new Set(standing.flatMap((item) => item.place ?? []));
   return sources.map((source) => {
-    const items = source.items.filter((item) => !taken.has(item.id));
+    const items = source.items.filter(
+      ({ id, place }) =>
+        !taken.has(id) && (place === undefined || stands.has(id) || !places.has(place)),
+    );
     const own = items.length === source.items.length ? source : { ...source, items };
-    for (const item of listedOf(own, perSource)) taken.add(item.id);
+    for (const item of listedOf(own, perSource)) {
+      taken.add(item.id);
+      if (item.place !== undefined) places.add(item.place);
+    }
     return own;
   });
 }
@@ -758,34 +774,31 @@ const PaletteResults = memo(function PaletteResults({
   const held = recent && query.ready && stood.length === 0 && !leads();
   const pending = active.some((s) => answers.get(s.id)!.pending === true);
   const rowRem = rowHeight(finger, pixelsPerRem());
-  const arranged = arrangeSections(
-    listedOnce(
-      active.map((s) => {
-        const { items, of = 0 } = answers.get(s.id)!;
-        const heading =
-          of > items.length ? S.commandPalette.headings.ofMany(s.heading(), of) : s.heading();
-        const later = s.laterHeading?.();
-        return {
-          id: s.id,
-          heading,
-          items,
-          whole: s.recentOnly === true,
-          ...(later !== undefined ? { later } : {}),
-        };
-      }),
-      perSource,
-    ),
-    text,
-    {
-      perSource,
-      others: S.commandPalette.headings.others,
-      // What it leaves free belongs to the sources that have yet to answer.
-      ...(pending ? {} : { room: rowsIn(list.current?.height() ?? FULL_ROOM_REM, rowRem) }),
-      standing: stood.flatMap((e) =>
-        e.kind === "row" ? [{ section: e.section, id: e.item.id }] : [],
-      ),
-    },
+  const stoodRows = stood.filter((entry) => entry.kind === "row");
+  const once = listedOnce(
+    active.map((s) => {
+      const { items, of = 0 } = answers.get(s.id)!;
+      const heading =
+        of > items.length ? S.commandPalette.headings.ofMany(s.heading(), of) : s.heading();
+      const later = s.laterHeading?.();
+      return {
+        id: s.id,
+        heading,
+        items,
+        whole: s.recentOnly === true,
+        ...(later !== undefined ? { later } : {}),
+      };
+    }),
+    perSource,
+    stoodRows.map((row) => row.item),
   );
+  const arranged = arrangeSections(once, text, {
+    perSource,
+    others: S.commandPalette.headings.others,
+    // What it leaves free belongs to the sources that have yet to answer.
+    ...(pending ? {} : { room: rowsIn(list.current?.height() ?? FULL_ROOM_REM, rowRem) }),
+    standing: stoodRows.map((row) => ({ section: row.section, id: row.item.id })),
+  });
   const sections = held ? [] : arranged;
   const listed = sections.reduce((n, s) => n + s.items.length, 0);
   // What the count says. A few of everything while nothing is typed on All: those listed.
@@ -798,6 +811,10 @@ const PaletteResults = memo(function PaletteResults({
       total += known ?? items.length;
       more ||= open === true;
     }
+    // A place two groups found is one find. (Of an item two of them have, one says so in its `total`.)
+    for (const { id, items } of once)
+      for (const item of answers.get(id)!.items)
+        if (item.place !== undefined && !items.includes(item)) total -= 1;
     more ||= pending;
   }
 

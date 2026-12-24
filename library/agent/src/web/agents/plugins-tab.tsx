@@ -45,7 +45,6 @@ import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   Alert,
-  AlertAction,
   AlertDescription,
   Button,
   SearchInput,
@@ -76,7 +75,7 @@ import {
   useMachines,
   agentDisplayName,
   useProject,
-  failureNode,
+  ReadFailed,
   toldFailure,
   toastFailure,
 } from "@prismshadow/penguin-web/internal";
@@ -183,7 +182,7 @@ export function PluginsTab({
 
   const [lists, setLists] = useState<Lists | null>(null);
   // Only a read that failed with nothing to show renders inline; actions report in toasts.
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [importing, setImporting] = useState<ImportKind | null>(null);
   /** The Plugins sub-page's search: what is on screen, narrowed; not remembered. */
   const [query, setQuery] = useState("");
@@ -211,11 +210,9 @@ export function PluginsTab({
       // The Plugins page reads this server's library alone.
       if (machineId === null) pluginLibrary.accept(LIBRARY_KEY, library);
       setLists({ installed, workbenches, library: library.groups, stateDir: config.stateDir });
-      setError(null);
+      setFailed(null);
     } catch (e) {
-      if (asked.current === mine) {
-        setError(failureNode(e, { what: "an Agent's plugins could not be loaded" }));
-      }
+      if (asked.current === mine) setFailed({ cause: e });
     }
   }, [projectId, agentId, machineId, applySkills, applyHooks]);
 
@@ -419,7 +416,7 @@ export function PluginsTab({
 
   if (!projectId) return null;
 
-  const loading = lists === null && error === null;
+  const loading = lists === null && failed === null;
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
     <Button variant="outline" disabled={lists === null} onClick={() => setImporting(kind)}>
@@ -580,18 +577,16 @@ export function PluginsTab({
         </Alert>
       )}
 
-      {lists === null && error !== null && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="sm" onClick={() => void load()}>
-              {S.common.retry}
-            </Button>
-          </AlertAction>
-        </Alert>
+      {lists === null && failed !== null && (
+        <ReadFailed
+          title={S.readFailed.agentPlugins}
+          cause={failed.cause}
+          context={{ what: "an Agent's plugins could not be loaded" }}
+          onRetry={load}
+        />
       )}
 
-      {!(lists === null && error !== null) && body[subPage]()}
+      {!(lists === null && failed !== null) && body[subPage]()}
 
       {skillRows.modals}
       {hookRows.modals}

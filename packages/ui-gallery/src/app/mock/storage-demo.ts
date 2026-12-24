@@ -19,6 +19,7 @@ import type {
   StorageCleanupKind,
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageProjectUsage,
   StorageSessionRow,
   StorageSessionsResponse,
@@ -506,6 +507,17 @@ export function storageSessions(store: DemoStore, query: URLSearchParams): Stora
     total: rows.length,
     totalBytes: rows.reduce((n, row) => n + size(row), 0),
     truncated: rows.length > LIST_MAX,
+    asOf: new Date(store.f.now).toISOString(),
+  };
+}
+
+/** GET /api/me/storage/freeable: the review's and the old conversations' sums. */
+export function storageFreeable(store: DemoStore): StorageFreeable {
+  const { items } = cleanupReview(store, 7);
+  const old = storageSessions(store, new URLSearchParams({ olderThanDays: "30" }));
+  return {
+    temporary: { count: items.length, bytes: items.reduce((n, item) => n + item.bytes, 0) },
+    oldChats: { olderThanDays: 30, count: old.total, bytes: old.totalBytes },
   };
 }
 

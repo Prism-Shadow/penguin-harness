@@ -4,7 +4,6 @@ import {
   useLocale,
   S,
   COMPANY_NAV_KEYS,
-  OpenOnly,
   isOrgRoute,
   orgPagePath,
   parseOrgKey,
@@ -12,6 +11,7 @@ import {
 import type {
   ModeNavItem,
   ModeState,
+  NavBadge,
   SidebarMode,
   SidebarSection,
 } from "@prismshadow/penguin-web/internal";
@@ -89,17 +89,25 @@ export const companyMode: SidebarMode = {
   badge: { Node: CompanyBetaBadge, name: () => S.company.beta },
 };
 
+/** Messages wait in a channel of the list: what the organization's row says, for a hidden sidebar. */
+export const companyUnread: NavBadge = {
+  useNote: () => {
+    const { available, workMode, channelMentions, channelUnread } = useCompany();
+    if (!available || workMode !== "company" || channelUnread === 0) return null;
+    const text =
+      channelMentions > 0
+        ? S.company.channels.badgeMentions(channelMentions)
+        : S.company.channels.badgeUnread(channelUnread);
+    return { text, count: channelUnread, updates: false };
+  },
+};
+
 export const companySwitcher: SidebarSection = { Full: OrgSwitcher };
 
 function Channels({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
   // No organization to list: the create block, not an empty channel list.
-  if (navOrg === null)
-    return (
-      <OpenOnly>
-        <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />
-      </OpenOnly>
-    );
+  if (navOrg === null) return <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />;
   return (
     <ChannelSidebar
       projectId={navOrg.projectId}
@@ -109,7 +117,7 @@ function Channels({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export const companyChannels: SidebarSection = { Full: Channels, foldsInPlace: true };
+export const companyChannels: SidebarSection = { Full: Channels };
 
 function Desks({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
@@ -125,7 +133,7 @@ function Desks({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export const companyDesks: SidebarSection = { Full: Desks, foldsInPlace: true };
+export const companyDesks: SidebarSection = { Full: Desks };
 
 /**
  * The company-mode nav rows for the organization's contributed pages, with each page's

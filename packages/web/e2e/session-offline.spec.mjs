@@ -460,7 +460,7 @@ test("the dock wears the machine's cover over its panels while it is away, and d
     await expect(pane.locator(":scope > div[inert]")).toHaveCount(1);
     await expect(tab).not.toContainText("app:");
     expect(
-      await dock.getByTestId("dock-close").evaluate((button) => button.closest("[inert]") === null),
+      await dock.getByTestId("dock-add").evaluate((button) => button.closest("[inert]") === null),
     ).toBe(true);
 
     await hub.setConnected(true);

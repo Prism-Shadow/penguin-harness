@@ -108,8 +108,6 @@ export const en: Strings = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last chat",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
@@ -123,7 +121,7 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -526,9 +524,17 @@ export const en: Strings = {
       terminal: "the terminal",
       editor: "the editor",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select all",
+      quit: "Quit",
+    },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -541,12 +547,15 @@ export const en: Strings = {
     conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
       `Taken by "${other}" in ${surface}`,
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
     browserCommonLegend:
       "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
+    systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
@@ -623,12 +632,14 @@ export const en: Strings = {
             : `A new one starts in ${folder}, beside your last conversation.`,
         noConversation: "A terminal opens beside a conversation. Start one first.",
         open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
       },
       "builtin-browser": {
         title: "No open browser pages",
         beside: () => "A new one opens beside your last conversation.",
         noConversation: "A browser page opens beside a conversation. Start one first.",
         open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
       },
     },
     emptySessions: "No matching Sessions.",
@@ -651,9 +662,11 @@ export const en: Strings = {
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
+    moveAllToRight: "Move whole panel to the right",
+    moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
-    rightDockKept: "open here, hidden while the window is narrow",
+    rightDockKept: "Open in this chat, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -693,6 +706,27 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    stop: "Stop",
+    deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
+    stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
+    cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
+    deleteStopsRun: " It is running and will be stopped first.",
+    deleteUnanswered: (reason: string): string =>
+      `No answer: some chats may be gone, or still going. ${reason}`,
+    stayed: (kept: number, failed: number, gone = 0): string =>
+      [
+        kept > 0
+          ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
+          : "",
+        failed > 0
+          ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+        gone > 0
+          ? `${gone} ${gone === 1 ? "chat is" : "chats are"} no longer in the archive and ${gone === 1 ? "was" : "were"} left alone`
+          : "",
+      ]
+        .filter((part) => part !== "")
+        .join(". "),
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
@@ -718,7 +752,23 @@ export const en: Strings = {
       app: "App",
       admin: "Administration",
       extend: "Extensions & developer",
+      personal: "Personal",
+      agent: "Agents & data",
+      server: "Administration",
     },
+    pages: {
+      appearance: "Appearance",
+      chat: "Chat & notifications",
+      keyboard: "Keyboard",
+      account: "Account & users",
+      access: "Agent access",
+      storage: "Storage & backup",
+      server: "Server",
+      general: "General & updates",
+    },
+    memberPages: { account: "Account", storage: "Storage" },
+    more: "More",
+    advanced: "Advanced",
     configure: "Configure",
     back: "Back",
     forward: "Forward",
@@ -737,7 +787,6 @@ export const en: Strings = {
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     /** Conversations: the Trace import's file row. */
-    traceFile: "Trace file",
     permission: "System permission",
     permissionGranted: "Allowed",
     permissionDenied: "Denied",
@@ -750,8 +799,6 @@ export const en: Strings = {
       taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
-      text: "Text",
-      terminal: "Terminal",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -770,9 +817,6 @@ export const en: Strings = {
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       proxyProbe: "Checks the saved settings: save an edited address first.",
-      traceProject: "Lists only the Projects you own.",
-      traceAgent: "The imported conversation belongs to this Agent.",
-      traceFile: "A .jsonl file; the import starts as soon as you pick it.",
       createUser: "You set their initial password; they can change it once signed in.",
       cli: "Lets you drive this server with the penguin command in a terminal.",
       costCenter: "See usage and costs in detail.",
@@ -794,7 +838,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset":
-        "Theme, accent and fonts go back to the default. Your own themes are kept.",
+        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -808,7 +852,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether their account menu offers company mode.",
+      "Once it is open, each person decides under General whether their Project menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -821,12 +865,12 @@ export const en: Strings = {
       conversations: {
         title: "Conversations & storage",
         description:
-          "Chats not in the sidebar, the space they take on the server, and Trace import.",
+          "The space the data takes, chats not in the sidebar, and importing a conversation.",
       },
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
+          "The app’s language, how chats show their work, and whether your Project menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -923,18 +967,23 @@ export const en: Strings = {
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
+    shortcutsInfo: "Saved per account and per platform.",
+    shortcutsBrowserInfo:
+      "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "Import Trace",
+    importTrace: "Import a conversation",
     importTraceInfo:
-      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
-    importTraceProject: "Import into Project",
-    importTraceAgent: "Import into Agent",
-    importTracePick: "Choose file",
+      "A .jsonl file exported elsewhere. Choose the file first, then the Project and Agent it goes to.",
+    importTracePick: "Choose file…",
+    importTraceTo: "Where does it go?",
+    importTraceProject: "Project",
+    importTraceProjectHint: "Lists only the Projects you own.",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "This Project has no Agent it can go to.",
+    importTraceRun: "Import",
     importTraceRunning: "Importing…",
-    importTraceDone: (target: string) => `Trace imported into ${target}`,
+    importTraceDone: (target: string) => `Imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
@@ -945,6 +994,9 @@ export const en: Strings = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "System proxy",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced:
+      "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -987,6 +1039,8 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo: "Server-global, like the plugins themselves; a save applies at once, no restart.",
+    pluginSourcesInfo:
+      "The npm registry, the plugin indexes and the mirrors this whole server installs plugins from; a save applies at once.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -1149,6 +1203,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it on another browser and in the desktop app.",
@@ -1160,7 +1221,7 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      transparency: "Transparency",
+      transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
       position: "Alignment",
@@ -1199,8 +1260,8 @@ export const en: Strings = {
     customize: {
       title: "Custom theme",
       info: "Only what you change is saved. The rest follows the theme.",
-      start: "Customize",
-      startInfo: "Start from this theme and change its colors, fonts, corners and spacing.",
+      tile: "Make or import",
+      start: "Customize this theme",
       mine: (base: string) => `Yours, based on ${base}`,
       row: (count: number, base: string) =>
         `${count} ${count === 1 ? "change" : "changes"}. The rest follows ${base}.`,
@@ -1212,8 +1273,7 @@ export const en: Strings = {
       removeInfo: (base: string) =>
         `The app goes back to ${base}. You can undo this until you leave Appearance.`,
       exportTheme: "Export",
-      importTheme: "Import theme",
-      importInfo: "A small file with colors, sizes and font names. It holds no code.",
+      importTheme: "Import a theme file…",
       imported: (name: string) => `Imported “${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
@@ -1268,8 +1328,6 @@ export const en: Strings = {
     },
     themePacks: {
       title: "Theme packs",
-      manage: "Import, export and remove",
-      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1328,6 +1386,7 @@ export const en: Strings = {
     ownFont: {
       choose: "Other font",
       missing: "Not on this device",
+      lacking: (names: string) => `Not on this device: ${names}`,
       title: {
         latin: "Choose a Latin font",
         cjk: "Choose a Chinese font",
@@ -1422,7 +1481,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -4430,8 +4489,10 @@ export const en: Strings = {
     machineOutOfReach: (machine: string) => `${machine} (out of reach)`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "Settings",
+    backToMarket: "Back to Plugins",
+    cardMenu: (title) => `Actions for ${title}`,
+    details: "Details",
+    options: "Options",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7046,6 +7107,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   usage: {
     title: "Cost Center",
+    currencyInfo: "Every price is shown in it. Prices are stored in US dollars.",
+    currencyByLanguage: (sign) => `Follow language ${sign}`,
     today: "Today",
     last7d: "Last 7 days",
     total: "Total",
@@ -7426,7 +7489,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
       temporary: "Temporary",
-      temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
       agentMissing: "Agent deleted; its desk cannot be opened",
@@ -7453,7 +7515,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      refreshFailed: "The refresh failed; this is the last data read",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "Mission",
       expand: "Expand",
@@ -7600,7 +7661,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legend: "State legend",
       employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
-      refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
@@ -7709,7 +7769,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
-      loadFailed: (error: string): string => `Could not load the calendar: ${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -7837,7 +7896,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       move: "Move",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
-      loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -7910,7 +7968,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
       pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "Refresh failed; showing the last loaded data",
     },
     channels: {
       listTitle: "Channels",
@@ -7960,7 +8017,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unarchived: "Channel unarchived",
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
-      channelLoadFailed: "Could not load the channel",
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
@@ -8080,6 +8136,34 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "The refresh failed; this is the last data read",
+    usage: "Couldn't load the costs",
+    machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the vault",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
+    agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
+    orgFinance: "Couldn't load the finances",
+    orgChart: "Couldn't load the org chart",
+    orgBoard: "Couldn't load the ticket board",
+    orgCalendar: "Couldn't load the calendar",
+    orgEmployees: "Couldn't load the employees",
+    orgTicket: "Couldn't load this ticket",
+    channelMessages: "Couldn't load this channel's messages",
+    channel: "Couldn't load this channel's details",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
