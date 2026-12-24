@@ -9,6 +9,7 @@
  * - Given any choices, Undo in the top row puts the look back as it was when the page was opened.
  * - Given the keyboard, every control on the page stops whole inside it, and the arrow keys
  *   change the theme by its pictures.
+ * - Given a link to a setting that is folded away, or to the packs' old page, it is opened and shown.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
