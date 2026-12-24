@@ -6,9 +6,6 @@
  * - Given a default that lets more through, it is asked first: Cancel changes nothing.
  * - Given a phone's width, the defaults stand above the list, which shows the chosen one alone.
  * - Given a member, the list has the one column that holds for them and nothing to choose.
- *
- * The page is behind VITE_NEW_SETTINGS (packages/web/src/lib/settings-map.ts): on a build without
- * it these are skipped.
  */
 import { test, expect, request } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionUser } from "./auth.mjs";
@@ -52,7 +49,6 @@ async function open(page, as = ADMIN_ID, password = ADMIN_PASSWORD) {
   await login(page.request, as, password);
   await page.goto(`${BASE}/settings/access`);
   await expect(page.locator("h1").first()).toBeVisible();
-  test.skip(!page.url().endsWith("/settings/access"), "a build without the new Settings");
 }
 
 const card = (page) => page.locator('[data-settings-anchor="access-permissions"]');

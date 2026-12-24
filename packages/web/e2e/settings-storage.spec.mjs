@@ -40,7 +40,7 @@ test("the numbers arrive without moving the page, and the old chats open unselec
       await held;
     },
   );
-  await page.goto(`${BASE}/settings/conversations`);
+  await page.goto(`${BASE}/settings/storage`);
   const rows = ["temporary-files", "all-chats", "archived"].map((name) =>
     page.locator(`[data-settings-anchor="${name}"]`),
   );
@@ -71,7 +71,7 @@ test("a backup holds the parts chosen, and a restore only those still ticked", a
   page,
 }, info) => {
   const socket = await watchSocket(page);
-  await page.goto(`${BASE}/settings/backup`);
+  await page.goto(`${BASE}/settings/storage#backup`);
   const tile = (part) => page.locator(`[data-settings-anchor="backup-${part}"]`);
   await tile("plugins").click();
   await tile("traces").click();

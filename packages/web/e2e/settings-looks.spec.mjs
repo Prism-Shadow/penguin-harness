@@ -19,7 +19,10 @@ test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
 });
 
-/** Opens one Settings page with these preferences, at this width. */
+/** The App Center's page of the plugin sources, whose rows are Settings' own. */
+const SOURCES = "/plugins?view=sources";
+
+/** Opens one Settings page (or a page by its whole path) with these preferences, at this width. */
 async function open(page, path, { width = 1440, height = 1000, ...prefs } = {}) {
   await page.setViewportSize({ width, height });
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -30,8 +33,10 @@ async function open(page, path, { width = 1440, height = 1000, ...prefs } = {}) 
     textSize: "m",
     ...prefs,
   });
-  await page.goto(`${BASE}/settings/${path}`);
-  await expect(page.locator(`${PAGE} h1`).first()).toBeVisible({ timeout: 60_000 });
+  await page.goto(`${BASE}${path.startsWith("/") ? path : `/settings/${path}`}`);
+  await expect(page.locator(`:is(${PAGE}, [data-market-view]) h1`).first()).toBeVisible({
+    timeout: 60_000,
+  });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
 }
@@ -105,11 +110,11 @@ for (const { width, textSize, themeId } of [
   { width: 1440, textSize: "m", themeId: "github" },
   { width: 1440, textSize: "m", themeId: "doodle" },
 ]) {
-  test(`About: every button keeps its label on one line (${width}, ${textSize}, ${themeId})`, async ({
+  test(`General & updates: every button keeps its label on one line (${width}, ${textSize}, ${themeId})`, async ({
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "about", { width, textSize, themeId, lang });
+      await open(page, "general", { width, textSize, themeId, lang });
       const broken = await page
         .locator(`${PAGE} button`)
         .evaluateAll((buttons) =>
@@ -124,7 +129,7 @@ for (const { width, textSize, themeId } of [
 
 for (const themeId of THEMES) {
   test(`${themeId}, dark: a switch that is on is the stronger of the two`, async ({ page }) => {
-    await open(page, "general", { themeId, themeMode: "dark" });
+    await open(page, "chat", { themeId, themeMode: "dark" });
     const read = () =>
       page
         .locator(`${PAGE} [role=switch]`)
@@ -243,11 +248,11 @@ for (const width of [1440, 1024, 390, 320]) {
 }
 
 for (const width of [1440, 390, 320]) {
-  test(`About: the update row reads like every other row, and nothing is cut (${width})`, async ({
+  test(`General & updates: the update row reads like every other row, and nothing is cut (${width})`, async ({
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "about", { width, lang });
+      await open(page, "general", { width, lang });
       const at = await page.locator(PAGE).evaluate((root) => {
         const { box, lines } = window.look;
         const part = (row, slot) => row.querySelector(`[data-slot=${slot}]`);
@@ -282,7 +287,9 @@ for (const width of [1440, 390, 320]) {
   });
 }
 
-test("About: its sections stand as far apart as on every other page", async ({ page }) => {
+test("General & updates: its sections stand as far apart as on every other page", async ({
+  page,
+}) => {
   const gap = () =>
     page.locator(PAGE).evaluate((root) => {
       const [first, second] = [...root.querySelectorAll("[data-slot=inset-group]")].slice(-2);
@@ -290,7 +297,7 @@ test("About: its sections stand as far apart as on every other page", async ({ p
     });
   await open(page, "appearance");
   const usual = await gap();
-  await open(page, "about");
+  await open(page, "general");
   expect(Math.abs((await gap()) - usual)).toBeLessThan(1);
 });
 
@@ -303,8 +310,8 @@ for (const { width, ...prefs } of [
     page,
   }) => {
     for (const lang of ["zh", "en"]) {
-      await open(page, "plugins/sources", { width, lang, ...prefs });
-      const names = page.locator(`${PAGE} [data-slot=select-value]`);
+      await open(page, SOURCES, { width, lang, ...prefs });
+      const names = page.locator("[data-market-view] [data-slot=select-value]");
       await expect(names.first()).toBeVisible();
       const cut = await names.evaluateAll((all) =>
         all
@@ -327,7 +334,7 @@ test("Archived chats: both filters show their whole choice on a phone", async ({
     [320, "xl"],
     [320, "m"],
   ]) {
-    await open(page, "conversations/archived", { width, textSize, themeId: "doodle", lang: "en" });
+    await open(page, "storage/archived", { width, textSize, themeId: "doodle", lang: "en" });
     const filters = await page.locator(`${PAGE} [data-slot=select-value]`).evaluateAll((all) =>
       all.map((el) => ({
         cut: el.scrollWidth > el.clientWidth,
@@ -341,7 +348,7 @@ test("Archived chats: both filters show their whole choice on a phone", async ({
 });
 
 test("an address in a row's description is whole on a narrow phone", async ({ page }) => {
-  await open(page, "network", { width: 320, textSize: "xl", themeId: "doodle" });
+  await open(page, "server", { width: 320, textSize: "xl", themeId: "doodle" });
   const cut = await page
     .locator(`${PAGE} [data-slot=item-description]`)
     .evaluateAll((all) =>
@@ -351,8 +358,10 @@ test("an address in a row's description is whole on a narrow phone", async ({ pa
 });
 
 test("Plugin sources: a mirror's buttons stay together at any width", async ({ page }) => {
-  await open(page, "plugins/sources", { width: 320 });
-  const up = page.locator(`${PAGE} button`).filter({ has: page.locator("svg.lucide-chevron-up") });
+  await open(page, SOURCES, { width: 320 });
+  const up = page
+    .locator("[data-market-view] button")
+    .filter({ has: page.locator("svg.lucide-chevron-up") });
   await expect(up.first()).toBeVisible();
   for (let width = 320; width <= 720; width += 40) {
     await page.setViewportSize({ width, height: 1000 });
@@ -437,25 +446,29 @@ test("a select ends where the switches and buttons beside it end, and starts wit
   page,
 }) => {
   for (const width of [1440, 390]) {
-    await open(page, "general", { width });
-    const rows = await page
-      .locator(`${PAGE} [data-slot=select-trigger][data-variant=plain]`)
-      .evaluateAll((all) =>
-        all.map((trigger) => {
-          const { box, lines } = window.look;
-          const row = trigger.closest("[data-slot=item]");
-          const arrows = [...trigger.querySelectorAll("svg path")].map((p) => box(p).right);
-          return {
-            end:
-              Math.max(...arrows) -
-              (box(row).right - parseFloat(getComputedStyle(row).paddingRight)),
-            under: box(trigger).top >= box(row.querySelector("[data-slot=item-content]")).bottom,
-            start:
-              lines(trigger.querySelector("[data-slot=select-value]"))[0].left -
-              lines(row.querySelector("[data-slot=item-title]"))[0].left,
-          };
-        }),
-      );
+    const rows = [];
+    for (const path of ["general", "appearance"]) {
+      await open(page, path, { width });
+      const found = await page
+        .locator(`${PAGE} [data-slot=select-trigger][data-variant=plain]`)
+        .evaluateAll((all) =>
+          all.map((trigger) => {
+            const { box, lines } = window.look;
+            const row = trigger.closest("[data-slot=item]");
+            const arrows = [...trigger.querySelectorAll("svg path")].map((p) => box(p).right);
+            return {
+              end:
+                Math.max(...arrows) -
+                (box(row).right - parseFloat(getComputedStyle(row).paddingRight)),
+              under: box(trigger).top >= box(row.querySelector("[data-slot=item-content]")).bottom,
+              start:
+                lines(trigger.querySelector("[data-slot=select-value]"))[0].left -
+                lines(row.querySelector("[data-slot=item-title]"))[0].left,
+            };
+          }),
+        );
+      rows.push(...found);
+    }
     expect(rows.length).toBeGreaterThanOrEqual(2);
     for (const row of rows) {
       if (row.under) expect(Math.abs(row.start), `${width} start`).toBeLessThan(1.5);
@@ -466,9 +479,9 @@ test("a select ends where the switches and buttons beside it end, and starts wit
 
 test("on a phone a switch stays beside its text, on the card's end line", async ({ page }) => {
   for (const [path, width, textSize] of [
-    ["general", 390, "m"],
-    ["general", 390, "xl"],
-    ["network", 320, "m"],
+    ["chat", 390, "m"],
+    ["chat", 390, "xl"],
+    ["server", 320, "m"],
   ]) {
     await open(page, path, { width, textSize });
     const rows = await page.locator(`${PAGE} [role=switch]`).evaluateAll((all) =>
@@ -495,7 +508,7 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
 }) => {
   for (const [path, width] of [
     ["account", 460],
-    ["network", 460],
+    ["server", 460],
   ]) {
     await open(page, path, { width, lang: "en" });
     const field = await page
@@ -593,11 +606,11 @@ test("an answer that never comes does not take the rest of the page with it", as
     server.onMessage((message) => held || socket.send(message));
   });
   for (const [path, under] of [
-    ["network", "上传限制"],
-    ["users", "公司模式"],
+    ["server", "Agent API"],
+    ["account", "公司模式"],
   ]) {
     held = false;
-    await open(page, "account");
+    await open(page, "general");
     held = true;
     await page.evaluate((to) => {
       history.pushState(null, "", to);
@@ -651,9 +664,17 @@ for (const [name, scrolled, reducedMotion] of [
 
 for (const width of [1920, 1440, 1024]) {
   test(`no description ends on a scrap of a line (${width})`, async ({ page }) => {
-    test.slow(); // six pages
+    test.slow(); // seven pages
     const scraps = [];
-    for (const path of ["appearance", "conversations", "general", "sandbox", "plugins", "users"]) {
+    for (const path of [
+      "appearance",
+      "chat",
+      "account",
+      "access",
+      "storage",
+      "server",
+      "general",
+    ]) {
       await open(page, path, { width });
       scraps.push(
         ...(await page.locator(`${PAGE} [data-slot=inset-group] p`).evaluateAll((all) =>
@@ -727,20 +748,13 @@ for (const width of [1440, 390]) {
     hold = 600;
     const moved = {};
     for (const path of [
-      "usage",
-      "conversations",
       "general",
       "appearance",
-      "notifications",
+      "chat",
       "keyboard",
-      "device",
-      "users",
-      "sandbox",
-      "network",
-      "backup",
-      "plugins",
-      "developer",
-      "about",
+      "access",
+      "storage",
+      "server",
       "account",
     ]) {
       const found = await page.evaluate(async (to) => {
@@ -879,7 +893,7 @@ for (const [who, looks, categories] of [
       await ended;
       return { status: 200, body: answer };
     });
-    await open(page, "conversations", { height: 4000, ...looks });
+    await open(page, "storage", { height: 4000, ...looks });
     const boxes = () =>
       page.evaluate((root) => {
         const all = document.querySelectorAll(
@@ -910,16 +924,10 @@ for (const lang of ["zh", "en"]) {
   test(`a control beside its text leaves the text room, at every width between a phone and a desktop (${lang})`, async ({
     page,
   }) => {
-    test.slow(); // five pages at forty widths
+    test.slow(); // six pages at forty widths
     await open(page, "account", { lang });
     const squeezed = {};
-    for (const path of [
-      "account",
-      "appearance",
-      "network",
-      "plugins/sources",
-      "plugins/requests",
-    ]) {
+    for (const path of ["account", "appearance", "chat", "access", "storage", "server"]) {
       await page.evaluate((to) => {
         history.pushState(null, "", to);
         dispatchEvent(new PopStateEvent("popstate", { state: null }));

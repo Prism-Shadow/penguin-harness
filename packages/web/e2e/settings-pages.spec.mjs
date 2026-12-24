@@ -1,7 +1,7 @@
 /**
  * The Settings pages as they are laid out, in a browser.
  *
- * - Given any category or page under one, its top is the same: the icon at one size, centred on the
+ * - Given any page or page under one, its top is the same: the icon at one size, centred on the
  *   title and not on the line under it, the title at one size and one height.
  * - Given a page longer than the pane, at any width, the rows at its edges are faded, not cut:
  *   at the bottom from the start, under the bar once scrolled.
@@ -19,30 +19,24 @@ import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { mixedIconLists } from "./one-icon-kind.mjs";
 
 const BASE = process.env.BASE_URL;
-const BROWSER = "@penguinharness/browser-automation";
+/** A plugin with a page of its own, which the App Center opens. */
+const PLUGIN = "@penguinharness/computer-use";
 
 const PAGES = [
-  "account",
-  "usage",
-  "conversations",
-  "conversations/archived",
-  "conversations/storage/temporary-files",
-  "conversations/storage/old-chats",
-  "conversations/storage/all-chats",
-  "general",
   "appearance",
-  "notifications",
+  "appearance/customize",
+  "chat",
   "keyboard",
-  "users",
-  "sandbox",
-  "network",
-  "backup",
-  "plugins",
-  "plugins/sources",
-  "plugins/requests",
-  `plugins/${encodeURIComponent(BROWSER)}`,
-  "developer",
-  "about",
+  "account",
+  "access",
+  "storage",
+  "storage/archived",
+  "storage/storage/temporary-files",
+  "storage/storage/old-chats",
+  "storage/storage/all-chats",
+  "server",
+  "general",
+  `plugins/${encodeURIComponent(PLUGIN)}`,
 ];
 
 test.use({
@@ -167,7 +161,7 @@ test("what search finds is on screen once opened", async ({ page }) => {
   const field = page.locator('[data-sidebar] input[type="search"], [data-sidebar] input').first();
   for (const [word, anchor] of [
     ["头像", "avatar"],
-    ["系统权限", "notification-permission"],
+    ["通知", "notifications"],
     ["代理地址", "proxy-address"],
     ["每位用户运行的终端数", "limit-terminals"],
     ["单条消息附件合计", "upload-total"],
@@ -175,10 +169,10 @@ test("what search finds is on screen once opened", async ({ page }) => {
     ["GitHub", "links"],
     ["更新日志", "release-notes"],
     ["允许 Chrome 扩展连接", "chrome-extension"],
-    ["插件镜像", "field:plugin-mirrors.mirrors"],
     ["存储空间", "storage"],
     ["自定义主题", "customize"],
     // Behind a fold, which opens for it.
+    ["短工具名", "tool-aliases"],
     ["中文字体", "cjk-font"],
     ["代码字体", "code-font"],
     ["终端主题", "terminal-theme"],
@@ -198,7 +192,7 @@ test("what search finds is on screen once opened", async ({ page }) => {
 test("a storage cleanup is a page: linked to, left and come back to as it was", async ({
   page,
 }) => {
-  await page.goto(`${BASE}/settings/conversations#storage`);
+  await page.goto(`${BASE}/settings/storage#storage`);
   const row = page
     .locator('[data-settings-anchor="all-chats"]')
     .getByRole("button", { name: /^(管理全部对话|Manage all chats)$/ });
@@ -206,20 +200,20 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   const frame = frameOf(page);
   const before = await frame.evaluate((e) => e.scrollTop);
   await row.click();
-  await expect(page).toHaveURL(/\/settings\/conversations\/storage\/all-chats$/);
+  await expect(page).toHaveURL(/\/settings\/storage\/storage\/all-chats$/);
   const days = page.locator(
     '[data-slot="storage-review"]:not(:is([inert], [data-leaving]) *) input[type="number"]',
   );
   await days.fill("12");
   await page.goBack();
-  await expect(page).toHaveURL(/\/settings\/conversations#storage$/);
+  await expect(page).toHaveURL(/\/settings\/storage#storage$/);
   await expect.poll(() => frame.evaluate((e) => e.scrollTop)).toBeGreaterThanOrEqual(before - 1);
   await page.goForward();
   await expect(days).toHaveValue("12");
   await page.reload();
   await expect(page.locator('nav[data-slot="breadcrumb"] a')).toHaveAttribute(
     "href",
-    "/settings/conversations",
+    "/settings/storage",
   );
 });
 
@@ -236,12 +230,10 @@ test("Esc returns to where Settings was opened from, also after a reload", async
 
 test("every list has one kind of icon", async ({ page }) => {
   test.setTimeout(180_000);
-  // To come: the providers under the proxy test's own row.
-  const WAITING = ["network"];
   await page.goto(`${BASE}/settings/account`);
   let last = "";
   let marks = 0;
-  for (const path of PAGES.filter((p) => !WAITING.includes(p))) {
+  for (const path of PAGES) {
     await go(page, `/settings/${path}`);
     if (last !== "") await expect(titleOf(page)).not.toHaveText(last);
     last = await titleOf(page).innerText();
