@@ -233,7 +233,7 @@ export function useReplyParts({
       gapsRef.current = now;
       // A definition has made one block of all.
       if (now.some((gap) => gap.to > blocks.length)) return [];
-      return now.map((gap) => ({
+      return now.map((gap, index) => ({
         from: gap.from,
         to: gap.to,
         node: (
@@ -251,8 +251,10 @@ export function useReplyParts({
               onFound={() => drawAllRef.current()}
             />
             {/* Out of sight until the keyboard is on it, but always beside the text it goes on from:
-                the browser scrolls to where it is before it shows. */}
+                the browser scrolls to where it is before it shows. One of them is enough for Tab, as
+                each draws all; a screen reader meets every one on its way through the text. */}
             <Button
+              tabIndex={index === 0 ? undefined : -1}
               variant="outline"
               size="sm"
               className={`sr-only focus-visible:not-sr-only ${gap.from === 0 ? "bottom-2" : "top-2"} focus-visible:absolute`}
