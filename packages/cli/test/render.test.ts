@@ -1872,6 +1872,27 @@ describe("a2ui blocks (the Web App's components, printed as their text fallback)
   });
 });
 
+describe("Floe blocks", () => {
+  const reply =
+    'Two nights fit.\n\n<Card title="Hotel">\n  <Stat label="Total" value={2 * 180} format="usd" />\n</Card>\n\nBook it?';
+  const shown = "Two nights fit.\n\n**Hotel**\n\n- **Total**: $360\n\nBook it?\n";
+
+  it("print as text while the reply streams", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(partialText("start", ""));
+    for (let i = 0; i < reply.length; i += 5) r.handle(partialText("delta", reply.slice(i, i + 5)));
+    r.handle(partialText("stop", ""));
+    expect(stripAnsi(text())).toBe(shown);
+  });
+
+  it("print the same way from history", () => {
+    const { stream, text } = collector();
+    renderHistory([assistantText(reply)], stream, t);
+    expect(stripAnsi(text())).toBe(shown);
+  });
+});
+
 describe("user images: shown by their path line, the placeholder only for an image no line names", () => {
   const line = "[attached image: /data/scratchpad/s1/upload-0a1b2c3d.png]";
   const prompt = `what is this?\n\n${line}`;

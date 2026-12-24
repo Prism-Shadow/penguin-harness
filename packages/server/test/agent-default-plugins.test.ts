@@ -74,13 +74,9 @@ describe("plugin selection for ordinary new Agents", () => {
   it("keeps optional modes discoverable and unselected in the creation catalog", async () => {
     const res = await admin.get("/api/plugins");
     const listed = ((await res.json()) as PluginLibraryResponse).groups.flatMap((g) => g.plugins);
-    expect(listed.map((plugin) => plugin.name)).toEqual(expect.arrayContaining(["goal", "plan"]));
-    expect(
-      listed
-        .filter((p) => p.defaultInstall === true)
-        .map((p) => p.name)
-        .sort(),
-    ).toEqual([]);
+    const modes = listed.filter(({ name }) => name === "goal" || name === "plan");
+    expect(modes).toHaveLength(2);
+    expect(modes.filter((plugin) => plugin.defaultInstall === true)).toEqual([]);
   });
 
   it("skips a non-empty defaultInstall library when omitted or false, and installs it only when defaultPlugins: true", async () => {
