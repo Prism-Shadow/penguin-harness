@@ -22,8 +22,8 @@ import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
+  AnswerRoom,
   awaitedAnswer,
-  useAnswerRoom,
 } from "@prismshadow/penguin-library-session/web/chat/waiting-row";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -141,16 +141,22 @@ describe("while the model is silent", () => {
 
 describe("the row's room", () => {
   const observers = new Set<{ el: Element; tell: ResizeObserverCallback }>();
-  /** The browser lays the column out: tells who watches it how large its content is. */
+  /** The browser lays the column out: tells who asks or watches it how large its content is. */
   const layOut = (height: number, width = 720) =>
     act(async () => {
+      stands(height);
       for (const { el, tell } of [...observers])
         if (el === column()) {
-          const kept = parseFloat(column().style.minHeight) || 0;
-          const size = { blockSize: Math.max(height, kept), inlineSize: width };
+          const size = { blockSize: column().getBoundingClientRect().height, inlineSize: width };
           tell([{ target: el, borderBoxSize: [size] }] as never, null as never);
         }
     });
+  /** How tall the column's content is, before the browser has told any observer. */
+  const stands = (height: number) => {
+    const el = column();
+    el.getBoundingClientRect = () =>
+      ({ height: Math.max(height, parseFloat(el.style.minHeight) || 0) }) as DOMRect;
+  };
   const column = () => document.querySelector<HTMLElement>("[data-find-region] > div")!;
 
   beforeEach(() => {
@@ -190,31 +196,42 @@ describe("the row's room", () => {
     expect(column().style.minHeight).toBe("");
   });
 
-  it("stands before the answer's row looks at the page", async () => {
+  it("stands before anything of the update looks at the page", async () => {
     const seen: string[] = [];
-    function Answer() {
+    const look = (who: string) => seen.push(`${who} ${column().style.minHeight}`);
+    function Line({ name }: { name: string }) {
       useLayoutEffect(() => {
-        seen.push(column().style.minHeight);
-      }, []);
+        look(`${name} comes`);
+        return () => void look(`${name} goes`);
+      }, [name]);
       return null;
     }
     function View({ waiting }: { waiting: boolean }) {
       const viewport = useRef<HTMLDivElement>(null);
-      useAnswerRoom(viewport, waiting);
+      const name = waiting ? "row" : "answer";
       return createElement(
         "div",
         { ref: viewport, "data-find-region": "" },
-        createElement("div", null, waiting ? null : createElement(Answer)),
+        createElement("div", null, createElement(Line, { key: name, name })),
+        createElement(AnswerRoom, { viewport, waiting }),
       );
     }
     const view = await mount(createElement(View, { waiting: true }));
     await layOut(900);
+    seen.length = 0;
     await view.rerender(createElement(View, { waiting: false }));
-    expect(seen).toEqual(["900px"]);
+    expect(seen).toEqual(["row goes 900px", "answer comes 900px"]);
     await layOut(901);
     expect(column().style.minHeight).toBe("");
     await view.rerender(createElement(View, { waiting: true }));
     expect(column().style.minHeight).toBe("");
+  });
+
+  it("is kept for an answer that comes before the browser drew the row", async () => {
+    const view = await mount(stream([asked()], 1));
+    stands(900);
+    await view.rerender(stream([asked(), answer], 2));
+    expect(column().style.minHeight).toBe("900px");
   });
 
   it("is not kept in a conversation that never waited", async () => {
