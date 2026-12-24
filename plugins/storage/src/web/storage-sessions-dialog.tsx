@@ -17,14 +17,18 @@
  *   says how many that is. The foot's button names the count and the size, and waits while the rows
  *   are not yet those of the filters shown. It asks first (the count to type when it is more than
  *   ten), and what it asks is what goes, whatever the list does meanwhile. The archive page's batch
- *   delete (the one way a conversation is deleted) does it. A chat used since it was listed is kept.
+ *   delete (the one way a conversation is deleted) does it. A chat used since it was ticked is kept; a
+ *   server too old to tell is said to be, and nothing can be deleted.
  *   While many go, the dialog counts them and can stop; it is there again for a reader who left and
  *   came back. One message says how many went, and how many stayed and why, wherever the reader is
  *   by then; the list is read again. Deleting a chat does not move the measurement by itself, so a
  *   new one is asked for.
  */
 import { useEffect, useMemo, useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   Input,
   Select,
@@ -216,7 +220,9 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
 
   // The rows are those of the filters shown: not while a change of them waits or is being read.
   const olderThanDays = parseOlderDays(days);
+  const oldServer = state.list !== null && state.list.asOf === undefined;
   const settled =
+    !oldServer &&
     !state.loading &&
     state.error === null &&
     olderThanDays !== undefined &&
@@ -345,6 +351,12 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
               <p className="px-4 text-sm text-muted-foreground">
                 {S.storage.chats.loadFailed(state.error)}
               </p>
+            )}
+            {oldServer && (
+              <Alert variant="warning">
+                <TriangleAlertIcon />
+                <AlertDescription>{S.storage.chats.oldServer}</AlertDescription>
+              </Alert>
             )}
             {group === null ? (
               <ReviewEmpty>{S.storage.chats.empty}</ReviewEmpty>

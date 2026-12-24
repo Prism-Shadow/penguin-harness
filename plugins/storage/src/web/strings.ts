@@ -148,6 +148,9 @@ const zh = {
       truncated: (n: number): string => `只列出了前 ${n} 条`,
       empty: "没有符合条件的对话",
       loadFailed: (reason: string): string => `无法读取对话：${reason}`,
+      /** Instead of a delete, when the server doesn't say when it read the list. */
+      oldServer:
+        "服务器的版本较旧，分不清哪些对话在勾选之后又用过，所以这里不能删除。请先更新服务器。",
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
@@ -162,10 +165,10 @@ const zh = {
           o.deleted > 0 || o.kept + o.gone + o.failed + o.unsure === 0
             ? `已删除 ${o.deleted} 个对话`
             : "",
-          o.kept > 0 ? `${o.kept} 个又有了新活动，已保留` : "",
+          o.kept > 0 ? `${o.kept} 个在勾选之后有了变化，已保留` : "",
           o.gone > 0 ? `${o.gone} 个之前已被删除` : "",
           o.failed > 0 ? `${o.failed} 个没能删除，还在` : "",
-          o.unsure > 0 ? `${o.unsure} 个没有等到回应，可能已经删掉` : "",
+          o.unsure > 0 ? `${o.unsure} 个没有等到回应，可能已经删掉，也可能还在删除` : "",
           o.left > 0 ? `其余 ${o.left} 个没有动` : "",
         ]
           .filter((part) => part !== "")
@@ -306,6 +309,8 @@ const en: typeof zh = {
       truncated: (n: number): string => `Only the first ${n} are listed`,
       empty: "No chats match",
       loadFailed: (reason: string): string => `Could not read the chats: ${reason}`,
+      oldServer:
+        "This server is too old to tell which chats were used after you ticked them, so nothing can be deleted here. Update the server first.",
       confirmTitle: (n: number): string => (n === 1 ? "Delete chat?" : `Delete ${n} chats?`),
       confirmBody: (n: number, size: string): string =>
         n === 1
@@ -323,12 +328,16 @@ const en: typeof zh = {
               ? "Deleted 1 chat"
               : `Deleted ${o.deleted} chats`
             : "",
-          o.kept > 0 ? `${o.kept} ${o.kept === 1 ? "was" : "were"} used again and kept` : "",
+          o.kept > 0
+            ? `${o.kept} ${o.kept === 1 ? "has" : "have"} changed since you ticked ${o.kept === 1 ? "it" : "them"} and ${o.kept === 1 ? "was" : "were"} kept`
+            : "",
           o.gone > 0 ? `${o.gone} ${o.gone === 1 ? "was" : "were"} deleted already` : "",
           o.failed > 0
             ? `${o.failed} could not be deleted and ${o.failed === 1 ? "is" : "are"} still there`
             : "",
-          o.unsure > 0 ? `No answer came for ${o.unsure} more, which may be gone` : "",
+          o.unsure > 0
+            ? `No answer came for ${o.unsure} more, which may be gone or still being deleted`
+            : "",
           o.left > 0 ? `The other ${o.left} ${o.left === 1 ? "was" : "were"} left alone` : "",
         ]
           .filter((part) => part !== "")

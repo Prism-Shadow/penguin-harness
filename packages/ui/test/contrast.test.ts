@@ -595,6 +595,22 @@ const backdropSpread = (colors: readonly Rgba[]) =>
     }),
   );
 
+// The sidebar without the material, and the window's bar beside it (web's window-chrome.css).
+describe("the shell's quiet ink on the opaque chrome", () => {
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id);
+    if (theme === null) continue;
+    for (const mode of THEME_MODES) {
+      it(`${id} ${mode}: small words read`, () => {
+        const read = (name: TokenName) =>
+          parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "")!;
+        const seen = contrastRatio(read("--ui-shell-fg-muted-vibrant"), read("--ui-shell-field"));
+        expect(seen).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+});
+
 describe("the navigation column over the macOS material", () => {
   for (const id of THEME_IDS) {
     const theme = themeAnalysis(id);

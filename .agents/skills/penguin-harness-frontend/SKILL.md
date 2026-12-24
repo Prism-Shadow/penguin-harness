@@ -224,7 +224,8 @@ Kit Checks draws every page of the demo app and compares it with the commit your
 your change alters how a page looks, name the page in a commit message of the branch, on a line of
 its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
 `packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
-"Pictures" red; its log says where to look and prints the line to copy. Open each page it lists: one
+"Gallery and pictures" red; its log says where to look and prints the line to copy. On a topic branch
+that job runs only for a commit with `Final: yes` in its message. Open each page it lists: one
 you did not mean to change is a fault, not a name to add.
 
 A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
