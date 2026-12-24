@@ -127,6 +127,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SidebarMenuButton,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -1184,25 +1185,20 @@ export function WorkspaceFinder({
     onRemove?: () => void;
   }) => {
     const button = (
-      <Button
-        variant={active ? "secondary" : "ghost"}
-        size="sm"
+      <SidebarMenuButton
+        isActive={active}
         disabled={disabled}
         aria-current={active ? "true" : undefined}
         onClick={() => {
           setSidebarOpen(false);
           onClick();
         }}
-        className={cn(
-          "w-full justify-start font-normal",
-          active && "font-medium",
-          onRemove !== undefined && "pe-8",
-        )}
+        className={onRemove !== undefined ? "pe-8" : undefined}
       >
         <Icon className="text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         {extra}
-      </Button>
+      </SidebarMenuButton>
     );
     return (
       <li
@@ -1989,7 +1985,7 @@ export function WorkspaceFinder({
         finalFocus={finalFocus}
         // Full screen on a phone; a fixed-height window from sm up, so a long folder scrolls
         // inside the list instead of growing the dialog.
-        className="flex h-dvh max-w-full max-sm:max-h-dvh flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-160 sm:max-w-4xl sm:rounded-xl"
+        className="flex h-dvh max-w-full max-sm:max-h-dvh flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-142 sm:max-w-4xl sm:rounded-xl"
       >
         {/* What the folder is being chosen for, in words: the toolbar under it is any file
             manager's, and says nothing about what the choice does. */}
