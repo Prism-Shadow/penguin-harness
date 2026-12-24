@@ -10,7 +10,7 @@
  * address changes, lib/unsaved/navigation-guard.tsx). An address may name one option of the sources
  * (`#field:<group>.<name>`): the page lands on it as Settings does.
  */
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import {
   Button,
@@ -67,6 +67,12 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
     else void navigate(MARKET, { replace: true });
   };
   useEscapeLeaves(back);
+  // Opened from the market's menu, which goes with the market: the focus is on the way back.
+  const arrow = useRef<HTMLButtonElement>(null);
+  const takesFocus = fromMarket && location.hash === "";
+  useLayoutEffect(() => {
+    if (takesFocus) arrow.current?.focus({ preventScroll: true });
+  }, [takesFocus]);
   const root = useSettingsAnchor(location.hash.slice(1), location.key);
   const { title, info } =
     view === "sources"
@@ -81,6 +87,7 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
             <TooltipTrigger
               render={
                 <Button
+                  ref={arrow}
                   variant="ghost"
                   size="icon"
                   aria-label={S.plugins.backToMarket}

@@ -53,6 +53,7 @@
 import {
   Activity,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -60,6 +61,7 @@ import {
   useState,
   useTransition,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -375,12 +377,24 @@ export function PluginsPage() {
   const { view, machine } = useMarketView();
   const [seen, setSeen] = useState(view === null);
   if (view === null && !seen) setSeen(true);
+  // Back from a sub-page, whose arrow went with the focus: to the menu that opened it.
+  const header = useRef<HTMLElement>(null);
+  const last = useRef(view);
+  useEffect(() => {
+    const from = last.current;
+    last.current = view;
+    if (from === null || view !== null) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    header.current
+      ?.querySelector<HTMLElement>('[data-slot="page-header-actions"] [aria-haspopup="dialog"]')
+      ?.focus({ preventScroll: true });
+  }, [view]);
   if (view !== null && !isAdmin) return <Navigate replace to="/plugins" />;
   return (
     <>
       {seen && (
         <Activity mode={view === null ? "visible" : "hidden"}>
-          <Market shown={view === null} />
+          <Market shown={view === null} header={header} />
         </Activity>
       )}
       {view !== null && <MarketViewPage key={view} view={view} machine={machine} />}
@@ -403,7 +417,21 @@ function goesWithMarket(header: HTMLElement | null) {
 }
 
 /** The market: tabs, filter bar, plugin list/grid, dialogs. */
-function Market({ shown }: { shown: boolean }) {
+function Market({
+  shown,
+  header,
+}: {
+  shown: boolean;
+  /** Has the market's header while the market is on screen. */
+  header: RefObject<HTMLElement | null>;
+}) {
+  const headerRef = useCallback(
+    (el: HTMLElement | null) => {
+      header.current = el;
+      return goesWithMarket(el);
+    },
+    [header],
+  );
   useDocumentTitle(S.nav.plugins);
   const openView = useOpenMarketView();
   const navigate = useNavigate();
@@ -1926,7 +1954,7 @@ function Market({ shown }: { shown: boolean }) {
     <PageFrame>
       <>
         {shown && (
-          <PageHeader ref={goesWithMarket} hidden>
+          <PageHeader ref={headerRef} hidden>
             <PageHeaderContent>
               <PageHeaderTitle>
                 {S.plugins.pageTitle}

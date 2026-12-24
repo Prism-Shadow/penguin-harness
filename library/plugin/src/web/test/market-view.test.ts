@@ -7,7 +7,7 @@
  *   requests, each named by its title, with the market out of the page; a member at either address
  *   gets the market.
  * - Given a search in the market, opening the sources from the header's menu and going back leaves
- *   the search as it was. Opened by an address, the way back leads to the market too.
+ *   the search as it was; the focus is on the way back, then on the menu again. Opened by an address, the way back leads to the market too.
  * - Given requests that wait, the market says how many, and its action opens them.
  * - Given a plugin with settings of its own, its card has a menu whose Options open its page in
  *   Settings, and so does its detail; a plugin without any has no such entry.
@@ -177,10 +177,16 @@ describe("the market's sub-pages", () => {
     expect(whereIs(router)).toBe("/plugins?view=sources");
     expect(marketShown()).toBe(false);
     expect(marketHeader()?.hidden ?? true).toBe(true);
+    expect(document.activeElement).toBe(button(en.plugins.backToMarket));
     await waitFor(() => document.querySelector(".pk-page-header-menu") === null, 40);
     await click(button(en.plugins.backToMarket));
     await waitFor(marketShown, 40);
     expect(marketHeader()!.hidden).toBe(false);
+    const menu = marketHeader()!.querySelector(
+      '[data-slot="page-header-actions"] [aria-haspopup="dialog"]',
+    );
+    expect(menu).not.toBeNull();
+    await waitFor(() => document.activeElement === menu, 40);
     expect(whereIs(router)).toBe("/plugins");
     expect((field(en.plugins.searchPlaceholder) as HTMLInputElement).value).toBe("char");
     expect(row("tidy")).toBeNull();
