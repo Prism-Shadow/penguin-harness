@@ -85,6 +85,14 @@ describe("an old address", () => {
   });
 });
 
+describe("an old address with a query", () => {
+  it("keeps all of it", async () => {
+    await open("/settings/sandbox?machine=m1&x=1&x=2");
+    await waitFor(() => here() === "/settings/access");
+    expect(router.state.location.search).toBe("?machine=m1&x=1&x=2");
+  });
+});
+
 describe("a fold", () => {
   it("stays folded and says what is inside, and opens for a row in it", async () => {
     await open("/settings/server");
