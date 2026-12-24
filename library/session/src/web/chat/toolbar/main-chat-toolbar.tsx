@@ -138,14 +138,13 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 ate) the index moves up here as a menu, so navigation stays reachable. After the
                 stats: on a first visit the cost comes later than the messages, and in a narrow
                 window it would push this button aside. */}
-            {!railFit.shown && (
-              <OutlineMenuButton
-                entries={outline}
-                turnOffset={stream.outlineOffset}
-                scrollRef={streamScrollRef}
-                running={stream.taskState !== "idle"}
-              />
-            )}
+            <OutlineMenuButton
+              fit={railFit}
+              entries={outline}
+              turnOffset={stream.outlineOffset}
+              scrollRef={streamScrollRef}
+              running={stream.taskState !== "idle"}
+            />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

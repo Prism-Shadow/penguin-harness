@@ -68,6 +68,7 @@ const around = {
   hasPendingAnchorRestore: () => false,
   restoreEpoch: 0,
   preparePrependAnchor: () => {},
+  filledAbove: () => {},
   evenOutRef: { current: null },
 };
 
