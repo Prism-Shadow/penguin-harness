@@ -817,7 +817,8 @@ async function tryTyping(known, opener) {
         await page("Input.insertText", { text: typed });
         await wait(200);
         if (await inFrame("__look.landed()")) typing.tried++;
-        if (await emptied()) return blame(who);
+        // On a slow machine the field before may only now have had its effect.
+        if (await emptied()) return blame([...last.slice(-1), who].join(" or "));
         const problem = await inFrame(`__look.typed(${JSON.stringify(typed)})`);
         if (problem) add("typing", problem.key, problem.text);
       }
