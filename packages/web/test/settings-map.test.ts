@@ -102,7 +102,8 @@ describe("the table of what moved", () => {
     "plugins/@penguinharness/browser-automation#browser-links": "/settings/chat#browser-links",
     "plugins/@penguinharness/browser-automation#chromeExtension":
       "/settings/access#chromeExtension",
-    "plugins/@penguinharness/task-manager": "/tasks",
+    "plugins/@penguinharness/task-manager": "/tasks#collect",
+    "plugins/@penguinharness/task-manager#field:task-manager.collect": "/tasks#collect",
     "plugins/@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
     developer: "/settings/server#agent-api",
     "developer#version-engine": "/settings/server#version-engine",
