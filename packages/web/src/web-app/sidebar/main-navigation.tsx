@@ -23,7 +23,7 @@ import { isCurrentPath } from "./router-link";
 import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
 import { CornerDot } from "../../components/ui/corner-mark";
 import { noteLabel } from "../../lib/nav-note";
-import { DestinationIcon } from "./nav-icon";
+import { DestinationIcon, pageApp } from "./nav-icon";
 import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
 import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
@@ -36,6 +36,8 @@ interface NavEntryView {
   label: string;
   /** The page's icon, a registry name the sidebar draws in Kubai (nav-icon.tsx). */
   icon: string | undefined;
+  /** The app id whose drawing the row wears instead of `icon`, for a page that has one. */
+  app?: string | undefined;
   /**
    * The rows this entry carries below it (a page's `parent`), drawn indented under it. The folded
    * sidebar draws entries only, and lights the parent while a child is open.
@@ -111,7 +113,15 @@ export function createMainSidebarNavigation(
     const page = navPages.find((page) => page.key === key);
     if (page === undefined) return [];
     // A page names itself in the interface's language (PageData.title / titleZh).
-    return [{ key, to: page.path, label: pageTitle(page, locale), icon: page.icon ?? key }];
+    return [
+      {
+        key,
+        to: page.path,
+        label: pageTitle(page, locale),
+        icon: page.icon ?? key,
+        app: pageApp(key),
+      },
+    ];
   };
 
   /**
@@ -171,7 +181,7 @@ export function createMainSidebarNavigation(
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
    */
-  const renderNavEntry = ({ key, to, label, icon, children }: NavEntryView) => {
+  const renderNavEntry = ({ key, to, label, icon, app, children }: NavEntryView) => {
     if (to === null) {
       return (
         <SidebarMenuItem key={key}>
@@ -224,7 +234,7 @@ export function createMainSidebarNavigation(
           <RowFill
             icon={
               <>
-                <DestinationIcon name={icon} />
+                <DestinationIcon name={icon} app={app} />
                 {note !== null && (
                   <span data-only="rail" className="absolute inset-0">
                     <CornerDot />

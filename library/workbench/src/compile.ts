@@ -80,6 +80,25 @@ function readFromDisk(entry: string, source: Source): boolean {
   );
 }
 
+/** How a workbench's server code is checked and emitted, wherever it lies. */
+export function codeOptions(
+  ts: TypeScript,
+  nodeTypes: string | null,
+): import("typescript").CompilerOptions {
+  return {
+    strict: true,
+    noEmitOnError: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    esModuleInterop: true,
+    forceConsistentCasingInFileNames: true,
+    skipLibCheck: true,
+    // Node's declarations and nothing else from any `@types`, wherever the server was started.
+    ...(nodeTypes !== null ? { typeRoots: [nodeTypes], types: ["node"] } : { types: [] }),
+  };
+}
+
 /**
  * Type-checks the workbench and emits it. The files read are `source`, the bytes the folder's
  * revision was taken from, so an edit made meanwhile never ends up under an older revision.
@@ -103,20 +122,7 @@ export function compileWorkbench(
     );
   }
   const outDir = path.join(dir, BUILD_DIR, revision);
-  const options: import("typescript").CompilerOptions = {
-    strict: true,
-    noEmitOnError: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    esModuleInterop: true,
-    forceConsistentCasingInFileNames: true,
-    skipLibCheck: true,
-    // Node's declarations and nothing else from any `@types`, wherever the server was started.
-    ...(nodeTypes !== null ? { typeRoots: [nodeTypes], types: ["node"] } : { types: [] }),
-    rootDir: dir,
-    outDir,
-  };
+  const options = { ...codeOptions(ts, nodeTypes), rootDir: dir, outDir };
   const checkFile = path.join(dir, CHECK_FILE);
   const same = (file: string) => path.resolve(file) === checkFile;
   const host = ts.createCompilerHost(options);
