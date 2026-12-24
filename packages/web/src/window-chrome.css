@@ -866,10 +866,13 @@ body {
       min-height: 0;
       padding-block: 0;
     }
-    /* What a plugin's page draws itself is not taller than the row's own either. */
+    /* What a plugin draws itself is no taller than the row's own either, whatever it says of itself. */
     & :is(button, select, input, [role="button"]) {
-      min-height: 0;
-      max-height: var(--row-control);
+      min-height: 0 !important;
+      max-height: var(--row-control) !important;
+      &:not([class*="pk-"]) {
+        padding-block: 0 !important;
+      }
     }
     & [class*="pk-button-size-icon"] {
       width: var(--row-control) !important;
