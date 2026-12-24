@@ -29,7 +29,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   benchmarksDir,
   requestBegin,
@@ -633,6 +633,32 @@ describe("the Storage page", () => {
         .status,
     ).toBe(400);
     t.deps.manager.abortTask(busy);
+  });
+
+  it("deletes the rest when one chosen Session cannot be deleted, and names that one", async () => {
+    const client = await admin();
+    const [first, stuck, last] = [
+      await seed({ daysAgo: 40, prompt: "first" }),
+      await seed({ daysAgo: 40, prompt: "stuck" }),
+      await seed({ daysAgo: 40, prompt: "last" }),
+    ];
+    const { asOf } = await list(client);
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      if (id === stuck) throw new Error("the row would not go");
+      deleteById(id);
+    });
+    const sessionIds = [first, stuck, last];
+    const answer = await json(
+      client.post("/api/me/archived-sessions/delete", { sessionIds, until: asOf }),
+    );
+    expect(answer).toMatchObject({ done: 2, missing: [], failed: [stuck] });
+    expect(sessionIds.map((id) => sessionsRepo.findById(id) !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {

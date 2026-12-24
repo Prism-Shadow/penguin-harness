@@ -112,7 +112,7 @@ Sign-in, sign-out, account claiming, and the current user's password, profile, p
 | GET | `/api/me/archived-sessions/groups` | The groups of [Settings › Archived chats](/settings#archived-chats): `?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
 | GET | `/api/me/archived-sessions` | One group's archived Sessions: `?projectId=&workspace=&limit=&before=&q=&source=` → `{sessions, hasMore}` |
 | POST | `/api/me/archived-sessions/unarchive` | Unarchives Sessions: `{sessionIds}` or `{filter}` → `{done, missing}` |
-| POST | `/api/me/archived-sessions/delete` | Deletes Sessions: `{sessionIds}` or `{filter}` → `{done, missing}`; with `until` beside `sessionIds`, Sessions used since then or in use now stay and are named in `kept` |
+| POST | `/api/me/archived-sessions/delete` | Deletes Sessions: `{sessionIds}` or `{filter}` → `{done, missing}`; with `until` beside `sessionIds`, Sessions used since then or in use now stay and are named in `kept`, and ones that could not be deleted in `failed` |
 | GET | `/api/me/storage` | The figures of [Settings › Storage](/settings#storage): bytes by category, per Project and agent, and the whole data root for an admin |
 | POST | `/api/me/storage/refresh` | Measures again; answers as `GET /api/me/storage` does |
 | GET | `/api/me/storage/cleanup` | What can be removed safely now: `?olderThanDays=` → `{measuredAt, olderThanDays, items}` |

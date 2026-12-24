@@ -1,6 +1,6 @@
 /**
  * What both Storage reviews share at the bottom: the foot — what is chosen, and the one destructive
- * button, off while nothing is chosen or a delete runs — and the confirmation it opens. Their words
+ * button, off while nothing is chosen, the list is not settled or a delete runs — and the confirmation it opens. Their words
  * are each review's own, since each says what goes. The foot is a card under the page, outside what
  * scrolls (`SettingsPageProps.foot`).
  */
@@ -34,6 +34,7 @@ export function ReviewFoot({
   status: string;
   /** The button's words. */
   label: string;
+  /** Nothing can be deleted now: a delete runs, or the rows are not the ones asked for yet. */
   busy: boolean;
   onDelete: () => void;
 }) {

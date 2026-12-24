@@ -131,6 +131,7 @@ const zh = {
       deleteChosen: (n: number, size: string): string =>
         n === 0 ? "删除对话" : `删除 ${n} 个对话（${size}）`,
       confirmDelete: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
+      pinned: "已置顶",
       archived: "已归档",
       running: "正在运行",
       truncated: (n: number): string => `只列出了前 ${n} 条`,
@@ -140,16 +141,20 @@ const zh = {
       confirmBody: (n: number, size: string): string =>
         `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
       /** The toast after a delete: what went, what was kept because it was used again, what was gone already. */
-      outcome: (deleted: number, kept: number, gone: number): string =>
+      outcome: (deleted: number, kept: number, gone: number, failed: number): string =>
         [
-          deleted > 0 || kept + gone === 0 ? `已删除 ${deleted} 个对话` : "",
+          deleted > 0 || kept + gone + failed === 0 ? `已删除 ${deleted} 个对话` : "",
           kept > 0 ? `${kept} 个又有了新活动，已保留` : "",
           gone > 0 ? `${gone} 个之前已被删除` : "",
+          failed > 0 ? `${failed} 个没能删除，还在` : "",
         ]
           .filter((part) => part !== "")
           .join("。"),
       /** The same, when a request failed on the way: what stopped the rest. */
       stopped: (done: string, reason: string): string => `${done}。其余的没有删完：${reason}`,
+      /** The same, when the request broke off and nobody can say how far it came. */
+      brokeOff: (done: string | null, reason: string): string =>
+        `${done === null ? "" : `${done}。`}删除中断，有些对话可能已经删掉了：${reason}`,
     },
   },
 
@@ -277,6 +282,7 @@ const en: typeof zh = {
       deleteChosen: (n: number, size: string): string =>
         n === 0 ? "Delete chats" : `Delete ${n === 1 ? "1 chat" : `${n} chats`} (${size})`,
       confirmDelete: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
+      pinned: "Pinned",
       archived: "Archived",
       running: "Running",
       truncated: (n: number): string => `Only the first ${n} are listed`,
@@ -287,20 +293,25 @@ const en: typeof zh = {
         n === 1
           ? `The chat will be deleted with its Trace, scratchpad and subagents, freeing about ${size}. This can't be undone.`
           : `These ${n} chats will be deleted with their Traces, scratchpads and subagents, freeing about ${size}. This can't be undone.`,
-      outcome: (deleted: number, kept: number, gone: number): string =>
+      outcome: (deleted: number, kept: number, gone: number, failed: number): string =>
         [
-          deleted > 0 || kept + gone === 0
+          deleted > 0 || kept + gone + failed === 0
             ? deleted === 1
               ? "Deleted 1 chat"
               : `Deleted ${deleted} chats`
             : "",
           kept > 0 ? `${kept} ${kept === 1 ? "was" : "were"} used again and kept` : "",
           gone > 0 ? `${gone} ${gone === 1 ? "was" : "were"} deleted already` : "",
+          failed > 0
+            ? `${failed} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+            : "",
         ]
           .filter((part) => part !== "")
           .join(". "),
       stopped: (done: string, reason: string): string =>
         `${done}. The rest did not finish: ${reason}`,
+      brokeOff: (done: string | null, reason: string): string =>
+        `${done === null ? "" : `${done}. `}Deleting broke off, and some of the chats may be gone: ${reason}`,
     },
   },
 

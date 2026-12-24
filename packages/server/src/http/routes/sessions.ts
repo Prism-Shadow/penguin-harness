@@ -2521,6 +2521,8 @@ export class SessionApiRoutes {
               projectId: row.projectId,
             } satisfies SessionServiceEvent),
           ),
+        deleteFailed: ({ projectId, agentId, sessionId }, err) =>
+          this.errors.record({ source: "session", err, ctx: { projectId, agentId, sessionId } }),
         statusOf: (sessionId) => manager.statusOf(sessionId),
         sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
         notifyProjectUsers: (projectId, event) =>

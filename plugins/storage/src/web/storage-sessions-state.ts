@@ -9,8 +9,10 @@
  * - Nothing is chosen until the person chooses it: a delete here is for good. A running Session is
  *   listed but cannot be chosen. A read again keeps the choice on the rows it still lists that are
  *   not running, and drops the rest.
- * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), takes those
- *   rows off the list at once, then reads it again.
+ * - What a delete is asked about is fixed when it is asked (`ask`): the ids, their size and when the
+ *   list was read. There is nothing to ask while a list is on its way or could not be read.
+ * - Deleting sends exactly those ids, at most 500 per request (the route's cap), takes them off the
+ *   list at once, then reads it again; it is busy until that has landed.
  *
  * A vanilla store, so the dialog's behaviour runs in Node against the fetch fake.
  */
@@ -21,7 +23,7 @@ import type {
   StorageSessionSort,
   StorageSessionsResponse,
 } from "../types";
-import { apiErrorText } from "@prismshadow/penguin-web-plugin";
+import { ApiError, apiErrorText } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 
 /** Ids one batch request may name (the route's own cap). */
@@ -65,6 +67,14 @@ export interface SessionsState {
   busy: boolean;
 }
 
+/** What the person is asked to delete, as it stood when they were asked. */
+export interface AskedDelete {
+  ids: readonly string[];
+  bytes: number;
+  /** When the list they were chosen from was read. */
+  until: string | undefined;
+}
+
 /** What a delete did, in full: one message says all of it. */
 export interface RemoveOutcome {
   deleted: number;
@@ -72,8 +82,15 @@ export interface RemoveOutcome {
   kept: number;
   /** Not there any more: deleted elsewhere meanwhile. */
   gone: number;
+  /** Still there: the server could not delete them. */
+  failed: number;
   /** Why the rest was not deleted, when a request failed. */
-  failure?: { reason: string; error: unknown };
+  failure?: {
+    reason: string;
+    error: unknown;
+    /** The request broke off without a refusal: some of what it named may be gone. */
+    unsure: boolean;
+  };
 }
 
 export interface SessionsStoreState extends SessionsState {
@@ -81,8 +98,10 @@ export interface SessionsStoreState extends SessionsState {
   load: (filters: SessionFilters) => Promise<void>;
   /** Sets the choice; a running Session is never in it. */
   setSelected: (next: ReadonlySet<string>) => void;
-  /** Deletes the chosen Sessions that nobody used since they were listed; null when none is chosen. */
-  remove: () => Promise<RemoveOutcome | null>;
+  /** The chosen Sessions, to be asked about; null when none is chosen or the list is not there. */
+  ask: () => AskedDelete | null;
+  /** Deletes those of `asked` that nobody used since they were listed. */
+  remove: (asked: AskedDelete) => Promise<RemoveOutcome>;
   /** Drops the answers still on their way (the dialog is closing). */
   dispose: () => void;
 }
@@ -142,12 +161,20 @@ export function createSessionsStore() {
       setSelected: (next) =>
         set({ selected: choosable(get().list?.sessions ?? [], (id) => next.has(id)) }),
 
-      remove: async () => {
-        const ids = chosenSessions(get()).map((row) => row.sessionId);
-        const until = get().list?.asOf;
-        if (ids.length === 0) return null;
+      ask: () => {
+        const { list, loading, error } = get();
+        const rows = chosenSessions(get());
+        if (list === null || loading || error !== null || rows.length === 0) return null;
+        return {
+          ids: rows.map((row) => row.sessionId),
+          bytes: rows.reduce((n, row) => n + sessionBytes(row), 0),
+          until: list.asOf,
+        };
+      },
+
+      remove: async ({ ids, until }) => {
         set({ busy: true });
-        const outcome: RemoveOutcome = { deleted: 0, kept: 0, gone: 0 };
+        const outcome: RemoveOutcome = { deleted: 0, kept: 0, gone: 0, failed: 0 };
         const sent = new Set<string>();
         try {
           for (let i = 0; i < ids.length; i += BATCH_MAX) {
@@ -159,11 +186,16 @@ export function createSessionsStore() {
             outcome.deleted += answer.done;
             outcome.kept += answer.kept?.length ?? 0;
             outcome.gone += answer.missing.length;
+            outcome.failed += answer.failed?.length ?? 0;
             for (const id of part) sent.add(id);
           }
           return outcome;
         } catch (err) {
-          return { ...outcome, failure: { reason: apiErrorText(err), error: err } };
+          const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
+          return {
+            ...outcome,
+            failure: { reason: apiErrorText(err), error: err, unsure: !refused },
+          };
         } finally {
           // What was sent is off the list at once; the read below is the server's word on the rest,
           // and brings back a chat that was kept, no longer chosen.
@@ -174,8 +206,8 @@ export function createSessionsStore() {
               selected: new Set([...get().selected].filter((id) => !sent.has(id))),
             });
           }
-          set({ busy: false });
           await read(get().filters);
+          set({ busy: false });
         }
       },
 

@@ -10,6 +10,8 @@
  *   (`trail`), where it lives and when it was last used under it, and its size at the end.
  * - An item that cannot be chosen keeps its row with its box disabled; the box's tooltip says why.
  *   Select all passes it by, and it is never in the choice handed back.
+ * - An item set apart (`apart`) is ticked by itself only: Select all passes it by, Deselect all does
+ *   not.
  */
 import type { ReactNode } from "react";
 import {
@@ -45,6 +47,8 @@ export interface ReviewItem {
   timeTitle?: string;
   /** Its size as printed ("1.2 GB"). */
   value: string;
+  /** Select all passes it by; it can be ticked by itself. */
+  apart?: boolean;
   disabled?: boolean;
   /** Why it cannot be chosen, on its box's tooltip. */
   disabledReason?: string;
@@ -63,8 +67,9 @@ export interface ReviewGroup {
   items: readonly ReviewItem[];
 }
 
+/** What the group's Select all chooses. */
 const choosable = (group: ReviewGroup): string[] =>
-  group.items.flatMap((item) => (item.disabled === true ? [] : [item.key]));
+  group.items.flatMap((item) => (item.disabled === true || item.apart === true ? [] : [item.key]));
 
 function groupChosen(group: ReviewGroup, selected: ReadonlySet<string>): boolean {
   const keys = choosable(group);
@@ -89,10 +94,8 @@ export function ReviewList({
   const toggleGroup = (group: ReviewGroup) => {
     const next = new Set(selected);
     const all = groupChosen(group, selected);
-    for (const key of choosable(group)) {
-      if (all) next.delete(key);
-      else next.add(key);
-    }
+    if (all) for (const item of group.items) next.delete(item.key);
+    else for (const key of choosable(group)) next.add(key);
     onChange(next);
   };
   return (

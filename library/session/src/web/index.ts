@@ -72,6 +72,7 @@ export {
   MainSidebarFragments,
   renderMainSessionDialogs,
   conversationMenu,
+  loadPinnedSessions,
   renderMainSessionList,
   useConversationActs,
   useMainSidebarController,
