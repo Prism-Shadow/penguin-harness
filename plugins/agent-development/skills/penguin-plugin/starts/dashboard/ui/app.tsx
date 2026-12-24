@@ -246,7 +246,7 @@ function App() {
                       tickFormatter={(amount) => short(Number(amount))}
                       tickLine={false}
                       axisLine={false}
-                      width={40}
+                      width="auto"
                     />
                     <ChartTooltip
                       content={
