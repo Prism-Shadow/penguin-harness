@@ -7925,6 +7925,8 @@ export const zh = {
       inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
+      /** The hint of a figure that leads to the page it counts. */
+      opens: (page: string): string => `打开${page}`,
     },
     calendarOutcomes: {
       fired: "已运行",

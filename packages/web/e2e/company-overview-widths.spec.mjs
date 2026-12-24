@@ -57,7 +57,7 @@ test("the overview fits its window at every width with the largest text", async 
     await setAccountPrefs(page.request, { lang, textSize: "xl" });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openShellPage(page, overview);
-    const figures = page.getByRole("button", { name: /^\d+ (位员工|employees?)/ }).locator("..");
+    const figures = page.getByRole("link", { name: /^\d+ (位员工|employees?)/ }).locator("..");
     await expect(figures).toBeVisible();
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });

@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { useNavigate } from "react-router";
+import { Link as RouterLink, useNavigate } from "react-router";
 import type {
   OrgChartResponse,
   OrgTicketStatus,
@@ -38,6 +38,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  Link,
   MetaLine,
   MetaLineItem,
   Section,
@@ -214,23 +215,38 @@ function OrgSection({
   );
 }
 
-/** One figure of the line under the mission, which opens the page it counts. */
-function Figure({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
+/** One figure of the line under the mission: a link to the page it counts, which its hint names. */
+function Figure({
+  to,
+  page,
+  children,
+}: {
+  to: string;
+  /** The page's name, as the sidebar writes it. */
+  page: string;
+  children: ReactNode;
+}) {
   return (
-    <Button
-      variant="link"
-      size="sm"
-      className="px-0 font-normal text-muted-foreground tabular-nums hover:text-foreground"
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Link
+            variant="standalone"
+            className="text-muted-foreground tabular-nums hover:text-foreground"
+            render={<RouterLink to={to} />}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{S.company.overview.opens(page)}</TooltipContent>
+    </Tooltip>
   );
 }
 
 /** The figures' line. It wraps between two of them. */
 function Figures({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-5">{children}</div>;
+  return <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">{children}</div>;
 }
 
 export function OverviewPage() {
@@ -435,9 +451,9 @@ export function OverviewPage() {
             <>
               <Skeleton className="w-fit">
                 <Figures>
-                  <Figure>{S.company.overview.employeesCount(known.employeeCount)}</Figure>
-                  <Figure>{S.company.overview.ticketsCount(known.openTickets)}</Figure>
-                  <Figure>{S.company.overview.todayCount(0)}</Figure>
+                  <span>{S.company.overview.employeesCount(known.employeeCount)}</span>
+                  <span>{S.company.overview.ticketsCount(known.openTickets)}</span>
+                  <span>{S.company.overview.todayCount(0)}</span>
                 </Figures>
               </Skeleton>
               <Skeleton className="h-64 rounded-xl" />
@@ -555,17 +571,17 @@ export function OverviewPage() {
       ) : (
         <>
           <Figures>
-            <Figure onClick={() => page("chart")}>
+            <Figure to={orgPagePath(projectId, orgId, "chart")} page={S.nav.org.chart}>
               {S.company.overview.employeesCount(counts.total, counts.running)}
             </Figure>
-            <Figure onClick={() => page("tickets")}>
+            <Figure to={orgPagePath(projectId, orgId, "tickets")} page={S.nav.org.tickets}>
               {S.company.overview.ticketsCount(board.open)}
             </Figure>
-            <Figure onClick={() => page("calendar")}>
+            <Figure to={orgPagePath(projectId, orgId, "calendar")} page={S.nav.org.calendar}>
               {S.company.overview.todayCount(today.total)}
             </Figure>
             {spend.cost > 0 && (
-              <Figure onClick={() => page("finance")}>
+              <Figure to={orgPagePath(projectId, orgId, "finance")} page={S.nav.org.finance}>
                 {S.company.overview.spent(
                   formatOrgMoney(spend.cost, currency),
                   spend.budget === null ? undefined : formatOrgMoney(spend.budget, currency),
