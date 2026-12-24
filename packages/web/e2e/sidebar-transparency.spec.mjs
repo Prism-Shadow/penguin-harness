@@ -9,6 +9,8 @@
  * - Given Undo, the middle of the slider or "Restore the default look", the sidebar is the theme's
  *   own again.
  * - Given another window of the app, on any page, its sidebar follows.
+ * - Given a value set elsewhere, it holds: neither a value the slider still waits to set nor the
+ *   sidebar's text, on its way to the value before, brings that one back.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -165,6 +167,98 @@ test("the quiet text follows the clear end once the value is set", async ({ page
   await expect(page.locator("[data-ink-part]")).toHaveCount(0);
   await page.getByRole("slider", { name: "Sidebar transparency" }).press("Home");
   await expect.poll(quiet).toBeCloseTo(rest, 3);
+});
+
+test("the quiet texts in view take their colour in the same frame", async ({ page }) => {
+  await open(page);
+  await page.getByRole("slider", { name: "Sidebar transparency" }).focus();
+  const looks = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const bar = document.querySelector('[data-slot="sidebar"]');
+        const colour = (el) => getComputedStyle(el).color;
+        const probe = bar.appendChild(document.createElement("i"));
+        probe.style.color = "var(--muted-foreground)";
+        const quiet = colour(probe);
+        probe.remove();
+        const texts = [...bar.querySelectorAll("*")].filter((el) => {
+          const { top, width } = el.getBoundingClientRect();
+          return colour(el) === quiet && width > 0 && top < innerHeight;
+        });
+        const seen = new Set();
+        const until = performance.now() + 900;
+        const look = () => {
+          seen.add(texts.map(colour).join());
+          if (performance.now() < until) requestAnimationFrame(look);
+          else resolve({ texts: texts.length, looks: seen.size });
+        };
+        look();
+      }),
+  );
+  await page.keyboard.press("End");
+  const { texts, looks: count } = await looks;
+  expect(texts).toBeGreaterThan(1);
+  // Before and after.
+  expect(count).toBe(2);
+});
+
+for (const [from, set] of [
+  ["Restore the default look", (page) => page.keyboard.press("ControlOrMeta+Alt+Shift+Digit0")],
+  [
+    "another window",
+    (page) =>
+      page.evaluate(() => {
+        localStorage.removeItem("penguin.sidebarClarity");
+        dispatchEvent(new StorageEvent("storage", { key: "penguin.sidebarClarity" }));
+      }),
+  ],
+]) {
+  test(`${from} drops what the slider still waits to set`, async ({ page }) => {
+    await open(page);
+    const rest = await tint(page);
+    const knob = page.getByRole("slider", { name: "Sidebar transparency" });
+    await knob.press("End");
+    await set(page);
+    expect(await kept(page)).toBeNull();
+    // Longer than the slider waits.
+    await page.waitForTimeout(400);
+    expect(await kept(page)).toBeNull();
+    await expect(knob).toHaveAttribute("aria-valuetext", "Default");
+    expect(await tint(page)).toBeCloseTo(rest, 2);
+  });
+}
+
+test("a value set while the text takes its colour keeps the sidebar", async ({ page }) => {
+  await open(page);
+  await page.getByRole("slider", { name: "Sidebar transparency" }).focus();
+  const seen = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const shell = document.querySelector(".ui-shell");
+        const begun = new MutationObserver(() => {
+          begun.disconnect();
+          localStorage.setItem("penguin.sidebarClarity", "0");
+          dispatchEvent(new StorageEvent("storage", { key: "penguin.sidebarClarity" }));
+          const tints = new Set();
+          const until = performance.now() + 700;
+          const look = () => {
+            tints.add(getComputedStyle(shell).backgroundColor);
+            if (performance.now() < until) requestAnimationFrame(look);
+            else resolve([...tints]);
+          };
+          look();
+        });
+        begun.observe(shell, {
+          attributes: true,
+          attributeFilter: ["data-ink-part"],
+          subtree: true,
+        });
+      }),
+  );
+  await page.keyboard.press("End");
+  expect(await seen).toHaveLength(1);
+  expect(await tint(page)).toBe(1);
+  await expect(page.locator("[data-ink-part]")).toHaveCount(0);
 });
 
 for (const [name, setup] of [

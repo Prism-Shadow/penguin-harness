@@ -11,6 +11,7 @@ import { Slider } from "@prismshadow/penguin-kit";
 import {
   DEFAULT_SIDEBAR_CLARITY,
   S,
+  onSidebarClaritySet,
   showSidebarClarity,
   useSidebarMaterial,
 } from "@prismshadow/penguin-web/internal";
@@ -22,14 +23,33 @@ const CATCH = 2;
 /** How long the slider rests before its value is set. */
 const REST_MS = 150;
 
-export const SidebarClarityRow = memo(function SidebarClarityRow({
-  value,
-  onChange,
-}: {
+interface Props {
   value: number;
   onChange: (next: number) => void;
-}) {
-  const material = useSidebarMaterial();
+}
+
+export const SidebarClarityRow = memo(function SidebarClarityRow(props: Props) {
+  if (!useSidebarMaterial()) return null;
+  const words = S.settings.sidebarClarity;
+  return (
+    <SettingsRow
+      anchor="sidebar-transparency"
+      icon={SidebarIcon}
+      label={words.title}
+      description={words.info}
+      labelId="appearance-sidebar"
+    >
+      {(describedBy) => <ClaritySlider {...props} describedBy={describedBy} />}
+    </SettingsRow>
+  );
+});
+
+/** Apart from its row, which then stays as it is while the slider moves. */
+function ClaritySlider({
+  value,
+  onChange,
+  describedBy,
+}: Props & { describedBy: string | undefined }) {
   const [held, setHeld] = useState<number | null>(null);
   /** The press now on the slider was given up: what it still says is not taken. */
   const dropped = useRef(false);
@@ -47,6 +67,17 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
     change.current(clarity);
     showSidebarClarity(null);
   }, []);
+  useEffect(
+    () =>
+      onSidebarClaritySet(() => {
+        if (waiting.current === null) return;
+        clearTimeout(waiting.current.timer);
+        waiting.current = null;
+        setHeld(null);
+        showSidebarClarity(null);
+      }),
+    [],
+  );
   useEffect(() => {
     window.addEventListener("pagehide", settle);
     return () => {
@@ -57,7 +88,6 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
       showSidebarClarity(null);
     };
   }, [settle]);
-  if (!material) return null;
 
   const words = S.settings.sidebarClarity;
   const shown = held ?? value;
@@ -98,51 +128,41 @@ export const SidebarClarityRow = memo(function SidebarClarityRow({
     return near ? DEFAULT_SIDEBAR_CLARITY : raw;
   };
   return (
-    <SettingsRow
-      anchor="sidebar-transparency"
-      icon={SidebarIcon}
-      label={words.title}
-      description={words.info}
-      labelId="appearance-sidebar"
+    <div
+      className="flex w-64 max-w-full min-w-0 items-center gap-3 @max-md:w-full"
+      onPointerDownCapture={press}
+      onKeyDownCapture={() => {
+        dropped.current = false;
+      }}
+      onBlur={settle}
     >
-      {(describedBy) => (
-        <div
-          className="flex w-64 max-w-full min-w-0 items-center gap-3 @max-md:w-full"
-          onPointerDownCapture={press}
-          onKeyDownCapture={() => {
-            dropped.current = false;
-          }}
-          onBlur={settle}
-        >
-          <Slider
-            className="min-w-0 flex-1"
-            min={0}
-            max={100}
-            step={1}
-            value={[shown]}
-            aria-label={words.title}
-            {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
-            getAriaValueText={(_text, now) => inWords(now)}
-            onValueChange={(next, { reason }) => {
-              if (dropped.current) return;
-              const clarity = at(next, reason);
-              setHeld(clarity);
-              showSidebarClarity(clarity);
-            }}
-            onValueCommitted={(next, { reason }) => {
-              if (dropped.current) return;
-              if (waiting.current !== null) clearTimeout(waiting.current.timer);
-              waiting.current = {
-                timer: setTimeout(settle, REST_MS),
-                clarity: at(next, reason),
-              };
-            }}
-          />
-          <span className="w-14 shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground tabular-nums">
-            {inWords(shown)}
-          </span>
-        </div>
-      )}
-    </SettingsRow>
+      <Slider
+        className="min-w-0 flex-1"
+        min={0}
+        max={100}
+        step={1}
+        value={[shown]}
+        aria-label={words.title}
+        {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+        getAriaValueText={(_text, now) => inWords(now)}
+        onValueChange={(next, { reason }) => {
+          if (dropped.current) return;
+          const clarity = at(next, reason);
+          setHeld(clarity);
+          showSidebarClarity(clarity);
+        }}
+        onValueCommitted={(next, { reason }) => {
+          if (dropped.current) return;
+          if (waiting.current !== null) clearTimeout(waiting.current.timer);
+          waiting.current = {
+            timer: setTimeout(settle, REST_MS),
+            clarity: at(next, reason),
+          };
+        }}
+      />
+      <span className="w-14 shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+        {inWords(shown)}
+      </span>
+    </div>
   );
-});
+}
