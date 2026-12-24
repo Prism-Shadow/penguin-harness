@@ -60,6 +60,7 @@ export function projectSettingsServer(
     ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
+  let project = PROJECT;
   const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
@@ -70,7 +71,11 @@ export function projectSettingsServer(
       await new Promise<void>((resolve) => held!.push(resolve));
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [project] });
+    if (req.path === "/api/projects/p1" && req.method === "PATCH") {
+      project = { ...project, ...(req.body as { name: string }) };
+      return json({ project });
+    }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
       return json({ members: [{ userId: "admin", role: "owner" }] });

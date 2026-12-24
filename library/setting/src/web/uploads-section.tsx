@@ -26,8 +26,10 @@ import {
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -169,9 +171,10 @@ export function UploadsSection() {
   const [busy, setBusy] = useState(false);
   useSaving(busy, SETTINGS_SCOPE);
 
-  const adopt = (next: ServerSettings) => {
+  /** Takes stored settings over; after a save, `sent` is the draft it took (`useFormDraft`). */
+  const adopt = (next: ServerSettings, sent?: typeof form.draft) => {
     setSettings(next);
-    form.adopt(stored(next));
+    form.adopt(stored(next), sent);
   };
 
   useEffect(() => {
@@ -224,7 +227,7 @@ export function UploadsSection() {
         attachmentMaxMb: limits.max,
         attachmentTotalMb: limits.total,
       });
-      adopt(res.settings);
+      adopt(res.settings, form.draft);
       setSubmitted(false);
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.

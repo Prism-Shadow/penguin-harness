@@ -25,7 +25,8 @@ import type {
   ServerSettings,
 } from "@prismshadow/penguin-server/api";
 import { useEffect, useId, useRef, useState } from "react";
-import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { useFormDraft, useSaving } from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -136,7 +137,7 @@ export function useProxySettings() {
       const res = await api.adminPutSettings({ proxyUrl });
       adopt(res.settings);
       lastPassword.current = "";
-      address.adopt(typedAddress(res.settings.proxyUrl ?? ""));
+      address.adopt(typedAddress(res.settings.proxyUrl ?? ""), address.draft);
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

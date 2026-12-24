@@ -110,6 +110,7 @@ import {
   cn,
   useFileUpload,
   useHighlightedCode,
+  useFormDraft,
 } from "@prismshadow/penguin-kit";
 import {
   ArrowLeftIcon,
@@ -122,7 +123,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { toastError, toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -480,7 +481,7 @@ export function MemoryTab({
         workspace: res.config.memory.workspacePrompt,
       };
       setStoredPrompts(stored);
-      prompts.adopt(stored);
+      prompts.adopt(stored, prompts.draft);
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {
