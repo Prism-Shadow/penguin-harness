@@ -14,6 +14,7 @@
  * that, and none in a transcript.
  */
 import { fitPageHeaders, fitPromptInputDetails } from "@prismshadow/penguin-kit";
+import { panelMinWidth } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import { run, type Edge, type Path } from "./fold-edge";
 import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
 import { readForms, reform, type Forms } from "./fold-forms";
@@ -47,7 +48,8 @@ const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 /** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
-const BESIDE = '.pk-dock[data-side="right"][data-state="open"]';
+const DOCK = '.pk-dock[data-side="right"]';
+const BESIDE = `${DOCK}[data-state="open"]`;
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
@@ -485,11 +487,16 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         const { marginInlineEnd, marginBlockEnd, table } = ends[i]!;
         const taller = was.height - now.height;
         const words = el.matches(WORDS);
+        // A dock that comes or goes slides whole past the page's end, which cuts it.
+        const whole = Math.max(was.width, now.width);
+        const slides = el.matches(DOCK) && Math.min(was.width, now.width) < panelMinWidth() - 1;
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number): ReturnType<Path["at"]> => {
-          // The fold's spring goes a little past its end. A size under nothing is no size: the
-          // browser leaves it out, and a panel that has closed would stand there whole.
-          const wider = Math.max(-now.width, aside(was.width - now.width, fold));
+          // The fold's spring goes a little past its end, and a size under nothing is no size: the
+          // browser would leave it out, and the box would have its final one at once.
+          const wider = slides
+            ? whole - now.width
+            : Math.max(-now.width, aside(was.width - now.width, fold));
           // An item of a row has its final words, which show as far as it has opened.
           if (words) return { clipPath: `inset(-4px ${-wider}px -4px -4px)` };
           const width = `${now.width + wider}px`;
