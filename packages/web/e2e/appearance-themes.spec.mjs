@@ -8,6 +8,9 @@
  * - Given text nobody could read, the app keeps the base's colours and the row offers a way out.
  * - Given a theme's file with more in it than values, only the values are taken and the rest named.
  * - Given each built-in theme as the base, the own one's colours show in light and in dark.
+ * - Given such text, Save leads to the way to mend it and saves nothing.
+ * - Given Alt+Shift+0 in the editor, the default look is back at once; unsaved work is asked about.
+ * - Given a browser with no room left, the theme shows and the next start is not empty.
  * - Given an imported pack as the base, the editor starts from the pack's own colours.
  * - Given Alt+Shift+0, the default look is back and the own theme is still there.
  */
@@ -208,6 +211,78 @@ test("Alt+Shift+0 brings the default look back and deletes nothing", async ({ pa
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeVisible();
 });
 
+test("text nobody could read is not saved: Save leads to the way to mend it", async ({ page }) => {
+  await open(page);
+  await customize(page);
+  await color(page, "Text", "#f0f0f0");
+  await page.getByRole("radio", { name: "Dark", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
+  const adjust = page.getByRole("button", { name: "Adjust" });
+  await expect(adjust).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await adjust.press("Enter");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Name your theme" })).toBeVisible();
+});
+
+test("the default look called back in the editor: go on editing, or leave", async ({ page }) => {
+  const fonts = { latin: { name: "Zapf Dingbats", scale: 100 } };
+  await open(page, {
+    themeId: "doodle",
+    ownThemes: [{ ...MOSS, base: "doodle", fonts }],
+    ownTheme: MOSS.id,
+  });
+  const look = () =>
+    page.evaluate(() => {
+      const { theme, fontLatin } = document.documentElement.dataset;
+      return [theme, fontLatin, document.documentElement.style.getPropertyValue("--ui-accent")];
+    });
+  const edit = () => page.getByRole("button", { name: "Edit", exact: true }).click();
+  await edit();
+  await color(page, "Main area", "#fbf6ea");
+  await page.keyboard.press("Alt+Shift+Digit0");
+  const asked = page.getByRole("alertdialog");
+  await expect(asked).toBeVisible();
+  await expect.poll(look).toEqual(["modern", undefined, ""]);
+  await asked.getByRole("button", { name: "Keep editing" }).click();
+  await expect.poll(look).toEqual(["doodle", "own", "#1f7a4d"]);
+  await expect(page.getByRole("button", { name: "#fbf6ea, Main area" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
+  await expect.poll(() => value(page, "--ui-shell-main-bg")).toBe("#fbf6ea");
+
+  // Nothing changed this time: nothing asks.
+  await edit();
+  await expect(page.getByRole("heading", { name: "Custom theme" })).toBeVisible();
+  await page.keyboard.press("Alt+Shift+Digit0");
+  await expect(themes(page).getByRole("radio", { name: "Frost", exact: true })).toBeChecked();
+  await expect(asked).toHaveCount(0);
+  await expect.poll(look).toEqual(["modern", undefined, ""]);
+});
+
+test("a browser with no room left shows the theme and starts again", async ({ page }) => {
+  await open(page, { ownThemes: [MOSS] });
+  await page.evaluate(() => {
+    let size = 1 << 20;
+    for (let at = 0; size >= 8; at++) {
+      try {
+        localStorage.setItem(`fill${at}`, "x".repeat(size));
+      } catch {
+        size >>= 1;
+      }
+    }
+    // Room for which theme is chosen, not for all it paints.
+    localStorage.setItem("fill0", localStorage.getItem("fill0").slice(120));
+  });
+  await themes(page).getByRole("radio", { name: /^Moss/ }).click();
+  await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
+  expect(await page.evaluate(() => localStorage.getItem("penguin.ownThemePaint"))).toBe(null);
+  await page.reload();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
+  await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
+});
+
 test("a theme on an imported pack starts from the pack's own colours", async ({ page }) => {
   await open(page);
   const exported = await page.request.get(`${BASE}/api/themes/doodle/export`);
@@ -217,7 +292,13 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
       files[name] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(bytes)), id: "e2e-pack" }));
     if (name.endsWith(".css"))
       files[name] = strToU8(
-        strFromU8(bytes).replaceAll('[data-theme="doodle"]', '[data-theme="e2e-pack"]'),
+        strFromU8(bytes)
+          .replaceAll('[data-theme="doodle"]', '[data-theme="e2e-pack"]')
+          // Two of the ways a pack may write its root.
+          .replace(
+            /^:root\[data-theme="e2e-pack"\] \{/m,
+            ':root[data-theme="e2e-pack"]:not(.dark), :root[data-theme="e2e-pack"].dark {',
+          ),
       );
   }
   const imported = await page.request.post(`${BASE}/api/themes?replace=1`, {

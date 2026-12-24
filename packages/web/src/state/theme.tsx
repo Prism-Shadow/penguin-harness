@@ -341,8 +341,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const wears = ownTheme?.base === shown.id ? ownTheme : null;
     const look = wears === null ? null : readBaseLook(document, shown.id);
     const next = wears === null || look === null ? null : readablePaint(wears, look);
-    if (next === null) localStorage.removeItem(OWN_THEME_PAINT_KEY);
-    else localStorage.setItem(OWN_THEME_PAINT_KEY, JSON.stringify(next));
+    try {
+      if (next === null) localStorage.removeItem(OWN_THEME_PAINT_KEY);
+      else localStorage.setItem(OWN_THEME_PAINT_KEY, JSON.stringify(next));
+    } catch {
+      // No room for it: the first frame of a reload shows the base, and no older values.
+      localStorage.removeItem(OWN_THEME_PAINT_KEY);
+    }
     if (JSON.stringify(next) === JSON.stringify(values.current)) return false;
     values.current = next;
     setThemePaint(next);

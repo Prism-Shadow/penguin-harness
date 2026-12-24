@@ -27,7 +27,7 @@ import {
   SegmentedItem,
   Slider,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import { confirmDiscard, toastSuccess, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
   OWN_FONT_KINDS,
   type OwnFont,
@@ -44,6 +44,7 @@ import {
   checkColors,
   effectiveAccent,
   isOwnThemeName,
+  onCommand,
   readBaseLook,
   readable,
   settingsPath,
@@ -51,6 +52,7 @@ import {
   shownColors,
   themeName,
   themesWithoutFonts,
+  unreadableIn,
   useLocale,
   useTheme,
   type ModeName,
@@ -168,7 +170,16 @@ function Reset({ name, onClick }: { name: string; onClick: () => void }) {
 export function OwnThemePage() {
   const theme = useTheme();
   const { appliedTheme, dark, ownTheme, ownThemes, editTheme } = theme;
-  const baseLook = useMemo(() => readBaseLook(document, appliedTheme.id), [appliedTheme]);
+  /**
+   * "asked": the default look was called back over the theme being edited, and the page leaves
+   * once nothing is lost by it. "back": it is to go on, as soon as the window has the base again.
+   */
+  const [ending, setEnding] = useState<"asked" | "back" | null>(null);
+  const worn = useMemo(() => readBaseLook(document, appliedTheme.id), [appliedTheme]);
+  // The page keeps to the base it started from, whatever the window wears meanwhile.
+  const kept = useRef({ look: worn, theme: theme.theme, id: appliedTheme.id });
+  if (ending === null) kept.current = { look: worn, theme: theme.theme, id: appliedTheme.id };
+  const { look: baseLook, theme: baseTheme } = kept.current;
   const words = S.settings.customize;
   const { locale } = useLocale();
   const navigate = useNavigate();
@@ -182,7 +193,9 @@ export function OwnThemePage() {
   const [before, setBefore] = useState<OwnTheme | null>(null);
 
   const rested = useAtRest(draft);
-  useEffect(() => editTheme(rested, mode, baseLook), [editTheme, rested, mode, baseLook]);
+  useEffect(() => {
+    if (ending === null) editTheme(rested, mode, baseLook);
+  }, [editTheme, rested, mode, baseLook, ending]);
   useEffect(() => () => editTheme(null), [editTheme]);
   const [saved, setSaved] = useState(false);
   const dirty = !saved && JSON.stringify(draft) !== JSON.stringify(start);
@@ -191,6 +204,41 @@ export function OwnThemePage() {
   useEffect(() => {
     if (saved) void navigate(settingsPath({ category: "appearance" }));
   }, [saved, navigate]);
+
+  useEffect(
+    () =>
+      onCommand("appearance.reset", () => {
+        setNaming(null);
+        setBringing(null);
+        setEnding("asked");
+        // The window's own answer to the command follows.
+        return false;
+      }),
+    [],
+  );
+  const leave = useRef({ dirty, resume: () => {} });
+  leave.current = {
+    dirty,
+    resume: () => {
+      theme.setThemeId(start.base);
+      if (ownThemes.some(({ id }) => id === start.id)) theme.setOwnTheme(start.id);
+      setEnding("back");
+    },
+  };
+  useEffect(() => {
+    if (ending !== "asked") return;
+    if (!leave.current.dirty) return setSaved(true);
+    let gone = false;
+    void confirmDiscard().then((discard) => {
+      if (gone) return;
+      if (discard) setSaved(true);
+      else leave.current.resume();
+    });
+    return () => void (gone = true);
+  }, [ending]);
+  useEffect(() => {
+    if (ending === "back" && appliedTheme.id === kept.current.id) setEnding(null);
+  }, [ending, appliedTheme]);
 
   const base = baseLook?.[mode];
   const shown = useMemo(
@@ -215,6 +263,23 @@ export function OwnThemePage() {
     const grounds = key === "text" ? [shown.main, shown.sidebar] : [shown.main];
     paint(key, readable(shown[key], grounds, CONTRAST_WANTED));
   };
+  const adjustText = useRef<HTMLButtonElement>(null);
+  const [sent, setSent] = useState(0);
+  useEffect(() => {
+    if (sent === 0) return;
+    adjustText.current?.scrollIntoView({ block: "center" });
+    adjustText.current?.focus({ preventScroll: true });
+  }, [sent]);
+  /** Text nobody could read is not saved: the way to mend it is shown instead. */
+  function saveOrMend() {
+    const hidden = baseLook === null ? [] : unreadableIn(draft, baseLook);
+    if (hidden.length > 0) {
+      if (!hidden.includes(mode)) setMode(hidden[0]!);
+      return setSent((n) => n + 1);
+    }
+    if (start.name === "") setNaming(true);
+    else save(start.name);
+  }
   /** Under the two that have to be read, what is wrong with them and the way to mend it. */
   const warning = (key: OwnThemeColor) => {
     if (checks === null || (key !== "text" && key !== "accent")) return undefined;
@@ -224,6 +289,7 @@ export function OwnThemePage() {
       <>
         {key === "text" ? words.textFaint(ratio, checks.onSidebar) : words.accentFaint(ratio)}{" "}
         <Button
+          ref={key === "text" ? adjustText : undefined}
           variant="link"
           size="xs"
           className="h-auto p-0 align-baseline"
@@ -242,6 +308,7 @@ export function OwnThemePage() {
       theme.setOwnThemes(
         known ? ownThemes.map((t) => (t.id === next.id ? next : t)) : [...ownThemes, next],
       );
+      theme.setThemeId(next.base);
       theme.setOwnTheme(next.id);
     } catch {
       return false;
@@ -258,7 +325,7 @@ export function OwnThemePage() {
     const { [kind]: _was, ...rest } = draft.fonts ?? {};
     setFonts(font === undefined ? rest : { ...rest, [kind]: font });
   };
-  const faces = theme.theme.fonts;
+  const faces = baseTheme.fonts;
   const themeFont = (kind: OwnFontKind) => faces[kind === "latin" ? "sans" : kind];
   /** A font chosen for every theme covers this one's. */
   const covered: Readonly<Record<OwnFontKind, (() => void) | null>> = {
@@ -271,7 +338,7 @@ export function OwnThemePage() {
     cjk: S.settings.fontCjk,
     mono: S.settings.fontMono,
   };
-  const baseName = themeName(theme.theme, locale);
+  const baseName = themeName(baseTheme, locale);
   const full = start.name === "" && ownThemes.length >= OWN_THEMES_MAX;
 
   return (
@@ -299,11 +366,7 @@ export function OwnThemePage() {
               {before === null ? words.resetAll : words.bringBack}
             </span>
           </Button>
-          <Button
-            size="sm"
-            disabled={!dirty || full}
-            onClick={() => (start.name === "" ? setNaming(true) : save(start.name))}
-          >
+          <Button size="sm" disabled={!dirty || full} onClick={saveOrMend}>
             {S.common.save}
           </Button>
         </div>
@@ -338,7 +401,7 @@ export function OwnThemePage() {
             description={words.colorInfo[key]}
             error={warning(key)}
             status={
-              key === "accent" && effectiveAccent(theme.theme, theme.accent) !== "neutral" ? (
+              key === "accent" && effectiveAccent(baseTheme, theme.accent) !== "neutral" ? (
                 <Covered text={words.accentCovered} onUncover={() => theme.setAccent("neutral")} />
               ) : undefined
             }

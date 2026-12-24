@@ -143,10 +143,16 @@ export const changesOf = ({ light, dark, radius, spacing, fonts }: OwnTheme): nu
 
 const FILE_KIND = "penguin-theme";
 
-/** The theme as a file: values and font names. A font's own file stays in the account. */
+/**
+ * The theme as a file: values and font names. A font's own file stays in the account, so what is
+ * only true of that file is not said either.
+ */
 export function exportOwnTheme({ id: _id, fonts, ...theme }: OwnTheme): string {
   const named = Object.fromEntries(
-    Object.entries(fonts ?? {}).map(([kind, { name, scale }]) => [kind, { name, scale }]),
+    Object.entries(fonts ?? {}).map(([kind, { file, name, scale, ...installed }]) => [
+      kind,
+      { name, scale, ...(file === undefined ? installed : {}) },
+    ]),
   );
   const { name, base, light, dark, radius, spacing } = theme;
   const body = {
@@ -170,7 +176,19 @@ export function importOwnTheme(text: string): { theme: OwnTheme; ignored: string
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed !== "object" || parsed === null) return null;
     const { kind, version, ...theme } = parsed as Record<string, unknown>;
-    return kind === FILE_KIND && version === 1 ? readOwnTheme(theme) : null;
+    if (kind !== FILE_KIND || version !== 1) return null;
+    // The id of a file in somebody else's account says nothing here.
+    const files: string[] = [];
+    const fonts = Object.entries(theme.fonts ?? {}).map(([key, font]: [string, unknown]) => {
+      if (typeof font !== "object" || font === null || !("file" in font)) return [key, font];
+      const { file: _file, ...named } = font;
+      files.push(`fonts.${key}.file`);
+      return [key, named];
+    });
+    const read = readOwnTheme(
+      files.length > 0 ? { ...theme, fonts: Object.fromEntries(fonts) } : theme,
+    );
+    return read && { ...read, ignored: [...read.ignored, ...files] };
   } catch {
     return null;
   }

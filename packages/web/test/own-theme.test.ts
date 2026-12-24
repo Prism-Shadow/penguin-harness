@@ -5,7 +5,7 @@
  * - What a theme does not change is not set, so it follows the base.
  * - From any four colours whose text can be read, every text and line that follows can be too.
  * - An accent changed in one mode comes along to the other, readable there.
- * - A file carries no font file and comes back as the same theme.
+ * - A file carries no font file, nor the id of one, and comes back as the same theme.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -124,6 +124,17 @@ describe("a theme's file", () => {
       theme: { ...own, id: "", fonts: { latin: { name: "Plum", scale: 96 } } },
       ignored: [],
     });
+  });
+
+  it("keeps an installed font's bold face, and takes no file's id from somebody else", () => {
+    const cjk = { name: "Kai", bold: "Kai Bold", scale: 100 };
+    const text = exportOwnTheme(theme({ fonts: { cjk } }));
+    expect(importOwnTheme(text)?.theme.fonts).toEqual({ cjk });
+    const strange = JSON.parse(text) as { fonts: Record<string, object> };
+    strange.fonts.latin = { name: "Plum", file: "a".repeat(22), scale: 96 };
+    const read = importOwnTheme(JSON.stringify(strange));
+    expect(read?.theme.fonts?.latin).toEqual({ name: "Plum", scale: 96 });
+    expect(read?.ignored).toEqual(["fonts.latin.file"]);
   });
 
   it("is refused when it is something else", () => {

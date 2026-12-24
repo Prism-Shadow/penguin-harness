@@ -18,6 +18,10 @@ import type { Strings } from "./strings";
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
 
+/** A label within a sentence: a language keeps its capital. */
+const inSentence = (label: string): string =>
+  /^(?:Latin|Chinese)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -1236,7 +1240,7 @@ export const en: Strings = {
       uncover: "Use the theme's",
       accentCovered: "The accent chosen under Appearance shows instead.",
       change: "Change",
-      changeFont: (kind: string) => `Change ${kind.toLowerCase()}`,
+      changeFont: (kind: string) => `Change ${inSentence(kind)}`,
       shape: "Shape and spacing",
       radius: "Corners",
       asTheme: "Theme",
@@ -1245,7 +1249,7 @@ export const en: Strings = {
       compact: "Compact",
       standard: "Standard",
       roomy: "Roomy",
-      reset: (name: string) => `Reset ${name.toLowerCase()} to the theme's`,
+      reset: (name: string) => `Reset ${inSentence(name)} to the theme's`,
       resetAll: "Reset all",
       bringBack: "Bring back",
       name: "Name",
