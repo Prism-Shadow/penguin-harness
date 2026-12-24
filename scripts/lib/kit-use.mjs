@@ -32,6 +32,10 @@ const NOT_READ = [
     "third-party skills for reviews, kept as they came; our own guides win over them",
   ],
   [/^library\/ui-rules\//, "the check itself, with an example of each fault"],
+  [
+    /^(packages\/desktop\/src\/start-window-page|packages\/server\/src\/hmr\/starting-page|library\/model\/src\/sign-in-page)\.generated\.ts$/,
+    "written by packages/outer-pages from the kit's own parts, whose source is read; its check fails when they are touched by hand",
+  ],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
 ];
 const OWN = {
