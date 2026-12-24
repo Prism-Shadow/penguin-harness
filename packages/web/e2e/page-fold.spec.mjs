@@ -7,6 +7,7 @@
  *   is gone and none is cut away by the box it stands in; a card on the page ends where it ended,
  *   not over the one beside it; and a line across the page starts at the card's edge.
  * - And a fold turned back halfway goes on from what is on screen.
+ * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
@@ -526,6 +527,65 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
       .catch(() => {});
     await turnAtWidths(tab, entry.name, [1440, 1280, 1024, 900]);
   });
+});
+
+test("charts end drawn for their cards when the fold is turned back on its way", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  const pages = await shellPages(page, "still_pages", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "usage"),
+  );
+  await foldSidebar(page, false);
+  const charts = () =>
+    page.locator("[data-settled-width]").evaluateAll((all) =>
+      all.map((el) => ({
+        covered: el.querySelector(":scope > [inert]") !== null,
+        drawn: Math.abs(el.offsetWidth - el.firstElementChild.offsetWidth) <= 1,
+        stretched: [...el.querySelectorAll("svg *")].some((part) => part.style?.transform),
+      })),
+    );
+  await expect.poll(async () => (await charts()).length).toBeGreaterThan(0);
+  const width = () =>
+    page
+      .locator("[data-settled-width]")
+      .first()
+      .evaluate((el) => el.offsetWidth);
+  const open = await width();
+  // Back where it began, and once more over to the other side.
+  for (const presses of [2, 3]) {
+    for (const gap of [40, 110, 180]) {
+      const onItsWay = await page.evaluate(
+        async ({ presses, gap }) => {
+          const button = document.querySelector('[data-slot="window-nav"] button');
+          button.click();
+          let moving = true;
+          for (let i = 1; i < presses; i += 1) {
+            await new Promise((done) => setTimeout(done, gap));
+            moving &&= document.querySelector("[data-page-folding]") !== null;
+            button.click();
+          }
+          return moving;
+        },
+        { presses, gap },
+      );
+      const where = `${presses} presses, ${gap} ms apart`;
+      expect(onItsWay, `${where}: the page is on its way`).toBe(true);
+      await expect(page.locator("[data-page-folding]")).toHaveCount(0);
+      await expect
+        .poll(
+          async () => (await charts()).filter((c) => c.covered || !c.drawn || c.stretched),
+          where,
+        )
+        .toEqual([]);
+      if (presses === 2) expect(await width(), where).toBe(open);
+    }
+  }
+  expect(await width(), "three times three presses fold it").toBeGreaterThan(open);
 });
 
 test("a panel below and one beside the conversation keep to each other as the sidebar folds", async ({
