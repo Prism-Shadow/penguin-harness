@@ -6,7 +6,8 @@
  *   node scripts/check-ui-rules.mjs                     everything, as CI runs it
  *   node scripts/check-ui-rules.mjs <file> [<file> …]   only these, right after an edit: every
  *                                                       place by hand in them, and it fails on
- *                                                       what the last commit did not have
+ *                                                       what they did not have where the branch
+ *                                                       began
  *
  * What is read: every file git knows, apart from what is named at the end with the reason
  * (scripts/lib/kit-use.mjs holds that list).
@@ -30,6 +31,10 @@
  * What the app still takes from the old component library (packages/ui) is counted by name instead;
  * library/ui-rules/old-library-limits.json holds how often each may be, and no option raises one.
  *
+ * A number raised by hand in one of these two files, or an entry added to the baseline, --allow
+ * included, fails as well, unless a commit message says why in a line `Limits: <reason>`
+ * (scripts/lib/ui-limits.mjs). Each is printed with its reason.
+ *
  * Options:
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
@@ -41,6 +46,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import { areaOf, counted, countHands, HAND_KINDS, readScreens, readSome } from "./lib/kit-use.mjs";
+import { raised, whereItBegan } from "./lib/ui-limits.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
@@ -131,7 +137,15 @@ function checkSome(paths) {
       .flatMap((g) => g.hands)
       .map(asPlace);
   const hands = open(groups);
-  const before = counted(open(readSome(root, paths, "HEAD").groups), (path) => path);
+  const began = whereItBegan(root);
+  const then =
+    began === undefined
+      ? "in the last commit (where this branch began is not in this checkout)"
+      : began.ahead === 0
+        ? "in the last commit"
+        : `where this branch left ${began.line} (${began.commit.slice(0, 10)})`;
+  const base = began?.commit ?? "HEAD";
+  const before = counted(open(readSome(root, paths, base).groups), (path) => path);
   const now = counted(hands, (path) => path);
   for (const [path, kinds] of Object.entries(now)) {
     console.log(`${path}, made by hand:`);
@@ -143,7 +157,7 @@ function checkSome(paths) {
       const was = before[path]?.[kind] ?? 0;
       if (n <= was) continue;
       failed++;
-      console.log(`  More than in the last commit: ${kind}, ${n} instead of ${was}`);
+      console.log(`  More than ${then}: ${kind}, ${n} instead of ${was}`);
     }
   }
   for (const { path, line, kind } of countHands(groups).flatMap((g) => g.unused)) {
@@ -151,7 +165,9 @@ function checkSome(paths) {
     console.log(`${path}:${line}  ui-allow ${kind} excuses nothing; take it out`);
   }
   if (hands.length > 0) console.log(WRITE);
-  console.log(failed > 0 ? "Not good yet." : `Nothing new in ${paths.length} files.`);
+  console.log(
+    failed > 0 ? "Not good yet." : `Nothing more by hand than ${then}, in ${files.length} files.`,
+  );
   process.exitCode = failed > 0 ? 1 : 0;
 }
 
@@ -253,7 +269,7 @@ const skipped = results.flatMap((r) => r.skipped);
 if (skipped.length > 0) console.log(`Not read: ${skipped.length}`);
 for (const { path, why } of skipped) console.log(`  ${path}: ${NOT_READ[why]}`);
 
-const cut = (line) => (line.length > 90 ? `${line.slice(0, 90)}…` : line);
+const cut = (line) => (line.length > 140 ? `${line.slice(0, 140)}…` : line);
 const allowed = results.flatMap((r) => r.excused);
 console.log(`Exceptions: ${allowed.length}`);
 if (flags.has("--all"))
@@ -395,6 +411,36 @@ if (flags.has("--update-baseline")) {
     }
   writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
 }
+let unseen = 0;
+for (const file of [limitsFile, oldLimitsFile, baselineFile]) {
+  const name = relative(root, file).split(sep).join("/");
+  const rises = raised(root, name);
+  if (rises === undefined) {
+    console.log(
+      `Raised numbers in ${name}: unknown, this checkout has no history to compare with.`,
+    );
+    // A check that cannot see is no check: on CI the checkout has to bring the history.
+    if (process.env.CI) unseen++;
+    continue;
+  }
+  const open = rises.filter(({ reason }) => reason === undefined);
+  unseen += open.length;
+  for (const [reason, own] of Map.groupBy(rises, (r) => r.reason ?? ""))
+    if (reason !== "") {
+      console.log(`Raised with a reason: ${reason}`);
+      for (const { name: of, from, to, commit } of own)
+        console.log(`  ${cut(of)}: ${from} to ${to}, ${commit.slice(0, 10)}`);
+    }
+  if (open.length > 0) {
+    console.log(
+      `Raised in ${name}, and nobody agreed. Do without it; or have whoever keeps the limits read the reason, and write it into the commit message as a line "Limits: <reason>":`,
+    );
+    for (const { name: of, from, to, commit } of open)
+      console.log(
+        `  ${cut(of)}: ${to} instead of ${from}, ${commit?.slice(0, 10) ?? "not committed"}`,
+      );
+  }
+}
 console.log(`Not read, of ${screens.listed} files:`);
 for (const { why, paths } of screens.left) console.log(`  ${paths.length}: ${why}`);
 if (screens.unknown.length > 0)
@@ -409,6 +455,7 @@ process.exitCode =
     more.length +
     moreOfOld.length +
     idle.length +
+    unseen +
     screens.unknown.length >
   0
     ? 1

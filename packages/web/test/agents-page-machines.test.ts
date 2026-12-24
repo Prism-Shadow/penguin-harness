@@ -30,7 +30,14 @@ import { rememberMachineAgents } from "../src/lib/machine-cache";
 import { PROJECT_ID, agentServer, mountAgentApp, topDialog, whereIs } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, type, unmountAll, waitFor } from "./helpers/dom";
-import { cardMenuButton, pressCardMenu, pressDelete, reasonOf } from "./helpers/agent-card";
+import {
+  cardMenu,
+  cardMenuButton,
+  closeMenu,
+  pressCardMenu,
+  pressDelete,
+  reasonOf,
+} from "./helpers/agent-card";
 
 const GPU: FakeMachine = {
   machineId: "gpu1",
@@ -97,19 +104,46 @@ describe("a machine's Agents on the Agents page", () => {
     expect(whereIs(router)).toBe("/agents/helper?machine=gpu1");
   });
 
-  it.each([
-    ["skills", en.skills.skillCount(0)],
-    ["hooks", en.hooks.hookCount(0)],
-    ["workbenches", en.workbenches.count(0)],
-  ])(
-    "opens a machine Agent's %s from its count in the row's menu, on that machine",
-    async (tab, count) => {
-      const { router } = await openPage([GPU]);
-      await waitFor(() => cards().length === 3);
-      await pressCardMenu(cardOf("helper", "gpu-box"), count);
-      expect(whereIs(router)).toBe(`/agents/helper?machine=gpu1&tab=${tab}`);
-    },
-  );
+  it("keeps a menu to what can be done: no counts, no entry that can never run", async () => {
+    await openPage([GPU]);
+    await waitFor(() => cards().length === 3);
+    // Usage is this server's alone.
+    expect(await cardMenu(cardOf("helper", "gpu-box"))).toEqual([
+      en.common.settings,
+      en.agent.exportAgent,
+      en.agent.deleteAgent,
+    ]);
+    await closeMenu();
+    // The built-in Agent can't be deleted anywhere.
+    expect(await cardMenu(cardOf("default_agent", "gpu-box"))).toEqual([
+      en.common.settings,
+      en.agent.exportAgent,
+    ]);
+  });
+
+  it("shows the ids of two Agents with one name, and of no other", async () => {
+    agentServer(undefined, {
+      machines: [GPU],
+      moreAgents: [
+        { agentId: "writer_a", name: "Writer" },
+        { agentId: "writer_b", name: "Writer" },
+      ],
+    });
+    await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
+    await waitFor(() => cards().length === 5);
+    const ids = () =>
+      cards()
+        .flatMap((card) => card.querySelector(".font-mono")?.textContent ?? [])
+        .sort();
+    expect(ids()).toEqual(["writer_a", "writer_b"]);
+    // Also of the one that a search leaves alone on the list.
+    await type(
+      document.querySelector<HTMLInputElement>(`[aria-label="${en.agent.searchPlaceholder}"]`)!,
+      "writer_a",
+    );
+    await waitFor(() => cards().length === 1);
+    expect(ids()).toEqual(["writer_a"]);
+  });
 
   it("deletes a machine's Agent through that machine, after naming it, and keeps this server's", async () => {
     const { server } = await openPage([GPU]);
