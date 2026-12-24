@@ -721,6 +721,11 @@ body {
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
     width: var(--sidebar-width);
   }
+  /* Conversations have no such rows, and there can be thousands of elements: the length stops here,
+     or the start and the end of a drag of the edge would restyle them all. */
+  .ui-shell [data-slot="sidebar-container"] [data-list] {
+    --row-open: 0px;
+  }
   .ui-shell [data-fold-rows] .sidebar-row {
     width: 100%;
     transition-property: color, background-color;
