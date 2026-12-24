@@ -39,13 +39,14 @@ import {
 } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, type BuildJob, type BuildOutput } from "./build.js";
 import { BUILD_DIR } from "./compile.js";
-import { commitPages, discardPages, hasTsxPages } from "./compile-ui.js";
+import { commitPages, discardPages, hasTsxPages, PAGE_LINKS_FILE } from "./compile-ui.js";
 import { harnessIdentity } from "./harness-types.js";
 import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compiler-thread.js";
 import { digest } from "./source-host.js";
 import type { SourceFile } from "./repo.js";
 import { isSafeRelPath, UI_DIR, type WorkbenchFolder } from "./store.js";
-import { uiRuntimeIdentity, type WebFiles } from "./ui-runtime.js";
+import { findHints, pagesOf } from "./page-hints.js";
+import { requireUiRuntime, uiRuntimeIdentity, type WebFiles } from "./ui-runtime.js";
 
 const ENTRY_OUT = "index.js";
 
@@ -75,6 +76,8 @@ export interface Build {
   commit(): Promise<void>;
   /** Lets go of what a failed load leaves aside. */
   discard(): void;
+  /** Finds the hints about the pages it compiled with the kit; absent where it compiled none. */
+  hints?(): Promise<string[]>;
 }
 
 /** What the builds need to know of the server; a test gives its own. */
@@ -181,16 +184,20 @@ export class WorkbenchBuilds {
       const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
       if (kept !== null) return kept;
     }
+    const texts = new Map(source.map((file) => [file.rel, file.body]));
     const output = await this.compile({
       folder,
-      source: new Map(source.map((file) => [file.rel, file.body])),
+      source: texts,
       questions,
       nodeTypes,
       web,
       now: this.host.now(),
     });
     const whole = output.closed && folder.unread.length === 0;
-    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
+    const made = this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
+    // The compile writes this file for pages that take the kit, and for no others.
+    if (!output.files.has(`${UI_DIR}/${PAGE_LINKS_FILE}`)) return made;
+    return { ...made, hints: () => this.hints(texts, web) };
   }
 
   /** Drops the record of a workbench that is gone. */
@@ -261,6 +268,14 @@ export class WorkbenchBuilds {
     }
     const ts = await loadTypeScript(this.host.assets());
     return buildWorkbench(ts, this.host.platform(), this.host.keys, job);
+  }
+
+  /** On the compiler's thread, which has just built these pages; without one, here. */
+  private async hints(source: ReadonlyMap<string, Uint8Array>, web: WebFiles): Promise<string[]> {
+    const parts = requireUiRuntime(web).manifest.kit?.parts ?? {};
+    const job = { pages: pagesOf(source), components: Object.keys(parts) };
+    const thread = this.compiler();
+    return thread === null ? findHints(job) : thread.hints(job);
   }
 
   private async kept(

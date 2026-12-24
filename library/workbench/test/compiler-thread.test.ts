@@ -15,15 +15,19 @@
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
  * - Given a workbench without output of this server, when asked to, then a thread is got ready for
  *   it and the build uses that one; given output that is kept, or no thread, then nothing starts.
+ * - Given a page made of the kit, when hints are asked for behind a build, then the build is answered
+ *   first and the thread finds what is found here.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { compilerIdentity } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
+import { findHints } from "../src/page-hints.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
@@ -59,6 +63,44 @@ describe("the compile thread", { timeout: 120_000 }, () => {
       (err: Error) => err.message,
     );
   };
+
+  it("finds a page's hints behind the build that was asked for first", async () => {
+    const page =
+      'import { Card } from "@prismshadow/penguin-kit";\nexport const App = () => <Card><button>Save</button></Card>;\n';
+    const job = { pages: [{ path: "ui/app.tsx", text: page }], components: ["Button", "Card"] };
+    const at = await agentWith(index("first"), made);
+    const host = hostFor(at.root, {});
+    const { folder, source } = (await readFolderSource(at.dir, "desk"))!;
+    const thread = new CompilerThread(worker(), () => ({
+      compiler: compilerIdentity(null).file,
+      platform: host.platform(),
+      keys: host.keys,
+    }));
+    const order: string[] = [];
+    try {
+      const built = thread
+        .run({
+          folder,
+          source: new Map(source.map((file) => [file.rel, file.body])),
+          questions: [],
+          nodeTypes: null,
+          web: host.web(),
+          now: host.now(),
+        })
+        .then(
+          () => order.push("built"),
+          (err: Error) => order.push(err.message),
+        );
+      const hints = await thread.hints(job);
+      order.push("hints");
+      await built;
+      expect(order).toEqual(["built", "hints"]);
+      expect(hints).toEqual(findHints(job));
+      expect(hints[0]).toMatch(/^1\. ui\/app\.tsx:2: <button> made by hand\./);
+    } finally {
+      thread.close();
+    }
+  });
 
   it("gives what compiling here gives, mistakes included", async () => {
     const sources = [

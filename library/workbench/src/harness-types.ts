@@ -221,6 +221,9 @@ Every save reloads the workbench. \`.build/status.json\` says what came of it: \
 \`error\` when it did not load (the previous version keeps serving), the \`tabs\` now showing, and
 \`hints\` — things that loaded but are probably not what you meant, each with the edit that
 settles it. Read it after every edit before telling anyone the work is done.
+For pages made of \`@prismshadow/penguin-kit\` it also has \`pageHints\`: what they make by hand
+although the kit has the part, each line with the part to use instead. They are found a moment
+after the load, \`null\` until then, and the page runs whatever they say.
 `;
 
 /** Keeps `.harness/README.md` at this harness's text; best effort, it is documentation. */

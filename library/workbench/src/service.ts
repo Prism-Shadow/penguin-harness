@@ -119,6 +119,7 @@ import {
 } from "./data-dirs.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
+import { keepHints, keptHints } from "./page-hints.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
 import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
 import { partSpecifiers } from "./page-imports.js";
@@ -178,6 +179,8 @@ interface Loaded {
    * the previous one's while `error` is set — or null when its pages are served as written.
    */
   uiBuild: string | null;
+  /** The hints about its pages (./page-hints.ts): null while they are looked for, absent where nobody did. */
+  pageHints?: string[] | null;
   /** What the folder's package.json declares for the App Center, as read for this load. */
   appCenter: AppCenterManifest;
 }
@@ -1335,6 +1338,7 @@ export class WorkbenchService implements Workbenches {
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
+      ...(l.pageHints === undefined ? {} : { pageHints: l.pageHints }),
       showInSidebar: !(await isSwitchedOff(l.folder.dir, HIDDEN_FROM_SIDEBAR)),
       enabled: true,
       ...(l.appCenter.appCenter !== undefined ? { appCenter: l.appCenter.appCenter } : {}),
@@ -1651,6 +1655,7 @@ export class WorkbenchService implements Workbenches {
         loadedAt,
         error: null,
         uiBuild: build.pages ? folder.revision : null,
+        pageHints: build.hints ? null : build.pages ? await keptHints(folder) : undefined,
         appCenter,
       };
     } catch (err) {
@@ -1705,13 +1710,16 @@ export class WorkbenchService implements Workbenches {
     // so concurrent requests never observe a disposed tree in `this.loaded`.
     this.loaded.set(k, next);
     previous?.tree?.dispose();
-    writeLoadStatus(folder.dir, {
-      revision: folder.revision,
-      checkedAt: loadedAt,
-      error: null,
-      tabs: next.tabs.map((tab) => tab.key),
-      hints: hintsOf(next),
-    });
+    const writeStatus = () =>
+      writeLoadStatus(folder.dir, {
+        revision: folder.revision,
+        checkedAt: loadedAt,
+        error: null,
+        tabs: next.tabs.map((tab) => tab.key),
+        hints: hintsOf(next),
+        ...(next.pageHints === undefined ? {} : { pageHints: next.pageHints }),
+      });
+    writeStatus();
     pruneBuilds(folder.dir, folder.revision);
     if (folder.refused.length > 0) {
       this.log.line(
@@ -1725,6 +1733,23 @@ export class WorkbenchService implements Workbenches {
     const okInfo = await this.info(projectId, agentId, folder.id, next);
     if (this.disposed) throw new Error("workbench service disposed");
     this.notify(projectId, agentId, okInfo);
+    // Not awaited: whoever opens the page has it already.
+    void build
+      ?.hints?.()
+      .then(
+        async (hints) => {
+          next.pageHints = hints;
+          await keepHints(folder, hints);
+        },
+        (err: unknown) => {
+          next.pageHints = undefined;
+          if (!this.disposed) this.log.line(`[workbenches] ${k}: no page hints: ${messageOf(err)}`);
+        },
+      )
+      .then(() => {
+        // Only over the status this load wrote: a newer load or a removal has the last word.
+        if (!this.disposed && this.loaded.get(k) === next && !this.removing.has(k)) writeStatus();
+      });
     return next;
   }
 

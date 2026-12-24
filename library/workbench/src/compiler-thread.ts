@@ -15,6 +15,7 @@ import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { BuildJob, BuildOutput, buildWorkbench } from "./build.js";
+import type { HintsJob } from "./page-hints.js";
 import { UI_RUNTIME_DIR, type WebFiles } from "./ui-runtime.js";
 
 /** The thread's file, beside the server's bundle or in a push's assets. */
@@ -29,11 +30,14 @@ export interface ThreadData {
 }
 /** What the thread is sent: what it compiles with, once, then one job at a time, or to get ready for one. */
 export type ThreadOrder =
-  { data: ThreadData } | { id: number; job: ThreadJob } | { nodeTypes: string | null };
+  | { data: ThreadData }
+  | { id: number; job: ThreadJob }
+  | { id: number; hints: HintsJob }
+  | { nodeTypes: string | null };
 export type ThreadAnswer =
   | { ready: true }
   | { taken: number }
-  | { id: number; output: BuildOutput }
+  | { id: number; output: BuildOutput | string[] }
   | { id: number; error: string };
 
 /** The thread did not come up: nothing was compiled, and another way may still. */
@@ -108,8 +112,9 @@ interface Waiting {
   taken: boolean;
   /** How many threads it was given to. */
   given: number;
-  job: ThreadJob;
-  resolve(output: BuildOutput): void;
+  /** What it is sent, asked for when its turn comes. */
+  order(): { job: ThreadJob } | { hints: HintsJob };
+  resolve(output: BuildOutput | string[]): void;
   reject(err: Error): void;
 }
 
@@ -144,9 +149,25 @@ export class CompilerThread {
   }
 
   run(job: ThreadJob): Promise<BuildOutput> {
+    return this.ask(() => ({ job: { ...job, web: pageRuntimeOf(job.web) } }));
+  }
+
+  /** What a page just built makes by hand that the kit has (./page-hints.ts). */
+  hints(hints: HintsJob): Promise<string[]> {
+    return this.ask(() => ({ hints }));
+  }
+
+  private ask<T extends BuildOutput | string[]>(order: Waiting["order"]): Promise<T> {
     if (this.closed) return Promise.reject(new Error("the server is stopping"));
-    return new Promise((resolve, reject) => {
-      this.jobs.push({ id: this.next++, taken: false, given: 0, job, resolve, reject });
+    return new Promise<T>((resolve, reject) => {
+      this.jobs.push({
+        id: this.next++,
+        taken: false,
+        given: 0,
+        order,
+        resolve: resolve as Waiting["resolve"],
+        reject,
+      });
       if (this.jobs.length === 1) this.begin();
     });
   }
@@ -181,11 +202,11 @@ export class CompilerThread {
       this.idle.unref();
       return;
     }
-    const { id, job } = first;
+    const { id, order } = first;
     first.given++;
     try {
       this.worker ??= this.start();
-      this.worker.post({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
+      this.worker.post({ id, ...order() });
     } catch (err) {
       this.stop();
       this.unavailable(err instanceof Error ? err.message : String(err));
