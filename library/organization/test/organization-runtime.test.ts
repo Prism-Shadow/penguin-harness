@@ -7,6 +7,8 @@
  * calendar event registered after its time is not backfilled and fires on its next slot to
  * the employee's desk (queued when busy, held when the organization or the employee is
  * paused, held silently when the master switch is off); ticket changes are noticed once;
+ * a whole ticket body fills the sections it
+ * names, and a heading typed inside one stays its text;
  * old date IDs keep their filenames and can link to new prefixed tickets in either direction;
  * channel mentions reach desks and the chain stops at the limit; budgets warn, pause and
  * resume (a zero budget being over before anything is spent); a ticket session the runner
@@ -1701,6 +1703,45 @@ describe("organization runtime", () => {
       await service.hire(P, ORG, { newAgent: { agentId: HR }, title: "HR", reportsTo: CEO });
       started.length = 0;
       events.length = 0;
+    });
+
+    it("fills the sections a whole body names, and keeps each one's own text on later edits", async () => {
+      const body = [
+        "Launch the site",
+        "",
+        "## Background",
+        "The old one is slow",
+        "",
+        "## Acceptance criteria",
+        "- Search works",
+        "",
+        "## Progress",
+        "- drafted the copy",
+        "",
+        "## Result",
+        "Pending",
+      ].join("\n");
+      const t = await service.createTicket(P, ORG, { title: "Launch", body }, { userId: "alice" });
+      const sections = {
+        goal: "Launch the site\n\n## Background\nThe old one is slow",
+        acceptanceCriteria: "- Search works",
+        progress: ["drafted the copy"],
+        result: "Pending",
+      };
+      expect(t).toMatchObject(sections);
+
+      // A result that quotes a fixed heading stays the result, however often it is saved.
+      const result = "Done\n\n## Acceptance criteria\n- Search works: yes";
+      for (let save = 0; save < 2; save += 1) {
+        const saved = await service.updateTicket(
+          P,
+          ORG,
+          t.ticketId,
+          { result },
+          { userId: "alice" },
+        );
+        expect(saved).toMatchObject({ ...sections, result });
+      }
     });
 
     it("creates in proposed with an owner, queues the assignment, and opens ticket sessions that contribute", async () => {
