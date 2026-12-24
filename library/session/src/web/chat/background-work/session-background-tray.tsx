@@ -165,7 +165,8 @@ export function SessionBackgroundTray({
           stop(live.map((c) => c.sessionId));
         }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
+        <p className="text-sm font-medium">{S.chat.backgroundTray.stopAllTitle(live.length)}</p>
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
           {S.chat.backgroundTray.stopAllBody}
         </p>
       </ConfirmModal>
