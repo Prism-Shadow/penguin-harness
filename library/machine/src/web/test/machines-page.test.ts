@@ -400,8 +400,6 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
           ] as const,
       ),
   ]);
-  /** The press that opens the Machine sheet: Settings. */
-  const main = tree.find((el) => el.type === Button && el.props["aria-haspopup"] === "dialog");
   const html = renderToStaticMarkup(createElement(MachineCard, props));
   const waits = elementsOf(readMarkup(html)).find((el) => "data-use-waits" in el.attrs);
   return {
@@ -410,7 +408,6 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     tree,
     buttons,
     html,
-    main: main!,
     waits: waits === undefined ? null : seenText(waits).trim(),
     /** The retry row in the card's middle, as the card hands it over. */
     retry: tree.find((el) => el.type === RetryRow)?.props as RetryProps | undefined,
@@ -458,19 +455,25 @@ describe("a machine's card", () => {
     expect(card(ready).html).not.toContain(S.machines.card.updateNeeded);
   });
 
-  it("shows its data directory on a line of its own, with a way to copy it", () => {
-    expect(card(ready).html).toContain(`data-machine-root="${ready.root}"`);
-    expect(card(ready).html).toContain(S.machines.card.copyRoot);
+  it("keeps its data directory out of the row and copies it from the row's menu, on every machine", () => {
+    for (const machine of [ready, stopped, here]) {
+      const { html, buttons, tree } = card(machine);
+      expect(html, machine.alias).not.toContain(machine.root);
+      expect(buttons.has("copy-root"), machine.alias).toBe(true);
+      expect(
+        tree.some((el) => el.type === ThingMenuButton),
+        machine.alias,
+      ).toBe(true);
+    }
   });
 
-  it("a click anywhere on its body opens its sheet, and so does Settings", () => {
-    const { element, props, main, buttons } = card(stopped);
+  it("a click anywhere on its body opens its sheet, and so does Settings in its menu", () => {
+    const { element, props, buttons } = card(stopped);
     const { box, rootLine } = layout();
     const onClick = element.props.onClick as (event: never) => void;
     onClick(clickOn(rootLine, box));
     onClick(clickOn(box, box));
-    expect(main.props.onClick).toBe(buttons.get("settings")!.props.onClick);
-    (main.props.onClick as () => void)();
+    (buttons.get("machine-settings")!.props.onClick as () => void)();
     expect(props.onOpen).toHaveBeenCalledTimes(3);
   });
 
@@ -581,7 +584,6 @@ describe("a machine's card", () => {
     const { buttons, props } = card(here);
     expect([...buttons.keys()]).toEqual([
       "use",
-      "settings",
       // Its menu, without a Delete.
       "use-machine",
       "machine-settings",

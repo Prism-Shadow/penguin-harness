@@ -157,8 +157,7 @@ export const en: Strings = {
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
     /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
     localTitle: "This machine",
-    noneInUse: "No machine in use yet",
-    sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
+    noneInUse: "No other machines yet.",
     host: {
       configureVerb: "Configure",
       name: "Name",

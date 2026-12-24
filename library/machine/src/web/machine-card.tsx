@@ -1,17 +1,15 @@
 /**
- * A machine's row on the Machines page: a kit `Item` in the page's `ItemGroup`, as the kit's
- * Section and Item pages list machines.
+ * A machine's row on the Machines page: a kit `Item` in the page's `InsetGroup`, as a settings
+ * page's rows.
  *
  * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
  *   a kit `Status` (a dot and a word, the Status pattern's list form): running quiet, colour only
  *   where the machine needs someone; and an "Update needed" badge while it carries another build.
  *   The order is the same on every row: name, state, badges.
  * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
- *   build it carries, the port its server answers on — and its data directory under them.
- * - `ItemActions`: Use (start a conversation there), Settings (the Machine sheet), and a "More
- *   actions" menu with Sync config and Delete when the machine has them. This server's own row
- *   has no menu (it is never deleted, and syncs nothing to itself) and keeps the menu's slot
- *   empty, so the buttons share one column down the list.
+ *   build it carries, the port its server answers on.
+ * - `ItemActions`: Use (start a conversation there), and the "More actions" menu: Settings (the
+ *   Machine sheet), Copy data directory, and Sync config and Delete when the machine has them.
  * - `ItemFooter`, when there is something to say: the job's `StagedProgress` while one is queued
  *   or running; else the retry status while the server brings the machine back (retry-row.tsx);
  *   else what stands behind the state, and why Use waits, as muted lines.
@@ -37,8 +35,6 @@ import {
   StagedProgress,
   StagedProgressStage,
   Status,
-  Truncate,
-  CopyButton,
   cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
@@ -433,7 +429,7 @@ export function MachineCard({
   return (
     <ThingMenu
       getItems={menu}
-      render={<Item variant="outline" data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
+      render={<Item data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
     >
       <ItemMedia variant="icon">
         <ServerIcon />
@@ -461,21 +457,8 @@ export function MachineCard({
             <MetaLineItem key={fact}>{fact}</MetaLineItem>
           ))}
         </MetaLine>
-        {/* The data directory on a line of its own, cut in the middle so the leaf folder shows,
-            and copyable: a phone shows no title, so the copy is how it reads the whole path. */}
-        <div
-          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
-          data-machine-root={machine.root}
-        >
-          <Truncate position="middle" className="font-mono">
-            {machine.root}
-          </Truncate>
-          <CopyButton value={machine.root} size="icon-xs" aria-label={card.copyRoot} />
-        </div>
       </ItemContent>
-      {/* On a phone the actions take their own line, starting at the text column (the media's
-          width and the row's gap: 4 + 2.5 units). */}
-      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6.5">
+      <ItemActions>
         <Button
           variant="outline"
           size="sm"
@@ -486,30 +469,11 @@ export function MachineCard({
           <MessageSquarePlusIcon />
           {card.use}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          data-action="settings"
-          aria-haspopup="dialog"
-          onClick={onOpen}
-        >
-          <SettingsIcon />
-          {card.settings}
-        </Button>
-        {/* This server's row keeps the menu's slot empty, so Use and Settings stand in one column
-            down the list. */}
-        {machine.local ? (
-          <span
-            aria-hidden="true"
-            data-slot="more-slot"
-            className="size-7 shrink-0 max-sm:hidden"
-          />
-        ) : (
-          <ThingMenuButton label={card.more} />
-        )}
+        {/* Settings opens with a click on the row, and is in this menu with the data directory. */}
+        <ThingMenuButton label={card.more} />
       </ItemActions>
       {footer !== null && (
-        <ItemFooter className="flex-col items-stretch pl-6.5">
+        <ItemFooter className="flex-col items-stretch pl-11">
           {footer === "progress" && job !== null ? (
             <JobBar job={job} className="max-w-md" />
           ) : footer === "retry" && retry !== null ? (

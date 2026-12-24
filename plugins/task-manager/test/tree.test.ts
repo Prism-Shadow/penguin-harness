@@ -418,6 +418,55 @@ describe("buildTree", () => {
     expect(tree.users[0]!.apps[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-run"]);
     expect(tree.users[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-idle-new"]);
   });
+
+  it("counts an idle session whose background command runs as one that runs", () => {
+    const tree = buildTree(
+      input({
+        idleLimit: 1,
+        sessions: [
+          session("s-served", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T14:00:00.000Z",
+          }),
+          session("s-exited", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T14:30:00.000Z",
+          }),
+          session("s-idle", "user", { status: "idle", lastActiveAt: "2026-11-23T15:20:00.000Z" }),
+        ],
+        processes: new Map([
+          [
+            "s-served",
+            [
+              {
+                processId: "proc-1",
+                pid: 4821,
+                cmd: "npm run dev",
+                cwd: "/w",
+                startedAt: AT.getTime(),
+                running: true,
+              },
+            ],
+          ],
+          [
+            "s-exited",
+            [
+              {
+                processId: "proc-2",
+                pid: 4821,
+                cmd: "npm run dev",
+                cwd: "/w",
+                startedAt: AT.getTime(),
+                running: false,
+              },
+            ],
+          ],
+        ]),
+      }),
+    );
+    expect(tree.idleTotal).toBe(2);
+    expect(tree.users[0]!.sessions.map((s) => s.sessionId).sort()).toEqual(["s-idle", "s-served"]);
+  });
 });
 
 describe("tokensBySession", () => {

@@ -244,9 +244,12 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
 
     // Cap idle sessions to `idleLimit` (most recently active first) before querying per-session
     // runtime state, tokens and costs so a server with many historical sessions stays fast.
-    const activeSessions = allSessions.filter((session) => session.status !== "idle");
+    // A chat between two replies whose background command still runs is one that runs.
+    const isActive = (session: SessionSeed): boolean =>
+      session.status !== "idle" || deps.processesOf(session.sessionId).some((p) => p.running);
+    const activeSessions = allSessions.filter(isActive);
     const idleSessions = allSessions
-      .filter((session) => session.status === "idle")
+      .filter((session) => !isActive(session))
       .sort(
         (a, b) =>
           b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),

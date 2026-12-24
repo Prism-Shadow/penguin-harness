@@ -286,15 +286,18 @@ export function buildTree(input: TreeInput): TaskTreeResponse {
   };
 
   const visibleSessions = input.sessions.filter((session) => ownerOf.has(session.projectId));
-  const countedIdleTotal = visibleSessions.filter((session) => session.status === "idle").length;
+  const isActive = (session: SessionSeed): boolean =>
+    session.status !== "idle" ||
+    (input.processes.get(session.sessionId) ?? []).some((process) => process.running);
+  const countedIdleTotal = visibleSessions.filter((session) => !isActive(session)).length;
   const idleTotal = input.idleTotal ?? countedIdleTotal;
   const sessionsToInclude =
     input.idleLimit === undefined
       ? visibleSessions
       : (() => {
-          const active = visibleSessions.filter((session) => session.status !== "idle");
+          const active = visibleSessions.filter(isActive);
           const idle = visibleSessions
-            .filter((session) => session.status === "idle")
+            .filter((session) => !isActive(session))
             .sort(
               (a, b) =>
                 b.lastActiveAt.localeCompare(a.lastActiveAt) ||

@@ -11,6 +11,10 @@
  * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
  *   and keeps the selected row and the open process list.
  * - With no session to list, the page has the button that starts one.
+ * - What runs stands first, each row with a Stop that keeps the conversation: it cuts off the reply,
+ *   or, between two replies, ends the commands that still run. The idle ones are folded away while
+ *   something runs, and open when nothing does.
+ * - Session and process ids are copied from the menu, never written on a row.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -34,7 +38,7 @@ function session(id: string, processes: TaskProcessInfo[] = []): TaskSessionInfo
     sessionId: id,
     agentId: "agent-1",
     agentName: "Helper",
-    title: `Chat ${id}`,
+    title: `Chat ${id.at(-1)}`,
     status: "idle",
     source: "user",
     createdAt: "2026-12-11T08:00:00.000Z",
@@ -130,6 +134,10 @@ async function press(element: Element, key: string): Promise<void> {
   });
 }
 
+/** The idle sessions are folded while something runs. */
+const unfoldIdle = (page: HTMLElement) =>
+  click(page.querySelector('[data-testid="idle-sessions"]')!);
+
 const treeReads = (fetch: FakeFetch) =>
   fetch.requests.filter((r) => r.path === "/api/me/tasks").length;
 
@@ -146,6 +154,7 @@ afterEach(async () => {
 describe("the Task Manager's rows", () => {
   it("selects a session row on click and stays on the page", async () => {
     const { page } = await open();
+    await unfoldIdle(page);
     const row = sessionRow(page, "session-b");
     await click(row);
     expect(window.location.pathname).toBe("/tasks");
@@ -160,12 +169,14 @@ describe("the Task Manager's rows", () => {
 
   it("opens the conversation from the row's open button", async () => {
     const { page } = await open();
+    await unfoldIdle(page);
     await click(openButton(sessionRow(page, "session-b")));
     expect(window.location.pathname).toBe("/chat/session-b");
   });
 
   it("opens the selected conversation on Enter", async () => {
     const { page } = await open();
+    await unfoldIdle(page);
     const row = sessionRow(page, "session-b");
     // Reached from the keyboard: focusing a row selects it, without leaving the page.
     await act(async () => row.focus());
@@ -191,6 +202,7 @@ describe("the Task Manager's rows", () => {
 
   it("refreshes at once and keeps the selection and the open process list", async () => {
     const { page, fetch } = await open();
+    await unfoldIdle(page);
     const toggle = page.querySelector<HTMLElement>('[data-testid="toggle-session-processes"]')!;
     await click(toggle);
     await click(sessionRow(page, "session-b"));
@@ -217,5 +229,68 @@ describe("the Task Manager's rows", () => {
     const { page } = await open(nobody, '[data-slot="empty"]');
     await click(page.querySelector('[data-slot="empty"] button')!);
     expect(window.location.pathname).toBe("/chat/new");
+  });
+
+  it("lists what runs first and folds the idle ones away while something does", async () => {
+    const { page } = await open();
+    expect(page.querySelectorAll('[data-testid="task-session-row"]').length).toBe(1);
+    expect(sessionRow(page, "session-a")).not.toBeNull();
+    const fold = page.querySelector('[data-testid="idle-sessions"]')!;
+    expect(fold.textContent).toContain("2");
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await unfoldIdle(page);
+    expect(sessionRow(page, "session-b").querySelector('[data-testid="task-stop"]')).toBeNull();
+  });
+
+  it("opens the idle ones when nothing runs", async () => {
+    const quiet = { ...tree, users: [{ ...tree.users[0]!, sessions: [session("session-b")] }] };
+    const { page } = await open(quiet);
+    expect(sessionRow(page, "session-b")).not.toBeNull();
+    expect(page.querySelector('[data-testid="task-stop"]')).toBeNull();
+  });
+
+  it("Stop cuts off a reply and archives nothing", async () => {
+    const replying = { ...session("session-a"), status: "running" as const };
+    const { page, fetch } = await open({
+      ...tree,
+      users: [{ ...tree.users[0]!, sessions: [replying] }],
+    });
+    await click(sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!);
+    const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
+    expect(posts).toEqual(["/api/sessions/session-a/abort"]);
+    expect(window.location.pathname).toBe("/tasks");
+  });
+
+  it("between two replies, Stop ends each command that still runs", async () => {
+    const command = (id: string, status: "running" | "exited"): TaskProcessInfo => ({
+      kind: "background",
+      id,
+      name: "pnpm dev",
+      status,
+      startedAt: "2026-12-11T08:00:00.000Z",
+      pid: 4821,
+      cpu: null,
+      memory: null,
+    });
+    const { page, fetch } = await open({
+      ...tree,
+      users: [
+        {
+          ...tree.users[0]!,
+          sessions: [session("session-a", [command("b1", "running"), command("b2", "exited")])],
+        },
+      ],
+    });
+    await click(sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!);
+    const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
+    expect(posts).toEqual(["/api/me/tasks/sessions/session-a/processes/b1/signal"]);
+  });
+
+  it("writes no id and no pid on a row", async () => {
+    const { page } = await open();
+    await click(page.querySelector('[data-testid="toggle-session-processes"]')!);
+    await unfoldIdle(page);
+    const text = page.querySelector("[data-task-rows]")!.textContent!;
+    expect(text).not.toMatch(/session-(a|b|child)|pid/i);
   });
 });

@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "空闲会话只显示最近 5 个，其余在列表末尾展开。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
+    info: "「停止」会中断正在进行的回复，对话保留。单击只选中一行；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -27,28 +27,27 @@ const zh = {
     viewLabel: "视图",
     viewFlat: "平铺",
     viewTree: "树形",
-    /** The single-line machine summary strip at the top of the page. */
-    machine: "机器",
-    /**
-     * Counted phrases come as parts, each set unbroken and joined with `listSep`: CJK text may
-     * otherwise break between a measure word and its noun ('2 个' / '应用').
-     */
-    listSep: "，",
-    machineSummary: (users: number, apps: number): string[] => [
-      `${users} 位用户`,
-      `${apps} 个应用`,
-    ],
-    totalTokens: "Token",
+    /** The line of numbers under the title. */
+    userCount: (n: number): string => `${n} 位用户`,
+    appCount: (n: number): string => `${n} 个应用`,
     requestCount: (n: number): string => `${n} 次请求`,
-    totalCost: "费用",
+    costOf: (money: string): string => `费用 ${money}`,
     sessionCount: "会话",
-    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string[] =>
-      totalIdle > shownIdle
-        ? [`${running} 个运行中`, `空闲显示 ${shownIdle}/${totalIdle}`]
-        : [`${running} 个运行中`, `${shownIdle} 个空闲`],
+    /** The two groups of the flat list. */
+    runningCount: (n: number): string => `${n} 个运行中`,
+    idleCount: (n: number): string => `${n} 个空闲`,
+    nothingRuns: "现在没有任务在运行。",
+    /** Stops what a session does now and keeps the conversation. */
+    stop: "停止",
+    stopNamed: (title: string): string => `停止「${title}」`,
+    stopFailed: (reason: string): string => `没能停止：${reason}`,
+    /** The line under a running session's title, while it runs no command. */
+    replyingNow: "正在回复",
+    compactingNow: "正在压缩上下文",
     processCount: (n: number): string => `${n} 个进程`,
     /** Column headers of the monitor table. */
     colStatus: "状态",
+    colLastActive: "最近活动",
     colTokens: "Token",
     colCpu: "CPU",
     colMemory: "内存",
@@ -59,8 +58,7 @@ const zh = {
     userSessions: (n: number): string => `${n} 个会话`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
     directSessions: "直接会话",
-    /** What opened a Session, in words: a person, the CLI, or (in the flat list) an app's page. */
-    startedByYou: "由你发起",
+    /** What opened a Session other than a person's own chat: the CLI, or an app's page. */
     fromCli: "来自命令行",
     fromApp: (app: string): string => `来自 ${app}`,
     /** One Session's row and context menu actions. */
@@ -105,8 +103,8 @@ const zh = {
     copyProcessPid: "复制 PID",
     copiedProcessPid: "已复制 PID",
     /** Idle pagination controls. */
-    showMoreIdle: (remaining: number): string => `展开更多空闲会话（还有 ${remaining} 个）`,
-    showLessIdle: "收起空闲会话",
+    showMoreIdle: "显示更多",
+    showLessIdle: "只看最近 5 个",
     /** One process row: its kind and its state. */
     toolCall: "工具",
     toolExecCommand: "命令",
@@ -129,13 +127,12 @@ const zh = {
     /** A stacked row's figures, each with its unit and no label row: "12.6k Token · 8.1% CPU · 96 MB". */
     figureTokens: (total: string): string => `${total} Token`,
     figureCpu: (cpu: string): string => `${cpu} CPU`,
-    /** A pid's own line, when the process has one. */
-    pid: (pid: number): string => `pid ${pid}`,
-    /** The switch of system-usage collection (the plugin's setting), an administrator's, while it is off; its entry in the header's menu while it is on; the member's note while it is off. */
+    pid: (pid: number): string => `PID ${pid}`,
+    /** System-usage collection (the plugin's setting): an administrator's entry in the header's menu, and what the title's "?" says of it to them and to a member. */
     usage: "采集 CPU 与内存",
     usageStop: "停止采集 CPU 与内存",
-    usageInfo: "对本服务端上的所有人生效。只在本页打开时读取，无需更高权限。",
-    usageOffMember: "未采集 CPU 与内存。管理员可以在本页开启。",
+    usageInfo: "CPU 与内存的采集在「…」里开关，对本服务端上的所有人生效，只在本页打开时读取。",
+    usageOffMember: "未采集 CPU 与内存，管理员可以在本页开启。",
     usageFailed: (on: boolean, reason: string): string =>
       `无法${on ? "开启" : "关闭"}采集：${reason}`,
   },
@@ -144,7 +141,7 @@ const zh = {
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Only the 5 most recent idle sessions are listed; the rest open from the end of the list. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
+    info: "Stop cuts off the reply in progress and keeps the conversation. A click only selects a row; open a conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
@@ -157,22 +154,22 @@ const en: typeof zh = {
     viewLabel: "View",
     viewFlat: "Flat",
     viewTree: "Tree",
-    machine: "Machine",
-    listSep: ", ",
-    machineSummary: (users: number, apps: number): string[] => [
-      `${users} ${users === 1 ? "user" : "users"}`,
-      `${apps} ${apps === 1 ? "app" : "apps"}`,
-    ],
-    totalTokens: "Tokens",
+    userCount: (n: number): string => `${n} ${n === 1 ? "user" : "users"}`,
+    appCount: (n: number): string => `${n} ${n === 1 ? "app" : "apps"}`,
     requestCount: (n: number): string => `${n} ${n === 1 ? "request" : "requests"}`,
-    totalCost: "Cost",
+    costOf: (money: string): string => `Cost ${money}`,
     sessionCount: "Sessions",
-    sessionBreakdown: (running: number, shownIdle: number, totalIdle: number): string[] =>
-      totalIdle > shownIdle
-        ? [`${running} running`, `${shownIdle}/${totalIdle} idle shown`]
-        : [`${running} running`, `${shownIdle} idle`],
+    runningCount: (n: number): string => `${n} running`,
+    idleCount: (n: number): string => `${n} idle`,
+    nothingRuns: "Nothing is running right now.",
+    stop: "Stop",
+    stopNamed: (title: string): string => `Stop “${title}”`,
+    stopFailed: (reason: string): string => `Couldn't stop it: ${reason}`,
+    replyingNow: "Replying",
+    compactingNow: "Compacting the context",
     processCount: (n: number): string => `${n} ${n === 1 ? "process" : "processes"}`,
     colStatus: "Status",
+    colLastActive: "Last active",
     colTokens: "Tokens",
     colCpu: "CPU",
     colMemory: "Memory",
@@ -182,7 +179,6 @@ const en: typeof zh = {
     userSessions: (n: number): string => `${n} ${n === 1 ? "session" : "sessions"}`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
     directSessions: "Direct sessions",
-    startedByYou: "Started by you",
     fromCli: "From the CLI",
     fromApp: (app: string): string => `From ${app}`,
     untitledSession: "New chat",
@@ -223,8 +219,8 @@ const en: typeof zh = {
     copiedProcessCommand: "Copied command",
     copyProcessPid: "Copy PID",
     copiedProcessPid: "Copied PID",
-    showMoreIdle: (remaining: number): string => `Show more idle sessions (${remaining} more)`,
-    showLessIdle: "Show fewer idle sessions",
+    showMoreIdle: "Show more",
+    showLessIdle: "Only the latest 5",
     toolCall: "Tool",
     toolExecCommand: "Command",
     toolInputCommand: "Command input",
@@ -243,11 +239,11 @@ const en: typeof zh = {
     memoryUsage: (memory: string): string => `Mem ${memory}`,
     figureTokens: (total: string): string => `${total} tokens`,
     figureCpu: (cpu: string): string => `${cpu} CPU`,
-    pid: (pid: number): string => `pid ${pid}`,
+    pid: (pid: number): string => `PID ${pid}`,
     usage: "Collect CPU and memory",
     usageStop: "Stop collecting CPU and memory",
     usageInfo:
-      "For everyone on this server. Read only while this page is open, with no extra permissions.",
+      "CPU and memory collection is switched in the “…” menu, for everyone on this server, and read only while this page is open.",
     usageOffMember: "CPU and memory are not collected. An administrator can turn this on here.",
     usageFailed: (on: boolean, reason: string): string =>
       `Could not turn collection ${on ? "on" : "off"}: ${reason}`,
