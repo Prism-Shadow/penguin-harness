@@ -153,7 +153,11 @@ PageFrame
 
 ### PageHeaderDescription
 
-标题下方的一行，比如状态或 id。
+标题下方的一行，比如状态或 id。它渲染为 `<p>`；加载时用 `render={<div />}`，把 `Skeleton` 放进去占位。
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<p />` |
 
 ### PageHeaderActions
 
