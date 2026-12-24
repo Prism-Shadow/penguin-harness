@@ -22,19 +22,24 @@
  * text) and the scroll stays put, where a browser setting a textarea's value would throw the
  * caret to the end.
  *
+ * The file keeps its line endings. Both layers show the text with LF, the only ending a textarea
+ * knows, and `onChange` hands on the file's own: a CRLF file stays one, and only the lines typed
+ * in change (line-endings.ts).
+ *
  * No spell-check or autocorrect, and the save shortcut saves (the caller's binding, ⌘S / Ctrl+S
  * when it names none) — the browser's own "save page" default is suppressed while the focus is
  * here. Long lines scroll sideways, as code should, unless the Wrap toggle soft-wraps them; the
  * toggle, Save and Cancel all live in the panel's preview header, and this component owns only
  * the text.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { CodeSurface } from "../code-block/code-block";
 import { languageForFileName } from "../code-block/code-languages";
 import { readCodePlace, restoreCodePlace } from "../code-block/code-place";
 import type { CodePlace } from "../code-block/code-place";
 import { caretAfterReplace, lineStartOffset } from "./caret";
+import { lineEndingOf, toLf, withLineEndings } from "./line-endings";
 
 /** Quiet period before re-highlighting, so a keystroke costs a re-render and not a tokenize. */
 const EDIT_HIGHLIGHT_SETTLE_MS = 200;
@@ -96,8 +101,12 @@ export function WorkspaceFileEditor({
     },
     [hostRef],
   );
-  /** The text the textarea itself last produced: a `value` that differs came from outside. */
+  /** The text the layers show; `value` has the file's own line endings. */
+  const shown = useMemo(() => toLf(value), [value]);
+  /** The text typing here last produced: a `value` that differs came from outside. */
   const own = useRef(value);
+  /** The ending a typed line takes, kept once an edit leaves the text without a line break. */
+  const ending = useRef("\n");
   /** The caret and the scroll as the reader last left them, for an outside replacement to keep. */
   const place = useRef({ start: 0, end: 0, top: 0, left: 0 });
   // An IME writes its candidate text into the textarea before it reaches `value`, and the
@@ -124,16 +133,16 @@ export function WorkspaceFileEditor({
     const box = host.current;
     const textarea = ref.current;
     if (box === null || textarea === null || value === own.current) return;
-    const before = own.current;
+    const before = toLf(own.current);
     own.current = value;
     const { start, end, top, left } = place.current;
     textarea.setSelectionRange(
-      caretAfterReplace(before, value, start),
-      caretAfterReplace(before, value, end),
+      caretAfterReplace(before, shown, start),
+      caretAfterReplace(before, shown, end),
     );
     box.scrollTop = top;
     box.scrollLeft = left;
-  }, [value]);
+  }, [value, shown]);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
     if (isSaveKey(e.nativeEvent)) {
@@ -162,7 +171,7 @@ export function WorkspaceFileEditor({
     >
       <CodeSurface
         language={languageForFileName(path)}
-        code={value}
+        code={shown}
         highlight={highlight}
         // The settle delay keeps a burst of typing from queueing a pass per keystroke.
         settleMs={EDIT_HIGHLIGHT_SETTLE_MS}
@@ -172,11 +181,13 @@ export function WorkspaceFileEditor({
       >
         <textarea
           ref={ref}
-          value={value}
+          value={shown}
           onChange={(e) => {
-            own.current = e.target.value;
+            ending.current = lineEndingOf(value) ?? ending.current;
+            const next = withLineEndings(value, toLf(e.target.value), ending.current);
+            own.current = next;
             remember(e.target);
-            onChange(e.target.value);
+            onChange(next);
           }}
           onSelect={(e) => remember(e.currentTarget)}
           onKeyDown={onKeyDown}
