@@ -11,6 +11,7 @@
  *
  * What the server knows is made up here: no image model is asked for anything.
  */
+import { crc32, deflateSync } from "node:zlib";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -18,10 +19,31 @@ import { standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const PLUGIN = "@penguinharness/multimodal-tools";
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
+
+/** A grey PNG of these proportions. */
+function png(ratio) {
+  const [width, height] = ratio.split(":").map((n) => Number(n) * 20);
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8; // bits for each pixel, all of them grey
+  const rows = Buffer.alloc((width + 1) * height, 128);
+  for (let y = 0; y < height; y++) rows[y * (width + 1)] = 0;
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+const PNG = png("1:1");
 
 test.use({ viewport: { width: 1440, height: 860 }, locale: "zh-CN" });
 test.describe.configure({ timeout: 180_000 });
@@ -41,10 +63,6 @@ async function open(page, world) {
   await page.addInitScript(standInBridge, "darwin");
   await provisionAndLogin(page.request, "image_studio", "password123");
   await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "zh" });
-  const svg = (ratio) => {
-    const [w, h] = ratio.split(":").map((n) => Number(n) * 100);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#5b6c8f"/></svg>`;
-  };
   await page.route("**/models/tool-bindings", (route) =>
     route.fulfill({
       json: {
@@ -84,7 +102,7 @@ async function open(page, world) {
     if (rest === "runs") return route.fulfill({ json: { runs: [] } });
     if (rest !== "files") {
       const { ratio } = world.jobs.find((one) => one.sessionId === sessionId);
-      return route.fulfill({ contentType: "image/svg+xml", body: svg(ratio) });
+      return route.fulfill({ contentType: "image/png", body: png(ratio) });
     }
     const count = world.pictures[sessionId] ?? 1;
     return route.fulfill({
