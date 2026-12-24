@@ -23,6 +23,9 @@ export interface RenderText {
   /** Abort line (user interruptions only): the cause localizes from `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim; a legacy Trace without a code renders its English `reason` prose as-is. */
   abortLabel(abort?: { errorCode?: string; errorMessage?: string; reason?: string }): string;
 
+  /** What stopped a run, in words, from the abort's code; `undefined` for a code this build does not know. */
+  abortCause(errorCode: string): string | undefined;
+
   /** Run-ending LLM failure (request_end status fatal — no abort event follows); the provider's error text rides verbatim. */
   llmFatalLabel(errorMessage?: string): string;
 
@@ -82,6 +85,14 @@ export interface RenderText {
   steerLinePrefix(): string;
 }
 
+const ABORT_CAUSES_EN = new Map([
+  ["user_abort", "aborted by user"],
+  ["backoff_interrupted", "aborted during reconnect backoff"],
+  ["compaction_interrupted", "aborted during compaction"],
+  ["server_shutdown", "server restarted"],
+  ["max_turns", "reached the maximum turns per task"],
+]);
+
 /** The English half of this contribution's messages. */
 export const renderEn: RenderText = {
   taskStats: (s) =>
@@ -90,23 +101,17 @@ export const renderEn: RenderText = {
   abortLabel: (abort) => {
     if (abort?.errorCode === "max_turns") return "[stopped]: reached the maximum turns per task";
     const cause =
-      abort?.errorCode === "user_abort"
-        ? "aborted by user"
-        : abort?.errorCode === "backoff_interrupted"
-          ? "aborted during reconnect backoff"
-          : abort?.errorCode === "compaction_interrupted"
-            ? "aborted during compaction"
-            : abort?.errorCode === "server_shutdown"
-              ? "server restarted"
-              : abort?.errorCode === undefined
-                ? (abort?.reason ?? "")
-                : "";
+      abort?.errorCode === undefined
+        ? (abort?.reason ?? "")
+        : (renderEn.abortCause(abort.errorCode) ?? "");
     // A code this build does not know drops out; its free-text detail still shows.
     const text = cause
       ? `${cause}${abort?.errorMessage ? `: ${abort.errorMessage}` : ""}`
       : (abort?.errorMessage ?? "");
     return `[abort]${text ? `: ${text}` : ""}`;
   },
+
+  abortCause: (errorCode) => ABORT_CAUSES_EN.get(errorCode),
 
   llmFatalLabel: (errorMessage) =>
     `[error] llm request error${errorMessage ? `: ${errorMessage}` : ""}`,
@@ -187,6 +192,14 @@ export const renderEn: RenderText = {
   steerLinePrefix: () => "↪ user: ",
 };
 
+const ABORT_CAUSES_ZH = new Map([
+  ["user_abort", "用户中断"],
+  ["backoff_interrupted", "重试等待中被中断"],
+  ["compaction_interrupted", "压缩过程中被中断"],
+  ["server_shutdown", "服务器重启"],
+  ["max_turns", "已达到单次任务最大轮数"],
+]);
+
 /** The Chinese half of this contribution's messages. */
 export const renderZh: RenderText = {
   taskStats: (s) =>
@@ -195,23 +208,17 @@ export const renderZh: RenderText = {
   abortLabel: (abort) => {
     if (abort?.errorCode === "max_turns") return "[已停止]：已达到单次任务最大轮数";
     const cause =
-      abort?.errorCode === "user_abort"
-        ? "用户中断"
-        : abort?.errorCode === "backoff_interrupted"
-          ? "重试等待中被中断"
-          : abort?.errorCode === "compaction_interrupted"
-            ? "压缩过程中被中断"
-            : abort?.errorCode === "server_shutdown"
-              ? "服务器重启"
-              : abort?.errorCode === undefined
-                ? (abort?.reason ?? "")
-                : "";
+      abort?.errorCode === undefined
+        ? (abort?.reason ?? "")
+        : (renderZh.abortCause(abort.errorCode) ?? "");
     // A code this build does not know drops out; its free-text detail still shows.
     const text = cause
       ? `${cause}${abort?.errorMessage ? `：${abort.errorMessage}` : ""}`
       : (abort?.errorMessage ?? "");
     return `[已中断]${text ? `：${text}` : ""}`;
   },
+
+  abortCause: (errorCode) => ABORT_CAUSES_ZH.get(errorCode),
 
   llmFatalLabel: (errorMessage) => `[错误] 模型请求错误${errorMessage ? `：${errorMessage}` : ""}`,
 

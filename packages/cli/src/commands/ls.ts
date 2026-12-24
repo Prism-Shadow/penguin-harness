@@ -79,7 +79,11 @@ export function registerLsCommand(session: Command, t: Messages): void {
         return;
       }
       const stateText = (s: SessionInfo): string =>
-        s.status === "idle" ? t.ls.stateIdle() : t.ls.stateRunning();
+        s.pendingApprovalCount > 0
+          ? t.ls.stateWaiting()
+          : s.status === "idle"
+            ? t.ls.stateIdle()
+            : t.ls.stateRunning();
       process.stdout.write(
         renderTable(
           [
