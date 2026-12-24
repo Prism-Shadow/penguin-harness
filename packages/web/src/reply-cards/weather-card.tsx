@@ -19,7 +19,14 @@ import {
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { formatNumber, formatTemp, weekdayOf } from "@prismshadow/a2ui";
 import type { A2uiWeather, A2uiWeatherCondition } from "@prismshadow/a2ui";
-import { CardContent, StatUnit, StatValue } from "@prismshadow/penguin-kit";
+import {
+  CardContent,
+  ScrollArea,
+  ScrollBar,
+  Separator,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit";
 import { ReplyCard, useWords } from "./card";
 import { hourLabel, localDay } from "./time-format";
 import { useNow } from "./use-now";
@@ -47,7 +54,15 @@ const NIGHT: Partial<typeof DRAWING> = {
   "partly-cloudy": [CloudMoonIcon, "var(--kind-4)"],
 };
 
-function Sky({ condition, night, size }: { condition: A2uiWeatherCondition; night?: boolean; size: number }) {
+function Sky({
+  condition,
+  night,
+  size,
+}: {
+  condition: A2uiWeatherCondition;
+  night?: boolean;
+  size: number;
+}) {
   const [Icon, color] = (night === true ? NIGHT[condition] : undefined) ?? DRAWING[condition];
   return <Icon size={size} color={color} className="shrink-0" />;
 }
@@ -68,35 +83,37 @@ function Strip({ label, columns }: { label: string; columns: readonly Column[] }
   const rains = columns.some((column) => column.rain !== undefined);
   return (
     <CardContent>
-      <ul
-        aria-label={label}
-        tabIndex={0}
-        className="flex justify-between gap-1 overflow-x-auto rounded-sm border-t pt-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {columns.map((column) => (
-          <li key={column.key} className="flex min-w-11 flex-col items-center gap-1 tabular-nums">
-            <span className="text-muted-foreground">{column.time}</span>
-            {column.condition !== undefined && (
-              <>
-                <Sky condition={column.condition} night={column.night} size={20} />
-                <span className="sr-only">{words.conditions[column.condition]}</span>
-              </>
-            )}
-            <span className="text-sm">{column.temp}</span>
-            {column.low !== undefined && <span className="text-muted-foreground">{column.low}</span>}
-            {rains && (
-              <span className="text-muted-foreground">
-                {column.rain !== undefined && column.rain > 0 && (
-                  <>
-                    <span className="sr-only">{words.precipitation} </span>
-                    {column.rain}%
-                  </>
-                )}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <Separator />
+      <ScrollArea className="pt-3">
+        <ul aria-label={label} className="flex justify-between gap-1 text-xs">
+          {columns.map((column) => (
+            <li key={column.key} className="flex min-w-11 flex-col items-center gap-1 tabular-nums">
+              <span className="text-muted-foreground">{column.time}</span>
+              {column.condition !== undefined && (
+                <>
+                  <Sky condition={column.condition} night={column.night} size={20} />
+                  <span className="sr-only">{words.conditions[column.condition]}</span>
+                </>
+              )}
+              <span className="text-sm">{column.temp}</span>
+              {column.low !== undefined && (
+                <span className="text-muted-foreground">{column.low}</span>
+              )}
+              {rains && (
+                <span className="text-muted-foreground">
+                  {column.rain !== undefined && column.rain > 0 && (
+                    <>
+                      <span className="sr-only">{words.precipitation} </span>
+                      {column.rain}%
+                    </>
+                  )}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <ScrollBar orientation="horizontal" />
+      </ScrollArea>
     </CardContent>
   );
 }
@@ -109,7 +126,10 @@ export function WeatherCard({ spec }: { spec: A2uiWeather }) {
   const condition = words.conditions[spec.condition];
   const range = [spec.high, spec.low].flatMap((t) => (t === undefined ? [] : [temp(t)]));
   const facts = [
-    [spec.high === undefined ? words.low : spec.low === undefined ? words.high : words.highLow, range.join(" / ")],
+    [
+      spec.high === undefined ? words.low : spec.low === undefined ? words.high : words.highLow,
+      range.join(" / "),
+    ],
     [words.feelsLike, spec.feelsLike === undefined ? "" : temp(spec.feelsLike)],
     [words.humidity, spec.humidity === undefined ? "" : `${formatNumber(spec.humidity, lang)}%`],
     [
@@ -176,7 +196,9 @@ export function WeatherCard({ spec }: { spec: A2uiWeather }) {
         />
       )}
       {spec.source !== undefined && (
-        <CardContent className="text-xs text-muted-foreground">{words.source(spec.source)}</CardContent>
+        <CardContent className="text-xs text-muted-foreground">
+          {words.source(spec.source)}
+        </CardContent>
       )}
     </ReplyCard>
   );

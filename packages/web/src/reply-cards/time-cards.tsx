@@ -23,9 +23,12 @@ function Zone({ zone, spec, name }: { zone: A2uiClockZone; spec: A2uiClock; name
   const parts = timeParts(now, zone.zone, spec.hourCycle ?? "auto", lang, spec.seconds === true);
   const style = spec.style ?? "digital";
   const spoken = [parts.time, parts.dayPeriod];
-  const facts = [spec.date === false ? "" : `${parts.weekday} ${parts.date}`, offsetLabel(parts.offsetHours)];
+  const facts = [
+    spec.date === false ? "" : `${parts.weekday} ${parts.date}`,
+    offsetLabel(parts.offsetHours),
+  ];
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-start gap-3">
       {style !== "digital" && (
         <ClockFace
           hour={parts.hour}
@@ -34,13 +37,17 @@ function Zone({ zone, spec, name }: { zone: A2uiClockZone; spec: A2uiClock; name
           label={(lang === "zh" ? spoken.reverse() : spoken).filter(Boolean).join(" ")}
         />
       )}
-      <Stat>
+      <Stat className="flex-1">
         <StatLabel>{name}</StatLabel>
         {style !== "analog" && (
           <StatValue>
-            {lang === "zh" && parts.dayPeriod !== undefined && <StatUnit>{parts.dayPeriod}</StatUnit>}
+            {lang === "zh" && parts.dayPeriod !== undefined && (
+              <StatUnit>{parts.dayPeriod}</StatUnit>
+            )}
             <time dateTime={parts.iso}>{parts.time}</time>
-            {lang !== "zh" && parts.dayPeriod !== undefined && <StatUnit>{parts.dayPeriod}</StatUnit>}
+            {lang !== "zh" && parts.dayPeriod !== undefined && (
+              <StatUnit>{parts.dayPeriod}</StatUnit>
+            )}
           </StatValue>
         )}
         <StatDescription className="flex flex-wrap gap-x-2 text-xs">

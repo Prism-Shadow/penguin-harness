@@ -6715,6 +6715,8 @@ export const zh = {
       /** A form's errors: a field that needs an answer, and a form with none at all. */
       fillThis: "请填写这一项",
       fillOne: "至少填写一项",
+      /** The button of a question with several answers, pressed with none ticked. */
+      pickOne: "至少选一项",
       /** A form's name for a screen reader when the model gave it no title. */
       form: "表单",
       /** A rendered Mermaid diagram's accessible name. */

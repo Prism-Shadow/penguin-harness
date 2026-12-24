@@ -34,12 +34,22 @@ function Reading({ metric }: { metric: A2uiMetric }) {
   const { tone, share, worse } = resolveMetric(metric);
   const whole = metric.detail ?? wholeOf(metric, words);
   const delta = formatDelta(metric, words.lang);
+  // One picture to a reading: its course says more than the bar of the moment.
+  const course = metric.history !== undefined && metric.history.length > 1;
   const said =
     tone === undefined
       ? undefined
       : tone === "done"
         ? words.done
-        : words[worse === "high" ? (tone === "danger" ? "tooHigh" : "ratherHigh") : tone === "danger" ? "tooLow" : "ratherLow"];
+        : words[
+            worse === "high"
+              ? tone === "danger"
+                ? "tooHigh"
+                : "ratherHigh"
+              : tone === "danger"
+                ? "tooLow"
+                : "ratherLow"
+          ];
   return (
     <Stat>
       <StatLabel>{metric.label}</StatLabel>
@@ -47,7 +57,7 @@ function Reading({ metric }: { metric: A2uiMetric }) {
         {`${metric.prefix ?? ""}${formatNumber(metric.value, words.lang, metric.decimals)}`}
         {metric.unit !== undefined && <StatUnit>{metric.unit}</StatUnit>}
       </StatValue>
-      {share !== undefined && metric.gauge !== "none" && (
+      {share !== undefined && metric.gauge !== "none" && !course && (
         <Progress
           value={share * 100}
           variant={tone === undefined ? "default" : BAR[tone]}
@@ -55,9 +65,7 @@ function Reading({ metric }: { metric: A2uiMetric }) {
           className="my-1"
         />
       )}
-      {metric.history !== undefined && metric.history.length > 1 && (
-        <Sparkline values={metric.history} label={words.course(metric.label)} />
-      )}
+      {course && <Sparkline values={metric.history ?? []} label={words.course(metric.label)} />}
       {(said !== undefined || whole !== undefined || delta !== undefined) && (
         <StatDescription className="flex flex-wrap items-center gap-x-2 text-xs">
           {tone !== undefined && <Status status={MARK[tone]}>{said}</Status>}
@@ -74,7 +82,7 @@ function Reading({ metric }: { metric: A2uiMetric }) {
 }
 
 /** Up to four in a row; five and six stand in threes, so no row ends in one. */
-const COLUMNS = [undefined, undefined, 2, 3, 4, 3, 3, 4, 4] as const;
+const COLUMNS = [undefined, undefined, 2, 3, 4, 6, 6, 4, 4] as const;
 
 export function Readings({ items }: { items: readonly A2uiMetric[] }) {
   return (
@@ -89,7 +97,12 @@ export function Readings({ items }: { items: readonly A2uiMetric[] }) {
 export function MetricsCard({ spec }: { spec: A2uiMetrics }) {
   const words = useWords();
   return (
-    <ReplyCard kind="metrics" label={spec.title ?? words.metrics} title={spec.title} asOf={spec.asOf}>
+    <ReplyCard
+      kind="metrics"
+      label={spec.title ?? words.metrics}
+      title={spec.title}
+      asOf={spec.asOf}
+    >
       <CardContent>
         <Readings items={spec.items} />
       </CardContent>

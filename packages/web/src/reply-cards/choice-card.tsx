@@ -12,6 +12,7 @@ import {
   Button,
   CardContent,
   CardFooter,
+  FieldError,
   OptionList,
   OptionListDescription,
   OptionListItem,
@@ -45,6 +46,8 @@ export function ChoiceCard({ spec }: { spec: A2uiChoice }) {
     (saved) => (multiple ? restorePicks(spec, saved) : NONE),
     multiple ? persistPicks : never,
   );
+  /** The button was pressed with nothing ticked. */
+  const [asked, setAsked] = useState(false);
   const [picked, setPicked] = useState<readonly string[]>(NONE);
   const answered = useMemo(
     () => (interactive || answeredWith === undefined ? null : parseChoicePick(spec, answeredWith)),
@@ -55,7 +58,9 @@ export function ChoiceCard({ spec }: { spec: A2uiChoice }) {
 
   const pick = (places: readonly string[]) => {
     if (multiple) {
-      setTicked(() => spec.options.flatMap(({ label }, i) => (places.includes(String(i)) ? [label] : [])));
+      setTicked(() =>
+        spec.options.flatMap(({ label }, i) => (places.includes(String(i)) ? [label] : [])),
+      );
       return;
     }
     const place = places.at(-1);
@@ -106,7 +111,6 @@ export function ChoiceCard({ spec }: { spec: A2uiChoice }) {
         onValueChange={(places) => (places.includes(OTHER) ? other() : pick(places))}
         disabled={!interactive}
         aria-labelledby={titleId}
-        className={multiple && interactive ? undefined : "-mb-3"}
       >
         {spec.options.map((option, i) => (
           <OptionListItem key={option.label} value={String(i)}>
@@ -131,8 +135,10 @@ export function ChoiceCard({ spec }: { spec: A2uiChoice }) {
         <CardFooter className="gap-2">
           <Button
             size="sm"
-            disabled={ticked.length === 0}
-            onClick={() => fill(choiceFillText(spec, [...ticked], lang))}
+            onClick={() => {
+              setAsked(ticked.length === 0);
+              if (ticked.length > 0) fill(choiceFillText(spec, [...ticked], lang));
+            }}
           >
             {words.fill}
           </Button>
@@ -141,6 +147,7 @@ export function ChoiceCard({ spec }: { spec: A2uiChoice }) {
               {words.other}
             </Button>
           )}
+          <FieldError>{asked && ticked.length === 0 ? words.pickOne : undefined}</FieldError>
         </CardFooter>
       )}
     </ReplyCard>

@@ -1,7 +1,7 @@
 /**
  * What every card in a reply shares: its frame (one flat kit Card across the reply's column, its
  * title on the left and when the figures were read on the right), the text of a model's own
- * strings, and the small notice a step or a callout carries.
+ * strings, and what each tone of a notice looks like.
  */
 import { useRef } from "react";
 import type { ReactNode } from "react";
@@ -14,7 +14,6 @@ import {
   CardHeader,
   CardTitle,
   InlineCode,
-  StatusIcon,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { S } from "../lib/strings";
@@ -109,19 +108,3 @@ export const TONES = {
   caution: { status: "warning", variant: "warning", icon: TriangleAlertIcon },
   warning: { status: "error", variant: "destructive", icon: OctagonAlertIcon },
 } as const satisfies Record<Tone, { status: RunStatus; variant: string; icon: typeof InfoIcon }>;
-
-/** A line inside a card that warns or explains: the tone's icon, then the words. */
-export function Notice({ tone, text }: { tone: Tone; text: string }) {
-  const words = useWords();
-  return (
-    <div role="note" data-tone={tone} className="flex items-start gap-2 text-sm leading-5">
-      <span className="flex h-5 shrink-0 items-center">
-        <StatusIcon status={TONES[tone].status} glyph={TONES[tone].icon} />
-      </span>
-      <span className={tone === "note" ? "min-w-0 text-muted-foreground" : "min-w-0"}>
-        <span className="sr-only">{words[tone]}: </span>
-        <InlineText text={text} />
-      </span>
-    </div>
-  );
-}

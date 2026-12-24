@@ -80,33 +80,81 @@ const FORM = {
 
 describe("every type", () => {
   it.each([
-    ["choice", CHOICE, () => ["Which store?", "SQLite", "One file", words().recommended, words().other]],
+    [
+      "choice",
+      CHOICE,
+      () => ["Which store?", "SQLite", "One file", words().recommended, words().other],
+    ],
     ["form", FORM, () => ["Nightly check", "Name", "Runs", "Tell me", "Schedule"]],
     [
       "steps",
-      { type: "steps", title: "Move", steps: [{ warning: "Back up", text: "Stop `it`", note: "Slow", code: "stop" }] },
+      {
+        type: "steps",
+        title: "Move",
+        steps: [{ warning: "Back up", text: "Stop `it`", note: "Slow", code: "stop" }],
+      },
       () => ["Move", "Back up", "Stop", "Slow", "stop"],
     ],
     ["callout", { type: "callout", tone: "tip", text: "Shorter" }, () => [words().tip, "Shorter"]],
     [
       "weather",
       {
-        type: "weather", place: "Lisbon", condition: "rain", temp: 18, humidity: 60, source: "Station", asOf: "2026-10-04T14:00Z",
-        hourly: [{ time: "14:00", temp: 18, condition: "fog", precip: 40 }, { time: "15:00", temp: 17 }],
-        daily: [{ date: "2026-10-04", high: 20, low: 11, condition: "snow" }, { date: "2026-10-05", high: 21, low: 12, condition: "wind" }],
+        type: "weather",
+        place: "Lisbon",
+        condition: "rain",
+        temp: 18,
+        humidity: 60,
+        source: "Station",
+        asOf: "2026-10-04T14:00Z",
+        hourly: [
+          { time: "14:00", temp: 18, condition: "fog", precip: 40 },
+          { time: "15:00", temp: 17 },
+        ],
+        daily: [
+          { date: "2026-10-04", high: 20, low: 11, condition: "snow" },
+          { date: "2026-10-05", high: 21, low: 12, condition: "wind" },
+        ],
       },
       () => ["Lisbon", "18°", "60%", "Station", "40%", "11°", words().conditions.snow],
     ],
-    ["clock", { type: "clock", zones: [{ zone: "UTC", label: "Harbour" }, { zone: "Asia/Tokyo" }] }, () => ["Harbour", "Tokyo"]],
-    ["countdown", { type: "countdown", to: "2020-01-01", label: "Launch", doneLabel: "Out" }, () => ["Launch", "Out", "2020-01-01"]],
+    [
+      "clock",
+      { type: "clock", zones: [{ zone: "UTC", label: "Harbour" }, { zone: "Asia/Tokyo" }] },
+      () => ["Harbour", "Tokyo"],
+    ],
+    [
+      "countdown",
+      { type: "countdown", to: "2020-01-01", label: "Launch", doneLabel: "Out" },
+      () => ["Launch", "Out", "2020-01-01"],
+    ],
     [
       "metrics",
-      { type: "metrics", items: [{ label: "Disk", value: 90, max: 100, unit: "GB", kind: "used", warn: 80, delta: 2, history: [1, 2] }], asOf: "2026-10-04T14:00Z" },
+      {
+        type: "metrics",
+        items: [
+          {
+            label: "Disk",
+            value: 90,
+            max: 100,
+            unit: "GB",
+            kind: "used",
+            warn: 80,
+            delta: 2,
+            history: [1, 2],
+          },
+        ],
+        asOf: "2026-10-04T14:00Z",
+      },
       () => ["Disk", "90", "GB", words().ratherHigh, words().ofWhole("100 GB"), "+2 GB"],
     ],
     [
       "resources",
-      { type: "resources", host: "build-01", cpu: { percent: 97 }, disks: [{ path: "/data", used: 9, total: 10 }] },
+      {
+        type: "resources",
+        host: "build-01",
+        cpu: { percent: 97 },
+        disks: [{ path: "/data", used: 9, total: 10 }],
+      },
       () => ["build-01", "97", words().tooHigh, "/data", "9 / 10 GB"],
     ],
   ])("%s", async (type, spec, texts) => {
@@ -116,7 +164,14 @@ describe("every type", () => {
   });
 
   it("a chart keeps its room and is told in words", async () => {
-    const chart = { type: "chart" as const, kind: "bar" as const, title: "Builds", categories: ["Mon", "Tue"], series: [{ label: "main", values: [2, null] }], yUnit: "s" };
+    const chart = {
+      type: "chart" as const,
+      kind: "bar" as const,
+      title: "Builds",
+      categories: ["Mon", "Tue"],
+      series: [{ label: "main", values: [2, null] }],
+      yUnit: "s",
+    };
     await draw(chart);
     expect(host.querySelector("[data-a2ui=chart]")?.textContent).toContain("Builds");
     expect(chartSummary(chart, words())).toContain("main 2 s");
@@ -162,7 +217,10 @@ describe("answers", () => {
     const name = host.querySelector<HTMLInputElement>("input")!;
     expect(document.activeElement).toBe(name);
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Harbour");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        name,
+        "Harbour",
+      );
       name.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await press("Schedule");

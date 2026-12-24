@@ -7,7 +7,7 @@ import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { fieldProblem, formFillText, parseFormFill } from "@prismshadow/a2ui";
 import type { A2uiForm } from "@prismshadow/a2ui";
-import { Button, CardContent, FieldGroup } from "@prismshadow/penguin-kit";
+import { Button, CardContent, CardFooter, FieldGroup } from "@prismshadow/penguin-kit";
 import { useA2uiActions } from "./actions";
 import { InlineText, ReplyCard, useWords } from "./card";
 import { useA2uiDraft } from "./draft";
@@ -44,7 +44,9 @@ export function FormCard({ spec }: { spec: A2uiForm }) {
     const field = spec.fields[index]!;
     const problem = fieldProblem(field, shown[field.id]);
     if (problem === null) return empty && index === 0 ? words.fillOne : undefined;
-    return problem.code === "empty" ? words.fillThis : (problem.rule ?? field.hint ?? words.invalid);
+    return problem.code === "empty"
+      ? words.fillThis
+      : (problem.rule ?? field.hint ?? words.invalid);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -72,29 +74,29 @@ export function FormCard({ spec }: { spec: A2uiForm }) {
       title={spec.title === undefined ? undefined : <InlineText text={spec.title} />}
       {...(spec.title === undefined ? { label: words.form } : {})}
     >
-      <CardContent>
-        <form ref={form} noValidate onSubmit={submit}>
+      <form ref={form} noValidate onSubmit={submit} className="contents">
+        <CardContent>
           <FieldGroup className="gap-4">
             {spec.fields.map((field, i) => (
               <FormField
                 key={field.id}
                 field={field}
                 answer={shown[field.id]}
-                onChange={(answer) =>
-                  setAnswers((current) => ({ ...current, [field.id]: answer }))
-                }
+                onChange={(answer) => setAnswers((current) => ({ ...current, [field.id]: answer }))}
                 disabled={!interactive}
                 error={checked && interactive ? errorOf(i) : undefined}
               />
             ))}
-            {interactive && (
-              <Button type="submit" className="self-start">
-                {spec.submitLabel ?? words.fill}
-              </Button>
-            )}
           </FieldGroup>
-        </form>
-      </CardContent>
+        </CardContent>
+        {interactive && (
+          <CardFooter>
+            <Button size="sm" type="submit">
+              {spec.submitLabel ?? words.fill}
+            </Button>
+          </CardFooter>
+        )}
+      </form>
     </ReplyCard>
   );
 }

@@ -7,13 +7,30 @@ import {
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockLine,
+  StatusIcon,
   Stepper,
   StepperContent,
   StepperIndicator,
   StepperItem,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
-import { InlineText, Notice, ReplyCard } from "./card";
+import { InlineText, ReplyCard, TONES, useWords, type Tone } from "./card";
+
+/** What a step warns of or explains, on a line of its own: the tone's icon, then the words. */
+function Remark({ tone, text }: { tone: Tone; text: string }) {
+  const words = useWords();
+  return (
+    <div role="note" data-tone={tone} className="flex items-start gap-2 text-sm leading-5">
+      <span className="flex h-5 shrink-0 items-center">
+        <StatusIcon status={TONES[tone].status} glyph={TONES[tone].icon} />
+      </span>
+      <span className={tone === "note" ? "min-w-0 text-muted-foreground" : "min-w-0"}>
+        <span className="sr-only">{words[tone]}: </span>
+        <InlineText text={text} />
+      </span>
+    </div>
+  );
+}
 
 function StepCode({ code, lang }: { code: string; lang: string }) {
   const lines = useHighlightedCode(code, lang);
@@ -34,13 +51,13 @@ function StepCode({ code, lang }: { code: string; lang: string }) {
 function Step({ step }: { step: A2uiStep }) {
   return (
     <StepperContent className="flex-1 gap-2 text-sm leading-5">
-      {step.warning !== undefined && <Notice tone="warning" text={step.warning} />}
-      {step.caution !== undefined && <Notice tone="caution" text={step.caution} />}
+      {step.warning !== undefined && <Remark tone="warning" text={step.warning} />}
+      {step.caution !== undefined && <Remark tone="caution" text={step.caution} />}
       <div className="wrap-break-word">
         <InlineText text={step.text} />
       </div>
       {step.code !== undefined && <StepCode code={step.code} lang={step.lang ?? "text"} />}
-      {step.note !== undefined && <Notice tone="note" text={step.note} />}
+      {step.note !== undefined && <Remark tone="note" text={step.note} />}
     </StepperContent>
   );
 }

@@ -62,9 +62,11 @@ function NotDrawn({ source, reason }: { source: string; reason?: string }) {
       <FoldContent>
         <CodeBlock size="sm">
           <CodeBlockContent wrap>
-            {[...(reason === undefined ? [] : [reason, ""]), ...source.split("\n")].map((line, i) => (
-              <CodeBlockLine key={i}>{line}</CodeBlockLine>
-            ))}
+            {[...(reason === undefined ? [] : [reason, ""]), ...source.split("\n")].map(
+              (line, i) => (
+                <CodeBlockLine key={i}>{line}</CodeBlockLine>
+              ),
+            )}
           </CodeBlockContent>
         </CodeBlock>
       </FoldContent>
@@ -82,7 +84,7 @@ function Drawn({ source }: { source: string }) {
   const Card = CARDS[spec.type] as ComponentType<{ spec: A2uiSpec }>;
   return (
     <Guard fallback={<NotDrawn source={source} />}>
-      <div data-reveal>
+      <div data-reveal className="not-prose">
         <A2uiBlockKey.Provider value={key}>
           <Card spec={spec} />
         </A2uiBlockKey.Provider>
@@ -100,6 +102,12 @@ function Pending() {
   );
 }
 
-export function ReplyCardBlock({ source, streaming = false }: { source: string; streaming?: boolean }) {
+export function ReplyCardBlock({
+  source,
+  streaming = false,
+}: {
+  source: string;
+  streaming?: boolean;
+}) {
   return streaming ? <Pending /> : <Drawn source={source} />;
 }

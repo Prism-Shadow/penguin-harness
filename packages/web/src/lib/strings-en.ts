@@ -6343,6 +6343,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       notDrawn: "This card can't be drawn. View what was written",
       fillThis: "Answer this one",
       fillOne: "Answer at least one",
+      pickOne: "Pick at least one",
       form: "Form",
       highLow: "High / low",
       ratherHigh: "High",

@@ -53,8 +53,14 @@ export function chartSummary(spec: A2uiChart, words: Words): string {
   } else if (spec.kind === "scatter") {
     counts.push(words.seriesCount(series.length));
     parts = series.map(({ label, points = [] }) => {
-      const x = range(points.map((point) => point[0]), spec.xUnit);
-      const y = range(points.map((point) => point[1]), spec.yUnit);
+      const x = range(
+        points.map((point) => point[0]),
+        spec.xUnit,
+      );
+      const y = range(
+        points.map((point) => point[1]),
+        spec.yUnit,
+      );
       return `${label} x ${x} y ${y}`;
     });
   } else {

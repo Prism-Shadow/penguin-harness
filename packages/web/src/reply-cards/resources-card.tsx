@@ -12,7 +12,10 @@ const MARK = { attention: "warning", danger: "error" } as const;
 export function ResourcesCard({ spec }: { spec: A2uiResources }) {
   const words = useWords();
   const { lang } = words;
-  const readings = resourcesTiles(spec, lang).map(({ key, metric }) => ({ label: words[key], ...metric }));
+  const readings = resourcesTiles(spec, lang).map(({ key, metric }) => ({
+    label: words[key],
+    ...metric,
+  }));
   const { disks } = resolveResources(spec);
   const { network } = spec;
   return (

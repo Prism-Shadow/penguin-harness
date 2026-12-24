@@ -87,7 +87,15 @@ function TextControl({ field, answer, onChange, disabled, error, id, describedBy
   );
 }
 
-function NumberControl({ field, answer, onChange, disabled, error, id, describedBy }: ControlProps) {
+function NumberControl({
+  field,
+  answer,
+  onChange,
+  disabled,
+  error,
+  id,
+  describedBy,
+}: ControlProps) {
   const text = textOf(answer).trim();
   return (
     <NumberInput
@@ -140,10 +148,21 @@ function SliderControl({ field, answer, onChange, disabled }: ControlProps) {
   );
 }
 
-function SelectControl({ field, answer, onChange, disabled, error, id, describedBy }: ControlProps) {
+function SelectControl({
+  field,
+  answer,
+  onChange,
+  disabled,
+  error,
+  id,
+  describedBy,
+}: ControlProps) {
   const words = useWords();
   const none = { value: null, label: field.placeholder ?? words.choose };
-  const items = (field.options ?? []).map(({ label }) => ({ value: label, label: plainText(label) }));
+  const items = (field.options ?? []).map(({ label }) => ({
+    value: label,
+    label: plainText(label),
+  }));
   return (
     <Select
       items={[none, ...items]}
@@ -219,7 +238,15 @@ function OptionField({
 }
 
 /** One of a few: a segmented control while the answers are short, else the kit's radio group. */
-function SingleControl({ field, answer, onChange, disabled, error, id, describedBy }: ControlProps) {
+function SingleControl({
+  field,
+  answer,
+  onChange,
+  disabled,
+  error,
+  id,
+  describedBy,
+}: ControlProps) {
   const options = field.options ?? [];
   const props = {
     value: textOf(answer),
@@ -340,8 +367,9 @@ export function FormField(props: FieldProps) {
   }
   const Control = CONTROLS[field.kind];
   const control = <Control {...props} id={id} describedBy={describedBy} />;
-  // A slider always stands somewhere, so it is never "optional".
-  const optional = field.required !== true && field.kind !== "slider";
+  // What starts with an answer, as a slider always does, isn't called optional: it is filled in.
+  const optional =
+    field.required !== true && field.kind !== "slider" && field.default === undefined;
   if (GROUPS.has(field.kind)) {
     return (
       <FieldSet data-form-field disabled={disabled} className="gap-2">

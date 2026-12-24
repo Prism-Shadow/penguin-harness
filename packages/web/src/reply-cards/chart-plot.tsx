@@ -41,18 +41,35 @@ export interface ChartPlotProps {
 }
 
 const keyOf = (i: number) => `s${i}`;
-const colorOf = (i: number, count: number) => (count === 1 ? "var(--chart-1)" : `var(--kind-${(i % 7) + 1})`);
+const colorOf = (i: number, count: number) =>
+  count === 1 ? "var(--chart-1)" : `var(--kind-${(i % 7) + 1})`;
 
-/** The plot between its axes' names. */
-function Named({ y, x, children }: { y?: string; x?: string; children: React.ReactNode }) {
+/** The plot under the name of its upright axis. */
+function Named({ y, children }: { y?: string; children: React.ReactNode }) {
   return (
     <div className="text-xs text-muted-foreground">
       {y !== undefined && <div className="pb-2">{y}</div>}
       {children}
-      {x !== undefined && <div className="pt-1 text-center">{x}</div>}
     </div>
   );
 }
+
+/** The lower axis with its name under its ticks; `bare` leaves the ticks out. */
+const lowerAxis = (name: string | undefined, bare = false) => ({
+  tickMargin: 8,
+  height: (bare ? 4 : 30) + (name === undefined ? 0 : 18),
+  ...(bare ? { tick: false } : {}),
+  ...(name === undefined
+    ? {}
+    : {
+        label: {
+          value: name,
+          position: "insideBottom" as const,
+          offset: 0,
+          fill: "var(--muted-foreground)",
+        },
+      }),
+});
 
 function Shares({ spec, lang, label, height }: ChartPlotProps) {
   const values = spec.series?.[0]?.values ?? [];
@@ -109,14 +126,24 @@ function Points({ spec, lang, label, height }: ChartPlotProps) {
     series.map((one, i) => [keyOf(i), { label: one.label, color: colorOf(i, series.length) }]),
   );
   return (
-    <Named
-      y={axisName(spec.yLabel, spec.yUnit, lang)}
-      x={axisName(spec.xLabel, spec.xUnit, lang)}
-    >
-      <ChartContainer role="group" aria-label={label} config={config} className="aspect-auto w-full" style={{ height }}>
+    <Named y={axisName(spec.yLabel, spec.yUnit, lang)}>
+      <ChartContainer
+        role="group"
+        aria-label={label}
+        config={config}
+        className="aspect-auto w-full"
+        style={{ height }}
+      >
         <ScatterChart margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid />
-          <XAxis type="number" dataKey="x" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(v: number) => formatNumber(v, lang)} />
+          <XAxis
+            type="number"
+            dataKey="x"
+            tickLine={false}
+            axisLine={false}
+            {...lowerAxis(axisName(spec.xLabel, spec.xUnit, lang))}
+            tickFormatter={(v: number) => formatNumber(v, lang)}
+          />
           <YAxis
             type="number"
             dataKey="y"
@@ -133,7 +160,12 @@ function Points({ spec, lang, label, height }: ChartPlotProps) {
                 hideLabel
                 formatter={(value, name) => (
                   <span className="tabular-nums">
-                    {formatValue(Number(value), name === "x" ? spec.xUnit : spec.yUnit, lang, name === "x" ? undefined : spec.decimals)}
+                    {formatValue(
+                      Number(value),
+                      name === "x" ? spec.xUnit : spec.yUnit,
+                      lang,
+                      name === "x" ? undefined : spec.decimals,
+                    )}
                   </span>
                 )}
               />
@@ -148,7 +180,9 @@ function Points({ spec, lang, label, height }: ChartPlotProps) {
               isAnimationActive={false}
             />
           ))}
-          {series.length > 1 && <ChartLegend content={<ChartLegendContent nameKey="value" className="flex-wrap" />} />}
+          {series.length > 1 && (
+            <ChartLegend content={<ChartLegendContent nameKey="value" className="flex-wrap" />} />
+          )}
         </ScatterChart>
       </ChartContainer>
     </Named>
@@ -163,7 +197,9 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
   const stacked = spec.stacked === true && (spec.kind === "bar" || spec.kind === "area");
   const edges = spec.edges ?? [];
   const names = histogram
-    ? edges.slice(1).map((high, i) => `${formatNumber(edges[i]!, lang)}–${formatNumber(high, lang)}`)
+    ? edges
+        .slice(1)
+        .map((high, i) => `${formatNumber(edges[i]!, lang)}–${formatNumber(high, lang)}`)
     : (spec.categories ?? []);
   const rows = names.map((name, c) => ({
     name,
@@ -172,10 +208,15 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
   const config: ChartConfig = Object.fromEntries(
     series.map((one, i) => [keyOf(i), { label: one.label, color: colorOf(i, count) }]),
   );
-  const below = series.some((one) => (one.values ?? []).some((value) => value !== null && value < 0));
+  const below = series.some((one) =>
+    (one.values ?? []).some((value) => value !== null && value < 0),
+  );
   const figures = {
     type: "number" as const,
-    domain: [spec.min ?? (below ? "auto" : 0), spec.max ?? "auto"] as [number | "auto", number | "auto"],
+    domain: [spec.min ?? (below ? "auto" : 0), spec.max ?? "auto"] as [
+      number | "auto",
+      number | "auto",
+    ],
     tickLine: false,
     axisLine: false,
     tickFormatter: (v: number) => formatNumber(v, lang),
@@ -191,19 +232,59 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
   const dot = names.length <= 40 ? { r: 2.5, strokeWidth: 0, fillOpacity: 1 } : false;
   const marks = series.map((one, i) => {
     const color = colorOf(i, count);
-    const shared = { key: one.label, dataKey: keyOf(i), name: keyOf(i), isAnimationActive: false, ...(stacked ? { stackId: "all" } : {}) };
+    const shared = {
+      key: one.label,
+      dataKey: keyOf(i),
+      name: keyOf(i),
+      isAnimationActive: false,
+      ...(stacked ? { stackId: "all" } : {}),
+    };
     const { key, ...props } = shared;
     if (spec.kind === "line")
-      return <Line key={key} {...props} type="linear" stroke={color} strokeWidth={2} dot={dot && { ...dot, fill: color }} />;
+      return (
+        <Line
+          key={key}
+          {...props}
+          type="linear"
+          stroke={color}
+          strokeWidth={2}
+          dot={dot && { ...dot, fill: color }}
+        />
+      );
     if (spec.kind === "area")
-      return <Area key={key} {...props} type="linear" stroke={color} strokeWidth={2} fill={color} fillOpacity={stacked ? 0.35 : 0.12} dot={dot && { ...dot, fill: color }} />;
-    return <Bar key={key} {...props} fill={color} radius={stacked || histogram ? 0 : lying ? [0, 4, 4, 0] : [4, 4, 0, 0]} maxBarSize={histogram ? undefined : 36} />;
+      return (
+        <Area
+          key={key}
+          {...props}
+          type="linear"
+          stroke={color}
+          strokeWidth={2}
+          fill={color}
+          fillOpacity={stacked ? 0.35 : 0.12}
+          dot={dot && { ...dot, fill: color }}
+        />
+      );
+    return (
+      <Bar
+        key={key}
+        {...props}
+        fill={color}
+        radius={stacked || histogram ? 0 : lying ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+        maxBarSize={histogram ? undefined : 36}
+      />
+    );
   });
   const valueName = axisName(spec.yLabel, spec.yUnit, lang);
   const placeName = axisName(spec.xLabel, histogram ? spec.xUnit : undefined, lang);
   return (
-    <Named y={lying ? placeName : valueName} x={lying ? valueName : placeName}>
-      <ChartContainer role="group" aria-label={label} config={config} className="aspect-auto w-full" style={{ height }}>
+    <Named y={lying ? placeName : valueName}>
+      <ChartContainer
+        role="group"
+        aria-label={label}
+        config={config}
+        className="aspect-auto w-full"
+        style={{ height }}
+      >
         <Plot
           accessibilityLayer
           data={rows}
@@ -214,12 +295,20 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
           <CartesianGrid vertical={lying} horizontal={!lying} />
           {lying ? (
             <>
-              <XAxis {...figures} tickMargin={8} />
+              <XAxis {...figures} {...lowerAxis(valueName)} />
               <YAxis {...categories} width="auto" />
             </>
           ) : (
             <>
-              <XAxis {...categories} tickMargin={8} minTickGap={12} interval="preserveStartEnd" />
+              <XAxis
+                {...categories}
+                {...lowerAxis(
+                  placeName,
+                  names.every((name) => name === ""),
+                )}
+                minTickGap={12}
+                interval="preserveStartEnd"
+              />
               <YAxis {...figures} width="auto" />
             </>
           )}
@@ -231,7 +320,9 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
                   const name = String(payload[0]?.payload?.name ?? "");
                   return histogram && spec.xUnit !== undefined ? `${name} ${spec.xUnit}` : name;
                 }}
-                valueFormatter={(value) => formatValue(Number(value), spec.yUnit, lang, spec.decimals)}
+                valueFormatter={(value) =>
+                  formatValue(Number(value), spec.yUnit, lang, spec.decimals)
+                }
               />
             }
           />
