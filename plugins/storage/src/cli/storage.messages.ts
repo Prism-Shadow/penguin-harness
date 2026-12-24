@@ -124,7 +124,7 @@ export const storageEn: StorageText = {
         .filter((part) => part !== "")
         .join(" "),
     humanRequired: () =>
-      "Removing files takes a person's sign-in: run `penguin auth login` first, or clean up in Settings › Conversations & storage.",
+      "Removing files takes a person's sign-in: run `penguin auth login` first, or clean up in Settings › Storage & backup.",
     daysInvalid: (raw) =>
       `--older-than must be a whole number of days between 1 and 3650, got "${raw}".`,
     unavailable: () =>
@@ -192,7 +192,7 @@ export const storageZh: StorageText = {
         failed > 0 ? `${failed} 项没能删除。` : "",
       ].join(""),
     humanRequired: () =>
-      "删除文件需要本人登录：先运行 `penguin auth login`，或者在 设置 › 对话与存储 中清理。",
+      "删除文件需要本人登录：先运行 `penguin auth login`，或者在 设置 › 存储与备份 中清理。",
     daysInvalid: (raw) => `--older-than 应为 1 到 3650 之间的整数天数，收到的是「${raw}」。`,
     unavailable: () =>
       "本服务器未启用存储空间：没有 Project 列出 storage 插件，或管理员已将其停用。",

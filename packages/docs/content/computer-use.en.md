@@ -20,7 +20,7 @@ For websites, use the [Built-in Browser](/builtin-browser) instead.
 ## Install it
 
 1. As an admin, find **Computer Use** on the **Plugins** page and select **Install**. Check the agent next to **Install to**. Select **Change** to pick another. Select **Install** again to turn on the service for this Project and add the `computer-use` skill to the selected agent.
-2. The plugin downloads agent-desktop 1.3.1 (about 16 MB) from the npm registry chosen under **Plugin Sources**, checks it against the digests pinned in the plugin, and keeps only this machine's program in the data root, under `cache/computer-use/`. The **Computer Use** card under Settings → Plugins shows its progress.
+2. The plugin downloads agent-desktop 1.3.1 (about 16 MB) from the npm registry chosen under **Plugin Sources**, checks it against the digests pinned in the plugin, and keeps only this machine's program in the data root, under `cache/computer-use/`. **Plugins › Computer Use › Options** shows its progress.
 3. To give another agent the skill, select **Install** again in the plugin details and choose that agent.
 
 Computer Use has a version of its own, separate from PenguinHarness's: it started at 0.1.0 and moves only when the plugin itself changes.

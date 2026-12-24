@@ -35,7 +35,7 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | **Free** | All three prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |
 
-Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen under **Currency** in the settings: **USD $** or **CNY ¥**, converted at a fixed rate of 7.
+Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7.
 
 Select a card to open **Model settings**. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
 
@@ -277,7 +277,7 @@ Keep in mind:
 
 ### Account balances
 
-TokenDance, Penguin Go and DeepSeek report the balance of the account a key belongs to. Once one of these groups has a key, its header shows the balance in the currency chosen under **Currency** in the settings, converted at the same fixed rate of 7 as prices. The balance is always read with the **group key**: keys set on single models never count, so models holding different keys do not change it. Without a group key, DeepSeek uses the server's `DEEPSEEK_API_KEY`, which its models already use (see [Set API keys](#set-api-keys)), while the group has no base URL or DeepSeek's own `https://api.deepseek.com`; setting any other base URL ends it. TokenDance and Penguin Go require a stored group key. The key goes only to the provider the group is connected to: while the group's requests go to another address, through its own base URL or the server's `DEEPSEEK_BASE_URL`, no balance is requested. An account holding several currencies shows their sum: ¥110 and $5 read `¥145`, or `$20.71`. The server asks the provider with the key, so the key never reaches the browser.
+TokenDance, Penguin Go and DeepSeek report the balance of the account a key belongs to. Once one of these groups has a key, its header shows the balance in the currency chosen in the [Cost Center](/usage), converted at the same fixed rate of 7 as prices. The balance is always read with the **group key**: keys set on single models never count, so models holding different keys do not change it. Without a group key, DeepSeek uses the server's `DEEPSEEK_API_KEY`, which its models already use (see [Set API keys](#set-api-keys)), while the group has no base URL or DeepSeek's own `https://api.deepseek.com`; setting any other base URL ends it. TokenDance and Penguin Go require a stored group key. The key goes only to the provider the group is connected to: while the group's requests go to another address, through its own base URL or the server's `DEEPSEEK_BASE_URL`, no balance is requested. An account holding several currencies shows their sum: ¥110 and $5 read `¥145`, or `$20.71`. The server asks the provider with the key, so the key never reaches the browser.
 
 Penguin Go reads `/api/me/by-key` at the origin of the group's base URL: `https://go.penguin.ooo`, the secondary domain `https://token.penguin.ooo`, or the `PENGUIN_GO_ORIGIN` used for authorization. Requests do not switch domains automatically. Its CNY ledger balance is converted to the display currency in PenguinHarness. The group header queries once when it loads; it has no periodic refresh until the balance is pinned.
 

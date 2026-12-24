@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { SETTINGS_CATEGORIES } from "../src/lib/settings-categories";
+import { SETTINGS_PAGES } from "../src/lib/settings-map";
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 
@@ -38,9 +38,8 @@ function sources(folder: string): string[] {
   }
 }
 
-/** The names a direction may start with: every category's, in one language. */
-const names = (d: typeof zh) =>
-  SETTINGS_CATEGORIES.map((category) => d.settingsPage.categories[category].title);
+/** The names a direction may start with: the eight pages', in one language. */
+const names = (d: typeof zh) => SETTINGS_PAGES.map((page) => d.settingsPage.pages[page]);
 
 /** The directions of a file's text, comments aside; the operating system's own settings too. */
 function directions(text: string): string[] {
@@ -48,7 +47,7 @@ function directions(text: string): string[] {
     .split("\n")
     .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
     .flatMap((line) =>
-      [...line.matchAll(/(系统)?(设置|Settings) › (.*)/g)]
+      [...line.matchAll(/(系统|System )?(设置|Settings) [›→] (.*)/g)]
         .filter((m) => m[1] === undefined)
         .map((m) => `${m[2]} › ${m[3]!}`),
     );

@@ -20,7 +20,7 @@ description: 让 Agent 用 penguin computer 查看并操作电脑桌面上的应
 ## 安装
 
 1. 管理员在**插件市场**找到**电脑操作**，点击**安装**。核对**安装到**旁的 Agent，点击**更改**可以另选一个。再次点击**安装**，为当前 Project 开启服务，并把 `computer-use` 技能装到所选 Agent 上。
-2. 插件从「插件源」所选的 npm registry 下载 agent-desktop 1.3.1（约 16 MB），按插件钉死的摘要校验，只把本机的程序保存在数据根的 `cache/computer-use/` 下。设置 › 插件中的**电脑操作**卡片显示进度。
+2. 插件从「插件源」所选的 npm registry 下载 agent-desktop 1.3.1（约 16 MB），按插件钉死的摘要校验，只把本机的程序保存在数据根的 `cache/computer-use/` 下。**插件市场 › 电脑操作 › 选项**中显示进度。
 3. 要为其他 Agent 添加该技能，在插件详情里再次点击**安装**，选择对应的 Agent。
 
 电脑操作有自己的版本号，与 PenguinHarness 的版本分开：从 0.1.0 起，只在插件本身改动时变化。

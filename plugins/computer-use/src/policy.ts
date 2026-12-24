@@ -78,7 +78,7 @@ export type Decision =
 /** The longest budget a command may have: the CLI's request would time out first. */
 export const MAX_BUDGET_MS = 240_000;
 
-const SETTINGS_PLACE = "Settings → Plugins → Computer Use";
+const SETTINGS_PLACE = "Plugins › Computer Use › Options";
 
 /** What the checks read of one command, whether typed or a batch entry. */
 interface Facts {

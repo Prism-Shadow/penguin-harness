@@ -32,7 +32,7 @@ The initial account is `admin`, and it starts with no password of its own. Until
 1. Start the server with `penguin web`.
 2. Find the framed notice in the server output. It contains the first-login link.
 3. Open the link in your browser. You are signed in as `admin`.
-4. Set a password: select **Change now** on the banner that appears, or go to **Settings** › **Account**. This first session needs no current password.
+4. Set a password: select **Change now** on the banner that appears, or go to **Settings › Account & users**. This first session needs no current password.
 
 > [!NOTE]
 > The link can be opened again. It lasts 30 days, or until a password is set. A restart prints a new link and the old one stops working. A link that no longer works lands on the login page with an explanation.
