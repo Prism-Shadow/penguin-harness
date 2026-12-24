@@ -20,7 +20,7 @@ const zh = {
     systemProxy: "系统代理",
     /** Under the system proxy: the server doesn't know whether there is one. */
     systemNone: "没有设置时直接连接",
-    unused: "没有人走这里",
+    unused: "未使用",
     providers: "模型提供方",
     sites: "命令访问的网站",
     note: "本机和内网的地址总是直接连接。",
@@ -62,7 +62,7 @@ const en: typeof zh = {
     proxy: "Proxy",
     systemProxy: "System proxy",
     systemNone: "Direct when none is set",
-    unused: "Nobody goes through it",
+    unused: "Not used",
     providers: "Model providers",
     sites: "Sites the commands visit",
     note: "Addresses on this computer and the local network are always reached directly.",
