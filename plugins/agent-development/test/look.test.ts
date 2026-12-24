@@ -226,6 +226,27 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     expect(out).toMatch(/with Tab.*<input#n>.*same with and without/);
   });
 
+  it("types into a page inside the app, whose frame has to get the keys first", async () => {
+    const app = await serve((_, url) => [
+      200,
+      url.startsWith("/api/")
+        ? JSON.stringify({ workbenches: [{ id: "quotes", tabs: [{}] }] })
+        : url.startsWith("/app/")
+          ? `<!doctype html><button>Exit</button><iframe src="/page" style="border:0;width:100%;height:95vh"></iframe>`
+          : `<!doctype html><style>:focus-visible{outline:2px solid #06c}</style><div id="root"><h1>Quote</h1>
+           <label>To <input id="to" value="Li"></label><label>Note <textarea id="note">13% VAT</textarea></label></div>
+           <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
+    ]);
+    const { out, err } = await look(["an-agent", "quotes"], {
+      PENGUIN_API_URL: app.url,
+      PENGUIN_API_TOKEN: "made-up",
+      PENGUIN_PROJECT_ID: "made-up",
+    });
+    app.stop();
+    expect(err).toBe("");
+    expect(out).toMatch(/\[typing\] <textarea#note>.*empties the whole page.*value of null/);
+  });
+
   it("names a page that one typed character empties, and lets nothing typed out of its trial", async () => {
     const writes: string[] = [];
     const parts: Record<string, string> = {
