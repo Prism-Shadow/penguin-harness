@@ -95,11 +95,15 @@ function scrollerOf(from: Element | null, axis: "x" | "y"): Element | null {
   return null
 }
 
-/** Where an element stands once the motions running on it have ended. */
+/** Where an element stands, and how large, once the motions running on it have ended. */
 export function restRect(el: Element): DOMRect {
   const box = el.getBoundingClientRect()
-  const { transform, translate } = getComputedStyle(el)
-  let { x, y } = box
+  const { transform, translate, scale } = getComputedStyle(el)
+  // A pressed card is a little smaller, round its middle.
+  const size = parseFloat(scale) || 1
+  const [width, height] = [box.width / size, box.height / size]
+  let x = box.x + (box.width - width) / 2
+  let y = box.y + (box.height - height) / 2
   if (transform && transform !== "none") {
     const m = new DOMMatrix(transform)
     x -= m.e
@@ -110,7 +114,7 @@ export function restRect(el: Element): DOMRect {
     x -= dx!
     y -= dy
   }
-  return new DOMRect(x, y, box.width, box.height)
+  return new DOMRect(x, y, width, height)
 }
 
 /** The picture: a copy of the thing, alone, on a layer over the page that takes every hover. */
@@ -125,7 +129,7 @@ class Picture {
     private readonly held: { x: number; y: number },
     private readonly axis: "y" | undefined
   ) {
-    this.home = source.getBoundingClientRect()
+    this.home = restRect(source)
     const style = getComputedStyle(source)
     this.layer.className = "pk-drag-layer"
     this.layer.setAttribute("aria-hidden", "true")
