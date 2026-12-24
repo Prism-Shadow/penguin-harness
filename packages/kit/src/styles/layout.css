@@ -186,6 +186,7 @@
 @source inline("bg-card");
 @source inline("bg-current");
 @source inline("bg-foreground");
+@source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
 @source inline("bg-sidebar");
@@ -576,6 +577,7 @@
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
+@source inline("max-h-60");
 @source inline("max-h-72");
 @source inline("max-sm:hidden");
 @source inline("max-sm:min-h-11");
@@ -599,6 +601,7 @@
 @source inline("min-h-11");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-8");
 @source inline("min-h-[1lh]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");
@@ -695,6 +698,7 @@
 @source inline("ring-1");
 @source inline("ring-2");
 @source inline("ring-background");
+@source inline("ring-border");
 @source inline("ring-foreground/10");
 @source inline("ring-offset-background");
 @source inline("rotate-45");
