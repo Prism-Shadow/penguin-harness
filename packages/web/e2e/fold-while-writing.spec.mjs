@@ -233,6 +233,8 @@ test("text beside its column is as dark at the column's edge as elsewhere", asyn
     const column = document.querySelector(`${scroller} [data-slot="markdown"]`);
     Object.assign(column.dataset, { reveal: "fade", state: "streaming" });
     document.querySelector(".ui-shell").setAttribute("data-page-folding", "");
+    // On a layer of its own in both, or its letters are smoothed another way without the veil.
+    column.style.willChange = "opacity";
     for (const el of column.children) el.style.translate = "68.4px";
     return { x: view.left, y: view.top + 40, width: view.width, height: 400 };
   }, SCROLLER);
