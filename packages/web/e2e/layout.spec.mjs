@@ -959,6 +959,13 @@ test("a press beside the open budget field reaches the x it is on", async ({ pag
   const user = `layoutgoal${randomUUID().slice(0, 8)}`;
   await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  // Without a model, a dialog stands over New chat.
+  const project = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0];
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${project.projectId}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat/new`);
   const box = page.locator('[data-slot="composer"]').filter({ visible: true });
