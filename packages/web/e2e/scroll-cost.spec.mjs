@@ -8,6 +8,8 @@
  * - And when the width changes in the middle of such a movement, the line the reader is at stays, and
  *   from then on the word.
  * - And when older messages come in above as the scroll ends, the word is known all the same.
+ * - And when a notice above the page has gone since the scroll ended, the word stays at the next
+ *   width too.
  *
  * Counted, not timed: the time of a step depends on the machine and on what else runs there.
  */
@@ -202,5 +204,29 @@ test("the word is known where older messages came in as the scroll ended", async
     off.push((await page.evaluate(() => window.__reader.placeOf())) - was);
   }
   console.log("SCROLL OLDER", JSON.stringify({ was, off, grown }));
+  for (const far of off) expect(Math.abs(far), "how far the word went").toBeLessThanOrEqual(1);
+});
+
+test("the word stays at a new width after a notice above has gone", async ({ page }) => {
+  await openLong(page, "scrollnotice");
+  await addReader(page);
+  const notice = page.locator('[data-slot="alert-banner"]');
+  await expect(notice).toBeVisible();
+  await transcript(page).hover();
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(800);
+  const topOf = () => transcript(page).evaluate((el) => el.getBoundingClientRect().top);
+  const [top, was] = [await topOf(), await page.evaluate(() => window.__reader.mark())];
+  await notice.locator('[data-slot="alert-action"] > :last-child').click();
+  await expect(notice).toHaveCount(0);
+  await page.waitForTimeout(800);
+  expect(top - (await topOf()), "the notice took room").toBeGreaterThan(20);
+  const off = [];
+  for (const width of [1180, 760, 1180]) {
+    await page.setViewportSize({ width, height: HEIGHT });
+    await page.waitForTimeout(1500);
+    off.push((await page.evaluate(() => window.__reader.placeOf())) - was);
+  }
+  console.log("SCROLL NOTICE", JSON.stringify({ was, off }));
   for (const far of off) expect(Math.abs(far), "how far the word went").toBeLessThanOrEqual(1);
 });

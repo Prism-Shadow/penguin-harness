@@ -1175,12 +1175,12 @@ export const MessageStream = memo(function MessageStream({
    */
   const restingLineRef = useRef<(ReadingLine & { edges: Edges; inPassing: boolean }) | null>(null);
   const restTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noteLine = (el: HTMLDivElement, edges: Edges = seenEdges(el)): ReadingLine | null => {
+  const noteLine = (el: HTMLDivElement): ReadingLine | null => {
     const inPassing = restTimerRef.current !== null;
     const line = inPassing ? readingLine(el) : readingWord(el);
     // Between two widths the text may stand elsewhere already, and nobody has scrolled there.
     if (heldLineRef.current === null && el.clientWidth === widthRef.current)
-      restingLineRef.current = line === null ? null : { ...line, edges, inPassing };
+      restingLineRef.current = line === null ? null : { ...line, edges: seenEdges(el), inPassing };
     return line;
   };
   /** The view has moved. Once it stands still the word is looked for. */
@@ -1201,7 +1201,7 @@ export const MessageStream = memo(function MessageStream({
     [],
   );
   /** The transcript has been laid out: at another width, the reader's word is held where it was. */
-  const holdAtNewWidth = (el: HTMLDivElement, edges: Edges) => {
+  const holdAtNewWidth = (el: HTMLDivElement) => {
     const width = el.clientWidth;
     const isRewrapped = widthRef.current !== 0 && width !== widthRef.current;
     widthRef.current = width;
@@ -1220,7 +1220,7 @@ export const MessageStream = memo(function MessageStream({
         (resting.inPassing && restTimerRef.current === null) ||
         Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
     ) {
-      noteLine(el, edges);
+      noteLine(el);
     }
   };
   const persistScrollNow = (
@@ -1743,7 +1743,7 @@ export const MessageStream = memo(function MessageStream({
       const edges = edgesOf(el);
       const isShown = edges.bottom > edges.top;
       let held: Place | null = null;
-      if (isShown) holdAtNewWidth(el, edges);
+      if (isShown) holdAtNewWidth(el);
       const line = heldLineRef.current;
       const drift = line === null ? null : driftOnScreen(el, line);
       if (drift === null) heldLineRef.current = null;
@@ -1774,6 +1774,8 @@ export const MessageStream = memo(function MessageStream({
           const word = readingWord(el);
           line.inPassing = false;
           if (word !== null) {
+            // The text stands right for the header as it is now. `noteLine` goes by the edges of the
+            // frame before: `holdPlace` has still to move the text after it.
             restingLineRef.current = { ...word, edges, inPassing: false };
             Object.assign(line, restingLineRef.current);
           }
