@@ -1,6 +1,7 @@
 /**
  * Given an Agent that has just got the plugin and no app loaded yet, the guide's index is there, and
  * what its lines name is on the disk: a file for each part and each flow, a whole app for each start.
+ * Given a start and a name, the helper makes the whole package and never writes over files.
  * Given a server that takes long to load an app, the check says so and reports the result.
  * Given a server that never answers, the check stops and says what to do.
  */
@@ -100,3 +101,41 @@ it("a server that never answers is given up after five minutes", async () => {
   expect(out).toBe("");
   expect(code).toBe(1);
 }, 60_000);
+
+const helper = path.join(plugin, "skills/penguin-plugin/scripts/new.mjs");
+/** Runs the helper that makes an app from a start. */
+async function make(...args: string[]) {
+  const child = spawn(process.execPath, [helper, ...args]);
+  let err = "";
+  child.stderr.on("data", (chunk) => (err += chunk));
+  const code = await new Promise((done) => child.on("close", done));
+  return { code, err };
+}
+
+it("an app is made from each start, under its own name and titles", async () => {
+  for (const start of await fs.readdir(path.join(plugin, "skills/penguin-plugin/starts"))) {
+    const app = path.join(root, `my-${start}`);
+    expect(await make(app, start, 'The "tide" table', "潮汐表")).toEqual({ code: 0, err: "" });
+
+    const card = await fs.readFile(path.join(app, "src/index.ts"), "utf8");
+    expect(card).toContain(String.raw`title: "The \"tide\" table"`);
+    expect(card).toContain(`path: "workbenches/my-${start}"`);
+    expect(card).not.toMatch(/my-app|My app|我的应用/);
+    const { name, penguin } = JSON.parse(
+      await fs.readFile(path.join(app, `workbenches/my-${start}/package.json`), "utf8"),
+    );
+    expect(name).toBe(`my-${start}`);
+    expect(penguin.appCenter).toMatchObject({ title: 'The "tide" table', titleZh: "潮汐表" });
+    expect(penguin.modules[0].contributes["WebModule.sessionTabs"]).toMatchObject([
+      { id: `my-${start}.main`, title: 'The "tide" table', titleZh: "潮汐表" },
+    ]);
+  }
+}, 30_000);
+
+it("a folder that has files is left as it is", async () => {
+  await fs.writeFile(path.join(root, "mine.txt"), "mine");
+  const { code, err } = await make(root, "list", "Orders", "订单");
+  expect(err).toContain("already has files");
+  expect(code).toBe(1);
+  expect(await fs.readdir(root)).toEqual(["mine.txt"]);
+}, 30_000);
