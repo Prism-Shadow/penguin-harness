@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.1
+version: 2026.12.25.2
 ---
 
 # Penguin Plugins
@@ -343,8 +343,7 @@ model selection and turn progress.
   activity and the answer as it arrives (*Follow the Agent live*). Offer Stop. For long
   tasks, show elapsed time. Label any time estimate as approximate and keep showing progress
   if it runs out. Keep the request on failure and offer Retry.
-- Keep the code small: separate UI, styles and handler logic, reuse the host's theme variables,
-  and prefer native controls before adding dependencies. Use real empty, loading and error states;
+- Keep the code small: separate UI, styles and handler logic. Use real empty, loading and error states;
   never leave blank alert boxes or display internal errors as a successful answer.
 
 For an assistant, [try a real request and revision](reference/editors-and-chat.md#try-it-in-the-app).
@@ -362,7 +361,7 @@ One machine can run several harnesses — a release, a checkout, a platform some
 
 ### Pages in TSX
 
-Write a new page in TSX with the app's own components; plain-JS pages keep working. Before the first line, read [reference/components.md](reference/components.md) whole with `read_file` (a shell command's output is cut in the middle): every component a page usually needs with its props, the icons' names and the `--ui-*` variables. There is nothing to install and no bundler: when `ui/` holds a `.tsx` file, the server type-checks every `.ts`/`.tsx` under `ui/`, emits them into `.build/<revision>/ui/`, serves React and `@prismshadow/penguin-ui` beside the workbench, and writes their stylesheet link and an import map into the head of every HTML file under `ui/` (so write neither yourself). A page runs against the copy that checked it, offline too; a version in your `package.json` changes nothing.
+Write a new page in TSX with the app's own components, as they are: no button, field, menu or card box of your own, and no CSS over their classes. Where one is missing, put it together from smaller ones and the `--ui-*` variables. Plain-JS pages keep working, with native controls. Before the first line, read [reference/components.md](reference/components.md) whole with `read_file` (a shell command's output is cut in the middle): every component a page usually needs with its props, the icons' names and the `--ui-*` variables. There is nothing to install and no bundler: when `ui/` holds a `.tsx` file, the server type-checks every `.ts`/`.tsx` under `ui/`, emits them into `.build/<revision>/ui/`, serves React and `@prismshadow/penguin-ui` beside the workbench, and writes their stylesheet link and an import map into the head of every HTML file under `ui/` (so write neither yourself). A page runs against the copy that checked it, offline too; a version in your `package.json` changes nothing.
 
 `ui/index.html` loads the emitted `app.js`, never `app.tsx`:
 
