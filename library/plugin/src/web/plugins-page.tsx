@@ -2011,7 +2011,9 @@ function Market({
           )}
         </InsetGroupHeader>
         {id === "featured" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{cards(list)}</div>
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3">{cards(list)}</div>
+          </div>
         ) : (
           <InsetGroupContent>{cards(list)}</InsetGroupContent>
         )}
@@ -2022,7 +2024,7 @@ function Market({
   // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
   // moves nothing sideways), and the one column every top-level page shares.
   return (
-    <PageFrame contentClassName="max-w-[768px]">
+    <PageFrame contentClassName="max-w-3xl">
       <>
         {shown && (
           <PageHeader ref={headerRef} hidden>
@@ -3143,7 +3145,7 @@ function NoResults({
   more?: ReactNode;
 }) {
   return (
-    <Empty className="border">
+    <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <SearchXIcon />

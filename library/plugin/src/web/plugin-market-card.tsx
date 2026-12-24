@@ -173,7 +173,6 @@ export function MarketPluginCard({
         <span data-store-meta="">{meta}</span>
       </ItemDescription>
     );
-  const opener = <button type="button" data-store-open="" onClick={onOpen} />;
 
   if (layout === "featured") {
     return (
@@ -183,7 +182,9 @@ export function MarketPluginCard({
       >
         <EntityCardMedia>{icon}</EntityCardMedia>
         <EntityCardContent>
-          <EntityCardTitle render={opener}>{title}</EntityCardTitle>
+          <EntityCardTitle render={<button type="button" data-store-open="" onClick={onOpen} />}>
+            {title}
+          </EntityCardTitle>
           <EntityCardDescription>{description}</EntityCardDescription>
           {progress}
         </EntityCardContent>
@@ -195,7 +196,9 @@ export function MarketPluginCard({
     <ThingMenu getItems={items} render={<Item data-plugin={name} aria-label={title} />}>
       <ItemMedia>{icon}</ItemMedia>
       <ItemContent>
-        <ItemTitle render={opener}>{title}</ItemTitle>
+        <ItemTitle render={<button type="button" data-store-open="" onClick={onOpen} />}>
+          {title}
+        </ItemTitle>
         <ItemDescription>{description}</ItemDescription>
         {metaLine}
         {progress}
