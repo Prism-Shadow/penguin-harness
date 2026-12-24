@@ -99,7 +99,7 @@ import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
-import { TranscriptPaintedContext } from "./reply-markdown";
+import { TranscriptFollowingContext, TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
 import {
   ensureSessionUiSnapshot,
@@ -1924,6 +1924,7 @@ export const MessageStream = memo(function MessageStream({
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                 <TranscriptPaintedContext.Provider value={paintedRef}>
+                  <TranscriptFollowingContext.Provider value={isFollowing}>
                   <EnterRefContext.Provider value={enterContextValue}>
                     <VirtualScrollContext.Provider value={virtualScrollValue}>
                       <ReplyTableRule>
@@ -1935,6 +1936,7 @@ export const MessageStream = memo(function MessageStream({
                       <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
                     </VirtualScrollContext.Provider>
                   </EnterRefContext.Provider>
+                  </TranscriptFollowingContext.Provider>
                 </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
             </FindRevealContext.Provider>

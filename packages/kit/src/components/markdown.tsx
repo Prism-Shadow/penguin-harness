@@ -54,6 +54,14 @@ interface MarkdownPipeline {
 
 type MarkdownFence = (language: string, code: string, streaming: boolean) => React.ReactNode
 
+/** Blocks `from` up to, not including, `to`. */
+interface MarkdownDrawnBlocks {
+  from: number
+  to: number
+  before?: React.ReactNode
+  after?: React.ReactNode
+}
+
 interface MarkdownOptions {
   /**
    * Replaces the base grammar (remark plugins, rehype plugins, components). Provider plugins still
@@ -71,6 +79,11 @@ interface MarkdownOptions {
   rehypePlugins?: RehypePluginList
   /** Per-block rehype plugins given the block's `[start, end)` char offsets in source. */
   blockRehypePlugins?: (start: number, end: number) => RehypePluginList | undefined
+  /**
+   * Draws a long text in part: given its blocks as `[start, end)` offsets, the ones to draw, and
+   * what stands for those before and after them. Undefined draws them all.
+   */
+  drawnBlocks?: (blocks: readonly (readonly [number, number])[]) => MarkdownDrawnBlocks | undefined
   /** Sources the text cites: `[1]` and the footnote `[^1]` become a Citation for `citations[0]`. */
   citations?: CitationItem[]
   /**
@@ -729,6 +742,7 @@ function Markdown({
   remarkPlugins,
   rehypePlugins,
   blockRehypePlugins,
+  drawnBlocks,
   citations,
   blockTrailer,
   pipeline: grammar,
@@ -796,6 +810,7 @@ function Markdown({
     () => (shouldSplit ? splitBlocks(source) : [[0, source.length]]),
     [source, shouldSplit]
   )
+  const drawn = shouldSplit ? drawnBlocks?.(blocks) : undefined
 
   return (
     <Typography
@@ -805,7 +820,9 @@ function Markdown({
       className={cn("pk-markdown", className)}
       {...props}
     >
+      {drawn?.before}
       {blocks.map(([start, end], index) => {
+        if (drawn && (index < drawn.from || index >= drawn.to)) return null
         const tail = streaming && index === blocks.length - 1
         const raw = source.slice(start, tail && pipeline && source[end] === "\n" ? end + 1 : end)
         return (
@@ -825,6 +842,7 @@ function Markdown({
           </React.Fragment>
         )
       })}
+      {drawn?.after}
       {after}
     </Typography>
   )

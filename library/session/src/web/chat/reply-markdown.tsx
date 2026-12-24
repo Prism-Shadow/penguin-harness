@@ -19,6 +19,7 @@ import {
   useStreamStyle,
 } from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+import { useFromEnd } from "./reply-from-end";
 import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
 
 type BlockPluginsCache = Map<
@@ -31,6 +32,9 @@ type BlockPluginsCache = Map<
  * mounts before that was there already and is drawn whole. Null outside a MessageStream.
  */
 export const TranscriptPaintedContext = createContext<RefObject<boolean> | null>(null);
+
+/** Whether the transcript around a reply keeps to its end. Null outside a MessageStream. */
+export const TranscriptFollowingContext = createContext<(() => boolean) | null>(null);
 
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
@@ -48,6 +52,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   const painted = useContext(TranscriptPaintedContext);
   const { revealed, arrivals } = useStreamReveal(text, streaming, painted?.current === false);
   const { reveal } = useStreamStyle();
+  const following = useContext(TranscriptFollowingContext);
+  const drawnBlocks = useFromEnd(streaming && painted?.current === false && following?.() === true);
   const live = streaming || revealed.length < text.length;
   const host = useRef<HTMLDivElement>(null);
   const [settling, setSettling] = useState(false);
@@ -203,6 +209,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       streaming={live || arrivals.length > 0}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}
+      drawnBlocks={drawnBlocks}
       blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
         // Text that fades in needs no caret, and without one the last paragraph is the last child

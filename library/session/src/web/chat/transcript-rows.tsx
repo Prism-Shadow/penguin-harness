@@ -69,6 +69,7 @@ const FILL_SLICE_MAX_BLOCKS = 6;
 
 /** The scrollport's height as last observed (no layout read in a commit). */
 let lastViewportPx = FIRST_SCREEN_MIN_VIEWPORT_PX;
+export const transcriptViewport = () => lastViewportPx;
 export function noteTranscriptViewport(px: number): void {
   if (px > 0) lastViewportPx = px;
 }
