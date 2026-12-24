@@ -73,12 +73,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type {
-  A2uiActions,
   OlderHistoryControls,
   StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
 import {
+  type A2uiActions,
   type ChatItem,
   type LinkBehavior,
   PagesContext,

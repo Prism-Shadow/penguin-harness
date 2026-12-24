@@ -6705,6 +6705,13 @@ export const zh = {
       composing: "正在生成组件…",
       /** Over a block that cannot be drawn; its source follows. */
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
+      /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
+      notDrawn: "这张卡片画不出来，查看原文",
+      /** A form's errors: a field that needs an answer, and a form with none at all. */
+      fillThis: "请填写这一项",
+      fillOne: "至少填写一项",
+      /** A form's name for a screen reader when the model gave it no title. */
+      form: "表单",
       /** A rendered Mermaid diagram's accessible name. */
       diagram: "图表",
       /** The toggle that shows a diagram's source. */
@@ -6740,6 +6747,16 @@ export const zh = {
       precipitation: "降水",
       high: "最高",
       low: "最低",
+      highLow: "最高 / 最低",
+      /** The word beside a reading past one of its marks, by the side that is bad. */
+      ratherHigh: "偏高",
+      tooHigh: "过高",
+      ratherLow: "偏低",
+      tooLow: "过低",
+      /** What a reading is part of: "共 32 GB". */
+      ofWhole: (whole: string) => `共 ${whole}`,
+      /** A reading's small line, named for a screen reader. */
+      course: (label: string) => `${label}的近期走势`,
       hourly: "逐小时",
       daily: "未来几天",
       today: "今天",

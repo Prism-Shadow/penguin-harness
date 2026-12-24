@@ -21,6 +21,7 @@
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
   LAUNCHER_HIDDEN_KEY,

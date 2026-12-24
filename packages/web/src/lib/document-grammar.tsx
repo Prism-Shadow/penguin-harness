@@ -1,6 +1,6 @@
 import type { MarkdownFence, MarkdownPipeline } from "@prismshadow/penguin-kit";
 import { REHYPE_PLUGINS, REMARK_PLUGINS, STREAMING_REHYPE_PLUGINS } from "@prismshadow/penguin-ui";
-import { A2uiBlock } from "@prismshadow/penguin-ui/a2ui";
+import { ReplyCardBlock } from "../reply-cards/reply-card";
 
 /** Keep the grammar used by channels, including guarded dollars and the table cell classifier. */
 export const documentGrammar: MarkdownPipeline = {
@@ -17,7 +17,7 @@ export const documentGrammar: MarkdownPipeline = {
 };
 
 export const renderDocumentFence: MarkdownFence = (language, code, streaming) => {
-  if (language === "a2ui") return <A2uiBlock source={code} streaming={streaming} />;
+  if (language === "a2ui") return <ReplyCardBlock source={code} streaming={streaming} />;
   if (language === "math" && streaming) return <pre>{code}</pre>;
   return undefined;
 };
