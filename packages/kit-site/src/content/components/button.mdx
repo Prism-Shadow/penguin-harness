@@ -55,6 +55,12 @@ Buttons keep the default arrow cursor, as in Tailwind v4. The hover fill shows t
 
 ## Link
 
+A link button is its words alone: no padding at the sides, so it lines up with the text around it. Its height is that of its `size`, and a short word can still be hit. This differs from shadcn/ui, so take no padding off yourself:
+
+```tsx
+<Button variant="link" size="sm">Change the limit</Button>
+```
+
 <ComponentPreview name="button-link" />
 
 ## Icon
@@ -69,7 +75,11 @@ Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attri
 
 ## Rounded
 
-Add `rounded-full` for a round icon button or a pill-shaped call to action.
+Use `shape="pill"` for a button with round ends. With an `icon` size it is a circle. This differs from shadcn/ui, which takes a class for it.
+
+```tsx
+<Button shape="pill">Get started</Button>
+```
 
 <ComponentPreview name="button-rounded" />
 
@@ -103,3 +113,4 @@ Takes every Base UI Button prop, the `button` element’s own included.
 | --------- | ------------------------------------------------------------------------------------ | ----------- |
 | `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"`        | `"default"` |
 | `size`    | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |
+| `shape`   | `"default" \| "pill"`                                                                | `"default"` |

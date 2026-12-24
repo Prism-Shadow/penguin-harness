@@ -243,6 +243,14 @@ import { Textarea } from "@prismshadow/penguin-kit"
 <Textarea />
 ```
 
+### Code
+
+Use `variant="code"` for a prompt, a rule file or JSON: small text, every letter as wide. This differs from shadcn/ui.
+
+```tsx
+<Textarea variant="code" aria-label="Allowed commands" />
+```
+
 ## Number Input
 
 A number box with minus and plus buttons, keyboard stepping and an optional unit.

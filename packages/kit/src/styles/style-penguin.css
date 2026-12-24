@@ -638,6 +638,22 @@
     @apply size-9;
   }
 
+  /* Round ends take a little of the room beside the words, so a pill has more of it. */
+  .pk-button-shape-pill.pk-button {
+    @apply rounded-full;
+
+    &:is(.pk-button-size-default, .pk-button-size-sm, .pk-button-size-lg) {
+      @apply px-3;
+    }
+  }
+
+  /* A link is its words: it starts and ends where they do, in a sentence, under a paragraph or at
+     the end of a row. Its height is that of its size; a word narrower than a click needs takes the
+     click a little to both sides of itself. */
+  .pk-button-variant-link.pk-button {
+    @apply relative px-0 after:absolute after:inset-y-0 after:inset-x-[min(0px,calc((100%-var(--spacing-click))/2))];
+  }
+
   /* MARK: Button Group */
   .pk-button-group {
     @apply has-[>[data-slot=button-group]]:gap-2;
@@ -729,6 +745,16 @@
      interactive cards too. */
   .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
     @apply relative shadow-none has-focus-visible:ring-2 has-focus-visible:ring-ring;
+  }
+
+  /* What reaches the edges is cut at the card's corner (overflow-hidden above), so it needs none
+     of its own. A header keeps its room. */
+  .pk-card[data-flush] {
+    @apply gap-0 py-0;
+
+    > .pk-card-header {
+      @apply py-(--card-spacing);
+    }
   }
 
   .pk-card-header {
@@ -2851,6 +2877,11 @@
   /* MARK: Textarea */
    .pk-textarea {
     @apply border-input dark:bg-input-fill/30 aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-[color,background-color,border-color,box-shadow] md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+  }
+
+  /* Under a finger the letters stay at 16px: a phone zooms into a field with smaller ones. */
+  .pk-textarea[data-variant="code"] {
+    @apply font-mono text-xs md:text-xs pointer-coarse:text-base;
   }
 
   .pk-textarea::placeholder {

@@ -55,6 +55,16 @@ Card
 └── CardFooter
 ```
 
+### Flush
+
+Use `flush` for a list or a table that reaches the card’s edges. The card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room. This differs from shadcn/ui.
+
+```tsx
+<Card flush>
+  <Table>…</Table>
+</Card>
+```
+
 ## Item
 
 A row with media, a title, a description and actions.

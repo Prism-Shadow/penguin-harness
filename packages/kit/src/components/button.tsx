@@ -26,6 +26,11 @@ const buttonVariants = cva(
         "icon-sm": "pk-button-size-icon-sm",
         "icon-lg": "pk-button-size-icon-lg",
       },
+      /** `pill` has round ends; an icon size becomes a circle. */
+      shape: {
+        default: "",
+        pill: "pk-button-shape-pill",
+      },
     },
     defaultVariants: {
       variant: "default",
@@ -38,12 +43,13 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  shape,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, shape, className }))}
       {...props}
     />
   )

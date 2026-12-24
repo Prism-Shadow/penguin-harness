@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c64d7d6b7cb6 */}
+{/* en: sha256:ff42916eed0d */}
 
 <ComponentPreview
   name="card-demo"
@@ -86,6 +86,18 @@ Card
   previewClassName="h-[24rem]"
 />
 
+## 贴边 \{#flush\}
+
+列表或表格要一直铺到卡片边缘时用 `flush`。卡片四周不留空，并按自己的圆角裁切内容，所以里面的部分不需要自己的圆角。`CardHeader` 仍保留内边距。这一点和 shadcn/ui 不同。
+
+```tsx
+<Card flush>
+  <Table>…</Table>
+</Card>
+```
+
+<ComponentPreview name="card-flush" />
+
 ## 图片 \{#image\}
 
 在卡片头部之前加一张图片，就是带图片的卡片。
@@ -114,6 +126,7 @@ Card
 | ----------- | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
 | `interactive` | `boolean` | `false` |
+| `flush` | `boolean` | `false` |
 | `className` | `string` | - |
 
 ### CardHeader \{#cardheader\}

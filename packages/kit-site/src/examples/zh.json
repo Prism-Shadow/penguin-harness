@@ -1033,7 +1033,6 @@
  "Like": "赞",
  "Line 1, column 1": "第 1 行，第 1 列",
  "Linear": "Linear",
- "Link": "链接",
  "Linking dependencies": "Linking dependencies",
  "Linux, offline": "Linux，离线",
  "Linux, online": "Linux，在线",
@@ -2683,7 +2682,6 @@
  "Show the model on replies": "在回复上显示模型",
  "Applies on this device only.": "只对这台设备生效。",
  "Each reply names the model that wrote it.": "每条回复标出写它的模型。",
- "Composer": "输入框",
  "Release bot": "发版机器人",
  "Daily budget (USD)": "每日预算（美元）",
  "The Agent stops for the day once it spends its budget.": "预算用完后，Agent 当天停止工作。",
@@ -2708,5 +2706,16 @@
  "{0}, update available": "{0}，有可用更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "The agent stopped at the spending limit for today.": "Agent 已达到今天的花费上限，停下来了。",
+ "Change the limit": "修改上限",
+ "Sort the inbox": "整理收件箱",
+ "2 min": "2 分钟",
+ "Weekly report": "每周报告",
+ "Rename the photos": "给照片改名",
+ "6 min": "6 分钟",
+ "Runs today": "今天的运行",
+ "All three are finished.": "三次都已完成。",
+ "Allowed commands": "允许的命令",
+ "{\n  \"allow\": [\"git status\", \"pnpm test\"]\n}": "{\n  \"allow\": [\"git status\", \"pnpm test\"]\n}"
 }
