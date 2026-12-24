@@ -487,7 +487,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         const words = el.matches(WORDS);
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number): ReturnType<Path["at"]> => {
-          const wider = aside(was.width - now.width, fold);
+          // The fold's spring goes a little past its end. A size under nothing is no size: the
+          // browser leaves it out, and a panel that has closed would stand there whole.
+          const wider = Math.max(-now.width, aside(was.width - now.width, fold));
           // An item of a row has its final words, which show as far as it has opened.
           if (words) return { clipPath: `inset(-4px ${-wider}px -4px -4px)` };
           const width = `${now.width + wider}px`;
@@ -497,7 +499,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
             marginInlineEnd: `calc(${marginInlineEnd} - ${wider}px)`,
           };
           if (Math.abs(taller) < STILL || table) return across;
-          const higher = aside(taller, fold);
+          const higher = Math.max(-now.height, aside(taller, fold));
           return {
             ...across,
             height: `${now.height + higher}px`,
