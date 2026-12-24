@@ -26,7 +26,7 @@ machines, workflows.
 - **Typed controls commit on Save.** `Input`, `Textarea`, passwords, numbers, URLs,
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never
   debounced, and never on Enter in a form of more than one field — Enter may submit a form whose
-  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui`:
+  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-kit`:
   bind `draft`/`patch`, compute `errors` from the draft, and render
   `<Button disabled={!dirty || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).

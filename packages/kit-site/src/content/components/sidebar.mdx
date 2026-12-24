@@ -368,6 +368,10 @@ The current item is darker than the sidebar in light and lighter in dark, and ho
 
 On a touch screen, every row and its action grow to a size a finger can hit.
 
+A button that opens a menu (`<DropdownMenuTrigger render={<SidebarMenuButton />}>`) keeps its fill while the menu is open.
+
+Give every row that leads to a page `isActive`, `false` too. On a phone, where the sidebar is a sheet, choosing such a row or a link closes it. A row that opens a menu, folds or acts leaves the sheet open.
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />
@@ -377,10 +381,13 @@ On a touch screen, every row and its action grow to a size a finger can hit.
 
 | Prop       | Type                                | Default     |
 | ---------- | ----------------------------------- | ----------- |
-| `isActive` | `boolean`                           | `false`     |
+| `isActive` | `boolean`                           | -           |
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
 | `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
+| `icon`     | `ReactNode`                         | —           |
+
+`icon` puts the row's icon in a cell that stays where it is while the sidebar folds. See [Folding without reflow](#folding-without-reflow).
 
 ### Filled
 
@@ -449,12 +456,12 @@ A placeholder row while the menu loads.
 A button that toggles the sidebar. For your own button, call `toggleSidebar` from `useSidebar`:
 
 ```tsx showLineNumbers
-import { useSidebar } from "@prismshadow/penguin-kit"
+import { Button, useSidebar } from "@prismshadow/penguin-kit"
 
 export function CustomTrigger() {
   const { toggleSidebar } = useSidebar()
 
-  return <button onClick={toggleSidebar}>Toggle Sidebar</button>
+  return <Button onClick={toggleSidebar}>Toggle Sidebar</Button>
 }
 ```
 
@@ -590,6 +597,24 @@ With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`
 
 ```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
+  <div data-sidebar-layout="expanded">
+    <SidebarMenu compact>
+      <SidebarMenuItem>
+        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="Inbox">
+          <span>Inbox</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </div>
 </Sidebar>
+```
+
+Pass a row's icon as `icon`, not as a child: it then stands in the same place in both states, and the label is cut at the row's end. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+
+Labels shouldn't wrap anew as the sidebar folds. Give the column the length its rows have when it is open:
+
+```css
+[data-sidebar-layout="expanded"] {
+  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
 ```

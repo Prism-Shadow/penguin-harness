@@ -106,6 +106,10 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
     "features/chat/workspace-browser.tsx",
     "the Workspace file editor keeps its own guard and its file-naming discard prompt",
   ],
+  [
+    "library/messaging/src/web/messaging-binding-editor.tsx",
+    "the first connection's button in the remote control panel and dialog, which register the whole form themselves",
+  ],
 ];
 
 const TYPED = new Set(["Input", "Textarea", "PasswordInput", "TagInput"]);

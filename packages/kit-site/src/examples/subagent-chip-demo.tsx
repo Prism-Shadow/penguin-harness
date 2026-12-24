@@ -25,9 +25,9 @@ export function SubagentChipDemo() {
         </SubagentChipAvatar>
         <SubagentChipName>Reviewer</SubagentChipName>
         <SubagentChipTag>{agents.reviewer.tag}</SubagentChipTag>
-        <SubagentChipDescription className="flex items-baseline gap-[0.3em]">
+        <SubagentChipDescription className="flex items-baseline gap-1">
           <span className="shrink-0">Reading</span>
-          <Truncate position="middle" lang="en" className="min-w-0 font-mono text-[0.93em]">
+          <Truncate position="middle" lang="en" className="min-w-0 font-mono">
             {spec}
           </Truncate>
         </SubagentChipDescription>

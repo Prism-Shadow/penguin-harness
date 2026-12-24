@@ -77,8 +77,9 @@ export const en: Strings = {
     tools: "Tools",
     chatModel: "Default chat model",
     chatHint: "Used for new chats",
-    empty: "Connect a provider that offers this kind of model",
-    emptyAction: "Go to Models",
+    none: "No model available",
+    missing: "Where it says “No model available”, connect a provider that offers one first.",
+    missingAction: "Go to Models",
     done: "Done",
     followsDefault: (model: string) => `Follows the default chat model (${model})`,
     followDefault: "Follow the default chat model",
@@ -123,6 +124,7 @@ export const en: Strings = {
     archivedChats: "Archived chats",
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
+    accountSettings: "Account settings",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
@@ -157,8 +159,7 @@ export const en: Strings = {
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
     /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
     localTitle: "This machine",
-    noneInUse: "No machine in use yet",
-    sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
+    noneInUse: "No other machines yet.",
     host: {
       configureVerb: "Configure",
       name: "Name",
@@ -309,10 +310,7 @@ export const en: Strings = {
       /** A connected machine on another build than this server's (the update is in its sheet). */
       updateNeeded: "Update needed",
       why: {
-        stopped: "Server stopped",
         notConnected: "Not connected",
-        notInstalled: "Not installed yet",
-        failed: "The last job failed",
         windows: "Windows machines cannot be connected yet",
       },
     },
@@ -3739,6 +3737,9 @@ export const en: Strings = {
     deleteDone: "Deleted",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => (n === 1 ? "1 file" : `${n} files`),
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "Why",
+    howToApply: "How to apply",
     keptFiles: "Files",
     keptFilesHint:
       "Files this memory keeps in its folder of the same name: scripts the Agent reuses and what they need, each described in the memory with how to run it. Every later session of this Agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
@@ -6079,9 +6080,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "Open memory list",
     memoryBack: "Back to the list",
-    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the agent save one",
+    memoryBackToTopic: "Back to the memory",
+    memoryEmptyAll: "No memories yet",
+    memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
-    openAgentMemory: "Manage in agent settings",
+    openAgentMemory: "Manage in Agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
     /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
@@ -6575,19 +6578,26 @@ Example: Optimize the current app's interface so complete beginners with no tech
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "Clear stored App Secret",
-    baseDomain: "API domain",
-    baseDomainHint: "https://open.feishu.cn for Feishu, https://open.larksuite.com for Lark",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "Platform",
+    platformName: { feishu: "Feishu", lark: "Lark", own: "Another address" },
+    baseDomain: "API address",
+    baseDomainRequired: "Enter the platform’s API address, starting with https://.",
     invalidDomain: "The domain must be an http(s) URL",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "Message the bot once in Feishu first, so it knows which chat to send to",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot in the Feishu developer console",
     setupSteps: [
-      "Create a self-built app in the Feishu developer console",
+      "Create a self-built app",
       "Enable the bot capability for the app",
       "Subscribe to the message-receive event, with the subscription mode set to long connection",
-      "Copy the App ID and App Secret from the credentials page into the form above",
-      "Publish an app version, get it approved, then message the bot once in Feishu",
     ],
+    connectTitle: "Enter the App ID and App Secret",
+    connectHint: "Both are on the app’s credentials page.",
+    finishTitle: "Publish the app, then message the bot",
+    finishHint:
+      "Once the version is approved, find the bot in Feishu. Your messages arrive in this conversation.",
   },
 
   /** Telegram-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6611,12 +6621,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     invalidToken: "The Bot Token looks like <digits>:<secret>, as issued by @BotFather",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "Message the bot once in Telegram first, so it knows which chat to send to",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot in Telegram",
     setupSteps: [
-      "Open @BotFather in Telegram and send /newbot to create a bot",
-      "Name it as prompted, then copy the Bot Token @BotFather returns into the form above",
-      "Find the bot in Telegram and send it one message",
+      "Open @BotFather and send /newbot",
+      "Name the bot, then copy the Bot Token it returns",
     ],
+    connectTitle: "Paste the Bot Token",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in Telegram. Your messages arrive in this conversation.",
   },
 
   /** QQ-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6647,9 +6660,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "Connect by QR",
     scanStarting: "Generating code…",
-    /** In the setup fold: what scanning saves the user, in one line. */
-    scanHint:
-      "Or connect by QR: authorize in QQ by scanning, with no App ID or App Secret to copy by hand.",
     scanQrLabel: "QQ bot authorization QR code",
     scanWaiting: "Waiting to be scanned in QQ…",
     scanSteps:
@@ -6659,8 +6669,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the secret is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy:
       "The credentials are received and stored by the server; the decryption key never reaches this browser.",
-    scanDone: (appId: string): string =>
-      `Saved the credentials for bot ${appId} — the connection can be enabled now`,
+    scanDone: (appId: string): string => `Saved the credentials for bot ${appId}`,
     scanFailed: (reason: string): string => `Scan-to-connect failed: ${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly:
@@ -6669,14 +6678,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     scanDisableFirst: "Disable the connection before rebinding by scan",
     /** Separates the scan path from the manual one; the fields below are the fallback, not the default. */
     scanOrManual: "Or enter them by hand",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "Create a bot on the QQ open platform",
     setupSteps: [
-      "Register as a developer on the QQ open platform and create a bot",
-      "Copy the App ID and App Secret from the development settings page into the form above",
-      "Set the event subscription mode to WebSocket — leave the callback URL empty",
+      "Register as a developer and create a bot",
+      "Set the event subscription mode to WebSocket and leave the callback URL empty",
       "Add your own QQ account or a test group to the sandbox allowlist",
-      "Find the bot in QQ and send it one message",
     ],
+    connectTitle: "Scan with QQ on your phone",
+    /** The other way to connect, folded under the scan. */
+    manual: "Enter the App ID and App Secret instead",
+    manualHint: "Both are on the development settings page.",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in QQ. Your messages arrive in this conversation.",
   },
 
   /** WeChat-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6686,9 +6700,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Once bound, messages sent to the bot in WeChat arrive in this conversation and the AI's replies go back to WeChat. Binding is a QR code scanned in WeChat — no public address, and no credential to apply for in any console.",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
     clearToken: "Clear stored Bot Token",
-    /** Why this channel's form has no credential fields at all. */
-    scanOnly:
-      "A WeChat bot's credential comes only from scanning: there is no App ID or secret to fill in by hand.",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat:
       "Send the bot a message in WeChat first, so it knows which conversation to reply to",
@@ -6716,8 +6727,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the credential is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy:
       "The credential is received and stored by the server; it never reaches the browser.",
-    scanDone: (botId: string): string =>
-      `Saved the credential for bot ${botId} — the connection can be enabled now`,
+    scanDone: (botId: string): string => `Saved the credential for bot ${botId}`,
     scanFailed: (reason: string): string => `Connecting by scan failed: ${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly:
@@ -6737,14 +6747,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     verifyRequired: "Enter the pairing code WeChat shows.",
     verifySubmit: "Confirm",
     verifySubmitting: "Submitting…",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    /** Nothing to prepare at a platform: the scan is the first step. */
     setupSteps: [
-      "Press “Connect by scanning” above to generate the code",
-      "Scan it with WeChat on your phone",
+      "Scan the code with WeChat on your phone",
       "If your phone shows a number, type it into the panel",
       "Confirm the authorization on your phone; the credential is saved automatically",
-      "Find the bot in WeChat and send it one message",
     ],
+    connectTitle: "Scan with WeChat on your phone",
+    /** Why there is nothing to type here. */
+    connectHint:
+      "This is the only way to get a WeChat bot’s credential: there is no App ID or secret to type.",
+    finishTitle: "Message the bot",
+    finishHint: "Find it in WeChat. Your messages arrive in this conversation.",
   },
 
   /**
@@ -6777,9 +6792,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     enabled: "Enable connection",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
     bindByEnableHint:
-      "Enabling binds this bot to this conversation; turning it off releases it. The credentials stay saved either way.",
+      "Send and receive messages in this conversation. Your key stays saved when this is off.",
+    /** The first connection's button: saves the credentials and binds the bot, in one press. */
+    connect: "Connect",
+    /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */
+    testLabel: "Test",
+    repliesTitle: "Replies",
+    changeCredentials: "Change credentials",
     /** Why the toggle is gated while the form has unsaved edits. */
-    saveBeforeEnable: "Save the credentials first, then enable the connection",
+    saveBeforeEnable: "Save your changes first, then enable the connection",
     test: "Test connection",
     testing: "Testing…",
     testOk: (ms: number): string => `Connected (${ms}ms)`,
@@ -6803,16 +6824,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Why the enable switch is gated while the OTHER channel holds the connection. */
     otherEnabledHint: (other: string): string =>
       `Only one channel can be enabled per conversation: turn off the ${other} connection first`,
-    /**
-     * Why the enable switch is gated while the selected channel has no stored credential — one
-     * per channel, because what is missing differs: a scan, typed fields, or either.
-     */
-    credentialMissingHint: {
-      feishu: "Enter and save the App ID and App Secret first, then enable the connection",
-      telegram: "Enter and save the Bot Token first, then enable the connection",
-      qq: "Scan the QR code, or enter and save the App ID and App Secret, then enable the connection",
-      wechat: "Scan the QR code to link WeChat first, then enable the connection",
-    },
     /** Why the clear checkbox is gated while the channel's connection is enabled. */
     disableBeforeClearHint: "Disable the connection before clearing the credential",
     /** The saved delivery option: render a reply's Markdown in the channel's own markup. */
@@ -7157,19 +7168,41 @@ Example: Optimize the current app's interface so complete beginners with no tech
     range30d: "Last 30 days",
     range90d: "Last 90 days",
     rangeCustom: "Custom",
-    chartRequestsByAgent: "Requests & success rate by agent",
-    chartRequestsByModel: "Requests & success rate by model",
-    legendRequestCount: "Requests (left axis)",
+    successRate: "Success rate",
+    todayCost: "Today",
+    hourBefore: "the hour before",
+    daysBefore: (n: number): string => (n === 1 ? "the day before" : `the ${n} days before`),
+    asBefore: (before: string): string => `About the same as ${before}`,
+    moreThanBefore: (share: string, before: string): string => `${share} more than ${before}`,
+    lessThanBefore: (share: string, before: string): string => `${share} less than ${before}`,
+    timesBefore: (times: string, before: string): string => `${times} times ${before}`,
+    unpriced: (n: number, name: string): string =>
+      n === 1 ? `${name} has no price` : `${n} models have no price`,
+    unpricedLeftOut: (n: number, name: string): string =>
+      n === 1 ? `Without ${name}, which has no price` : `Without ${n} models that have no price`,
+    setPrice: "Set it",
+    noPrice: "No price",
+    measureLabel: "Chart shows",
+    splitLabel: "Split by",
+    byAgent: "Agent",
+    byModel: "Model",
+    byKind: "Kind",
+    chartName: (measure: string, split: string): string =>
+      `${measure} over time by ${split.toLowerCase()}`,
+    rankTitle: (split: string): string => `Ranked by ${split.toLowerCase()}`,
+    share: "Share",
     legendSuccessRate: "Success rate (right axis)",
-    chartTokenTrend: "Token trend",
-    chartCostTrend: "Cost trend",
     legendOther: (n: number): string => `Other (${n})`,
     bucketTotal: "Total",
     legendHitRate: "Cache hit rate",
     empty: "No usage records",
     emptyRangeTitle: "No usage in this range",
-    emptyRangeBody:
-      "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
+    emptyRangeBody: "Try a longer time range.",
+    emptyFilteredTitle: "No usage with these filters",
+    clearFilters: "Clear filters",
+    noUse: "No usage",
+    emptyEverTitle: "No usage yet",
+    emptyEverBody: "Once you chat with an Agent, this shows what it cost and what it went to.",
     errors: "Errors",
     errorsTotal: "Total",
     errorsUnexpected: "Unexpected",
@@ -7228,7 +7261,47 @@ Example: Optimize the current app's interface so complete beginners with no tech
     task: (n: number) => `Turn ${n}`,
     globalSummary: "Overall",
     tasksLabel: "Turns",
-    messages: "Messages",
+    messages: "Steps",
+    /** One step of a round, in words; the name the file gives its records is in the opened step. */
+    steps: {
+      sessionMeta: "Conversation details",
+      taskBegin: "Turn started",
+      taskEnd: "Turn ended",
+      userMessage: "User message",
+      image: "Image",
+      audio: "Audio",
+      toolOutput: "Output",
+      arguments: "Arguments",
+      approval: "Approval",
+      request: "Model request",
+      requestEnd: "Model request ended",
+      usage: "Token usage",
+      input: "Input",
+      output: "Output",
+      mcpConnect: "Connect to MCP servers",
+      toolList: "Tool list",
+      toolCount: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
+      hook: "Hook",
+      sessionId: "Conversation ID",
+      source: "Source",
+      provider: "Provider",
+      model: "Model",
+      contextWindow: "Context window",
+      agentState: "Agent data folder",
+      workspace: "Workspace",
+      thisRequest: "This request",
+      soFar: "Conversation so far",
+      total: "Total",
+      reason: "Reason",
+      noEnd: "No end recorded",
+      waited: (time: string) => `waited ${time}`,
+      asRecorded: "As recorded",
+      recordedAs: "Recorded as",
+      role: "Role",
+      toolName: "Tool name",
+      callId: "Call ID",
+      outcome: "Result",
+    },
     /** The control above the drawn round cards: how many earlier rounds are not drawn yet; a click draws the next page of them. */
     earlierRounds: (n: number) => (n === 1 ? "1 earlier turn" : `${n} earlier turns`),
     /** Spoken by an open round's placeholder while its messages are being read. */
@@ -7237,21 +7310,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
-    linkHint: "Drag across the time axis to zoom in; click a segment to open its message.",
+    linkHint: "Drag across the time axis to zoom in; click a segment to go to its step.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
     toolCalls: "Tool calls",
     cacheHit: "Cache hits",
-    /** The uncached part of the input, beside its cache hits (a round's readings). */
-    cacheMiss: "Cache misses",
     hitRate: "Hit rate",
+    /** Why a cost reads as a dash. */
+    costUnknown:
+      "No price is known for this model, so there is no cost. You can add one in the model settings.",
     avgToolCalls: "Avg tools / turn",
     inProgress: "in progress",
     systemPrompt: "System prompt",
-    toolDefs: (n: number) => `Tool definitions (${n})`,
     /** A `session_update` row's summary: what the record is, ahead of the model it names. */
-    sessionUpdate: "Session update",
+    sessionUpdate: "Conversation settings changed",
     exportFile: "Export",
     /** The round navigator the toolbar's rounds button opens: its title, and how many rounds it lists. */
     roundNav: "Turn index",
@@ -7261,7 +7334,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     jumpToRoundPlaceholder: "Turn number or prompt",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "No turn matches",
-    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
+    /** The accessible name of a round's numbers, or the file's. */
     roundReadings: "Turn readings",
   },
 
@@ -8032,15 +8105,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
+      ownId: "Set your own channel id",
       idField: "Channel id",
-      idRequired: "Enter an id, or generate one from the display name.",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "Enter a name for the channel.",
       idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",
       nameField: "Display name",
-      nameHint: "Defaults to the id",
       purposeHint: "One line on what this channel is for",
       empty: "No messages yet",
       emptyHint:
@@ -8063,7 +8135,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "Sent automatically by an employee's work run, N relays down an @-chain: a message from a person or the calendar is hop 0, an employee's reply from the run it triggered is hop 1 (unmarked), the reply of the next employee it @-mentioned is hop 2 … At the organization's chain limit (3 by default) an @ is recorded but triggers nobody, so two employees cannot @ each other all night.",
       today: "Today",
       yesterday: "Yesterday",
-      noEarlier: "No earlier messages",
       unreadDivider: "Unread",
       newMessages: (n: number): string => `${n} new message${n === 1 ? "" : "s"}`,
       mentionPanel: "Mention",

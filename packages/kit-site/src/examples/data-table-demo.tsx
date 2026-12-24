@@ -154,100 +154,98 @@ export function DataTableDemo() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="overflow-hidden rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
-                <Checkbox
-                  aria-label="Select all on this page"
-                  checked={allOnPage}
-                  indeterminate={someOnPage && !allOnPage}
-                  onCheckedChange={(checked) =>
-                    rows.forEach((row) => toggleRow(row.id, checked))
-                  }
-                />
-              </TableHead>
-              {show("status") && <TableHead>Status</TableHead>}
-              <TableHead>
-                <Button variant="ghost" size="sm" className="-ml-2.5 whitespace-nowrap" onClick={() => toggleSort("title")}>
-                  Chat <ArrowUpDownIcon />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-10">
+              <Checkbox
+                aria-label="Select all on this page"
+                checked={allOnPage}
+                indeterminate={someOnPage && !allOnPage}
+                onCheckedChange={(checked) =>
+                  rows.forEach((row) => toggleRow(row.id, checked))
+                }
+              />
+            </TableHead>
+            {show("status") && <TableHead>Status</TableHead>}
+            <TableHead>
+              <Button variant="ghost" size="sm" className="-ml-2.5 whitespace-nowrap" onClick={() => toggleSort("title")}>
+                Chat <ArrowUpDownIcon />
+              </Button>
+            </TableHead>
+            {show("machine") && <TableHead>Machine</TableHead>}
+            {show("cost") && (
+              <TableHead className="text-right">
+                <Button variant="ghost" size="sm" className="-mr-2.5 whitespace-nowrap" onClick={() => toggleSort("cost")}>
+                  Cost <ArrowUpDownIcon />
                 </Button>
               </TableHead>
-              {show("machine") && <TableHead>Machine</TableHead>}
-              {show("cost") && (
-                <TableHead className="text-right">
-                  <Button variant="ghost" size="sm" className="-mr-2.5 whitespace-nowrap" onClick={() => toggleSort("cost")}>
-                    Cost <ArrowUpDownIcon />
-                  </Button>
-                </TableHead>
-              )}
-              <TableHead className="w-10">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody swapKey={`${sort?.key}-${sort?.desc}-${current}`}>
-            {rows.length ? (
-              rows.map((row) => (
-                <TableRow key={row.id} data-state={selected.has(row.id) ? "selected" : undefined}>
+            )}
+            <TableHead className="w-10">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody swapKey={`${sort?.key}-${sort?.desc}-${current}`}>
+          {rows.length ? (
+            rows.map((row) => (
+              <TableRow key={row.id} data-state={selected.has(row.id) ? "selected" : undefined}>
+                <TableCell>
+                  <Checkbox
+                    aria-label={`Select ${row.title}`}
+                    checked={selected.has(row.id)}
+                    onCheckedChange={(checked) => toggleRow(row.id, checked)}
+                  />
+                </TableCell>
+                {show("status") && (
                   <TableCell>
-                    <Checkbox
-                      aria-label={`Select ${row.title}`}
-                      checked={selected.has(row.id)}
-                      onCheckedChange={(checked) => toggleRow(row.id, checked)}
-                    />
+                    <Badge variant={row.status === "failed" ? "destructive" : row.status === "waiting" ? "warning" : "outline"}>
+                      {statusLabel[row.status]}
+                    </Badge>
                   </TableCell>
-                  {show("status") && (
-                    <TableCell>
-                      <Badge variant={row.status === "failed" ? "destructive" : row.status === "waiting" ? "warning" : "outline"}>
-                        {statusLabel[row.status]}
-                      </Badge>
-                    </TableCell>
-                  )}
-                  <TableCell className="max-w-64 truncate" title={row.title}>
-                    {row.title}
+                )}
+                <TableCell className="max-w-64 truncate" title={row.title}>
+                  {row.title}
+                </TableCell>
+                {show("machine") && <TableCell className="whitespace-nowrap">{row.machine}</TableCell>}
+                {show("cost") && (
+                  <TableCell className="text-right font-medium tabular-nums">
+                    {currency.format(row.cost)}
                   </TableCell>
-                  {show("machine") && <TableCell className="whitespace-nowrap">{row.machine}</TableCell>}
-                  {show("cost") && (
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {currency.format(row.cost)}
-                    </TableCell>
-                  )}
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={<Button variant="ghost" size="icon-xs" aria-label={`Actions for ${row.title}`} />}
-                      >
-                        <MoreHorizontalIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuGroup>
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuItem onClick={() => void navigator.clipboard?.writeText(row.id)}>
-                            Copy session ID
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem>Open transcript</DropdownMenuItem>
-                          <DropdownMenuItem>View machine</DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell colSpan={columnCount} className="h-24 text-center">
-                  No chats match.
+                )}
+                <TableCell>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={<Button variant="ghost" size="icon-xs" aria-label={`Actions for ${row.title}`} />}
+                    >
+                      <MoreHorizontalIcon />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuGroup>
+                        <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                        <DropdownMenuItem onClick={() => void navigator.clipboard?.writeText(row.id)}>
+                          Copy session ID
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem>Open transcript</DropdownMenuItem>
+                        <DropdownMenuItem>View machine</DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={columnCount} className="h-24 text-center">
+                No chats match.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
       <div className="flex flex-wrap items-center justify-end gap-2 py-4">
         <div className="flex-1 text-sm text-muted-foreground">
           {`${filtered.filter((row) => selected.has(row.id)).length} of ${filtered.length} chats selected`}

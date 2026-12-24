@@ -101,7 +101,7 @@ export function InputGroupTextareaExamples() {
           <InputGroupTextarea
             id="textarea-comment-31"
             placeholder="Comment on this change…"
-            className="min-h-[120px]"
+            className="min-h-30"
           />
           <InputGroupAddon align="block-end">
             <InputGroupButton variant="ghost" className="ml-auto" size="sm">
@@ -119,9 +119,9 @@ export function InputGroupTextareaExamples() {
           <InputGroupTextarea
             id="textarea-code-32"
             placeholder='await expect(page.getByRole("status")).toHaveText("Uploaded")'
-            className="min-h-[300px] py-3"
+            className="min-h-50"
           />
-          <InputGroupAddon align="block-start" className="border-b">
+          <InputGroupAddon align="block-start">
             <InputGroupText className="font-mono font-medium">
               <CodeIcon />
               script.js
@@ -133,7 +133,7 @@ export function InputGroupTextareaExamples() {
               <CopyIcon />
             </InputGroupButton>
           </InputGroupAddon>
-          <InputGroupAddon align="block-end" className="border-t">
+          <InputGroupAddon align="block-end">
             <InputGroupText>Line 1, column 1</InputGroupText>
             <InputGroupText className="ml-auto">JavaScript</InputGroupText>
           </InputGroupAddon>

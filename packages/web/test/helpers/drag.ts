@@ -23,6 +23,9 @@ async function pointer(type: string, on: EventTarget, x: number, y: number): Pro
   };
   await act(async () => {
     on.dispatchEvent(new PointerEvent(type, init));
+    // The click a browser makes of a release, in the same task. `useDrag` swallows it; without it,
+    // it would swallow the next one the suite sends, in a later case too.
+    if (type === "pointerup") document.body.dispatchEvent(new MouseEvent("click", init));
   });
 }
 
