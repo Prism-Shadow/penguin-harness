@@ -47,6 +47,8 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
+@source inline("@md:grid-cols-[repeat(2,auto)]");
+@source inline("@xl:grid-cols-[repeat(3,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -114,6 +116,7 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[:root[data-title-row]_&]:hidden");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -190,6 +193,7 @@
 @source inline("bg-border");
 @source inline("bg-card");
 @source inline("bg-current");
+@source inline("bg-destructive/10");
 @source inline("bg-foreground");
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
@@ -197,12 +201,14 @@
 @source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
+@source inline("bg-success");
 @source inline("bg-transparent");
 @source inline("block");
 @source inline("border");
 @source inline("border-(--color-border)");
 @source inline("border-0");
 @source inline("border-[1.5px]");
+@source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-control-edge");
@@ -227,6 +233,7 @@
 @source inline("cursor-ew-resize");
 @source inline("cursor-grab");
 @source inline("cursor-text");
+@source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[active=false]:duration-(--duration-exit)");
 @source inline("data-[active=false]:opacity-0");
@@ -427,6 +434,7 @@
 @source inline("gap-x-4");
 @source inline("gap-y-1");
 @source inline("grid");
+@source inline("grid-cols-1");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
 @source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
 @source inline("grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]");
@@ -651,6 +659,7 @@
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
+@source inline("min-w-min");
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
@@ -721,9 +730,11 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("px-4");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-2");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
@@ -796,12 +807,14 @@
 @source inline("sm:data-stacked:flex-nowrap");
 @source inline("sm:data-stacked:items-stretch!");
 @source inline("sm:flex");
+@source inline("sm:flex-nowrap");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");
 @source inline("sm:hidden");
 @source inline("sm:justify-end");
 @source inline("sm:min-h-0");
 @source inline("sm:mx-0");
+@source inline("sm:shrink-0");
 @source inline("sm:w-full");
 @source inline("snap-center");
 @source inline("snap-mandatory");

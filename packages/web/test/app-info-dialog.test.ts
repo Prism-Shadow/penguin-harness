@@ -1,5 +1,5 @@
 /**
- * Settings › About's Tab order (components/account/app-info-dialog.tsx): every element in the body
+ * Settings › General's Tab order (components/account/app-info-dialog.tsx): every element in the body
  * that a Tab stops on, in document order. A Tab stop inside a folded panel cannot take focus, so
  * a folded panel must hold none.
  *
@@ -71,7 +71,7 @@ afterEach(() => {
   setActiveStrings(zh);
 });
 
-describe("Settings › About's Tab order", () => {
+describe("Settings › General's Tab order", () => {
   it("with both folds closed, holds nothing folded away and ends on the licences fold", () => {
     const html = render();
     const ring = tabRing(html);

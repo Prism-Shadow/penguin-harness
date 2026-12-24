@@ -18,4 +18,5 @@ The whole screens, the examples and the code in the documentation pages of the k
 - The words in a `FieldSeparator` bring no ground of their own, so they fit on any surface.
 - On a phone, choosing a page in the sidebar’s sheet closes the sheet.
 - `object-contain` on an `Image` shows the picture whole, and `ScrollArea` has a `fade` prop. Both needed a class that reached inside before.
+- `AvatarBadge` has `variant="success"` and `AlertDialogMedia` has `variant="destructive"`, so nobody colours them from outside.
 - The kit's guide for Agents shows the source of the typography examples.

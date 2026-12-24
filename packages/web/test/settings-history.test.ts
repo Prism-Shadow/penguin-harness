@@ -82,7 +82,7 @@ describe("back and forward in Settings", () => {
   it("returns to where each page was left, and opens one anew at its top", async () => {
     await open("/settings/general");
     await scrollTo(400);
-    await go("/settings/notifications");
+    await go("/settings/chat");
     expect(page().scrollTop).toBe(0);
     await scrollTo(120);
     await go(-1);
@@ -98,7 +98,7 @@ describe("back and forward in Settings", () => {
     await waitFor(() => landed.length > 0);
     expect(landed).toEqual(["language"]);
     await scrollTo(300);
-    await go("/settings/notifications");
+    await go("/settings/chat");
     await go(-1);
     expect(page().scrollTop).toBe(300);
     expect(landed).toEqual(["language"]);
@@ -111,7 +111,7 @@ describe("back and forward in Settings", () => {
     await mount(h(RouterProvider, { router }));
     await settle();
     await scrollTo(300);
-    await go("/settings/notifications");
+    await go("/settings/chat");
     await run(() => {
       window.history.pushState(null, "", "/settings/general#language");
       window.dispatchEvent(new PopStateEvent("popstate"));

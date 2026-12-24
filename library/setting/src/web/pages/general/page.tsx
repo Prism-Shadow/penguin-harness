@@ -1,11 +1,13 @@
 /**
  * Settings › General & updates: the language and, in the desktop app's own window, what belongs to
- * the app on this computer, then the version with its update, notes, links and licences.
+ * the app on this computer, a row for each page that a module contributed without saying where,
+ * then the version with its update, notes, links and licences.
  */
 import { S, isDesktopShellWindow } from "@prismshadow/penguin-web/internal";
 import { AboutPage } from "../../about-page";
-import { CliRow, TrayIconRow, useCliOffer } from "../../device-page";
-import { LanguageRow } from "../../general-page";
+import { CliRow, TrayIconRow, useCliOffer } from "../../desktop-rows";
+import { LanguageRow } from "../../language-row";
+import { StandaloneCard } from "../../plugins-pages";
 import { SettingsCard } from "../../settings-kit";
 import type { PageProps } from "../page";
 import { T } from "./strings";
@@ -32,6 +34,7 @@ export function GeneralPage({ model }: PageProps) {
           <LanguageRow />
         </SettingsCard>
       )}
+      <StandaloneCard model={model} />
       <AboutPage />
     </>
   );

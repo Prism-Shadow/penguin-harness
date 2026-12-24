@@ -1,5 +1,5 @@
 /**
- * Settings › Agent permissions: what an Agent may touch in a new conversation, and the browser it
+ * Settings › Agent access: what an Agent may touch in a new conversation, and the browser it
  * uses. An administrator decides the default and has what is for experts folded at the end;
  * everyone else reads what holds for them, and keeps what is theirs (their browser, their paired
  * Chromes). A sandbox backend's options are a sub-page (`access/<package>`).
@@ -8,12 +8,13 @@ import { useState } from "react";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import {
   SandboxBackends,
+  SandboxBackendPage,
   SandboxGroup,
-  SandboxPages,
   sandboxBackends,
   usePluginPages,
 } from "../../plugins-pages";
 import { ConfigMachinePicker, SettingsUnread } from "../../plugins-section";
+import { Arriving } from "../arriving";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
@@ -41,20 +42,26 @@ function AdminAccess({ machine, model }: PageProps) {
   const [fold, setFold] = useState<HTMLElement | null>(null);
   /** The backends the settings already name with a link to their page. */
   const [named, setNamed] = useState<readonly string[]>([]);
+  /** The first card's height isn't known yet (its notes, its columns). */
+  const [waits, setWaits] = useState(false);
   return (
     <PermissionGuard>
       <SandboxGroup
         machine={machine}
         retry={retry}
-        waiting={<StartWaiting />}
-        layout={(group) => <AccessSettings group={group} fold={fold} onNamed={setNamed} />}
+        waiting={<StartWaiting onWait={setWaits} />}
+        layout={(group) => (
+          <AccessSettings group={group} fold={fold} onNamed={setNamed} onWait={setWaits} />
+        )}
       />
-      <ContributedPart page="access" name="browserAccess" model={model} />
-      <ContributedPart page="access" name="chromeExtension" model={model} />
-      <SettingsFold id="access-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
-        <div ref={setFold} className="contents" />
-        <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
-      </SettingsFold>
+      <Arriving waits={waits}>
+        <ContributedPart page="access" name="browserAccess" model={model} />
+        <ContributedPart page="access" name="chromeExtension" model={model} />
+        <SettingsFold id="access-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
+          <div ref={setFold} className="contents" />
+          <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
+        </SettingsFold>
+      </Arriving>
     </PermissionGuard>
   );
 }
@@ -67,6 +74,7 @@ function MemberAccess({ model }: PageProps) {
   const nameOf = (id: string) => sessions?.machineLabels.get(id) ?? id;
   const [machine, setMachine] = useState<string | null>(null);
   const { read, project, reload } = useStart(machine);
+  const [waits, setWaits] = useState(false);
   return (
     <>
       {machineIds.length > 0 && (
@@ -78,7 +86,7 @@ function MemberAccess({ model }: PageProps) {
           onPick={setMachine}
         />
       )}
-      {read.state === "reading" && <StartWaiting />}
+      {read.state === "reading" && <StartWaiting onWait={setWaits} />}
       {read.state === "failed" && (
         <SettingsUnread
           name={machine === null ? S.plugins.thisServer : nameOf(machine)}
@@ -89,7 +97,9 @@ function MemberAccess({ model }: PageProps) {
       {read.state === "ready" && (
         <StartCard defaults={read.defaults} projectName={project?.name ?? ""} editing={null} />
       )}
-      <ContributedPart page="access" name="browserAccess" model={model} />
+      <Arriving waits={waits}>
+        <ContributedPart page="access" name="browserAccess" model={model} />
+      </Arriving>
     </>
   );
 }
@@ -97,7 +107,7 @@ function MemberAccess({ model }: PageProps) {
 export function AccessSubPage({ sub, machine, model }: PageProps) {
   return (
     <PermissionGuard>
-      <SandboxPages sub={sub} machine={machine} model={model} hero={null} />
+      <SandboxBackendPage name={sub.join("/")} machine={machine} model={model} />
     </PermissionGuard>
   );
 }
