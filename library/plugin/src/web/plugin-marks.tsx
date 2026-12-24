@@ -25,7 +25,6 @@ import {
   RotateCwIcon,
   ServerIcon,
   UnplugIcon,
-  UsersIcon,
 } from "lucide-react";
 import {
   Badge,
@@ -133,32 +132,6 @@ export function PluginStatusMark({
       wordless={wordless}
       testId="plugin-status"
     />
-  );
-}
-
-/**
- * How many Agents of this Project use a plugin, as the cover card draws it: the people glyph and
- * the count, the sentence ("used by 2 agents") on hover and as the accessible text — the count
- * alone does not say what it counts.
- */
-export function PluginUsedByMark({ count }: { count: number }) {
-  const sentence = S.plugins.usedByAgents(count);
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className="inline-flex shrink-0 items-center gap-1 tabular-nums [&>svg]:size-3.5"
-            data-testid="plugin-used-by"
-          />
-        }
-      >
-        <UsersIcon aria-hidden />
-        <span aria-hidden>{count}</span>
-        <span className="sr-only">{sentence}</span>
-      </TooltipTrigger>
-      <TooltipContent>{sentence}</TooltipContent>
-    </Tooltip>
   );
 }
 

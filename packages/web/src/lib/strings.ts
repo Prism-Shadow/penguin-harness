@@ -4328,7 +4328,6 @@ export const zh = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
-    updateNow: "现在更新",
     builtin: "内置",
     builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
     installedRestart: "待重启",
@@ -4359,6 +4358,8 @@ export const zh = {
         later: "刚加入的",
       },
       updateAll: "全部更新",
+      /** Where the group also has an update this button doesn't take: a server package's, a machine's. */
+      updateAgents: (n: number) => cjk`更新 Agent 上的 ${n} 个`,
       /** In place of a plugin's line, on a machine it can't run on: `on` names the systems. */
       onlyOn: (on: string) => cjk`只能在 ${on} 上使用`,
       /** Under the detail's buttons: up to three names of `count` Agents. */
@@ -4983,10 +4984,6 @@ export const zh = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       cjk`服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
-    /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "管理安装",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "这个插件没有可查看的文件",
     /** The preview of a listed file whose text did not come back. */

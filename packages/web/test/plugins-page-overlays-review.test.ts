@@ -104,7 +104,6 @@ describe("Track C plugin review fixes", () => {
       status: "available",
       usage: { usedBy: [], behind: [] },
       categoryTitle: "Office",
-      showCategory: true,
       targets: [],
       installed: new Map(),
       canQuickStart: false,

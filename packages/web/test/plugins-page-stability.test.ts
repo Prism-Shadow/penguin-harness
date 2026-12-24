@@ -19,6 +19,8 @@
  *   a re-read answering the same changes no text.
  * - Given a machine leaves the Project's list, its Agents stop counting and what was remembered
  *   of their installs is forgotten; this server's stays.
+ * - Given an Agent that joins this server while the page is open (made in another window) and whose
+ *   installs aren't read yet, the rows keep their groups and places, and the open detail stays.
  * - Given a machine in the Project, the header's overflow menu is there from the first paint and
  *   stays in its place while the machine drops out of reach and comes back; meanwhile the menu's
  *   entry for the machine says it is out of reach.
@@ -34,6 +36,7 @@ import {
   rememberAgentInstalls,
   rememberMachineAgents,
 } from "../src/lib/machine-cache";
+import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { publishMachinesChanged } from "../src/state/machines";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
@@ -272,6 +275,62 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await waitFor(() => textOf(COUNT) === ON_AGENTS_1, 40);
     expect(cachedAgentInstalls(PROJECT_ID, "gpu1", AGENT_ID)).toBeNull();
     expect(cachedAgentInstalls(PROJECT_ID, null, AGENT_ID)).not.toBeNull();
+  });
+
+  it("stays as it is while an Agent that just joined this server is read", async () => {
+    const MAPS = {
+      ...CHARTS,
+      name: "maps",
+      title: "Maps",
+      skills: [{ name: "map", description: "Draw a map", version: "2026.10.01.1" }],
+    } as PluginItem;
+    const server = agentServer(undefined, { library: [CHARTS, MAPS] });
+    await api.installAgentPlugins(PROJECT_ID, AGENT_ID, ["charts"], null);
+    await openPage();
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_1, 40);
+    const rows = () =>
+      [...document.querySelectorAll("[data-market-group]")].map((group) => [
+        group.getAttribute("data-market-group"),
+        ...[...group.querySelectorAll("[data-plugin]")].map((row) =>
+          row.getAttribute("data-plugin"),
+        ),
+      ]);
+    const before = rows();
+    expect(before).toEqual([
+      ["offers", "maps"],
+      ["installed", "charts"],
+    ]);
+    const detail = topDialog();
+    const action = document.querySelector(ACTION);
+
+    // Another window makes an Agent; this page hears of it and asks what it has.
+    const listed = () =>
+      server
+        .requests()
+        .filter((r) => r.method === "GET" && r.path === `/api/projects/${PROJECT_ID}/agents`)
+        .length;
+    const lists = listed();
+    const slow = server.holdNext(null, /\/agents\/joined\/plugins$/);
+    await run(() =>
+      fetch(`/api/projects/${PROJECT_ID}/agents/import?agentId=joined`, { method: "POST" }),
+    );
+    await run(() =>
+      window.dispatchEvent(
+        new CustomEvent(WORKBENCH_UPDATED_EVENT, { detail: { projectId: PROJECT_ID } }),
+      ),
+    );
+    await waitFor(() => listed() > lists, 40);
+    for (let i = 0; i < 5; i++) await settle();
+    expect(rows()).toEqual(before);
+    expect(topDialog()).toBe(detail);
+    expect(document.querySelector(ACTION)).toBe(action);
+
+    const reads = installsReads(server, null);
+    await run(() => slow.release());
+    await waitFor(() => installsReads(server, null) > reads, 40);
+    await settle();
+    expect(rows()).toEqual(before);
+    expect(topDialog()).toBe(detail);
   });
 
   it("keeps the machine picker in its place while the machine drops out of reach and comes back", async () => {

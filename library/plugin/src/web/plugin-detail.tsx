@@ -6,7 +6,7 @@
  *   display name, else the plugin's name) with the package beneath a display name, the one line,
  *   the tags the card shows (category, "built in", where it runs, its hook points), the caller's
  *   main actions (`actions`) and a facts line: version, the caller's status mark, used by.
- * - **Overview** tab: the cover, the module note, **About** (the full description, then the
+ * - **Overview** tab: the module note, **About** (the full description, then the
  *   package's README.md where it ships one, with its outline and find in the section's title row;
  *   read from the package on this server, never from npm, so a package this server does not have
  *   says so instead), whatever the caller adds (`afterAbout`), the screenshots (each opens in the
@@ -510,7 +510,7 @@ export function PluginDetailSections({
   );
 }
 
-/** The Overview tab: the cover, the note, About, the caller's own, the shots, the parts, the details. */
+/** The Overview tab: the note, About, the caller's own, the shots, the parts, the details. */
 function PluginOverview({
   row,
   head,

@@ -295,7 +295,7 @@ export interface PluginCardProps {
   detailOpen?: boolean;
   /** The detail asks to open or close; with `detailOpen`, the caller decides. */
   onDetailOpenChange?: (open: boolean) => void;
-  /** The curation's art for the plugin's package: the cover, and the detail's screenshots. */
+  /** The curation's art for the plugin's package: the detail's screenshots. */
   art?: PluginArt | null;
   /**
    * Opens an app (`<agentId>/<workbench>`) of the plugin's installed on an Agent of this server;
@@ -304,18 +304,11 @@ export interface PluginCardProps {
   onOpenApp?: (appId: string) => void;
   /** Opens the plugin's own options; absent for a plugin that has none for this viewer. */
   onOpenOptions?: () => void;
-  /** The surrounding group owns the card surface when false. */
-  framed?: boolean;
   row: PluginRow;
   status: PluginStatus;
   /** The Agents its Skills and hooks are on; null for a server module alone. */
   usage: LibraryUsage | null;
   categoryTitle: string;
-  /**
-   * Whether the card's tags name its category: not inside a category's own section, whose title
-   * already does. The detail dialog names it either way.
-   */
-  showCategory: boolean;
   /** Every Agent a library plugin can go on, in the Agents page's order: the flow's Agent step. */
   targets: readonly InstallTarget[];
   /** The install location's 「新建空白 Agent」 (blank-agent.ts); absent, the location has none. */
@@ -601,16 +594,13 @@ export function PluginCard(props: PluginCardProps) {
 
   const hint = statusHint(row, status, usage);
   // One rule for the card and the sheet: a plugin installed anywhere (a server module in any state
-  // but none, or on an Agent) is managed, incompatible or not, since the flow is where it is
-  // removed; one this build cannot run and installed nowhere holds its install on both, with the
-  // same reason on hover.
+  // but none, or on an Agent) is managed, one this build cannot run too, since the flow is where it
+  // is removed. Only a module that is here can read as incompatible.
   const installedAnywhere =
     (row.module !== undefined && row.module.state !== "none") ||
     (props.pending !== true && (usage?.usedBy.length ?? 0) > 0);
   /** Made for another operating system than this machine's: said in place of its line. */
   const elsewhere = installedAnywhere ? undefined : rowElsewhere(row);
-  const incompatibleHeld = status === "incompatible" && !installedAnywhere;
-  const incompatibleHint = rowNote(row) ?? hint;
   const version = rowVersion(row);
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
@@ -972,12 +962,8 @@ export function PluginCard(props: PluginCardProps) {
         glyph={serverStep === "ask" ? HandIcon : INSTALL_ICON}
         label={installWords}
         name={`${installWords} ${row.name}`}
-        disabled={props.blocked || held || incompatibleHeld}
-        {...(held
-          ? { hint: S.plugins.installModel.adminOnly }
-          : incompatibleHeld
-            ? { hint: incompatibleHint }
-            : {})}
+        disabled={props.blocked || held}
+        {...(held ? { hint: S.plugins.installModel.adminOnly } : {})}
         onClick={() => setInstallOpen(true)}
       />
     );

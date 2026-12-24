@@ -112,7 +112,6 @@ const props = (over: Partial<PluginCardProps> = {}): PluginCardProps => ({
   status: "available",
   usage: null,
   categoryTitle: "Office",
-  showCategory: true,
   targets: [{ key: "helper", agent: agent("helper"), machine: null }],
   installed: new Map(),
   canQuickStart: false,

@@ -4062,7 +4062,6 @@ export const en: Strings = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
-    updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
       "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
@@ -4097,6 +4096,7 @@ export const en: Strings = {
         later: "Just added",
       },
       updateAll: "Update all",
+      updateAgents: (n: number) => `Update ${n} on Agents`,
       onlyOn: (on: string) => `Runs only on ${on}`,
       installedOn: (names: string, count: number) =>
         count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
@@ -4751,10 +4751,6 @@ export const en: Strings = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
-    usedByAgents: (n: number): string =>
-      n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "Manage install",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "This plugin has no files to show",
     /** The preview of a listed file whose text did not come back. */

@@ -1,27 +1,26 @@
 /**
- * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
- * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
- * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
+ * The plugin market (06 「插件库页」): every plugin one row (plugin-card.tsx: its icon, name, one line
+ * and exactly one action, Install, Update or Open), in groups by what the reader can do with it
+ * (market-groups.ts) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
  * admin). The header holds the machine picker, an admin's 「导入插件」 button and one overflow
- * menu (an admin's: plugin sources, module requests, batch download); the filter bar under it the search box, a list /
- * cards switch and the compatibility toggle.
+ * menu (an admin's: plugin sources, module requests, batch download); the filter bar under it the
+ * search box.
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
  *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
  * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
- *   plugins first, the rest by name); the cover cards, the switch's other view, show the same rows.
- *   A search that finds nothing here but something in another tab says so and offers "All".
+ *   plugins first, the rest by name). A search that finds nothing here but something in another tab says so and offers "All".
  * - **The detail** is in the URL too (`?plugin=<name>`): opening one pushes a history entry, so
  *   Back closes it; closing one a link opened replaces the entry. The plugin a link names shows
  *   its detail even while the tab or the search hides its card.
  *
- * A notice counts the plugins this build cannot fully run. The status rules are in plugin-status.ts.
+ * The status rules are in plugin-status.ts.
  *
  * - A library plugin is installed per Agent, by any member, through its card's "manage
  *   installs" dialog, and uninstalled there by the Project owner; the update nudge appears when
  *   the server lists some Agent's copy as behind (`AgentSummary.pluginUpdates` — the page never
- *   compares versions itself), and the notice under the title updates every outdated plugin at
+ *   compares versions itself), and the updates group's button takes all of its Agents' copies at
  *   once. Installed means the whole plugin: every one of its skills in the Agent's installed
  *   skills, its hook package (when it ships one) in the Agent's installed hooks, and each of its
  *   MCP servers among the Agent's servers as an entry it installed — which is why the page reads
@@ -302,7 +301,8 @@ const DETAIL_MACHINE_PARAM = "machine";
  *
  * `plugins` is the distinct library plugins across the whole plan, sorted, which is what the
  * confirmation lists and what the notice counts — the page shows the library once, so an update
- * touching five Agents is still one plugin to the reader.
+ * touching five Agents is still one plugin to the reader. `among` leaves out every other plugin: the
+ * button above a group takes what the group shows.
  */
 export interface PluginUpdatePlan {
   perAgent: { agentId: string; names: string[] }[];
@@ -311,11 +311,15 @@ export interface PluginUpdatePlan {
 
 export function pluginUpdatePlan(
   agents: ReadonlyArray<Pick<AgentSummary, "agentId" | "pluginUpdates">>,
+  among?: ReadonlySet<string>,
 ): PluginUpdatePlan {
   const perAgent: { agentId: string; names: string[] }[] = [];
   const plugins = new Set<string>();
   for (const agent of agents) {
-    const names = agent.pluginUpdates.map((u) => u.name).sort();
+    const names = agent.pluginUpdates
+      .map((u) => u.name)
+      .filter((name) => among === undefined || among.has(name))
+      .sort();
     if (names.length === 0) continue;
     perAgent.push({ agentId: agent.agentId, names });
     for (const name of names) plugins.add(name);
@@ -413,7 +417,7 @@ function goesWithMarket(header: HTMLElement | null) {
   };
 }
 
-/** The market: tabs, filter bar, plugin list/grid, dialogs. */
+/** The market: the search box, the tabs, the groups of rows, the dialogs. */
 function Market({
   shown,
   header,
@@ -1197,9 +1201,14 @@ function Market({
    * This server has not said yet what its own Agents hold: its Agent list is not in, or an
    * Agent of it has neither answered nor failed. Machines never hold this up.
    */
-  const libraryPending =
+  const libraryUnread =
     agentsLoading ||
     targets.some((t) => t.machine === null && unknown.has(t.key) && !unreadable.has(t.key));
+  // Said once, it holds in this Project: an Agent that joins later (made in another window or by an
+  // Agent) is read behind the list, which neither goes back to placeholders nor closes what is open.
+  const [libraryReadIn, setLibraryReadIn] = useState<string | null>(null);
+  if (!libraryUnread && groups !== null && libraryReadIn !== projectId) setLibraryReadIn(projectId);
+  const libraryPending = libraryUnread && (projectId === null || libraryReadIn !== projectId);
 
   /**
    * A blank Agent was created from a card's install flow, on this server: its installs
@@ -1724,8 +1733,6 @@ function Market({
       status: statusOf(row),
       usage: usages.get(row.key) ?? null,
       categoryTitle: categoryTitle(row.category),
-      // Outside its category's own tab, a card names its category.
-      showCategory: activeTab === ALL_TAB,
       targets: live
         ? choices
         : choices.map((t) => (t.machine ? { ...t, machine: { ...t.machine, live: false } } : t)),
@@ -1981,6 +1988,19 @@ function Market({
     );
     const list = id === "offers" ? offersLast(own, cannotRunHere) : own;
     if (list.length === 0) return null;
+    // The group's button takes the copies this server's Agents have, of the plugins shown. A newer
+    // server package has its own confirmation, and a machine's Agents their row's button, so with
+    // one of those among the rows the button says how many it takes.
+    const together =
+      id === "updates" ? pluginUpdatePlan(agents, new Set(list.map((row) => row.name))) : null;
+    const takesAll =
+      together !== null &&
+      list.every(
+        (row) =>
+          together.plugins.includes(row.name) &&
+          !(isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null) &&
+          usages.get(row.key)?.behind.every((key) => machineOfTarget(key) === null) === true,
+      );
     return (
       <InsetGroup key={id} data-market-group={id}>
         <InsetGroupHeader>
@@ -1995,16 +2015,18 @@ function Market({
               >
                 {S.todo.dismiss}
               </Button>
-              {/* With one row, its own button is this one. */}
-              {list.length > 1 && (
+              {/* With one to take, its row's button is this one. */}
+              {together !== null && together.plugins.length > 1 && (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={bulkRunning}
-                  onClick={() => setPendingBulk(pluginUpdatePlan(agents))}
+                  onClick={() => setPendingBulk(together)}
                 >
                   {bulkRunning && <Spinner />}
-                  {S.plugins.market.updateAll}
+                  {takesAll
+                    ? S.plugins.market.updateAll
+                    : S.plugins.market.updateAgents(together.plugins.length)}
                 </Button>
               )}
             </>

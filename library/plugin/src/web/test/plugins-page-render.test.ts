@@ -183,7 +183,6 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     status: row.module?.state === "active" ? "installed" : "available",
     usage: row.library === undefined ? null : { usedBy: [], behind: [] },
     categoryTitle: "Agent Sandbox",
-    showCategory: true,
     targets: [],
     installed: new Map(),
     canQuickStart: true,
@@ -323,7 +322,7 @@ describe("the market row's one action", () => {
     // No workbench: Open starts a chat with the Agent, and says so.
     expect(html).toContain(en.plugins.market.openChatWith("Alice"));
     // That it is installed is its group's heading; on how many Agents, its detail.
-    expect(text(html)).not.toContain(en.plugins.usedByAgents(1));
+    expect(html).not.toContain("plugin-used-by");
   });
 
   it("reads Installed for a running server module, and offers Install for one not running", () => {
