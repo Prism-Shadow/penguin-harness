@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2482](https://github.com/Prism-Shadow/penguin-harness/pull/2482)
 
 [English](2026-12-24-diagram-moves-nothing.md)
 
