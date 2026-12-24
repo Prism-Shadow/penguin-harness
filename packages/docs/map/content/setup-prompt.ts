@@ -8,7 +8,7 @@ import type { Text } from "../src/types";
 export const setupPrompt: Text = {
   zh: `请帮我搭好 PenguinHarness 的开发环境，并走通第一次改动。
 
-1. 在当前文件夹克隆 https://github.com/Prism-Shadow/penguin-harness 。
+1. 在当前文件夹里克隆 https://github.com/Prism-Shadow/penguin-harness ，让它成为子文件夹 penguin-harness。
 2. 读完 .agents/skills/penguin-harness-setup/SKILL.md，从第 1 步做到第 6 步，每步都做它写的检查。缺系统软件时，先问我再装。
 3. 开发实例只用 Skill 里新建的临时数据目录。不要读写 ~/.penguin/data，也不要停掉我正在运行的 PenguinHarness。
 4. 让开发实例继续运行，告诉我：页面地址、账号和密码、哪些检查通过了、第一次改动看到了什么、怎么停止它。
@@ -24,7 +24,7 @@ export const setupPrompt: Text = {
 动手前读该仓库的贡献指南；penguin-harness 的在 .github/CONTRIBUTING.zh.md。要修别人提的 issue，先请我在 issue 下留言。没有我的同意，不要提交、推送或开 PR。`,
   en: `Set up a PenguinHarness development environment for me and take a first change through it.
 
-1. Clone https://github.com/Prism-Shadow/penguin-harness into the current folder.
+1. Clone https://github.com/Prism-Shadow/penguin-harness, as a subfolder penguin-harness of the current folder.
 2. Read .agents/skills/penguin-harness-setup/SKILL.md to the end, then do its steps 1 to 6, with the check each step gives. If system software is missing, ask me before you install it.
 3. Run the development instance only on the temporary data folder that Skill creates. Do not read or write ~/.penguin/data, and do not stop a PenguinHarness I have running.
 4. Leave the development instance running and tell me: its address, the user name and password, which checks passed, what you saw of the first change, and how to stop it.
