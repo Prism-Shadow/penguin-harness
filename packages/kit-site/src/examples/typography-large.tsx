@@ -1,3 +1,5 @@
+import { Text } from "@prismshadow/penguin-kit"
+
 export function TypographyLarge() {
-  return <div className="text-lg font-semibold">Allow the agent to push to main?</div>
+  return <Text variant="large">Allow the agent to push to main?</Text>
 }

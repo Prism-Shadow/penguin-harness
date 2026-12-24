@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-<ComponentPreview name="title-bar-demo" />
+<ComponentPreview name="title-bar-demo" frame="strip" />
 
 Use it when a desktop app draws its own title bar, as an Electron app with a hidden or frameless title bar does. Put it first in an [AppShell](/docs/components/app-shell).
 
@@ -64,7 +64,7 @@ TitleBar
 
 ### Platforms
 
-Windows gets full-height caption buttons, Linux GNOME's round ones.
+macOS draws its own three buttons, in the room the bar keeps at its start; a web page shows that room empty. Windows gets full-height caption buttons, Linux GNOME's round ones.
 
 <ComponentPreview name="title-bar-platforms" />
 
@@ -72,7 +72,7 @@ Windows gets full-height caption buttons, Linux GNOME's round ones.
 
 An app whose caption buttons must outlive every page pins `TitleBarControls` to the window's corner, outside the routes, and gives it `platform` itself. Each page's `TitleBar` then takes `reserveControls`, which keeps the end clear for them.
 
-<ComponentPreview name="title-bar-pinned-controls" />
+<ComponentPreview name="title-bar-pinned-controls" frame="strip" />
 
 ```tsx showLineNumbers
 <TitleBarControls platform="windows" className="fixed end-0 top-0 h-(--title-bar-height)">
