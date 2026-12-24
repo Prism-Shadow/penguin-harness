@@ -13,6 +13,10 @@
  * (Http.fetchAs) — no credential travels with a frame, and there is nothing in a frame to
  * forge.
  *
+ * Calls start in the order they arrive, except that one asking for an event stream starts ahead
+ * of the others: a page that opens a conversation sends its history and some ten smaller reads in
+ * one packet, and the history is what the reader waits for (see `start`).
+ *
  * A call that asks for an event stream is answered directly: its route sends the stream to
  * the call's own answer (stream-answer.ts) — a start frame, one frame per event, an end —
  * with no HTTP Response in between. A route that answers a Response instead — an auth
@@ -69,6 +73,10 @@ function callable(path: string): boolean {
   if (/^\/api\/terminals\/[^/]+\/stream$/.test(pathname)) return false;
   return pathname.startsWith("/api/") || pathname.startsWith("/server/");
 }
+
+/** Whether the call asks for an event stream (the client's one `accept`). */
+const wantsStream = ({ call }: CallFrame): boolean =>
+  (call.headers?.accept ?? "").includes("text/event-stream");
 
 export interface ApiSocketDeps {
   /**
@@ -195,7 +203,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     if (inflight.has(frame.id)) return ws.close(1002, `call id ${frame.id} is in flight`);
     const controller = new AbortController();
     inflight.set(frame.id, controller);
-    void dispatch(frame, controller).finally(() => {
+    void start(frame, controller).finally(() => {
       inflight.delete(frame.id);
       answers.delete(frame.id);
     });
@@ -208,6 +216,27 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     answers.clear();
   });
   ws.on("error", (err) => deps.log(`[socket] ${err.message}`));
+
+  /** The starts of the calls that are no streams, one after another. */
+  let turns: Promise<void> = Promise.resolve();
+
+  /**
+   * Starts a call: a stream at once, any other in a turn of the event loop of its own. The frames
+   * of one packet are handed over in one go, so without the turns the synchronous part of every
+   * call in it would run before the first of them could go on past its first `await`.
+   *
+   * A read whose caller is gone by then is dropped. Anything else has arrived and is carried out,
+   * as if it had started on arrival: the page that saves a draft as it closes ends its socket
+   * right behind the call.
+   */
+  async function start(frame: CallFrame, controller: AbortController): Promise<void> {
+    if (!wantsStream(frame)) {
+      turns = turns.then(() => new Promise((resolve) => setImmediate(resolve)));
+      await turns;
+      if (controller.signal.aborted && frame.call.method === "GET") return;
+    }
+    await dispatch(frame, controller);
+  }
 
   async function dispatch(frame: CallFrame, controller: AbortController): Promise<void> {
     const { id, call } = frame;
@@ -231,13 +260,14 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       method: call.method,
       headers,
       ...(body !== undefined ? { body } : {}),
-      signal: controller.signal,
+      // A caller that went before the start can stop nothing: such a call runs to its end (`start`).
+      ...(controller.signal.aborted ? {} : { signal: controller.signal }),
     });
     // The client marks a stream call with the one header of its own it may set (CALL_HEADERS
     // lets it through): that call is handed the answer bound to its id, for its route to
     // answer the stream directly (stream-answer.ts). Every other call is made as any call
     // is, and whatever Response comes back is framed below.
-    const answer = (headers["accept"] ?? "").includes("text/event-stream")
+    const answer = wantsStream(frame)
       ? new StreamAnswer(id, send, controller, () => ws.bufferedAmount > HIGH_WATER_BYTES, {
           credit: headers["x-flow"] === CREDIT_FLOW,
         })
