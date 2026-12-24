@@ -387,7 +387,8 @@ body {
   /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
      bands. */
   .ui-shell:is([data-sidebar="collapsed"], [data-folding]) [data-slot="sidebar"] {
-    z-index: 0;
+    z-index: auto;
+    isolation: isolate;
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);

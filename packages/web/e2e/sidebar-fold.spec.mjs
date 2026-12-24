@@ -108,7 +108,7 @@ function installRecorder() {
         surface: {
           shown: Number.parseFloat(getComputedStyle(ground).opacity),
           /** The sidebar is under it: its headings' fills would stand out of it as bands. */
-          over: getComputedStyle(document.querySelector('[data-slot="sidebar"]')).zIndex === "0",
+          over: getComputedStyle(document.querySelector('[data-slot="sidebar"]')).zIndex === "auto",
           short: Math.max(
             box(ground).left,
             box(ground).top,
