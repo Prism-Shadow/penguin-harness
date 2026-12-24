@@ -32,7 +32,7 @@ import type {
   MapLink,
   MapNode,
   MapNodeInput,
-  RepoTree,
+  Repositories,
   SkillGuide,
   Text,
 } from "./types";
@@ -44,8 +44,7 @@ export interface MapContent {
   edges: MapEdge[];
   journeys: Journey[];
   guide: GuideInput[];
-  repos: RepoTree[];
-  setupPrompt?: Text;
+  repositories?: Repositories;
 }
 
 export interface AtlasResult {
@@ -67,8 +66,12 @@ const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
-/** What the files beside the regions export. */
-type Extras = Partial<Pick<MapContent, "journeys" | "guide" | "repos" | "setupPrompt">>;
+/** What content files export beside the places of a region. */
+type Extras = Partial<Pick<MapContent, "journeys" | "guide">> & {
+  repositoryGroups?: Repositories["groups"];
+  repositoryGuides?: Repositories["guides"];
+  setupPrompt?: Text;
+};
 
 /** Reads `content/`: one module per region, and the journeys, the Skill guide and the prompt. */
 export async function loadContent(dir: string): Promise<MapContent> {
@@ -77,14 +80,15 @@ export async function loadContent(dir: string): Promise<MapContent> {
     return fs.existsSync(file) ? await import(/* @vite-ignore */ pathToFileURL(file).href) : {};
   };
   const regions = await Promise.all(REGION_IDS.map(read));
+  const { repositoryGroups: groups, repositoryGuides: guides } = await read("repositories");
+  const { setupPrompt } = await read("setup-prompt");
   return {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     journeys: (await read("journeys")).journeys ?? [],
     guide: (await read("skills")).guide ?? [],
-    repos: (await read("repositories")).repos ?? [],
-    setupPrompt: (await read("setup-prompt")).setupPrompt,
+    ...(groups && guides && setupPrompt && { repositories: { groups, guides, setupPrompt } }),
   };
 }
 
@@ -279,9 +283,13 @@ export function buildAtlas(
   errors.push(...troubles.errors);
 
   const guide = readGuide(content.guide, nodes, errors, omissions);
-  for (const { id } of content.repos.flatMap((group) => group.repos))
-    if (!nodes.some((node) => node.id === id && node.kind === "repository"))
-      errors.push(`the repositories: ${id} is no repository on the map`);
+  const named = [
+    ...(content.repositories?.groups.flatMap((group) => group.repositories) ?? []),
+    ...(content.repositories?.guides.flatMap(({ id, via }) => [id, ...(via ? [via] : [])]) ?? []),
+  ];
+  for (const id of named)
+    if (!nodes.some((node) => node.id === id))
+      errors.push(`the repositories: ${id} is not on the map`);
 
   const version = (
     JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8")) as { version: string }
@@ -297,8 +305,7 @@ export function buildAtlas(
       trees,
       wires,
       guide,
-      repos: content.repos,
-      ...(content.setupPrompt && { setupPrompt: content.setupPrompt }),
+      ...(content.repositories && { repositories: content.repositories }),
     },
     errors,
     omissions,

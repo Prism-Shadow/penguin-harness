@@ -41,6 +41,7 @@ import {
   setShownShell,
   shownShell,
   subscribeDock,
+  tabHome,
   toggleDock,
   togglePanelShown,
   type DockPosition,
@@ -292,6 +293,11 @@ export async function reownTerminals(fromSessionId: string, toSessionId: string)
   );
 }
 
+/** Whether the terminal toggle has something to do: a tab of it to flip, or a Session to open it for. */
+function canToggleTerminal(): boolean {
+  return tabHome(TERMINAL_PANEL) !== null || dockSessionId() !== null;
+}
+
 /**
  * The terminal toggle: hide the terminal panel when it is the shown tab, bring it forward when
  * it is behind another or its dock is hidden, and open it when this conversation has none. False
@@ -311,25 +317,20 @@ export function toggleTerminal(): boolean {
 // in between. The store is page-global anyway; where no Session is on screen (a draft, the
 // login page, /terminal) the toggle declines unless it has tabs to flip. The chord itself is
 // the keymap's: the window dispatcher matches it and calls this handler.
-onCommand("terminal.toggle", () => {
-  if (!toggleTerminal()) return false;
-});
+onCommand("terminal.toggle", toggleTerminal, canToggleTerminal);
 // The other dock commands live here for the same reason: the store (dock-state.ts) stays
 // free of the dispatcher, and this module is evaluated wherever the docks can appear. Each
 // declines on a page without docks (the browser's own key then runs): a toggle there would
 // flip nothing visible. A new terminal also declines without a Session to own it (a draft).
-onCommand("terminal.new", () => {
-  const owner = dockSessionId();
-  if (owner === null) return false;
-  void createShell().then((created) => {
-    if (created && dockSessionId() === owner) openTerminalPanel();
-  });
-});
-onCommand("dock.toggleRight", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("right");
-});
-onCommand("dock.toggleBottom", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("bottom");
-});
+onCommand(
+  "terminal.new",
+  () => {
+    const owner = dockSessionId();
+    void createShell().then((created) => {
+      if (created && dockSessionId() === owner) openTerminalPanel();
+    });
+  },
+  () => dockSessionId() !== null,
+);
+onCommand("dock.toggleRight", () => toggleDock("right"), docksOnScreen);
+onCommand("dock.toggleBottom", () => toggleDock("bottom"), docksOnScreen);

@@ -7,6 +7,8 @@
  * into the code, and the type without the suffix is the same record with them resolved.
  */
 
+import type { RepositoryGroup, RepositoryGuide } from "./repository";
+
 /** One text in both languages, each written for its reader. */
 export interface Text {
   zh: string;
@@ -266,24 +268,12 @@ export interface GuideInput extends Omit<SkillGuide, "skills"> {
   skills: (Omit<GuideSkill, "name" | "use"> & Partial<Pick<GuideSkill, "name" | "use">>)[];
 }
 
-/** The organisation's repositories by purpose. */
-export interface RepoTree {
-  purpose: Text;
-  repos: RepoEntry[];
-}
-
-export interface RepoEntry {
-  /** The repository's place. */
-  id: string;
-  note: Text;
-  core?: true;
-  folders?: { path: string; note: Text }[];
-  /** How what goes in reaches a user. */
-  reaches?: Text;
-  /** The Skills for working on it. */
-  skills?: { name: string; path: string; note: Text }[];
-  /** For somebody who wants to contribute there: what the copy button copies. */
-  prompt?: Text;
+/** How somebody starts working on the code, in this repository or one of the others. */
+export interface Repositories {
+  groups: RepositoryGroup[];
+  guides: RepositoryGuide[];
+  /** What the button beside the title copies: from an empty folder to a running copy. */
+  setupPrompt: Text;
 }
 
 export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies" | "skills";
@@ -314,9 +304,8 @@ export interface Atlas {
   trees: Tree[];
   wires: Wire[];
   guide: SkillGuide[];
-  repos: RepoTree[];
-  /** Copied by the button beside the title: from an empty folder to a running copy. */
-  setupPrompt?: Text;
+  /** Missing until the content has it. */
+  repositories?: Repositories;
 }
 
 /** A node without what only the detail panel shows. */
@@ -331,9 +320,6 @@ export interface AtlasWorld extends Pick<
 }
 
 /** Loaded after the first paint: every place by name, how they connect, and the journeys. */
-export interface AtlasIndex extends Pick<
-  Atlas,
-  "edges" | "journeys" | "guide" | "repos" | "setupPrompt"
-> {
+export interface AtlasIndex extends Pick<Atlas, "edges" | "journeys" | "guide" | "repositories"> {
   nodes: NodeSummary[];
 }
