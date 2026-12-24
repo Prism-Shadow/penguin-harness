@@ -13,7 +13,7 @@
  * streaming ticks never re-fire this. Read from the server the conversation's Agent lives on
  * (`machineId`; null for this server): an Agent of the same id elsewhere is another Agent.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   api,
   failureNode,
@@ -39,6 +39,9 @@ export function useMemoryListing(
     /** Why the listing could not be read, with 「[报告问题]」 for a failure; null once it was. */
     error: ReactNode;
   } | null>(null);
+  /** Counts the reads asked for by hand: a memory deleted in the panel leaves the list. */
+  const [reads, setReads] = useState(0);
+  const reload = useCallback(() => setReads((n) => n + 1), []);
 
   useEffect(() => {
     if (!wanted || projectId === null || agentId === null || sessionId === null) return;
@@ -68,10 +71,12 @@ export function useMemoryListing(
     return () => {
       cancelled = true;
     };
-  }, [wanted, projectId, agentId, machineId, key, changes, sessionId]);
+  }, [wanted, projectId, agentId, machineId, key, changes, sessionId, reads]);
 
   // A listing for another Session, Agent or server is not this one's: not loaded.
-  if (state?.key !== key) return { machineId, scopes: null, error: null, settled: false };
+  if (state?.key !== key) {
+    return { machineId, scopes: null, error: null, settled: false, reload };
+  }
   // While a refetch for newer changes is on its way the panel keeps showing the last listing
   // (no flash on every Task that touched memory), but only the listing answered for these
   // exact changes may say that a changed file was deleted (`settled`).
@@ -80,6 +85,7 @@ export function useMemoryListing(
     scopes: state.scopes,
     error: state.error,
     settled: state.changes === changes,
+    reload,
   };
 }
 

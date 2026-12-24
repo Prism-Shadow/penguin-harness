@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:64cc4d1fa964 */}
+{/* en: sha256:0a83836c2d34 */}
 
 
 <ComponentPreview name="stat-demo" />
@@ -70,6 +70,12 @@ StatGroup
 
 <ComponentPreview name="stat-plain" />
 
+## 大号 \{#large\}
+
+`size="lg"` 用在页面要回答的那一个数字上，例如近 7 天花了多少钱。一个页面只用一次。和什么相比，可以用 `StatUnit` 写在数字后面。
+
+<ComponentPreview name="stat-large" />
+
 ## 状态色 \{#status-color\}
 
 要标出数值的好坏（比如失败的运行次数），给 `StatValue` 加状态色 class，例如 `text-destructive`。描述里也要写明；只靠颜色不够。
@@ -93,6 +99,7 @@ StatGroup
 | 属性        | 类型                     | 默认值     | 说明                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 Stat 放进单独的方块。     |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` 用在页面要回答的那一个数字上。 |
 | `className` | `string`                 | -           | 加在 Stat 上的额外 class。     |
 
 ### StatGroup

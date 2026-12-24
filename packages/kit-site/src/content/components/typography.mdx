@@ -6,13 +6,9 @@ base: base
 component: true
 ---
 
-Copy the classes below onto your own elements. For HTML you don't write by hand, such as rendered Markdown, wrap it in [`Typography`](#components).
+Write a line of your own with [`Heading`, `Text` and `InlineCode`](#components). Wrap plain HTML, such as rendered Markdown, in [`Typography`](#components).
 
-<ComponentPreview
-  name="typography-demo"
-  className="[&_.preview]:h-auto!"
-  hideCode
-/>
+<ComponentPreview name="typography-demo" />
 
 ## h1
 
@@ -85,7 +81,7 @@ import {
 
 ### Typography
 
-`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](/docs/components/markdown) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](/docs/components/markdown) renders into it.
 
 <ComponentPreview name="typography-prose" previewClassName="h-auto" />
 

@@ -24,7 +24,7 @@ export default function InputGroupTextExample() {
         <InputGroupAddon>
           <InputGroupText>https://</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput placeholder="mcp.example.com" className="pl-0.5!" />
+        <InputGroupInput placeholder="mcp.example.com" />
         <InputGroupAddon align="inline-end">
           <InputGroupText>/sse</InputGroupText>
         </InputGroupAddon>

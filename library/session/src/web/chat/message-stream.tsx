@@ -96,6 +96,7 @@ import {
   type ReadingLine,
 } from "./reading-line";
 import { useFarText } from "./use-far-text";
+import { useOpenAtQuestion } from "./open-at-question";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Edges, Place, StreamFollow } from "./stream-follow";
@@ -799,6 +800,7 @@ export const MessageStream = memo(function MessageStream({
   older,
   onAddExcerpt,
   findRegion = "conversation",
+  questionVisit = null,
 }: {
   items: ChatItem[];
   /** View-model version number (a repaint signal for in-place updates that also drives auto-scroll). */
@@ -816,6 +818,8 @@ export const MessageStream = memo(function MessageStream({
   older?: OlderHistoryControls;
   /** Stages a selection in the composer. Read-only transcripts offer Copy alone. */
   onAddExcerpt?: (reference: ComposerReference) => void;
+  /** The visit that asks to see the approval that waits (open-at-question.ts). */
+  questionVisit?: string | null;
   /**
    * The find-in-page region this transcript is (`data-find-region`). The main conversation and
    * the subagent panel are two of them, and the bar tells them apart by this value alone
@@ -1887,6 +1891,16 @@ export const MessageStream = memo(function MessageStream({
     version,
     toLatest: () => {
       if (!follow.stick && !returningRef.current) jumpToLatest();
+    },
+  });
+
+  useOpenAtQuestion({
+    visit: questionVisit,
+    waits: ctx.pendingApprovals.size > 0,
+    scrollRef,
+    resting: () => !returningRef.current,
+    toLatest: () => {
+      if (!follow.stick) jumpToLatest();
     },
   });
 

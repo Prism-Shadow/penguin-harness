@@ -67,6 +67,12 @@ Without a variant, a stat has no box. Use it for a row of readings inside a card
 
 <ComponentPreview name="stat-plain" />
 
+## Large
+
+`size="lg"` is for the one reading a page is about, such as what the last seven days cost. Use it once on a page. What the number is measured against can follow it as a `StatUnit`.
+
+<ComponentPreview name="stat-large" />
+
 ## Status Color
 
 To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
@@ -90,6 +96,7 @@ To count up to a new value, put an [Animated Number](/docs/components/animated-n
 | Prop        | Type                     | Default     | Description                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` is for the one reading a page is about. |
 | `className` | `string`                 | -           | Additional classes to apply to the stat.     |
 
 ### StatGroup
