@@ -73,6 +73,18 @@ describe("a form's draft", () => {
     expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["mine", "c", true])
   })
 
+  it("keeps what was typed while a save ran, as an edit", async () => {
+    await render(<Form stored={{ name: "a" }} />)
+    await edit("sent")
+    const sent = form.draft
+    await edit("sent, and more")
+    await act(async () => form.adopt({ name: "sent" }, sent))
+    expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["sent, and more", "sent", true])
+    // Nothing typed since: the server's answer shows.
+    await act(async () => form.adopt({ name: "Sent" }, form.draft))
+    expect([form.draft.name, form.dirty]).toEqual(["Sent", false])
+  })
+
   it("goes with its component", async () => {
     await render(<Form stored={{ name: "a" }} />)
     await edit("b")
@@ -169,6 +181,35 @@ describe("leaving", () => {
   })
 })
 
+describe("a value with no keys of its own", () => {
+  let pick: FormDraft<unknown>
+  let leave: () => void
+  function Picker({ stored, onClose }: { stored: unknown; onClose: () => void }) {
+    pick = useFormDraft<unknown>(stored)
+    leave = useGuardedClose(onClose, pick.scope)
+    return null
+  }
+  it.each([
+    ["date", new Date(2026, 11, 24), new Date(2026, 11, 25)],
+    ["file", new File(["one"], "a.txt"), new File(["two"], "a.txt")],
+    ["map", new Map([["a", 1]]), new Map([["a", 2]])],
+  ])("a changed %s is an edit, and asks", async (_, stored, changed) => {
+    const onClose = vi.fn()
+    await render(
+      <>
+        <Picker stored={stored} onClose={onClose} />
+        <UnsavedChangesPrompt />
+      </>
+    )
+    expect(pick.dirty).toBe(false)
+    await act(async () => pick.setDraft(changed))
+    await act(async () => leave())
+    expect([pick.dirty, asking(), onClose.mock.calls.length]).toEqual([true, true, 0])
+    await press("Keep editing")
+    expect(pick.draft).toBe(changed)
+  })
+})
+
 it("joins a registry the app has already", async () => {
   const forms = new Map<symbol, string | null>()
   const theirs: UnsavedRegistry = {
@@ -199,6 +240,9 @@ it("compares form values by what they hold", () => {
   expect(sameValue({ a: [1, { b: new Set([1, 2]) }] }, { a: [1, { b: new Set([2, 1]) }], c: undefined })).toBe(true)
   expect(sameValue({ a: [1, 2] }, { a: [2, 1] })).toBe(false)
   expect(sameValue([1], { 0: 1 })).toBe(false)
+  expect(sameValue(new Date(5), new Date(5))).toBe(true)
+  expect(sameValue(new Map([["a", [1]]]), new Map([["a", [1]]]))).toBe(true)
+  expect(sameValue(new Date(5), {})).toBe(false)
 })
 
 it("keeps Save off without an edit, whatever else is said about it", async () => {
