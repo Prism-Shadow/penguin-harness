@@ -43,20 +43,17 @@ function budget(label, actual, limit) {
   );
   process.exitCode = 1;
 }
+// The three limits are what is in use and 3 %, since the parts that the app's screens drew by hand
+// moved in here (12-25): 262,596 of JavaScript, 72,702 of styles, 340,483 of declarations.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  256 * 1024,
+  270_474,
 );
-// 71 KiB: 71,694 bytes are in use, the new message box included, since the fallbacks no supported
-// browser reads, the second copies and the unused utilities went (75,331 before); about 1 KiB is
-// room.
-budget("Kit CSS (gzip)", size(css), 71 * 1024);
-// 328 KiB since the App Center's grid (+2.3 KB) and Settings (+0.4 KB) reached 328,005 bytes; the
-// message box (+1.9 KB), the context menus and the overlays (+2.0 KB each) are measured to follow.
+budget("Kit CSS (gzip)", size(css), 74_883);
 // No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  328 * 1024,
+  350_697,
 );
