@@ -57,7 +57,8 @@ const fixture = await startFixtureSite();
 const stub = await startStubServer({ pingMs: 2_000 });
 const userDataDir = mkdtempSync(path.join(tmpdir(), "penguin-ext-e2e-"));
 // A Chinese Chrome: the extension's pages open in Chinese, as its listing does. Chrome on Linux
-// takes its language from LANGUAGE as well as --lang.
+// takes its language from LANGUAGE as well as --lang; on macOS it keeps the system's, and the
+// language checks below follow that one.
 const headless = process.env.E2E_HEADLESS === "1";
 const context = await chromium.launchPersistentContext(userDataDir, {
   headless,
@@ -151,9 +152,13 @@ try {
     page: document.documentElement.lang,
     intro: document.getElementById("intro")?.textContent ?? "",
   }));
+  const chinese = process.platform !== "darwin" || opening.browser.startsWith("zh");
+  const inChromes = (text) => HAN.test(text) === chinese;
   check(
-    "under a Chinese Chrome the options page opens in Chinese",
-    opening.browser.startsWith("zh") && opening.page === "zh-CN" && HAN.test(opening.intro),
+    `under ${chinese ? "a Chinese" : "an English"} Chrome the options page opens in that language`,
+    opening.browser.startsWith("zh") === chinese &&
+      opening.page === (chinese ? "zh-CN" : "en") &&
+      inChromes(opening.intro),
     JSON.stringify({ browser: opening.browser, page: opening.page }),
   );
   const listing = await worker.evaluate(() => ({
@@ -162,15 +167,15 @@ try {
   }));
   check(
     "the manifest's name and description come from _locales, in Chrome's language",
-    listing.name === "PenguinHarness Browser" && HAN.test(listing.description),
+    listing.name === "PenguinHarness Browser" && inChromes(listing.description),
     listing.description,
   );
   const toolbarTitle = () => worker.evaluate(() => chrome.action.getTitle({}));
-  const chineseTitle = await eventually(async () => {
+  const chromesTitle = await eventually(async () => {
     const title = await toolbarTitle();
-    return HAN.test(title) && { title };
+    return inChromes(title) && { title };
   });
-  check("so does the toolbar title", chineseTitle !== undefined, chineseTitle?.title);
+  check("so does the toolbar title", chromesTitle !== undefined, chromesTitle?.title);
   const pickLanguage = async (name) => {
     await options.click("#language");
     await options.getByRole("option", { name }).click();
@@ -188,11 +193,11 @@ try {
     english?.title,
   );
   await pickLanguage("System");
-  const chineseAgain = await eventually(async () => {
+  const again = await eventually(async () => {
     const intro = (await options.textContent("#intro")) ?? "";
-    return HAN.test(intro) && HAN.test(await toolbarTitle());
+    return inChromes(intro) && inChromes(await toolbarTitle());
   });
-  check("picking System returns both to Chrome's language", chineseAgain === true);
+  check("picking System returns both to Chrome's language", again === true);
 
   // --- the pages' theme ------------------------------------------------------------------------
   const DARK = true;
