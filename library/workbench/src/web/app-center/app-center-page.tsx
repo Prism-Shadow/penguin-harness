@@ -739,8 +739,8 @@ export function AppCenterPage() {
   }, [duplicateOwners, avatarSrc]);
 
   /** The tiles call the newest of these, and are not drawn again for a new one. */
-  const latest = useRef({ launch, setOpenFolderId, openFolderId });
-  latest.current = { launch, setOpenFolderId, openFolderId };
+  const latest = useRef({ launch, setOpenFolderId, openFolderId, openFirst: () => false });
+  latest.current = { ...latest.current, launch, setOpenFolderId, openFolderId };
   const openTile = useCallback((app: GridApp) => latest.current.launch(app), []);
   const expandFolder = useCallback((id: string, open: boolean) => {
     if (open) latest.current.setOpenFolderId(id);
@@ -764,10 +764,8 @@ export function AppCenterPage() {
     />
   );
 
-  /** The one primary action: the shared wand button, at the header's rung or, alone in the empty state, the page rung. */
-  const createWithAi = (size: "sm" | "md") => (
-    <AiCreateButtons size={size} onAi={() => setAiOpen(true)} />
-  );
+  /** The one primary action as the empty state has it; the header's is a size smaller. */
+  const createWithAi = <AiCreateButtons size="md" onAi={() => setAiOpen(true)} />;
   /** Every app the page can show, by key: the grid's (folders opened) and the machines'. */
   const appsByKey = useMemo(() => {
     const out = new Map<string, GridApp>();
@@ -871,32 +869,73 @@ export function AppCenterPage() {
     ownsPage: !docked,
   });
 
-  /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
-  const headerActions = (
-    <>
-      <PageHeaderSecondary>
-        <Button variant="outline" size="sm" onClick={() => setNewFolderPicked([])}>
-          <FolderPlusIcon />
-          {S.appCenter.newFolderAction}
-        </Button>
-      </PageHeaderSecondary>
-      <PageHeaderMore>
-        <Button variant="outline" size="sm" onClick={() => setShowHidden(true)}>
-          <EyeOffIcon />
-          {S.appCenter.hiddenWorkbenches}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={layout === null}
-          onClick={() => setRestoring(true)}
-        >
-          <RotateCcwIcon />
-          {S.appCenter.menu.restoreDefault}
-        </Button>
-      </PageHeaderMore>
-      {hasWorkbench && createWithAi("sm")}
-    </>
+  latest.current.openFirst = () => {
+    const first = matches[0];
+    if (first === undefined || !opensOnPress(first, runningIds.has(first.id))) return false;
+    launch(first);
+    return true;
+  };
+  const listed = grid !== null;
+  const arrangedByHand = layout !== null;
+  /**
+   * The header, the same element while nothing in it changes: a new order of the cards draws and
+   * measures none of it again. Its actions are the search box, a new folder, a menu for the rarer
+   * ones, and the one primary action. In the box Enter opens the first match, the down arrow goes to
+   * the cards; Esc clears it (SearchInput).
+   */
+  const header = useMemo(
+    () => (
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
+        </PageHeaderContent>
+        {listed && (
+          <PageHeaderActions>
+            <SearchInput
+              ref={searchBox}
+              size="sm"
+              value={query}
+              onValueChange={setQuery}
+              placeholder={S.appCenter.searchPlaceholder}
+              aria-label={S.appCenter.searchLabel}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                const [card] = event.key === "ArrowDown" ? cardsIn(gridRoot.current!) : [];
+                if (card !== undefined) {
+                  event.preventDefault();
+                  card.focus();
+                }
+                if (event.key === "Enter" && latest.current.openFirst()) event.preventDefault();
+              }}
+            />
+            <PageHeaderSecondary>
+              <Button variant="outline" size="sm" onClick={() => setNewFolderPicked([])}>
+                <FolderPlusIcon />
+                {S.appCenter.newFolderAction}
+              </Button>
+            </PageHeaderSecondary>
+            <PageHeaderMore>
+              <Button variant="outline" size="sm" onClick={() => setShowHidden(true)}>
+                <EyeOffIcon />
+                {S.appCenter.hiddenWorkbenches}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!arrangedByHand}
+                onClick={() => setRestoring(true)}
+              >
+                <RotateCcwIcon />
+                {S.appCenter.menu.restoreDefault}
+              </Button>
+            </PageHeaderMore>
+            {hasWorkbench && <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />}
+          </PageHeaderActions>
+        )}
+      </PageHeader>
+    ),
+    // The words are the active language's.
+    [locale, listed, arrangedByHand, hasWorkbench, query],
   );
 
   /** Says what a workbench is and offers to have one built: no app yet, or no Agent's app yet. */
@@ -909,36 +948,8 @@ export function AppCenterPage() {
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{S.appCenter.empty}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>{createWithAi("md")}</EmptyContent>
+      <EmptyContent>{createWithAi}</EmptyContent>
     </Empty>
-  );
-
-  /**
-   * The search box: the kit's SearchInput, first among the header's actions as on the Agents page.
-   * Enter opens the first match, the down arrow goes to the cards; Esc clears the box (SearchInput).
-   */
-  const searchField = (
-    <SearchInput
-      ref={searchBox}
-      size="sm"
-      value={query}
-      onValueChange={setQuery}
-      placeholder={S.appCenter.searchPlaceholder}
-      aria-label={S.appCenter.searchLabel}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        const [card] = event.key === "ArrowDown" ? cardsIn(gridRoot.current!) : [];
-        if (card !== undefined) {
-          event.preventDefault();
-          card.focus();
-        }
-        if (event.key !== "Enter") return;
-        const first = matches[0];
-        if (first === undefined || !opensOnPress(first, runningIds.has(first.id))) return;
-        event.preventDefault();
-        launch(first);
-      }}
-    />
   );
 
   // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
@@ -967,19 +978,7 @@ export function AppCenterPage() {
           contentClassName="flex min-h-full flex-col"
         >
           {/* The address names an app: the title is that app's, and is there with it. */}
-          {!asking && (
-            <PageHeader>
-              <PageHeaderContent>
-                <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
-              </PageHeaderContent>
-              {grid !== null && (
-                <PageHeaderActions>
-                  {searchField}
-                  {headerActions}
-                </PageHeaderActions>
-              )}
-            </PageHeader>
-          )}
+          {!asking && header}
           {error !== null && (
             <Alert variant="destructive">
               <CircleAlertIcon />

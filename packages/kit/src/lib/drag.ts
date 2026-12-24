@@ -135,27 +135,24 @@ function placeOf({ element, picture }: DragSource<unknown>): DOMRect {
 class Picture {
   readonly layer = document.createElement("div")
   private readonly box = document.createElement("div")
-  private readonly home: DOMRect
+  private home!: DOMRect
+  private held = { x: 0, y: 0 }
   private at = { x: 0, y: 0 }
   private goal = { x: 0, y: 0 }
   private run: Animation | null = null
 
+  /** Copied at the press where it can be, so the frame it lifts in has only to show it. */
   constructor(
-    source: HTMLElement,
-    private readonly held: { x: number; y: number },
+    private readonly source: HTMLElement,
     private readonly axis: "y" | undefined
   ) {
-    this.home = restRect(source)
     const style = getComputedStyle(source)
     this.layer.className = "pk-drag-layer"
     this.layer.setAttribute("aria-hidden", "true")
-    const { box, home } = this
+    const { box } = this
     box.className = "pk-drag-picture"
     box.inert = true
     Object.assign(box.style, {
-      width: `${home.width}px`,
-      height: `${home.height}px`,
-      transformOrigin: `${held.x - home.x}px ${held.y - home.y}px`,
       borderRadius: style.borderRadius,
       font: style.font,
       letterSpacing: style.letterSpacing,
@@ -166,6 +163,18 @@ class Picture {
     box.append(source.cloneNode(true))
     for (const name of ["id", "data-testid"]) box.querySelectorAll(`[${name}]`).forEach((el) => el.removeAttribute(name))
     this.layer.append(box)
+  }
+
+  /** Where the thing is now, and the point it is held by. */
+  hold(held: { x: number; y: number }) {
+    const home = restRect(this.source)
+    this.home = home
+    this.held = held
+    Object.assign(this.box.style, {
+      width: `${home.width}px`,
+      height: `${home.height}px`,
+      transformOrigin: `${held.x - home.x}px ${held.y - home.y}px`,
+    })
     this.follow(held.x, held.y)
   }
 
@@ -223,7 +232,11 @@ class Picture {
 /** The one press an area follows, and the drag it becomes. */
 class Drag<T> {
   private source: DragSource<T> | null = null
+  /** The copy made at the press, before anything is lifted. */
+  private copy: Picture | null = null
   private picture: Picture | null = null
+  /** What `onMove` was told last. */
+  private last: DragOver<T> | null = null
   private settling: Picture | null = null
   private lifted = false
   private start = { x: 0, y: 0 }
@@ -261,6 +274,7 @@ class Drag<T> {
     this.mouse = pointerType === "mouse"
     this.start = this.at = { x: event.clientX, y: event.clientY }
     if (touch) this.hold = setTimeout(this.lift, HOLD)
+    else this.copy = this.copyOf(source)
     const hear = new AbortController()
     const on = (type: string, listener: (event: never) => void) =>
       window.addEventListener(type, listener as EventListener, { capture: true, signal: hear.signal })
@@ -295,11 +309,14 @@ class Drag<T> {
     this.stop = () => hear.abort()
   }
 
+  private copyOf = ({ picture, element }: DragSource<T>) => new Picture(picture ?? element, this.options().axis)
+
   private lift = () => {
     clearTimeout(this.hold)
     const source = this.source!
     const over = this.over()
-    this.picture = new Picture(source.picture ?? source.element, this.start, this.options().axis)
+    this.picture = this.copy ?? this.copyOf(source)
+    this.picture.hold(this.start)
     this.picture.layer.addEventListener("wheel", this.wheel, { passive: true })
     this.lifted = true
     this.options().onStart?.(over)
@@ -313,6 +330,7 @@ class Drag<T> {
 
   /** Reads first and writes then, so the page is laid out once a frame. */
   private move(over = this.over()) {
+    this.last = over
     this.scroll(over.target)
     this.options().onMove?.(over)
     this.picture?.follow(this.at.x, this.at.y)
@@ -359,7 +377,9 @@ class Drag<T> {
   private store: ((leaving?: boolean) => void) | null = null
 
   private drop() {
-    const over = this.over()
+    // Let go where it was held, it is over what the last move found: the page is not asked again.
+    const { last, at } = this
+    const over = last?.x === at.x && last.y === at.y ? last : this.over()
     const picture = this.picture!
     const into = this.options().goesInto?.(over)
     this.end()
@@ -448,7 +468,9 @@ class Drag<T> {
     this.stop?.()
     this.stop = null
     this.source = null
+    this.copy = null
     this.picture = null
+    this.last = null
     this.scrollers = null
     this.lifted = false
   }
