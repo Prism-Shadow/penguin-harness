@@ -41,6 +41,7 @@ describe("what is made by hand", () => {
     ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
     ["an alert that only speaks", '<p role="alert" className="text-sm">Lost</p>'],
     ["a height or a gap by the text", '<span className="h-[1lh] px-[0.3em]" />'],
+    ["the middle of a line", '<span className="mt-[calc((1lh-100%)/2)]" />'],
     ["a part's place and width", '<Button className="mt-2 w-full self-end" />'],
     ["the room a card fills", '<Card className="h-112" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
@@ -58,6 +59,33 @@ describe("what is made by hand", () => {
     const css = '[data-slot="item-content"] { color: red }\n.mine { color: red }\n';
     const { hands } = kitUse([{ path: "library/x/src/web/a.css", text: css }], KIT);
     expect(hands.map((h) => [h.kind, h.beside])).toEqual([["css", "item-content"]]);
+  });
+
+  it("finds a rule on a class of our own that stands on a part of the library", () => {
+    const tsx = `import { Button, Card } from "@prismshadow/penguin-kit";
+import { ROW } from "./row";
+export const A = () => (
+  <div className="page">
+    <Button className={cn(ROW, "wide")} />
+    <Card className="sheet hover:bright" />
+  </div>
+);
+`;
+    const css =
+      ".row { padding: 0 }\n.foot > .row > svg { color: red }\n.sheet { gap: 0 }\n.page { gap: 0 }\n.bright { gap: 0 }\n";
+    const { hands } = kitUse(
+      [
+        { path: "library/x/src/web/a.css", text: css },
+        { path: "library/x/src/web/row.ts", text: 'export const ROW = "row shrink-0";\n' },
+        { path: "library/x/src/web/a.tsx", text: tsx },
+      ],
+      KIT,
+    );
+    expect(hands.map((h) => [h.kind, h.found, h.beside])).toEqual([
+      ["css", ".row", "Button"],
+      ["css", ".foot > .row > svg", "Button"],
+      ["css", ".sheet", "Card"],
+    ]);
   });
 
   it("finds the same composition in two places, the outer one only", () => {
