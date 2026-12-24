@@ -10,7 +10,7 @@ What changes a chat is now on one page, with a small chat on top. It follows wha
 
 ## Details
 
-- How much of the work shows, and the key that sends, are chosen by picture.
-- A sample shows what a finished task's notification looks like. "Try it" sends a real one, also while the window is in front, and the line beside it says if your system refused or didn't show it. In the desktop app on macOS and Windows the button then opens the system's notification settings. Trying doesn't turn notifications on.
+- How much of the work shows is chosen by picture.
+- "Try it" sends a real notification, the one a finished task sends, also while the window is in front, and the line beside it says if your system refused or didn't show it. In the desktop app on macOS and Windows the button then opens the system's notification settings. Trying doesn't turn notifications on.
 - Where a chat's web links open is on this page too, in the desktop app.
 - The search still finds "Reasoning display" by its old name.

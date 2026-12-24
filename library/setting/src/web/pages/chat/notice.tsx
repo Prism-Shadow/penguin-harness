@@ -1,20 +1,11 @@
 /**
- * The page's notification part: a sample of the notice a finished task sends, and the switch for it.
+ * The page's notification part: the switch for the notice a finished task sends.
  * The switch shows what this device will do: on only where the account wants notices and the system
  * allows them here. "Try it" shows a real one and the row says what came of it. Where the system
  * stands in the way, the button leads to its settings instead, if this window can open them.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  Button,
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-  Switch,
-  cn,
-} from "@prismshadow/penguin-kit";
+import { Button, Switch } from "@prismshadow/penguin-kit";
 import {
   PENGUIN_LOGO_URL,
   S,
@@ -29,7 +20,7 @@ import {
   type NotificationAccess,
 } from "@prismshadow/penguin-web/internal";
 import { BellRingIcon } from "kubai-icons-react/line";
-import { SettingsBlock, SettingsCard, SettingsRow } from "../../settings-kit";
+import { SettingsCard, SettingsRow } from "../../settings-kit";
 import { T } from "./strings";
 import { tryNotice, type Tried } from "./try-notice";
 
@@ -61,27 +52,7 @@ export function NoticeCard() {
   const body = S.notify.taskCompleteBody(T.preview.chat);
 
   return (
-    <SettingsCard anchor="notification-permission" title={T.notifications}>
-      <SettingsBlock className="p-0">
-        <div aria-hidden className="flex justify-end bg-muted/60 p-4">
-          <Item
-            size="sm"
-            className={cn(
-              "w-80 max-w-full bg-popover text-popover-foreground ring-1 ring-foreground/10",
-              "transition-opacity duration-(--duration-state) ease-(--ease-out)",
-              !on && "opacity-45",
-            )}
-          >
-            <ItemMedia>
-              <img src={PENGUIN_LOGO_URL} alt="" className="size-8" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{title}</ItemTitle>
-              <ItemDescription>{body}</ItemDescription>
-            </ItemContent>
-          </Item>
-        </div>
-      </SettingsBlock>
+    <SettingsCard anchor="notification-permission">
       <SettingsRow
         anchor="notifications"
         icon={BellRingIcon}

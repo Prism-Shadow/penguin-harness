@@ -199,7 +199,7 @@ describe("the search", () => {
     const found = () => searchSettings("Open links in", here, rowsFor(here)).map((r) => r.to);
     expect(found()).toEqual([]);
     dispatchBrowser({ type: "supported", supported: true });
-    expect(found()).toContain("/settings/chat#browser-links");
+    expect(found()).toEqual(["/settings/chat#browser-links"]);
     dispatchBrowser({ type: "supported", supported: false });
   });
 });

@@ -8,10 +8,6 @@ export const zh = {
     standard: "列出每一步",
     expanded: "思考和结果都打开",
   },
-  send: "发送",
-  newline: "换行",
-  sendBy: (key: string) => `${key} 发送`,
-  notifications: "通知",
   tryNotice: "试一下",
   systemSettings: "打开系统设置",
   /** The one line under the notification's name: what happens, or why nothing can. */
@@ -48,10 +44,6 @@ export const en: typeof zh = {
     standard: "Every step in a list",
     expanded: "Thinking and results open",
   },
-  send: "Send",
-  newline: "New line",
-  sendBy: (key) => `${key} sends`,
-  notifications: "Notifications",
   tryNotice: "Try it",
   systemSettings: "Open system settings",
   notice: {

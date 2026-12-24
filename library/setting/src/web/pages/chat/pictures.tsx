@@ -1,45 +1,22 @@
-/** The small pictures the page's choices are made by. */
+/** What the page draws small: the three displays, and the key that sends as key caps. */
 import { Kbd, KbdGroup, cn } from "@prismshadow/penguin-kit";
 import {
   currentPlatform,
   type SendShortcut,
   type useTheme,
 } from "@prismshadow/penguin-web/internal";
-import { T } from "./strings";
 
 export type Process = ReturnType<typeof useTheme>["activityDisplayMode"];
 
-/** A combination as key caps. */
-function Keys({ keys }: { keys: readonly string[] }) {
+const mod = () => (currentPlatform() === "mac" ? "⌘" : "Ctrl");
+
+/** The key that sends, as key caps. */
+export function SendKeys({ value }: { value: SendShortcut }) {
   return (
     <KbdGroup>
-      {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
+      {value === "mod-enter" && <Kbd>{mod()}</Kbd>}
+      <Kbd>Enter</Kbd>
     </KbdGroup>
-  );
-}
-
-const mod = () => (currentPlatform() === "mac" ? "⌘" : "Ctrl");
-const shift = () => (currentPlatform() === "mac" ? "⇧" : "Shift");
-
-export function SendKeys({ value }: { value: SendShortcut }) {
-  return <Keys keys={value === "enter" ? ["Enter"] : [mod(), "Enter"]} />;
-}
-
-/** What each of the two keys does under one choice. */
-export function SendPicture({ value }: { value: SendShortcut }) {
-  return (
-    <span className="grid size-full grid-cols-[auto_auto] content-center items-center justify-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-      <span className="justify-self-end">
-        <SendKeys value={value} />
-      </span>
-      <span className="text-start">{T.send}</span>
-      <span className="justify-self-end">
-        <Keys keys={value === "enter" ? [shift(), "Enter"] : ["Enter"]} />
-      </span>
-      <span className="text-start">{T.newline}</span>
-    </span>
   );
 }
 

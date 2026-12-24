@@ -5,7 +5,7 @@
  * (lib/account-sync).
  */
 import { memo, startTransition, useOptimistic, useSyncExternalStore } from "react";
-import { InsetGroupLabel } from "@prismshadow/penguin-kit";
+import { InsetGroupLabel, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
 import {
   S,
   sendShortcutLabel,
@@ -20,14 +20,14 @@ import {
   subscribeLauncherHidden,
   writeLauncherHidden,
 } from "@prismshadow/penguin-web/internal-hub";
-import { CircleDotIcon, WrenchIcon } from "kubai-icons-react/line";
+import { CircleDotIcon, SendIcon, WrenchIcon } from "kubai-icons-react/line";
 import { PictureChoice, PictureChoices } from "../../picture-choice";
-import { SettingsBlock, SettingsCard, SettingsSwitchRow } from "../../settings-kit";
+import { SettingsBlock, SettingsCard, SettingsRow, SettingsSwitchRow } from "../../settings-kit";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
 import { NoticeCard } from "./notice";
-import { ProcessPicture, SendPicture, type Process } from "./pictures";
+import { ProcessPicture, type Process } from "./pictures";
 import { ChatPreview } from "./preview";
 import { T } from "./strings";
 
@@ -104,44 +104,42 @@ const ProcessCard = memo(function ProcessCard() {
   );
 });
 
-const SendCard = memo(function SendCard() {
+const SendRow = memo(function SendRow() {
+  const sendsWith = useSendShortcut();
   return (
-    <SettingsCard title={<span id="chat-send">{S.settings.sendShortcut}</span>}>
-      <SettingsBlock anchor="send-shortcut" className="py-4">
-        <PictureChoices
-          value={useSendShortcut()}
-          onChange={setSendShortcut}
-          labelledBy="chat-send"
-          className="@min-[20rem]:grid-cols-2"
-        >
-          {SEND.map((value) => (
-            <PictureChoice
-              key={value}
-              value={value}
-              name={T.sendBy(sendShortcutLabel(value))}
-              className="h-24 bg-background"
-            >
-              <SendPicture value={value} />
-            </PictureChoice>
-          ))}
-        </PictureChoices>
-      </SettingsBlock>
-    </SettingsCard>
+    <SettingsRow
+      anchor="send-shortcut"
+      icon={SendIcon}
+      label={S.settings.sendShortcut}
+      labelId="chat-send"
+      description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
+    >
+      <Segmented
+        size="sm"
+        aria-labelledby="chat-send"
+        value={sendsWith}
+        onValueChange={(next) => setSendShortcut(next as SendShortcut)}
+      >
+        {SEND.map((value) => (
+          <SegmentedItem key={value} value={value}>
+            {sendShortcutLabel(value)}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+    </SettingsRow>
   );
 });
 
-const BallCard = memo(function BallCard() {
+const BallRow = memo(function BallRow() {
   return (
-    <SettingsCard>
-      <SettingsSwitchRow
-        anchor="launcher"
-        icon={CircleDotIcon}
-        label={S.settings.launcher}
-        description={S.settings.launcherInfo}
-        checked={useBall()}
-        onChange={(shown) => writeLauncherHidden(!shown)}
-      />
-    </SettingsCard>
+    <SettingsSwitchRow
+      anchor="launcher"
+      icon={CircleDotIcon}
+      label={S.settings.launcher}
+      description={S.settings.launcherInfo}
+      checked={useBall()}
+      onChange={(shown) => writeLauncherHidden(!shown)}
+    />
   );
 });
 
@@ -173,8 +171,10 @@ export function ChatPage({ model }: PageProps) {
       <InsetGroupLabel className="-mb-4">{T.preview.title}</InsetGroupLabel>
       <Preview />
       <ProcessCard />
-      <SendCard />
-      <BallCard />
+      <SettingsCard>
+        <SendRow />
+        <BallRow />
+      </SettingsCard>
       <ContributedPart page="chat" name="browserLinks" model={model} />
       <NoticeCard />
       <SettingsFold id="chat-more" title={S.settingsPage.more} holds={S.settings.toolAliases}>
