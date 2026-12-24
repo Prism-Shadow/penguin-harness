@@ -4,7 +4,7 @@
  * UI package's runtime (packages/ui/scripts/build-dist.mjs, which brings React). A page is served
  * without a bundler, so this is the kit for a browser:
  *
- *   manifest.json        { imports, parts, icons, stylesheet, types, classes, hash }
+ *   manifest.json        { imports, parts, needs, icons, stylesheet, types, classes, hash }
  *   penguin-kit.js       the whole kit; lucide-react.js and recharts.js are the packages a kit page
  *                        draws its icons and charts with, sharing the kit's chunks, so there is one
  *                        copy
@@ -19,7 +19,8 @@
  *                        app icons
  *   kit-classes/         what the server compiles a page's own classes with: Tailwind's theme, the
  *                        kit's tokens and variants, and the classes penguin-kit.css has already
- *   kit-types/node_modules/  the kit's declarations in one file, and those they reach
+ *   kit-types/node_modules/  the kit's declarations in one file, and those they reach, the large
+ *                        packages' rolled into a few files
  *
  * React is never in it: every import of it goes to the page's import map.
  */
@@ -38,7 +39,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, Polyfills } from "@tailwindcss/node";
-import { build as esbuild } from "esbuild";
+import { build as esbuild, transform } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
 import {
@@ -114,10 +115,7 @@ const RUNTIME =
 /** Gives a page's icon its component. */
 const MAKE_ICON = "kit-parts/make-icon.js";
 
-/**
- * A page's import map names page-root.js for `react-dom/client`, so there React's own goes by its
- * file, and the kit by its sources, to share the page's chunks.
- */
+/** A page's import map names page-root.js for `react-dom/client`: there, React's goes by its file. */
 const reactOfPageRoot = {
   name: "react-of-page-root",
   setup(build) {
@@ -126,10 +124,6 @@ const reactOfPageRoot = {
         ? { path: "./react-dom-client.js", external: true }
         : undefined,
     );
-    build.onResolve({ filter: /^@prismshadow\/penguin-kit$/ }, () => ({
-      path: "core",
-      namespace: "virtual",
-    }));
   },
 };
 
@@ -222,15 +216,82 @@ async function partsOfTheKit() {
   return parts;
 }
 
-/** Builds the browser modules and returns `parts` of the manifest: exported name to file. */
+/** The entries every page that draws with the kit loads. */
+const EVERY_PAGE = ["page-root.js", "kit-parts/core.js", MAKE_ICON];
+
+/**
+ * Writes esbuild's modules with what every page loads in one file. Each set of entries that share a
+ * module gets a chunk of its own from esbuild, so a page asked for fifty files, six at a time, and on
+ * a busy computer that was most of its opening. Returns `needs` of the manifest: each module a
+ * page's import map names, with the chunks it brings along.
+ */
+async function writeJoined({ outputFiles, metafile }) {
+  const rel = (file) => path.relative(OUT, path.resolve(KIT, file)).split(path.sep).join("/");
+  const code = new Map(outputFiles.map((file) => [rel(file.path), file.text]));
+  const outputs = Object.entries(metafile.outputs).map(([file, output]) => [rel(file), output]);
+  const imports = new Map(outputs.map(([file, output]) => [file, output.imports]));
+  const every = new Set(EVERY_PAGE);
+  for (const file of every) {
+    for (const { path: next, kind, external } of imports.get(file))
+      if (kind === "import-statement" && !external) every.add(rel(next));
+  }
+  const entries = outputs.filter(([, output]) => output.entryPoint !== undefined);
+  const bundle = await rollup({
+    input: Object.fromEntries(
+      // A module loaded on demand has an entry point too, and stays a chunk.
+      entries
+        .filter(([file]) => !file.startsWith("kit-chunks/"))
+        .map(([file]) => [file.replace(/\.js$/, ""), path.join(OUT, file)]),
+    ),
+    external: (id) => isBare(id) || /[\\/]react-dom-client\.js$/.test(id),
+    plugins: [
+      {
+        name: "esbuild-outputs",
+        resolveId: (id, importer) =>
+          importer === undefined ? id : path.resolve(path.dirname(importer), id),
+        load: (id) => code.get(rel(id)),
+      },
+    ],
+    onwarn(warning, warn) {
+      if (warning.code !== "CIRCULAR_DEPENDENCY") warn(warning);
+    },
+  });
+  const { output } = await bundle.generate({
+    format: "es",
+    entryFileNames: "[name].js",
+    chunkFileNames: "kit-chunks/[name]-[hash].js",
+    manualChunks: (id) => (every.has(rel(id)) ? "every-page" : undefined),
+  });
+  await bundle.close();
+  const chunks = new Map(output.map((chunk) => [chunk.fileName, chunk]));
+  for (const [file, chunk] of chunks) {
+    const { code: small } = await transform(chunk.code, { minify: true, target: BROWSER.target });
+    mkdirSync(path.dirname(path.join(OUT, file)), { recursive: true });
+    writeFileSync(path.join(OUT, file), small);
+  }
+  return Object.fromEntries(
+    output
+      .filter((chunk) => chunk.isEntry)
+      .map(({ fileName }) => {
+        const seen = new Set([fileName]);
+        for (const file of seen)
+          for (const next of chunks.get(file).imports) if (chunks.has(next)) seen.add(next);
+        seen.delete(fileName);
+        return [fileName, [...seen]];
+      }),
+  );
+}
+
+/** Builds the browser modules and returns `parts` of the manifest, exported name to file, and `needs`. */
 async function buildModules() {
   const parts = await partsOfTheKit();
-  const { metafile } = await esbuild({
+  const lucide = path.join(packageDir("lucide-react"), "dist/esm/createLucideIcon.mjs");
+  const makeIcon = `export { default as createLucideIcon } from ${JSON.stringify(lucide)};`;
+  const built = await esbuild({
     ...BROWSER,
     entryPoints: {
       "penguin-kit": "src/index.ts",
       "page-root": "src/workbench/page-root.tsx",
-      "lucide-react": "lucide-react",
       recharts: "recharts",
       ...Object.fromEntries(
         Object.keys(parts).map((part) => [`kit-parts/${part}`, `virtual:${part}`]),
@@ -238,22 +299,29 @@ async function buildModules() {
       [MAKE_ICON.replace(/\.js$/, "")]: "virtual:make-icon",
     },
     splitting: true,
+    write: false,
     metafile: true,
     chunkNames: "kit-chunks/[name]-[hash]",
     plugins: [
       reactOfPageRoot,
-      virtual({ ...parts, "make-icon": 'export { createLucideIcon } from "lucide-react";' }),
+      virtual({ ...parts, "make-icon": makeIcon }),
       reactFromImportMap,
       stylesheetAsLink,
       filesOfTheRuntime,
     ],
   });
   const names = {};
-  for (const [file, { exports, entryPoint }] of Object.entries(metafile.outputs)) {
+  for (const [file, { exports, entryPoint }] of Object.entries(built.metafile.outputs)) {
     const part = /kit-parts\/(.*)\.js$/.exec(file)?.[1];
     if (part === undefined || entryPoint === "virtual:make-icon") continue;
     for (const name of exports) names[name] ??= `kit-parts/${part}.js`;
   }
+  // By itself: its `icons` names every icon, which would come along with each one the kit draws.
+  await esbuild({
+    ...BROWSER,
+    entryPoints: { "lucide-react": "lucide-react" },
+    plugins: [reactFromImportMap],
+  });
   await esbuild({
     ...BROWSER,
     entryPoints: { "kit-highlight-worker": "src/lib/highlight.worker.ts" },
@@ -273,7 +341,7 @@ async function buildModules() {
     if (font.endsWith(".woff2"))
       cpSync(path.join(katex, "fonts", font), path.join(OUT, "assets/fonts", font));
   }
-  return names;
+  return { parts: names, needs: await writeJoined(built) };
 }
 
 async function buildStylesheet() {
@@ -335,34 +403,110 @@ function buildClassSources() {
   writeFileSync(path.join(out, "candidates.json"), JSON.stringify(candidates));
 }
 
-async function buildTypes() {
+/**
+ * The packages whose declarations are rolled into a few files each: hundreds of files otherwise,
+ * which every app that draws with the kit would hold and the compiler read one by one.
+ */
+const ROLLED = /^(@base-ui\/react|recharts|react-day-picker|lucide-react)(?:\/(.*))?$/;
+
+const TYPE_OPTIONS = {
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  target: ts.ScriptTarget.ES2022,
+  jsx: ts.JsxEmit.ReactJSX,
+  types: [],
+  skipLibCheck: true,
+};
+
+async function rollTypes(input, options, dir) {
   const bundle = await rollup({
-    input: path.join(KIT, "src/index.ts"),
-    external: (id) => isBare(id) && !id.endsWith(".css"),
-    plugins: [
-      {
-        name: "css-has-no-types",
-        resolveId: (id) => (id.endsWith(".css") ? `\0css:${id}` : null),
-        load: (id) => (id.startsWith("\0css:") ? "export {};" : null),
-      },
-      dts({
-        tsconfig: path.join(KIT, "tsconfig.json"),
-        respectExternal: true,
-        compilerOptions: { preserveSymlinks: false },
-      }),
-    ],
+    input,
     onwarn(warning, warn) {
-      if (warning.code !== "CIRCULAR_DEPENDENCY") warn(warning);
+      // The second says that a type a page can't name is in use, which is so in the packages too.
+      if (warning.code === "CIRCULAR_DEPENDENCY") return;
+      if (/still references private shared type exports/.test(warning.message)) return;
+      warn(warning);
     },
+    ...options,
   });
-  const file = path.join(TYPES, "index.d.ts");
-  await bundle.write({ file, format: "es" });
+  await bundle.write({ dir, format: "es", entryFileNames: "[name].d.ts", chunkFileNames: "chunk-[hash].d.ts" });
   await bundle.close();
+}
+
+/** Writes package `name` into `modules`: `subpaths` it is imported by, each a file of its own. */
+async function rollPackage(name, subpaths, modules) {
+  const host = ts.createCompilerHost(TYPE_OPTIONS);
+  const from = path.join(KIT, "src/index.mts");
+  const input = {};
+  for (const subpath of subpaths) {
+    const spec = subpath === "" ? name : `${name}/${subpath}`;
+    const mode = ts.ModuleKind.ESNext;
+    const found = ts.resolveModuleName(spec, from, TYPE_OPTIONS, host, undefined, undefined, mode);
+    if (found.resolvedModule === undefined) throw new Error(`${spec} has no types`);
+    input[subpath === "" ? "index" : subpath.replaceAll("/", "-")] =
+      found.resolvedModule.resolvedFileName;
+  }
+  const dir = path.join(modules, name);
+  await rollTypes(
+    input,
+    {
+      external: (id) => /^(?:react|react-dom|clsx)(?:\/|$)/.test(id),
+      plugins: [
+        dts({
+          respectExternal: true,
+          compilerOptions: { ...TYPE_OPTIONS, preserveSymlinks: false },
+        }),
+      ],
+    },
+    dir,
+  );
+  const exports = Object.fromEntries(
+    subpaths.map((subpath) => [
+      subpath === "" ? "." : `./${subpath}`,
+      { types: `./${subpath === "" ? "index" : subpath.replaceAll("/", "-")}.d.ts` },
+    ]),
+  );
+  writeFileSync(
+    path.join(dir, "package.json"),
+    `${JSON.stringify({ name, type: "module", exports }, null, 2)}\n`,
+  );
+  const licence = readdirSync(packageDir(name)).find((file) => /^licen[cs]e/i.test(file));
+  if (licence !== undefined) cpSync(path.join(packageDir(name), licence), path.join(dir, licence));
+}
+
+/** Lucide's: each of its 5,000 names has a picture of itself in a comment. */
+function shortenIconTypes(modules) {
+  const file = path.join(modules, "lucide-react/index.d.ts");
+  const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.ES2022, true);
+  writeFileSync(file, ts.createPrinter({ removeComments: true }).printFile(source));
+}
+
+async function buildTypes() {
+  await rollTypes(
+    { index: path.join(KIT, "src/index.ts") },
+    {
+      external: (id) => isBare(id) && !id.endsWith(".css"),
+      plugins: [
+        {
+          name: "css-has-no-types",
+          resolveId: (id) => (id.endsWith(".css") ? `\0css:${id}` : null),
+          load: (id) => (id.startsWith("\0css:") ? "export {};" : null),
+        },
+        dts({
+          tsconfig: path.join(KIT, "tsconfig.json"),
+          respectExternal: true,
+          compilerOptions: { preserveSymlinks: false, rootDir: KIT },
+        }),
+      ],
+    },
+    TYPES,
+  );
 
   const modules = path.join(OUT, TYPES_DIR, "node_modules");
   const own = path.join(modules, KIT_NAME);
   mkdirSync(own, { recursive: true });
-  cpSync(file, path.join(own, "index.d.ts"));
+  const text = read(path.join(TYPES, "index.d.ts"));
+  writeFileSync(path.join(own, "index.d.ts"), text);
   const manifest = {
     name: KIT_NAME,
     type: "module",
@@ -370,17 +514,34 @@ async function buildTypes() {
     exports: { ".": { types: "./index.d.ts" } },
   };
   writeFileSync(path.join(own, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+
+  const specifiers = new Set([...text.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]));
+  const rolled = new Map([
+    ["lucide-react", [""]],
+    ["recharts", [""]],
+  ]);
+  for (const specifier of specifiers) {
+    const [, name, subpath = ""] = ROLLED.exec(specifier) ?? [];
+    if (name === undefined || rolled.get(name)?.includes(subpath)) continue;
+    rolled.set(name, [...(rolled.get(name) ?? []), subpath]);
+  }
+  // The small ones as they are, with what they reach.
   const entry = path.join(TYPES, "entry.d.ts");
   writeFileSync(
     entry,
-    'export * from "./index.js";\nimport "lucide-react";\nimport "recharts";\n',
+    [...specifiers]
+      .filter((specifier) => !ROLLED.test(specifier))
+      .map((specifier) => `import ${JSON.stringify(specifier)};\n`)
+      .join(""),
   );
   // React's declarations come with the UI package's half of the runtime.
   const react = ["@types/react", "@types/react-dom", "csstype"];
-  const found = declarationClosure(ts, entry, {}).filter(
-    ([name]) => name !== KIT_NAME && !react.includes(name),
+  copyDeclarations(
+    declarationClosure(ts, entry, {}).filter(([name]) => !react.includes(name)),
+    modules,
   );
-  copyDeclarations(found, modules);
+  await Promise.all([...rolled].map(([name, subpaths]) => rollPackage(name, subpaths, modules)));
+  shortenIconTypes(modules);
   rmSync(TYPES, { recursive: true, force: true });
 }
 
@@ -399,7 +560,7 @@ function hashOf(dirs) {
 const started = Date.now();
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const [parts] = await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
+const [{ parts, needs }] = await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
 buildClassSources();
 await buildIcons();
 writeFileSync(
@@ -408,6 +569,7 @@ writeFileSync(
     {
       imports: IMPORTS,
       parts,
+      needs,
       icons: MAKE_ICON,
       stylesheet: "penguin-kit.css",
       types: TYPES_DIR,

@@ -15,7 +15,9 @@ import {
   type Root,
   type RootOptions,
 } from "react-dom/client"
-import { KitProvider, Toaster, TooltipProvider, type KitLocale } from "@prismshadow/penguin-kit"
+import { KitProvider, type KitLocale } from "../components/kit-provider"
+import { Toaster } from "../components/toast"
+import { TooltipProvider } from "../components/tooltip"
 
 document.documentElement.classList.add("style-penguin")
 
