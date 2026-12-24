@@ -133,6 +133,15 @@ jobs:
           pnpm --filter @prismshadow/penguin-kit-site typecheck
           pnpm --filter @prismshadow/penguin-kit-site test
 
+      # CI (ci.yml) asks this of a pull request to main only. An installed copy knows main's versions,
+      # so main is what this branch is compared with, from the commit the two have in common.
+      - name: Changed plugins carry a new version
+        if: ${{ !cancelled() && env.SUITE != 'none' && matrix.suite == 'Kit and docs' }}
+        run: |
+          git fetch -q --unshallow --filter=blob:none origin "$GITHUB_SHA"
+          git fetch -q --filter=blob:none https://github.com/Prism-Shadow/penguin-harness.git main
+          node scripts/check-plugin-versions.mjs FETCH_HEAD
+
       - name: Test Web
         if: env.SUITE != 'none' && matrix.shard != ''
         # `test` also runs the Base UI patches, which need one shard only (the step after this one),
