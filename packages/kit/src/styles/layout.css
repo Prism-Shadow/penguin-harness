@@ -46,6 +46,8 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
+@source inline("@md:grid-cols-[repeat(2,auto)]");
+@source inline("@xl:grid-cols-[repeat(3,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -425,6 +427,7 @@
 @source inline("gap-x-4");
 @source inline("gap-y-1");
 @source inline("grid");
+@source inline("grid-cols-1");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
 @source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
 @source inline("grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]");
@@ -639,6 +642,7 @@
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
+@source inline("min-w-min");
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");

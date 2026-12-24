@@ -335,7 +335,7 @@ test("layout: About says the running version with its date whole, at every width
     await setAccountPrefs(page.request, { lang });
     for (const width of [360, 640, 900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${BASE}/settings/about`);
+      await page.goto(`${BASE}/settings/general`);
       const main = page.getByRole("main");
       await expect(
         main.getByText(new RegExp(`^v${version.replaceAll(".", "\\.")} ·$`)),

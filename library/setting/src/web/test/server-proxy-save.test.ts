@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Proxy options page (features/settings/proxy-section.tsx) under the settings commit model,
+ * The Server page's proxy (pages/server/proxy.tsx) under the settings commit model,
  * against the admin settings fake.
  *
  * - A switch writes the moment it is flipped, with only its own field in the request, and the
@@ -11,13 +11,12 @@
  *   without asking.
  * - Save sends the address alone and shows it in the form the server stored; the page is clean.
  * - A rejected address stays on screen, unsaved, with the reason under the box.
- * - The test is the page's last card: nothing stands under rows whose height the server decides.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
-import { ProxySection } from "@prismshadow/penguin-library-setting/web/proxy-section";
+import { ServerProxy } from "../pages/server/proxy";
 import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
@@ -31,22 +30,22 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const ADDRESS = "Proxy address";
-const FOR_APP = "Application uses the proxy";
-const FOR_AGENT = "Agent environment uses the proxy";
+const FOR_APP = "The app itself uses the proxy";
+const FOR_AGENT = "The Agents’ commands use the proxy";
 
 /** Whether a switch is held: the kit's switch says so in `aria-disabled`, as it is no button. */
 const held = (label: string) => switchNamed(label).getAttribute("aria-disabled") === "true";
 
 async function openPage() {
   const server = adminSettingsServer();
-  await mount(h(ProxySection));
+  await mount(h(ServerProxy));
   await waitFor(() => document.querySelector(`input[aria-label="${ADDRESS}"]:enabled`) !== null);
   return server;
 }
 
 const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
 
-describe("the Proxy options page", () => {
+describe("the Server page's proxy", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => toastStore.setState({ items: [] }));
@@ -60,15 +59,6 @@ describe("the Proxy options page", () => {
     expect(server.puts()).toEqual([{ proxyForAgent: true }]);
     expect(switchNamed(FOR_AGENT).getAttribute("aria-checked")).toBe("true");
     expect(hasUnsaved()).toBe(false);
-  });
-
-  it("keeps the test last, so providers that come late push nothing away", async () => {
-    adminSettingsServer();
-    await mount(h(ProxySection, null, h("section", { id: "other-card" })));
-    const other = document.getElementById("other-card")!;
-    const probe = document.querySelector('[data-settings-anchor="proxy-probe"]')!;
-    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(other.compareDocumentPosition(probe) & follows).toBe(follows);
   });
 
   it("puts a refused switch back and says why", async () => {

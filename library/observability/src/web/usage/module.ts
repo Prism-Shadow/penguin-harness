@@ -1,9 +1,5 @@
-/**
- * The usage page, a system app (an App Center tile, lib/system-apps.ts), and its overview as a part
- * of Settings › Usage & costs, so the two show the same.
- */
+/** The usage page, a system app: an App Center tile (lib/system-apps.ts). */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
-import { usageSettingsPage } from "./settings-section";
 import { UsagePage } from "./usage-page";
 
 @Module({
@@ -24,20 +20,8 @@ import { UsagePage } from "./usage-page";
         app: { order: 40 },
       },
     ],
-    "SettingsModule.sections": [
-      {
-        id: "usage.settings",
-        key: "usage-overview",
-        group: "personal",
-        visibility: "everyone",
-        icon: "barChart",
-        order: 25,
-        category: "usage",
-      },
-    ],
   },
 })
 export class UsageModule {
   @Bind("usage.page") page = UsagePage;
-  @Bind("usage.settings") settingsPage = usageSettingsPage;
 }

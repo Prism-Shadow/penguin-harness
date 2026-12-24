@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-network-settings-stand-still.zh.md)
 
-On a slow connection, the upload and resource limits in Settings › Network moved down when the providers of the reachability test appeared. The test is now the last card on the page, so nothing moves.
+On a slow connection, the upload and resource limits in Settings › Server moved down when the providers of the reachability test appeared. The test is now the last card on the page, so nothing moves.
 
 ## Details
 

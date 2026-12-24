@@ -1,14 +1,13 @@
 /**
- * Settings › This device, in the desktop app's own window only: what belongs to the app on this
- * computer and is not synced with the account — the tray icon, the `penguin` command, and (from
- * the browser-automation plugin, through `SettingsSectionData.category`) which browser Agents use.
+ * What belongs to the desktop app on this computer and is not synced with the account: the tray
+ * icon and the `penguin` command (General & updates, in the desktop app's own window only).
  *
  * The tray icon is the shell's, so it is read from the shell rather than a store; anything the
  * shell has not told us reads as on, its own default. The switch answers the click and a refused
  * write snaps it back, saying why. Keeping the app in the tray when its window closes is the tray
- * menu's own check item, which the shell does not expose to the page; the footnote says where it
- * is. The `penguin` command's install is a host command (admins only, like every host command):
- * the row is there while the shell offers it.
+ * menu's own check item, which the shell does not expose to the page. The `penguin` command's
+ * install is a host command (admins only, like every host command): the row is there while the
+ * shell offers it.
  */
 import { useEffect, useState } from "react";
 import type { HostCommandOffer } from "@prismshadow/penguin-server/api";
@@ -22,7 +21,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import { DockIcon, TerminalIcon } from "kubai-icons-react/line";
-import { SettingsCard, SettingsRow, SettingsSwitchRow } from "./settings-kit";
+import { SettingsRow, SettingsSwitchRow } from "./settings-kit";
 
 /** The host command that installs the `penguin` command. */
 const INSTALL_CLI = "install-cli";
@@ -97,21 +96,5 @@ export function CliRow({ offer }: { offer: HostCommandOffer }) {
         {locale === "zh" ? offer.labelZh : offer.label}
       </Button>
     </SettingsRow>
-  );
-}
-
-export function DevicePage() {
-  const cli = useCliOffer();
-  return (
-    <>
-      <SettingsCard title={S.settingsPage.desktopCard} footnote={S.settingsPage.closeToTrayNote}>
-        <TrayIconRow />
-      </SettingsCard>
-      {cli !== null && (
-        <SettingsCard title={S.settingsPage.cli}>
-          <CliRow offer={cli} />
-        </SettingsCard>
-      )}
-    </>
   );
 }
