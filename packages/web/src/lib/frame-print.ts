@@ -141,12 +141,14 @@ export function copyForPrint(source: Document): HTMLElement {
 
 /** Puts `root` in place of what `doc` holds, once the styles and pictures in it have loaded. */
 async function show(doc: Document, root: HTMLElement): Promise<void> {
-  const waits = [
-    ...root.querySelectorAll('link[rel~="stylesheet"][href]:not([media="print"]):not([disabled])'),
-    ...root.querySelectorAll("img[src]"),
-  ].map(settled);
+  const sheets = Array.from(
+    root.querySelectorAll('link[rel~="stylesheet"][href]:not([media="print"]):not([disabled])'),
+    settled,
+  );
   doc.replaceChild(doc.adoptNode(root), doc.documentElement);
-  await atMost(Promise.all(waits));
+  // Decoded and not loaded: a picture the browser still holds may fire no event here.
+  const pictures = Array.from(doc.images, (img) => img.decode().catch(() => undefined));
+  await atMost(Promise.all([...sheets, ...pictures]));
 }
 
 /** Answers a page's own question for the system's dark mode with no. */

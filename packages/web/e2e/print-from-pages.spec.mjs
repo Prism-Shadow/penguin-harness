@@ -42,7 +42,7 @@ for (const colorScheme of ["light", "dark"])
   test(`an app's page prints as it stands, and light, in a ${colorScheme} app`, async ({
     page,
   }) => {
-    const user = `print-${colorScheme}`;
+    const user = `print_${colorScheme}`;
     await provisionAndLogin(page.request, user, "print-from-pages-1");
     await setAccountPrefs(page.request, { lang: "en" });
     await page.emulateMedia({ colorScheme });
@@ -123,6 +123,7 @@ for (const colorScheme of ["light", "dark"])
     await quotes.locator("#paid").check();
     await quotes.locator("#note").fill("Two lines\nof a note");
     const button = quotes.getByRole("button", { name: "Print" });
+    await expect(page.locator("html.dark")).toHaveCount(colorScheme === "dark" ? 1 : 0);
     const frames = await page.locator("iframe").count();
     await button.evaluate((el) => {
       el.click();
