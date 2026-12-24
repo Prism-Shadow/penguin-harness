@@ -351,7 +351,7 @@ function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<
     account,
     { getItem: rawGet },
     {
-      importing: rawGet(PREFS_IMPORTED_KEY) === null,
+      importing: !asked.has(PREFS_IMPORTED_KEY),
       pending: unsent,
     },
   );
@@ -376,11 +376,13 @@ function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<
 async function fetchImage(s: SyncState, asked: AskedCache): Promise<void> {
   try {
     const { image, imageId } = await api.getBackgroundImage();
-    // Signed out meanwhile, or an image picked here since: neither may be overwritten.
-    if (state !== s || s.prefs.has(BACKGROUND_IMAGE)) return;
-    if (changedSince(asked, BACKGROUND_IMAGE_KEY)) return;
-    rawSet(BACKGROUND_IMAGE_KEY, image);
-    rawSet(BACKGROUND_IMAGE_ID_KEY, image === null ? null : imageId);
+    // Signed out meanwhile, or an image picked since, here or in another window: neither may be
+    // overwritten. This window shows whichever image the cache now holds.
+    if (state !== s) return;
+    if (!unsentEdits(s).prefs.has(BACKGROUND_IMAGE) && !changedSince(asked, BACKGROUND_IMAGE_KEY)) {
+      rawSet(BACKGROUND_IMAGE_KEY, image);
+      rawSet(BACKGROUND_IMAGE_ID_KEY, image === null ? null : imageId);
+    }
     noteAccountApplied();
   } catch {
     // Not this time: the cached image stays, and the next sign-in compares again.
@@ -391,7 +393,7 @@ function applyDrafts(s: SyncState, account: Record<string, unknown>, asked: Aske
   const unsent = unsentEdits(s).drafts;
   const plan = planDrafts(account, cachedEntries(), {
     userId: s.userId,
-    importing: rawGet(draftsImportedKey(s.userId)) === null,
+    importing: !asked.has(draftsImportedKey(s.userId)),
     pending: unsent,
   });
   adopt(asked, plan.cache);

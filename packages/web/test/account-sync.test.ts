@@ -382,39 +382,63 @@ describe("two windows of one browser", () => {
     expect(server.prefs.themeId).toBe("modern");
   });
 
-  it("hands the browser's own values over when two windows sign in first together", async () => {
-    vi.useFakeTimers();
-    const store = stubLocalStorage(
-      memoryStorage({ [DRAFT]: text("from before"), "penguin.themeId": "geek" }),
-    );
-    const server = account({});
-    const answer = server.hold("GET /api/me/");
-    const both = [await openWindow(), await openWindow()].map((w) => w.startAccountSync("ann"));
-    answer();
-    await Promise.all(both);
-    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
-    expect(store.getItem(DRAFT)).toBe(text("from before"));
-    expect(server.drafts).toEqual({ "chat:p": { text: "from before" } });
-    expect(server.prefs).toEqual({ themeId: "geek" });
-  });
+  it.each([
+    ["at the same time", 0],
+    ["after the first has handed them over", PREF_FLUSH_MS],
+  ])(
+    "keeps the browser's own values when two windows sign in first, answered %s",
+    async (_, wait) => {
+      vi.useFakeTimers();
+      const store = stubLocalStorage(
+        memoryStorage({ [DRAFT]: text("from before"), "penguin.themeId": "geek" }),
+      );
+      const server = account({});
+      const opening: Array<[answer: () => void, opened: Promise<boolean>]> = [];
+      for (const w of [await openWindow(), await openWindow()]) {
+        const answer = server.hold("GET /api/me/");
+        opening.push([answer, w.startAccountSync("ann")]);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      for (const [answer] of opening) {
+        answer();
+        await vi.advanceTimersByTimeAsync(wait);
+      }
+      await Promise.all(opening.map(([, opened]) => opened));
+      await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+      expect(store.getItem(DRAFT)).toBe(text("from before"));
+      expect(store.getItem("penguin.themeId")).toBe("geek");
+      expect(server.drafts).toEqual({ "chat:p": { text: "from before" } });
+      expect(server.prefs).toEqual({ themeId: "geek" });
+    },
+  );
 
-  it("keeps a background image picked in one while the other fetches the account's", async () => {
-    const store = stubLocalStorage(memoryStorage(signedInBefore));
-    const server = account({});
-    const first = await openWindow();
-    await first.startAccountSync("ann");
+  it.each([
+    ["picked and sent", [PICKED], true],
+    ["picked and removed again", [PICKED, null], false],
+  ])(
+    "keeps and shows a background image %s in one while the other fetches the account's",
+    async (_, picks, sent) => {
+      const store = stubLocalStorage(memoryStorage(signedInBefore));
+      const server = account({});
+      const first = await openWindow();
+      await first.startAccountSync("ann");
 
-    server.prefs.backgroundImageId = "img-2";
-    const second = await openWindow();
-    const answer = server.hold("GET /api/me/background-image");
-    const opened = second.startAccountSync("ann");
-    await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
-    first.writeCached("penguin.background.image", PICKED);
-    await first.flushAccountSync();
-    answer();
-    await opened;
-    expect(store.getItem("penguin.background.image")).toBe(PICKED);
-  });
+      server.prefs.backgroundImageId = "img-2";
+      const second = await openWindow();
+      let shown: string | null = "nothing yet";
+      const answer = server.hold("GET /api/me/background-image");
+      const opened = second.startAccountSync("ann");
+      await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
+      second.subscribeAccountApplied(() => (shown = store.getItem("penguin.background.image")));
+      for (const image of picks) first.writeCached("penguin.background.image", image);
+      if (sent) await first.flushAccountSync();
+      answer();
+      await opened;
+      const kept = picks.at(-1) ?? null;
+      expect(store.getItem("penguin.background.image")).toBe(kept);
+      expect(shown).toBe(kept);
+    },
+  );
 
   it("takes only its own edits off the list of unsent ones", async () => {
     vi.useFakeTimers();
