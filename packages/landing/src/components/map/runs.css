@@ -1,0 +1,361 @@
+/**
+ * The drawing of how it runs. One grid of seven columns: a computer's files, its context and its
+ * approval, the internet in the middle, and the same mirrored for the remote machine. Thin lines
+ * on the page's ground; the loop is the one part drawn in ink.
+ */
+.runs {
+  --runs-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC",
+    monospace;
+  container-type: inline-size;
+  color: var(--map-ink);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* ---------- Routes ---------- */
+.runs-routes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.125rem;
+}
+.runs-routes > span {
+  color: var(--map-muted);
+}
+.runs-routes button {
+  padding: 0.125rem 0;
+  border-bottom: 1px solid var(--map-line-strong);
+}
+.runs-routes button:hover {
+  border-color: var(--map-ink);
+}
+.runs-routes button[aria-pressed="true"] {
+  border-color: var(--map-lit);
+  color: var(--map-lit-ink);
+  font-weight: 600;
+}
+.runs-lead {
+  min-height: 1.4em;
+  margin-top: 0.5rem;
+  color: var(--map-muted);
+}
+
+/* ---------- The grid ---------- */
+.runs-drawing {
+  position: relative;
+  display: grid;
+  margin-top: 1rem;
+  padding: 0 0.875rem 0.875rem;
+  grid-template-columns: 1fr 1.25fr 1fr 1.5fr 1fr 1.25fr 1fr;
+  grid-template-rows: auto auto auto auto auto auto auto;
+  column-gap: clamp(2.375rem, 4cqw, 4.5rem);
+  row-gap: 1.75rem;
+  align-items: center;
+}
+.runs-computer {
+  display: contents;
+}
+[data-on="here"] {
+  --files: 1;
+  --context: 2;
+  --near: 3;
+  --half: 1;
+  --loop: 2;
+}
+[data-on="there"] {
+  --files: 7;
+  --context: 6;
+  --near: 5;
+  --half: 5;
+  --loop: 5;
+}
+.runs-ways {
+  grid-area: 1 / 1 / 2 / 4;
+}
+[data-name="app"] {
+  grid-area: 1 / 4;
+}
+[data-name="platform"] {
+  grid-area: 2 / 4;
+}
+[data-name="model"] {
+  grid-area: 4 / 4;
+}
+.runs-frame {
+  grid-area: 2 / var(--half) / 8 / span 3;
+  align-self: stretch;
+  margin: 0 -0.875rem -0.875rem;
+}
+[data-name="schedule"] {
+  grid-area: 3 / var(--files);
+}
+[data-name="server"] {
+  grid-area: 3 / var(--loop) / 4 / span 2;
+}
+.runs-session {
+  grid-area: 4 / var(--loop) / 8 / span 2;
+  align-self: stretch;
+  margin: -0.5rem -0.5rem 0;
+}
+[data-name="state"] {
+  grid-area: 4 / var(--files);
+}
+[data-name="context"] {
+  grid-area: 4 / var(--context);
+}
+[data-name="compaction"] {
+  grid-area: 5 / var(--near);
+}
+[data-name="traces"] {
+  grid-area: 6 / var(--files);
+}
+[data-name="tools"] {
+  grid-area: 6 / var(--context);
+}
+[data-name="approval"] {
+  grid-area: 6 / var(--near);
+}
+
+/* ---------- Boxes and frames ---------- */
+.runs-frame {
+  border: 1px solid var(--map-line-strong);
+  border-radius: 4px;
+}
+.runs-frame > button {
+  padding: 0.5rem 0.75rem;
+  font-weight: 600;
+}
+[data-on="there"] .runs-frame {
+  text-align: right;
+}
+.runs-session {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0 0.5rem 0.25rem;
+  border: 1px dashed var(--map-line-strong);
+  border-radius: 4px;
+}
+.runs-session > button {
+  font-weight: 500;
+}
+.runs-session > small {
+  padding-bottom: 0.125rem;
+}
+.runs-box,
+.runs-ways {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--map-ink);
+  border-radius: 3px;
+  background: var(--map-land);
+  text-align: center;
+}
+.runs-box {
+  padding: 0.3125rem 0.375rem;
+}
+.runs-box > span {
+  display: block;
+  font-weight: 500;
+}
+.runs-drawing small {
+  display: block;
+  color: var(--map-muted);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  text-wrap: balance;
+  /* A list of names in Chinese breaks between two of them, not inside one. */
+  word-break: keep-all;
+}
+[data-name="server"] {
+  padding-block: 0.5rem;
+}
+[data-name="platform"] {
+  padding-block: 0.625rem;
+}
+/* Room for a number on the short lines below these. */
+:is([data-name="app"], .runs-ways, [data-name="server"], [data-name="schedule"]) {
+  margin-bottom: 0.75rem;
+}
+.runs-small {
+  justify-self: center;
+  padding: 0.125rem 0.5rem;
+  border-color: var(--map-line-strong);
+}
+/* A folder is a name in the tree, not a box. */
+.runs-file {
+  width: 100%;
+  max-width: 7.25rem;
+  padding: 0.125rem 0;
+  border-color: transparent;
+  text-align: left;
+}
+[data-on="here"] .runs-file {
+  justify-self: end;
+}
+.runs-file > span {
+  font-family: var(--runs-mono);
+  font-size: 0.75rem;
+}
+.runs-file > small::before {
+  content: "# ";
+}
+.runs-ways {
+  display: flex;
+  justify-content: space-evenly;
+}
+.runs-ways button {
+  flex: 1 1 auto;
+  padding: 0.3125rem 0.375rem;
+}
+.runs-ways button + button {
+  border-left: 1px solid var(--map-line-strong);
+}
+.runs-drawing button:enabled:hover {
+  color: var(--map-lit-ink);
+}
+.runs-drawing button[aria-pressed="true"] {
+  border-color: var(--map-lit);
+  color: var(--map-lit-ink);
+  box-shadow: 0 0 0 1px var(--map-lit);
+}
+
+/* ---------- Lines and numbers ---------- */
+.runs-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--map-muted);
+  pointer-events: none;
+}
+.runs-lines path {
+  fill: none;
+  stroke: currentColor;
+}
+.runs-lines [data-loop] {
+  color: var(--map-ink);
+  stroke-width: 1.75;
+}
+.runs-lines .runs-head {
+  fill: currentColor;
+  stroke: none;
+}
+.runs-lines .runs-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+.runs-number {
+  display: grid;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 999px;
+  background: var(--map-land);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.runs-marks .runs-number {
+  position: absolute;
+  translate: -50% -50%;
+}
+.runs-number i {
+  position: absolute;
+  bottom: 100%;
+  padding-bottom: 0.1875rem;
+  color: var(--map-muted);
+  font-style: normal;
+}
+
+/* What was pointed at stays strong, the rest steps back. */
+.runs-drawing :is([data-box], .runs-frame, g, .runs-number),
+.runs-steps li {
+  transition: opacity 120ms;
+}
+.runs-drawing :is([data-box], .runs-frame)[data-state="away"],
+.runs-steps li[data-state="away"] {
+  opacity: 0.35;
+}
+.runs-lines [data-state="away"] {
+  opacity: 0.18;
+}
+/* Not see-through: its line passes behind it. */
+.runs-marks [data-state="away"] {
+  border-color: var(--map-line);
+  color: color-mix(in srgb, var(--map-ink) 35%, var(--map-land));
+}
+.runs-lines [data-state="near"] {
+  color: var(--map-lit);
+  stroke-width: 1.75;
+}
+.runs :is(.runs-number[data-state="near"], [data-state="near"] .runs-number) {
+  border-color: var(--map-lit);
+  background: var(--map-lit);
+  color: var(--map-land);
+}
+
+/* ---------- The sentences ---------- */
+.runs-steps {
+  margin-top: 1.25rem;
+  columns: 3;
+  column-gap: 2rem;
+}
+.runs-steps li {
+  break-inside: avoid;
+}
+.runs-steps button {
+  display: flex;
+  width: 100%;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  text-align: left;
+}
+.runs-steps b {
+  margin-right: 0.5em;
+  font-weight: 600;
+}
+.runs-steps button:hover b,
+.runs-steps button[aria-pressed="true"] b {
+  color: var(--map-lit-ink);
+}
+
+/* ---------- As wide as the page lets it be ---------- */
+@container (min-width: 1640px) {
+  .runs-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34rem;
+    gap: 2.5rem;
+    align-items: start;
+  }
+  .runs-steps {
+    margin-top: 1rem;
+    columns: 1;
+  }
+}
+@container (max-width: 1179px) {
+  .runs-steps {
+    columns: 2;
+  }
+}
+/* Too narrow for two computers side by side: the numbered list says it all. */
+@container (max-width: 939px) {
+  .runs-drawing {
+    display: none;
+  }
+}
+@container (max-width: 639px) {
+  .runs-steps {
+    columns: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .runs * {
+    transition: none;
+  }
+}
