@@ -45,8 +45,8 @@ describe("surface levels", () => {
     expect(toast).not.toMatch(/pk-toast [^"]*\bshadow-lg\b/)
   })
 
-  it("an interactive card lifts from 4 to 8; a flat card has no shadow", () => {
-    expect(shadows(rule(".pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]"))).toEqual(["shadow-4", "hover:shadow-8", "active:shadow-4"])
+  it("no card has a shadow, one that acts included", () => {
+    expect(shadows(rule(".pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive]"))).toEqual(["shadow-none"])
     expect(shadows(rule(".pk-card"))).toEqual([])
   })
 
