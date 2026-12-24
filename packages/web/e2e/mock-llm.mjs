@@ -26,7 +26,7 @@
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
  *  - "long reply test" -> a reply of 300 parts at once (headings, prose, lists, code), then one more
- *    part each 200ms for ~40s (reply-parts.spec leaves it and comes back)
+ *    part each 200ms for ~2min (reply-parts.spec leaves it and comes back)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
  *    that conversation; with "without an end" until it is stopped (scroll-follow-bounce.spec
  *    wheels up while each reply streams)
@@ -836,7 +836,7 @@ const server = http.createServer((req, res) => {
         if (res.destroyed) return;
         n += 1;
         say(part(n));
-        if (n < 500) return void setTimeout(tick, 200);
+        if (n < 900) return void setTimeout(tick, 200);
         sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
         messageStop(res, "end_turn", 80);
       };

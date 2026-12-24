@@ -189,6 +189,7 @@ test("the line is kept when find is opened or closed meanwhile", async ({ page }
   expect.soft(await lineNow(), "left with find closed, back with it open").toBe(closed);
 
   await leave(page, other);
+  await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.press("Escape");
   await row(page, id).click();
   await expect(page.locator(SPACER)).not.toHaveCount(0);
@@ -334,12 +335,15 @@ test("select all, find and the button in the gap reach the whole reply", async (
   const words = page.locator(`${VIEW} [data-slot="markdown"] p`);
   const plain = page.getByRole("menuitem", { name: /复制为纯文本|Copy as plain text/ });
   // The view follows its end: a menu opens on a text that stands still.
-  await page.locator(VIEW).hover();
-  await page.mouse.wheel(0, -300);
-  await page.waitForTimeout(500);
-  await expect(page.locator(SPACER)).not.toHaveCount(0);
+  const standStill = async () => {
+    await page.locator(VIEW).hover();
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(500);
+    await expect(page.locator(SPACER)).not.toHaveCount(0);
+  };
   const inView = () =>
     words.evaluateAll((all) => all.findIndex((p) => p.getBoundingClientRect().top > 250));
+  await standStill();
   await words.nth(await inView()).click({ button: "right" });
   await page.waitForTimeout(1500);
   await expect(plain, "the menu stays").toBeVisible();
@@ -354,13 +358,14 @@ test("select all, find and the button in the gap reach the whole reply", async (
     .toEqual([]);
 
   await back();
+  await standStill();
   // From the reply's beginning, over the gap, to a line on the screen.
-  await page.evaluate((view) => {
-    const reply = document.querySelector(`${view} [data-slot="markdown"]`);
-    const to = [...reply.querySelectorAll("p")].at(-2).firstChild;
-    document.getSelection().setBaseAndExtent(reply, 0, to, 5);
-  }, VIEW);
-  await words.nth(-2).click({ button: "right", position: { x: 4, y: 8 } });
+  const to = words.nth(await inView());
+  await to.evaluate((p) => {
+    const reply = p.closest('[data-slot="markdown"]');
+    document.getSelection().setBaseAndExtent(reply, 0, p, p.childNodes.length);
+  });
+  await to.click({ button: "right", position: { x: 60, y: 8 } });
   await page
     .getByRole("menuitem", { name: /^(复制|Copy)(?!为| as)/ })
     .first()
