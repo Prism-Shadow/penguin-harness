@@ -202,20 +202,6 @@ Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
-<a href="https://base-ui.com/react/components/field" target="_blank" rel="noreferrer">
-  <TraceLine>
-    <TraceTitle>
-      Field | base-ui.com
-      <span className="sr-only"> (opens in a new tab)</span>
-    </TraceTitle>
-    <TraceIcon>
-      <ArrowUpRightIcon />
-    </TraceIcon>
-  </TraceLine>
-</a>
-```
-
 ## Dialog
 
 Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return.
@@ -224,20 +210,6 @@ Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Es
   name="trace-dialog"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers
-<Dialog>
-  <DialogTrigger>
-    <TraceLine>
-      <TraceTitle>Searched the web for prompt caching</TraceTitle>
-      <TraceIcon>
-        <ChevronRightIcon />
-      </TraceIcon>
-    </TraceLine>
-  </DialogTrigger>
-  <DialogContent>…</DialogContent>
-</Dialog>
-```
 
 ## Sheet
 

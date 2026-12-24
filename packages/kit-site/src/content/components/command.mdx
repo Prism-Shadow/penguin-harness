@@ -11,7 +11,7 @@ links:
 <ComponentPreview
   name="command-demo"
   align="start"
-  previewClassName="h-[24.5rem]"
+  previewClassName="h-98"
 />
 
 ## About
@@ -61,24 +61,6 @@ import {
 ## Dialog
 
 Put `CommandInput` and `CommandList` straight inside `CommandDialog`. To pass `Command` props such as `filter` or `loop`, wrap the input and list in your own `<Command>`.
-
-```tsx showLineNumbers
-export function CommandMenu() {
-  const [open, setOpen] = React.useState(false)
-
-  return (
-    <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder="Type a command or search…" />
-      <CommandList>
-        <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Suggestions">
-          <CommandItem onSelect={() => setOpen(false)}>New chat</CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
-  )
-}
-```
 
 <ComponentPreview name="command-dialog" />
 

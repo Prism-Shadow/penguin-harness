@@ -140,7 +140,7 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
  */
 const frames = {
   window: "h-96 max-w-3xl",
-  phone: "h-120 max-w-sm",
+  phone: "h-140 max-w-sm",
   /** As high as the demo: one bar and what stands under it. */
   strip: "max-w-3xl",
 }
@@ -150,6 +150,7 @@ export function ComponentPreview({
   className,
   previewClassName,
   frame,
+  width,
   align = "center",
   type,
   direction,
@@ -163,6 +164,8 @@ export function ComponentPreview({
   previewClassName?: string
   /** Draws a small window round the demo. */
   frame?: keyof typeof frames
+  /** Holds a demo that fills its place, such as a field, to a readable width. */
+  width?: "xs" | "sm"
   align?: "center" | "start" | "end"
   /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
   type?: "block"
@@ -187,7 +190,11 @@ export function ComponentPreview({
   // Loading, sr-only labels) alike, and the stage says so in `lang`, so a screen reader reads a demo
   // in one voice. Component names and the source under View Code stay English.
   const demo = frame ? (
-    <div className={cn("bg-background relative isolate flex w-full flex-col overflow-hidden rounded-xl border contain-layout", frames[frame])} data-preview-window={frame}>
+    <div className={cn("kit-preview-window", frames[frame])} data-preview-window={frame}>
+      <ExampleView name={name} />
+    </div>
+  ) : width ? (
+    <div className={cn("w-full", width === "xs" ? "max-w-xs" : "max-w-sm")}>
       <ExampleView name={name} />
     </div>
   ) : (
