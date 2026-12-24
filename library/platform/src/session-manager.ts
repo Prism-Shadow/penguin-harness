@@ -1761,8 +1761,11 @@ export class SessionManager {
         });
         return { sessionId: entry.sessionId, queued: true };
       }
+      // An idle Session whose queue has not drained yet counts as busy here too, so that this
+      // message cannot overtake the ones sent before it.
+      const waiting = entry.status === "idle" && entry.followUps.length > 0;
       if (
-        (entry.status !== "idle" || hostedRunning || entry.queuedModel) &&
+        (entry.status !== "idle" || hostedRunning || entry.queuedModel || waiting) &&
         (opts?.queueIfBusy || opts?.steerIfBusy)
       ) {
         this.assertQueueRoom(entry);
@@ -1780,6 +1783,8 @@ export class SessionManager {
         // Re-publish the current state so subscribers pick up the new queued count (the
         // input itself is published when the follow-up actually starts).
         this.publishState(entry, this.statusOf(entry.sessionId));
+        // Nothing else is certain to start an idle Session's queue again.
+        if (waiting) void this.state.current?.startQueuedFollowUp(entry.sessionId);
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
@@ -3160,12 +3165,14 @@ export class SessionManager {
       // Built before the last credential change: discard once idle and fall through to a
       // fresh load (resume re-reads the Project config). A busy entry is returned as-is — the
       // in-flight run keeps its values and assertIdle rejects the new Task anyway;
-      // it is rebuilt on the first access after it finishes.
+      // it is rebuilt on the first access after it finishes. One with messages still in its
+      // queue is kept too: they are held nowhere else.
       if (
         existing.status !== "idle" ||
         existing.running !== null ||
         existing.approvals.size !== 0 ||
-        existing.queuedModel
+        existing.queuedModel ||
+        existing.followUps.length > 0
       ) {
         return existing;
       }

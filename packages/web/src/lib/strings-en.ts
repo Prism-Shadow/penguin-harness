@@ -4819,6 +4819,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptAlreadySent: "That message already went out; there is nothing to interrupt.",
     followUpPlaceholder: "Queue as the next message — sent automatically when this run finishes",
     followUpPlaceholderShort: "Queue as the next message…",
+    /** Placeholder while the context is being compacted: a message queues, whatever the mid-run send mode. */
+    compactingPlaceholder:
+      "Queue as the next message — sent automatically when the compaction ends",
     followUpSend: "Queue as the next message",
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) =>
@@ -4826,6 +4829,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
     followUpQueuedItem: (content: string) =>
       `Follow-up queued — sent when this run finishes: ${content}`,
+    /** The same line while the context is being compacted. */
+    compactingQueuedItem: (content: string) =>
+      `Follow-up queued — sent when the compaction ends: ${content}`,
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */

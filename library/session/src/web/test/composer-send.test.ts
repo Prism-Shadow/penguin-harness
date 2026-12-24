@@ -1,7 +1,8 @@
 /**
- * midRunAction: what the composer's single action button does while a Task is running.
+ * midRunAction: what the composer's single action button does while a Task is running or the
+ * context is being compacted.
  *
- * The case this file exists for is the last describe below — a draft the mid-run channels
+ * The case this file exists for is Stop as the fallthrough — a draft the mid-run channels
  * refuse must still leave Stop. That failed twice in a row when the rule lived inline in
  * ChatInput and was written as "Stop when the composer is empty": an unsendable draft is not
  * empty, so Stop vanished behind a Send that could never enable, and the only way to abort was
@@ -11,11 +12,13 @@ import { describe, expect, it } from "vitest";
 import {
   isStopAction,
   midRunAction,
+  textAfterSend,
   type MidRunComposerState,
 } from "@prismshadow/penguin-library-session/web/chat/composer-send";
 
 /** An active session with every channel wired, steer mode, and a one-line text draft. */
 const BASE: MidRunComposerState = {
+  compacting: false,
   sending: false,
   goalOn: false,
   canSteerChannel: true,
@@ -127,33 +130,66 @@ describe("midRunAction — a send already in flight", () => {
   });
 });
 
-describe("isStopAction — which session states offer Stop at all", () => {
-  it("offers Stop for the whole of a compaction, whatever the composer holds", () => {
-    // The regression this pins: a compacting Session is not `running`, so a gate written as
-    // `running && midRun === "stop"` fell through to the Send branch — which canSend disables
-    // while compacting. The result was a dead button where Stop belonged and no way to
-    // interrupt a compaction from the composer (the server has always accepted the abort).
-    expect(isStopAction("compacting", "stop")).toBe(true);
-    // A draft does not buy the button back: neither send channel is open while compacting,
-    // so every mid-run face still resolves to Stop.
-    expect(isStopAction("compacting", "steer")).toBe(true);
-    expect(isStopAction("compacting", "queue")).toBe(true);
-    expect(isStopAction("compacting", "interrupt")).toBe(true);
-    expect(isStopAction("compacting", "disabled")).toBe(true);
+describe("while the context is being compacted", () => {
+  const compacting = (over: Partial<MidRunComposerState> = {}) =>
+    act({ compacting: true, ...over });
+
+  it("a message queues, whatever the remembered send mode", () => {
+    expect(compacting()).toBe("queue");
+    expect(compacting({ followUpMode: true })).toBe("queue");
+    expect(compacting({ interruptMode: true })).toBe("queue");
   });
 
-  it("keeps the running rules exactly as they were: Stop only where the draft has nowhere to go", () => {
-    expect(isStopAction("running", "stop")).toBe(true);
-    expect(isStopAction("running", "steer")).toBe(false);
-    expect(isStopAction("running", "queue")).toBe(false);
-    expect(isStopAction("running", "interrupt")).toBe(false);
-    // A send in flight must not turn into an abort on the next click.
-    expect(isStopAction("running", "disabled")).toBe(false);
+  it("queues whatever the message is made of", () => {
+    expect(compacting({ ...EMPTY, hasContent: true })).toBe("queue");
+    expect(compacting({ ...EMPTY, hasContent: true, hasImages: true })).toBe("queue");
+    expect(compacting({ ...EMPTY, hasContent: true, hasFiles: true })).toBe("queue");
   });
+
+  it("leaves Stop where there is nothing to queue", () => {
+    expect(compacting(EMPTY)).toBe("stop");
+    expect(compacting({ goalOn: true })).toBe("stop");
+    expect(compacting({ hasPendingModel: true, stagedRoute: "blocked" })).toBe("stop");
+    expect(compacting({ canQueueChannel: false })).toBe("stop");
+  });
+
+  it("is inert while a send is in flight: that click must not abort the compaction", () => {
+    expect(compacting({ sending: true })).toBe("disabled");
+  });
+});
+
+describe("isStopAction — which session states offer Stop at all", () => {
+  it.each(["running", "compacting"] as const)(
+    "offers Stop while %s only where the draft has nowhere to go",
+    (status) => {
+      expect(isStopAction(status, "stop")).toBe(true);
+      expect(isStopAction(status, "steer")).toBe(false);
+      expect(isStopAction(status, "queue")).toBe(false);
+      expect(isStopAction(status, "interrupt")).toBe(false);
+      // A send in flight must not turn into an abort on the next click.
+      expect(isStopAction(status, "disabled")).toBe(false);
+    },
+  );
 
   it("never offers Stop when idle: there is nothing to stop", () => {
     expect(isStopAction("idle", "stop")).toBe(false);
     expect(isStopAction("idle", "steer")).toBe(false);
     expect(isStopAction("idle", "disabled")).toBe(false);
+  });
+});
+
+describe("textAfterSend — what the box holds once the server took the message", () => {
+  it("empties a box nobody typed in meanwhile", () => {
+    expect(textAfterSend("first question", "first question")).toBe("");
+  });
+
+  it("keeps what was typed behind the message while it was on its way", () => {
+    expect(textAfterSend("first question", "first question\nand a second")).toBe("and a second");
+  });
+
+  it("keeps a new message typed in its place", () => {
+    expect(textAfterSend("first question", "second question")).toBe("second question");
+    // A message of Skills alone has no text of its own.
+    expect(textAfterSend("", "second question")).toBe("second question");
   });
 });

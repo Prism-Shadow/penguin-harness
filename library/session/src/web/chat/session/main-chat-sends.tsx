@@ -45,9 +45,12 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       try {
         // No thinking level rides a task: the level belongs to the model context (pinned on
         // the Session through PATCH, see applyTurnThinkingLevel).
+        // The page believes the Session idle; a compaction or a Task may have started meanwhile
+        // (another tab, a schedule). The message then waits its turn instead of being refused.
+        // A goal never queues.
         const res = await api.postTask(selected.sessionId, {
           input,
-          ...(goal ? { goal } : promptHooksField(switchesOn)),
+          ...(goal ? { goal } : { queueIfBusy: true, ...promptHooksField(switchesOn) }),
         });
         discardSessionDraft();
         await syncHealedSessionId(selected.sessionId, res.sessionId);
