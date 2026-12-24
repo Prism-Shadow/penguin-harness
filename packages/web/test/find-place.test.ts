@@ -11,6 +11,7 @@
  *   longer has it gives nothing.
  * - Given a line deep in a long group that folds, what stands after the group keeps its place in
  *   every frame, until the group's head has come to where it was seen; from then on the head does.
+ *   A group that ends below the screen holds nothing: the view goes to its head at once.
  */
 import { act, createElement as h, useRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,6 +19,7 @@ import { revealCollapsedIn, useRegionRevealed } from "../src/lib/find-expand";
 import {
   driftOf,
   lineAgain,
+  readingLine,
   saveLine,
 } from "@prismshadow/penguin-library-session/web/chat/reading-line";
 import { mount, unmountAll } from "./helpers/dom";
@@ -96,9 +98,14 @@ describe("the line a reader was at", () => {
     at(scroller, () => [0, 500]);
     at(fold, () => [-scrolled, height]);
     at(head, () => [-scrolled, 20]);
-    // Open, the head sticks at the top; the group ends 100 further down.
-    const held = { line, top: 60, groups: [{ fold, head, top: 0, bottom: 100 }] };
+    // Open, the head sticks at the top; the group ends 100 further down, or below the screen.
+    at(line, () => [60, 20]);
+    const held = readingLine(scroller, line)!;
+    expect(held.groups).toMatchObject([{ top: 0, bottom: 100 }]);
+    height = 2600;
+    const long = readingLine(scroller, line)!;
     head.setAttribute("aria-expanded", "false");
+    expect(driftOf(scroller, long)).toBe(-2000);
     const ends = [2100, 2060, 1200, 300, 100, 60, 20].map((now) => {
       height = now;
       scrolled += driftOf(scroller, held)!;

@@ -5,7 +5,8 @@
  *
  * - A line inside a group that has folded is gone. The head of that group stands for it, where the
  *   reader last saw it: at the top edge if it was above, since an open group's head sticks there.
- *   It gets there as the group folds, and until then what comes after the group stands still.
+ *   With the group's end on screen it gets there as the group folds, and until then what comes
+ *   after the group stands still.
  * - A head that sticks says nothing about where the text is, so it is never the line itself.
  */
 
@@ -27,7 +28,10 @@ export interface ReadingLine {
   line: Element;
   /** Its top edge, from that of the transcript. */
   top: number;
-  /** The groups it is in, the outermost first, each with the place on screen of its head and its end. */
+  /**
+   * The groups it is in, the outermost first, each with the place on screen of its head and of its
+   * end: Infinity for an end below the screen, which nobody sees and nothing is held by.
+   */
   groups: ReadonlyArray<{ fold: Element; head: Element; top: number; bottom: number }>;
 }
 
@@ -59,7 +63,8 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
     const head = headOf(fold);
     if (head !== null) {
       const top = Math.max(0, topIn(scroller, head));
-      groups.unshift({ fold, head, top, bottom: bottomIn(scroller, fold) });
+      const end = bottomIn(scroller, fold);
+      groups.unshift({ fold, head, top, bottom: end < screen.height ? end : Infinity });
     }
   }
   return { line, top: topIn(scroller, line), groups };
@@ -74,8 +79,8 @@ export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): 
   if (folded !== undefined) {
     const { fold, head, top: seen, bottom } = folded;
     const drift = topIn(scroller, head) - seen;
-    // Still above its place, with rows between: going to it at once would show the group from its
-    // start, and all of it would fold past.
+    // Still above its place, with the group's end on screen: going to it at once would throw what
+    // comes after the group off the screen, and bring it back as the group folds.
     return drift < 0 ? Math.max(drift, bottomIn(scroller, fold) - bottom) : drift;
   }
   return line.isConnected ? topIn(scroller, line) - top : null;
