@@ -688,8 +688,9 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
   const wsTab = toolTab(bottom, "workspace");
   const picture = page.locator(".pk-drag-picture");
   const landing = page.getByTestId("dock-landing");
-  const lift = async () => {
-    const tab = await wsTab.boundingBox();
+  const layer = (el) => el.evaluate((node) => Number(getComputedStyle(node).zIndex));
+  const lift = async (from = wsTab) => {
+    const tab = await from.boundingBox();
     await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
     await page.mouse.down();
     await page.mouse.move(tab.x + tab.width / 2 - 40, tab.y - 60, { steps: 5 });
@@ -700,6 +701,8 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
   await expect(landing).toHaveText("移到右侧");
   await expect(landing).not.toHaveAttribute("data-over");
   await expect(picture).toContainText("文件");
+  // The place is drawn under the thing in the hand, not over it.
+  expect(await layer(landing)).toBeLessThan(await layer(page.locator(".pk-drag-layer")));
   // Let go outside it, or given up with Escape over it, everything stays.
   await page.mouse.up();
   await expect(landing).toHaveCount(0);
@@ -729,6 +732,17 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
       return Math.max(...["x", "y", "width", "height"].map((k) => Math.abs(box[k] - place[k])));
     })
     .toBeLessThanOrEqual(1);
+
+  // A dock's only tab takes its dock along: the strip it was dragged from leaves the page.
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const beside = await lift(bottom.locator(traceTab));
+  await page.mouse.move(beside.x + 40, beside.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(dockAt(page, "bottom")).toHaveCount(0);
+  await expect(dockAt(page, "right").locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("sizes and the arrangement survive a reload; hidden stays hidden", async ({ page }) => {

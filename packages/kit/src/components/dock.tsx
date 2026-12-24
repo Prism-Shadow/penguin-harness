@@ -529,7 +529,8 @@ function DockResizeHandle({
 /**
  * Where a dragged tab, or a whole dock, will stand: drawn over the page in the size the dock will
  * have there, for as long as the drag lasts (`useDrag`). An outline and a word say what letting go
- * does, and the page stays readable; it fills while the pointer is `over` it. It takes no pointer events: compare the pointer with `box`.
+ * does, and the page stays readable; it fills while the pointer is `over` it. It lies
+ * just under what the hand holds, and takes no pointer events: compare the pointer with `box`.
  */
 function DockDropTarget({
   className,
@@ -549,7 +550,7 @@ function DockDropTarget({
       aria-hidden
       data-slot="dock-drop-target"
       data-over={over ? "" : undefined}
-      className={cn("group/dock-drop pointer-events-none fixed z-drag-preview p-2 motion-safe:animate-in motion-safe:fade-in-0", className)}
+      className={cn("group/dock-drop pointer-events-none fixed z-[calc(var(--layer-drag-preview,140)-1)] p-2 motion-safe:animate-in motion-safe:fade-in-0", className)}
       style={{ ...box, ...style }}
       {...props}
     >

@@ -181,7 +181,6 @@
 @source inline("bg-[Canvas]");
 @source inline("bg-accent");
 @source inline("bg-background");
-@source inline("bg-background/70");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
@@ -201,8 +200,8 @@
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
+@source inline("border-foreground/20");
 @source inline("border-l");
-@source inline("border-ring/40");
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("bottom-3");
@@ -485,8 +484,6 @@
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
 @source inline("group-data-over/dock-drop:bg-ring/15");
 @source inline("group-data-over/dock-drop:border-ring");
-@source inline("group-data-over/dock-drop:border-solid");
-@source inline("group-data-over/dock-drop:text-foreground");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
@@ -671,6 +668,7 @@
 @source inline("p-2");
 @source inline("p-3");
 @source inline("p-4");
+@source inline("p-6");
 @source inline("p-px");
 @source inline("pb-1");
 @source inline("pb-1.5");
@@ -694,8 +692,10 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-1.5");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
@@ -713,6 +713,7 @@
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
+@source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
@@ -743,6 +744,7 @@
 @source inline("self-end");
 @source inline("self-start");
 @source inline("self-stretch");
+@source inline("shadow-16");
 @source inline("shadow-8");
 @source inline("shadow-none");
 @source inline("shrink");
