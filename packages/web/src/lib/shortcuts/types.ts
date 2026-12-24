@@ -44,7 +44,8 @@ export type CommandId =
   | "terminal.new"
   | "terminal.close"
   | "editor.save"
-  | "settings.open";
+  | "settings.open"
+  | "appearance.reset";
 
 /**
  * One key combination. `code` is the `KeyboardEvent.code` of the non-modifier key ("KeyW",

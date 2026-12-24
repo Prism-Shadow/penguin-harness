@@ -27,6 +27,9 @@ import { cjk } from "./zh-spacing";
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
 
+/** What the text of a theme stands on. */
+const groundNames = { main: "主区", sidebar: "侧栏", card: "卡片" };
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -592,6 +595,7 @@ export const zh = {
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
       "settings.open": "打开设置",
+      "appearance.reset": "恢复默认外观",
     },
     groups: {
       general: "通用",
@@ -916,6 +920,7 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
+      "appearance.reset": "主题、强调色和字体回到默认，自定义主题会保留。",
       "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
       "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
       "notice.undo": "出现带“撤销”的提示时可用。",
@@ -1325,6 +1330,79 @@ export const zh = {
     themePackFailed: (name: string, shown: string) =>
       `「${name}」的样式没能加载，当前显示「${shown}」。`,
     /** Settings → Appearance, the theme-pack group: every pack this server offers. */
+    customize: {
+      title: "自定义主题",
+      info: "只存你改过的，其余跟随原主题。",
+      start: "自定义",
+      startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
+      mine: (base: string) => `我的，基于${base}`,
+      row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
+      edit: "编辑",
+      copy: "另存一份",
+      copyName: (name: string, n: number) => (n === 1 ? `${name} 副本` : `${name} 副本 ${n}`),
+      remove: "删除",
+      removeTitle: (name: string) => `删除“${name}”？`,
+      removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
+      exportTheme: "导出",
+      importTheme: "导入主题",
+      importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
+      imported: (name: string) => `已导入“${name}”`,
+      importedPartly: (name: string, count: number, parts: string) =>
+        `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
+      importFailed: "这不是主题文件。",
+      full: (max: number) => `最多保存 ${max} 个主题，请先删除一个。`,
+      preview: (base: string) => `正在编辑的主题，基于${base}`,
+      basedOn: (base: string) => `基于“${base}”，没改的跟随它。`,
+      colors: "颜色",
+      editing: "正在改",
+      color: { accent: "强调色", main: "主区", sidebar: "侧栏", text: "文字" },
+      colorInfo: {
+        accent: "按钮、开关和选中的内容",
+        main: "对话和页面的底色",
+        sidebar: "侧栏和窗口边缘",
+        text: "次要文字和分隔线跟着它变",
+      },
+      matched: "强调色已按另一种明暗自动配好。",
+      textFaint: (ratio: number, on: keyof typeof groundNames) =>
+        ratio < 3
+          ? `文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以只在预览里显示。`
+          : `文字和${groundNames[on]}的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+      notReadable: (mode: "light" | "dark", ratio: number, on: keyof typeof groundNames) =>
+        `没有保存：${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清。`,
+      notShown: (
+        mode: "light" | "dark",
+        ratio: number,
+        on: keyof typeof groundNames,
+        base: string,
+      ) =>
+        `${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以显示的是“${base}”的颜色。`,
+      accentFaint: (ratio: number) =>
+        `强调色和主区的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+      adjust: "自动调整",
+      themeFont: (name: string) => `随主题：${name}`,
+      covered: "“外观”里选的字体盖过了这里。",
+      uncover: "改回随主题",
+      accentCovered: "“外观”里选的强调色盖过了这里。",
+      change: "更换",
+      changeFont: (kind: string) => `更换${kind}`,
+      shape: "形状与间距",
+      radius: "圆角",
+      asTheme: "随主题",
+      spacing: "间距",
+      spacingInfo: "按钮、列表行和卡片一起变。",
+      compact: "紧凑",
+      standard: "标准",
+      roomy: "宽松",
+      reset: (name: string) => `${name}恢复主题原值`,
+      resetAll: "全部重置",
+      bringBack: "恢复改动",
+      name: "名称",
+      nameTitle: "给主题取个名字",
+      nameNeeded: "请输入 1 到 40 个字的名称。",
+      nameTaken: "已经有这个名称的主题。",
+      saveFailed: "没有保存：浏览器的存储空间不够。",
+      saved: (name: string) => `已保存“${name}”`,
+    },
     themePacks: {
       title: "主题包",
       /** The row that opens the packs' own page, as an admin and as a member may use it. */

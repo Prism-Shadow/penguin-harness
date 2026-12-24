@@ -201,7 +201,7 @@ export interface WorkbenchTheme {
 
 interface AppRoot {
   classList: { contains(token: string): boolean };
-  style: { fontSize: string };
+  style: ArrayLike<string> & { fontSize: string; getPropertyValue(name: string): string };
   getAttribute(name: string): string | null;
 }
 
@@ -275,6 +275,11 @@ function appearanceKey(root: AppRoot): string {
     root.classList.contains("dark") ? "dark" : "light",
     ...WORKBENCH_THEME_ATTRS.map((name) => root.getAttribute(name) ?? ""),
     root.style.fontSize,
+    // A theme of the reader's own is values on the root.
+    Array.from(root.style)
+      .filter((name) => name.startsWith("--ui-"))
+      .map((name) => root.style.getPropertyValue(name))
+      .join(),
   ].join("|");
 }
 

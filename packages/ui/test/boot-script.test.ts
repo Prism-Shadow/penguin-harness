@@ -56,7 +56,11 @@ import { WEB_DIR } from "./helpers/paths";
 
 /** The attributes the script and the provider write, captured from a stand-in `<html>`. */
 interface FakeRoot {
-  classList: { add(name: string): void; toggle(name: string, on: boolean): void };
+  classList: {
+    add(name: string): void;
+    toggle(name: string, on: boolean): void;
+    contains(name: string): boolean;
+  };
   dataset: Record<string, string | undefined>;
   style: {
     fontSize?: string;
@@ -77,6 +81,7 @@ function fakeRoot(): FakeRoot {
     classList: {
       add: (name) => void classes.add(name),
       toggle: (name, on) => void (on ? classes.add(name) : classes.delete(name)),
+      contains: (name) => classes.has(name),
     },
     dataset: {},
     style: {
@@ -552,6 +557,68 @@ describe("the reader's own fonts", () => {
           expect(css).toBe(read !== undefined ? ownFontFace(kind, read) : "");
         }
     expect(bootWith({ [THEME_STORAGE_KEYS.ownFonts]: "{broken" }).css).toBe("");
+  });
+});
+
+describe("a theme of the reader's own", () => {
+  function bootWith(stored: Record<string, string | null>) {
+    const root = fakeRoot();
+    context.document = {
+      documentElement: root,
+      createElement: () => ({ textContent: "", setAttribute: () => undefined }),
+      head: { appendChild: () => undefined },
+    };
+    context.localStorage = fakeStorage(stored);
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return root;
+  }
+  const paint = JSON.stringify({
+    light: {
+      "--ui-accent": "#1f7a4d",
+      "--ui-shell-field": "#cfe0d2",
+      "--ui-radius-md": "0.5rem",
+      "--ui-fg": "url(//x)",
+      background: "#ffffff",
+    },
+    dark: { "--ui-accent": "#7fd6a4" },
+    fonts: { latin: { name: "Georgia", scale: 100 } },
+  });
+  const worn = {
+    [THEME_STORAGE_KEYS.ownTheme]: "moss0001",
+    [THEME_STORAGE_KEYS.ownThemePaint]: paint,
+  };
+
+  it("paints its values of the shown mode in the first frame, and only values", () => {
+    const light = bootWith(worn);
+    expect([...light.properties]).toEqual([
+      ["--ui-accent", "#1f7a4d"],
+      ["--ui-shell-field", "#cfe0d2"],
+      ["--ui-radius-md", "0.5rem"],
+    ]);
+    expect(light.dataset.fontLatin).toBe("own");
+    const dark = bootWith({ ...worn, [THEME_STORAGE_KEYS.mode]: "dark" });
+    expect([...dark.properties]).toEqual([["--ui-accent", "#7fd6a4"]]);
+  });
+
+  it("gives way to an accent and a font chosen for every theme", () => {
+    const root = bootWith({
+      ...worn,
+      [THEME_STORAGE_KEYS.accent]: "blue",
+      [THEME_STORAGE_KEYS.fontLatin]: "system",
+    });
+    expect(root.properties.has("--ui-accent")).toBe(false);
+    expect(root.properties.has("--ui-shell-field")).toBe(true);
+    expect(root.dataset.fontLatin).toBe("system");
+  });
+
+  it("paints nothing when none shows, or when what is kept can't be read", () => {
+    expect(bootWith({ [THEME_STORAGE_KEYS.ownThemePaint]: paint }).properties.size).toBe(0);
+    for (const broken of ["{", "null", "[]", "7"]) {
+      const root = bootWith({ ...worn, [THEME_STORAGE_KEYS.ownThemePaint]: broken });
+      expect(root.properties.size).toBe(0);
+      expect(root.dataset.theme).toBeDefined();
+    }
   });
 });
 

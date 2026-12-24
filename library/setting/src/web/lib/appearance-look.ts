@@ -5,7 +5,7 @@
  * state/background.tsx); this adds only the memory.
  */
 import { useMemo, useRef, useState } from "react";
-import { useBackground, useTheme } from "@prismshadow/penguin-web/internal";
+import { themesWithoutFonts, useBackground, useTheme } from "@prismshadow/penguin-web/internal";
 import type { OwnFonts } from "@prismshadow/penguin-ui/boot";
 import { remember, toRestore, type Before } from "./look-undo";
 
@@ -17,6 +17,7 @@ export type Look = Pick<
   | "mode"
   | "themeId"
   | "accent"
+  | "ownThemes"
   | "textSize"
   | "fontLatin"
   | "fontCjk"
@@ -24,6 +25,8 @@ export type Look = Pick<
   | "ownFonts"
   | "terminalMode"
 > & {
+  /** The id of the own theme that shows; `themeId` is its base then. */
+  ownTheme: string | null;
   /** The reader's own picture; which one shows is the background's `picture`. */
   image: Background["own"];
   background: Background["settings"];
@@ -63,11 +66,24 @@ export function useLook(): {
 } {
   const theme = useTheme();
   const { own, settings, setImage, setSettings } = useBackground();
-  const { mode, themeId, accent, textSize, fontLatin, fontCjk, fontMono, ownFonts, terminalMode } =
-    theme;
+  const {
+    mode,
+    themeId,
+    ownThemes,
+    ownTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    terminalMode,
+  } = theme;
   const look: Look = {
     mode,
     themeId,
+    ownThemes,
+    ownTheme: ownTheme?.id ?? null,
     accent,
     textSize,
     fontLatin,
@@ -85,6 +101,8 @@ export function useLook(): {
   const {
     setMode,
     setThemeId,
+    setOwnThemes,
+    setOwnTheme,
     setAccent,
     setTextSize,
     setFontLatin,
@@ -96,6 +114,8 @@ export function useLook(): {
   const plain: LookSetters = {
     mode: setMode,
     themeId: setThemeId,
+    ownThemes: setOwnThemes,
+    ownTheme: setOwnTheme,
     accent: setAccent,
     textSize: setTextSize,
     fontLatin: setFontLatin,
@@ -137,7 +157,12 @@ export function useLook(): {
       for (const key of Object.keys(next) as (keyof FontLook)[]) {
         latest.current[key](next[key] as never);
       }
-      setBefore((kept) => ({ ...kept, ...withoutFonts({ ...now.current, ...kept }, files) }));
+      latest.current.ownThemes(themesWithoutFonts(now.current.ownThemes, files));
+      setBefore((kept) => ({
+        ...kept,
+        ...withoutFonts({ ...now.current, ...kept }, files),
+        ownThemes: themesWithoutFonts(kept.ownThemes ?? now.current.ownThemes, files),
+      }));
     },
   };
 }
