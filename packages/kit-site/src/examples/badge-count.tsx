@@ -13,7 +13,7 @@ export default function BadgeCount() {
         <Button variant="outline" size="icon" aria-label={`Notifications, ${unread} unread`}>
           <BellIcon />
         </Button>
-        <Badge aria-hidden="true" className="absolute -end-1.5 -top-1.5 h-4 min-w-4 px-1 text-[10px] tabular-nums">
+        <Badge aria-hidden="true" className="absolute -end-2 -top-2 tabular-nums">
           {unread > 99 ? "99+" : unread}
         </Badge>
       </span>
