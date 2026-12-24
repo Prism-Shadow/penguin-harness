@@ -109,24 +109,34 @@ test("long shortcut names fit the keyboard-accessible row on a desktop", async (
   expect(starts.y + starts.height).toBeLessThanOrEqual(box.y);
 });
 
-/** The start page's buttons and brand that stand half in the room they have, and how many are whole. */
+/** The start page's buttons and brand that are cut, and how many buttons are whole. */
 const inRoom = (page) =>
   page.evaluate(() => {
-    const row = document.querySelector('[data-slot="examples"]');
-    const [room, box] = [row.parentElement, row].map((el) => el.getBoundingClientRect());
-    const half = [];
-    let whole = 0;
-    if (getComputedStyle(row).visibility !== "hidden")
-      for (const button of row.querySelectorAll("button")) {
-        const { top, bottom, height } = button.getBoundingClientRect();
-        const seen = Math.min(bottom, box.bottom, room.bottom) - Math.max(top, box.top, room.top);
-        if (seen > height - 1) whole += 1;
-        else if (seen > 1) half.push(button.textContent);
+    /** How much of `el` shows, 0 to 1, of what everything that cuts it up to the page's scroller leaves. */
+    const seen = (el) => {
+      const box = el.getBoundingClientRect();
+      if (!box.height || getComputedStyle(el).visibility === "hidden") return 0;
+      let { left, top, right, bottom } = box;
+      const scroller = el.closest("[data-prompt-input-page]");
+      for (let up = el; up !== scroller;) {
+        up = up.parentElement;
+        if (getComputedStyle(up).overflowY === "visible") continue;
+        const cut = up.getBoundingClientRect();
+        [left, right] = [Math.max(left, cut.left), Math.min(right, cut.right)];
+        [top, bottom] = [Math.max(top, cut.top), Math.min(bottom, cut.bottom)];
       }
-    const brand = document.querySelector('[data-slot="brand"]').getBoundingClientRect();
-    if (brand.right > room.left + 1 && (brand.top < room.top - 1 || brand.bottom > box.top + 1))
-      half.push("brand");
-    return { half, whole };
+      // A focus ring's room round the column shows a hair of what stands beside it.
+      if (right - left < 8 || bottom - top < 1) return 0;
+      return (bottom - top) / box.height;
+    };
+    const parts = [
+      ...document.querySelectorAll('[data-slot="examples"] button'),
+      document.querySelector('[data-slot="brand"]'),
+    ].map((el) => ({ name: el.textContent, brand: el.dataset.slot === "brand", seen: seen(el) }));
+    return {
+      half: parts.filter((part) => part.seen > 0 && part.seen < 0.97).map((part) => part.name),
+      whole: parts.filter((part) => !part.brand && part.seen >= 0.97).length,
+    };
   });
 
 test("while a text grows in a low window, what is left of the page is whole", async ({ page }) => {
