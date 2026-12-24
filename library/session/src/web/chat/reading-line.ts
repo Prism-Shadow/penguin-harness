@@ -35,6 +35,19 @@ export interface ReadingLine {
    * end: Infinity for an end below the screen, which nobody sees and nothing is held by.
    */
   groups: ReadonlyArray<{ fold: Element; head: Element; top: number; bottom: number }>;
+  /** The first word on screen, for a text that wraps anew: a paragraph's own top says little then. */
+  word?: { text: Text; at: number; top: number };
+}
+
+/** The row of words that the letter `at` of a text is in, from the transcript's top edge. Null when it is gone. */
+function rowOf(scroller: Element, text: Text, at: number): { top: number; height: number } | null {
+  if (!text.isConnected || at >= text.length) return null;
+  const range = document.createRange();
+  range.setStart(text, at);
+  range.setEnd(text, at + 1);
+  const rect = range.getClientRects()[0];
+  if (rect === undefined) return null;
+  return { top: rect.top - scroller.getBoundingClientRect().top, height: rect.height };
 }
 
 /** The first line on screen, or the one `at` is in when that is on screen: a hit the reader went to. */
@@ -72,11 +85,47 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
   return { line, top: topIn(scroller, line), groups };
 }
 
+/** How often the next row is looked for below one that the top edge cuts, or below a picture. */
+const PLACES_TRIED = 12;
+const PICTURE_STEP_PX = 40;
+
+/**
+ * The first line on screen with the word that begins its first whole row, to be found again at
+ * another width. A hit is its own word.
+ */
+export function readingWord(scroller: Element, hit?: Element | null): ReadingLine | null {
+  const at = readingLine(scroller, hit);
+  if (at === null || at.line === hit) return at;
+  const words = at.line.closest('[data-slot="markdown"]') ?? at.line;
+  const end = scroller.getBoundingClientRect().bottom;
+  const { left, top } = words.getBoundingClientRect();
+  let y = Math.max(scroller.getBoundingClientRect().top, top) + 2;
+  let word: ReadingLine["word"];
+  for (let i = 0; i < PLACES_TRIED && (word === undefined || word.top < 0) && y < end; i += 1) {
+    const caret = document.caretPositionFromPoint?.(left + 2, y);
+    if (!caret) break;
+    const text = caret.offsetNode;
+    if (!(text instanceof Text) || !words.contains(text)) {
+      y += PICTURE_STEP_PX;
+      continue;
+    }
+    const letter = Math.max(0, Math.min(caret.offset, text.length - 1));
+    const row = rowOf(scroller, text, letter);
+    if (row === null) break;
+    word = { text, at: letter, top: row.top };
+    y += Math.max(4, row.height / 2);
+  }
+  return word === undefined ? at : { ...at, word };
+}
+
 /**
  * How far the line, or the head that stands for it now, is from where the reader had it. Null when
  * neither is there any more.
  */
-export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): number | null {
+export function driftOf(
+  scroller: Element,
+  { line, top, groups, word }: ReadingLine,
+): number | null {
   const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
   if (folded !== undefined) {
     const { fold, head, top: seen, bottom } = folded;
@@ -85,6 +134,8 @@ export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): 
     // comes after the group off the screen, and bring it back as the group folds.
     return drift < 0 ? Math.max(drift, bottomIn(scroller, fold) - bottom) : drift;
   }
+  const row = word === undefined ? null : rowOf(scroller, word.text, word.at);
+  if (row !== null) return row.top - word!.top;
   return line.isConnected ? topIn(scroller, line) - top : null;
 }
 
