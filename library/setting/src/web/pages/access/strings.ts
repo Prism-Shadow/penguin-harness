@@ -35,9 +35,9 @@ export const zh = {
     `「${project}」给自己的新对话定了「${mode}」，在这个 Project 里以它为准。`,
   pinnedOpen: "Project 设置",
   /** Runs nobody watches: there is no one to ask. */
-  unattended: "定时任务、应用和公司模式的对话没有人在旁边回答，所以不会先问。",
+  unattended: "定时任务新开的对话、应用和公司模式的对话没有人在旁边回答，所以不会先问。",
   /** The same under a default that denies every call: they are not denied. */
-  unattendedDenied: "定时任务、应用和公司模式的对话不受「全部拒绝」限制，不会先问。",
+  unattendedDenied: "定时任务新开的对话、应用和公司模式的对话不受「全部拒绝」限制，不会先问。",
   /** Beside a preset that waits for a backend, with a button that installs one. */
   waiting: "标着「需要沙箱后端」的权限，装好后端才能用。",
   /** The default permission could not be read. */
@@ -73,13 +73,27 @@ export const zh = {
     opened: (what: string): string => `现在可以：${what}`,
     asked: (what: string): string => `先问你，同意后可以：${what}`,
     unattended: (what: string): string =>
-      `定时任务、应用和公司模式的对话没有人回答，不会先问，直接可以：${what}`,
-    /** What holds now could not be read. */
-    unknown: "新对话能读写任何文件、访问任何网址，不先问你。",
+      `定时任务新开的对话、应用和公司模式的对话没有人回答，不会先问，直接可以：${what}`,
+    /** Everything from now on; what held until now can't be told. */
+    free: "新对话能读写任何文件、访问任何网址，不先问你。",
+    /** What holds now, or what will, can't be told. */
+    unknown: "看不出这样改会不会让 Agent 做得更多。",
     hidden: "屏蔽的路径不再对 Agent 隐藏。",
+    /** Paths taken off the list; `more` are counted only. */
+    unmasked: (paths: readonly string[], more: number): string =>
+      `不再屏蔽：${paths.join("、")}${more > 0 ? `，还有 ${more} 个` : ""}`,
+    temp: "有限制的对话也能修改临时文件夹里的文件。",
+    drives: "Agent 能读到工作区以外的 Windows 磁盘，包括你的用户目录。",
+    holder: (name: string): string => `改由「${name}」来限制 Agent。它不一定拦得住同样的事。`,
     everyone: "对这台服务端上所有人的新对话生效，已有的对话不变。",
     yes: (level: string): string => `改为${level}`,
     offYes: "关闭沙箱",
+    tempTitle: "允许修改临时文件夹？",
+    tempYes: "允许",
+    drivesTitle: "让 Agent 读取 Windows 磁盘？",
+    drivesYes: "允许",
+    saveTitle: "这次保存可能让 Agent 做得更多。保存吗？",
+    saveYes: "保存",
   },
   refused: {
     title: "Agent 现在什么命令都运行不了",
@@ -92,10 +106,6 @@ export const zh = {
     install: "安装沙箱后端",
     check: "重新检查",
   },
-  /** The table's Save, when what it makes the default lets more through. */
-  tableTitle: "保存后，新对话的权限会更宽。保存吗？",
-  tableYes: "保存",
-  tableUnknown: "现在的默认权限没能读取，不知道这次保存会不会放得更宽。",
   sandbox: "沙箱",
   sandboxHint: "打开：新对话从默认权限开始。关闭：新对话能读写任何文件、访问任何网址，不先问你。",
   advancedHolds: "沙箱开关、预设表、临时文件夹、屏蔽路径、沙箱后端",
@@ -133,9 +143,9 @@ export const en: typeof zh = {
     `${project} sets “${mode}” for its own new conversations, and that applies in this Project.`,
   pinnedOpen: "Project settings",
   unattended:
-    "Scheduled tasks, apps and company mode conversations have nobody there to answer, so they don't ask.",
+    "Conversations opened by a scheduled task, an app or company mode have nobody there to answer, so they don't ask.",
   unattendedDenied:
-    "Scheduled tasks, apps and company mode conversations are not denied, and don't ask.",
+    "Conversations opened by a scheduled task, an app or company mode are not denied, and don't ask.",
   waiting: "Permissions marked “Needs a sandbox backend” work once one is installed.",
   unread: (reason) => `Could not read the default permission: ${reason}`,
   level: "Default permission",
@@ -164,13 +174,25 @@ export const en: typeof zh = {
     opened: (what) => `Allowed from now on: ${what}`,
     asked: (what) => `Allowed once you say yes: ${what}`,
     unattended: (what) =>
-      `Scheduled tasks, apps and company mode conversations have nobody to ask, so for them this is allowed at once: ${what}`,
-    unknown: "New conversations can use any file and address without asking you first.",
+      `Conversations opened by a scheduled task, an app or company mode have nobody to ask, so for them this is allowed at once: ${what}`,
+    free: "New conversations can use any file and address without asking you first.",
+    unknown: "It can't be told whether this lets Agents do more.",
     hidden: "Masked paths are no longer hidden from Agents.",
+    unmasked: (paths, more) =>
+      `No longer masked: ${paths.join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
+    temp: "Conversations with limits can change files in the temporary folder too.",
+    drives: "Agents can read the Windows drives outside the workspace, your user folder included.",
+    holder: (name) => `“${name}” will hold Agents instead. It may not stop the same things.`,
     everyone:
       "This is for everyone's new conversations on this server. Existing ones stay as they are.",
     yes: (level) => `Use ${level}`,
     offYes: "Turn off the sandbox",
+    tempTitle: "Let Agents change the temporary folder?",
+    tempYes: "Allow",
+    drivesTitle: "Let Agents read the Windows drives?",
+    drivesYes: "Allow",
+    saveTitle: "Saving may let Agents do more. Save?",
+    saveYes: "Save",
   },
   refused: {
     title: "Agents can't run any command right now",
@@ -183,10 +205,6 @@ export const en: typeof zh = {
     install: "Install sandbox backend",
     check: "Check again",
   },
-  tableTitle: "Saving lets new conversations do more. Save?",
-  tableYes: "Save",
-  tableUnknown:
-    "The current default permission could not be read, so this may let new conversations do more.",
   sandbox: "Sandbox",
   sandboxHint:
     "On: new conversations start with the default permission. Off: they can use any file and address without asking.",

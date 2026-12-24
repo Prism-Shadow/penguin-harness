@@ -6,6 +6,8 @@
  * - Given a level no backend here enforces, the start is refused, whichever of the server's own
  *   word or its reported levels tells; full access with an open network runs without a backend.
  * - Given two defaults, the page knows what the second lets through that the first held.
+ * - Given a change to the settings, the page asks for each thing it stops holding, a field it
+ *   doesn't know among them, and for nothing where all that was held still is.
  * - Given the switch is off, the card shown as chosen is the row that does the same.
  */
 import { describe, expect, it } from "vitest";
@@ -14,7 +16,6 @@ import type { SessionSandbox } from "@prismshadow/penguin-server/api";
 import {
   alsoOf,
   loosened,
-  loosens,
   permissionKeys,
   permissionsOf,
   type Loosened,
@@ -25,11 +26,11 @@ import {
   cardPresets,
   chosenPreset,
   refusal,
-  rowOf,
   startOf,
   startWith,
   type Preset,
 } from "../pages/access/start";
+import { looser } from "../pages/access/guard";
 
 const NONE = { hidesPaths: false, closedTemp: false };
 const MASKS = { hidesPaths: true, closedTemp: false };
@@ -190,7 +191,6 @@ describe("a default that lets more through", () => {
     ["workspace-write", "read-only", {}],
   ])("from %s to %s", (from, to, what) => {
     expect(loosened(start(from), start(to))).toEqual({ ...NOTHING, ...what });
-    expect(loosens(start(from), start(to))).toBe(Object.keys(what).length > 0);
   });
 
   it("counts the network and the hidden paths", () => {
@@ -201,13 +201,51 @@ describe("a default that lets more through", () => {
       hidden: true,
     });
   });
+});
 
-  it("is found in a table about to be saved, its own rows and the added ones", () => {
-    const full = { mode: "danger-full-access", network: "open", approvalMode: "allow-all" };
-    expect(rowOf(ABLE, "read-only", { "read-only": full })).toEqual(full);
-    expect(rowOf(ABLE, "mine", { $added: { mine: full } })).toEqual(full);
-    expect(rowOf(ABLE, "full-access", undefined)).toMatchObject(full);
-    expect(rowOf(ABLE, "gone", undefined)).toBeNull();
+describe("a change to the settings", () => {
+  const change = (name: string, values: Record<string, unknown>, update: Record<string, unknown>) =>
+    looser({ name, values, configuration: { properties: {} } }, update);
+  const NO_CHANGE = { level: null, unmasked: [], temp: false, drives: false, holder: null };
+
+  it("names each path that is no longer hidden, one put in its place or not", () => {
+    const values = { maskPaths: ["/a", "/b", "/c"] };
+    const masks = (maskPaths: unknown) => change("sandbox", values, { maskPaths });
+    expect(masks(["/a", "/c", "/d"])).toEqual({ ...NO_CHANGE, unmasked: ["/b"] });
+    expect(masks(null)).toEqual({ ...NO_CHANGE, unmasked: ["/a", "/b", "/c"] });
+    expect(masks(["/c", "/b", "/a", "/d"])).toBeNull();
+  });
+
+  it("sees the temporary folder opened, by its default too", () => {
+    const temp = (from: unknown, to: unknown) =>
+      change("sandbox", { writableTemp: from }, { writableTemp: to });
+    expect(temp(false, true)).toEqual({ ...NO_CHANGE, temp: true });
+    expect(temp(false, null)).toEqual({ ...NO_CHANGE, temp: true });
+    expect(temp(true, false)).toBeNull();
+    expect(temp(undefined, true)).toBeNull();
+  });
+
+  it("sees what a backend's own page lets through", () => {
+    const wsl = "sandbox-wsl";
+    expect(change(wsl, {}, { exposeWindowsDrives: true })).toEqual({ ...NO_CHANGE, drives: true });
+    expect(change(wsl, { exposeWindowsDrives: true }, { exposeWindowsDrives: false })).toBeNull();
+    expect(change(wsl, {}, { packages: ["git"] })).toBeNull();
+    const runner = (from: unknown, to: unknown) =>
+      change("sandbox-bwrap", { runner: from }, { runner: to });
+    expect(runner(undefined, "/made-up/tool")).toEqual({ ...NO_CHANGE, holder: "/made-up/tool" });
+    // Empty is the program the backend brings.
+    expect(runner("/made-up/tool", null)).toBeNull();
+  });
+
+  it("asks where it can't tell: an unknown default, field or backend", () => {
+    const unknown = { ...NO_CHANGE, level: "unknown" };
+    const on = { enabled: true, defaultPreset: "gone" };
+    expect(change("sandbox", on, { defaultPreset: "read-only" })).toEqual(unknown);
+    expect(change("sandbox", on, { enabled: false })).toEqual({ ...NO_CHANGE, level: "free" });
+    expect(change("sandbox", on, { fresh: 1 })).toEqual(unknown);
+    expect(change("sandbox-other", {}, { runner: "x" })).toEqual(unknown);
+    // From an open sandbox nothing opens further.
+    expect(change("sandbox", { enabled: false }, { enabled: true })).toBeNull();
   });
 });
 

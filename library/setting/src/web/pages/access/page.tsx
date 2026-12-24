@@ -17,6 +17,7 @@ import { ConfigMachinePicker, SettingsUnread } from "../../plugins-section";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
+import { PermissionGuard } from "./permission-guard";
 import { AccessSettings } from "./settings";
 import { StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
@@ -41,7 +42,7 @@ function AdminAccess({ machine, model }: PageProps) {
   /** The backends the settings already name with a link to their page. */
   const [named, setNamed] = useState<readonly string[]>([]);
   return (
-    <>
+    <PermissionGuard>
       <SandboxGroup
         machine={machine}
         retry={retry}
@@ -54,7 +55,7 @@ function AdminAccess({ machine, model }: PageProps) {
         <div ref={setFold} className="contents" />
         <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
       </SettingsFold>
-    </>
+    </PermissionGuard>
   );
 }
 
@@ -94,5 +95,9 @@ function MemberAccess({ model }: PageProps) {
 }
 
 export function AccessSubPage({ sub, machine, model }: PageProps) {
-  return <SandboxPages sub={sub} machine={machine} model={model} hero={null} />;
+  return (
+    <PermissionGuard>
+      <SandboxPages sub={sub} machine={machine} model={model} hero={null} />
+    </PermissionGuard>
+  );
 }

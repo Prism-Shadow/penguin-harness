@@ -142,7 +142,3 @@ export function loosened(from: Start, to: Start): Loosened {
     hidden: from.hidesPaths && !to.hidesPaths,
   };
 }
-
-/** Whether it lets anything through at all: then it is asked first. */
-export const loosens = (from: Start, to: Start): boolean =>
-  Object.values(loosened(from, to)).some((what) => (Array.isArray(what) ? what.length > 0 : what));

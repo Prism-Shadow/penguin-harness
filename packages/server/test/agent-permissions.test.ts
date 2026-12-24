@@ -7,12 +7,16 @@
  *
  * - Given each preset the server ships, every answer of the list is the server's.
  * - Given the same presets with the temporary folders closed, nothing changes.
+ * - Given any settings and any change to them, the page asks first exactly when the server then
+ *   lets an Agent do something it held before (guard.ts).
+ * - Given the settings the sandbox and its backends ship, the page has sorted every field of them.
  *
  * That the kernel holds a command to those folders is plugins/sandbox-seatbelt/test/live.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import path from "node:path";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
-import { toolCall } from "@prismshadow/penguin-core";
+import { readPluginTable, toolCall } from "@prismshadow/penguin-core";
 import type { SandboxPolicy } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
@@ -28,7 +32,13 @@ import {
   type Permissions,
   type Start,
 } from "../../../library/setting/src/web/pages/access/permissions.js";
-import type { ApprovalMode, SessionSandbox } from "../src/api/types.js";
+import { FIELDS, looser } from "../../../library/setting/src/web/pages/access/guard.js";
+import type {
+  ApprovalMode,
+  PluginConfigEntry,
+  PluginConfigResponse,
+  SessionSandbox,
+} from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -184,6 +194,159 @@ describe("the permission list says what the server does", () => {
     });
   }
 });
+
+/** The answers from the tightest to the most open. */
+const OPEN: readonly Answer[] = ["no", "ask", "yes"];
+
+describe("the page asks before every change that holds an Agent less", () => {
+  it("has sorted every field the sandbox and its backends ship", () => {
+    const shipped = ["bwrap", "seatbelt", "dsh", "wsl"].flatMap((name) => {
+      const dir = path.resolve(import.meta.dirname, `../../../plugins/sandbox-${name}`);
+      const table = readPluginTable(dir);
+      if (table === null) throw new Error(`${dir} has no ifaces.json: build the plugin first`);
+      return Object.values(table.manifests).flatMap(
+        (m) => (m.contributes?.["PluginConfigProvider.groups"] ?? []) as unknown as Group[],
+      );
+    });
+    expect(shipped).toHaveLength(4);
+    for (const { id, properties } of shipped) {
+      expect(Object.keys(FIELDS[id] ?? {}).sort(), id).toEqual(Object.keys(properties).sort());
+    }
+  });
+
+  describe("on a server", () => {
+    let t: TestApp;
+    let admin: ReturnType<typeof apiClient>;
+    let sandbox: SandboxService;
+    let owner: ReturnType<typeof apiClient>;
+    let defaults: string;
+    beforeAll(async () => {
+      t = await createTestApp({ plugins: ableBackend() });
+      admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+      const made = await owner.post("/api/projects", { projectId: "owner-list", name: "list" });
+      const { project } = (await made.json()) as { project: { projectId: string } };
+      defaults = `/api/projects/${project.projectId}/chat-defaults`;
+      sandbox = t.deps.tree.api<SandboxService>("SandboxModule", "sandbox");
+      await sandbox.whenReady();
+    }, 60_000);
+    afterAll(() => t.cleanup());
+
+    it("has sorted every field of the sandbox's own settings", async () => {
+      const { configuration } = await save({ enabled: true });
+      expect(Object.keys(FIELDS.sandbox!).sort()).toEqual(
+        Object.keys(configuration.properties).sort(),
+      );
+    });
+
+    async function save(values: Record<string, unknown>): Promise<PluginConfigEntry> {
+      const res = await admin.put("/api/admin/plugin-config", { name: "sandbox", values });
+      expect(res.status, JSON.stringify(values)).toBe(200);
+      return ((await res.json()) as PluginConfigResponse).plugins.find(
+        (e) => e.name === "sandbox",
+      )!;
+    }
+
+    /** What the server holds now: what a person's and an unwatched conversation may do, and more. */
+    async function held() {
+      const settings = sandbox.currentSettings();
+      const start = (await (await owner.get(defaults)).json()) as { sandbox: SessionSandbox };
+      const approval = start.sandbox.defaultApprovalMode ?? "allow-all";
+      const full = settings.mode === "danger-full-access";
+      const roots = writableRoots({ ...settings, workspaceRoot: WORKSPACE });
+      const network = settings.network ?? "open";
+      const may = async (mode: ApprovalMode) => [
+        await decided(mode, "read_file"),
+        await decided(mode, "exec_command"),
+        full || roots.includes(WORKSPACE) ? await decided(mode, "write_file") : "no",
+        full || roots.includes(ELSEWHERE) ? await decided(mode, "write_file") : "no",
+        network === "open" ? await decided(mode, "read_file") : "no",
+        network !== "none" ? await decided(mode, "read_file") : "no",
+      ];
+      return [...(await may(approval)), ...(await may("allow-all"))] as Answer[];
+    }
+
+    const cells = (name: string, mode: string, network: string, approvalMode: string) => ({
+      name,
+      enabled: true,
+      mode,
+      network,
+      approvalMode,
+    });
+    const ROWS = {
+      "read-only": cells("Read only", "read-only", "none", "always-ask"),
+      $added: { mine: cells("Mine", "workspace-write", "local", "read-only") },
+    };
+    const WIDER = {
+      "read-only": cells("Read only", "workspace-write", "open", "allow-all"),
+      $added: { mine: cells("Mine", "danger-full-access", "local", "allow-all") },
+    };
+    const RESET = { enabled: true, defaultPreset: "read-only", presets: null };
+    const HOLDING = { maskPaths: ["/made-up/a", "/made-up/b"], writableTemp: false };
+    const states: Record<string, unknown>[] = [
+      ...[
+        "full-access",
+        "always-ask",
+        "workspace-write",
+        "read-only",
+        "workspace-write-ask",
+        "denied-all",
+      ].map((defaultPreset) => ({ defaultPreset, ...HOLDING })),
+      { defaultPreset: "read-only", presets: ROWS, ...HOLDING },
+      { defaultPreset: "mine", presets: ROWS, ...HOLDING },
+      { defaultPreset: "workspace-write", maskPaths: [], writableTemp: true },
+      { enabled: false, defaultPreset: "read-only", ...HOLDING },
+    ];
+    const updates: Record<string, unknown>[] = [
+      ...states.slice(0, 6).map(({ defaultPreset }) => ({ defaultPreset })),
+      ...states.slice(0, 6).map(({ defaultPreset }) => ({ enabled: true, defaultPreset })),
+      { enabled: false },
+      { enabled: true },
+      { writableTemp: true },
+      { writableTemp: false },
+      { maskPaths: [] },
+      { maskPaths: ["/made-up/a"] },
+      { maskPaths: ["/made-up/a", "/made-up/c"] },
+      { maskPaths: ["/made-up/b", "/made-up/a"] },
+      { maskPaths: ["/made-up/a", "/made-up/b", "/made-up/c"] },
+      { presets: ROWS },
+      { presets: WIDER },
+      { presets: WIDER, defaultPreset: "mine" },
+      { presets: ROWS, defaultPreset: "mine", maskPaths: ["/made-up/b"] },
+    ];
+
+    it.each(states.map((s) => [JSON.stringify(s), s] as const))(
+      "whatever is changed from %s",
+      async (_, state) => {
+        for (const update of updates) {
+          // A default that is no row of the table is refused.
+          const table = (update.presets ?? state.presets) as typeof ROWS | undefined;
+          if ((update.defaultPreset ?? state.defaultPreset) === "mine" && !table?.$added.mine)
+            continue;
+          await save(RESET);
+          const entry = await save(state);
+          const before = await held();
+          const { values } = await save(update);
+          const after = await held();
+          const was = entry.values;
+          const opened =
+            after.some((a, i) => OPEN.indexOf(a) > OPEN.indexOf(before[i]!)) ||
+            (was.writableTemp === false && values.writableTemp !== false) ||
+            ((was.maskPaths ?? []) as string[]).some(
+              (p) => !((values.maskPaths ?? []) as string[]).includes(p),
+            );
+          expect(looser(entry, update) !== null, JSON.stringify(update)).toBe(opened);
+        }
+      },
+      60_000,
+    );
+  });
+});
+
+interface Group {
+  id: string;
+  properties: Record<string, unknown>;
+}
 
 const levelOf = (row: NonNullable<SessionSandbox["presets"]>[number]) => ({
   mode: row.mode,

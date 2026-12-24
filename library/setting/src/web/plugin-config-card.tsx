@@ -26,7 +26,7 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as a card's footer.
  */
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -151,15 +151,25 @@ function withSaved(draft: CardDraft, saved: readonly PluginConfigEntry[]): CardD
 export interface GroupLayout extends PluginGroupPageProps {
   /**
    * Stores `values` of the group at once, as a switch does, and puts them in the draft too, so a
-   * form beside the control isn't left behind. Resolves with whether they were stored.
+   * form beside the control isn't left behind. Resolves with whether they were stored. `named` is
+   * what was chosen, for a question about it; `onWrite` is called once it is being stored.
    */
-  apply: (values: Record<string, unknown>) => Promise<boolean>;
-  /**
-   * What the page asks before the form's Save sends the group's own changes: false keeps them as a
-   * draft. The page fills it in (an effect of its own).
-   */
-  beforeSave: RefObject<((values: Record<string, unknown>) => Promise<boolean>) | null>;
+  apply: (
+    values: Record<string, unknown>,
+    on?: { named?: string; onWrite?: () => void },
+  ) => Promise<boolean>;
 }
+
+/**
+ * Asked with every change before a card stores it, a switch, a Save or a page's own control alike:
+ * false leaves it unstored. A page whose settings hold something back gives it to the cards inside.
+ */
+export type AskBeforeSave = (
+  entry: PluginConfigEntry,
+  values: Record<string, unknown>,
+  named?: string,
+) => Promise<boolean>;
+export const SaveGuard = createContext<AskBeforeSave | null>(null);
 
 export interface PluginCardProps {
   /** The card's own entry, then the entries drawn inside it. */
@@ -209,7 +219,7 @@ export function PluginCard({
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
-  const beforeSave: GroupLayout["beforeSave"] = useRef(null);
+  const guard = useContext(SaveGuard);
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save; after the first press, as the boxes change. Reset clears it.
@@ -253,16 +263,19 @@ export function PluginCard({
     entry: PluginConfigEntry,
     key: string,
     values: Record<string, unknown>,
+    on: { named?: string; onWrite?: () => void } = {},
   ): Promise<boolean> => {
+    if (guard !== null && !(await guard(entry, values, on.named))) return false;
     setBusy(key);
+    on.onWrite?.();
     try {
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
       else onStoredAll(res.plugins);
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
-      const on = entry.configuration.switch;
-      if (on !== undefined && values[on] === true) onSwitchedOn(stored ?? entry);
+      const name = entry.configuration.switch;
+      if (name !== undefined && values[name] === true) onSwitchedOn(stored ?? entry);
       return true;
     } catch (e) {
       toastApiError(e);
@@ -276,8 +289,12 @@ export function PluginCard({
   const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
     if (busy !== null) return;
     const key = keyOf(entry.name, name);
-    setFlipping((prev) => ({ ...prev, [key]: next }));
-    await write(entry, key, { [name]: next });
+    await write(
+      entry,
+      key,
+      { [name]: next },
+      { onWrite: () => setFlipping((prev) => ({ ...prev, [key]: next })) },
+    );
     setFlipping((prev) => {
       const rest = { ...prev };
       delete rest[key];
@@ -286,9 +303,9 @@ export function PluginCard({
   };
 
   /** `GroupLayout.apply`: the card's own entry, now. */
-  const apply = async (values: Record<string, unknown>): Promise<boolean> => {
+  const apply: GroupLayout["apply"] = async (values, on) => {
     if (busy !== null) return false;
-    const stored = await write(card, keyOf(card.name, "apply"), values);
+    const stored = await write(card, keyOf(card.name, "apply"), values, on);
     if (stored) {
       for (const [name, field] of typedFields(card)) {
         if (name in values && field.type !== "secret") patch(card.name, name, values[name]);
@@ -307,8 +324,9 @@ export function PluginCard({
       const update = updateOf(entry, draft);
       return update === null ? [] : [[entry, update] as const];
     });
-    const own = updates.find(([entry]) => entry === card)?.[1];
-    if (own !== undefined && (await beforeSave.current?.(own)) === false) return;
+    if (guard !== null) {
+      for (const [entry, values] of updates) if (!(await guard(entry, values))) return;
+    }
     setBusy(card.name);
     setRefused({});
     const saved: PluginConfigEntry[] = [];
@@ -493,9 +511,5 @@ export function PluginCard({
     nested: nested.length > 0 ? nested : null,
     footer,
   };
-  return layout === undefined ? (
-    <PluginGroupPage {...page} />
-  ) : (
-    layout({ ...page, apply, beforeSave })
-  );
+  return layout === undefined ? <PluginGroupPage {...page} /> : layout({ ...page, apply });
 }

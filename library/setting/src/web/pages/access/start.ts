@@ -65,21 +65,6 @@ export function startWith(
   };
 }
 
-/**
- * The preset `id` once the table is saved with `presets` (as a Save sends it: the declared rows'
- * cells, and the added rows under a key of their own), or as it stands. Null when no row has it.
- */
-export function rowOf(
-  sandbox: SessionSandbox,
-  id: unknown,
-  presets: unknown,
-): Pick<Preset, "mode" | "network" | "approvalMode"> | null {
-  if (typeof id !== "string") return null;
-  type Rows = Record<string, Pick<Preset, "mode" | "network" | "approvalMode"> | undefined>;
-  const table = presets as (Rows & { $added?: Rows }) | undefined;
-  return table?.[id] ?? table?.$added?.[id] ?? presetsOf(sandbox).find((p) => p.id === id) ?? null;
-}
-
 /** Why nothing here could enforce a start, or null when it runs. */
 export function startBlock(
   sandbox: SessionSandbox,

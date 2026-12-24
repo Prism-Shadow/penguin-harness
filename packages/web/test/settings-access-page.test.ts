@@ -3,29 +3,42 @@
  * The card on Settings › Agent permissions (library/setting/src/web/pages/access/start-card.tsx).
  *
  * - Given a default that lets more through than the one in use, it is stored only after a yes, and
- *   the question says what it adds; one that lets less through is stored on the click.
- * - Given a server that refuses the change, the list goes back to the default in use.
+ *   the question says what it adds.
+ * - Given any control of the page used after any other, nothing is stored that holds an Agent less
+ *   without a question, and what holds them more is stored without one; also while the server has
+ *   not said yet what the last save made of new conversations, or can't.
  * - Given a default no backend here holds, the warning stands above the list with the way out, the
  *   cells still say what the permission means, and the recommended one says what it waits for.
- * - Given a change below the list that may let more through (the switch going off, the table's
- *   Save), it is asked first, also where the start in use is not known.
  * - Given someone who can't change it, there is one column, no control, and who decides.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { createElement as h, useState } from "react";
 import { MemoryRouter } from "react-router";
-import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
+import type {
+  ChatDefaultsDto,
+  PluginConfigEntry,
+  SessionSandbox,
+} from "@prismshadow/penguin-server/api";
 import {
   StartCard,
   type StartEditing,
 } from "../../../library/setting/src/web/pages/access/start-card";
 import { AccessSettings } from "../../../library/setting/src/web/pages/access/settings";
-import type { MachineGroupLayout } from "../../../library/setting/src/web/plugins-section";
+import { PermissionGuard } from "../../../library/setting/src/web/pages/access/permission-guard";
+import { PluginCard } from "../../../library/setting/src/web/plugin-config-card";
 import { BUILTIN_PRESETS } from "../src/internal";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
+import { click, mount, run, settle, switchNamed, type, unmountAll } from "./helpers/dom";
+import { apiError, json, stubFetch } from "./helpers/fetch";
 import { stubMatchMedia } from "./helpers/settings-tree";
+
+/** The Project whose defaults the page reads. */
+vi.mock("../src/state/project", async (original) => ({
+  ...(await original<typeof import("../src/state/project")>()),
+  useProjectIfAny: () => PROJECT,
+}));
+const PROJECT = { currentProject: { projectId: "harbour", name: "Harbour" } };
 
 const ABLE: SessionSandbox = {
   mode: "danger-full-access",
@@ -86,49 +99,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("choosing a default", () => {
-  it("asks before one that lets more through, and says what it adds", async () => {
-    await draw(ABLE, "always-ask");
-    await run(() => radio("Full access").click());
-    expect(choose).not.toHaveBeenCalled();
-    expect(isChosen("Always ask")).toBe(true);
-    const dialog = document.querySelector('[role="alertdialog"]')!;
-    expect(dialog.textContent).toContain("No longer asks first: read files in the workspace");
-    // What it opens is said with the title, not only drawn.
-    const said = document.getElementById(dialog.getAttribute("aria-describedby")!)!;
-    expect(said.textContent).toContain("run commands");
-    await run(() => button("Use Full access").click());
-    expect(choose.mock.calls.map(([preset]) => preset.id)).toEqual(["full-access"]);
-  });
-
-  it("names only what changes, and what holds where nobody watches", async () => {
-    const start = { ...ABLE, mode: "workspace-write", defaultApprovalMode: "allow-all" } as const;
-    await draw(start, "workspace-write");
-    await run(() => radio("Always ask").click());
-    const lines = [...document.querySelectorAll('[role="alertdialog"] li')].map(
-      (li) => li.textContent,
-    );
-    expect(lines).toEqual([
-      "Allowed once you say yes: change other files on the computer",
-      "Scheduled tasks, apps and company mode conversations have nobody to ask, so for them this is allowed at once: change other files on the computer",
-    ]);
-  });
-
-  it("stores one that lets less through on the click, and goes back when it is refused", async () => {
-    let refuse = () => {};
-    choose.mockImplementationOnce(() => new Promise<void>((done) => (refuse = done)));
-    await draw({ ...ABLE, defaultApprovalMode: "allow-all" }, "full-access");
-    await run(() => radio("Always ask").click());
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(choose).toHaveBeenCalledTimes(1);
-    expect(isChosen("Always ask")).toBe(true);
-    // Nothing new from the server: the default in use is still the old one.
-    await run(() => refuse());
-    await settle();
-    expect(isChosen("Full access")).toBe(true);
-  });
-});
-
 describe("a default nothing here can hold", () => {
   const bare: SessionSandbox = {
     ...ABLE,
@@ -177,56 +147,257 @@ it("never recommends the default in use while everything is refused", async () =
   expect(table().textContent).toContain("The sandbox here can't hold this");
 });
 
-describe("the settings below the list", () => {
-  const entry = {
-    name: "sandbox",
-    values: { enabled: true, defaultPreset: "always-ask" },
-    configuration: { switch: "enabled", properties: { enabled: { type: "boolean" } } },
-  } as unknown as MachineGroupLayout["entry"];
-  const apply = vi.fn<MachineGroupLayout["apply"]>(async () => true);
-  const beforeSave: MachineGroupLayout["beforeSave"] = { current: null };
+/** The sandbox's settings as the server declares them, as far as the page's controls go. */
+const cell = (name: string, values: readonly string[]) => ({
+  name,
+  type: "enum" as const,
+  title: name,
+  options: values.map((value) => ({ value, title: value })),
+});
+const PROPERTIES: PluginConfigEntry["configuration"]["properties"] = {
+  enabled: { type: "boolean", title: "Sandbox" },
+  presets: {
+    type: "table",
+    title: "Presets",
+    columns: [
+      { name: "name", type: "string", title: "Name" },
+      cell("mode", ["read-only", "workspace-write", "danger-full-access"]),
+      cell("network", ["none", "local", "open"]),
+      cell("approvalMode", ["always-ask", "read-only", "allow-all", "deny-all"]),
+      { name: "enabled", type: "boolean", title: "Pin" },
+    ],
+    rows: BUILTIN_PRESETS.map(({ id, name, mode, network, approvalMode, enabled }) => ({
+      id,
+      values: { name, mode, network, approvalMode, enabled },
+    })),
+    rowChoice: { field: "defaultPreset", title: "Default" },
+  },
+  defaultPreset: {
+    type: "enum",
+    title: "Default preset",
+    options: BUILTIN_PRESETS.map(({ id, name }) => ({ value: id, title: name })),
+  },
+  writableTemp: { type: "boolean", title: "Temporary folder writable" },
+  maskPaths: { type: "list", title: "Masked paths" },
+} as PluginConfigEntry["configuration"]["properties"];
 
-  /** With no Project open, what conversations start with now is not known. */
-  async function drawSettings() {
-    apply.mockClear();
-    const fold = document.createElement("div");
-    document.body.append(fold);
-    const group = {
-      entry,
-      live: true,
-      titled: false,
-      drawn: [["enabled", { type: "boolean" }]],
-      control: () => null,
-      disabled: false,
-      onAction: () => {},
-      locale: "en",
-      nested: null,
-      footer: null,
-      machine: null,
-      apply,
-      beforeSave,
-    } as unknown as MachineGroupLayout;
-    await mount(h(MemoryRouter, null, h(AccessSettings, { group, fold, onNamed: () => {} })));
-    await settle();
+type Values = Record<string, unknown>;
+const PATHS = ["/made-up/a", "/made-up/b"];
+
+describe("the page's own settings", () => {
+  /** The server: what is stored, and whether it still says what conversations start with. */
+  let stored: Values;
+  let answers: "at once" | "never" | "fails";
+  let puts: Values[];
+
+  const entryOf = (): PluginConfigEntry => ({
+    name: "sandbox",
+    values: { ...stored },
+    configuration: { title: "Sandbox", switch: "enabled", properties: PROPERTIES },
+  });
+  const startNow = (): SessionSandbox => {
+    const row = BUILTIN_PRESETS.find((p) => p.id === stored.defaultPreset)!;
+    const on = stored.enabled === true;
+    return {
+      ...ABLE,
+      mode: on ? row.mode : "danger-full-access",
+      network: on ? row.network : "open",
+      defaultApprovalMode: on ? row.approvalMode : "allow-all",
+      switchOn: on,
+    };
+  };
+
+  function Page() {
+    const [entries, setEntries] = useState([entryOf()]);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [fold, setFold] = useState<HTMLElement | null>(null);
+    return h(
+      PermissionGuard,
+      null,
+      h(PluginCard, {
+        members: entries,
+        machine: null,
+        busy,
+        setBusy,
+        locale: "en",
+        onStored: (next) => setEntries([next]),
+        onStoredAll: setEntries,
+        onAction: () => {},
+        onSwitchedOn: () => {},
+        layout: (group) =>
+          h(AccessSettings, {
+            group: { ...group, machine: null, installBackend: undefined },
+            fold,
+            onNamed: () => {},
+          }),
+      }),
+      h("div", { ref: setFold }),
+    );
   }
 
-  it("ask before the switch goes off, also while the start is not known", async () => {
-    await drawSettings();
-    await run(() => document.querySelector<HTMLElement>('[role="switch"]')!.click());
-    expect(apply).not.toHaveBeenCalled();
-    await run(() => button("Turn off the sandbox").click());
-    expect(apply.mock.calls).toEqual([[{ enabled: false }]]);
+  async function open(values: Values, how: typeof answers = "at once") {
+    await unmountAll();
+    stored = { enabled: true, writableTemp: true, maskPaths: [], ...values };
+    answers = "at once";
+    puts = [];
+    stubFetch(async (request) => {
+      if (request.path === "/api/admin/plugin-config") {
+        const { values: update } = request.body as { values: Values };
+        puts.push(update);
+        stored = { ...stored, ...update };
+        return json({ plugins: [entryOf()] });
+      }
+      if (request.path.endsWith("/chat-defaults")) {
+        if (answers === "never") return new Promise(() => {});
+        if (answers === "fails") return apiError(500, "internal");
+        return json({ thinkingLevel: "medium", sandbox: startNow() });
+      }
+      return apiError(404, "not_found");
+    });
+    if (how === "fails") answers = how;
+    await mount(h(MemoryRouter, null, h(Page)));
+    await settle();
+    answers = how;
+  }
+
+  const question = () => document.querySelector('[role="alertdialog"]');
+  const lines = () => [...question()!.querySelectorAll("li")].map((li) => li.textContent);
+  const pressSwitch = (name: string) => click(switchNamed(name));
+  const boxes = () => [
+    ...document.querySelectorAll<HTMLInputElement>('input[aria-label^="Masked paths "]'),
+  ];
+  /** Makes the list these paths: a box each, one left empty for what goes. */
+  const mask = async (paths: readonly string[]) => {
+    while (boxes().length < paths.length) await click(button("Add"));
+    for (const [i, box] of boxes().entries()) await type(box, paths[i] ?? "");
+    await click(button("Save"));
+  };
+
+  it("asks before a default that lets more through, says what it adds, and stores it on a yes", async () => {
+    await open({ defaultPreset: "always-ask" });
+    await click(radio("Full access"));
+    expect(puts).toEqual([]);
+    expect(isChosen("Always ask")).toBe(true);
+    expect(lines()[0]).toContain("No longer asks first: read files in the workspace");
+    // What it opens is said with the title, not only drawn.
+    const said = document.getElementById(question()!.getAttribute("aria-describedby")!)!;
+    expect(said.textContent).toContain("run commands");
+    await click(button("Use Full access"));
+    await settle();
+    expect(puts).toEqual([{ defaultPreset: "full-access" }]);
+    expect(isChosen("Full access")).toBe(true);
   });
 
-  it("ask before the table's Save too, and keep the draft on Cancel", async () => {
-    await drawSettings();
-    const answer = beforeSave.current!({ defaultPreset: "full-access" });
-    await settle();
-    await run(() => button("Cancel").click());
-    expect(await answer).toBe(false);
-    // What touches no permission is saved as it was.
-    expect(await beforeSave.current!({ other: 1 })).toBe(true);
+  it("names only what changes, and what holds where nobody watches", async () => {
+    await open({ defaultPreset: "workspace-write" });
+    await click(radio("Always ask"));
+    expect(lines()).toEqual([
+      "Allowed once you say yes: change other files on the computer",
+      "Conversations opened by a scheduled task, an app or company mode have nobody to ask, so for them this is allowed at once: change other files on the computer",
+    ]);
   });
+
+  it("asks before one of several hidden paths goes, another in its place or not, and keeps the draft", async () => {
+    for (const left of [["/made-up/a"], ["/made-up/a", "/made-up/c"]]) {
+      await open({ defaultPreset: "workspace-write", maskPaths: PATHS });
+      await mask(left);
+      expect(lines()).toEqual(["No longer masked: /made-up/b"]);
+      await click(button("Cancel"));
+      expect(puts).toEqual([]);
+      expect(
+        boxes()
+          .map((box) => box.value)
+          .filter(Boolean),
+      ).toEqual(left);
+      await click(button("Save"));
+      await click([...question()!.querySelectorAll("button")].at(-1)!);
+      await settle();
+      expect(puts).toEqual([{ maskPaths: left }]);
+    }
+  });
+
+  it("keeps a switch where it is while it asks", async () => {
+    await open({ defaultPreset: "read-only", writableTemp: false });
+    const temp = "Temporary folder writable";
+    await pressSwitch(temp);
+    expect(question()!.textContent).toContain("Let Agents change the temporary folder?");
+    expect(switchNamed(temp).getAttribute("aria-checked")).toBe("false");
+    await click(button("Cancel"));
+    expect(puts).toEqual([]);
+    await pressSwitch(temp);
+    await click(button("Allow"));
+    await settle();
+    expect(puts).toEqual([{ writableTemp: true }]);
+  });
+
+  /** Every control the page stores something with: the columns, and what stands under them. */
+  const COLUMNS: Record<string, () => Promise<void>> = {
+    "Full access": () => click(radio("Full access")),
+    "Always ask": () => click(radio("Always ask")),
+    "Workspace write": () => click(radio("Workspace write")),
+    "Read only": () => click(radio("Read only")),
+  };
+  const CONTROLS: Record<string, () => Promise<void>> = {
+    ...COLUMNS,
+    "the sandbox's switch": () => pressSwitch("Sandbox"),
+    "the temporary folder": () => pressSwitch("Temporary folder writable"),
+    "one hidden path less": () => mask(["/made-up/a"]),
+    "one hidden path more": () => mask([...PATHS, "/made-up/c"]),
+  };
+  const RANK = { mode: ["read-only", "workspace-write", "danger-full-access"] };
+  /** Whether `now` holds less than `was`, by the few defaults and settings used here. */
+  const holdsLess = (was: Values, now: Values) => {
+    const of = (v: Values) => {
+      const row = BUILTIN_PRESETS.find((p) => p.id === v.defaultPreset)!;
+      return v.enabled === true
+        ? { mode: RANK.mode.indexOf(row.mode), asks: row.approvalMode === "always-ask" }
+        : { mode: 2, asks: false };
+    };
+    const [a, b] = [of(was), of(now)];
+    return (
+      b.mode > a.mode ||
+      (a.asks && !b.asks) ||
+      (was.writableTemp === false && now.writableTemp !== false) ||
+      (was.maskPaths as string[]).some((p) => !(now.maskPaths as string[]).includes(p))
+    );
+  };
+
+  /** A walk that takes every control once right after every other, and after itself. */
+  const walk = (names: readonly string[]) => [
+    ...names.flatMap((a, i) => [a, ...names.slice(i + 1).flatMap((b) => [a, b])]),
+    names[0]!,
+  ];
+
+  it.each(["never", "fails"] as const)(
+    "lets no control, after any other, loosen without a question; the server's word on it: %s",
+    async (how) => {
+      await open({ defaultPreset: "workspace-write", writableTemp: false, maskPaths: PATHS }, how);
+      let asked = 0;
+      for (const [at, step] of walk(Object.keys(CONTROLS)).entries()) {
+        // With the sandbox off, or the start unread, not every control is there.
+        const drawn = step in COLUMNS ? how !== "fails" : stored.enabled === true;
+        if (!drawn && step !== "the sandbox's switch") continue;
+        const where = `${at}: ${step}`;
+        const was = { ...stored };
+        const sent = puts.length;
+        await CONTROLS[step]!();
+        await settle();
+        if (question() === null) {
+          expect(holdsLess(was, stored), where).toBe(false);
+          continue;
+        }
+        asked++;
+        expect(puts.length, where).toBe(sent);
+        await click([...question()!.querySelectorAll("button")].at(-1)!);
+        await settle();
+        expect(puts.length, where).toBe(sent + 1);
+        expect(holdsLess(was, stored), where).toBe(true);
+      }
+      expect(asked).toBeGreaterThan(5);
+    },
+    // Over a hundred clicks through whole renders: seconds alone, minutes on a loaded machine.
+    300_000,
+  );
 });
 
 it("shows someone who can't change it the one column that holds, and who decides", async () => {

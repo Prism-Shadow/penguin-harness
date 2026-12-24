@@ -21,9 +21,8 @@ import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-serve
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { SettingsBlock, SettingsCard } from "../../settings-kit";
 import { settingsReturnPath } from "../../settings-runtime";
-import { LoosenDialog, type LoosenQuestion } from "./loosen-dialog";
 import { PermissionList, type Column } from "./permission-list";
-import { alsoOf, confines, loosens, permissionsOf, type Start } from "./permissions";
+import { alsoOf, confines, permissionsOf, type Start } from "./permissions";
 import {
   cardBlock,
   cardPresets,
@@ -43,8 +42,11 @@ export interface StartEditing {
   stored: string | undefined;
   extras: Extras;
   busy: boolean;
-  /** Makes `preset` the default; resolves once new conversations start from it, or it was refused. */
-  choose: (preset: Preset) => Promise<unknown>;
+  /**
+   * Makes `preset` the default, after a question when that lets more through; `onWrite` is called
+   * once it is being stored. Resolves when new conversations start from it, or it was refused.
+   */
+  choose: (preset: Preset, named: string, onWrite: () => void) => Promise<unknown>;
   /** Offers the backend this system takes, when one is there to install. */
   install?: (() => void) | undefined;
   /** Loads again the backends that failed their check. */
@@ -105,8 +107,6 @@ export function StartCard({
   const levelId = useId();
   /** The default just chosen, until the server's own answer is on screen. */
   const [pending, setPending] = useState<Preset | null>(null);
-  /** One that lets more through, waiting for the answer. */
-  const [asking, setAsking] = useState<LoosenQuestion | null>(null);
   const sandbox = defaults.sandbox;
   if (sandbox === undefined) return null;
 
@@ -119,24 +119,12 @@ export function StartCard({
   /** With what the Project on screen pins for its own conversations. */
   const held = { ...start, approval: pin ?? start.approval };
 
-  const choose = async (preset: Preset) => {
-    if (editing === null) return;
-    setPending(preset);
-    await editing.choose(preset);
-    setPending(null);
-  };
-  const pick = (id: string) => {
+  const pick = async (id: string) => {
     const preset = cardPresets(sandbox, chosen).find((p) => p.id === id);
     if (preset === undefined || editing === null || editing.busy || preset.id === chosen?.id)
       return;
-    const to = startWith(sandbox, preset, extras);
-    if (!loosens(now, to)) return void choose(preset);
-    setAsking({
-      title: T.loosen.title(nameOf(preset)),
-      yes: T.loosen.yes(nameOf(preset)),
-      change: { from: now, to },
-      go: () => void choose(preset),
-    });
+    await editing.choose(preset, nameOf(preset), () => setPending(preset));
+    setPending(null);
   };
 
   const starts: { preset: Preset | null; start: Start }[] =
@@ -234,7 +222,7 @@ export function StartCard({
             labelledBy={levelId}
             chosen={chosen?.id ?? OWN}
             columns={columns}
-            onPick={editing === null ? undefined : pick}
+            onPick={editing === null ? undefined : (id) => void pick(id)}
           />
           {editing === null && (
             <p className="text-sm text-pretty">
@@ -248,7 +236,6 @@ export function StartCard({
           )}
         </SettingsBlock>
       </SettingsCard>
-      <LoosenDialog question={asking} onClose={() => setAsking(null)} />
     </>
   );
 }

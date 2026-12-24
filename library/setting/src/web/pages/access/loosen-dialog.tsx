@@ -2,78 +2,74 @@
  * The question before a change that lets Agents do more. What it opens is its description, so a
  * screen reader hears it with the title; its words stay until the dialog is gone from the screen.
  */
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { AlertDialogDescription } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog } from "../../settings-kit";
-import { loosened, type PermissionKey, type Start } from "./permissions";
+import type { Looser } from "./guard";
+import type { PermissionKey } from "./permissions";
 import { T } from "./strings";
 
 export interface LoosenQuestion {
   title: string;
   /** The button that goes through with it. */
   yes: string;
-  /** What holds now and what will; or a sentence, where that is not known. */
-  change: { from: Start; to: Start } | string;
-  go: () => void;
-  /** It was turned down. */
-  stay?: () => void;
+  /** What it lets through, a line each. */
+  lines: readonly string[];
+  answer: (yes: boolean) => void;
 }
 
-/** What `to` lets through that `from` held, a line for each way it does. */
-function linesOf({ from, to }: { from: Start; to: Start }): string[] {
-  const what = loosened(from, to);
+/** So many paths are named; the rest are counted. */
+const NAMED = 5;
+
+/** What a change lets through, a line for each way it does. */
+export function linesOf({ level, unmasked, temp, drives, holder }: Looser): string[] {
   const line = (say: (names: string) => string, keys: readonly PermissionKey[]) =>
     keys.length === 0 ? [] : [say(T.loosen.list(keys.map((key) => T.may[key])))];
+  const byLevel =
+    level === null
+      ? []
+      : typeof level === "string"
+        ? [T.loosen[level]]
+        : [
+            ...line(T.loosen.opened, level.opened),
+            ...line(T.loosen.unasked, level.unasked),
+            ...line(T.loosen.asked, level.asked),
+            ...line(T.loosen.unattended, level.unattended),
+            ...(level.hidden ? [T.loosen.hidden] : []),
+          ];
   return [
-    ...line(T.loosen.opened, what.opened),
-    ...line(T.loosen.unasked, what.unasked),
-    ...line(T.loosen.asked, what.asked),
-    ...line(T.loosen.unattended, what.unattended),
-    ...(what.hidden ? [T.loosen.hidden] : []),
+    ...byLevel,
+    ...(unmasked.length === 0
+      ? []
+      : [T.loosen.unmasked(unmasked.slice(0, NAMED), Math.max(0, unmasked.length - NAMED))]),
+    ...(temp ? [T.loosen.temp] : []),
+    ...(drives ? [T.loosen.drives] : []),
+    ...(holder === null ? [] : [T.loosen.holder(holder)]),
   ];
 }
 
-export function LoosenDialog({
-  question,
-  onClose,
-}: {
-  question: LoosenQuestion | null;
-  /** The answer was given, either way. */
-  onClose: () => void;
-}) {
+export function LoosenDialog({ question }: { question: LoosenQuestion | null }) {
   const [shown, setShown] = useState(question);
   if (question !== null && question !== shown) setShown(question);
   if (shown === null) return null;
-  const { title, yes, change, go, stay } = shown;
-  const body: ReactNode =
-    typeof change === "string" ? (
-      <p>{change}</p>
-    ) : (
-      <ul className="flex list-disc flex-col gap-1 ps-4">
-        {linesOf(change).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-    );
+  const { title, yes, lines, answer } = shown;
   return (
     <ConfirmDialog
       open={question !== null}
       title={title}
       tone="default"
-      onClose={() => {
-        onClose();
-        stay?.();
-      }}
-      onConfirm={() => {
-        onClose();
-        go();
-      }}
+      onClose={() => answer(false)}
+      onConfirm={() => answer(true)}
       confirmLabel={yes}
       cancelLabel={S.common.cancel}
     >
       <AlertDialogDescription render={<div className="flex flex-col gap-3" />}>
-        {body}
+        <ul className="flex list-disc flex-col gap-1 ps-4 wrap-anywhere">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
         <p>{T.loosen.everyone}</p>
       </AlertDialogDescription>
     </ConfirmDialog>

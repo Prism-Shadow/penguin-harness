@@ -197,7 +197,7 @@ export function PermissionList({
                       {column.note !== undefined && (
                         <span
                           id={`${id}-${column.id}-note`}
-                          className="text-xs font-normal text-muted-foreground"
+                          className="text-xs font-normal text-balance text-muted-foreground"
                         >
                           {column.note}
                         </span>

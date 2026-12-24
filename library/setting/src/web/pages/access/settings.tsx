@@ -2,19 +2,18 @@
  * The sandbox's settings as this page lays them out, in one form: the default permission as the
  * list at the top, and in the page's fold the rest of it (the switch, the presets table, the temporary
  * folder, the hidden paths, the backends with their checks). A column is stored on the click; the
- * table keeps its Save. What lets more through is asked first, the switch going off among it.
+ * table keeps its Save. What lets more through is asked first, whichever of them stores it
+ * (permission-guard.tsx).
  */
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { ShieldIcon } from "kubai-icons-react/line";
-import { S, UNCONFINED, sandboxSwitchOff } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 import { fieldAnchor } from "../../plugin-config-draft";
 import { PluginGroupPage } from "../../plugin-group-page";
 import { SettingsUnread, type MachineGroupLayout } from "../../plugins-section";
 import { SettingsSwitchRow } from "../../settings-kit";
-import { LoosenDialog, type LoosenQuestion } from "./loosen-dialog";
-import { loosens } from "./permissions";
-import { rowOf, startOf, startWith, type Preset } from "./start";
+import type { Preset } from "./start";
 import { StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
 import { useStart } from "./use-start";
@@ -38,8 +37,6 @@ export function AccessSettings({
 }) {
   const { entry, live, machine, apply, disabled } = group;
   const { read, project, reload } = useStart(machine);
-  const [asking, setAsking] = useState<LoosenQuestion | null>(null);
-  const sandbox = read.state === "ready" ? read.defaults.sandbox : undefined;
 
   const checks = live ? (entry.report?.checks ?? []) : [];
   const linked = checks.flatMap((c) => (c.page === undefined ? [] : [c.page])).join("\n");
@@ -48,49 +45,11 @@ export function AccessSettings({
   const { values } = entry;
   const maskPaths = Array.isArray(values.maskPaths) ? values.maskPaths : [];
   const recheck = entry.report?.recheck;
-  const choose = async (preset: Preset) => {
-    const off = sandbox !== undefined && sandboxSwitchOff(sandbox);
-    await apply({ ...(off ? { [SWITCH]: true } : {}), defaultPreset: preset.id });
+  const choose = async (preset: Preset, named: string, onWrite: () => void) => {
+    const update = { ...(live ? {} : { [SWITCH]: true }), defaultPreset: preset.id };
     // The list keeps the choice until the server says what it made of it.
-    await reload();
+    if (await apply(update, { named, onWrite })) await reload();
   };
-
-  // The table and the hidden paths can loosen the default too: their Save asks the same.
-  const { beforeSave } = group;
-  useEffect(() => {
-    beforeSave.current = (update) => {
-      const { defaultPreset, presets, maskPaths: hidden = maskPaths } = update;
-      if (defaultPreset === undefined && presets === undefined && update.maskPaths === undefined)
-        return Promise.resolve(true);
-      let change: LoosenQuestion["change"] = T.tableUnknown;
-      if (sandbox !== undefined) {
-        const from = startOf(sandbox);
-        const extras = {
-          hidesPaths: Array.isArray(hidden) && hidden.length > 0,
-          closedTemp: values.writableTemp === false,
-        };
-        const row = rowOf(sandbox, defaultPreset ?? values.defaultPreset, presets);
-        const to =
-          row === null
-            ? { ...from, hidesPaths: from.hidesPaths && extras.hidesPaths }
-            : startWith(sandbox, row, extras);
-        if (!loosens(from, to)) return Promise.resolve(true);
-        change = { from, to };
-      }
-      return new Promise((answer) =>
-        setAsking({
-          title: T.tableTitle,
-          yes: T.tableYes,
-          change,
-          go: () => answer(true),
-          stay: () => answer(false),
-        }),
-      );
-    };
-    return () => {
-      beforeSave.current = null;
-    };
-  });
 
   const control: typeof group.control = (name, spec) =>
     name !== SWITCH ? (
@@ -104,20 +63,7 @@ export function AccessSettings({
         description={T.sandboxHint}
         checked={live}
         disabled={disabled}
-        onChange={(on) => {
-          const change =
-            sandbox === undefined
-              ? T.loosen.unknown
-              : { from: startOf(sandbox), to: startOf(UNCONFINED) };
-          if (on || (typeof change !== "string" && !loosens(change.from, change.to)))
-            return void apply({ [SWITCH]: on });
-          setAsking({
-            title: T.loosen.offTitle,
-            yes: T.loosen.offYes,
-            change,
-            go: () => void apply({ [SWITCH]: false }),
-          });
-        }}
+        onChange={(on) => void apply({ [SWITCH]: on })}
       />
     );
 
@@ -157,7 +103,6 @@ export function AccessSettings({
           />,
           fold,
         )}
-      <LoosenDialog question={asking} onClose={() => setAsking(null)} />
     </>
   );
 }
