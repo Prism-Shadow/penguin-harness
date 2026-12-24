@@ -23,6 +23,7 @@ import {
   DockTab,
   DockTabList,
   ScrollArea,
+  Text,
   Toggle,
   Tooltip,
   TooltipContent,
@@ -152,6 +153,11 @@ export default function DockStartPage() {
       >
         <DockResizeHandle />
         <DockHeader>
+          {tabs.length === 0 ? (
+            <Text variant="caption" className="flex-1 truncate px-2">
+              {t.open}
+            </Text>
+          ) : null}
           <DockTabList>
             {tabs.map((id) => (
               <DockTab key={id} value={id} onClose={() => close(id)}>

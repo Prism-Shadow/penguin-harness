@@ -176,7 +176,7 @@ type Profile = { name: string; email: string }
 
 export default function SettingsPage() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
-  const [page, setPage] = React.useState<SectionId>("profile")
+  const [page, setPage] = React.useState<SectionId>("appearance")
   // Kept here, so what is typed on a page is still there after a look at another one.
   const [saved, setSaved] = React.useState<Profile>({ name: person.name, email: person.email })
   const [draft, setDraft] = React.useState(saved)

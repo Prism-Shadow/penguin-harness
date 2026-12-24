@@ -166,7 +166,7 @@ function useUsage(days: 7 | 30, model: string) {
     const share = all.tokens / 1_000_000 / month
     const byModel = models.flatMap((m) => {
       const used = tokensByModel.find((row) => row.model === m.short)
-      return used ? [{ id: m.id, name: m.name, tokens: used.tokens * share * 1_000_000, cost: used.cost * share }] : []
+      return used ? [{ id: m.id, name: m.name, tokens: used.tokens * share * 1_000_000, cost: Math.round(used.cost * share * 100) / 100 }] : []
     })
     const rows = byModel.filter((m) => model === "all" || m.id === model)
     const cost = rows.reduce((sum, m) => sum + m.cost, 0)

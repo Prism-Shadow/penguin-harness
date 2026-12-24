@@ -159,6 +159,11 @@ export default function FilterSidebarBlock() {
               <PageHeaderDescription>{t.count(results.length, catalogue.length)}</PageHeaderDescription>
             </PageHeaderContent>
             <PageHeaderActions>
+              {results.length > 0 && results.length < catalogue.length ? (
+                <Button variant="ghost" onClick={() => setFilters(all)}>
+                  {t.clear}
+                </Button>
+              ) : null}
               <SearchInput
                 value={filters.query}
                 onValueChange={(query) => setFilters({ ...filters, query })}

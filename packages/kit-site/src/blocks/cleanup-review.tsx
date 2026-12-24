@@ -154,51 +154,57 @@ export default function CleanupReview() {
                   </Button>
                 </header>
                 {g.note ? <p className="text-muted-foreground mt-2 text-sm text-pretty">{g.note}</p> : null}
-                <ItemGroup>
-                  {g.items.map((i) => {
-                    const box = (
-                      <Checkbox
-                        id={i.key}
-                        checked={selected.has(i.key)}
-                        disabled={!!i.busy}
-                        onCheckedChange={(on) => toggle(i.key, on)}
-                      />
-                    )
-                    return (
-                      <Item key={i.key} size="sm" render={<label htmlFor={i.key} />}>
-                        <ItemMedia>
-                          {i.busy ? (
-                            <Tooltip>
-                              <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
-                              <TooltipContent>{t.busy[i.busy]}</TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            box
-                          )}
-                        </ItemMedia>
-                        {/* Names and paths are told apart by their ends, so both cut in the middle. */}
-                        <ItemContent>
-                          <Truncate
-                            position={g.key === "worktrees" ? "middle" : "end"}
-                            tail={i.title.length - i.title.lastIndexOf("-")}
-                            className="text-sm font-medium"
-                            title={i.title}
-                          >
-                            {i.title}
-                          </Truncate>
-                          <Truncate position="middle" className="text-sm text-muted-foreground" title={i.meta}>
-                            {i.meta}
-                          </Truncate>
-                          {i.busy ? <Status status={i.busy === "running" ? "running" : "pending"}>{t.states[i.busy]}</Status> : null}
-                        </ItemContent>
-                        <ItemContent className="flex-none items-end">
-                          <span className="text-sm tabular-nums">{fmt(i.size)}</span>
-                          <span className="text-sm text-muted-foreground">{i.time}</span>
-                        </ItemContent>
-                      </Item>
-                    )
-                  })}
-                </ItemGroup>
+                <div className="-mx-2.5">
+                  <ItemGroup className="gap-0">
+                    {g.items.map((i) => {
+                      const box = (
+                        <Checkbox
+                          id={i.key}
+                          checked={selected.has(i.key)}
+                          disabled={!!i.busy}
+                          onCheckedChange={(on) => toggle(i.key, on)}
+                        />
+                      )
+                      return (
+                        <Item key={i.key} size="xs" render={<label htmlFor={i.key} />}>
+                          <ItemMedia>
+                            {i.busy ? (
+                              <Tooltip>
+                                <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
+                                <TooltipContent>{t.busy[i.busy]}</TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              box
+                            )}
+                          </ItemMedia>
+                          {/* Names and paths are told apart by their ends, so both cut in the middle. */}
+                          <ItemContent>
+                            <Truncate
+                              position={g.key === "worktrees" ? "middle" : "end"}
+                              tail={i.title.length - i.title.lastIndexOf("-")}
+                              className="text-sm font-medium"
+                              title={i.title}
+                            >
+                              {i.title}
+                            </Truncate>
+                            <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                              <Truncate position="middle" title={i.meta}>
+                                {i.meta}
+                              </Truncate>
+                              {i.busy ? (
+                                <Status status={i.busy === "running" ? "running" : "pending"}>{t.states[i.busy]}</Status>
+                              ) : null}
+                            </span>
+                          </ItemContent>
+                          <ItemContent className="flex-none items-end">
+                            <span className="text-sm tabular-nums">{fmt(i.size)}</span>
+                            <span className="text-sm text-muted-foreground">{i.time}</span>
+                          </ItemContent>
+                        </Item>
+                      )
+                    })}
+                  </ItemGroup>
+                </div>
               </section>
             )
           })}
