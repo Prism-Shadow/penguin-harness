@@ -413,6 +413,7 @@
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("gap-x-2");
+@source inline("gap-x-4");
 @source inline("gap-y-1");
 @source inline("grid");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
@@ -497,6 +498,7 @@
 @source inline("h-(--positioner-height)");
 @source inline("h-(--title-bar-height)");
 @source inline("h-0");
+@source inline("h-0.5");
 @source inline("h-1.5");
 @source inline("h-2");
 @source inline("h-2.5");
