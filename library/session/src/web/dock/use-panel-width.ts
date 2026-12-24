@@ -70,7 +70,7 @@ export function dockWidthCss(preferred: number): string {
 /**
  * Whether the right dock, open on a wide layout, would leave the chat under its reading width
  * in a host this wide (the window less the expanded navigation column): the dock's own minimum
- * and the chat's do not both fit. The app shell answers by stepping its sidebar to the rail
+ * and the chat's do not both fit. The app shell answers by hiding its sidebar
  * while this holds, and bringing it back when the dock closes.
  *
  * `crowded`: it did so until now. That holds on until the window has gained a margin, and while
@@ -91,8 +91,8 @@ export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean
  *
  * Covers right dock, bottom dock (full host width or beside an open right dock), fullscreen
  * dock, and the live shared panel-width store (`panelWidth()`). Returns 0 when the host area
- * has not yet been measured or when opening a right dock will step the sidebar down to its
- * rail (`rightDockCrowdsChat`), letting `ResizeObserver` + `flushSync` measure post-layout.
+ * has not yet been measured or when opening a right dock will hide the sidebar
+ * (`rightDockCrowdsChat`), letting `ResizeObserver` + `flushSync` measure post-layout.
  */
 export function dockBodyWidthFor(input: {
   position: "right" | "bottom";

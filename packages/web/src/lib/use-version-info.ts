@@ -30,7 +30,7 @@ let updatePromise: Promise<UpdateCheckResponse> | null = null;
  * page's version line all react without a remount. Two paths push: forceUpdateCheck
  * (the sidebar's manual "check for updates" action) and the shared fetch resolving.
  * Active hooks await the shared promise themselves, but passive ones (active=false,
- * e.g. the collapsed rail's avatar dot) only ever read the cache — without this push
+ * e.g. the sidebar button's dot) only ever read the cache — without this push
  * they would miss a result that lands while they are mounted.
  */
 const listeners = new Set<() => void>();

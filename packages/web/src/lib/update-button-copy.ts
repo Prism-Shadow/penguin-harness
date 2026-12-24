@@ -1,6 +1,6 @@
 /**
  * What the update button beside the account says for one state: the short text on the button
- * and the full sentence, with the version, that is its accessible name (and the rail icon's tooltip). Read at call
+ * and the full sentence, with the version, that is its accessible name. Read at call
  * time, never hoisted: `S` is a live binding swapped on locale change.
  */
 import { S } from "./strings";

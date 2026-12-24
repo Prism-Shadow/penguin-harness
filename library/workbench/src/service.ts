@@ -1000,13 +1000,13 @@ export class WorkbenchService implements Workbenches {
 
   /** What the first of these to be opened would wait for, started while the viewer looks at them. */
   expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
+    // This server has loaded one already, so what it takes is built or known not to build.
+    if (apps.some((app) => this.loaded.has(key(projectId, app.agentId, app.workbenchId)))) return;
     void this.builds.warm(
-      apps
-        .filter((app) => !this.loaded.has(key(projectId, app.agentId, app.workbenchId)))
-        .map((app) => ({
-          agentDir: agentDir(this.paths.root, projectId, app.agentId),
-          id: app.workbenchId,
-        })),
+      apps.map((app) => ({
+        agentDir: agentDir(this.paths.root, projectId, app.agentId),
+        id: app.workbenchId,
+      })),
     );
   }
 

@@ -1,6 +1,6 @@
 /**
  * What every "New chat" entry point starts: the sidebar's pinned button, its header button and
- * group-header "+", the collapsed rail, the chat page's empty state, an Agent card and a plugin's
+ * group-header "+", the chat page's empty state, an Agent card and a plugin's
  * quick start all land on the new-chat draft (/chat/new) through the two rules here.
  *
  * Where a draft field comes from, highest first: what the entry point names in route state (an

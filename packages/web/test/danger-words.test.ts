@@ -139,6 +139,14 @@ const CASES = [
   })),
 ] as const;
 
+it("the icon of a menu entry that deletes has the colour of its words, highlighted too", () => {
+  for (const { on, selector } of CASES)
+    if (on === "entry")
+      expect(utilities(selector).join(" "), selector).toContain(
+        "data-[variant=destructive]:*:[svg]:text-current",
+      );
+});
+
 describe.each(["kit", ...THEME_IDS])("%s", (pack) => {
   it.each(["light", "dark"] as const)("%s: what deletes can be read", (mode) => {
     const look = colours(pack, mode);

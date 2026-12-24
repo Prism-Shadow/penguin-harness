@@ -199,23 +199,29 @@ export class WorkbenchBuilds {
   }
 
   /**
-   * Gets the compiler ready when opening one of these workbenches is about to need it: one that
-   * was built, but by another version of the server, or any of them while none ever was. One
-   * never opened beside others that were is not waited for. Never on the server's own thread.
+   * Gets the compiler ready when opening one of these workbenches is about to need it: none of
+   * them was built since this version of the server came, or none ever. What was built last says
+   * it; one of an older version that nobody opens any more is not waited for. Never on the
+   * server's own thread.
    */
   async warm(workbenches: readonly { agentDir: string; id: string }[]): Promise<void> {
-    if (this.closed || this.here) return;
+    if (this.closed || this.here || workbenches.length === 0) return;
     const code = await this.code;
     const records = await Promise.all(
-      workbenches.map(({ agentDir, id }) =>
-        fs.readFile(recordFile(agentDir, id), "utf8").then(
-          (text) => (JSON.parse(text) as Partial<BuildRecord>).code ?? null,
-          () => undefined,
-        ),
-      ),
-    ).catch(() => []);
-    const built = records.filter((by) => by !== undefined);
-    if (records.length === 0 || (built.length > 0 && built.every((by) => by === code))) return;
+      workbenches.map(async ({ agentDir, id }) => {
+        const file = recordFile(agentDir, id);
+        try {
+          const { mtimeMs } = await fs.stat(file);
+          const { code: by } = JSON.parse(await fs.readFile(file, "utf8")) as Partial<BuildRecord>;
+          return { mtimeMs, by };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const built = records.filter((record) => record !== null);
+    const newest = built.sort((a, b) => b.mtimeMs - a.mtimeMs)[0];
+    if (newest !== undefined && newest.by === code) return;
     try {
       this.compiler()?.warm(nodeTypesRoot(this.host.assets()));
     } catch {

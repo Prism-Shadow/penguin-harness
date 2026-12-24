@@ -438,8 +438,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   }, [setProbeError, setProbeFailedKey]);
 
   // Auto-select the last conversation when the route doesn't select one: the most recently
-  // ACTIVE loaded conversation of the user's own (`user` source), the same rule the collapsed
-  // rail's entry follows — archived rows are hidden by choice and background Sessions were
+  // ACTIVE loaded conversation of the user's own (`user` source) — archived rows are hidden by choice and background Sessions were
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
   // (instead of auto-creating one). A route that names a conversation is never answered with
   // another one, gone or not: whoever was typing in it would go on typing over there.

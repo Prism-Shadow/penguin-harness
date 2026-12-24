@@ -425,10 +425,22 @@ describe("the rule checks, on known shapes", () => {
       "1:transition-property: border-radius",
     ]);
     // The app window's fold is one registered value in a layout-motion home, with the visibility of
-    // what is gone at one end; elsewhere it is refused, and so is visibility on its own.
+    // what is gone at one end and a header's cut; elsewhere it is refused, and so is visibility on
+    // its own.
     const fold = ".a { transition-property: --fold, visibility; }";
     expect(found("theme.css", fold)).toEqual([]);
     expect(found("x.css", fold)).toEqual(["1:transition-property: --fold, visibility"]);
+    expect(found("theme.css", ".a { transition-property: --fold, clip-path; }")).toEqual([]);
+    expect(found("theme.css", ".a { transition-property: --switches-share; }")).toEqual([]);
+    expect(found("theme.css", ".a { transition-property: --fold, --other; }")).toEqual([
+      "1:transition-property: --other",
+    ]);
+    expect(found("theme.css", ".a { transition-property: clip-path; }")).toEqual([
+      "1:transition-property: clip-path",
+    ]);
+    expect(found("x.css", ".a { transition-property: --switches-share; }")).toEqual([
+      "1:transition-property: --switches-share",
+    ]);
     expect(found("theme.css", ".a { transition-property: visibility; }")).toEqual([
       "1:transition-property: visibility",
     ]);
