@@ -184,6 +184,14 @@ test("the history begins with the second brief and says which has no picture", a
   await expect(words(frame)).toHaveValue("灯塔 2");
   await expect(frame.getByText("没有生成图像")).toBeVisible();
   await expect(frame.getByRole("button", { name: "重试" })).toBeVisible();
+
+  // Both of the page's buttons stand on the window's top row.
+  const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
+  await row.getByRole("button", { name: "历史记录" }).click();
+  await expect(past).toHaveCount(0);
+  await row.getByRole("button", { name: "新建创作" }).click();
+  await expect(words(frame)).toHaveValue("");
+  await expect(words(frame)).toBeFocused();
 });
 
 test("nothing hangs over the page's edge at any width", async ({ page }) => {

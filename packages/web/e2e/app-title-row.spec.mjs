@@ -56,7 +56,8 @@ async function deck(page) {
 
 for (const [app, title, action] of [
   ["slides", "AI PPT", (row) => row.getByRole("button", { name: "导入演示文稿…" })],
-  ["images", "图像工作室", (row) => row.getByRole("combobox")],
+  // It has buttons once there is a picture (image-studio.spec.mjs); before, the title alone.
+  ["images", "图像工作室", (row) => row.locator("h1")],
   ["support", "客服工作台", (row) => row.getByRole("button", { name: "新建问题" })],
 ]) {
   test(`${app}: the title and its actions stand on the row, open and folded`, async ({ page }) => {
@@ -84,8 +85,10 @@ for (const textSize of ["m", "xl"]) {
   test(`what an app or a plugin puts on the row has the row's size, text ${textSize}`, async ({
     page,
   }) => {
-    const { row } = await open(page, "images", textSize);
-    await expect(row.getByRole("combobox")).toBeVisible({ timeout: 60_000 });
+    const { row } = await open(page, "slides", textSize);
+    await expect(row.getByRole("button", { name: "导入演示文稿…" })).toBeVisible({
+      timeout: 60_000,
+    });
     const boxes = await row.evaluate((el) => {
       // As a plugin may draw them itself: a button and a list of a form's size.
       const own = el.querySelector('[data-slot="page-header-actions"]');
