@@ -20,6 +20,7 @@ export const ROWS: readonly SearchRow[] = [
       "上网",
       "命令",
       "permission",
+      "permissions",
       "files",
       "online",
       "command",

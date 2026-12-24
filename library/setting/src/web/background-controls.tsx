@@ -22,7 +22,6 @@ import {
   Segmented,
   SegmentedItem,
   Slider,
-  Spinner,
   cn,
 } from "@prismshadow/penguin-kit";
 import {
@@ -40,10 +39,10 @@ import {
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
-import { PictureChoice, PictureChoices } from "./picture-choice";
+import { PictureChoice, PictureChoices, PlusTile } from "./picture-choice";
 import { SettingsBlock, SettingsCard, SettingsRow, sentences } from "./settings-kit";
 import { BlendIcon, CrosshairIcon, ExpandIcon } from "kubai-icons-react/line";
-import { BanIcon, PlusIcon } from "lucide-react";
+import { BanIcon } from "lucide-react";
 
 /** In the cache before it shows, so the window goes from one picture to the next, not over none. */
 async function loaded(url: string): Promise<void> {
@@ -177,22 +176,7 @@ export function BackgroundControls({
                 </PictureChoice>
               )}
             </PictureChoices>
-            <FileUploadTrigger
-              render={
-                <button
-                  type="button"
-                  className="group/bring flex min-w-0 flex-col items-center gap-2 rounded-lg text-sm text-muted-foreground outline-none hover:text-foreground"
-                />
-              }
-            >
-              <span
-                className={cn(
-                  "flex w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/bring:border-foreground/40 group-focus-visible/bring:outline-2 group-focus-visible/bring:outline-offset-2",
-                  TILE,
-                )}
-              >
-                {busy ? <Spinner /> : <PlusIcon aria-hidden className="size-5" />}
-              </span>
+            <FileUploadTrigger render={<PlusTile picture={TILE} busy={busy} />}>
               {busy ? words.loading : own === null ? words.choose : words.replace}
             </FileUploadTrigger>
           </div>

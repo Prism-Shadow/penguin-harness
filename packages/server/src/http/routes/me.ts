@@ -14,7 +14,8 @@
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Config } from "../../hmr/capabilities.js";
+import { Channels, Config } from "../../hmr/capabilities.js";
+import { draftsOf } from "../drafts-of.js";
 import {
   INLINE_IMAGE_MAX_MB,
   MAX_ATTACHMENT_COUNT,
@@ -23,11 +24,6 @@ import {
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
-import {
-  DRAFTS_MAX_COUNT,
-  DRAFTS_MAX_TOTAL_CHARS,
-  parseDraftsPatch,
-} from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
@@ -49,7 +45,6 @@ export {
   type MeRouteDeps,
   type OwnedPref,
   type PrefsResponse,
-  type DraftsResponse,
   type BackgroundImageResponse,
   type BackgroundImagePutResponse,
   type UpdateProfileRequest,
@@ -78,6 +73,7 @@ export interface MeRoutesSlots {
 })
 export class MeRoutes {
   @Use() private readonly config!: Config;
+  @Use() private readonly channels!: Channels;
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -95,7 +91,7 @@ export class MeRoutes {
       authService: this.auth,
       config: this.config,
       prefsRepo: this.prefs,
-      draftsRepo: this.drafts,
+      drafts: draftsOf(this.drafts, this.channels),
       backgroundImages: this.backgroundImages,
       fonts: this.fonts,
       serverSettingsRepo: this.settings,
@@ -103,9 +99,6 @@ export class MeRoutes {
       ownedPrefs,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
-      draftsMaxCount: DRAFTS_MAX_COUNT,
-      draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,

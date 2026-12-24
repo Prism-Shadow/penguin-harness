@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f40624626276 */}
+{/* en: sha256:35ed8f8c044c */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -455,7 +455,9 @@ export function AppSidebar() {
 
 ## SidebarTrigger
 
-展开或收起侧边栏的按钮。要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
+展开或收起侧边栏的按钮。把图标作为子元素传入，就会替换默认图标。在从右到左的文字里，图标会自动左右翻转。
+
+要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
 
 ```tsx showLineNumbers
 import { Button, useSidebar } from "@prismshadow/penguin-kit"
