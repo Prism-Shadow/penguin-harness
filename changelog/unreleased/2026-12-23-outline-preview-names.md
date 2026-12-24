@@ -7,7 +7,7 @@
 
 [中文版](2026-12-23-outline-preview-names.zh.md)
 
-Showed names such as `max_turns` and paths such as `src/**/*.ts` in full in the conversation outline's previews.
+Showed names such as `max_turns` and paths such as `src/**/*.ts` in full where the conversation outline previews an answer.
 
 ## Details
 

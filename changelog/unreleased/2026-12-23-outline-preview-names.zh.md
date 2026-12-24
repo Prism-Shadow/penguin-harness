@@ -7,7 +7,7 @@
 
 [English](2026-12-23-outline-preview-names.md)
 
-会话大纲的预览完整显示 `max_turns` 这样的名称和 `src/**/*.ts` 这样的路径。
+会话大纲预览回答时，完整显示 `max_turns` 这样的名称和 `src/**/*.ts` 这样的路径。
 
 ## 细节
 
