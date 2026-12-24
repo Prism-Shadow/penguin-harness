@@ -6,6 +6,7 @@
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description.
+ * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus.
  * - And the history begins with the second brief; one without a picture says so.
  * - And at every width nothing hangs over the page's edge.
  *
@@ -186,6 +187,26 @@ test("a picture is taken as the reference of the next one", async ({ page }) => 
   expect(world.sent[0].references).toHaveLength(1);
 });
 
+test("one of several pictures is taken with the mouse or the keyboard", async ({ page }) => {
+  const world = { jobs: [briefOf(1)], pictures: { s1: 4 } };
+  const frame = await open(page, world);
+  const second = frame.locator('[data-slot="image-grid"] > div').nth(1);
+  const shown = second.getByRole("link", { name: "下载" }).locator("xpath=..");
+  await expect(shown).toHaveCSS("opacity", "0", { timeout: 60_000 });
+  await second.hover();
+  await expect(shown).toHaveCSS("opacity", "1");
+  await page.mouse.move(0, 0);
+  await expect(shown).toHaveCSS("opacity", "0");
+  await second.getByRole("button", { name: "用作参考图" }).focus();
+  await expect(shown).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await expect(words(frame)).toBeFocused();
+  await words(frame).fill("只留这一张");
+  await words(frame).press("Enter");
+  await expect.poll(() => world.sent.length).toBe(1);
+  expect(world.sent[0].references).toHaveLength(1);
+});
+
 test("the history begins with the second brief and says which has no picture", async ({ page }) => {
   const world = { jobs: [briefOf(1)] };
   const frame = await open(page, world);
@@ -205,8 +226,11 @@ test("the history begins with the second brief and says which has no picture", a
 
   // Both of the page's buttons stand on the window's top row.
   const row = page.locator('[data-slot="page-bar-row"]').filter({ visible: true });
-  await row.getByRole("button", { name: "历史记录" }).click();
+  const shown = row.getByRole("button", { name: "历史记录" });
+  await expect(shown).toHaveAttribute("aria-pressed", "true");
+  await shown.click();
   await expect(past).toHaveCount(0);
+  await expect(shown).toHaveAttribute("aria-pressed", "false");
   await row.getByRole("button", { name: "新建创作" }).click();
   await expect(words(frame)).toHaveValue("");
   await expect(words(frame)).toBeFocused();
