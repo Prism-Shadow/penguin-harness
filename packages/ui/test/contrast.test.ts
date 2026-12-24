@@ -562,7 +562,7 @@ describe("the navigation column over the macOS material", () => {
 
         it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
           // macOS's flat grey behind a window without the focus is the lightest of them, and the row
-          // cannot be lighter than white: there it may stand off a little less.
+          // cannot be lighter than white. There 1.14 is enough, since the row also has its hairline.
           const least = { offHover: 1.1, offGround: 1.14 };
           expectCurrentRowLit(column, mode, seen, backdrop === "inactive" ? least : undefined);
           const { hover, current } = rowsOn(column, mode);
