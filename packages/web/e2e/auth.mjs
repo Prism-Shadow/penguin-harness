@@ -46,11 +46,11 @@ export async function provisionAndLogin(ctx, userId, password) {
 }
 
 /**
- * A user name for this test run: `--repeat-each` reruns a test against the same data root, where
- * the first run's Projects, Agents and drafts already exist, so each repetition provisions its own
- * user.
+ * A user name for this try of the test: `--repeat-each` and `--retries` run a test again against the
+ * same data root, where the Projects, Agents and drafts of the run before already exist, so each
+ * run provisions its own user.
  */
 export function userFor(base) {
-  const index = test.info().repeatEachIndex;
-  return index === 0 ? base : `${base}${index}`;
+  const { repeatEachIndex, retry } = test.info();
+  return `${base}${repeatEachIndex || ""}${retry ? `-retry${retry}` : ""}`;
 }
