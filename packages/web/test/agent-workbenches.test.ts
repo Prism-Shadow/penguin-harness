@@ -177,11 +177,11 @@ it("leads the row with the workbench's own monochrome icon, masked on the app ti
 });
 it("leads the row with the default app icon when the workbench's icon is a coloured picture", async () => {
   await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });
-  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.white\.svg/);
+  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.svg/);
 });
 it("leads the row with the default app icon when the workbench names no icon", async () => {
   await open();
-  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.white\.svg/);
+  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.svg/);
 });
 it("opens a workbench hidden from the sidebar and the App Center in its window all the same", async () => {
   const router = await openWithWindows({ showInSidebar: false, appCenter: { show: false } });

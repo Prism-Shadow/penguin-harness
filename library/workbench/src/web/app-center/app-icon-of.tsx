@@ -1,7 +1,7 @@
 /**
  * Which icon an App Center entry wears, on every surface that draws one through `TileIcon` (the
- * App Center's cards and folders, the sidebar's app rows, the new-folder dialog's list): upstream
- * main's crafted full-colour drawings, by app id, through the kit's `AppIcon`.
+ * App Center's cards and folders, the sidebar's app rows, the new-folder dialog's list): our own
+ * drawings, by app id, through the kit's `AppIcon`.
  *
  * An entry is named by its app id (`appIdOf`), as main names it: a session tool by its dock
  * panel's kind (the Terminal card, `session-tools-terminal`, is `terminal`), a system app by its

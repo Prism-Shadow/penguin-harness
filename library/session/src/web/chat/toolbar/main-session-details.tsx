@@ -40,7 +40,7 @@ import {
   nameOnMachine,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
+import { ModelMark, modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
 import { FigureRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
@@ -247,6 +247,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <Named name={sessionAgentName} id={selected.agentId} />
           </Fact>
           <Fact label={S.chat.model}>
+            <span className="me-1.5 inline-flex align-[-0.15em]">
+              <ModelMark
+                ink
+                provider={selected.provider}
+                modelId={selected.modelId}
+                name={modelName ?? selected.modelId}
+              />
+            </span>
             <Named name={modelName} id={selected.modelId} />
           </Fact>
           <Fact label={S.chat.sessionIdLabel}>
