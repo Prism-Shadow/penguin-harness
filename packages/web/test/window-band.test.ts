@@ -20,18 +20,18 @@
  *   sidebar's own column does, so no drag region lies over the buttons; back and forward are
  *   available only while the window's history has a page that way, follow it as it changes, and go
  *   there.
- * - Given the bridge, folding the sidebar to its icons leaves the toggle, back and forward where
+ * - Given the bridge, hiding the sidebar leaves the toggle, back and forward where
  *   they were: the same elements, still in the top row, the toggle now naming its way back.
  * - Given the bridge on macOS, the shell is told where the top row's line is, for the traffic
  *   lights, whatever page is on screen; an older shell without that call is not called.
  * - Given the bridge on macOS and the page zoomed, the row leaves the traffic lights, which keep
  *   their size, as many of the window's points as at the page's own size, and zoomed in more, by
- *   what the first button's focus ring grows with the page; it follows each new zoom; an older
+ *   what the air after them grows with the page; it follows each new zoom; an older
  *   shell, which says no zoom, gets the room of the page's own size; and the sidebar cannot be
  *   narrower than its floor plus what the lights take more, so back and forward stay on it.
  *   Windows, whose controls the page draws, leaves none.
- * - Given no bridge, the top row holds the toggle alone (the browser has its own back and forward),
- *   and nothing drags the window.
+ * - Given no bridge, the top row holds the toggle and search (the browser has its own back and
+ *   forward), and nothing drags the window.
  * - Given no Navigation API to ask, back and forward stay available.
  */
 import { createElement as h } from "react";
@@ -225,15 +225,15 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.back)).not.toBeNull();
   });
 
-  it("clears the traffic lights and the first button's focus ring at every zoom", async () => {
+  it("leaves the same air after the traffic lights at every zoom", async () => {
     const shell = fakeZoom(1);
     fakeBridge("darwin", shell.bridge);
     await mount(h(WindowChrome));
-    expect(lightsRoom()).toBe(80);
+    expect(lightsRoom()).toBe(93);
     for (const zoom of [0.25, 0.5, 1 / 1.2, 1.2, 1.728, 5]) {
       await shell.zoomTo(zoom);
-      // The lights end at 76 of the window's points; the ring takes 4 of the page's pixels.
-      expect(lightsRoom() * zoom).toBeCloseTo(76 + Math.max(4, 4 * zoom), 6);
+      // The lights end at 76 of the window's points; 17 of air follow, as many of the page's pixels at least.
+      expect(lightsRoom() * zoom).toBeCloseTo(76 + Math.max(17, 17 * zoom), 6);
     }
     await unmountAll();
     expect(lightsRoom()).toBeNaN();
@@ -242,7 +242,7 @@ describe("the app window's top row", () => {
   it("leaves them the room of the page's own size when the shell says no zoom", async () => {
     fakeBridge("darwin");
     await mount(h(WindowChrome));
-    expect(lightsRoom()).toBe(80);
+    expect(lightsRoom()).toBe(93);
   });
 
   it("leaves no room for lights on Windows", async () => {
@@ -267,8 +267,8 @@ describe("the app window's top row", () => {
     const narrowest = width();
     expect(floor()).toBe(narrowest);
     await shell.zoomTo(0.5);
-    expect(width()).toBe(narrowest + 80);
-    expect(floor()).toBe(narrowest + 80);
+    expect(width()).toBe(narrowest + 93);
+    expect(floor()).toBe(narrowest + 93);
     await shell.zoomTo(1.5);
     expect(width()).toBe(narrowest);
     expect(floor()).toBe(narrowest);
@@ -297,11 +297,14 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.forward)!.disabled).toBe(false);
   });
 
-  it("holds the toggle alone without a bridge, and nothing drags", async () => {
+  it("holds the toggle and search without a bridge, and nothing drags", async () => {
     fakeHistory({ canGoBack: true, canGoForward: true });
     await mountAppWindow();
     await waitFor(() => named(en.nav.collapseSidebar).length > 0);
-    expect([...band()!.querySelectorAll("button")]).toEqual(named(en.nav.collapseSidebar));
+    expect([...band()!.querySelectorAll("button")]).toEqual([
+      ...named(en.nav.collapseSidebar),
+      ...named(en.nav.search),
+    ]);
     expect(document.querySelector("[data-window-drag]")).toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
     expect(named(en.nav.back)).toEqual([]);

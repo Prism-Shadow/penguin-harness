@@ -812,6 +812,11 @@ body {
       width: var(--row-control) !important;
       height: var(--row-control) !important;
     }
+    /* An icon's button with a fill of its own (a page's "…"). */
+    & [class*="pk-button-size-icon"]:not(.pk-button-variant-ghost, .pk-page-header-media > *) {
+      width: var(--row-field) !important;
+      height: var(--row-field) !important;
+    }
     & .pk-dock-tab {
       height: var(--row-control);
     }
