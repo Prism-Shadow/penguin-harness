@@ -52,12 +52,13 @@ describe("the order of a tree", () => {
     ]);
   });
 
-  it("gathers the lesser files of the data folder in one last line", () => {
-    const files = ["a", "b", "c", "d", "e", "f"].map((name) => entry(name));
+  it("gathers in one last line only those files of the data folder that serve no feature", () => {
+    const files = ["db", "uploads/", "lock", "cache/"].map((name) => entry(name));
     const folder = entry("projects/", { children: [entry("one")] });
-    const [data] = arrange([tree("data", [...files, folder])], [], FEATURES);
-    expect(names(data!.entries)).toEqual(["a", "b", "c", "d", "projects/", "…"]);
-    expect(data!.entries.at(-1)).toMatchObject({ fold: 2 });
+    const wires = [{ feature: "chat", entry: "uploads/" }];
+    const [data] = arrange([tree("data", [...files, folder])], wires, FEATURES);
+    expect(names(data!.entries)).toEqual(["uploads/", "projects/", "…"]);
+    expect(names(data!.entries.at(-1)!.children!)).toEqual(["db", "lock", "cache/"]);
   });
 });
 

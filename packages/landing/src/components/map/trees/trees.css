@@ -126,7 +126,6 @@
 /* ---------- The features ---------- */
 .wt-features {
   display: flex;
-  height: 100%;
   flex-direction: column;
   justify-content: space-between;
   text-align: center;
@@ -214,6 +213,12 @@
   gap: 0.125rem 1.25rem;
   color: var(--map-muted);
   font-size: 0.75rem;
+}
+/* A phone draws no lines. */
+@media (max-width: 807px) {
+  .wt-legend span:first-child {
+    display: none;
+  }
 }
 .wt-legend span {
   white-space: nowrap;
