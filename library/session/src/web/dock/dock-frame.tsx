@@ -258,7 +258,8 @@ function useFullscreenPhase(
     const cover = hostRef.current?.();
     if (!frame || !cover || frame.parentElement !== cover) return;
     const background = Array.from(cover.children).filter(
-      (node): node is HTMLElement => node instanceof HTMLElement &&
+      (node): node is HTMLElement =>
+        node instanceof HTMLElement &&
         node !== frame &&
         !node.inert &&
         !node.hasAttribute("data-panel-switches"),
