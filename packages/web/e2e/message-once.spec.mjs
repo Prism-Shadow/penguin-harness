@@ -35,6 +35,7 @@ import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isSteer = (call) => call.method === "POST" && /\/sessions\/[^/]+\/steer$/.test(call.path);
+const isDraftsRead = (call) => call.method === "GET" && /^\/api\/me\/drafts/.test(call.path);
 const isQuestion = (call) => /\/sessions\/[^/]+\/sent\/[^/]+$/.test(call.path);
 
 /** A conversation that holds "the first message", and its answer. */
@@ -402,6 +403,7 @@ for (const hears of [true, false]) {
       .poll(() => page.evaluate(() => JSON.stringify({ ...localStorage }).includes("alpha once")))
       .toBe(true);
     const other = await context.newPage();
+    const frames = await watchSocket(other);
     if (!hears) {
       await other.addInitScript(() => {
         window.addEventListener("storage", (event) => event.stopImmediatePropagation(), true);
@@ -409,6 +411,8 @@ for (const hears of [true, false]) {
     }
     await other.goto("/chat/new");
     await expect(composer(other)).toHaveValue("alpha once");
+    // The account would tell it as well.
+    if (!hears) frames.onCall((call) => isDraftsRead(call) && frames.silence(call));
 
     await page.bringToFront();
     await page.keyboard.press("Enter");
