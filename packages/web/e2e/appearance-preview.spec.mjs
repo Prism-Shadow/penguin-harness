@@ -276,7 +276,9 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeHidden();
   await expect(page.getByRole("radiogroup", { name: "Terminal theme" })).toBeHidden();
   await page.goto(`${BASE}/settings/appearance#code-font`);
-  await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeInViewport();
+  const codeFont = page.getByRole("radiogroup", { name: "Code font" });
+  await expect(codeFont).toBeInViewport();
+  await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
   await page.goto(`${BASE}/settings/account`);
   await page.goto(`${BASE}/settings/appearance/theme-packs`);
   await expect(page).toHaveURL(/\/settings\/appearance#theme-packs$/);
