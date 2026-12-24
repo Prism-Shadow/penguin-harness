@@ -6,7 +6,7 @@
  *   the round button, the short tool names. It takes neither the keyboard nor the pointer.
  * - "Try it" shows one real notification and leaves the account's wish alone; a refusal, a prompt
  *   without an answer and a notice the system did not show are each said on the row.
- * - The search finds the display by its name now and by the one it had.
+ * - The search finds the display by its name now and by the one it had, and where web links open.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,11 +16,13 @@ import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { searchSettings } from "@prismshadow/penguin-library-setting/web/settings-search";
 import { readNotificationsEnabled, writeNotificationsEnabled } from "../src/lib/notification-pref";
+import { dispatchBrowser } from "../../../plugins/browser-automation/src/web/browser-store";
 import { SETTINGS_PAGES } from "../src/lib/settings-map";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { adminSettingsServer } from "./helpers/admin-settings";
 import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { rowsFor, viewer } from "./helpers/settings-search-rows";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 async function open() {
@@ -162,5 +164,13 @@ describe("the search", () => {
     ]) {
       expect(searchSettings(query, context)[0]?.to, query).toBe("/settings/chat#activity-display");
     }
+  });
+  it("finds where web links open, only where the app can open them itself", () => {
+    const here = viewer(false, "desktop");
+    const found = () => searchSettings("Open links in", here, rowsFor(here)).map((r) => r.to);
+    expect(found()).toEqual([]);
+    dispatchBrowser({ type: "supported", supported: true });
+    expect(found()).toContain("/settings/chat#browser-links");
+    dispatchBrowser({ type: "supported", supported: false });
   });
 });
