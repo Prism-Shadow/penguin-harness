@@ -121,11 +121,11 @@ const PICTURE_BREAKS = [
   },
   {
     name: "the cards without their hairline and shadow",
-    parts: "main .pk-destination-card",
+    parts: 'main :is([data-slot="card"], [data-slot="entity-card"])',
     style: { "box-shadow": "none" },
     // On a dark page no pixel is more than 16 levels off for it.
     look: "dark-zh",
-    shows: (surface) => surface.id === "apps",
+    shows: (surface) => surface.id === "usage",
   },
 ];
 

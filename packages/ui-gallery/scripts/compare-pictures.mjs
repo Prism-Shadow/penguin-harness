@@ -26,8 +26,8 @@
  *
  * The last asks for no eye, since a page that nothing has changed is drawn alike to the last level:
  *
- * - `faint`: how many, in CSS px, have another colour in that place at all, by more than 2 levels: a
- *   card's hairline gone on a dark page, one card a shade lighter, an icon a pixel aside.
+ * - `faint`: how many, in CSS px, have another colour in that place at all, by more than 2 levels: the
+ *   cards' hairlines gone on a dark page, or one card a shade lighter.
  */
 
 /** The WebP quality of the pictures for people to look at. */
@@ -67,8 +67,8 @@ const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12, faint: 64
 /** The limits for a page: `view` is a name of still-picture.mjs's `VIEWS`, `id` a surface's. */
 export function limitsFor(view, id) {
   // On Linux the browser draws this page in one of two ways, by chance (4 loads of 40), with every
-  // element in the same place: `pixels` up to 17 between them.
-  if (view === "phone" && id === "chat-approval") return { ...LIMITS, pixels: 18 };
+  // element in the same place: `pixels` up to 17 between them, and an unknown number of `faint`.
+  if (view === "phone" && id === "chat-approval") return { ...LIMITS, pixels: 18, faint: Infinity };
   return LIMITS;
 }
 
