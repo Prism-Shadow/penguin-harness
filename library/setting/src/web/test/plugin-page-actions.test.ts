@@ -274,16 +274,13 @@ describe("a plugin's page with a connected machine", () => {
     const { fetch } = world([
       { ...FAILED, pluginTitle: "Acme Remote Helper", configuration: { properties: {} } },
     ]);
-    await mountInWorld(h(SidebarProvider, null, h(SettingsRoutePage)), "/settings/plugins");
-    const row = () =>
-      [...document.querySelectorAll("a")].find((a) =>
-        a.textContent?.includes("Acme Remote Helper"),
-      );
-    await waitFor(() => row() !== undefined, 40);
+    await mountInWorld(
+      h(SidebarProvider, null, h(SettingsRoutePage)),
+      "/settings/plugins/@acme/helper",
+    );
+    await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     const reads = fetch.requests.filter(isConfig).map((r) => r.machine);
     expect(reads.indexOf(null)).toBeLessThan(reads.indexOf(MACHINE));
-    await click(row()!);
-    await waitFor(() => document.querySelector('[data-plugin-config="acme-helper"]') !== null, 40);
     expect(button("Machine").textContent).toContain("lab");
     await click(button("Machine"));
     await choose("This machine");

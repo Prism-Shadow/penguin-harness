@@ -154,7 +154,7 @@ describe("the update button in the desktop window", () => {
     expect(updateButton()!.hasAttribute("data-tooltip")).toBe(false);
 
     await act(async () => updateButton()!.click());
-    expect(f.requests).toEqual(["/settings/about#updates"]);
+    expect(f.requests).toEqual(["/settings/general#updates"]);
 
     await act(async () => button("Install and restart").click());
     await settle();
@@ -180,7 +180,7 @@ describe("the update button in the desktop window", () => {
     expect(f.fetch.requests.some((r) => r.path === "/api/desktop/update/download")).toBe(false);
 
     await act(async () => updateButton()!.click());
-    expect(f.requests).toEqual(["/settings/about#updates"]);
+    expect(f.requests).toEqual(["/settings/general#updates"]);
     await act(async () => button("Download and update").click());
     await settle();
     expect(f.fetch.requests.filter((r) => r.path === "/api/desktop/update/download")).toHaveLength(
@@ -292,7 +292,7 @@ describe("the notice after an update", () => {
     const requests = settingsRequests(f.m);
     await act(async () => button("See what's new").click());
     await settle();
-    expect(requests).toEqual(["/settings/about#release-notes"]);
+    expect(requests).toEqual(["/settings/general#release-notes"]);
   });
 
   it("says nothing on a fresh account and only records the running version", async () => {

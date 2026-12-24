@@ -56,7 +56,6 @@ export const RETIRED = {
     "Users & organization",
     "Network & limits",
     "Backup & move",
-    "Proxy options",
   ],
   zh: [
     "用量与费用",
@@ -64,7 +63,6 @@ export const RETIRED = {
     "用户与组织",
     "网络与限制",
     "备份与迁移",
-    "代理选项",
     "应用信息",
   ],
 };
