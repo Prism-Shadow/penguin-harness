@@ -28,10 +28,11 @@ export interface OproOptions {
 }
 
 export async function oproSearch(options: OproOptions): Promise<AlgorithmReport> {
+  const { runs_per_case: runs = 2 } = options;
+  if (runs === null) throw new Error("runs_per_case must be an integer");
   const seed = options.seed ?? 1;
   const rng = mulberry32(seed);
   const draw = (): number => Math.floor(rng() * 4294967296);
-  const runs = options.runs_per_case ?? 2;
   const history: Array<{ agent_state_version: string; metrics: Metrics | null }> = [];
 
   let best = options.tree.current();

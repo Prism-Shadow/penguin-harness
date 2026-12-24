@@ -1,6 +1,10 @@
 /**
  * The two algorithms (src/algorithms/) over the synthetic harness.
  *
+ * - Given a JSON null run count, When either algorithm starts, Then no port runs and
+ *   the tree and bank stay untouched. Other non-integer inputs still fail.
+ * - Given an omitted or undefined count, When either algorithm runs, Then it matches
+ *   two explicit runs. One run is honored, and nonpositive counts yield invalid_request.
  * - Given a seed and a scripted improvement path, When OPRO search runs, Then the score
  *   climbs through the gate, the report names the best version, and the same seed replays
  *   the identical report.
@@ -12,7 +16,7 @@
  *   never called, the bank stays empty and no proposal sees the marker; a complete evaluation
  *   still banks its lesson and the proposal reads it.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CandidateTree, ExperienceBank, oproSearch, reflexionLoop } from "../src/index.js";
 import type {
   AlgorithmReport,
@@ -45,6 +49,63 @@ function oproOptions(tree: CandidateTree, bank: ExperienceBank) {
     candidates_per_round: 1,
     seed: 7,
   };
+}
+
+for (const search of [oproSearch, reflexionLoop]) {
+  describe(search.name, () => {
+    function setup() {
+      const opts = oproOptions(new CandidateTree({ "AGENTS.md": "" }), new ExperienceBank());
+      return {
+        ...opts,
+        rounds: 1,
+        benchmark: { ...syntheticBenchmark, cases: syntheticBenchmark.cases.slice(0, 1) },
+        mutation: { propose: vi.fn(opts.mutation.propose) },
+        reflector: { reflect: vi.fn(syntheticReflector().reflect) },
+      };
+    }
+
+    it.each(["null", "1.5", "true", "false", '"2"'])(
+      "rejects runs_per_case %s before calling any port or changing state",
+      async (json) => {
+        const opts = setup();
+        const before = opts.tree.toJSON();
+        await expect(search({ ...opts, runs_per_case: JSON.parse(json) })).rejects.toThrow(
+          /runs_per_case/,
+        );
+        expect(opts.rollout.inputs).toHaveLength(0);
+        expect(opts.evaluator.inputs).toHaveLength(0);
+        expect(opts.mutation.propose).not.toHaveBeenCalled();
+        expect(opts.reflector.reflect).not.toHaveBeenCalled();
+        expect(opts.tree.toJSON()).toEqual(before);
+        expect(opts.bank.list()).toEqual([]);
+      },
+    );
+
+    it("defaults omitted and undefined counts to two runs per case", async () => {
+      const opts = setup();
+      const explicit = await search({ ...opts, runs_per_case: 2 });
+      expect(opts.rollout.inputs).toHaveLength(4);
+      expect(explicit.best_version).toBe(2);
+      expect(await search(setup())).toEqual(explicit);
+      expect(await search({ ...setup(), runs_per_case: undefined })).toEqual(explicit);
+    });
+
+    it("runs each version once when requested", async () => {
+      const opts = setup();
+      const result = await search({ ...opts, runs_per_case: 1 });
+      expect(opts.rollout.inputs).toHaveLength(2);
+      expect(result.baseline.runs_per_case).toBe(1);
+      expect(result.best_version).toBe(1);
+    });
+
+    it.each([0, -1])("keeps %i as an invalid evaluation request", async (runs_per_case) => {
+      const opts = setup();
+      const result = await search({ ...opts, runs_per_case });
+      expect(result.baseline.failure_code).toBe("invalid_request");
+      expect(opts.rollout.inputs).toHaveLength(0);
+      expect(result.best_version).toBe(1);
+    });
+  });
 }
 
 describe("oproSearch", () => {
