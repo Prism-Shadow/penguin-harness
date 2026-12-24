@@ -224,9 +224,9 @@ export function ChannelView() {
   useEffect(() => {
     setDays(null);
     setMeta(null);
-    setError(null);
+    setFailed(null);
     setDetail(null);
-    setDetailError(null);
+    setDetailFailed(null);
     setPendingNew(0);
     setConfirmJoin(false);
     markedRef.current = null;
