@@ -67,6 +67,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
   EmptyHeader,
@@ -301,7 +302,6 @@ export function DockPanel({
   const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
-  const [addOpen, setAddOpen] = useState(false);
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
@@ -563,6 +563,15 @@ export function DockPanel({
             {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
           </DropdownMenuItem>
         ))}
+        {tabs.length > 0 && !merged && !fullscreen && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="dock-move" onClick={() => moveDock(position, other)}>
+              {horizontal ? <PanelRightIcon /> : <PanelBottomIcon />}
+              {horizontal ? S.dock.moveAllToRight : S.dock.moveAllToBottom}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -767,9 +776,8 @@ export function DockPanel({
     };
   }, [leaving]);
 
-  // The bar's actions change with fullscreen (the move button goes, the toggle's corners turn
-  // round) and with a first tab (the move and fullscreen buttons come): they fade their new set
-  // in. A last tab's going is the whole surface's swap, which the frame fades.
+  // The bar's actions change with fullscreen (the toggle's corners turn round) and with a first tab
+  // (the fullscreen button comes): they fade their new set in. A last tab's going is the whole surface's swap, which the frame fades.
   const actionsRef = useRef<HTMLDivElement | null>(null);
   useSwapFade(actionsRef, `${fullscreen}:${tabEntries}`);
   useEffect(() => {
@@ -958,16 +966,6 @@ export function DockPanel({
           {strip}
           <DockActions ref={actionsRef}>
             {addMenu}
-            {!merged && !fullscreen && tabs.length > 0 && (
-              <ListIconButton
-                label={position === "right" ? S.dock.moveToBottom : S.dock.moveToRight}
-                size={headerButtonSize}
-                data-testid="dock-move"
-                onClick={() => moveDock(position, other)}
-              >
-                {position === "right" ? <PanelBottomIcon /> : <PanelRightIcon />}
-              </ListIconButton>
-            )}
             {/* Not on an empty dock's start page: with no tab there is nothing to show full
                 screen. While fullscreen it stays where it was, as the one way back — on the start
                 page its last tab left too. */}
@@ -983,19 +981,21 @@ export function DockPanel({
               </ListIconButton>
             )}
             {/* Hides the surface (the kit's DockClose, through the frame's onHide): every body
-                stays mounted at zero size. */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <DockClose
-                    size={headerButtonSize}
-                    aria-label={S.dock.hideDock}
-                    data-testid="dock-close"
-                  />
-                }
-              />
-              <TooltipContent>{S.dock.hideDock}</TooltipContent>
-            </Tooltip>
+                stays mounted at zero size. A right dock has its switch right beside this. */}
+            {horizontal && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DockClose
+                      size={headerButtonSize}
+                      aria-label={S.dock.hideDock}
+                      data-testid="dock-close"
+                    />
+                  }
+                />
+                <TooltipContent>{S.dock.hideDock}</TooltipContent>
+              </Tooltip>
+            )}
           </DockActions>
         </DockHeader>
       }

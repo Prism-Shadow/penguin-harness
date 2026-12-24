@@ -192,12 +192,9 @@ test.describe("search palette", () => {
     // The new chat is ready to be written in, though the palette had the caret as it came up.
     await expect(page.getByRole("textbox").last()).toBeFocused();
 
-    // From the draft itself, and from the sidebar's row: the caret goes to the composer too.
-    const searchRow = page
-      .locator("[data-sidebar=sidebar] nav")
-      .first()
-      .getByRole("button", { name: /^搜索/ });
-    await searchRow.click();
+    // From the draft itself, and from the bar's Search: the caret goes to the composer too.
+    const search = page.locator('[data-slot="window-nav"]').getByRole("button", { name: /^搜索/ });
+    await search.click();
     await expect(field(page)).toBeFocused();
     await field(page).pressSequentially(">新建对话");
     await expect(row(page, "新建对话")).toHaveAttribute("aria-selected", "true");
@@ -389,21 +386,18 @@ test.describe("search palette", () => {
     await expect(composer).toBeFocused();
   });
 
-  test("the sidebar's Search row opens the palette on All, and shows ⌘K", async ({ page }) => {
-    // Opened last on Commands (⌘⇧P): the row still opens on All, never on the last tab.
+  test("the bar's Search opens the palette on All, and shows ⌘K", async ({ page }) => {
+    // Opened last on Commands (⌘⇧P): it still opens on All, never on the last tab.
     await openPalette(page, "ControlOrMeta+Shift+P");
     await expect(pressedTab(page)).toHaveText("命令");
     await page.keyboard.press("Escape");
     await expect(panel(page)).toHaveCount(0);
-    const searchRow = page
-      .locator("[data-sidebar=sidebar] nav")
-      .first()
-      .getByRole("button", { name: /^搜索/ });
-    await searchRow.hover();
+    const search = page.locator('[data-slot="window-nav"]').getByRole("button", { name: /^搜索/ });
+    await search.hover();
     await expect(page.locator("[data-slot=tooltip-content], [role=tooltip]").first()).toContainText(
       /K/,
     );
-    await searchRow.click();
+    await search.click();
     await expect(field(page)).toBeFocused();
     await expect(pressedTab(page)).toHaveText("全部");
     await expect(field(page)).toHaveValue("");

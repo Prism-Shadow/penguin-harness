@@ -29,6 +29,8 @@
  * - A row that rises from the top of a scrolled list leaves the others where they are.
  * - In the middle of a long list, a conversation that comes or goes above it moves nothing on
  *   screen; at the top, the folder that stood just under the view glides into it.
+ * - A conversation that leaves from under the folder's pinned name moves nothing on screen, nor do
+ *   two; what has to move, at the top or at the end of the list, glides there and nowhere else.
  * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
  *   motion, whatever stands below that folder.
  */
@@ -627,7 +629,11 @@ test("a conversation found by the search shows its row as its folder opens", asy
   await folder.click();
   await expect(rowsOf(page)).toHaveCount(6);
 
-  await sidebarOf(page).getByRole("button", { name: "搜索", exact: true }).click();
+  // In the window's top bar, beside the sidebar's own button.
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: "搜索", exact: true })
+    .click();
   const palette = page.getByRole("dialog");
   await palette.getByRole("combobox").pressSequentially(OLDEST);
   const found = palette.getByRole("option", { name: OLDEST }).first();
@@ -1183,9 +1189,10 @@ async function filmed(page, act) {
     const list = document.querySelector('[data-sidebar="content"]');
     const film = (window.__film = { on: true, frames: 0, parts: new Map() });
     const parts = '[data-session-group-head], [data-testid="session-row"], [data-list-more]';
-    // A message from inside a frame comes once that frame is laid out and drawn.
-    const drawn = new MessageChannel();
-    drawn.port1.onmessage = () => {
+    // The page's last resize observer hears of each frame once the list has made up for its changes.
+    const box = document.body.appendChild(document.createElement("div"));
+    box.style.cssText = "position:fixed;visibility:hidden;height:1px";
+    const sizes = new ResizeObserver(() => {
       const view = list.getBoundingClientRect();
       for (const el of list.querySelectorAll(parts)) {
         const { top, bottom, height } = el.getBoundingClientRect();
@@ -1195,9 +1202,14 @@ async function filmed(page, act) {
         film.parts.get(id).push([top, bottom > view.top && top < view.bottom]);
       }
       film.frames++;
-      if (film.on) requestAnimationFrame(() => drawn.port2.postMessage(0));
+    });
+    sizes.observe(box);
+    const step = (n) => {
+      box.style.width = `${1 + (n % 2)}px`;
+      if (film.on) requestAnimationFrame(() => step(n + 1));
+      else sizes.disconnect();
     };
-    drawn.port2.postMessage(0);
+    step(1);
   });
   await act();
   await page.waitForTimeout(900);
@@ -1208,11 +1220,9 @@ async function filmed(page, act) {
   });
 }
 
-test("a long list stands still for what comes or goes above the view, and glides into it from below", async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
-  await provisionAndLogin(page.request, `${U}g`, P);
+/** Fourteen folders of four conversations each, `top` the first of them, in a low window. */
+async function longList(page, user) {
+  await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
   const api = `${BASE}/api/projects/${await projectOf(page.request)}/agents`;
   const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
@@ -1239,17 +1249,25 @@ test("a long list stands still for what comes or goes above the view, and glides
   await expect(rowsOf(page)).toHaveCount(FOLDERS * 4);
   await page.mouse.move(900, 300);
   const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  return { add, archive, top, list, count: FOLDERS * 4 };
+}
+
+test("a long list stands still for what comes or goes above the view, and glides into it from below", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { add, archive, top, list, count } = await longList(page, `${U}g`);
 
   await list.evaluate((el) => (el.scrollTop = (el.scrollHeight - el.clientHeight) / 2));
   await page.waitForTimeout(800);
   let came = null;
   const comes = await filmed(page, async () => {
     came = await add(top);
-    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4 + 1);
+    await expect(rowsOf(page)).toHaveCount(count + 1);
   });
   const leaves = await filmed(page, async () => {
     await archive(came);
-    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4);
+    await expect(rowsOf(page)).toHaveCount(count);
   });
   for (const [what, { frames, parts }] of Object.entries({ comes, leaves })) {
     expect(frames, what).toBeGreaterThan(5);
@@ -1275,11 +1293,77 @@ test("a long list stands still for what comes or goes above the view, and glides
   const first = await rowsOf(page).first().getAttribute("data-session-id");
   const { parts } = await filmed(page, async () => {
     await archive(first);
-    await expect(rowsOf(page)).toHaveCount(FOLDERS * 4 - 1);
+    await expect(rowsOf(page)).toHaveCount(count - 1);
   });
   const { seen } = parts.find((part) => part.id === below.id);
   expect([seen[0][1], seen.at(-1)[1]], "from under the view into it").toEqual([false, true]);
   const steps = seen.slice(1).map(([y], i) => y - seen[i][0]);
   expect(Math.max(...steps), "in one direction").toBeLessThanOrEqual(0.5);
   expect(steps.filter((by) => by < -0.5).length, "over several frames").toBeGreaterThan(3);
+});
+
+test("what leaves from under a pinned name moves nothing on screen, and the rest only glides", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { add, archive, top, list, count } = await longList(page, `${U}h`);
+  const rows = (n) => expect(rowsOf(page)).toHaveCount(n);
+  const scrollTo = async (y) => {
+    await list.evaluate((el, y) => (el.scrollTop = y), y);
+    await page.waitForTimeout(700);
+  };
+  /** The parts on screen, without those in `gone`: how far each went, and that it only glided there. */
+  const ways = (what, { frames, parts }, gone) => {
+    expect(frames, what).toBeGreaterThan(5);
+    const seen = parts.filter(
+      ({ id, seen }) => !gone.includes(id) && seen.some(([, inView]) => inView),
+    );
+    expect(seen.length, what).toBeGreaterThan(8);
+    return seen.map(({ id, seen }) => {
+      const tops = seen.map(([y]) => y);
+      const [from, to] = [tops[0], tops.at(-1)];
+      expect(Math.max(...tops), `${what}: ${id} below its way`).toBeLessThan(
+        Math.max(from, to) + 1,
+      );
+      expect(Math.min(...tops), `${what}: ${id} above its way`).toBeGreaterThan(
+        Math.min(from, to) - 1,
+      );
+      const steps = tops.slice(1).filter((y, i) => Math.abs(y - tops[i]) > 0.5).length;
+      if (Math.abs(to - from) > 8) expect(steps, `${what}: ${id} in one step`).toBeGreaterThan(2);
+      return to - from;
+    });
+  };
+  const furthest = (all) => Math.max(...all.map(Math.abs));
+
+  const [one, two, three] = [await add(top), await add(top), await add(top)];
+  await rows(count + 3);
+  await scrollTo(110);
+  const both = await filmed(page, async () => {
+    await archive(three);
+    await archive(two);
+    await rows(count + 1);
+  });
+  expect(furthest(ways("two under the name", both, [three, two]))).toBeLessThan(1);
+
+  // Scrolled by less than a row there is not enough to make up for it: the rest of the way is a glide.
+  await scrollTo(16);
+  const part = await filmed(page, async () => {
+    await archive(one);
+    await rows(count);
+  });
+  const up = ways("near the top", part, [one]);
+  expect(Math.min(...up)).toBeLessThan(-8);
+  // The pinned name comes off its line, two pixels above its own place.
+  expect(Math.max(...up)).toBeLessThan(3);
+
+  // At its end the list gets shorter under the view: what stands above comes down.
+  await scrollTo(100_000);
+  const last = await rowsOf(page).nth(-2).getAttribute("data-session-id");
+  const end = await filmed(page, async () => {
+    await archive(last);
+    await rows(count - 1);
+  });
+  const down = ways("at the end", end, [last]);
+  expect(Math.max(...down)).toBeGreaterThan(20);
+  expect(Math.min(...down)).toBeGreaterThan(-1);
 });

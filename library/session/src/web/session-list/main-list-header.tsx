@@ -47,7 +47,7 @@ import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { LIST_HEAD_STICKY } from "./sticky-heads";
 import { CrossFade } from "./list-motion";
-import { ShortcutKeys } from "../dock/session-shortcuts";
+import { ShortcutKeys } from "../dock";
 
 /** A section's label, muted and small. */
 function HeadingLabel({ label }: { label: string }) {

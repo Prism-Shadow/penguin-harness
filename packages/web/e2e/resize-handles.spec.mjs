@@ -6,6 +6,7 @@
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -194,9 +195,7 @@ for (const edge of ["sidebar", "panel"]) {
       const drag = await press(page, handle(page));
       await drag.by(-60);
       if (edge === "panel") {
-        await panel(page)
-          .getByTestId("dock-close")
-          .evaluate((el) => el.click());
+        await page.getByTestId("dock-toggle-right").evaluate((el) => el.click());
         await expect(panel(page)).not.toHaveAttribute("data-open", "true");
       } else {
         await page
@@ -300,7 +299,7 @@ for (const position of ["right", "bottom"]) {
       const moved = position === "bottom" && content === "an app";
       await page.getByTestId(`dock-toggle-${moved ? "right" : position}`).click();
       await show(page, dock);
-      if (moved) await page.getByTestId("dock-move").click();
+      if (moved) await moveDock(page);
       await expect(dock).toHaveAttribute("data-open", "true");
       await page.waitForTimeout(600);
       const right = position === "right";

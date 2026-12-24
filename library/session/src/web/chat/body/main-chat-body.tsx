@@ -17,7 +17,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { KeptBackToggle } from "../dock-toggles";
+import { PanelSwitches } from "../dock-toggles";
 import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
@@ -227,6 +227,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               />
             )
           }
+          switches={showDocks && <PanelSwitches agents={subagentQuestions} />}
         >
           <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
@@ -235,7 +236,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 it (terminal panes included) are all outside, where a file drop is inert (see
                 drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-              {draft && <KeptBackToggle />}
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
                 // selection panel; the Session is only created once the first message is sent. Keyed
