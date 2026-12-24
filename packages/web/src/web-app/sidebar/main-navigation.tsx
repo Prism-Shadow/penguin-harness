@@ -7,6 +7,7 @@ import {
 import { Link } from "react-router";
 import {
   ContextMenuTrigger,
+  CornerDot,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -21,7 +22,6 @@ import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
-import { CornerDot } from "../../components/ui/corner-mark";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon, pageApp } from "./nav-icon";
 import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
@@ -236,7 +236,7 @@ export function createMainSidebarNavigation(
                 <DestinationIcon name={icon} app={app} />
                 {note !== null && (
                   <span data-only="rail" className="absolute inset-0">
-                    <CornerDot row />
+                    <CornerDot on="box" />
                   </span>
                 )}
               </>

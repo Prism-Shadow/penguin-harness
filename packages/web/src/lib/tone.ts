@@ -44,11 +44,10 @@ export const toneInk: Record<Tone, string> = {
 };
 
 const SURFACE = {
-  success: "bg-success/12 text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))]",
-  warning:
-    "bg-warning/12 text-[color-mix(in_oklab,var(--ui-tone-attention-fg)_70%,var(--foreground))]",
-  info: "bg-info/12 text-[color-mix(in_oklab,var(--info)_70%,var(--foreground))]",
-  danger: "bg-destructive/12 text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))]",
+  success: "bg-success/12 text-success-ink",
+  warning: "bg-warning/12 text-warning-ink",
+  info: "bg-info/12 text-info-ink",
+  danger: "bg-destructive/12 text-destructive-ink",
   muted: "bg-muted text-muted-foreground",
 } as const;
 
