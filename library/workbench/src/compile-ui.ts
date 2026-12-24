@@ -29,6 +29,7 @@ import { BUILD_DIR, describe, WorkbenchCompileError, type Emitted } from "./comp
 import { serveSource, UI_DIR, type Source } from "./source-host.js";
 import type { WorkbenchFolder } from "./store.js";
 import { compilePageClasses } from "./page-classes.js";
+import { pageImports, PAGE_ICONS_FILE } from "./page-imports.js";
 import { installUiTypes, kitSpecifiers, type UiRuntime } from "./ui-runtime.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
@@ -224,20 +225,27 @@ export async function compileWorkbenchUi(
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
   const emitted = new Map<string, string>();
+  const narrow = kit ? pageImports(ts, runtime) : null;
   for (const source of program.getSourceFiles()) {
     if (source.isDeclarationFile || !inside(uiDir, source.fileName)) continue;
-    const result = program.emit(source, (fileName, text) => {
-      fs.mkdirSync(path.dirname(fileName), { recursive: true });
-      fs.writeFileSync(fileName, text);
-      const rel = path.relative(staging, fileName).split(path.sep).join("/");
-      emitted.set(`${UI_DIR}/${rel}`, text);
-    });
+    const result = program.emit(
+      source,
+      (fileName, text) => {
+        fs.mkdirSync(path.dirname(fileName), { recursive: true });
+        fs.writeFileSync(fileName, text);
+        const rel = path.relative(staging, fileName).split(path.sep).join("/");
+        emitted.set(`${UI_DIR}/${rel}`, text);
+      },
+      undefined,
+      false,
+      narrow === null ? undefined : { after: [narrow.transformer(uiDir)] },
+    );
     if (result.emitSkipped) {
       fs.rmSync(staging, { recursive: true, force: true });
       throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
     }
   }
-  if (kit) {
+  if (narrow !== null) {
     try {
       const links: PageLinks = { kit, ui: imported.has("@prismshadow/penguin-ui") };
       const classes = await compilePageClasses(
@@ -247,6 +255,7 @@ export async function compileWorkbenchUi(
       for (const [name, body] of [
         [PAGE_LINKS_FILE, JSON.stringify(links)],
         [PAGE_CLASSES_FILE, classes],
+        [PAGE_ICONS_FILE, narrow.icons()],
       ] as const) {
         fs.writeFileSync(path.join(staging, name), body);
         emitted.set(`${UI_DIR}/${name}`, body);
