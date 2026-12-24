@@ -1,8 +1,8 @@
 /**
  * A running item's elapsed time, and the duration it settles into.
  *
- * `LiveDuration` is the clock on a running card: it ticks every second and shows whole seconds
- * only — the tenth appears on the settled value once the item finishes. `sinceMs` comes from a
+ * `LiveDuration` is the clock on a running card: it ticks as each second of its own time is full,
+ * so two clocks with one start always read the same, and shows whole seconds only — the tenth appears on the settled value once the item finishes. `sinceMs` comes from a
  * server-side timestamp and may drift from the local clock, so a negative span reads as zero; a
  * missing start shows an ellipsis. `offsetMs` is the settled duration of an earlier segment (a
  * tool call's argument generation), added under the live one as it ticks.
@@ -51,12 +51,20 @@ export function useElapsedPast(sinceMs: number | undefined, thresholdMs: number)
 
 export function LiveDuration({ sinceMs, offsetMs = 0 }: { sinceMs?: number; offsetMs?: number }) {
   const [now, setNow] = useState(() => Date.now());
+  const base = Math.max(0, offsetMs);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
+    if (sinceMs === undefined) return;
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      id = setTimeout(tick, 1000 - ((base + Math.max(0, at - sinceMs)) % 1000));
+    };
+    tick();
+    return () => clearTimeout(id);
+  }, [sinceMs, base]);
   if (sinceMs === undefined) return <>…</>;
-  return <>{formatDurationLive(Math.max(0, offsetMs) + Math.max(0, now - sinceMs))}</>;
+  return <>{formatDurationLive(base + Math.max(0, now - sinceMs))}</>;
 }
 
 /**

@@ -722,6 +722,8 @@ export function ChatInput({
   goalPlugin = null,
   switches,
   banner,
+  backgroundTray,
+  backgroundRunning = false,
   onSkillsChange,
   onHandoff,
   initialText,
@@ -985,6 +987,10 @@ export function ChatInput({
   switches?: ComposerSwitches;
   /** A notice drawn as the composer card's top band (`ComposerBanner`): what Send waits for. */
   banner?: ReactNode;
+  /** The background subagents' tray, on the card's top edge above the queued messages. */
+  backgroundTray?: ReactNode;
+  /** Background subagents run: while the conversation is idle, the placeholder says that sending does not disturb them. */
+  backgroundRunning?: boolean;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
@@ -2645,6 +2651,7 @@ export function ChatInput({
           collapses its toolbar by its own width (help text and button text hide under its
           container breakpoints) — the card's width changes with the viewport and with the Files
           panel squeezing it, so viewport breakpoints wouldn't judge it accurately. */}
+      {backgroundTray}
       {/* Steering not delivered yet: a quiet tray on the card's top edge, one row per message
           with its actions in view (queued-steering.tsx). Its rows come from the stream
           controller, which removes a row in the same update that adds its delivered bubble to
@@ -2847,12 +2854,16 @@ export function ChatInput({
                   ? narrow
                     ? S.chat.steerPlaceholderShort
                     : S.chat.steerPlaceholder
-                  : narrow
-                    ? S.chat.inputPlaceholderShort
-                    : S.chat.inputPlaceholder(
-                        sendShortcutLabel(sendShortcut),
-                        newlineShortcutLabel(sendShortcut),
-                      ),
+                  : backgroundRunning
+                    ? narrow
+                      ? S.chat.backgroundPlaceholderShort
+                      : S.chat.backgroundPlaceholder
+                    : narrow
+                      ? S.chat.inputPlaceholderShort
+                      : S.chat.inputPlaceholder(
+                          sendShortcutLabel(sendShortcut),
+                          newlineShortcutLabel(sendShortcut),
+                        ),
         }}
         tools={
           // The three icon buttons — +, permission, skills — sit as one tight cluster: the row's

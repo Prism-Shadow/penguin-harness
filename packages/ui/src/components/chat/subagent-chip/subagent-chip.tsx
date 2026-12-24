@@ -3,16 +3,15 @@
  * own conversation lives elsewhere, in the app's subagents panel). A full-width bar in the family
  * of the transcript's other collapsed rows — the work group's header, the thinking row: a ruled
  * box on the muted ground, content left-aligned — holding the agent's avatar, its name and a short
- * session id, the spinner while the child runs, and an attention dot while an approval is pending
- * anywhere under it, so a nested approval stays discoverable with the panel closed. Pressing it
- * opens the child.
+ * session id, and its state while there is something to say: at work, waiting, waiting for an
+ * approval anywhere under it (so a nested approval stays discoverable with the panel closed),
+ * failed or stopped. One that finished shows no mark. Pressing the row opens the child.
  *
- * The row's accessible name is the caller's (it folds in the waiting state the dot shows); the
- * spinner and the dot are decoration beside it.
+ * The row's accessible name is the caller's and says the state; the mark is decoration beside it.
  */
 import { AgentAvatar } from "../../icons/avatars/agent-avatar";
-import { Dot } from "../../icons/dot/dot";
-import { Spinner } from "../../icons/spinner/spinner";
+import { TaskStateIcon } from "../../icons/task-state/task-state";
+import type { TaskState } from "../../icons/task-state/task-state";
 
 export interface SubagentChipProps {
   /** The child's agent, by name. */
@@ -25,10 +24,7 @@ export interface SubagentChipProps {
   avatarSrc?: string | undefined;
   /** A short id after the name (the child session's), telling two runs of one agent apart. */
   tag?: string;
-  /** The child is running: the spinner shows. */
-  running: boolean;
-  /** An approval waits somewhere under the child: the attention dot shows. */
-  pending: boolean;
+  state: TaskState;
   onOpen?: () => void;
 }
 
@@ -38,8 +34,7 @@ export function SubagentChip({
   avatarId,
   avatarSrc,
   tag,
-  running,
-  pending,
+  state,
   onOpen,
 }: SubagentChipProps) {
   return (
@@ -55,12 +50,7 @@ export function SubagentChip({
       {tag !== undefined && tag !== "" && (
         <span className="shrink-0 font-mono text-xs text-fg-subtle">{tag}</span>
       )}
-      {running && (
-        <span aria-hidden className="flex shrink-0 text-fg-subtle">
-          <Spinner size="xs" label="" />
-        </span>
-      )}
-      {pending && <Dot tone="attention" />}
+      {state !== "done" && <TaskStateIcon state={state} size="sm" />}
       <span className="min-w-0 flex-1" />
     </button>
   );

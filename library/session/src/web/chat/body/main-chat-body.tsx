@@ -1,5 +1,11 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import {
+  WallpaperSurface,
+  Button,
+  EmptyState,
+  Skeleton,
+  trackTrayRoom,
+} from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
@@ -141,6 +147,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 // Keyed by Session: the whole block does a light fade-in when switching sessions.
                 <div
                   key={routed?.sessionId ?? "empty"}
+                  ref={trackTrayRoom}
                   className="anim-fade flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (

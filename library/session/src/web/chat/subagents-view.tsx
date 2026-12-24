@@ -29,7 +29,7 @@ import {
   ICONS,
   ICON_SIZE,
   Pager,
-  StatusIcon,
+  TaskStateIcon,
 } from "@prismshadow/penguin-ui";
 import {
   ApiError,
@@ -64,9 +64,11 @@ import {
 } from "./agent-topology";
 
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
-import { AgentTopologyView } from "./agent-topology-view";
+import { AgentTopologyView, type NodeStatus } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import { useListedAwayCover } from "./machine-cover";
+import { subagentOver, subagentState } from "./subagent-state";
+import { workTime } from "./work-time";
 import { useAgentSkills } from "./use-agent-skills";
 
 interface Selection {
@@ -102,7 +104,7 @@ export function SubagentsView({
   focusRequest: Selection | null;
   /** Displayed Task scope (the chat page's subagentTaskScope): null = latest; an anchor pins the historical Task containing that child. */
   taskScope: { anchorSessionId: string } | null;
-  /** Live subagent children from the server's task_state: the only source of a child's running mark (empty when no runtime of the Session is loaded, e.g. after a restart). */
+  /** The subagents this Session's runtime holds, from task_state (empty when no runtime of the Session is loaded, e.g. after a restart). */
   subagents: SubagentRuntimeInfo[];
   connection?: number;
   /** Project model list (the child composer's locked-model badge and context-window lookup). */
@@ -139,8 +141,7 @@ export function SubagentsView({
   }, [focusRequest]);
 
   // The children this parent's runtime holds now (task_state.subagents): which children belong
-  // to this Session before its durable index lists them. Never a running mark: those come from
-  // each child's own records (agent-topology.ts childRunning).
+  // to this Session before its durable index lists them.
   const liveStates = useMemo(
     () => new Map(subagents.map((s) => [s.sessionId, s.running])),
     [subagents],
@@ -292,12 +293,32 @@ export function SubagentsView({
           sessions,
         ) ?? S.chat.subagent)
       : "";
-  const activeRunning = activeNode?.running ?? false;
+  const signals = ctx.subagents ?? { live: new Set<string>(), nowServerMs: Date.now() };
+  const panelCtx: StreamRenderContext = {
+    ...ctx,
+    subagents: { ...signals, listed: new Map([...(signals.listed ?? []), ...listed]) },
+  };
+  /** A node's state and time, by the reading the background tray and the chips show. */
+  const statusOf = (node: TopologyNode): NodeStatus => {
+    if (node.depth === 0) return { state: node.running ? "running" : "done" };
+    const child = modelAtOrigin(model, node.origin);
+    const state = subagentState({ ...node, model: child }, panelCtx);
+    if (child === null)
+      return node.startedMs !== undefined && !subagentOver(state)
+        ? { state, times: { sinceMs: node.startedMs } }
+        : { state };
+    const time = workTime(model, [child], Date.now());
+    return {
+      state,
+      times: subagentOver(state) ? { durationMs: time.pausedMs ?? 0 } : time,
+    };
+  };
+  const activeState = activeNode && !isRoot ? statusOf(activeNode).state : "done";
 
   // Same derivation the subagent card used: the child conversation's approval keys and
-  // "Reasoning & Tools" running state follow the child's chain and its own running flag.
+  // "Reasoning & Tools" running state follow the child's chain and its own open Task.
   const childCtx: StreamRenderContext | null = active
-    ? { ...ctx, origin: active.origin, taskRunning: activeRunning }
+    ? { ...panelCtx, origin: active.origin, taskRunning: activeNode?.running ?? false }
     : null;
 
   /**
@@ -323,6 +344,7 @@ export function SubagentsView({
         <AgentTopologyView
           nodes={nodes}
           selectedId={active?.sessionId ?? null}
+          statusOf={statusOf}
           labelFor={labelFor}
           avatarFor={avatarFor}
           onSelect={(node) => setSelected({ sessionId: node.sessionId, origin: node.origin })}
@@ -385,8 +407,12 @@ export function SubagentsView({
               {shortSessionId(active.sessionId)}
             </span>
             <CopyButton text={active.sessionId} label={S.chat.copySessionId} size="sm" />
-            {activeRunning && (
-              <StatusIcon state="running" size="xs" label={S.chat.subagentRunning} />
+            {activeState !== "done" && (
+              <TaskStateIcon
+                state={activeState}
+                size="xs"
+                label={S.chat.subagentState[activeState]}
+              />
             )}
             <span className="min-w-0 flex-1" />
             {/* Jump out of the panel: the child conversation as a full Session. */}
@@ -423,7 +449,7 @@ export function SubagentsView({
               controlRef={childComposerRef}
               sessionId={session.sessionId}
               childSessionId={active.sessionId}
-              running={activeRunning}
+              running={!subagentOver(activeState)}
               meta={activeModel.meta}
               contextNow={activeModel.stats.contextNow}
               deliveredInputs={countDeliveredInputs(activeModel)}

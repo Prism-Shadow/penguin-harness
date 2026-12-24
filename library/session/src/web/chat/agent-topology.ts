@@ -23,6 +23,7 @@
 import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
+import { isBackgroundCall } from "./background-call";
 
 /** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
 const BACKGROUND_DONE_TAG = "background_task_done";
@@ -35,7 +36,7 @@ export interface TopologyNode {
   description: string | null;
   /** The spawning call's explicit `thinking_level` argument; null = inherited from the parent session (and for the root/standalone items). The panel composer's display fallback. */
   spawnThinkingLevel: string | null;
-  /** Still running: the child's own last Task is open (childRunning); the root: the Task's own running state. */
+  /** The child's own last Task is open (childRunning); the root: the Task's own running state. What a node shows is its state (subagent-state.ts). */
   running: boolean;
   /** 0 = the main session; +1 per spawn hop. */
   depth: number;
@@ -44,20 +45,10 @@ export interface TopologyNode {
   /** Parent node's session id; null for the root. */
   parentId: string | null;
   /**
-   * Tick baseline while the node runs: when the child first appeared, preferring its first
-   * message timestamp (survives a reload — a mid-run refresh keeps counting from the real spawn
-   * moment) over the live wall-clock stamp (only meaningful while this client watched live).
-   * Undefined for the root (it carries no stamps) and when nothing is known — the view then
-   * omits the duration.
+   * When it was started, for a child known from the server's listing only: its records, which tell
+   * how long it was at work, are not on this page.
    */
   startedMs?: number;
-  /**
-   * Settled span for a finished node: first→last activity of the child's subtree, derived from
-   * message timestamps so a history reload reproduces the same value (the local stamp pair is
-   * only a fallback for unparseable timestamps — after a replay it would collapse to ~0).
-   * Undefined for the root/unknown — omitted by the view.
-   */
-  elapsedMs?: number;
 }
 
 /**
@@ -313,15 +304,6 @@ function extractFromSlice(
     if (seen.has(sessionId)) return;
     seen.add(sessionId);
     const origin = [...parentOrigin, sessionId];
-    // Elapsed-time sources (see the StreamModel stamp docs): message timestamps first — they
-    // survive a reload — with the live wall-clock stamps as the unparseable-timestamp fallback.
-    const startedMs = child.firstTsMs ?? child.firstSeenLocalMs;
-    const elapsedMs =
-      child.firstTsMs !== undefined && child.lastActivityTsMs !== undefined
-        ? Math.max(0, child.lastActivityTsMs - child.firstTsMs)
-        : child.firstSeenLocalMs !== undefined && child.lastActivityLocalMs !== undefined
-          ? Math.max(0, child.lastActivityLocalMs - child.firstSeenLocalMs)
-          : undefined;
     nodes.push({
       sessionId,
       agentId: child.meta?.agentId ?? argsAgentId,
@@ -333,8 +315,6 @@ function extractFromSlice(
       depth: origin.length,
       origin,
       parentId,
-      ...(startedMs !== undefined ? { startedMs } : {}),
-      ...(elapsedMs !== undefined ? { elapsedMs } : {}),
     });
     // Deeper spawns live in the child model's own items (a child conversation is never Task-sliced — all of it belongs to this spawn).
     walk(child.items, sessionId, origin);
@@ -368,20 +348,26 @@ function extractFromSlice(
 }
 
 /**
- * Whether the LATEST Task's slice references any spawned child (a bound run_subagent card or a
- * standalone SubagentItem). The chat page's auto-open trigger: combined with the running task
- * state, it fires only for a LIVE spawn in the current turn — children from earlier Tasks (or a
- * finished conversation opened from history) never pop the panel open.
+ * Whether the LATEST Task's slice references a child the parent waits for (a bound run_subagent
+ * card or a standalone SubagentItem). The chat page's auto-open trigger: combined with the running
+ * task state, it fires only for a LIVE spawn in the current turn — children from earlier Tasks (or
+ * a finished conversation opened from history) never pop the panel open, and neither does a child
+ * launched with `run_in_background`, which the composer's background tray shows. Such a call
+ * returns at once, so its child's records can arrive with no open card to bind to and stand alone
+ * until their first message names the card: while a background call has no child yet, a standalone
+ * child is taken for that call's.
  */
-export function latestTaskHasSubagent(model: StreamModel): boolean {
-  const items = model.items;
-  for (let i = latestTaskStart(items); i < items.length; i++) {
-    const item = items[i]!;
-    if ((item.kind === "tool_call" && item.subagent !== undefined) || item.kind === "subagent") {
-      return true;
-    }
+export function latestTaskHasForegroundSubagent(model: StreamModel): boolean {
+  let standalone = false;
+  let launching = false;
+  for (const item of model.items.slice(latestTaskStart(model.items))) {
+    if (item.kind === "subagent") standalone = true;
+    if (item.kind !== "tool_call" || item.name !== "run_subagent") continue;
+    const background = isBackgroundCall(item.argumentsText);
+    if (item.subagent !== undefined && !background) return true;
+    if (item.subagent === undefined && background) launching = true;
   }
-  return false;
+  return standalone && !launching;
 }
 
 /** Walk the nested-model chain (`origin` ends with the target's own session id); null when a hop is missing or the chain is empty. */

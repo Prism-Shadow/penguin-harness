@@ -49,7 +49,6 @@ import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./re
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
-import { childRunning } from "./agent-topology";
 import { CompactionBanner } from "./compaction-banner";
 import { McpConnectBanner } from "./mcp-connect-banner";
 import { HandoffBanner, ModelSwitchBanner } from "./handoff-banner";
@@ -523,12 +522,7 @@ export function MessageItem({
       // bar as the bound site — the conversation itself lives in the subagents panel.
       return (
         <div className="anim-msg my-2">
-          <SessionSubagentChip
-            sessionId={item.sessionId}
-            model={item.model}
-            running={childRunning(item.sessionId, item.model, ctx.listedSubagents)}
-            ctx={ctx}
-          />
+          <SessionSubagentChip sessionId={item.sessionId} model={item.model} ctx={ctx} />
         </div>
       );
     case "abort": {

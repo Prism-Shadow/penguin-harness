@@ -416,7 +416,7 @@ const server = http.createServer((req, res) => {
 
     // Background-subagent test case (background-subagent.spec): the parent launches the
     // subagent with run_in_background and closes its turn; the child branch (isSubagentTurn)
-    // runs its usual exec_command (sleep 1) then reports. The completion arrives as a
+    // runs its usual exec_command, long enough to be found at work, then reports. The completion arrives as a
     // [background_task_done] user message handled by the lastText branch above.
     if (flat.includes("background subagent test")) {
       if (!hasToolResult) {
@@ -429,7 +429,7 @@ const server = http.createServer((req, res) => {
               { type: "input_json_delta", partial_json: '{"prompt": ' },
               {
                 type: "input_json_delta",
-                partial_json: `${JSON.stringify(SUBAGENT_PROMPT)}, "run_in_background": true}`,
+                partial_json: `${JSON.stringify(`${SUBAGENT_PROMPT} (slowly)`)}, "description": "Count the TODOs", "run_in_background": true}`,
               },
             ],
           );
@@ -468,9 +468,10 @@ const server = http.createServer((req, res) => {
       // without the sleep the mock finishes the entire tree before the page even connects).
       // Turn 2: the report text, the exact string the title branch keys on.
       if (!hasToolResult) {
+        const seconds = flat.includes("(slowly)") ? 6 : 1;
         block(res, 0, { type: "tool_use", id: "toolu_sub_exec", name: "exec_command", input: {} }, [
           { type: "input_json_delta", partial_json: '{"cmd"' },
-          { type: "input_json_delta", partial_json: ': "sleep 1; echo counting"}' },
+          { type: "input_json_delta", partial_json: `: "sleep ${seconds}; echo counting"}` },
         ]);
         messageStop(res, "tool_use", 10);
         return;

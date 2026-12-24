@@ -71,7 +71,7 @@ import {
   extractTopologyForChild,
   GAP_X,
   GAP_Y,
-  latestTaskHasSubagent,
+  latestTaskHasForegroundSubagent,
   latestTaskStart,
   layoutTopology,
   modelAtOrigin,
@@ -700,104 +700,49 @@ describe("extractTopologyForChild (historical Task slice)", () => {
   });
 });
 
-describe("latestTaskHasSubagent (auto-open trigger)", () => {
+describe("latestTaskHasForegroundSubagent (auto-open trigger)", () => {
   it("true only while the LATEST Task references a spawn; a plain follow-up Task resets it", () => {
     const m = createStreamModel();
     pushMessage(m, userText("task 1"));
-    expect(latestTaskHasSubagent(m)).toBe(false);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
     spawnChild(m, "t1", "child1");
-    expect(latestTaskHasSubagent(m)).toBe(true);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
     // A new Task without spawns: the earlier child must not keep the trigger armed.
     pushMessage(m, userText("task 2, no spawns"));
-    expect(latestTaskHasSubagent(m)).toBe(false);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
   });
 
   it("counts a standalone SubagentItem (unbindable spawn) too", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     pushMessage(m, withOrigin(meta("childX"), "childX")); // no bindable card -> standalone item
-    expect(latestTaskHasSubagent(m)).toBe(true);
-  });
-});
-
-describe("per-node elapsed time (wall clock of the spawn, never a sum of items)", () => {
-  const T0 = Date.parse("2026-07-25T10:00:00.000Z");
-  const iso = (offsetMs: number): string => new Date(T0 + offsetMs).toISOString();
-
-  it("live: a running child ticks from its first message timestamp; done freezes at its last activity", () => {
-    const m = createStreamModel();
-    pushMessage(m, at(userText("go"), iso(0)), 1_000);
-    pushMessage(
-      m,
-      at(toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }), iso(1_000)),
-      2_000,
-    );
-    pushMessage(m, at(approvalDecision("allow", "t1"), iso(1_500)), 2_500);
-    pushMessage(m, at(withOrigin(meta("child1"), "child1"), iso(2_000)), 3_000);
-    pushMessage(m, at(task(taskBegin(), ["child1"]), iso(2_000)), 3_000);
-    let node = extractTopology(m, "root", true)[1]!;
-    expect(node.running).toBe(true);
-    expect(node.startedMs).toBe(T0 + 2_000);
-
-    pushMessage(m, at(withOrigin(assistantText("report"), "child1"), iso(9_000)), 10_000);
-    pushMessage(m, at(task(taskEnd(), ["child1"]), iso(9_000)), 10_000);
-    pushMessage(
-      m,
-      at(toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }), iso(9_500)),
-      10_500,
-    );
-    node = extractTopology(m, "root", false)[1]!;
-    expect(node.running).toBe(false);
-    expect(node.elapsedMs).toBe(7_000); // child first appeared at +2s, last acted at +9s
-    // The live wall-clock stamps recorded the same lifecycle in local time.
-    const sub = m.subagents.get("child1")!;
-    expect(sub.firstSeenLocalMs).toBe(3_000);
-    expect(sub.lastActivityLocalMs).toBe(10_000);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
   });
 
-  it("history replay: local stamps collapse to the load instant, so the span comes from message timestamps", () => {
-    // One synchronous replay: every push shares the same local `now` (pushMessages evaluates it once).
-    const LOAD = 5_000_000;
+  it("does not count a child launched in the background, and still counts one beside it", () => {
     const m = createStreamModel();
-    pushMessage(m, at(userText("go"), iso(0)), LOAD);
-    pushMessage(
-      m,
-      at(toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }), iso(1_000)),
-      LOAD,
-    );
-    pushMessage(m, at(approvalDecision("allow", "t1"), iso(1_500)), LOAD);
-    pushMessage(m, at(withOrigin(meta("child1"), "child1"), iso(2_000)), LOAD);
-    pushMessage(m, at(withOrigin(assistantText("report"), "child1"), iso(60_000)), LOAD);
-    pushMessage(
-      m,
-      at(toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }), iso(61_000)),
-      LOAD,
-    );
-
-    // The trap this design avoids: after a replay the local pair spans ~0 (load-relative).
-    const sub = m.subagents.get("child1")!;
-    expect(sub.lastActivityLocalMs! - sub.firstSeenLocalMs!).toBe(0);
-    const node = extractTopology(m, "root", false)[1]!;
-    expect(node.elapsedMs).toBe(58_000); // +2s → +60s in message time, reproduced after reload
-    expect(node.startedMs).toBe(T0 + 2_000);
+    pushMessage(m, userText("go"));
+    spawnChild(m, "t1", "behind", '{"prompt":"p","run_in_background":true}');
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+    spawnChild(m, "t2", "awaited", '{"prompt":"p"}');
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
   });
 
-  it("unparseable timestamps fall back to the local wall-clock pair; the root never carries a duration", () => {
+  it("does not count background children whose records arrive after their calls returned", () => {
     const m = createStreamModel();
-    pushMessage(m, at(userText("go"), "not-a-date"), 1_000);
-    pushMessage(
-      m,
-      at(toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }), "not-a-date"),
-      1_100,
-    );
-    pushMessage(m, at(approvalDecision("allow", "t1"), "not-a-date"), 1_200);
-    pushMessage(m, at(withOrigin(meta("child1"), "child1"), "not-a-date"), 2_000);
-    pushMessage(m, at(withOrigin(assistantText("r"), "child1"), "not-a-date"), 6_000);
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes[0]!.startedMs).toBeUndefined();
-    expect(nodes[0]!.elapsedMs).toBeUndefined();
-    expect(nodes[1]!.startedMs).toBe(2_000); // firstSeenLocalMs fallback
-    expect(nodes[1]!.elapsedMs).toBe(4_000); // local pair span
+    pushMessage(m, userText("go"));
+    for (const id of ["one", "two"]) {
+      const args = `{"prompt":"prompt ${id}","run_in_background":true}`;
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: args, toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+      pushMessage(m, toolCallOutput({ output: "ok", toolCallId: id, status: "completed" }));
+    }
+    for (const id of ["one", "two"]) {
+      pushMessage(m, withOrigin(meta(`child-${id}`), `child-${id}`));
+      expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+      pushMessage(m, withOrigin(userText(`prompt ${id}`), `child-${id}`));
+      expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+    }
   });
 });
 
@@ -932,16 +877,7 @@ describe("layoutTopology", () => {
   };
 
   it("is deterministic (same tree, same layout)", () => {
-    // Frozen clock: the fixture's node stamps (startedMs/elapsedMs) come from the wall clock and
-    // message timestamps, so two separately BUILT trees only match with time stopped — the
-    // layout itself is a pure function of the nodes.
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(new Date("2026-07-25T10:00:00.000Z"));
-      expect(layoutTopology(tree())).toEqual(layoutTopology(tree()));
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(layoutTopology(tree())).toEqual(layoutTopology(tree()));
   });
 
   it("columns follow depth, leaves take successive rows, and a parent centers on its children", () => {

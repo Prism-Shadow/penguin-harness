@@ -20,13 +20,13 @@
 import { describe, expect, it } from "vitest";
 import {
   toolHeaderDetails,
-  isBackgroundCall,
   isDetachedCall,
   pendingFilePayload,
   previewArguments,
   shortenPath,
   showsBackgroundAction,
 } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
+import { isBackgroundCall } from "@prismshadow/penguin-library-session/web/chat/background-call";
 
 const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) =>
   toolHeaderDetails(...args).subtitle;

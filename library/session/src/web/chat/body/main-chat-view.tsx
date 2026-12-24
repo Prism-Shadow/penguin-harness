@@ -4,11 +4,11 @@ import {
   machineForSession,
   refusalHandoff,
   sessionActivity,
-  sessionBackgroundTasks,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
 import { modelTaskStartCount } from "../agent-topology";
+import { SessionBackgroundTray } from "../background-work/session-background-tray";
 import { ChatInput } from "../chat-input";
 import { approvalModeChoices } from "../approval-mode";
 
@@ -73,6 +73,8 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    panelModel,
+    ctx,
   } = scope;
 
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -136,9 +138,24 @@ export function createMainChatView(
   // model picker switches this conversation's model in place (confirmed, compacting first);
   // approval mode and the thinking level stay editable; /model opens a NEW conversation on
   // another model and leaves this one as it is.
+  // What a machine out of reach last said about its subagents says nothing about now.
+  const subagents = offlineHistory ? [] : stream.subagents;
   const input = selected && (
     <ChatInput
       controlRef={composerRef}
+      backgroundTray={
+        <SessionBackgroundTray
+          key={selected.sessionId}
+          sessionId={selected.sessionId}
+          model={panelModel}
+          subagents={subagents}
+          ctx={ctx}
+        />
+      }
+      // The placeholder says that the background tasks go on, which one held up by an approval does not.
+      backgroundRunning={
+        ctx.pendingApprovals.size === 0 && subagents.some((s) => s.running && s.subagentId !== null)
+      }
       status={stream.taskState}
       onSend={onSend}
       onSteer={onSteer}
@@ -236,8 +253,8 @@ export function createMainChatView(
    */
   const headerActivity =
     selected === null ? null : sessionActivity(stream.taskState, selected.hasTrace, false);
-  /** Background tasks the conversation still owns — the same live count the sidebar row's mark carries. */
-  const backgroundCount = selected === null ? 0 : sessionBackgroundTasks(selected);
+  /** The background commands still running. The background subagents are the composer's tray to show. */
+  const backgroundCount = selected?.backgroundTasks?.processes ?? 0;
   return {
     ...scope,
     liveTaskUsd,

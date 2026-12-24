@@ -684,24 +684,11 @@ export interface StreamModel {
   /** `contextModel` as the open Task began: a switch only happens between Tasks, so this is the model the whole Task runs on (see `TaskStatsItem.model`). */
   taskModel: { provider: string; modelId: string } | null;
   /**
-   * Elapsed-time stamps for the subagents panel's topology nodes (nested models only — the main
-   * session's timing is covered by task stats). Stamped in routeNested: the `firstSeen` pair when
-   * the nested model is created, the `lastActivity` pair on every message routed into its subtree
-   * (cheap assignments). Two clocks are kept because neither works alone:
-   *   - Local wall clock (`firstSeenLocalMs` / `lastActivityLocalMs`): when this client saw the
-   *     child appear / last act. Faithful only while watching live — a history replay sets all of
-   *     them within one synchronous load, so every replayed span collapses to ~0 at load time.
-   *   - Message timestamps (`firstTsMs` / `lastActivityTsMs`): the same two moments in SERVER
-   *     time, recorded identically during live streaming and history replay — a reload reproduces
-   *     the same span. May drift from the local clock (same caveat as LiveDuration's sinceMs).
-   * Topology extraction therefore derives a done node's duration from the timestamp pair (correct
-   * in both live and reloaded views) and ticks a running node from firstTsMs, falling back to the
-   * local pair only when timestamps were unparseable (see agent-topology.ts).
+   * Nested models only, stamped in routeNested by every message routed into the child's subtree:
+   * when this client saw the last one (its repaint signal), and the first one's server time.
    */
-  firstSeenLocalMs?: number;
   lastActivityLocalMs?: number;
   firstTsMs?: number;
-  lastActivityTsMs?: number;
   stats: TaskStatsTracker;
   /** The currently open text/thinking fragment (opened by start, closed by stop). */
   openText: AssistantTextItem | null;
@@ -2603,7 +2590,6 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
   let sub = model.subagents.get(head);
   if (!sub) {
     sub = newModel(true, model.localDecisions, model.workClock);
-    sub.firstSeenLocalMs = nowMs;
     model.subagents.set(head, sub);
     bindSubagent(model, head, sub);
     model.unconfirmedSubagents.add(head);
@@ -2622,17 +2608,10 @@ function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
       model.unconfirmedSubagents.delete(head);
     }
   }
-  // Elapsed-time stamps (see the StreamModel field docs): every message routed into this child's
-  // subtree — its own or a deeper descendant's — counts as its activity; the recursive pushMessage
-  // below stamps the deeper hops the same way.
+  // The recursive pushMessage below stamps the deeper hops the same way.
   sub.lastActivityLocalMs = nowMs;
   const activityTs = tsOf(msg.timestamp);
-  if (activityTs !== undefined) {
-    if (sub.firstTsMs === undefined) sub.firstTsMs = activityTs;
-    if (sub.lastActivityTsMs === undefined || activityTs > sub.lastActivityTsMs) {
-      sub.lastActivityTsMs = activityTs;
-    }
-  }
+  if (activityTs !== undefined) sub.firstTsMs ??= activityTs;
   // Strip the first origin hop and recursively feed into the nested model.
   const rest = msg.origin!.slice(1);
   const forwarded: AmspRecord = { ...msg };
@@ -2678,8 +2657,8 @@ function noteWorkOutsideWindow(
 /**
  * Whether the Session a model holds is running, by its own records: its last `task_begin` has
  * no `task_end` or `abort` behind it (amsp `taskRunState`, the rule the server's subagent
- * listing and the CLI read too). A subagent's chip, its node in the call graph and its panel
- * entry all read this.
+ * listing and the CLI read too). What the page shows as a subagent's state builds on it
+ * (library/session's subagent-state.ts).
  */
 export function sessionRunning(model: StreamModel): boolean {
   return taskRunState(model.taskRecords).running;

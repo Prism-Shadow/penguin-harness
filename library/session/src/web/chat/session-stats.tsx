@@ -32,7 +32,8 @@ const SUBAGENTS_ONLY_MIN_MS = 1000;
 
 /**
  * The time work was going on in the conversation (session-work.ts): while it or any subagent of
- * its runs it ticks as each second of it is full; when idle no timer runs and it is the settled figure.
+ * its runs it ticks as each second of it is full, in step with the background tray's clocks, which
+ * count parts of it; when idle no timer runs and it is the settled figure.
  */
 function useSessionWork(model: StreamModel) {
   const working = sessionWorking(model);

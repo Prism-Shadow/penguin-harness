@@ -2,9 +2,10 @@
  * 附件: the images and files attached in a conversation, from the package — staged in the
  * composer (the remove buttons work, and a button puts everything back), the same tiles above a
  * sent message's text, a steer still waiting in the composer's queued tray with only their count,
- * the whole range of image ratios and sizes, the
- * composer and a message at phone width with a file name longer than any tile, and an image that
- * fails to load.
+ * the background tasks' tray in the same place (one, several folded and unfolded, over a queue)
+ * and the row each has in the reply, in every state that has a mark, the whole range of image
+ * ratios and sizes, the composer and a message at phone width with a file name longer than any
+ * tile, and an image that fails to load.
  *
  * The pictures are SVGs drawn here at the sizes a real upload comes in, so each has its own
  * intrinsic ratio and the tiles lay out exactly as they do for a PNG.
@@ -15,6 +16,7 @@ import {
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
+  BackgroundTray,
   Button,
   ComposerCard,
   MessageAttachments,
@@ -24,7 +26,9 @@ import {
   QueuedRow,
   QueuedRowAction,
   QueuedTray,
+  SubagentChip,
 } from "@prismshadow/penguin-ui";
+import type { BackgroundTaskRow, TaskState } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
 
@@ -98,6 +102,101 @@ const CLIP = { name: "recording-093012.wav", size: "31 KB", src: silence(2) };
 
 /** Bytes that are not an image: the tile that stands in for an image that did not load. */
 const MISSING = `data:image/png;base64,${btoa("not an image")}`;
+
+const BACKGROUND_STATES = ["running", "queued", "waiting", "failed", "stopped"] as const;
+
+/** The background tray on a composer: one task, three folded and unfolded, and over a queue. */
+function BackgroundSamples() {
+  const { S } = useGallery();
+  const t = S.library.attachments;
+  const [open, setOpen] = useState(true);
+  const [start] = useState(() => Date.now());
+  const none = () => {};
+  const row = (at: number, state: TaskState, more: Partial<BackgroundTaskRow> = {}) => ({
+    id: String(at),
+    state,
+    stateLabel: t.backgroundState[state],
+    title: t.backgroundTitles[at]!,
+    detail: state === "running" ? t.backgroundStep : t.backgroundState[state],
+    ...(state === "queued" ? { pausedMs: 58_000 } : { sinceMs: start - (at + 1) * 97_000 }),
+    onOpen: none,
+    onStop: none,
+    stopLabel: t.backgroundStop,
+    ...more,
+  });
+  const over = (at: number, state: TaskState) => {
+    const { onStop: _onStop, ...rest } = row(at, state, { durationMs: 41_000 * (at + 1) });
+    return rest;
+  };
+  const summary = (title: string, unfolded: boolean, onToggle: () => void) => ({
+    ...row(0, "running"),
+    title,
+    detail: (
+      <>
+        <span className="mr-2">{t.backgroundDetail}</span>
+        {t.backgroundTitles[0]}
+      </>
+    ),
+    open: unfolded,
+    onToggle,
+  });
+  const card = (
+    <ComposerCard textarea={{ value: "", placeholder: t.backgroundPlaceholder, readOnly: true }} />
+  );
+  return (
+    <div className="lib-stack lib-stack-wide" style={{ maxWidth: "46rem" }} data-board="background">
+      <div>
+        <BackgroundTray label={t.background} rows={[row(0, "running")]} />
+        {card}
+      </div>
+      <div>
+        <BackgroundTray label={t.background} rows={[row(1, "waiting")]} />
+        {card}
+      </div>
+      <div>
+        <BackgroundTray
+          label={t.background}
+          rows={[
+            row(0, "running"),
+            row(1, "queued"),
+            over(2, "done"),
+            over(3, "failed"),
+            over(4, "stopped"),
+          ]}
+          summary={summary(t.backgroundCount, open, () => setOpen(!open))}
+        />
+        {card}
+      </div>
+      <div>
+        <BackgroundTray
+          label={t.background}
+          rows={[row(0, "running"), row(1, "queued")]}
+          summary={summary(t.backgroundCount, false, none)}
+        />
+        <QueuedTray label={t.steer}>
+          <QueuedRow
+            status={t.steerStatus}
+            text={t.steerText}
+            actions={<QueuedRowAction>{t.steerInterrupt}</QueuedRowAction>}
+          />
+        </QueuedTray>
+        {card}
+      </div>
+      <div className="min-w-0 space-y-3">
+        {BACKGROUND_STATES.map((state, at) => (
+          <SubagentChip
+            key={state}
+            label={t.backgroundTitles[at]!}
+            name={`${t.backgroundTitles[at]!}, ${t.backgroundState[state]}`}
+            avatarId={state}
+            tag={`a1b${at}`}
+            state={state}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function AttachmentsBoard() {
   const { S } = useGallery();
@@ -230,6 +329,9 @@ export function AttachmentsBoard() {
             <ComposerCard textarea={{ value: "", placeholder: t.placeholder, readOnly: true }} />
           </div>
         </div>
+      </BoardGroup>
+      <BoardGroup title={t.background} aside={t.backgroundHint}>
+        <BackgroundSamples />
       </BoardGroup>
       <BoardGroup title={t.shapes} aside={t.shapesHint}>
         <div className="lib-stack lib-stack-wide" data-board="shapes">

@@ -24,14 +24,34 @@ export interface SessionWork {
 
 /** Whether anything in the conversation is at work: itself, or a subagent at any depth. */
 export function sessionWorking(model: StreamModel): boolean {
-  return model.taskOpen || model.stats.priorWork.running.length > 0 || subagentWorking(model);
+  return (
+    model.taskOpen ||
+    model.stats.priorWork.running.length > 0 ||
+    subagentsWorking(model.subagents.values())
+  );
 }
 
-function subagentWorking(model: StreamModel): boolean {
-  for (const sub of model.subagents.values()) {
-    if ((sub.taskOpen && sessionRunning(sub)) || subagentWorking(sub)) return true;
+/** Whether one of these subagents, or one under them at any depth, has a Task going on. */
+export function subagentsWorking(subs: Iterable<StreamModel>): boolean {
+  for (const sub of subs) {
+    if ((sub.taskOpen && sessionRunning(sub)) || subagentsWorking(sub.subagents.values()))
+      return true;
   }
   return false;
+}
+
+/**
+ * How long these subagents of `model` were at work up to now, those under them included: the part
+ * of the conversation's figure that is theirs, by the same spans, so it never exceeds that figure.
+ */
+export function subagentsWorkMs(
+  model: StreamModel,
+  subs: Iterable<StreamModel>,
+  nowMs: number,
+): number {
+  const spans: Array<[number, number]> = [];
+  addSubagentSpans(subs, nowMs - (model.workClock.offsetMs ?? 0), spans);
+  return mergedIntervalMs(spans.filter(([start, end]) => end > start));
 }
 
 export function sessionWork(model: StreamModel, nowMs: number): SessionWork {
@@ -45,7 +65,7 @@ export function sessionWork(model: StreamModel, nowMs: number): SessionWork {
   const spans: Array<[number, number]> = [...prior.spans, ...stats.workSpans];
   if (model.taskOpen) spans.push([model.taskFirstTsMs, model.taskFirstTsMs + ownMs]);
   for (const { since } of prior.running) spans.push([since, nowServerMs]);
-  addSubagentSpans(model, nowServerMs, spans);
+  addSubagentSpans(model.subagents.values(), nowServerMs, spans);
   const after = spans
     .map(([start, end]): [number, number] => [Math.max(start, prior.from), end])
     .filter(([start, end]) => end > start);
@@ -55,11 +75,11 @@ export function sessionWork(model: StreamModel, nowMs: number): SessionWork {
 }
 
 function addSubagentSpans(
-  model: StreamModel,
+  subs: Iterable<StreamModel>,
   nowServerMs: number,
   spans: Array<[number, number]>,
 ): void {
-  for (const sub of model.subagents.values()) {
+  for (const sub of subs) {
     spans.push(...sub.stats.workSpans);
     if (sub.taskOpen) {
       // Nothing closes a subagent's last Task here but its next one; its own records say
@@ -67,6 +87,6 @@ function addSubagentSpans(
       const end = sessionRunning(sub) ? nowServerMs : (sub.taskWorkEndMs ?? sub.taskLastTsMs);
       spans.push([sub.taskFirstTsMs, end]);
     }
-    addSubagentSpans(sub, nowServerMs, spans);
+    addSubagentSpans(sub.subagents.values(), nowServerMs, spans);
   }
 }
