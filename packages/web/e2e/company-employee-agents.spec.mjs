@@ -84,10 +84,9 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   await page.goto("/agents");
   const employees = page.getByRole("region", { name: "公司模式创建" });
   await expect(employees).toBeVisible();
-  const card = (agentId) => employees.getByRole("listitem").filter({ hasText: agentId });
-  await expect(card(HR)).toContainText("Ops Desk · HR");
-  await expect(card(CEO)).toContainText("Ops Desk · CEO");
-  await card(HR)
+  const card = (post) => employees.getByRole("listitem").filter({ hasText: `Ops Desk · ${post}` });
+  await expect(card("CEO")).toHaveCount(1);
+  await card("HR")
     .getByRole("button", { name: /的更多操作$/ })
     .click();
   await expect(page.getByRole("menuitem", { name: /^删除/ })).toHaveAttribute(

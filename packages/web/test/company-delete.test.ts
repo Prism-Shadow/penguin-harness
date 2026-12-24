@@ -57,6 +57,7 @@ import type { FakeOrganization } from "./helpers/agent-app";
 import {
   button,
   click,
+  entryWords,
   field,
   menuItem,
   pressEscape,
@@ -462,6 +463,17 @@ describe("hiring, leaving and creating beside the Agents page", () => {
       1,
     );
     expect(await deleteOffOf("writer")).toBe(true);
+  });
+
+  it("leaves Leave out of the CEO's menu, who never can", async () => {
+    agentServer(undefined, { organizations: [ACME] });
+    await mountAgentApp(h(ChartBeside), { route: "/list", at: "/list" });
+    await waitFor(() => personOf("acme_ceo") !== null);
+    await click(personOf("acme_ceo")!);
+    await click(button(en.company.chart.nodeMenu));
+    const words = [...document.querySelectorAll('[role="menuitem"]')].map(entryWords);
+    expect(words).toContain(en.company.chart.renewDesk);
+    expect(words).not.toContain(en.company.chart.leave);
   });
 
   it("turns a former employee's delete button on at once after it leaves", async () => {

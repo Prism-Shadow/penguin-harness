@@ -201,6 +201,15 @@
   :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"][data-state="streaming"] {
     --pk-stream-veil: 1;
   }
+  /* Beside a sidebar that folds (the shell says so), paragraphs are on their way beside the column,
+     and a mask would cut them off at its edge: the veil clears with the press, is gone while the
+     page moves, and comes back when it stands. One without an edge costs a frame. */
+  :root:not([data-motion="reduced"]) [data-folding] .pk-markdown[data-reveal="fade"][data-state="streaming"] {
+    --pk-stream-veil: 0;
+  }
+  :root:not([data-motion="reduced"]) [data-page-folding] .pk-markdown[data-reveal="fade"]:is([data-state="streaming"], [data-settling]) {
+    mask-image: none;
+  }
   :root:not([data-motion="reduced"]) .pk-markdown [data-arrive] {
     animation: pk-text-arrival var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
   }
