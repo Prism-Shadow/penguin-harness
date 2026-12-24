@@ -14,6 +14,7 @@ import {
   CodeBlock,
   CodeBlockContent,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -62,17 +63,13 @@ export function ErrorReportDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        <CodeBlock>
-          <CodeBlockContent
-            role="region"
-            aria-label={t.label}
-            data-report=""
-            wrap
-            className="max-h-[50vh] sm:max-h-[56vh]"
-          >
-            {built.markdown}
-          </CodeBlockContent>
-        </CodeBlock>
+        <DialogBody>
+          <CodeBlock>
+            <CodeBlockContent role="region" aria-label={t.label} data-report="" wrap>
+              {built.markdown}
+            </CodeBlockContent>
+          </CodeBlock>
+        </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => void copy()}>
             {t.copy}
