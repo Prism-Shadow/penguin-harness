@@ -32,6 +32,8 @@ if (!plainUrl && (!base || !token || !project || !agentId || !workbenchId)) {
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** A limit for something else: it doesn't keep the process up once that has come first. */
+const limit = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value).unref());
 
 /** An installed browser that understands the pipe: the user's own, else one a tool downloaded. */
 function findBrowser() {
@@ -138,7 +140,7 @@ function openBrowser(file, options = []) {
       child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
     });
   const close = async () => {
-    await Promise.race([send("Browser.close").catch(() => {}), wait(3000)]);
+    await Promise.race([send("Browser.close").catch(() => {}), limit(3000)]);
     if (!gone) child.kill("SIGKILL");
     await wait(100);
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
@@ -228,21 +230,30 @@ if (!file) {
   );
   process.exit(2);
 }
-/** True when this browser can draw at all: it answers a question put to a page. */
+/**
+ * Whether this browser can draw: "yes" once a page of it answers, "no" when it ends or its page
+ * crashes, "slow" when neither has happened after a while on a busy machine.
+ */
 async function draws(candidate) {
+  const crashed = new Promise((resolve) =>
+    candidate.listen(({ method }) => method === "Target.targetCrashed" && resolve("no")),
+  );
   const ask = async () => {
+    await candidate.send("Target.setDiscoverTargets", { discover: true });
     const { targetId } = await candidate.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await candidate.send("Target.attachToTarget", {
       targetId,
       flatten: true,
     });
     await candidate.send("Runtime.evaluate", { expression: "1" }, sessionId);
+    await candidate.send("Target.setDiscoverTargets", { discover: false });
     await candidate.send("Target.closeTarget", { targetId });
-    return true;
+    return "yes";
   };
-  return Promise.race([ask().catch(() => false), wait(8_000).then(() => false)]);
+  return Promise.race([ask().catch(() => "no"), crashed, limit(45_000, "slow")]);
 }
 let browser;
+let answer = "no";
 // In a Session's sandbox the browser can't build its own inside it; the Session's holds it then.
 for (const options of [[], ["--no-sandbox"]]) {
   try {
@@ -250,13 +261,18 @@ for (const options of [[], ["--no-sandbox"]]) {
   } catch {
     break;
   }
-  if (await draws(browser)) break;
+  answer = await draws(browser);
+  if (answer === "yes") break;
   await browser.close();
-  browser = undefined;
+  if (answer === "slow") break;
 }
-if (!browser) {
+if (answer !== "yes") {
   console.error(
-    "Not looked at: the browser can't start here. A Session's sandbox that closes the network or the temporary folder keeps it from starting. Say in your reply that nobody has seen the page drawn yet; don't look for a way round the sandbox.",
+    `Not looked at: ${
+      answer === "slow"
+        ? "the browser didn't answer within 45 seconds; the machine is busy. Try once more."
+        : "the browser can't start here. A Session's sandbox that closes the network or the temporary folder keeps it from starting; don't look for a way round it."
+    } If nobody has seen the page drawn, say so in your reply.`,
   );
   process.exit(2);
 }
