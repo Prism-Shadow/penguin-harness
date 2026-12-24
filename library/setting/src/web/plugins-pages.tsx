@@ -27,6 +27,7 @@ import {
   settingsRequestPath,
   useSessionsIfAny,
 } from "@prismshadow/penguin-web/internal";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { entryPlugin, isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
 import { usePluginPagesIndex } from "./plugin-pages-index";
 import { ModuleRequestsPage, useModuleRequestsWaiting } from "./module-requests-page";
@@ -45,7 +46,10 @@ type Page = PluginPage<SettingsSectionCode>;
  * This viewer's plugin pages, null until the library (and an admin's plugin settings) answered; why
  * those settings could not be read (`failed`), and a way to ask for them again.
  */
-function usePluginPages(model: SettingsModel): {
+function usePluginPages(
+  model: SettingsModel,
+  library?: PluginItem[],
+): {
   pages: Page[] | null;
   failed?: string | undefined;
   retry?: (() => Promise<void>) | undefined;
@@ -55,7 +59,7 @@ function usePluginPages(model: SettingsModel): {
   const locale = webLocale();
   const isAdmin = model.viewer.isAdmin;
   const machineIds = useSessionsIfAny()?.machineIds;
-  const index = usePluginPagesIndex(true, isAdmin, machineIds);
+  const index = usePluginPagesIndex(true, isAdmin, machineIds, library);
   const pages = useMemo(
     () =>
       index === null
@@ -79,9 +83,12 @@ function usePluginPages(model: SettingsModel): {
 /**
  * The address of a plugin's own options for this viewer, on this server or (`machineId`) on a
  * connected machine; null for a plugin that has none there, and until the plugin pages are known.
+ * `library`: this server's plugins, which the caller has read (one array for one answer).
  */
-export function usePluginOptionPaths(): (pkg: string, machineId: string | null) => string | null {
-  const { pages, machines } = usePluginPages(useSettingsModel());
+export function usePluginOptionPaths(
+  library: PluginItem[],
+): (pkg: string, machineId: string | null) => string | null {
+  const { pages, machines } = usePluginPages(useSettingsModel(), library);
   return useCallback(
     (pkg, machineId) => {
       const here = pages?.some((p) => p.package === pkg && p.machine === undefined) === true;

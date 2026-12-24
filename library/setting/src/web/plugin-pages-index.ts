@@ -11,6 +11,9 @@
  * machine, and join as each answers (`machines`, in the Project's order): a plugin only a machine
  * has gets its page then. A machine never holds back this server's pages; one that fails or does
  * not answer adds nothing, and one that leaves the Project takes its pages with it.
+ *
+ * A caller that follows this server's library anyway (the plugin market) hands it over (`known`),
+ * and it is not read a second time.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
@@ -33,7 +36,9 @@ export function usePluginPagesIndex(
   open: boolean,
   isAdmin: boolean,
   machineIds: readonly string[] = NO_MACHINES,
+  known?: PluginItem[],
 ): PluginPagesIndex | null {
+  const readsLibrary = known === undefined;
   const [local, setLocal] = useState<Omit<PluginPagesIndex, "machines" | "retry"> | null>(null);
   const [answers, setAnswers] = useState<ReadonlyMap<string, PluginConfigEntry[]>>(new Map());
   const localSnapRef = useRef<{ isAdmin: boolean; sig: string } | null>(null);
@@ -42,10 +47,12 @@ export function usePluginPagesIndex(
   const retry = useCallback(async () => {
     const turn = ++reading.current;
     const [library, read] = await Promise.all([
-      api.getPluginLibrary(null).then(
-        (r) => r.groups.flatMap((g) => g.plugins),
-        () => [],
-      ),
+      readsLibrary
+        ? api.getPluginLibrary(null).then(
+            (r) => r.groups.flatMap((g) => g.plugins),
+            () => [],
+          )
+        : [],
       isAdmin
         ? api.adminGetPluginConfig(null).then(
             (r) => ({ entries: r.plugins }),
@@ -58,7 +65,7 @@ export function usePluginPagesIndex(
     if (localSnapRef.current?.isAdmin === isAdmin && localSnapRef.current.sig === sig) return;
     localSnapRef.current = { isAdmin, sig };
     setLocal({ library, ...read });
-  }, [isAdmin]);
+  }, [isAdmin, readsLibrary]);
   useEffect(() => {
     if (!open) return;
     if (localSnapRef.current !== null && localSnapRef.current.isAdmin !== isAdmin) {
@@ -101,6 +108,6 @@ export function usePluginPagesIndex(
       const entries = answers.get(machine);
       return entries === undefined ? [] : [{ machine, entries }];
     });
-    return { ...local, machines, retry };
-  }, [local, machinesKey, answers, retry]);
+    return { ...local, ...(known !== undefined && { library: known }), machines, retry };
+  }, [local, known, machinesKey, answers, retry]);
 }

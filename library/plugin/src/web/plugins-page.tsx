@@ -403,7 +403,6 @@ function goesWithMarket(header: HTMLElement | null) {
 function Market() {
   useDocumentTitle(S.nav.plugins);
   const openView = useOpenMarketView();
-  const openOptions = useOpenPluginOptions();
   const navigate = useNavigate();
   const { locale } = useLocale();
   const { user } = useAuth();
@@ -441,6 +440,7 @@ function Market() {
     () => (groups === null ? null : groups.flatMap((g) => g.plugins)),
     [groups],
   );
+  const openOptions = useOpenPluginOptions(pickLibrary);
   // A return to the same Project is a new visit, not permission for an old reply: a write that
   // answers in a later visit is not taken (its Project's list is read again on entry anyway).
   const projectVisit = useRef({ projectId, userId, generation: 0 });

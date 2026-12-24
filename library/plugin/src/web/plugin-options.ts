@@ -5,16 +5,21 @@
  */
 import { useCallback } from "react";
 import { useNavigate } from "react-router";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { usePluginOptionPaths } from "@prismshadow/penguin-library-setting/web/plugins-pages";
 import { FROM_MARKET } from "@prismshadow/penguin-library-setting/web/settings-trail";
 
-/** What a card needs of a plugin's options: how to open them; nothing for a plugin without any. */
-export function useOpenPluginOptions(): (
-  pkg: string | undefined,
-  machineId: string | null,
-) => { onOpenOptions?: () => void } {
+const NOTHING: PluginItem[] = [];
+
+/**
+ * What a card needs of a plugin's options: how to open them; nothing for a plugin without any.
+ * `library`: this server's plugins as the market has read them, null until it has.
+ */
+export function useOpenPluginOptions(
+  library: PluginItem[] | null,
+): (pkg: string | undefined, machineId: string | null) => { onOpenOptions?: () => void } {
   const navigate = useNavigate();
-  const pathOf = usePluginOptionPaths();
+  const pathOf = usePluginOptionPaths(library ?? NOTHING);
   return useCallback(
     (pkg, machineId) => {
       const path = pkg === undefined ? null : pathOf(pkg, machineId);
