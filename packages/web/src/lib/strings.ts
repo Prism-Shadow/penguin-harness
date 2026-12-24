@@ -4697,8 +4697,12 @@ export const zh = {
     machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
+    /** A sub-page's way back (plugin sources, module requests). */
+    backToMarket: "回到插件市场",
+    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
+    cardMenu: (title: string) => cjk`${title} 的操作`,
+    details: "详情",
+    options: "选项",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7428,13 +7432,13 @@ export const zh = {
 
   usage: {
     title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
     tokens: "Token",
-    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
-    currencyInfo: "所有价格都用它显示，存储仍用美元",
-    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     requests: "请求数",
     /** The section of the requests a plugin made for its tools: their count and cost in all, then one row per purpose. */
     toolRequests: "工具请求",

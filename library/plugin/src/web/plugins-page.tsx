@@ -5,7 +5,7 @@
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
  * admin). The header holds the machine picker, an admin's 「导入插件」 button and one overflow
- * menu (Settings, an admin's batch download); the filter bar under it the search box, a list /
+ * menu (an admin's: plugin sources, module requests, batch download); the filter bar under it the search box, a list /
  * cards switch and the compatibility toggle.
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
  *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
@@ -51,6 +51,7 @@
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
 import {
+  Activity,
   memo,
   useEffect,
   useLayoutEffect,
@@ -60,7 +61,7 @@ import {
   useTransition,
   type ReactNode,
 } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   PluginHoldersResponse,
@@ -73,11 +74,12 @@ import {
   CheckIcon,
   CircleAlertIcon,
   DownloadIcon,
+  HandIcon,
   LayoutGridIcon,
   ListIcon,
+  PackageIcon,
   SearchXIcon,
   ServerIcon,
-  SettingsIcon,
   TriangleAlertIcon,
   UploadIcon,
   XIcon,
@@ -180,7 +182,6 @@ import {
   toastFailure,
   failureOf,
   toldFailure,
-  requestSettings,
 } from "@prismshadow/penguin-web/internal";
 import { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 import { usePluginRepair } from "./plugin-repair";
@@ -194,6 +195,8 @@ import {
   rowTargets,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
+import { useOpenPluginOptions } from "./plugin-options";
+import { MarketViewPage, useMarketView, useOpenMarketView } from "./market-view";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
@@ -203,7 +206,7 @@ import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
 import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
-import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
+import { ALL_TAB, artOf, isSelected, rowPackage, sortRows, tabRows } from "./plugin-market";
 import { PluginTile } from "./plugin-cover";
 import {
   INDEX_KEY,
@@ -361,9 +364,33 @@ function DeferredPluginSearch({
   );
 }
 
-/** The market page: tabs, filter bar, plugin list/grid, dialogs. */
+/**
+ * The page: the market, or one of its sub-pages in its place (market-view.tsx), an administrator's.
+ * The market stays as it is under a sub-page, and is first drawn when it is first on screen.
+ */
 export function PluginsPage() {
+  const isAdmin = useAuth().user?.isAdmin === true;
+  const { view, machine } = useMarketView();
+  const [seen, setSeen] = useState(view === null);
+  if (view === null && !seen) setSeen(true);
+  if (view !== null && !isAdmin) return <Navigate replace to="/plugins" />;
+  return (
+    <>
+      {seen && (
+        <Activity mode={view === null ? "visible" : "hidden"}>
+          <Market />
+        </Activity>
+      )}
+      {view !== null && <MarketViewPage key={view} view={view} machine={machine} />}
+    </>
+  );
+}
+
+/** The market: tabs, filter bar, plugin list/grid, dialogs. */
+function Market() {
   useDocumentTitle(S.nav.plugins);
+  const openView = useOpenMarketView();
+  const openOptions = useOpenPluginOptions();
   const navigate = useNavigate();
   const { locale } = useLocale();
   const { user } = useAuth();
@@ -497,9 +524,8 @@ export function PluginsPage() {
   const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
-  /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
-  /** The administrator's requests to run plugins' server modules on this server, for the notice. */
-  const moduleRequests = usePluginModuleRequests(null, isAdmin);
+  /** The requests to run plugins' server modules on this server that wait for the administrator. */
+  const waitingRequests = usePluginModuleRequests(null, isAdmin).value?.pending ?? 0;
   /** The import dialog (admin) is open. */
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
@@ -1695,7 +1721,8 @@ export function PluginsPage() {
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
-      onOpenSources: () => requestSettings({ section: "plugins" }),
+      ...openOptions(rowPackage(row), row.origin?.machineId ?? null),
+      onOpenSources: () => openView("sources"),
       onConfigureWithAi: () => {
         const spec = row.module?.specifier ?? row.name;
         const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
@@ -1870,9 +1897,6 @@ export function PluginsPage() {
   return (
     <PageFrame>
       <>
-        {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
-          admin's page; the header's Settings button opens the dialog there rather than sending
-          anyone through the user menu to find it. */}
         <PageHeader>
           <PageHeaderContent>
             <PageHeaderTitle>
@@ -1906,7 +1930,9 @@ export function PluginsPage() {
                 />
               ) : null
             }
-            onOpenSettings={() => requestSettings({ section: "plugins" })}
+            waiting={waitingRequests}
+            onOpenSources={() => openView("sources")}
+            onOpenRequests={() => openView("requests")}
             onImport={() => setImportOpen(true)}
           />
         </PageHeader>
@@ -1964,10 +1990,7 @@ export function PluginsPage() {
             <PageNotice>{S.plugins.restartPending}</PageNotice>
           )}
           <IncompatibleNotice unsatisfied={unsatisfiedCount} />
-          <ModuleRequestsNotice
-            waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
-            onView={() => requestSettings({ section: "moduleRequests" })}
-          />
+          <ModuleRequestsNotice waiting={waitingRequests} onView={() => openView("requests")} />
         </div>
         {isAdmin && projectId !== null && (
           // The import goes into the library of the machine in view; "All machines" and "This
@@ -2424,11 +2447,10 @@ export function PluginsPage() {
             onOpenSources={(failed) => {
               const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
               setBatchModal(null);
-              requestSettings({
-                section: "plugins",
-                machine:
-                  failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
-              });
+              openView(
+                "sources",
+                failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
+              );
             }}
             onConfigureWithAi={(failed) => {
               if (configureSourcesWithAi(failed)) {
@@ -2730,8 +2752,8 @@ export function PluginsListControls({
 
 /**
  * The administrator's notice beside the incompatible-plugins one, while members' requests to run a
- * plugin's server module wait on this server: how many, and the way to the Settings dialog's
- * module requests page, where they are decided. Nothing while none waits.
+ * plugin's server module wait on this server: how many, and the way to the requests, where they are
+ * decided. Nothing while none waits.
  */
 export function ModuleRequestsNotice({
   waiting,
@@ -2751,14 +2773,17 @@ export function ModuleRequestsNotice({
 
 /**
  * The page header's actions, an administrator's: the machine whose catalog is on show, Import, and
- * a More menu with the plugin settings and, when there is something to download, batch download.
+ * a More menu with the plugin sources, the members' module requests (with the count waiting) and,
+ * when there is something to download, batch download.
  * A member sees none: installing on the server is an administrator's.
  */
 export function PluginsHeaderActions({
   isAdmin,
   machinePicker,
   batch,
-  onOpenSettings,
+  waiting,
+  onOpenSources,
+  onOpenRequests,
   onImport,
 }: {
   isAdmin: boolean;
@@ -2766,7 +2791,10 @@ export function PluginsHeaderActions({
   machinePicker: React.ReactNode;
   /** Batch download's switch, when a module could be downloaded; null otherwise. */
   batch: { on: boolean; onToggle: () => void } | null;
-  onOpenSettings: () => void;
+  /** How many module requests wait for a decision. */
+  waiting: number;
+  onOpenSources: () => void;
+  onOpenRequests: () => void;
   /** Opens the import dialog (shown to an admin only: installing is the server's). */
   onImport: () => void;
 }) {
@@ -2779,9 +2807,25 @@ export function PluginsHeaderActions({
         {S.plugins.importPlugin}
       </Button>
       <PageHeaderMore>
-        <Button size="sm" variant="outline" onClick={onOpenSettings}>
-          <SettingsIcon />
-          {S.plugins.openSettings}
+        <Button size="sm" variant="outline" onClick={onOpenSources}>
+          <PackageIcon />
+          {S.settings.pluginsTitle}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onOpenRequests}
+          {...(waiting > 0
+            ? { "aria-label": S.settings.moduleRequests.waitingCount(waiting) }
+            : {})}
+        >
+          <HandIcon />
+          {S.settings.moduleRequests.title}
+          {waiting > 0 && (
+            <Badge variant="secondary" className="ms-auto tabular-nums">
+              {waiting > 99 ? "99+" : waiting}
+            </Badge>
+          )}
         </Button>
         {batch !== null && (
           <Button
