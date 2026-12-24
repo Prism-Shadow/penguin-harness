@@ -39,6 +39,8 @@ export function ProxyAddressInput({
       id={address.id}
       aria-label={S.settings.proxyAddress}
       {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+      // A long address says that it goes on.
+      className="text-ellipsis"
       value={address.text}
       placeholder={S.settings.proxyAddressPlaceholder}
       disabled={!hydrated}

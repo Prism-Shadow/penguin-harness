@@ -132,7 +132,8 @@ describe("the test", () => {
   it("asks nobody before it is pressed, then says each result at its provider", async () => {
     const server = await openPage();
     expect(probed(server)).toEqual([]);
-    expect(providers()).toEqual(["OpenAINot tested", "GeminiNot tested", "DeepSeekNot tested"]);
+    expect(document.body.textContent).toContain("Not tested yet");
+    expect(providers()).toEqual(["OpenAI", "Gemini", "DeepSeek"]);
     await click(button("Test"));
     await waitFor(() => !document.body.textContent!.includes("Testing"));
     expect(probed(server)).toEqual(["openai", "gemini", "deepseek"]);
@@ -149,6 +150,6 @@ describe("the test", () => {
     expect(providers()[0]).toBe("OpenAI187 ms");
     await click(switchNamed(FOR_APP));
     await settle();
-    expect(providers()[0]).toBe("OpenAINot tested");
+    expect(providers()[0]).toBe("OpenAI");
   });
 });

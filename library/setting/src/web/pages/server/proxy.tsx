@@ -27,7 +27,7 @@ import { T } from "./strings";
 /** The providers there will be, until the server has named them. */
 const KNOWN = Object.keys(PROVIDER_LABEL) as ProxyProbeProvider[];
 
-/** What the test has found out about `provider`: nothing yet, that it is under way, or the result. */
+/** What the test has found out about `provider`: nothing to say yet, that it is under way, or the result. */
 function Result({
   provider,
   probe: { results, probing },
@@ -37,12 +37,12 @@ function Result({
 }) {
   const answer = results?.get(provider);
   if (answer === undefined) {
-    return probing ? (
-      <Status status="running" className="text-xs">
-        {T.probe.running}
-      </Status>
-    ) : (
-      <span className="text-xs text-muted-foreground">{T.probe.idle}</span>
+    return (
+      probing && (
+        <Status status="running" className="text-xs">
+          {T.probe.running}
+        </Status>
+      )
     );
   }
   return answer.outcome === "reachable" ? (
@@ -56,9 +56,10 @@ function Result({
   );
 }
 
-/** How the last whole test went, in one line; undefined while there is none. */
-function summary({ results, probing, targets }: ProxySettingsState["probe"]): string | undefined {
-  if (results === null || probing || targets === null || results.size < targets.length) return;
+/** How the last whole test went, in one line that is always there, so a result moves nothing. */
+function summary({ results, probing, targets }: ProxySettingsState["probe"]): string {
+  if (probing) return "\u00a0";
+  if (results === null || targets === null || results.size < targets.length) return T.probe.idle;
   const reached = [...results.values()].filter((r) => r.outcome === "reachable").length;
   if (reached === 0) return T.probe.noneReached;
   return reached === results.size
@@ -99,7 +100,7 @@ export function ServerProxy() {
             </span>
           }
           description={address.dirty ? T.probe.savedOnly : T.probe.hint}
-          status={<span role="status">{summary(probe) ?? "\u00a0"}</span>}
+          status={<span role="status">{summary(probe)}</span>}
         >
           <Button
             size="sm"

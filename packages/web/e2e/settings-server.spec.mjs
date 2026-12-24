@@ -1,6 +1,7 @@
 /**
  * Settings › Server in a browser: the picture of who goes through the proxy, and the test beside it.
- * No provider is ever asked: the test's answers are made here.
+ * No provider is ever asked: the test's answers are made here, on the app's socket, which its calls
+ * ride (api-socket.mjs), and on plain HTTP.
  *
  * - Given the page, nobody has been asked for anything; the test asks each provider once, and its
  *   result stands at the provider's name without moving what is under the picture.
@@ -8,11 +9,12 @@
  * - Given an address with a password, typed key by key, the box masks it as soon as the address is
  *   one with a password, goes on taking keys where the caret is, and the page never shows it.
  * - Given any width from 1440 to 320 px and either language, no name is cut, no box lies over
- *   another one, and each line ends at the box it leads to.
+ *   another one, and each line of the drawing ends at the middle of the box it leads to.
  *
  * The page is one of the eight (settings-map.ts); a build that still has the old ones skips this.
  */
 import { test, expect } from "@playwright/test";
+import { watchApi } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -20,6 +22,7 @@ const ROUTE = '[data-slot="proxy-route"]';
 const row = (page, anchor) => page.locator(`[data-settings-anchor="${anchor}"]`);
 
 let asked;
+let api;
 
 async function open(page, settings = {}) {
   const headers = { origin: BASE };
@@ -30,12 +33,20 @@ async function open(page, settings = {}) {
   });
   expect(saved.ok()).toBe(true);
   asked = [];
-  await page.route("**/api/admin/settings/proxy-probe/*", async (route) => {
-    const provider = route.request().url().split("/").pop();
+  const answer = (path) => {
+    const provider = path.split("/").pop();
     asked.push(provider);
     const outcome = provider === "gemini" ? "timeout" : "reachable";
-    await route.fulfill({ json: { probe: { provider, url: "", outcome, ms: 187 } } });
-  });
+    return { probe: { provider, url: "", outcome, ms: 187 } };
+  };
+  await page.route("**/api/admin/settings/proxy-probe/*", (route) =>
+    route.fulfill({ json: answer(route.request().url()) }),
+  );
+  api = await watchApi(page);
+  api.answer("POST", /^\/api\/admin\/settings\/proxy-probe\//, (call) => ({
+    status: 200,
+    body: answer(call.path),
+  }));
   await page.goto(`${BASE}/settings/server`);
   await expect(page.locator("h1").first()).toBeVisible();
   test.skip((await page.locator(ROUTE).count()) === 0 && !page.url().endsWith("/server"));
@@ -99,20 +110,20 @@ test("a typed password is masked, and never on the page", async ({ page }) => {
   await box.evaluate((el) => el.setSelectionRange(10, 16));
   await page.keyboard.type("anders");
   await expect(box).toHaveValue("http://me:••••••@127.0.0.1:7890");
-  const saved = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/settings"));
   await page.locator('[data-slot="inset-group-footer"]:not([hidden]) button').last().click();
-  expect((await saved).postDataJSON()).toEqual({ proxyUrl: "http://me:anders@127.0.0.1:7890" });
   await expect(page.locator('[data-slot="proxy-hub"]')).toContainText("127.0.0.1:7890");
+  const saved = api.sent("PUT", /^\/api\/admin\/settings$/).map((call) => call.body);
+  expect(saved).toEqual([{ proxyUrl: "http://me:anders@127.0.0.1:7890" }]);
   expect(await page.content()).not.toMatch(/geheim|anders/);
 });
 
 /** What is wrong with the picture as it is laid out: cut names, boxes over each other, loose lines. */
 function faults(route) {
   const found = [];
-  const boxes = [...route.querySelectorAll("[data-box]")].map((el) => [
-    el,
-    el.getBoundingClientRect(),
-  ]);
+  // On a narrow page it is a list, without the proxy's box and the lines.
+  const boxes = [...route.querySelectorAll("[data-box]")]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => [el, el.getBoundingClientRect()]);
   const room = route.getBoundingClientRect();
   for (const [el, box] of boxes) {
     const name = el.textContent;
@@ -135,8 +146,8 @@ function faults(route) {
     const to = line.getScreenCTM();
     const end = line.getPointAtLength(line.getTotalLength()).matrixTransform(to);
     const near = boxes.some(
-      ([, b]) =>
-        end.x > b.left - 3 && end.x < b.right + 3 && end.y > b.top - 6 && end.y < b.bottom + 3,
+      ([, box]) =>
+        Math.abs(end.x - box.left) < 2 && Math.abs(end.y - (box.top + box.bottom) / 2) < 2,
     );
     if (!near) found.push(`${line.dataset.line} ${line.dataset.way} ends at ${end.x},${end.y}`);
   }
