@@ -186,7 +186,7 @@ export function CalendarEventDialog({
       }}
       {...(onOpenChangeComplete ? { onOpenChangeComplete } : {})}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent placement="top" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {draft.editing !== null
