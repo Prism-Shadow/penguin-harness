@@ -194,18 +194,19 @@ export function bridge(token: string) {
   window.addEventListener("pointerdown", keepOpen, true);
   window.addEventListener("click", keepOpen, true);
 
-  // The list of slides, as the person last had it, also after Bento has drawn itself anew.
-  let list: boolean | null = null;
+  // The list of slides: by the room there is until the person does anything here, then as they last
+  // had it, also after Bento has drawn itself anew.
+  let used = false;
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, () => (used = true), { capture: true, once: true });
+  let list = false;
   let sidebar: Element | null = null;
   const settleList = () => {
     const now = document.querySelector(LIST);
     if (!now) return;
-    if (now === sidebar) {
-      list = isOpen(LIST);
-      return;
-    }
+    if (!used) list = window.innerWidth >= 480;
+    else if (now === sidebar) list = isOpen(LIST);
     sidebar = now;
-    list ??= window.innerWidth >= 480;
     if (isOpen(LIST) !== list) toggle(LIST);
   };
 
