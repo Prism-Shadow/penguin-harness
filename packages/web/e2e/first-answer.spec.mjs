@@ -13,8 +13,13 @@
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
  *   and the heading, the search field and what was typed into it stay as the Project comes.
  * - Given an Agent's settings whose config is late, then the Agent's name and the tabs stand already, and stay.
- * - Given an Agent whose config fails before the list is read, then the title is a kept place, then the Agent's name,
- *   and the way back and the lines beside it stay. An Agent that doesn't exist isn't called by its id twice.
+ * - Given an Agent whose config fails before the list is read, then the title is the page's, then the Agent's name, and
+ *   the way back and the lines beside it stay. An Agent that doesn't exist isn't called by its id twice.
+ * - Given that failure, when Retry is pressed from the keyboard, then it keeps the focus and the message stands while it
+ *   reads, and the header has the focus once the answer is there, also when that is that the Agent is gone. An Agent
+ *   that doesn't exist has no Retry.
+ * - Given a page says for good that something failed or isn't there, then no grey place stands in it: an Agent, an
+ *   overview and the Task Manager.
  * - Given no Project at all, then an Agent's address says so instead of loading for good.
  * - Given the Task Manager on a second visit, before its first answer, at every width and text size, in both
  *   languages, then the list begins where its place was: nothing above it changes its height.
@@ -41,6 +46,12 @@ async function holdBack(page, test) {
   socket.answerLate(test, () => go.promise);
   return Object.assign(() => go.resolve(), { socket });
 }
+
+/** The grey places on the page itself: the sidebar beside it may still be reading its own. */
+const greyInPage = (page) =>
+  page
+    .locator(':is(main, h1, [data-slot="page-frame"]) [data-slot="skeleton"]')
+    .filter({ visible: true });
 
 /** Marks what stands now, and says which of it is still there. */
 const PARTS = { heading: "h1", scroller: '[data-slot="page-frame"], [data-pane-scroller]' };
@@ -310,8 +321,8 @@ test("an Agent whose settings can't be read keeps its header", async ({ page }) 
   });
   await page.reload();
   await expect(page.getByText("无法打开这个 Agent")).toBeVisible();
-  await expect(heading).toContainText("加载中");
-  await expect(heading).not.toContainText("default_agent");
+  await expect(heading).toHaveText("Agent 设置");
+  await expect(greyInPage(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "返回 Agent 列表" })).toHaveCount(1);
   expect((await idLine.boundingBox()).y).toBe(stood);
   list.resolve();
@@ -323,6 +334,87 @@ test("an Agent whose settings can't be read keeps its header", async ({ page }) 
   await expect(page.getByText("找不到这个 Agent")).toBeVisible();
   await expect(heading).toHaveText("Agent 设置");
   await expect(idLine).toHaveText("nobody");
+  await expect(greyInPage(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "重试" })).toHaveCount(0);
+});
+
+test("an Agent's Retry keeps the message and the focus until the answer comes", async ({
+  page,
+}) => {
+  await pageCalled(page, "first_agent_retry", "agent");
+  const socket = await watchSocket(page);
+  const config = /\/agents\/default_agent\/config$/;
+  const refused = { status: 500, body: { error: { code: "internal", message: "out of order" } } };
+  const works = socket.answer("GET", config, refused);
+  await page.goto("/agents/default_agent");
+  const failed = page.getByText("无法打开这个 Agent");
+  const retry = page.locator('[data-slot="empty"]').getByRole("button", { name: "重试" });
+  await retry.focus();
+  // Refused again: the message stands in every frame, and the button is where it was.
+  await page.evaluate(() => {
+    window.gone = 0;
+    const look = () => {
+      if (!document.body.innerText.includes("无法打开这个 Agent")) window.gone += 1;
+      window.looking = requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveAttribute("aria-disabled", "true");
+  await expect(retry).not.toHaveAttribute("aria-disabled", "true");
+  await expect(retry).toBeFocused();
+  expect(await page.evaluate(() => (cancelAnimationFrame(window.looking), window.gone))).toBe(0);
+  works();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tablist").first()).toBeVisible();
+  await expect(failed).toHaveCount(0);
+  const top = page.locator("[tabindex='-1']:focus");
+  await expect(top).toHaveCount(1);
+  // The way back and the id under the title: the title itself stands in the top bar at this width.
+  await expect(top).toContainText("default_agent");
+});
+
+test("an Agent's Retry that finds the Agent gone leaves the focus in the header", async ({
+  page,
+}) => {
+  await pageCalled(page, "first_agent_gone", "agent");
+  const socket = await watchSocket(page);
+  const config = /\/agents\/default_agent\/config$/;
+  const answer = (status, code) => ({ status, body: { error: { code, message: "no" } } });
+  const refused = socket.answer("GET", config, answer(500, "internal"));
+  await page.goto("/agents/default_agent");
+  const retry = page.locator('[data-slot="empty"]').getByRole("button", { name: "重试" });
+  await retry.focus();
+  refused();
+  socket.answer("GET", config, answer(404, "agent_not_found"));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("找不到这个 Agent")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator("[tabindex='-1']:focus")).toContainText("default_agent");
+});
+
+test("an overview whose details fail before the list has no grey name", async ({ page }) => {
+  const entry = await pageCalled(page, "first_org_fails", "company overview");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const list = Promise.withResolvers();
+  const socket = await watchSocket(page);
+  socket.answerLate(
+    ({ method, path }) => method === "GET" && /\/organizations$/.test(path),
+    () => list.promise,
+  );
+  socket.answer("GET", /\/organizations\/[^/]+(\/chart)?$/, {
+    status: 500,
+    body: { error: { code: "internal", message: "out of order" } },
+  });
+  await page.goto(entry.path);
+  await expect(page.locator('[data-slot="page-frame"] [data-slot="empty"]')).toBeVisible();
+  const heading = page.locator("h1").filter({ visible: true });
+  await expect(heading).toHaveText("概览");
+  await expect(greyInPage(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "打开 CEO 工位" })).toHaveCount(0);
+  list.resolve();
+  await expect(heading).toContainText("Folding");
+  await expect(greyInPage(page)).toHaveCount(0);
 });
 
 test("without a Project, an Agent's address says so", async ({ page }) => {
@@ -380,6 +472,7 @@ test("Retry keeps the focus, and hands it to the page that comes", async ({ page
   await page.goto(entry.path);
   const retry = page.getByRole("button", { name: "重试" });
   await expect(retry).toBeVisible();
+  await expect(greyInPage(page)).toHaveCount(0);
   works();
   const go = Promise.withResolvers();
   socket.answerLate(
