@@ -17,7 +17,9 @@
  *   edited and are for that card alone; what is typed in another stays typed.
  * - Its options have a heading, except on a page that is about them alone.
  * - A field the server refuses is named under that field, which has the focus, and the card keeps
- *   its draft; of a list, the line the server names has it.
+ *   its draft; of a list, the line the server names has the words under it and the focus.
+ * - After a save or a reset, whose buttons go away, the focus is on the field edited last, or on the
+ *   list's name when the line edited is gone.
  * - An address that is none is said in the page's language, Chinese or English, with the address.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
@@ -115,6 +117,12 @@ function Page({
     onSwitchedOn,
   });
 }
+
+const listEntry = (): PluginConfigEntry => ({
+  name: "plugin-index",
+  configuration: { properties: { index: { type: "list", title: "Index" } } },
+  values: { index: ["https://one.example", "https://two.example"] },
+});
 
 const TEMP = "Temporary directory writable";
 const checked = (name: string) => switchNamed(name).getAttribute("aria-checked");
@@ -230,15 +238,43 @@ describe("a plugin settings card", () => {
   });
 
   it("puts the focus on the refused line of a list", async () => {
+    // As an older server says it, naming the field and the line in the message alone.
     stubFetch(() => apiError(400, "plugin_config_invalid", '"index" must be a URL: not a url'));
-    const properties = { index: { type: "list" as const, title: "Index" } };
-    const values = { index: ["https://one.example", "https://two.example"] };
-    await mount(
-      h(Page, { entries: [{ name: "plugin-index", configuration: { properties }, values }] }),
-    );
+    await mount(h(Page, { entries: [listEntry()] }));
     await type(field("Index 2"), "not a url");
     await click(button("Save"));
     expect(document.activeElement).toBe(field("Index 2"));
+    const alerts = [...document.querySelectorAll('[role="alert"]')];
+    expect(alerts.map((a) => a.textContent)).toEqual(['"index" must be a URL: not a url']);
+    expect(field("Index 2").getAttribute("aria-describedby")).toBe(alerts[0]!.id);
+    expect(field("Index 2").getAttribute("aria-invalid")).toBe("true");
+    expect(field("Index 1").getAttribute("aria-invalid")).not.toBe("true");
+    await type(field("Index 2"), "https://two.example/x");
+    expect(field("Index 2").getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("gives the focus back to what was edited, after a save and after a reset", async () => {
+    let entry = listEntry();
+    stubFetch((request) => {
+      const { values } = request.body as { values: Record<string, unknown> };
+      entry = { ...entry, values };
+      return json({ plugins: [entry] });
+    });
+    await mount(h(Page, { entries: [entry] }));
+    await type(field("Index 2"), "https://three.example");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
+
+    await type(field("Index 1"), "https://four.example");
+    await click(button("Reset"));
+    expect(field("Index 1").value).toBe("https://one.example");
+    expect(document.activeElement).toBe(field("Index 1"));
+
+    // The line is gone: the list's name has it.
+    await click(button(en.settings.pluginListRemove));
+    await click(button("Save"));
+    expect(document.activeElement!.textContent).toContain("Index");
+    expect(document.activeElement!.hasAttribute("data-plugin-field-name")).toBe(true);
   });
 
   it.each([
