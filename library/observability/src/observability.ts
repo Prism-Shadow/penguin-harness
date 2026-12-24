@@ -12,7 +12,7 @@ import type {
   ErrorSummary,
 } from "./repos/errors.js";
 import type {
-  UsageAgentBucketCount,
+  UsageAgentBucketSums,
   UsageFilter,
   UsageGroupModelSums,
   UsageModelSums,
@@ -156,6 +156,12 @@ export interface UsageResponse {
     today: UsageBucket;
     last7d: UsageBucket;
     total: UsageBucket;
+    /**
+     * The span of the same length right before the requested range, under the same filters. A range
+     * that is still running (it ends today, or is a trailing window) is held against as much of that
+     * span as has passed of the range itself. Absent without a bounded range.
+     */
+    before?: UsageBucket;
   };
   groupBy: UsageGroupBy;
   groups: UsageGroupRow[];
@@ -169,14 +175,14 @@ export interface UsageResponse {
    */
   series: UsageSeriesPoint[];
   /**
-   * Per-Agent counts per bucket, aligned index-for-index with `series`, sorted
+   * Per-Agent counts, Tokens and cost per bucket, aligned index-for-index with `series`, sorted
    * by total requests descending. Unaffected by the agent filter — the by-Agent
    * chart draws the whole breakdown — but affected by date/model filters. A tool
    * request made with no Session is no Agent's and is left out.
    */
   byAgentSeries: UsageAgentSeries[];
   /**
-   * Per-Model counts per bucket, aligned index-for-index with `series`, sorted
+   * Per-Model counts, Tokens and cost per bucket, aligned index-for-index with `series`, sorted
    * by total requests descending. Unaffected by the model filter — the by-Model
    * chart draws the whole breakdown — but affected by date/agent filters.
    */
@@ -367,7 +373,8 @@ export abstract class UsageStore {
     projectId: string,
     granularity: UsageSeriesGranularity,
     f?: UsageFilter,
-  ): UsageAgentBucketCount[];
+    tiers?: readonly PeakTier[],
+  ): UsageAgentBucketSums[];
   abstract distinctAgentIds(projectId: string): string[];
   abstract distinctModels(projectId: string): { provider: string; modelId: string }[];
   abstract deleteByProject(projectId: string): void;
@@ -421,6 +428,12 @@ export interface UsageEntitySeriesCounts {
   requests: number[];
   completed: number[];
   denominator: number[];
+  /** Tokens of chat turns, as in UsageSeriesPoint. */
+  tokens: number[];
+  /** Cost at current pricing (USD); null where no priced Model contributed. */
+  cost: (number | null)[];
+  /** Whether some of the range's requests ran on a Model without pricing. */
+  hasUncosted: boolean;
 }
 
 /** Occurrence count of an error for a given source · code (the "most common" metric in the stats center's error panel). */

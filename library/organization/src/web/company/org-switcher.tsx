@@ -37,9 +37,7 @@ import {
 import { PlusIcon, SettingsIcon } from "lucide-react";
 import { BuildingIcon, ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
-  RowFill,
   S,
-  SIDEBAR_ROW,
   markHueOf,
   projectDisplayName,
   useProject,
@@ -132,17 +130,17 @@ export function OrgSwitcher({
 
   const trigger = (
     <SidebarMenuButton
+      icon={<OrgMark orgKey={currentKey ?? null} />}
       size="compact"
       title=""
       isActive={open}
       // The count beside the name is aria-hidden — it is a bare `@3` — so the accessible name
       // carries the same fact in words.
       aria-label={triggerLabel}
-      className={SIDEBAR_ROW}
     />
   );
   const row = (
-    <RowFill icon={<OrgMark orgKey={currentKey ?? null} />}>
+    <>
       {/* The Project stands beside the name where at least some four letters of it fit (all of a
           shorter one). Where they do not, it wraps onto a second line, which the row cuts away,
           and the name takes the room: a letter and an ellipsis name nothing, and the hint and the
@@ -183,7 +181,7 @@ export function OrgSwitcher({
         </span>
       )}
       <SidebarGlyph icon={ChevronsUpDownIcon} box={14} className="text-muted-foreground" />
-    </RowFill>
+    </>
   );
   return (
     <>

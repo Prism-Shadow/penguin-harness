@@ -1,0 +1,53 @@
+---
+title: Mention
+description: "A name in a sentence that calls somebody: a colleague, an Agent, everyone."
+descriptionZh: "句子里点名某人的名字：同事、Agent 或所有人。"
+base: base
+component: true
+---
+
+{/* en: sha256:49faedace86e */}
+
+<ComponentPreview name="mention-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Mention } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<p>
+  <Mention>@Ada</Mention> can you look at the invoice?
+</p>
+```
+
+`@` 和名字写在一起。提及与周围文字同一行、同一字号，放在 [Bubble](/docs/components/bubble) 里也一样。
+
+## 点名读者本人 \{#whoever-reads-it\}
+
+提及的是正在看页面的人时，用 `variant="you"`。它字重更高，并带一圈描边，在很长的对话里也容易找到。屏幕阅读器读不出这两点区别，需要另外加上文字。
+
+<ComponentPreview name="mention-you" />
+
+## 放在输入框后面 \{#behind-a-text-box\}
+
+`<textarea>` 里画不出标签。在输入框后面放一层相同的文字，文字设为透明，每个名字用 `variant="backdrop"` 包住：只显示底色，不占宽度，两层文字会在相同的位置换行。
+
+<ComponentPreview name="mention-text-box" />
+
+## API 参考 \{#api-reference\}
+
+### Mention
+
+也接受 `<span>` 的属性。
+
+| 属性        | 类型                             | 默认值      |
+| ----------- | -------------------------------- | ----------- |
+| `variant`   | `"default" \| "you" \| "backdrop"` | `"default"` |
+| `render`    | `ReactElement \| function`       | -           |
+| `className` | `string`                         | -           |

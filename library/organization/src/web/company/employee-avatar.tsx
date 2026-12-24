@@ -8,7 +8,9 @@
  * message, a desk row and a ticket all name an employee by id only — and the Agent's own in the
  * Agent list, through the one lookup every surface uses (lib/agent-avatar.ts).
  */
-import { AgentAvatar, Avatar, AvatarFallback, cn } from "@prismshadow/penguin-kit";
+import type { ReactNode } from "react";
+
+import { AgentAvatar, Avatar, AvatarFallback } from "@prismshadow/penguin-kit";
 import { CogIcon } from "lucide-react";
 import { api, useAgentAvatarSrc } from "@prismshadow/penguin-web/internal";
 
@@ -24,8 +26,8 @@ import { useCompany } from "./company-state";
 export const FACE_PX = {
   /** A row of a list: the sidebar's desks, a channel's members. */
   row: 22,
-  /** The size-9 tile that leads a run of channel messages. */
-  message: 36,
+  /** What leads a run of channel messages. */
+  message: 32,
 } as const;
 
 /** The picture an employee is drawn with on a company surface; undefined draws the default. */
@@ -45,10 +47,13 @@ export function EmployeeAvatar({
   id,
   size = 18,
   className,
+  children,
 }: {
   id: string;
   size?: number;
   className?: string;
+  /** What sits on it: the kit's AvatarBadge. */
+  children?: ReactNode;
 }) {
   const pictureOf = useEmployeeAvatarSrc();
   return (
@@ -57,7 +62,9 @@ export function EmployeeAvatar({
       size={size}
       src={pictureOf(id)}
       {...(className !== undefined ? { className } : {})}
-    />
+    >
+      {children}
+    </AgentAvatar>
   );
 }
 
@@ -77,16 +84,10 @@ export function PersonAvatar({
   className?: string;
 }) {
   return (
-    <Avatar
-      aria-hidden
-      style={{ width: size, height: size }}
-      // The glyph stays half the avatar inside a menu or list row too, whose own rule for a row's
-      // icons would otherwise draw it at the row's icon size.
-      className={cn("[&_[data-slot=avatar-glyph]]:size-1/2!", className)}
-    >
+    <Avatar aria-hidden style={{ width: size, height: size }} className={className}>
       {kind === "system" ? (
         <AvatarFallback>
-          <CogIcon className="size-1/2!" />
+          <CogIcon className="size-1/2" />
         </AvatarFallback>
       ) : (
         <AvatarFallback kind={kind} />

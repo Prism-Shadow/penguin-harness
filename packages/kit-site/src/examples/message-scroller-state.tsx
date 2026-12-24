@@ -1,12 +1,12 @@
 "use client"
 
 import {
+  Badge,
   Bubble,
   BubbleContent,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Message,
   MessageContent,
   MessageScroller,
@@ -34,41 +34,40 @@ const messages = Array.from({ length: 12 }, (_, index) => ({
 export function MessageScrollerState() {
   return (
     <MessageScrollerProvider defaultScrollPosition="start">
-      <Card className="mx-auto h-112 w-full max-w-md gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-        {/* The state reads in the header, outside the scrollport, so nothing lies over the messages. */}
-        <CardHeader className="gap-2 border-b">
-          <CardTitle>Scroll state</CardTitle>
-          <StatusBar />
-        </CardHeader>
-        <CardContent className="min-h-0 flex-1 p-0">
-          <MessageScroller>
-            <MessageScrollerViewport aria-label="Messages, state example">
-              <MessageScrollerContent className="gap-4 p-4">
-                {messages.map((message) => (
-                  <MessageScrollerItem
-                    key={message.id}
-                    messageId={message.id}
-                    scrollAnchor={message.role === "user"}
-                  >
-                    <Message align={message.role === "user" ? "end" : "start"}>
-                      <MessageContent>
-                        <Bubble
-                          variant={
-                            message.role === "user" ? "default" : "muted"
-                          }
-                        >
-                          <BubbleContent>{message.text}</BubbleContent>
-                        </Bubble>
-                      </MessageContent>
-                    </Message>
-                  </MessageScrollerItem>
-                ))}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-            <MessageScrollerButton />
-          </MessageScroller>
-        </CardContent>
-      </Card>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Scroll state</ChatHeaderTitle>
+        </ChatHeaderContent>
+      </ChatHeader>
+      <StatusBar />
+      <div className="min-h-0 flex-1">
+        <MessageScroller>
+          <MessageScrollerViewport aria-label="Messages, state example">
+            <MessageScrollerContent className="gap-4 p-4">
+              {messages.map((message) => (
+                <MessageScrollerItem
+                  key={message.id}
+                  messageId={message.id}
+                  scrollAnchor={message.role === "user"}
+                >
+                  <Message align={message.role === "user" ? "end" : "start"}>
+                    <MessageContent>
+                      <Bubble
+                        variant={
+                          message.role === "user" ? "default" : "muted"
+                        }
+                      >
+                        <BubbleContent>{message.text}</BubbleContent>
+                      </Bubble>
+                    </MessageContent>
+                  </Message>
+                </MessageScrollerItem>
+              ))}
+            </MessageScrollerContent>
+          </MessageScrollerViewport>
+          <MessageScrollerButton />
+        </MessageScroller>
+      </div>
     </MessageScrollerProvider>
   )
 }
@@ -83,15 +82,11 @@ function StatusBar() {
   ]
 
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5 px-4 pt-3">
       {states.map((state) => (
-        <span
-          key={state.label}
-          data-on={state.on}
-          className="rounded-full border bg-background px-2 py-0.5 text-xs text-muted-foreground data-[on=true]:border-transparent data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"
-        >
+        <Badge key={state.label} variant={state.on ? "default" : "outline"}>
           {state.label}
-        </span>
+        </Badge>
       ))}
     </div>
   )

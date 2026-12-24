@@ -86,9 +86,9 @@ export default function DeleteImpact() {
             <AlertDialogTitle>{t.title}</AlertDialogTitle>
             <AlertDialogDescription>{t.lead(reached.length + more)}</AlertDialogDescription>
           </AlertDialogHeader>
-          <ItemGroup aria-label={t.list} className="bg-muted/50 rounded-lg border p-1">
+          <ItemGroup aria-label={t.list}>
             {reached.map((r) => (
-              <Item key={r.name} size="xs" className="px-2">
+              <Item key={r.name} size="xs" className="px-0">
                 <ItemMedia variant="icon">
                   {"agent" in r ? <AgentAvatar id={r.agent} size={16} /> : <r.icon />}
                 </ItemMedia>
@@ -100,7 +100,7 @@ export default function DeleteImpact() {
                 </ItemContent>
               </Item>
             ))}
-            <p className="text-muted-foreground px-2 py-1.5 text-sm">{t.more(more)}</p>
+            <p className="text-sm text-muted-foreground">{t.more(more)}</p>
           </ItemGroup>
           <AlertDialogFooter>
             <AlertDialogCancel variant="outline">{t.cancel}</AlertDialogCancel>
