@@ -65,7 +65,8 @@ export type SettingsPlace = SettingsTarget | { outside: string; anchor?: string 
 
 /** An entry of the table: the new page, with the row or sub-page where it has another name. */
 type Moved =
-  { page: SettingsPageKey; sub?: readonly string[]; anchor?: string } | { outside: string };
+  | { page: SettingsPageKey; sub?: readonly string[]; anchor?: string }
+  | { outside: string; anchor?: string };
 
 /** Old address (after `/settings/`) → new place. */
 export const MOVED: Readonly<Record<string, Moved>> = {
@@ -79,6 +80,7 @@ export const MOVED: Readonly<Record<string, Moved>> = {
   // This device, About
   device: { page: "general", anchor: "tray-icon" },
   "device#browserBackend": { page: "access" },
+  "device#agent-browser": { page: "access" },
   about: { page: "general", anchor: "version" },
   // Conversations & storage, Backup & move
   conversations: { page: "storage" },
@@ -95,8 +97,9 @@ export const MOVED: Readonly<Record<string, Moved>> = {
   "plugins#module-requests": { outside: "/plugins?view=requests" },
   "plugins/sources": { outside: "/plugins?view=sources" },
   "plugins/requests": { outside: "/plugins?view=requests" },
+  "plugins/@penguinharness/browser-automation#browser-links": { page: "chat" },
   "plugins/@penguinharness/browser-automation": { page: "access", anchor: "browser" },
-  "plugins/@penguinharness/task-manager": { outside: "/tasks" },
+  "plugins/@penguinharness/task-manager": { outside: "/tasks", anchor: "collect" },
   // Usage & costs
   usage: { outside: "/usage" },
   "usage#cost-center": { outside: "/usage" },
@@ -115,8 +118,9 @@ export function newPlace(target: SettingsTarget): SettingsPlace {
   const moved = row ?? page;
   if (moved === undefined) return target;
   if ("outside" in moved) {
-    // A row's own entry says all of its place; under a page's, the row goes along.
-    return row !== undefined || anchor === undefined ? moved : { ...moved, anchor };
+    // An entry with a row says all of the place, as a row's own does; else the row goes along.
+    const said = row !== undefined || moved.anchor !== undefined || anchor === undefined;
+    return said ? moved : { ...moved, anchor };
   }
   const nextSub = moved.sub ?? (KEEPS_SUB_PAGES.has(category) ? sub : []);
   // The row that was asked for; the entry's own names the part of the page the old one became.

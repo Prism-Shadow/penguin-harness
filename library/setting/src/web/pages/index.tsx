@@ -6,26 +6,21 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";
 import { CategoryHero } from "../settings-heroes";
-import { AccessPage, AccessSubPage, PLACES as ACCESS_PLACES } from "./access/page";
-import { AccountPage } from "./account/page";
-import { AppearancePage, AppearanceSubPage, SUB_PAGES as APPEARANCE_SUB } from "./appearance/page";
-import { ChatPage } from "./chat/page";
+import * as access from "./access/page";
+import * as account from "./account/page";
+import * as appearance from "./appearance/page";
+import * as chat from "./chat/page";
 import { ContributedRest } from "./contributed";
-import { GeneralPage } from "./general/page";
-import { KeyboardPage } from "./keyboard/page";
+import * as general from "./general/page";
+import * as keyboard from "./keyboard/page";
 import type { PageProps } from "./page";
-import { ServerPage } from "./server/page";
-import {
-  PLACES as STORAGE_PLACES,
-  StoragePage,
-  StorageSubPage,
-  SUB_PAGES as STORAGE_SUB,
-} from "./storage/page";
+import * as server from "./server/page";
+import * as storage from "./storage/page";
 
 interface Entry {
   Page: ComponentType<PageProps>;
-  /** The contributed parts the page places itself, by key. */
-  places?: readonly string[];
+  /** The page's own file: its `PLACES` names the contributed parts it places itself. */
+  file: { PLACES?: readonly string[]; [name: string]: unknown };
   /** Its own sub-pages, with their tops, and whether a path is one of them. */
   SubPage?: ComponentType<PageProps>;
   isSubPage?: (sub: readonly string[], props: PageProps) => boolean;
@@ -33,28 +28,29 @@ interface Entry {
 
 const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
   appearance: {
-    Page: AppearancePage,
-    SubPage: AppearanceSubPage,
-    isSubPage: (sub) => sub.length === 1 && APPEARANCE_SUB.includes(sub[0]!),
+    Page: appearance.AppearancePage,
+    file: appearance,
+    SubPage: appearance.AppearanceSubPage,
+    isSubPage: (sub) => sub.length === 1 && appearance.SUB_PAGES.includes(sub[0]!),
   },
-  chat: { Page: ChatPage },
-  keyboard: { Page: KeyboardPage },
-  account: { Page: AccountPage },
+  chat: { Page: chat.ChatPage, file: chat },
+  keyboard: { Page: keyboard.KeyboardPage, file: keyboard },
+  account: { Page: account.AccountPage, file: account },
   access: {
-    Page: AccessPage,
-    places: ACCESS_PLACES,
-    SubPage: AccessSubPage,
+    Page: access.AccessPage,
+    file: access,
+    SubPage: access.AccessSubPage,
     // A sandbox backend's package; which ones there are is known once the plugin library is read.
     isSubPage: (_, { model }) => model.viewer.isAdmin,
   },
   storage: {
-    Page: StoragePage,
-    places: STORAGE_PLACES,
-    SubPage: StorageSubPage,
-    isSubPage: (sub) => sub.length === 1 && STORAGE_SUB.includes(sub[0]!),
+    Page: storage.StoragePage,
+    file: storage,
+    SubPage: storage.StorageSubPage,
+    isSubPage: (sub) => sub.length === 1 && storage.SUB_PAGES.includes(sub[0]!),
   },
-  server: { Page: ServerPage },
-  general: { Page: GeneralPage },
+  server: { Page: server.ServerPage, file: server },
+  general: { Page: general.GeneralPage, file: general },
 };
 
 export function SettingsPageBody({
@@ -66,7 +62,7 @@ export function SettingsPageBody({
   /** What a path that is no sub-page of the page's own draws: a contributed part's sub-page. */
   contributedSubPage: ReactNode;
 }) {
-  const { Page, SubPage, isSubPage, places = [] } = PAGES[page];
+  const { Page, SubPage, isSubPage, file } = PAGES[page];
   if (props.sub.length > 0) {
     if (SubPage !== undefined && isSubPage?.(props.sub, props)) return <SubPage {...props} />;
     return contributedSubPage;
@@ -75,7 +71,7 @@ export function SettingsPageBody({
     <>
       <CategoryHero category={page} />
       <Page {...props} />
-      <ContributedRest category={page} model={props.model} placed={places} />
+      <ContributedRest category={page} model={props.model} placed={file.PLACES ?? []} />
     </>
   );
 }
