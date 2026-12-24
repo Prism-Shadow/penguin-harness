@@ -18,6 +18,7 @@ import {
   systemReserved,
   type Chord,
   type CommandId,
+  type MenuItem,
   type ShortcutCommand,
 } from "@prismshadow/penguin-web/internal";
 import { conflictsOf, type Conflict } from "./conflicts";
@@ -99,6 +100,10 @@ export function claimOn(chord: Chord): RowHint | null {
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }
+
+/** An entry of the app's menu by its whole name. */
+export const menuEntry = (item: MenuItem): string =>
+  S.shortcuts.menuEntries[item] ?? S.shortcuts.menuNames[item];
 
 /** The longest warnings a row can carry (rowHint): one of each wording, which wrap differently. */
 export function longestWarnings(): string[] {

@@ -719,6 +719,8 @@ export const zh = {
     browserCommonLegend:
       "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
     systemReserved: "系统保留了这个组合，应用收不到",
+    /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
+    kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
   },

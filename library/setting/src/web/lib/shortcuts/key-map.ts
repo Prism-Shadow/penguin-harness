@@ -8,6 +8,7 @@ import {
   chordEquals,
   firesFirst,
   isBindableChord,
+  keptFor,
   menuItemOn,
   systemReserved,
   type Chord,
@@ -40,13 +41,13 @@ export function layerKey(layer: Layer): string {
 
 /**
  * What a key does with the held modifiers. `menu`: an entry of the desktop app's menu, which gives way
- * to a command. `reserved`: the browser or the system keeps it, no press arrives. `shared`: the
+ * to a command. `kept`: an entry that no command may take the keys from. `reserved`: the browser or the system keeps it, no press arrives. `shared`: the
  * browser uses it too, and gives way. `typing`: with these
  * modifiers it writes a character, so it can't be a shortcut.
  */
 export type KeyUse =
   | { kind: "command"; id: CommandId }
-  | { kind: "menu"; item: MenuItem }
+  | { kind: "menu" | "kept"; item: MenuItem }
   | { kind: "reserved" | "shared" | "free" | "typing" };
 
 export function keyUse(
@@ -72,6 +73,8 @@ export function keyUse(
   const first = firesFirst(bound, isOverride);
   if (first !== undefined) return { kind: "command", id: first.id };
   if (!isBindableChord(chord, platform)) return { kind: "typing" };
+  const kept = keptFor(chord, platform, layout);
+  if (kept !== null) return { kind: "kept", item: kept };
   if (host === "browser") {
     if (browserReserved(chord, platform, layout)) return { kind: "reserved" };
     return { kind: browserCommon(chord, platform, layout) ? "shared" : "free" };

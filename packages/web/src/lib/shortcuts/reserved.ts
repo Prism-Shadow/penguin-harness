@@ -450,6 +450,18 @@ export function menuItemOn(
   return menuKeys(platform, layout).find((entry) => chordEquals(entry.chord, chord))?.item ?? null;
 }
 
+const KEPT: ReadonlySet<MenuItem> = new Set(["copy", "cut", "paste", "selectAll", "quit"]);
+
+/**
+ * What every app does with the chord, so that no command may take it: with Copy gone from its keys
+ * nobody could copy by keyboard any more. The keys are kept for each platform and serve a browser
+ * tab and the desktop app alike, so a tab refuses them too. One that was set before stays.
+ */
+export function keptFor(chord: Chord, platform: Platform, layout: Layout = null): MenuItem | null {
+  const item = menuItemOn(chord, platform, layout);
+  return item !== null && KEPT.has(item) ? item : null;
+}
+
 export function desktopReserved(
   chord: Chord,
   platform: Platform,

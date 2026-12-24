@@ -121,10 +121,13 @@ test.describe("in the desktop app", () => {
     page,
   }) => {
     await open(page);
-    await expect(key(page, "KeyC")).toHaveAttribute("data-look", "command");
-    await expect(key(page, "KeyC")).toContainText("Copy");
+    await expect(key(page, "KeyR")).toHaveAttribute("data-look", "command");
+    await expect(key(page, "KeyR")).toContainText("Reload");
+    await key(page, "KeyR").hover();
+    await expect(line(page)).toContainText("App menu: Reload");
+    await expect(key(page, "KeyC")).toHaveAttribute("data-look", "reserved");
     await key(page, "KeyC").hover();
-    await expect(line(page)).toContainText("App menu: Copy");
+    await expect(line(page)).toContainText("Kept for Copy");
     for (const held of ["", "Shift", "Alt", "Control"]) {
       if (held !== "") await page.keyboard.down(held);
       await page.keyboard.down("Meta");
@@ -177,6 +180,24 @@ test("Change works from the keyboard alone, and Esc leaves the key and the page 
   await page.keyboard.press("Alt+Meta+KeyL");
   await expect(line(page)).toContainText("⌥⌘L");
   await expect(change).toBeFocused();
+});
+
+test("the keys of Copy are refused, pressed or clicked, and the next keys are taken", async ({
+  page,
+}) => {
+  await open(page);
+  await line(page).getByRole("button").click();
+  await key(page, "KeyC").click();
+  await expect(line(page)).toContainText("Kept for Copy");
+  await expect(line(page).getByRole("button")).toHaveText("Cancel");
+  await page.keyboard.press("Escape");
+
+  const row = page.getByRole("button", { name: "New chat: ⌥⌘N", exact: true });
+  await row.click();
+  await page.keyboard.press("Meta+KeyV");
+  await expect(page.getByRole("status").filter({ hasText: "Kept for Paste" })).toHaveCount(1);
+  await page.keyboard.press("Alt+Meta+KeyL");
+  await expect(page.getByRole("button", { name: "New chat: ⌥⌘L", exact: true })).toBeVisible();
 });
 
 test("a link to a folded row opens its group", async ({ page }) => {

@@ -50,6 +50,7 @@ import {
   inEditable,
   isBindableChord,
   isOverridden,
+  keptFor,
   keyLabel,
   keyboardLayout,
   menuItemOn,
@@ -81,7 +82,7 @@ import {
   useRecordedCommand,
   useRecorderState,
 } from "./lib/shortcuts/recording";
-import { claimOn, longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
+import { claimOn, longestWarnings, menuEntry, rowHint } from "./lib/shortcuts/row-hint";
 import { RowMedia, SettingsBlock, SettingsCard } from "./settings-kit";
 import { Room } from "./shortcut-room";
 
@@ -146,7 +147,7 @@ function useHeld(): Layer | null {
 // ---------------------------------------------------------------------------------------------
 // The keys
 
-type Look = Exclude<KeyUse["kind"], "menu"> | "modifier" | "held" | "inert";
+type Look = Exclude<KeyUse["kind"], "menu" | "kept"> | "modifier" | "held" | "inert";
 
 const CAP: Readonly<Record<Look, string>> = {
   command: "border-kind-1/70 bg-[color-mix(in_oklab,var(--kind-1)_16%,var(--card))]",
@@ -372,7 +373,9 @@ const Keys = memo(function Keys({
                   ? // In the desktop app a key of the menu is taken like any other: what takes it is on it.
                     use.kind === "menu"
                     ? "command"
-                    : use.kind
+                    : use.kind === "kept"
+                      ? "reserved"
+                      : use.kind
                   : layer[key.holds]
                     ? "held"
                     : "modifier";
@@ -387,7 +390,7 @@ const Keys = memo(function Keys({
                 name={
                   use.kind === "command"
                     ? S.shortcuts.keyNames[use.id]
-                    : use.kind === "menu"
+                    : use.kind === "menu" || use.kind === "kept"
                       ? S.shortcuts.menuNames[use.item]
                       : undefined
                 }
@@ -561,7 +564,9 @@ export function DrawnKeyboard({
     keymap,
     SHORTCUT_COMMANDS,
     currentHost() === "desktop"
-      ? menuKeys(currentPlatform(), keyboardLayout()).map(({ chord }) => chord)
+      ? menuKeys(currentPlatform(), keyboardLayout())
+          .map(({ chord }) => chord)
+          .filter((chord) => keptFor(chord, currentPlatform(), keyboardLayout()) === null)
       : [],
   );
   return (
@@ -642,7 +647,12 @@ function Words({ warning = false, children }: { warning?: boolean; children: str
         ])}
       />
       <Room
-        of={longest([...longestWarnings(), systemReserved, ...(browser ? [browserReserved] : [])])}
+        of={longest([
+          ...longestWarnings(),
+          systemReserved,
+          S.shortcuts.kept(menuEntry("selectAll")),
+          ...(browser ? [browserReserved] : []),
+        ])}
         className="indent-4.5"
       />
       <ItemDescription className="line-clamp-none">
@@ -674,7 +684,7 @@ function saysOf(
   chord: Chord | null,
   layer: Layer,
 ): { name: string; says: string; reserved?: boolean } {
-  const { drawing, menuEntries, menuNames, systemReserved } = S.shortcuts;
+  const { drawing, systemReserved } = S.shortcuts;
   const platform = currentPlatform();
   if (chord === null) {
     // Nothing held and nothing alone in use: the drawing's own invitation.
@@ -686,6 +696,14 @@ function saysOf(
     };
   }
   if (!isBindableChord(chord, platform)) return { name: drawing.types, says: needed() };
+  const kept = keptFor(chord, platform, keyboardLayout());
+  if (kept !== null) {
+    return {
+      name: drawing.reservedSystem,
+      says: S.shortcuts.kept(menuEntry(kept)),
+      reserved: true,
+    };
+  }
   const claim = claimOn(chord);
   if (claim === null) return { name: drawing.free, says: drawing.freeHint };
   if (claim.tone === "attention") {
@@ -699,7 +717,7 @@ function saysOf(
   const item = currentHost() === "desktop" ? menuItemOn(chord, platform, keyboardLayout()) : null;
   return item === null
     ? { name: drawing.sharedBrowser, says: drawing.sharedHintBrowser }
-    : { name: drawing.inMenu(menuEntries[item] ?? menuNames[item]), says: drawing.inMenuHint };
+    : { name: drawing.inMenu(menuEntry(item)), says: drawing.inMenuHint };
 }
 
 /**
@@ -737,9 +755,11 @@ const Line = memo(function Line({
   const asks =
     state.phase !== "recording"
       ? null
-      : state.notice === "needsModifier"
-        ? needed()
-        : drawing.pickHint;
+      : state.notice === null
+        ? drawing.pickHint
+        : state.notice === "needsModifier"
+          ? needed()
+          : S.shortcuts.kept(menuEntry(state.notice.kept));
   const name = id === null ? other!.name : commands[id];
   const written =
     chord !== null ? <ChordKbd chord={chord} /> : id === null ? null : <span>{unbound}</span>;

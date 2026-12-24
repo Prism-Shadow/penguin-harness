@@ -17,6 +17,7 @@ import {
   stopRecordingAt,
   useRecorderState,
 } from "./lib/shortcuts/recording";
+import { menuEntry } from "./lib/shortcuts/row-hint";
 import type { Chord, CommandId } from "@prismshadow/penguin-web/internal";
 
 export function ShortcutRecorder({
@@ -58,9 +59,11 @@ export function ShortcutRecorder({
   const recordingHint =
     state.phase !== "recording"
       ? null
-      : state.notice === "needsModifier"
-        ? S.shortcuts.needsModifier
-        : S.shortcuts.recordHint;
+      : state.notice === null
+        ? S.shortcuts.recordHint
+        : state.notice === "needsModifier"
+          ? S.shortcuts.needsModifier
+          : S.shortcuts.kept(menuEntry(state.notice.kept));
 
   return (
     <>

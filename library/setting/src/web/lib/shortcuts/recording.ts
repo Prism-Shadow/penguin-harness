@@ -12,6 +12,8 @@ import {
   currentPlatform,
   isBindableChord,
   isModifierCode,
+  keptFor,
+  keyboardLayout,
   type Chord,
   type CommandId,
 } from "@prismshadow/penguin-web/internal";
@@ -20,6 +22,7 @@ import {
   recorderRelease,
   recorderStart,
   recorderStep,
+  type RecorderNotice,
   type RecorderState,
 } from "./recorder";
 
@@ -38,6 +41,8 @@ export const KEEPS_RECORDING = "data-keeps-recording";
 let current: Recording | null = null;
 const listeners = new Set<() => void>();
 
+const kept = (chord: Chord) => keptFor(chord, currentPlatform(), keyboardLayout());
+
 function set(next: Recording | null): void {
   if (next === current) return;
   current = next;
@@ -48,7 +53,7 @@ function onKeyDown(event: KeyboardEvent): void {
   if (current === null) return;
   event.preventDefault();
   event.stopPropagation();
-  const { state, commit } = recorderStep(current.state, event, currentPlatform());
+  const { state, commit } = recorderStep(current.state, event, currentPlatform(), kept);
   if (state.phase === "recording") return set({ ...current, state });
   const chosen = current.commit;
   stopRecording();
@@ -107,12 +112,11 @@ export function recordChord(chord: Chord): void {
       return commit(null);
     }
   }
-  if (!isBindableChord(chord, currentPlatform())) {
-    return set({
-      ...current,
-      state: { phase: "recording", preview: null, notice: "needsModifier" },
-    });
-  }
+  const refuse = (notice: RecorderNotice) =>
+    set({ ...current!, state: { phase: "recording", preview: null, notice } });
+  if (!isBindableChord(chord, currentPlatform())) return refuse("needsModifier");
+  const item = kept(chord);
+  if (item !== null) return refuse({ kept: item });
   stopRecording();
   commit(chord);
 }

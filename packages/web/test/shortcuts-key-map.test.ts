@@ -22,7 +22,7 @@ import { en } from "../src/lib/strings-en";
 import { isBindableChord, normalizeChord, parseChord } from "../src/lib/shortcuts/chord";
 import { relocateChord } from "../src/lib/shortcuts/match";
 import { SHORTCUT_COMMANDS, defaultChord } from "../src/lib/shortcuts/registry";
-import { browserReserved, systemReserved } from "../src/lib/shortcuts/reserved";
+import { browserReserved, keptFor, systemReserved } from "../src/lib/shortcuts/reserved";
 import type { Chord, CommandId, HostKind, Platform } from "../src/lib/shortcuts/types";
 
 const PLATFORMS: Platform[] = ["mac", "windows", "linux"];
@@ -76,8 +76,8 @@ describe("what a key does", () => {
     // A tab never receives it; in the desktop app nobody else has it.
     expect(use("Mod+KeyT", "mac", "browser").kind).toBe("reserved");
     expect(use("Mod+KeyT", "mac", "desktop").kind).toBe("free");
-    // The menu's Quit gives way to the page; the system's Spotlight never does.
-    expect(use("Mod+KeyQ", "mac", "desktop")).toEqual({ kind: "menu", item: "quit" });
+    // The menu's Reload gives way to the page; the system's Spotlight never does.
+    expect(use("Mod+KeyR", "mac", "desktop")).toEqual({ kind: "menu", item: "reload" });
     for (const host of ["browser", "desktop"] as const) {
       expect(use("Mod+Space", "mac", host).kind, host).toBe("reserved");
     }
@@ -94,12 +94,12 @@ describe("what a key does", () => {
     );
     const on = (chord: string, host: HostKind = "browser") =>
       use(chord, "mac", host, {}, french).kind;
-    for (const kept of ["Mod+KeyA", "Mod+KeyZ", "Mod+Semicolon", "Mod+KeyT"]) {
+    for (const kept of ["Mod+KeyZ", "Mod+Semicolon", "Mod+KeyT"]) {
       expect(on(kept), kept).toBe("reserved");
     }
-    expect(on("Mod+KeyQ")).toBe("shared"); // select all
+    expect(on("Mod+KeyQ")).toBe("kept"); // select all
     expect(on("Mod+KeyM")).toBe("shared"); // the browser's settings, on the comma
-    expect(on("Mod+KeyA", "desktop")).toBe("menu"); // Quit
+    expect(on("Mod+KeyA", "desktop")).toBe("kept"); // Quit
     expect(on("Mod+Shift+KeyA", "desktop")).toBe("reserved"); // the system's Log Out
     // Tabs are chosen by the digit's place, whatever it types without Shift.
     expect(on("Mod+Digit1")).toBe("reserved");
@@ -131,8 +131,35 @@ describe("what a key does", () => {
             kinds.add(use(`${held}+${code}`, platform, "desktop").kind);
         }
       }
-      expect([...kinds].sort(), platform).toEqual(["command", "free", "menu", "reserved"]);
+      expect([...kinds].sort(), platform).toEqual(["command", "free", "kept", "menu", "reserved"]);
     }
+  });
+
+  it("is kept for copying, cutting, pasting, selecting all and quitting, a key set before aside", () => {
+    for (const platform of PLATFORMS) {
+      for (const host of ["browser", "desktop"] as const) {
+        for (const [key, item] of [
+          ["KeyC", "copy"],
+          ["KeyX", "cut"],
+          ["KeyV", "paste"],
+          ["KeyA", "selectAll"],
+        ]) {
+          expect(use(`Mod+${key}`, platform, host), `${platform} ${key}`).toEqual({
+            kind: "kept",
+            item,
+          });
+        }
+        for (const cmd of SHORTCUT_COMMANDS) {
+          const chord = defaultChord(cmd, platform, host);
+          if (chord !== null) expect(keptFor(chord, platform), cmd.id).toBeNull();
+        }
+      }
+    }
+    expect(use("Mod+KeyQ", "mac", "desktop")).toEqual({ kind: "kept", item: "quit" });
+    expect(use("Mod+KeyC", "mac", "desktop", { "chat.new": "Mod+KeyC" })).toEqual({
+      kind: "command",
+      id: "chat.new",
+    });
   });
 
   it("is typing without a modifier that a shortcut needs, a function key aside", () => {

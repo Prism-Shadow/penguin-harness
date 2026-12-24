@@ -632,6 +632,7 @@ export const en: Strings = {
     browserCommonLegend:
       "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
     systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
