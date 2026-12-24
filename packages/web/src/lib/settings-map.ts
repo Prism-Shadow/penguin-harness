@@ -105,24 +105,26 @@ export const MOVED: Readonly<Record<string, Moved>> = {
   "usage#cost-center": { outside: "/usage" },
 };
 
-/** The old addresses under which any sub-page keeps its name, on the page beside it. */
-const KEEPS_SUB_PAGES = new Set(["conversations", "sandbox"]);
+/** The page of what a plugin adds to an old page that is no page of Settings now (Usage & costs). */
+const REST: SettingsPageKey = "general";
 
 /** Where an old address is now; a new one is where it is. */
 export function newPlace(target: SettingsTarget): SettingsPlace {
   const { category, sub = [], anchor } = target;
   const path = [category, ...sub].join("/");
   const row = anchor === undefined ? undefined : MOVED[`${path}#${anchor}`];
-  // A plugin's own page has no entry and stays (`plugins/<package>`).
-  const page = MOVED[path] ?? (KEEPS_SUB_PAGES.has(category) ? MOVED[category] : undefined);
-  const moved = row ?? page;
+  // A sub-page without an entry (a contributed part's, a sandbox backend's) keeps its name on the
+  // page its old one went to; a plugin's own page stays (`plugins/<package>`).
+  const carries = MOVED[path] === undefined && category !== "plugins";
+  let moved = row ?? MOVED[path] ?? (carries ? MOVED[category] : undefined);
   if (moved === undefined) return target;
+  if (carries && sub.length > 0 && "outside" in moved) moved = { page: REST };
   if ("outside" in moved) {
     // An entry with a row says all of the place, as a row's own does; else the row goes along.
     const said = row !== undefined || moved.anchor !== undefined || anchor === undefined;
     return said ? moved : { ...moved, anchor };
   }
-  const nextSub = moved.sub ?? (KEEPS_SUB_PAGES.has(category) ? sub : []);
+  const nextSub = moved.sub ?? (carries ? sub : []);
   // The row that was asked for; the entry's own names the part of the page the old one became.
   const nextAnchor = anchor ?? (nextSub.length > 0 ? undefined : moved.anchor);
   return {
@@ -130,6 +132,12 @@ export function newPlace(target: SettingsTarget): SettingsPlace {
     ...(nextSub.length > 0 ? { sub: nextSub } : {}),
     ...(nextAnchor !== undefined ? { anchor: nextAnchor } : {}),
   };
+}
+
+/** The page a part joins that a plugin adds, under `key`, to `category` (an old name, mostly). */
+export function pageOfPart(category: SettingsTarget["category"], key: string): string {
+  const place = newPlace({ category, anchor: key });
+  return "outside" in place ? REST : place.category;
 }
 
 /** Whether an address is one the table moves on. */
