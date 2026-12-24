@@ -37,6 +37,9 @@ export function groupsWillMove(rows: HTMLElement): void {
   if (own) before.changed.add(own);
 }
 
+/** Whether the commit under way changes the rows of a list on screen. */
+export const groupsMove = (): boolean => before !== null;
+
 /**
  * After the commit: the first list to come here moves the parts for all of them. Without a timing
  * they are where they belong at once.
