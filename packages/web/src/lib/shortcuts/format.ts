@@ -71,7 +71,11 @@ export function keyLabel(
   layout?: ReadonlyMap<string, string>,
 ): string {
   const typed = layout?.get(code);
-  if (typed !== undefined && typed.length === 1 && typed.trim() !== "") return typed.toUpperCase();
+  if (typed !== undefined && typed.length === 1 && typed.trim() !== "") {
+    // ß has no capital on its key: toUpperCase would print SS.
+    const capital = typed.toUpperCase();
+    return capital.length === 1 ? capital : typed;
+  }
   const letter = /^Key([A-Z])$/.exec(code)?.[1];
   if (letter !== undefined) return letter;
   const digit = /^Digit([0-9])$/.exec(code)?.[1];

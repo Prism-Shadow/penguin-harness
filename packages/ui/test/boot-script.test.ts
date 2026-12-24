@@ -18,6 +18,11 @@ import { describe, expect, it } from "vitest";
 import {
   BACKGROUND_STORAGE_KEYS,
   BOOT_SCRIPT,
+  DEFAULT_SIDEBAR_CLARITY,
+  SIDEBAR_CLARITY_KEY,
+  SIDEBAR_CLARITY_PROPERTY,
+  readSidebarClarity,
+  sidebarClarityValue,
   STATIC_BOOT_SCRIPT,
   BOOT_WALLPAPER_PROPERTIES,
   DEFAULT_TEXT_SIZE,
@@ -739,6 +744,32 @@ describe("readTextSize", () => {
     expect(readTextSize(fakeStorage({ [THEME_STORAGE_KEYS.textSize]: "constructor" }))).toBe(
       DEFAULT_TEXT_SIZE,
     );
+  });
+});
+
+describe("the sidebar's transparency", () => {
+  /** What the script sets on the root for a stored value. */
+  const booted = (value: string | null) => {
+    const root = fakeRoot();
+    context.document = { documentElement: root };
+    context.localStorage = fakeStorage({ [SIDEBAR_CLARITY_KEY]: value });
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return root.properties.get(SIDEBAR_CLARITY_PROPERTY);
+  };
+  it.each(["0", "7", "50", "81", "100"])(
+    "%s is there in the first frame, as the app sets it",
+    (value) => {
+      const read = readSidebarClarity(fakeStorage({ [SIDEBAR_CLARITY_KEY]: value }));
+      expect(read).toBe(Number(value));
+      expect(booted(value)).toBe(sidebarClarityValue(read));
+    },
+  );
+  it.each([null, "", "101", "-1", "5.5", "1e1", "url(//x)"])("%s is the default", (value) => {
+    expect(readSidebarClarity(fakeStorage({ [SIDEBAR_CLARITY_KEY]: value }))).toBe(
+      DEFAULT_SIDEBAR_CLARITY,
+    );
+    expect(booted(value)).toBeUndefined();
   });
 });
 

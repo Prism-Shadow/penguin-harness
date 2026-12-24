@@ -19,6 +19,9 @@ beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
 })
 
+// The pointer comes from elsewhere each time: over what is under one at rest no hint opens.
+let place = 0
+
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
@@ -134,7 +137,7 @@ describe("Delegated Tooltip behaviour", () => {
 
       const fast = document.getElementById("fast")!
       act(() => {
-        fast.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+        fast.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: ++place }))
       })
       act(() => {
         vi.advanceTimersByTime(30)
@@ -154,7 +157,7 @@ describe("Delegated Tooltip behaviour", () => {
       // Per-trigger closeDelay={120}: stays open at 80ms, closes after 120ms
       const slowClose = document.getElementById("slow-close")!
       act(() => {
-        slowClose.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+        slowClose.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: ++place }))
       })
       expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Slow close tip")
       act(() => {
@@ -191,7 +194,7 @@ describe("Delegated Tooltip behaviour", () => {
     )
     const btn = document.getElementById("ctx-btn")!
     act(() => {
-      btn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+      btn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: ++place }))
     })
     expect(document.querySelector('[data-testid="ctx-value"]')?.textContent).toBe("inside-subtree")
   })
@@ -201,7 +204,7 @@ describe("a trigger that took the place of the element under the pointer", () =>
   const shown = () => document.querySelector('[data-slot="tooltip-content"]')
   async function point(type: string, init: MouseEventInit = {}) {
     await act(async () => {
-      const event = new MouseEvent(type, { bubbles: true, ...init })
+      const event = new MouseEvent(type, { bubbles: true, clientX: ++place, ...init })
       Object.defineProperty(event, "pointerType", { value: "mouse" })
       document.getElementById("trigger")!.dispatchEvent(event)
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -220,7 +223,7 @@ describe("a trigger that took the place of the element under the pointer", () =>
     expect(shown()).not.toBeNull()
     // Another control's tooltip takes its place.
     await act(async () => {
-      const event = new MouseEvent("pointerover", { bubbles: true })
+      const event = new MouseEvent("pointerover", { bubbles: true, clientX: ++place })
       Object.defineProperty(event, "pointerType", { value: "mouse" })
       document.getElementById("other")!.dispatchEvent(event)
       await new Promise((resolve) => setTimeout(resolve, 20))

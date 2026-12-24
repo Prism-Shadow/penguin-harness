@@ -524,6 +524,14 @@ export const en: Strings = {
       terminal: "the terminal",
       editor: "the editor",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select all",
+      quit: "Quit",
+    },
     unbound: "Not set",
     /** The recorder button's tooltip. */
     rebind: "Click to change",
@@ -539,12 +547,15 @@ export const en: Strings = {
     conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
       `Taken by "${other}" in ${surface}`,
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
     browserCommonLegend:
       "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
+    systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
@@ -655,7 +666,7 @@ export const en: Strings = {
     moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
-    rightDockKept: "open here, hidden while the window is narrow",
+    rightDockKept: "Open in this chat, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -720,7 +731,23 @@ export const en: Strings = {
       app: "App",
       admin: "Administration",
       extend: "Extensions & developer",
+      personal: "Personal",
+      agent: "Agents & data",
+      server: "Administration",
     },
+    pages: {
+      appearance: "Appearance",
+      chat: "Chat & notifications",
+      keyboard: "Keyboard",
+      account: "Account & users",
+      access: "Agent access",
+      storage: "Storage & backup",
+      server: "Server",
+      general: "General & updates",
+    },
+    memberPages: { account: "Account", storage: "Storage" },
+    more: "More",
+    advanced: "Advanced",
     configure: "Configure",
     back: "Back",
     forward: "Forward",
@@ -796,7 +823,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset":
-        "Theme, accent and fonts go back to the default. Your own themes are kept.",
+        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -810,7 +837,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether their account menu offers company mode.",
+      "Once it is open, each person decides under General whether their Project menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -828,7 +855,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
+          "The app’s language, how chats show their work, and whether your Project menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -925,8 +952,9 @@ export const en: Strings = {
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
+    shortcutsInfo: "Saved per account and per platform.",
+    shortcutsBrowserInfo:
+      "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
@@ -947,6 +975,9 @@ export const en: Strings = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "System proxy",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced:
+      "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1151,6 +1182,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it on another browser and in the desktop app.",
@@ -1162,7 +1200,7 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      transparency: "Transparency",
+      transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
       position: "Alignment",
@@ -1424,7 +1462,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -8081,6 +8119,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

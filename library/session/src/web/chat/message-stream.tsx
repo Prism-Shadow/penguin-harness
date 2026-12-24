@@ -732,11 +732,14 @@ export interface OlderHistoryControls {
  * tracking the live stream. It fades in and out (DESIGN.md §Motion, presence), out of reach while
  * it leaves.
  *
- * A component of its own, reading its flag itself, so coming and going (the frame the composer
+ * It is not there while an approval's answers stand where it would (`covers`): it would lie on Deny.
+ *
+ * A component of its own, reading its flags itself, so coming and going (the frame the composer
  * folds in) renders the button and not the transcript.
  */
-function JumpToLatest({ flag, onJump }: { flag: Flag; onJump: () => void }) {
-  const shown = useFlag(flag);
+function JumpToLatest({ flag, covers, onJump }: { flag: Flag; covers: Flag; onJump: () => void }) {
+  const wanted = useFlag(flag);
+  const shown = !useFlag(covers) && wanted;
   const ref = useRef<HTMLButtonElement | null>(null);
   if (!usePresence(ref, shown, false)) return null;
   return (
@@ -763,6 +766,20 @@ function JumpToLatest({ flag, onJump }: { flag: Flag; onJump: () => void }) {
       <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
     </Tooltip>
   );
+}
+
+/**
+ * Whether the answers of an approval in `view` are in sight at its foot, where the button back to the
+ * latest stands. Answers still below the foot don't count: the button is the way to them.
+ */
+function answersAtFoot(view: HTMLElement): boolean {
+  const foot = view.getBoundingClientRect().bottom;
+  return [...view.querySelectorAll("[data-slot=confirmation-actions]")].some((row) => {
+    const { top, height } = row.getBoundingClientRect();
+    const card = row.closest("[data-slot=confirmation]") ?? row;
+    // The button is as high as the answers and a quarter of that above the foot; the rest is air.
+    return top < foot && card.getBoundingClientRect().bottom > foot - height * 1.5;
+  });
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -996,6 +1013,10 @@ export const MessageStream = memo(function MessageStream({
   // (wheel-up at the very top fires no scroll event, so syncing on scroll alone is not enough)
   // and in the version effect (content growing while unstuck fires no scroll event either).
   const [jump] = useState(() => createFlag());
+  // Beside `jump`, which also says whether the view holds its place as the content grows.
+  const [covers] = useState(() => createFlag());
+  const approvalsRef = useRef(ctx.pendingApprovals);
+  approvalsRef.current = ctx.pendingApprovals;
   /**
    * Animated-return phase (back-to-bottom clicked, glide in flight). The glide is a
    * self-driven rAF loop rather than native scrollTo({behavior:"smooth"}) for two
@@ -1037,6 +1058,7 @@ export const MessageStream = memo(function MessageStream({
         el !== null &&
         el.scrollHeight - el.scrollTop - el.clientHeight > 1,
     );
+    covers.set(jump.get() && el !== null && approvalsRef.current.size > 0 && answersAtFoot(el));
   };
 
   useOlderArriving(
@@ -1852,7 +1874,7 @@ export const MessageStream = memo(function MessageStream({
           {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
               just above the composer; clicking returns to the bottom and re-enters follow, so the
               view keeps tracking the live stream. */}
-          <JumpToLatest flag={jump} onJump={jumpToLatest} />
+          <JumpToLatest flag={jump} covers={covers} onJump={jumpToLatest} />
         </>
       }
     >

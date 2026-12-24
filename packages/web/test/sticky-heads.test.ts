@@ -76,7 +76,11 @@ async function list() {
 async function scrollTo(y: number) {
   scrollTop = y;
   await run(async () => {
-    Object.defineProperty(part("scroller"), "scrollTop", { value: y, configurable: true });
+    Object.defineProperties(part("scroller"), {
+      scrollTop: { value: y, configurable: true },
+      // Longer than the view, or it could not stand there.
+      scrollHeight: { value: 1000, configurable: true },
+    });
     part("scroller").dispatchEvent(new Event("scroll"));
     await new Promise((done) => setTimeout(done, 40));
   });
