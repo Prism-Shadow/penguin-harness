@@ -9,7 +9,8 @@ import { VIEWS } from "./still-picture.mjs";
  * `shows` says where the thing is on screen at least, and the page has to agree: a renamed part must
  * not quietly take its fault out of the check. `parts` finds it, `only` takes a slice of the parts
  * instead of all, `style` breaks what was taken, and `onto` lays it over the first of those parts.
- * `rule` breaks every element of the page and of its iframes at once.
+ * `swap` gives two parts each other's drawing. `rule` breaks every element of the page and of its
+ * iframes at once. A `small` fault changes nothing outside its parts.
  */
 
 /** A plugin's own app fills the page, in an iframe: its title and its icons are none of ours. */
@@ -57,9 +58,18 @@ const PICTURE_BREAKS = [
     shows: (surface, view) => sidebar(surface, view) && !surface.open,
   },
   {
+    name: "two icons of the sidebar in each other's place",
+    parts: '[data-sidebar="menu-item"] svg',
+    only: [1, 3],
+    swap: true,
+    small: true,
+    shows: sidebar,
+  },
+  {
     name: "one icon gone",
     parts: "main svg",
     only: [0, 1],
+    small: true,
     style: HIDDEN,
     shows: (surface) => !framed(surface),
   },
@@ -67,6 +77,7 @@ const PICTURE_BREAKS = [
     name: "one icon in another colour",
     parts: "main svg",
     only: [0, 1],
+    small: true,
     // The second for an icon with colours of its own.
     style: { color: "#e5484d", filter: "hue-rotate(180deg)" },
     shows: (surface) => !framed(surface),
@@ -130,14 +141,17 @@ export function faultsFor(surface, view, look, every) {
   });
 }
 
-/** Puts a fault on the page and returns how many of its parts are on screen; `mendPage` undoes it. */
-export async function breakPage(page, { parts, only, style = {}, onto, rule }) {
+/**
+ * Puts a fault on the page and returns how many of its `parts` are on screen, and the `box` round
+ * them, `[x, y, width, height]`; `mendPage` undoes it.
+ */
+export async function breakPage(page, { parts, only, style = {}, onto, swap, rule }) {
   if (rule) {
     const counts = await Promise.all(page.frames().map((frame) => frame.evaluate(breakAll, rule)));
-    return counts.reduce((sum, count) => sum + count, 0);
+    return { parts: counts.reduce((sum, count) => sum + count, 0) };
   }
   return page.evaluate(
-    ({ parts, only, style, onto }) => {
+    ({ parts, only, style, onto, swap }) => {
       const shown = (selector) =>
         [...document.querySelectorAll(selector)].filter((el) => {
           const box = el.getBoundingClientRect();
@@ -154,6 +168,23 @@ export async function breakPage(page, { parts, only, style = {}, onto, rule }) {
       const at = onto && shown(onto)[0]?.getBoundingClientRect();
       const from = taken[0]?.getBoundingClientRect();
       if (at && from) style = { translate: `${at.x - from.x}px ${at.y - from.y}px` };
+      const boxes = taken.map((el) => el.getBoundingClientRect());
+      const [x, y] = ["left", "top"].map((side) => Math.min(...boxes.map((box) => box[side])));
+      const [right, bottom] = ["right", "bottom"].map((side) =>
+        Math.max(...boxes.map((box) => box[side])),
+      );
+      const box = [x, y, right - x, bottom - y];
+      if (swap) {
+        const drawings = taken.map((el) => [el.getAttribute("viewBox"), [...el.childNodes]]);
+        const draw = (order) =>
+          order.forEach(([viewBox, nodes], i) => {
+            taken[i].setAttribute("viewBox", viewBox);
+            taken[i].append(...nodes);
+          });
+        draw(drawings.toReversed());
+        globalThis.mendPicture = [() => draw(drawings)];
+        return { parts: taken.length === 2 ? 2 : 0, box };
+      }
       globalThis.mendPicture = taken.map((el) => {
         const was = el.style.cssText;
         const put = (styles) => {
@@ -169,9 +200,9 @@ export async function breakPage(page, { parts, only, style = {}, onto, rule }) {
           el.style.cssText = was;
         };
       });
-      return Object.keys(style).length > 0 ? taken.length : 0;
+      return { parts: Object.keys(style).length > 0 ? taken.length : 0, box };
     },
-    { parts, only, style, onto },
+    { parts, only, style, onto, swap },
   );
 }
 

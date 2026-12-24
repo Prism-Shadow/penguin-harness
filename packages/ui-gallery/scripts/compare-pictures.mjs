@@ -25,7 +25,7 @@
  *   nor a pixel beside it.
  */
 
-/** The WebP quality of the pictures. */
+/** The WebP quality of the pictures for people to look at. */
 const QUALITY = 0.74;
 
 const CELL = 8;
@@ -40,7 +40,7 @@ const START = {
   // How far off it may begin in the other picture, sideways and up or down.
   aside: 4,
   above: 2,
-  // WebP leaves a trace of a letter in the blank round it.
+  // A ground that changes a little along the line is still blank.
   blank: 12,
   // What is left in the other picture counts this many times: a letter drawn thinner is no loss.
   left: 2,
@@ -81,10 +81,10 @@ export function tellDrift(drift) {
 }
 
 /**
- * A screenshot as the WebP a set keeps, encoded in `page`, any page. What the format wears away,
- * such as a faint line on a dark ground, is then gone from every picture alike.
+ * A picture as a WebP a fifth of its size, encoded in `page`, any page: to look at, never to compare.
+ * One icon changed there changes thousands of pixels round it, by up to 43 levels.
  */
-export async function toWebp(page, png) {
+export async function toWebp(page, picture) {
   const url = await page.evaluate(
     async ({ source, quality }) => {
       const image = new Image();
@@ -95,13 +95,13 @@ export async function toWebp(page, png) {
       canvas.getContext("2d").drawImage(image, 0, 0);
       return canvas.toDataURL("image/webp", quality);
     },
-    { source: `data:image/png;base64,${png.toString("base64")}`, quality: QUALITY },
+    { source: `data:image/png;base64,${picture.toString("base64")}`, quality: QUALITY },
   );
   return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
 }
 
 /**
- * Compares two WebP pictures in `page`, any page: they are decoded and read there. `scale` is
+ * Compares two screenshots in `page`, any page: they are decoded and read there. `scale` is
  * device pixels to a CSS pixel. Beside the five numbers, `box` is the part that differs, in CSS px
  * from the left and the top: `[x, y, width, height]`. Null when the sizes differ.
  */
@@ -322,7 +322,7 @@ export async function comparePictures(page, before, after, scale) {
     },
     {
       sources: [before, after].map(
-        (picture) => `data:image/webp;base64,${picture.toString("base64")}`,
+        (picture) => `data:image/png;base64,${picture.toString("base64")}`,
       ),
       scale,
       CELL,
