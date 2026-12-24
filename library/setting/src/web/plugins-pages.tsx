@@ -227,29 +227,36 @@ export function PluginsDirectory({
       {pages === null ? (
         <Waiting />
       ) : (
-        (listed.length > 0 || standalone.length > 0) && (
-          <SettingsCard title={S.settings.groupPlugins}>
-            {listed.map((page) => (
-              <SettingsLinkRow
-                key={page.key}
-                label={page.title}
-                description={pluginLine(page)}
-                media={<PluginPageIcon page={page} size="fill" />}
-                value={pluginVersionLabel(page)}
-                to={settingsPath({ category: "plugins", sub: [page.package] })}
-              />
-            ))}
-            {standalone.map(({ data, code }) => (
-              <SettingsLinkRow
-                key={data.key}
-                label={code.label()}
-                description={code.info?.() || S.settingsPage.pluginOptions}
-                icon={pageIcon(data.icon).line}
-                to={settingsPath({ category: "plugins", sub: [data.key] })}
-              />
-            ))}
-          </SettingsCard>
-        )
+        <>
+          {listed.length > 0 && (
+            <SettingsCard title={S.settings.groupPlugins}>
+              {listed.map((page) => (
+                <SettingsLinkRow
+                  key={page.key}
+                  label={page.title}
+                  description={pluginLine(page)}
+                  media={<PluginPageIcon page={page} size="fill" />}
+                  value={pluginVersionLabel(page)}
+                  to={settingsPath({ category: "plugins", sub: [page.package] })}
+                />
+              ))}
+            </SettingsCard>
+          )}
+          {/* Line icons, so not among the plugins' own: one list has one kind of icon. */}
+          {standalone.length > 0 && (
+            <SettingsCard title={listed.length > 0 ? undefined : S.settings.groupPlugins}>
+              {standalone.map(({ data, code }) => (
+                <SettingsLinkRow
+                  key={data.key}
+                  label={code.label()}
+                  description={code.info?.() || S.settingsPage.pluginOptions}
+                  icon={pageIcon(data.icon).line}
+                  to={settingsPath({ category: "plugins", sub: [data.key] })}
+                />
+              ))}
+            </SettingsCard>
+          )}
+        </>
       )}
     </>
   );
