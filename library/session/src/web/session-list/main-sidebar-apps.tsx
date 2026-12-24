@@ -66,6 +66,8 @@ import {
   RowContextMenu,
   S,
   opensInOwnWindow,
+  dockPageKey,
+  endWhenAllowed,
   reloadPage,
   separateLabel,
   setAppMuted,
@@ -220,7 +222,7 @@ function AppsGroup({
       icon: <LineIcon icon={RotateCwIcon} />,
       group: "change",
       hotkey: MENU_KEY.reload,
-      onSelect: () => reloadPage(row.page.id),
+      onSelect: () => endWhenAllowed(dockPageKey(row.page.id), () => reloadPage(row.page.id)),
     },
     ...(act.audio !== null
       ? [

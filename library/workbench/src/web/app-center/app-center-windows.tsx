@@ -15,6 +15,8 @@ import {
   openFullPage,
   closeAllApps,
   closeApp,
+  dockPageKey,
+  setCloseGuard,
   keepProjectApps,
   useRunningAppRecords,
   type RunningAppRecord,
@@ -139,6 +141,8 @@ export function AppCenterWindows() {
                   );
                 }}
                 onGone={() => {
+                  // It is gone already: nothing to ask.
+                  setCloseGuard(dockPageKey("app:" + app.key), null);
                   closeApp(app.key);
                   if (workspace) workspace.close("app:" + app.key);
                   else if (app.key === front) leave();

@@ -14,6 +14,7 @@ import {
   setSelectedAppPath,
   pathWithAt,
   useWindowFrameAddress,
+  dockPageKey,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -190,6 +191,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
             projectId={projectId}
             agentId={shortcut.agentId}
             tab={shown}
+            guard={dockPageKey("app:" + props.appKey)}
             name={props.title}
             at={at}
             onLocation={onLocation}

@@ -4,7 +4,11 @@
  * Project. The switcher opens the same dialog itself; both switch to the new Project once made.
  */
 import { useLocation, useNavigate } from "react-router";
-import { PROJECT_CREATE_PARAM, useProject } from "@prismshadow/penguin-web/internal";
+import {
+  leaveRunningPages,
+  PROJECT_CREATE_PARAM,
+  useProject,
+} from "@prismshadow/penguin-web/internal";
 import { CreateProjectDialog } from "./project-dialogs/create-project-dialog";
 
 export function ProjectCreateLayer() {
@@ -30,7 +34,9 @@ export function ProjectCreateLayer() {
       onClose={close}
       onCreated={(projectId) => {
         close();
-        void reloadProjects().then(() => setCurrentProjectId(projectId));
+        void reloadProjects().then(() =>
+          leaveRunningPages(() => setCurrentProjectId(projectId), projectId),
+        );
       }}
     />
   );

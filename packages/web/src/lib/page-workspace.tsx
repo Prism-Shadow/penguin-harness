@@ -62,7 +62,7 @@ import {
   dockPageKey,
   dockPageId,
 } from "./session-app-dock";
-import { confirmClose } from "./dock-close-guard";
+import { confirmClose, endWhenAllowed } from "./dock-close-guard";
 import { commandKeyHeld } from "./shortcuts/mod-held";
 import { returnToHostEntry } from "./host-history";
 
@@ -900,7 +900,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void confirmClose([dockPageKey(id)]).then((allowed) => {
         if (allowed && lastScope.current === lifetime) dismiss(id, false);
       });
-    } else dismiss(id, page.kind === "session");
+    } else if (page.kind === "session") dismiss(id, true);
+    else endWhenAllowed(dockPageKey(id), () => dismiss(id, false));
   };
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
