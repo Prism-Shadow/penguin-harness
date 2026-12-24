@@ -155,13 +155,15 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
-| Popover, menu, select and combobox list, hover card, chart tooltip, a dragged item | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
+| Popover, menu, select and combobox list, hover card, chart tooltip | `popover`; in dark `--flyout`, one step above the card and the dialog | `shadow-16` | ring + transparent border |
 | Sheet or drawer | `popover` | `shadow-28` in light, `shadow-64` in dark, turned toward the page when docked | ring on the open edge |
 | Dialog, alert dialog, command palette | `popover` | `shadow-64` | ring + transparent border |
 
 In dark mode each plane up is lighter (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281), so black shadows still show; shadows keep their geometry at double opacity (24% / 28%), and every elevated surface keeps its 1px ring (`edge`, white at 10%). Adjacent dark planes differ by ΔL 0.04 or more, and so does a muted fill from the plane it sits on. The one exception is a flyout over a card or a dialog: ΔL about 0.035, with its `shadow-16` and ring to tell it apart.
 
 A floating surface carries `border border-transparent` as well as its ring (Fluent's transparent stroke): invisible normally, it becomes the edge in forced-colours mode, where box shadows (and so rings) are not painted.
+
+**What a hand drags is itself** (owner, 2026-12-25, of a tile torn out of the page with strips of its neighbours: 「这个拖动时候会出现非常奇怪的东西」). `useDrag` draws the thing alone, as it looks at rest, on its own ground, 3% larger, over one wide soft shadow, and keeps it under the pointer. Its place is empty and a faint grey, and goes to where a drop would put it; the others glide aside. Let go, it glides into its place. Never use the browser’s own drag picture.
 
 **A destination card answers with its icon** (owner, 2026-12-24, of grey tiles darker than the page: 「这个页面的圆角矩形也有一种廉价感……这个应该视觉上更亮，体现层级更高。然后要有hover特效（不能是廉价的卡片版）」). A tile lies on the page, so it is lighter than whatever is under it, in dark and over a picture too. Under the pointer, with keyboard focus and while pressed, the icon’s own colour lights up softly behind it, under the name, and the icon grows by a tenth. The card does not lift, and its edge and shadow stay as they are. An icon whose colour is not known gets a faint grey light. The colour is written down once per drawing (`src/lib/app-icon-lights.ts`), never worked out on hover. A folder’s panel is the recessed `surface`, so the tiles in it still lie on something darker.
 

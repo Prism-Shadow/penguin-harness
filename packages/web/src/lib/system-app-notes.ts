@@ -27,8 +27,3 @@ export function systemAppNotesOf(
 export function useSystemAppNavNotes(): ReadonlyMap<string, NavNote> {
   return systemAppNotesOf(useUpdateBadges(), useSystemApps());
 }
-
-/** The same as sentences alone, which the App Center's cards say. */
-export function useSystemAppNotes(): ReadonlyMap<string, string> {
-  return new Map([...useSystemAppNavNotes()].map(([key, note]) => [key, note.text]));
-}

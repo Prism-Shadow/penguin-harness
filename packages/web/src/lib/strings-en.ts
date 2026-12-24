@@ -1928,9 +1928,6 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
-    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
-    arrangeHint: "Drag an app to reorder, or onto another to group them. Right-click for more.",
-    arrangeHintTouch: "Press and hold an app to reorder it or for more.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
