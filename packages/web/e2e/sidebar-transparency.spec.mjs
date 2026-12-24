@@ -6,6 +6,7 @@
  * - Given the slider held, the sidebar follows it and nothing is set; given Esc, it goes back.
  * - Given it is let go, the value is this device's: in its storage, not in the account, and on the
  *   page before the app itself starts after a reload.
+ * - Given the light mode, the clear end takes nearly the whole tint away.
  * - Given Undo, the middle of the slider or "Restore the default look", the sidebar is the theme's
  *   own again.
  * - Given another window of the app, on any page, its sidebar follows.
@@ -22,7 +23,10 @@ const ROW = "[data-settings-anchor=sidebar-transparency]";
 /** "Restore the default look" (lib/shortcuts/registry.ts). */
 const RESTORE = process.platform === "darwin" ? "Meta+Alt+Shift+Digit0" : "Alt+Shift+Digit0";
 
-async function open(page, { material = true, picture = "none", themeId = "modern" } = {}) {
+async function open(
+  page,
+  { material = true, picture = "none", themeId = "modern", themeMode = "dark" } = {},
+) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -30,7 +34,7 @@ async function open(page, { material = true, picture = "none", themeId = "modern
     lang: "en",
     initialPasswordBannerDismissed: true,
     themeId,
-    themeMode: "dark",
+    themeMode,
     accent: "neutral",
     background: { transparency: 80, mode: "cover", position: "center center", picture },
   });
@@ -94,6 +98,16 @@ test("the sidebar follows the held slider, and only letting go sets it", async (
   await expect(knob).toHaveAttribute("aria-valuetext", "Default");
   expect(await tint(page)).toBeCloseTo(rest, 2);
   expect(await kept(page)).toBeNull();
+});
+
+test("in light the clear end takes nearly the whole tint away", async ({ page }) => {
+  await open(page, { themeMode: "light" });
+  expect(await tint(page)).toBeCloseTo(0.38, 2);
+  await hold(page, 1);
+  await expect.poll(() => tint(page)).toBeLessThan(0.05);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => tint(page)).toBeCloseTo(0.38, 2);
+  await page.mouse.up();
 });
 
 test("what is set is there before the app starts", async ({ page }) => {
