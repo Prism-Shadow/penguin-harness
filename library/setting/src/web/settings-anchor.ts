@@ -132,12 +132,14 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   return stop;
 }
 
-/** Opens the fold a row is in: folded (Advanced), it is in the page but not on screen. */
+/** Opens the folds a row is in, the outermost first: folded, it is in the page but not on screen. */
 function openFold(target: HTMLElement): void {
-  target
-    .closest('[data-slot="fold"]')
-    ?.querySelector<HTMLElement>('[data-slot="fold-trigger"][aria-expanded="false"]')
-    ?.click();
+  const fold = target.closest<HTMLElement>('[data-slot="fold"]');
+  if (fold === null) return;
+  if (fold.parentElement !== null) openFold(fold.parentElement);
+  // The fold's own toggle is the first in it; one of a fold inside comes later.
+  const toggle = fold.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
+  if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
 }
 
 export function useSettingsAnchor(anchor: string, key: string) {

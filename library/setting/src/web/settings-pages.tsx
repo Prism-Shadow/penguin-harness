@@ -8,66 +8,37 @@ import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
 import { AdminUsersSection } from "@prismshadow/penguin-web/internal-hub";
 import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web";
 import { Navigate } from "react-router";
-import { cn } from "@prismshadow/penguin-kit";
-import { S, settingsPath } from "@prismshadow/penguin-web/internal";
+import { NEW_SETTINGS, S, isSettingsPage, settingsPath } from "@prismshadow/penguin-web/internal";
 import { AccountPage } from "./account-page";
 import { UsagePage } from "./usage-page";
 import { ConversationsPage } from "./conversations-page";
 import { GeneralPage } from "./general-page";
 import { NotificationsPage } from "./notifications-page";
 import { AppearancePage, THEME_PACKS_PAGE } from "./appearance-page";
-import { OwnThemePage } from "./own-theme-page";
 import { CUSTOMIZE_PAGE } from "./own-theme-rows";
-import { ThemePacksSection } from "./theme-packs-section";
 import { KeyboardPage } from "./keyboard-page";
 import { DevicePage } from "./device-page";
 import { AboutPage } from "./about-page";
-import { ArchivedSessionsSection } from "./archived-sessions-section";
 import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
 import { CompanySection } from "./company-section";
 import { AgentApiSection } from "./agent-api-section";
 import { AgentStateEngineCard } from "./agent-state-engine-row";
 import { PluginsDirectory, SandboxPages } from "./plugins-pages";
-import type { ContributedSection } from "./contributed-sections";
 import { useContributionsSettled } from "./contributions-settled";
 import { useSectionProps } from "./section-props";
-import { LIT_ROWS } from "./settings-kit";
 import { contributedIn, type SettingsModel } from "./settings-model";
 import { CategoryHero, SubPageHero } from "./settings-heroes";
+import { SettingsPageBody } from "./pages";
+import { ContributedRest } from "./pages/contributed";
+import { ArchivedSubPage, CustomizeSubPage, ThemePacksSubPage } from "./pages/sub-pages";
 
 /**
  * Whether a page is a browser of its own that fills the pane (its list scrolls inside it, under
  * its toolbar), rather than a column of cards the page scrolls.
  */
 export function fillsPane(category: SettingsCategoryKey, sub: readonly string[]): boolean {
-  return category === "conversations" && sub[0] === "archived";
-}
-
-/** A contributed page that joins `category`, under its anchor (its key). */
-function ContributedCards({
-  category,
-  section: { data, code },
-}: {
-  category: SettingsCategoryKey;
-  section: ContributedSection;
-}) {
-  const props = useSectionProps(data.key, category);
-  return (
-    <div
-      data-settings-anchor={data.key}
-      className={cn("flex scroll-mt-6 flex-col gap-6", LIT_ROWS)}
-    >
-      <code.Body {...props} />
-    </div>
-  );
-}
-
-/** The contributed pages that join `category`, in their order. */
-function Contributed({ category, model }: { category: SettingsCategoryKey; model: SettingsModel }) {
-  return contributedIn(category, model.contributed, model.viewer).map((section) => (
-    <ContributedCards key={section.data.key} category={category} section={section} />
-  ));
+  return (category === "conversations" || category === "storage") && sub[0] === "archived";
 }
 
 /**
@@ -123,11 +94,22 @@ export function CategoryBody({
   machine: string | null;
   model: SettingsModel;
 }) {
+  if (NEW_SETTINGS && isSettingsPage(category)) {
+    return (
+      <SettingsPageBody
+        page={category}
+        sub={sub}
+        machine={machine}
+        model={model}
+        contributedSubPage={<ContributedSubPage category={category} sub={sub} model={model} />}
+      />
+    );
+  }
   const page = (body: ReactNode) => (
     <>
       <CategoryHero category={category} />
       {body}
-      <Contributed category={category} model={model} />
+      <ContributedRest category={category} model={model} />
     </>
   );
   const themePacks = category === "appearance" && sub.length === 1 && sub[0] === THEME_PACKS_PAGE;
@@ -152,43 +134,12 @@ export function CategoryBody({
       return page(<NotificationsPage />);
     case "conversations":
       if (sub[0] === "archived") {
-        return (
-          <>
-            <SubPageHero
-              icon="archived"
-              title={S.settings.archivedTitle}
-              description={S.settings.archivedInfo}
-            />
-            <ArchivedSessionsSection />
-          </>
-        );
+        return <ArchivedSubPage />;
       }
       return page(<ConversationsPage />);
     case "appearance":
-      if (themePacks) {
-        return (
-          <>
-            <SubPageHero
-              icon="theme-packs"
-              title={S.settings.themePacks.title}
-              description={S.settingsPage.scopeServer}
-            />
-            <ThemePacksSection />
-          </>
-        );
-      }
-      if (customize) {
-        return (
-          <>
-            <SubPageHero
-              icon="appearance"
-              title={S.settings.customize.title}
-              description={S.settings.customize.info}
-            />
-            <OwnThemePage />
-          </>
-        );
-      }
+      if (themePacks) return <ThemePacksSubPage />;
+      if (customize) return <CustomizeSubPage />;
       return page(<AppearancePage />);
     case "device":
       return page(<DevicePage />);
@@ -236,5 +187,11 @@ export function CategoryBody({
       );
     case "about":
       return page(<AboutPage />);
+    // Pages of the new Settings alone (above).
+    case "chat":
+    case "access":
+    case "storage":
+    case "server":
+      return null;
   }
 }

@@ -12,7 +12,6 @@ const zh = {
   newline: "换行",
   sendBy: (key: string) => `${key} 发送`,
   notifications: "通知",
-  more: "更多",
   moreHolds: "工具短名",
   tryNotice: "试一下",
   /** The one line under the notification's name: what happens, or why nothing can. */
@@ -51,7 +50,6 @@ const en: typeof zh = {
   newline: "New line",
   sendBy: (key) => `${key} sends`,
   notifications: "Notifications",
-  more: "More",
   moreHolds: "Short tool names",
   tryNotice: "Try it",
   notice: {

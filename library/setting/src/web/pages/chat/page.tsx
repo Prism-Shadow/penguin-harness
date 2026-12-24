@@ -110,7 +110,7 @@ export function ChatPage() {
         />
       </SettingsCard>
       <NoticeCard />
-      <SettingsFold id="chat-more" title={T.more} holds={T.moreHolds}>
+      <SettingsFold id="chat-more" title={S.settingsPage.more} holds={T.moreHolds}>
         <SettingsCard>
           <SettingsSwitchRow
             anchor="tool-aliases"
