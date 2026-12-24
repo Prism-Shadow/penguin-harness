@@ -72,6 +72,24 @@ export function roomsFrom(
 }
 
 /**
+ * The rooms of the blocks in a gap, which has its true height: what the known ones leave of it is
+ * the others', by how tall each is guessed to be. Together they are as tall as the gap.
+ */
+export function roomsInGap(gap: Gap, known: Rooms, guess: (block: number) => number): number[] {
+  const blocks = Array.from({ length: gap.to - gap.from }, (_, i) => gap.from + i);
+  const sum = (px: number[]) => px.reduce((all, one) => all + one, 0);
+  const isKnown = (i: number) => known[i] !== undefined;
+  const open = blocks.filter((i) => !isKnown(i));
+  const left = gap.px - sum(blocks.filter(isKnown).map((i) => known[i]!));
+  const guessed = sum(open.map(guess));
+  if (guessed > 0 && left > 0) return blocks.map((i) => known[i] ?? (left * guess(i)) / guessed);
+  // Nothing to give them, or none to give it to: each has its share of the whole.
+  const all = blocks.map((i) => known[i] ?? guess(i));
+  const scale = sum(all) > 0 ? gap.px / sum(all) : 0;
+  return all.map((px) => px * scale);
+}
+
+/**
  * The gap once blocks `from` to `to` in it are drawn: what is left over and under them. Its room is
  * divided as the blocks' rooms are among one another, so no part is ever taller than the whole.
  */

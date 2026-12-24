@@ -6,10 +6,12 @@
  *   on the page (0 where the others are far down, not a number) is refused with both its rooms.
  * - A block that joined while its page was left has no box, and none is made up for it: the block
  *   before it keeps no room either.
+ * - A gap left and come back to is as tall as it was: blocks without a known room share what the
+ *   known ones leave of it.
  * - Given a gap and any rooms at all, dividing it never makes a part taller than the gap.
  */
 import { describe, expect, it } from "vitest";
-import { roomsFrom, splitGap, topsOf } from "../chat/reply-rooms";
+import { roomsFrom, roomsInGap, splitGap, topsOf } from "../chat/reply-rooms";
 
 describe("topsOf", () => {
   /** A reply 30,000 px above the window's top, with these children: [top in the reply, height]. */
@@ -69,6 +71,23 @@ describe("roomsFrom", () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe("roomsInGap", () => {
+  const gap = { from: 1, to: 5, px: 500 };
+
+  it("gives the unknown blocks what the known ones leave", () => {
+    expect(
+      roomsInGap(gap, [9, 100, undefined, 100, undefined], (i) => (i === 2 ? 20 : 40)),
+    ).toEqual([100, 100, 100, 200]);
+  });
+
+  it("is as tall as the gap whatever is known", () => {
+    for (const known of [[], [9, 100, 100, 100, 100], [9, 400, undefined, 400, undefined]]) {
+      const sum = roomsInGap(gap, known, () => 50).reduce((all, px) => all + px, 0);
+      expect(sum).toBeCloseTo(500);
+    }
   });
 });
 

@@ -202,7 +202,7 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.keyboard.press("ControlOrMeta+a");
   await expect(page.locator(SPACER)).toHaveCount(0);
   const picked = await page.evaluate(() => document.getSelection().toString());
-  for (const part of ["Part 4\n", "part 150", "part 300"]) expect(picked).toContain(part);
+  for (const part of ["Part 4\n", "part 150", "Part 300"]) expect(picked).toContain(part);
   await page.evaluate(() => document.getSelection().removeAllRanges());
 
   await back();

@@ -4,9 +4,9 @@
  *
  * - The room is what the blocks had when the conversation was left (`ReplyRooms`). A block that is
  *   new, or stands in another width or type, is estimated from the ones that are known.
- * - Blocks are drawn as the reader comes within a screen of them, one step a frame, what is on the
- *   screen first. After a jump, or a quick drag of the scrollbar, the lines of the spacer can be
- *   seen for a frame or two. A step takes as many blocks as the last ones say fit in `STEP_MS`.
+ * - Blocks are drawn as the reader comes within a screen of them, one step a frame, as many as the
+ *   last steps say fit in `STEP_MS`. After a jump, or on a quick drag of the scrollbar, the frame
+ *   draws the blocks on the screen instead, all of them.
  * - A screen reader finds a button in the spacer that draws the rest. Where the app knows that one is
  *   in use (the desktop shell says so), nothing is left out.
  * - What needs the whole text gets it first: find, a jump to a prompt, select all, a copy that
@@ -26,7 +26,7 @@ import {
 import { flushSync } from "react-dom";
 import { Button, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import { FindRevealContext, S, useAssistiveTechnology } from "@prismshadow/penguin-web/internal";
-import { SPACER, roomsFrom, splitGap, topsOf, type Gap } from "./reply-rooms";
+import { SPACER, roomsFrom, roomsInGap, splitGap, topsOf, type Gap } from "./reply-rooms";
 import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
@@ -221,26 +221,26 @@ export function useReplyParts({
           (box) => box && box.bottom > screen.top - px + 1 && box.top < screen.bottom + px - 1,
         );
       let index = near(0);
-      if (index < 0) index = near(reach);
+      const isInView = index >= 0;
+      if (!isInView) index = near(reach);
       if (index < 0) return false;
       const [gap, box] = [list[index]!, boxes[index]!];
       let chars = 0;
-      const fits = (i: number) => {
-        const [start, end] = blocksRef.current[i]!;
-        if (chars > 0 && chars + end - start > charsRef.current) return false;
-        chars += end - start;
-        return true;
-      };
       let { from, to } = gap;
-      if (box.top < screen.top && box.bottom <= screen.bottom) {
-        // It ends on the screen, or above it: on from the text under it.
-        from = to;
-        while (from > gap.from && fits(from - 1)) from -= 1;
+      if (isInView) {
+        // All of the screen at once: half of it would leave the other half without its text.
+        let y = box.top;
+        for (; from < gap.to - 1 && y + roomOf(from) <= screen.top; from += 1) y += roomOf(from);
+        for (to = from; to < gap.to && y < screen.bottom; to += 1) y += roomOf(to);
       } else {
-        for (let y = box.top; from < gap.to - 1 && y + roomOf(from) <= screen.top; from += 1)
-          y += roomOf(from);
-        to = from;
-        while (to < gap.to && fits(to)) to += 1;
+        const fits = (i: number) => {
+          const [start, end] = blocksRef.current[i]!;
+          if (chars > 0 && chars + end - start > charsRef.current) return false;
+          chars += end - start;
+          return true;
+        };
+        if (box.bottom <= screen.top) for (from = to; from > gap.from && fits(from - 1);) from -= 1;
+        else for (to = from; to < gap.to && fits(to);) to += 1;
       }
       const { over, under } = splitGap(gap, from, to, roomOf);
       const next = list.flatMap((g) => (g === gap ? [over, under].filter((p) => p !== null) : [g]));
@@ -256,6 +256,7 @@ export function useReplyParts({
           : null;
       gapsRef.current = next;
       flushSync(() => setGaps(next));
+      if (isInView) return true;
       const took = performance.now() - began;
       charsRef.current = Math.min(2000, Math.max(100, (chars * STEP_MS) / Math.max(1, took)));
       return true;
@@ -364,11 +365,13 @@ export function useReplyParts({
       if (refused > 0) console.warn(`[reply] ${refused} of ${tops.length} heights not kept`);
       const now = lookOf(el);
       const kept = now === lookRef.current ? rooms.current : [];
+      for (const gap of gapsRef.current)
+        roomsInGap(gap, kept, (i) => guess(blocksRef.current[i]!)).forEach((room, i) => {
+          known[gap.from + i] = room;
+        });
       leaveRef.current({
         look: now,
-        rooms: known.map((room, i) =>
-          room === undefined || gapsRef.current.some((g) => g.from === i) ? kept[i] : room,
-        ),
+        rooms: known.map((room, i) => room ?? kept[i]),
         top: scroller.getBoundingClientRect().top - box.top,
       });
     };
