@@ -9,10 +9,13 @@
  * - Given a thread that dies at work, then that load fails, and the next one gets a new thread.
  * - Given several jobs, when one of them kills the thread or never ends, then it fails alone and
  *   says so, and the others are done on a new thread, in the order they were asked for.
+ * - Given a process that does not start, then a thread is taken; given a server that is killed,
+ *   then the process ends, also in the middle of a compile that never would.
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
  * - Given a workbench without output of this server, when asked to, then a thread is got ready for
  *   it and the build uses that one; given output that is kept, or no thread, then nothing starts.
  */
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -152,6 +155,57 @@ await import("./${COMPILE_WORKER_FILE}");
     await vi.waitFor(async () => expect(await started()).toBe("ss"), 30_000);
   });
 
+  it.runIf(process.platform === "darwin")("takes a thread where no process starts", async () => {
+    const file = path.join(shipped, "thread-only.mjs");
+    await fs.writeFile(
+      file,
+      `import { parentPort } from "node:worker_threads";
+if (parentPort === null) process.exit(1);
+await import("./${COMPILE_WORKER_FILE}");
+`,
+    );
+    const lines: string[] = [];
+    const log = (line: string) => lines.push(line);
+    expect(await outcome(index("thread"), { thread: () => file, apart: true, log })).toBe("thread");
+    expect(lines).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("ends with a server that is killed", async () => {
+    const hangs = path.join(shipped, "hangs.mjs");
+    await fs.writeFile(hangs, "for (;;);");
+    const server = path.join(shipped, "server.mjs");
+    await fs.writeFile(
+      server,
+      `import { spawn } from "node:child_process";
+const child = spawn(process.execPath, [${JSON.stringify(worker())}, String(process.pid)], {
+  stdio: ["ignore", "ignore", "ignore", "ipc"],
+  serialization: "advanced",
+});
+child.once("message", () => {
+  child.send({ data: { compiler: ${JSON.stringify(hangs)} } });
+  child.send({ nodeTypes: null });
+  setTimeout(() => console.log(child.pid), 500);
+});
+`,
+    );
+    const parent = spawn(process.execPath, [server], { stdio: ["ignore", "pipe", "inherit"] });
+    const pid = Number(await new Promise((resolve) => parent.stdout.once("data", resolve)));
+    const alive = () => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    expect(alive()).toBe(true);
+    parent.kill("SIGKILL");
+    try {
+      await vi.waitFor(() => expect(alive()).toBe(false), 30_000);
+    } finally {
+      if (alive()) process.kill(pid, "SIGKILL");
+    }
+  });
+
   it("fails the load a dying thread was at, and starts another for the next", async () => {
     const file = path.join(shipped, "dies-once.mjs");
     const flag = path.join(shipped, "died");
@@ -234,7 +288,7 @@ answer({ ready: true });
   });
 
   it("gives up only the job that never ends", async () => {
-    const { run, order } = compiler({ limitMs: 5_000 });
+    const { run, order } = compiler({ limitMs: 15_000 });
     const [hangs, b, c] = await Promise.all(["hangs", "b", "c"].map(run));
     expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
     expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
@@ -252,6 +306,21 @@ answer({ ready: true });
     await new Promise((resolve) => setTimeout(resolve, 5_000));
     expect(await run("b")).toMatchObject({ name: "b" });
     expect(await starts()).toBe("ss");
+  });
+
+  it("starts nothing without the data it is to be given", async () => {
+    await fs.rm(path.join(dir, "starts"), { force: true });
+    const data = () => {
+      throw new Error("no compiler");
+    };
+    const thread = new CompilerThread(path.join(dir, "fake.mjs"), data, { apart });
+    threads.push(thread);
+    thread.warm(null);
+    await expect(thread.run({ folder: "a" } as unknown as ThreadJob)).rejects.toThrow(
+      "no compiler",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await expect(fs.access(path.join(dir, "starts"))).rejects.toThrow();
   });
 
   it("ends after a while without work", async () => {

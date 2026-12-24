@@ -7,7 +7,7 @@
  * desktop app on macOS runs it as a process, which speaks the same over its channel and ends with
  * the server.
  */
-import { parentPort } from "node:worker_threads";
+import { parentPort, Worker } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, parseDeclarations } from "./build.js";
@@ -45,7 +45,16 @@ const onOrder = (order: ThreadOrder) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });
   });
 };
+/**
+ * Ends this process once the server that started it is gone. A compile holds the thread it runs on,
+ * so another one looks: a server that is killed can't end the compile it was waiting for.
+ */
+const WATCH = `const server = require("node:worker_threads").workerData;
+setInterval(() => {
+  if (process.ppid !== server) process.kill(process.pid, "SIGKILL");
+}, 1000);`;
 if (parentPort === null) {
+  new Worker(WATCH, { eval: true, workerData: Number(process.argv[2]) }).unref();
   process.on("message", (order) => onOrder(order as ThreadOrder));
   process.on("disconnect", () => process.exit(0));
 } else parentPort.on("message", onOrder);

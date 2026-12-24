@@ -49,10 +49,13 @@ const LIMIT_STEPS = 60;
 /** Starts a program with the policy macOS gives applications. */
 const TASKPOLICY = "/usr/sbin/taskpolicy";
 
-/** Whether the compiler needs a process of its own to rank with the server it works for. */
+/**
+ * Whether the compiler needs a process of its own to rank with the server it works for: only the
+ * app's own server does, a utility process. The CLI runs on the same binary as plain Node.
+ */
 const needsProcess = (): boolean =>
   process.platform === "darwin" &&
-  process.versions.electron !== undefined &&
+  (process as { type?: string }).type === "utility" &&
   existsSync(TASKPOLICY);
 
 /** The running compiler, a thread or a process. */
@@ -78,7 +81,7 @@ function startThread(file: string, heard: Heard): Running {
 }
 
 function startProcess(file: string, heard: Heard): Running {
-  const child = spawn(TASKPOLICY, ["-a", process.execPath, file], {
+  const child = spawn(TASKPOLICY, ["-a", process.execPath, file, String(process.pid)], {
     stdio: ["ignore", "inherit", "inherit", "ipc"],
     serialization: "advanced",
     // The desktop app's binary runs a script only as Node.
@@ -120,7 +123,8 @@ export class CompilerThread {
   private closed = false;
   private readonly idleMs: number;
   private readonly limitMs: number;
-  private readonly apart: boolean;
+  /** Set back where a process does not start: a thread may. */
+  private apart: boolean;
 
   constructor(
     private readonly file: string,
@@ -176,7 +180,7 @@ export class CompilerThread {
       this.worker.post({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
     } catch (err) {
       this.stop();
-      this.failAll(new ThreadUnavailable(err instanceof Error ? err.message : String(err)));
+      this.unavailable(err instanceof Error ? err.message : String(err));
       return;
     }
     let steps = 0;
@@ -201,6 +205,8 @@ export class CompilerThread {
   }
 
   private start(): Running {
+    // First: where it throws, nothing has been started that nobody holds.
+    const data = this.data();
     let ready = false;
     const worker = (this.apart ? startProcess : startThread)(this.file, {
       answer: (answer) => {
@@ -221,11 +227,19 @@ export class CompilerThread {
           this.finish()?.reject(
             new Error(`the compiler stopped before it was done: ${why}; reload to try again`),
           );
-        } else this.failAll(new ThreadUnavailable(why));
+        } else this.unavailable(why);
       },
     });
-    worker.post({ data: this.data() });
+    worker.post({ data });
     return worker;
+  }
+
+  /** What waits goes to a thread where a process did not start, and back to who asked where that did not. */
+  private unavailable(why: string): void {
+    if (this.apart) {
+      this.apart = false;
+      this.begin();
+    } else this.failAll(new ThreadUnavailable(why));
   }
 
   private stop(): void {
