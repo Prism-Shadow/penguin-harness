@@ -94,7 +94,8 @@ import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
-import { keepRows, keepSame } from "../lib/keep-rows";
+import { keepMap, keepRows, keepSame } from "../lib/keep-rows";
+import { asItWasLast, stillRows, type LaidOutSession } from "../lib/still-rows";
 import { onceAFrame } from "../lib/once-a-frame";
 import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
@@ -163,8 +164,6 @@ interface SessionsContextValue {
    * those are in — the sidebar draws only its own (isSidebarRow).
    */
   sessions: SessionInfo[];
-  /** agentId → that Agent's loaded Session list, most recently active first (empty array if none). */
-  byAgent: ReadonlyMap<string, SessionInfo[]>;
   /** agentId → per-category totals from the last list fetch (the sidebar reads `active`; kept in step locally on add / remove / archive toggles). */
   countsByAgent: ReadonlyMap<string, SessionCategoryCounts>;
   /** agentId → the same totals broken down by Workspace group — a path ON a machine, keyed by workspaceGroupKey (workspace-mode groups read their own share from it; maintained like countsByAgent). */
@@ -312,6 +311,20 @@ interface SessionsContextValue {
   setTitle: (sessionId: string, title: string) => void;
 }
 
+/**
+ * What a list of the conversations is laid out from: the context without what goes on in a row
+ * (lib/still-rows.ts). A row that shows a mark reads its conversation with `useSessionRow`,
+ * a press that speaks of the marks with `useSessionRowNow`.
+ */
+export interface SessionListValue extends Omit<
+  SessionsContextValue,
+  "sessions" | "liveStatuses" | "askingMachineIds" | "listRound"
+> {
+  sessions: LaidOutSession[];
+  /** agentId → that Agent's loaded Session list, most recently active first (empty array if none). */
+  byAgent: ReadonlyMap<string, LaidOutSession[]>;
+}
+
 /** One list's streams: the Agents that hold its rows, on one Workspace group or whole. */
 export interface StreamAsk {
   agentIds: readonly string[];
@@ -335,6 +348,7 @@ export interface LiveRowFields {
 }
 
 const SessionsContext = createContext<SessionsContextValue | null>(null);
+const SessionListContext = createContext<SessionListValue | null>(null);
 /**
  * What of the context stands apart from the conversations: what can be done with them, whether
  * the list is there, and the servers behind it. It stays the same object while rows, titles,
@@ -2510,7 +2524,11 @@ export function SessionsProvider({
   // the list is published only for the Project it was read for: under any other it is empty and
   // loading, never the previous Project's rows (their Agents paired with the new Project).
   const listed = sessionsListFor(state, projectId);
-  const { pageState, countsByAgent } = listed;
+  const pageState = useKeptMap(listed.pageState);
+  const countsByAgent = useKeptMap(listed.countsByAgent);
+  const workspaceCountsByAgent = useKeptMap(listed.workspaceCountsByAgent);
+  const workspaceLatestByAgent = useKeptMap(listed.workspaceLatestByAgent);
+  const workspaceLatestActiveByAgent = useKeptMap(listed.workspaceLatestActiveByAgent);
   // This window's own content is on screen once this list is — or once there is no list to
   // wait for (no Project, or one with no Agents) — and the remote reads may start.
   const nothingToList =
@@ -2522,7 +2540,7 @@ export function SessionsProvider({
   // or no Project at all (whose Agent list settles empty too, state/project.tsx). A Project list
   // that could not be read is not this: its Agent list never settles, and it stays loading.
   const listedEmpty = !agentsLoading && agents.length === 0;
-  const { machineIds } = state;
+  const machineIds = useKept(state.machineIds);
 
   const sources = useMemo<(string | null)[]>(() => [null, ...machineIds], [machineIds]);
 
@@ -2579,12 +2597,15 @@ export function SessionsProvider({
     [store],
   );
 
-  // Keyed on the rows alone: the outer value memo re-runs on every store change (status,
-  // titles, page state), and rebuilding + re-sorting every Agent's bucket for those would be
-  // pure waste.
+  // The rows as a list lays them out: the same while only a mark in one of them changes.
+  const stillRef = useRef(listed.sessions);
+  const still = (stillRef.current = stillRows(stillRef.current, listed.sessions));
+
+  // Keyed on the rows alone: rebuilding and sorting every Agent's bucket for any other change of
+  // the store would be pure waste.
   const byAgent = useMemo(() => {
     const map = new Map<string, SessionInfo[]>();
-    for (const s of listed.sessions) {
+    for (const s of still) {
       const list = map.get(s.agentId);
       if (list) list.push(s);
       else map.set(s.agentId, [s]);
@@ -2593,7 +2614,7 @@ export function SessionsProvider({
     // place): sort each Agent's list in activity order, the key the server pages by.
     for (const list of map.values()) list.sort(mostRecentFirst);
     return map;
-  }, [listed.sessions]);
+  }, [still]);
 
   const machineLabels = useMemo<ReadonlyMap<string, string>>(() => {
     const entries = JSON.parse(machineLabelsJson) as [string | null, string][];
@@ -2607,7 +2628,6 @@ export function SessionsProvider({
     ...new Set([...state.offlineMachineIds, ...state.silentMachineIds]),
   ]);
   const disconnectedMachineIds = useKept(state.offlineMachineIds);
-  const heldMachineIds = useKept(state.machineIds);
   // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
   // Agents, no read is ever made, so the store's flag would otherwise stay up for good and every
   // surface waiting on it would show its skeleton forever.
@@ -2618,7 +2638,7 @@ export function SessionsProvider({
     return {
       loading,
       machineLabels,
-      machineIds: heldMachineIds,
+      machineIds,
       machinesUnreachable: offlineMachineIds.length > 0,
       offlineMachineIds,
       disconnectedMachineIds,
@@ -2641,45 +2661,55 @@ export function SessionsProvider({
     store,
     loading,
     machineLabels,
-    heldMachineIds,
+    machineIds,
     offlineMachineIds,
     disconnectedMachineIds,
     isDeleted,
   ]);
 
-  const value = useMemo<SessionsContextValue>(
+  const list = useMemo<SessionListValue>(
     () => ({
       ...base,
-      sessions: listed.sessions,
+      sessions: still,
       byAgent,
-      countsByAgent: listed.countsByAgent,
-      workspaceCountsByAgent: listed.workspaceCountsByAgent,
-      workspaceLatestByAgent: listed.workspaceLatestByAgent,
-      workspaceLatestActiveByAgent: listed.workspaceLatestActiveByAgent,
-      liveStatuses: state.liveStatuses,
+      countsByAgent,
+      workspaceCountsByAgent,
+      workspaceLatestByAgent,
+      workspaceLatestActiveByAgent,
       isLoadedFor,
       hasMoreFor,
       activityWatermarkFor,
-      askingMachineIds: state.askingMachineIds,
-      listRound: state.listRound,
     }),
     [
       base,
-      listed,
-      state.liveStatuses,
-      state.askingMachineIds,
-      state.listRound,
+      still,
       byAgent,
+      countsByAgent,
+      workspaceCountsByAgent,
+      workspaceLatestByAgent,
+      workspaceLatestActiveByAgent,
       isLoadedFor,
       hasMoreFor,
       activityWatermarkFor,
     ],
   );
+  const value = useMemo<SessionsContextValue>(() => {
+    const { byAgent: _laidOut, ...shared } = list;
+    return {
+      ...shared,
+      sessions: listed.sessions,
+      liveStatuses: state.liveStatuses,
+      askingMachineIds: state.askingMachineIds,
+      listRound: state.listRound,
+    };
+  }, [list, listed.sessions, state.liveStatuses, state.askingMachineIds, state.listRound]);
 
   return (
     <SessionsStoreContext.Provider value={stores}>
       <SessionsBaseContext.Provider value={base}>
-        <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+        <SessionListContext.Provider value={list}>
+          <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+        </SessionListContext.Provider>
       </SessionsBaseContext.Provider>
     </SessionsStoreContext.Provider>
   );
@@ -2689,6 +2719,13 @@ export function SessionsProvider({
 function useKept<T>(value: T): T {
   const kept = useRef(value);
   kept.current = keepSame(kept.current, value);
+  return kept.current;
+}
+
+/** `useKept` for a map by id. */
+function useKeptMap<K, V>(value: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  const kept = useRef(value);
+  kept.current = keepMap(kept.current, value);
   return kept.current;
 }
 
@@ -2711,6 +2748,49 @@ export function useSessionRows(
   return useStore(
     useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
     useShallow((state) => pick(sessionsListFor(state, projectId).sessions)),
+  );
+}
+
+/** The conversations as a list lays them out (SessionListValue), for a surface that lists them all. */
+export function useSessionList(): SessionListValue {
+  const list = useContext(SessionListContext);
+  if (list === null) throw new Error("useSessionList must be used within SessionsProvider");
+  return list;
+}
+
+/** Each list's rows by id: every row of a list looks itself up in it. */
+const rowsById = new WeakMap<readonly SessionInfo[], ReadonlyMap<string, SessionInfo>>();
+
+function rowIn(rows: readonly SessionInfo[], sessionId: string): SessionInfo | undefined {
+  let byId = rowsById.get(rows);
+  if (byId === undefined) {
+    byId = new Map(rows.map((row) => [row.sessionId, row]));
+    rowsById.set(rows, byId);
+  }
+  return byId.get(sessionId);
+}
+
+/**
+ * A row of `useSessionList` as its conversation is now, with its marks. The caller is drawn again
+ * when that conversation changes, and not for the others. One that the list no longer holds stays
+ * as it was last, whatever its marks were when it was laid out.
+ */
+export function useSessionRow(row: LaidOutSession): SessionInfo {
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    (state) => rowIn(state.sessions, row.sessionId) ?? asItWasLast(row),
+  );
+}
+
+/**
+ * Looks up a row of `useSessionList` as it is at that moment, for what a press says of its marks
+ * (how many of a folder still run). One that the list no longer holds is as it was last.
+ */
+export function useSessionRowNow(): (row: LaidOutSession) => SessionInfo {
+  const store = useContext(SessionsStoreContext)?.store ?? FALLBACK_EMPTY_SESSIONS_STORE;
+  return useCallback(
+    (row) => rowIn(store.getState().sessions, row.sessionId) ?? asItWasLast(row),
+    [store],
   );
 }
 

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1d1ac7d42d65 */}
+{/* en: sha256:7d9d925b2de0 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -153,7 +153,11 @@ PageFrame
 
 ### PageHeaderDescription
 
-标题下方的一行，比如状态或 id。
+标题下方的一行，比如状态或 id。它渲染为 `<p>`；加载时用 `render={<div />}`，把 `Skeleton` 放进去占位。
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<p />` |
 
 ### PageHeaderActions
 
