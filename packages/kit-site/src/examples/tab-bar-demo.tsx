@@ -3,7 +3,7 @@
 import * as React from "react"
 import { BotIcon, MessageSquareIcon, ServerIcon, SettingsIcon } from "lucide-react"
 
-import { Badge, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
+import { Badge, Item, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
 
 import { agentMonthSpend, models, usd, waitingSessions } from "../blocks/demo-data"
 
@@ -64,13 +64,16 @@ export default function TabBarDemo() {
       <div className="min-h-0 flex-1 overflow-auto px-1 pt-4">
         <h3 className="px-3 text-base font-semibold">{current.label}</h3>
         <ItemGroup>
-          {current.rows.map((row) => (
-            <Item key={row.title}>
-              <ItemContent>
-                <ItemTitle>{row.title}</ItemTitle>
-                {row.meta && <ItemDescription>{row.meta}</ItemDescription>}
-              </ItemContent>
-            </Item>
+          {current.rows.map((row, i) => (
+            <React.Fragment key={row.title}>
+              {i > 0 && <ItemSeparator />}
+              <Item>
+                <ItemContent>
+                  <ItemTitle>{row.title}</ItemTitle>
+                  {row.meta && <ItemDescription>{row.meta}</ItemDescription>}
+                </ItemContent>
+              </Item>
+            </React.Fragment>
           ))}
         </ItemGroup>
       </div>

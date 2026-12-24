@@ -23,7 +23,7 @@ export default function TitleBarPlatforms() {
           <TitleBarTitle className="ps-2">penguin-harness</TitleBarTitle>
           <TitleBarControls>
             <TitleBarControl action="minimize" />
-            <TitleBarControl action="maximize" />
+            <TitleBarControl action={platform === "linux" ? "restore" : "maximize"} />
             <TitleBarControl action="close" />
           </TitleBarControls>
         </TitleBar>

@@ -138,7 +138,7 @@ function TranscriptOutline() {
       <PopoverTrigger
         openOnHover
         delay={100}
-        render={<Button variant="ghost" size="icon-sm" className="flex-col" />}
+        render={<Button variant="ghost" size="icon-sm" className="flex-col gap-1" />}
         aria-label="Open transcript outline"
       >
         {prompts.map((message) => (

@@ -2514,7 +2514,7 @@
  "{0} of ${1} this week. Sessions stop at the limit.": "本周已用 {0}，上限 ${1}。到达上限时会话会停止。",
  "{0} of {1}": "{0} / {1}",
  "{0} of {1} done": "{0} / {1} 步已完成",
- "{0} of {1} offline": "{1} 台中 {0} 台离线",
+ "1 of 3 offline": "3 台中 1 台离线",
  "{0} of {1} online. gpu-runner was last seen 2 days ago.": "{1} 台中 {0} 台在线。gpu-runner 上次在线是 2 天前。",
  "{0} of {1} chats": "{1} 个对话中的 {0} 个",
  "{0} of {1} chats selected": "已选 {0} / {1} 个对话",
