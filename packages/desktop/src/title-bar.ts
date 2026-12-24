@@ -1,9 +1,9 @@
 /**
- * An app window's title bar (the main window's, and a New Window's): the system's is hidden on every platform, and there is no band
- * across the window's top. The Web App's top row is the window's: the sidebar's top row holds the
- * traffic lights' inset, the sidebar toggle and back and forward, and the content pane's header
- * beside it drags the window. Pure — no Electron imports — so it unit-tests under plain vitest,
- * and the preload (preload.ts) bundles it.
+ * An app window's title bar (the main window's, and a New Window's): the system's is hidden on
+ * every platform. The Web App's top row is the window's: one thin bar over the whole width with the
+ * traffic lights, the sidebar button, back, forward and search at its start and the page's title
+ * and actions after them. Its empty parts drag the window. Pure — no Electron imports — so it
+ * unit-tests under plain vitest, and the preload (preload.ts) bundles it.
  *
  * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: on the row's
  *   default centre here (`trafficLightPosition`) or where a page last had it, then wherever the
@@ -27,10 +27,10 @@ export const TITLE_BAR_HEIGHT = 36;
 
 /**
  * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
- * at its text size: 10 spacing units of 4.48px, with everything on its middle line.
+ * at its text size: 7 spacing units of 4.48px, with everything on its middle line.
  */
-const DEFAULT_TOP_ROW_HEIGHT = 45;
-const DEFAULT_ROW_CENTER = 22.4;
+const DEFAULT_TOP_ROW_HEIGHT = 31;
+const DEFAULT_ROW_CENTER = 15.68;
 
 /** The traffic lights' left edge, in points from the window's left, whatever the page's zoom. */
 export const TRAFFIC_LIGHT_X = 16;
