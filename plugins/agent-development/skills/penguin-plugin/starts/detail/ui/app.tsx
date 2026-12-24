@@ -84,7 +84,7 @@ function App() {
 
   if (failed)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyTitle>The tickets couldn't be loaded</EmptyTitle>
         </EmptyHeader>
@@ -96,7 +96,7 @@ function App() {
   if (tickets === null) return <Spinner className="m-6" />;
   if (tickets.length === 0)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <InboxIcon />
@@ -180,7 +180,12 @@ function Detail(props: { ticket: Ticket; load: () => Promise<void>; back: () => 
 
   return (
     <PageFrame>
-      <Button variant="ghost" size="sm" className="self-start md:hidden" onClick={props.back}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="-ms-2.5 self-start md:hidden"
+        onClick={props.back}
+      >
         <ArrowLeftIcon />
         All tickets
       </Button>

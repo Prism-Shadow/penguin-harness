@@ -78,7 +78,7 @@ function App() {
 
   if (failed)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyTitle>The quote couldn't be loaded</EmptyTitle>
         </EmptyHeader>

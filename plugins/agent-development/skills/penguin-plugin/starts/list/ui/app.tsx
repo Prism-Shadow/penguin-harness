@@ -112,7 +112,7 @@ function App() {
 
   if (failed)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyTitle>The orders couldn't be loaded</EmptyTitle>
         </EmptyHeader>
@@ -140,9 +140,11 @@ function App() {
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>Orders</PageHeaderTitle>
-          <PageHeaderDescription>
-            {orders.filter((order) => !order.done).length} open
-          </PageHeaderDescription>
+          {orders.length > 0 ? (
+            <PageHeaderDescription>
+              {orders.filter((order) => !order.done).length} open
+            </PageHeaderDescription>
+          ) : null}
         </PageHeaderContent>
         {orders.length > 0 ? (
           <PageHeaderActions>

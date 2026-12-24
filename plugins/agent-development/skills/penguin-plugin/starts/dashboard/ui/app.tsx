@@ -81,7 +81,7 @@ function App() {
 
   if (failed)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyTitle>The sales couldn't be loaded</EmptyTitle>
         </EmptyHeader>
@@ -93,7 +93,7 @@ function App() {
   if (sales === null) return <Spinner className="m-6" />;
   if (sales.length === 0)
     return (
-      <Empty>
+      <Empty className="min-h-dvh">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <ChartColumnIcon />
