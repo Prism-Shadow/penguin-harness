@@ -1,6 +1,8 @@
 /**
  * Given a finished scheduled Nightly run, when the report job files it:
- * - a failed or timed-out job is a failure, named with its OS, and opens or comments on the issue;
+ * - a failed or timed-out job is a failure, named with its OS, and opens the issue;
+ * - every failed test is listed, the ones that did not fail the night before first; with the issue
+ *   open and nothing new, no comment is written;
  * - a job that never got a hosted runner is runner capacity, never a failure, and alone neither
  *   opens nor closes the issue;
  * - an aggregate job (summary, the CI gate) counts only when nothing else explains the red run;
@@ -11,11 +13,16 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
   classify,
+  compare,
   decide,
   errorLines,
+  failedTests,
   findOpenIssue,
   issueTitle,
+  outcomes,
+  renderComparison,
   renderRun,
+  unmatched,
 } from "../nightly-report.mjs";
 
 let nextId = 1;
@@ -54,7 +61,7 @@ it("reports failed and timed-out jobs as failures with the OS they ran on", () =
     [e2e.name, win.name],
   );
   assert.equal(decide(result.verdict, undefined), "open");
-  assert.equal(decide(result.verdict, { number: 7 }), "comment");
+  assert.equal(decide(result.verdict, { number: 7 }, 1), "comment");
 });
 
 it("lists a job that never got a runner as capacity, not as a failure", () => {
@@ -134,6 +141,83 @@ it("quotes failing tests, errors and step errors from a log, without timestamps 
     "28 failed",
     "Process completed with exit code 1.",
   ]);
+});
+
+/** One night: `failed` maps each red job to its log; `missed` jobs found no runner. */
+function night({ failed = {}, green = [], missed = [] }) {
+  const logs = {};
+  const jobs = [
+    ...Object.entries(failed).map(([name, log]) => {
+      const red = job(name, "failure");
+      logs[red.id] = log;
+      return red;
+    }),
+    ...green.map((name) => job(name, "success")),
+    ...missed.map((name) => job(name, "cancelled", { os: "macos-latest", ran: false })),
+  ];
+  return outcomes(jobs, classify(jobs), logs);
+}
+const cross = (n, line, title) => `  ✘  ${n} e2e/${line} › ${title} (1.5m)`;
+
+it("names a failed test the same whatever its line, its number, its duration or its shard", () => {
+  assert.deepEqual(
+    failedTests(
+      [
+        "2026-12-09T04:05:35.1026739Z   \x1b[31m✘\x1b[39m   7 e2e/files.spec.mjs:51:3 › panel › opens (viewBox) (327ms)",
+        "  ✓   8 e2e/ok.spec.mjs:1:1 › passes (10ms)",
+        "     × is retried 31053ms (retry x2)",
+        " FAIL  test/lock.test.ts > server lock > refuses a second server",
+        " FAIL  test/lock.test.ts > server lock > refuses a second server",
+      ].join("\n"),
+    ),
+    [
+      "e2e/files.spec.mjs › panel › opens (viewBox)",
+      "test/lock.test.ts > server lock > refuses a second server",
+    ],
+  );
+  const last = night({ failed: { "e2e-full (1of4, 1/4)": cross(3, "a.spec.mjs:10:1", "a") } });
+  const tonight = night({ failed: { "e2e-full (2of3, 2/3)": cross(9, "a.spec.mjs:44:1", "a") } });
+  assert.deepEqual(compare(tonight, [last]).fresh, []);
+});
+
+it("tells new failures from old ones and from those that stopped, and is silent without new ones", () => {
+  const e2e = "e2e-full (1of4, 1/4)";
+  const a = cross(1, "a.spec.mjs:1:1", "a");
+  const b = cross(2, "b.spec.mjs:1:1", "b");
+  const last = night({ failed: { [e2e]: a } });
+  const more = compare(night({ failed: { [e2e]: `${a}\n${b}` } }), [last]);
+  assert.deepEqual(more, {
+    fresh: [{ group: "e2e-full", test: "e2e/b.spec.mjs › b" }],
+    still: [{ group: "e2e-full", test: "e2e/a.spec.mjs › a" }],
+    fixed: [],
+  });
+  const body = renderComparison(more, { html_url: "https://github.example/runs/1" });
+  assert.ok(body.indexOf("b.spec.mjs") < body.indexOf("a.spec.mjs"), "new failures come first");
+  assert.equal(decide("failure", { number: 7 }, more.fresh.length), "comment");
+
+  const same = compare(last, [last]);
+  assert.equal(decide("failure", { number: 7 }, same.fresh.length), "none");
+  assert.equal(decide("failure", undefined, same.fresh.length), "open");
+
+  const mended = compare(night({ green: [e2e] }), [last]);
+  assert.deepEqual(mended.fixed, more.still);
+});
+
+it("compares a job with the last night it ran, past the nights it found no runner", () => {
+  const macos = "full-ci / test-macos (rest)";
+  const red = night({ failed: { [macos]: " FAIL  test/a.test.ts > a" } });
+  const without = night({ missed: [macos] });
+  assert.deepEqual(unmatched(red, [without]), ["full-ci / test-macos (rest)"]);
+  assert.deepEqual(unmatched(red, [without, red]), []);
+  assert.deepEqual(compare(red, [without, red]).fresh, []);
+  assert.deepEqual(compare(without, [red]), { fresh: [], still: [], fixed: [] });
+});
+
+it("counts a failed job that names no test as a failure of its own", () => {
+  const build = "full-ci / typecheck";
+  const red = night({ failed: { [build]: "error TS2322: nope" } });
+  assert.equal(compare(red, [night({ green: [build] })]).fresh.length, 1);
+  assert.equal(compare(red, [red]).fresh.length, 0);
 });
 
 it("keeps a log excerpt short however many tests failed", () => {
