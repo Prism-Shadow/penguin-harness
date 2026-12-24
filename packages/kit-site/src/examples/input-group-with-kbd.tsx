@@ -22,13 +22,13 @@ export function InputGroupWithKbd() {
         <InputGroup>
           <InputGroupInput id="input-kbd-22" />
           <InputGroupAddon>
-            <Kbd>⌘K</Kbd>
+            <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
           </InputGroupAddon>
         </InputGroup>
         <InputGroup>
           <InputGroupInput id="input-kbd-23" />
           <InputGroupAddon align="inline-end">
-            <Kbd>⌘K</Kbd>
+            <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
           </InputGroupAddon>
         </InputGroup>
         <InputGroup>
