@@ -27,7 +27,6 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   expect(put.ok(), "put models").toBeTruthy();
 
   // The first window: an older text, which the account has.
-  const socket = await watchSocket(page);
   await page.goto(`${BASE}/chat`);
   const composer = page.getByPlaceholder(/输入消息/);
   const inBrowser = (key) => page.evaluate((k) => localStorage.getItem(k), key);
@@ -55,7 +54,6 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   await second.goto(`${BASE}/chat`, { waitUntil: "commit" });
   await read;
 
-  const saved = socket.nextAnswer((c) => c.method === "PATCH" && c.path === "/api/me/drafts");
   await composer.fill("older, hello");
   await page.waitForFunction((k) => localStorage.getItem(k)?.includes("hello"), draft);
   deliver();
@@ -63,7 +61,9 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   expect(await inBrowser(`penguin.orgCreateDraft.${userId}.arrived`)).toBe("{}");
 
   expect(await inBrowser(draft)).toContain("older, hello");
-  await saved;
+  await expect
+    .poll(async () => (await page.request.get(`${BASE}/api/me/drafts`)).text())
+    .toContain("older, hello");
   await page.reload();
   await expect(composer).toHaveValue("older, hello");
 });

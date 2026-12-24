@@ -19,9 +19,10 @@
  * makes "the account wins" safe offline, across a crash, and for a draft too large for the
  * account (which stays pending, and so stays in the one browser it was typed in).
  *
- * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL, and each has its own state. What another
- * window wrote after this one asked the account is newer than the answer, sent or not, so the
- * answer does not replace it. A window takes off the journal only what it sent itself.
+ * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL, and each has its own state. So when the
+ * account's answer arrives, a window leaves alone what the journal names by then (not sent yet)
+ * and what the cache holds differently from when it asked (perhaps sent already): both can be
+ * newer than the answer. It takes off the journal only what it sent itself.
  *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
@@ -144,11 +145,18 @@ function readJournal(userId: string): { prefs: PendingPref[]; drafts: string[] }
   }
 }
 
+/** Every unsent edit of this browser: this window's, and those its other windows noted. */
+function unsentEdits(s: SyncState): { prefs: Set<PendingPref>; drafts: Set<string> } {
+  const journal = readJournal(s.userId);
+  return {
+    prefs: new Set([...journal.prefs, ...s.prefs]),
+    drafts: new Set([...journal.drafts, ...s.drafts]),
+  };
+}
+
 /** Notes this window's pending edits and drops the `done` ones; other windows' entries stay. */
 function writeJournal(s: SyncState, done: readonly string[] = []): void {
-  const journal = readJournal(s.userId);
-  const prefs = new Set([...journal.prefs, ...s.prefs]);
-  const drafts = new Set([...journal.drafts, ...s.drafts]);
+  const { prefs, drafts } = unsentEdits(s);
   for (const name of done) {
     if (name.startsWith("p:")) prefs.delete(name.slice(2) as PendingPref);
     else drafts.delete(name.slice(2));
@@ -338,12 +346,13 @@ function adopt(
  * the image (the caller's wait bounds this like the reads).
  */
 function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<void> {
+  const unsent = unsentEdits(s).prefs;
   const plan = planPrefs(
     account,
     { getItem: rawGet },
     {
       importing: rawGet(PREFS_IMPORTED_KEY) === null,
-      pending: s.prefs,
+      pending: unsent,
     },
   );
   adopt(asked, plan.cache);
@@ -352,6 +361,8 @@ function applyPrefs(s: SyncState, account: UiPrefs, asked: AskedCache): Promise<
     rawSet(BACKGROUND_IMAGE_ID_KEY, null);
   }
   for (const field of plan.upload) {
+    // Another window's edit: that window sends it.
+    if (unsent.has(field) && !s.prefs.has(field)) continue;
     s.prefs.add(field);
     markEdit(s, `p:${field}`);
   }
@@ -377,13 +388,16 @@ async function fetchImage(s: SyncState, asked: AskedCache): Promise<void> {
 }
 
 function applyDrafts(s: SyncState, account: Record<string, unknown>, asked: AskedCache): void {
+  const unsent = unsentEdits(s).drafts;
   const plan = planDrafts(account, cachedEntries(), {
     userId: s.userId,
     importing: rawGet(draftsImportedKey(s.userId)) === null,
-    pending: s.drafts,
+    pending: unsent,
   });
   adopt(asked, plan.cache);
   for (const key of plan.upload) {
+    // Another window's edit: that window sends it.
+    if (unsent.has(key) && !s.drafts.has(key)) continue;
     s.drafts.add(key);
     markEdit(s, `d:${key}`);
   }

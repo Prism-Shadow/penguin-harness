@@ -22,8 +22,10 @@
  *   sign-in.
  * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
  *   typed, sent or chosen in one while the other still waits for the account's answer stays as it
- *   is and goes up, whether or not it went up before that answer came; a window whose edits
- *   arrived takes only those off the list, not the other's.
+ *   is and goes up once, whether or not it went up before that answer came, and also when it is
+ *   back to what it was before. Two windows that both ask on a first sign-in hand the browser's
+ *   own drafts and preferences over, and neither drops them. A window whose edits arrived takes
+ *   only those off the list, not the other's and not what was typed since.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
@@ -259,13 +261,13 @@ describe("two windows of one browser", () => {
   const windows: Array<{ stopAccountSync: () => void }> = [];
 
   /**
-   * An account over the fake wire. `hold` keeps back the answers to later reads under a path, as
-   * the account stood when asked, until the returned function is called.
+   * An account over the fake wire. `hold` keeps back the answers to later requests that begin
+   * so ("GET /api/me/"), as the account stood when asked, until the returned function is called.
    */
   function account(held: { prefs?: Record<string, unknown>; drafts?: Record<string, unknown> }) {
     const prefs = { ...held.prefs };
     const drafts = { ...held.drafts };
-    let holding: { path: string; until: Promise<void> } | null = null;
+    let holding: { request: string; until: Promise<void> } | null = null;
     const answerTo = (req: FetchRequest): Response => {
       if (req.path === "/api/me/background-image") {
         return json({ image: IMAGE, imageId: prefs.backgroundImageId });
@@ -282,7 +284,7 @@ describe("two windows of one browser", () => {
     };
     const { requests } = stubFetch(async (req) => {
       const answer = answerTo(req);
-      if (req.method === "GET" && holding !== null && req.path.startsWith(holding.path)) {
+      if (holding !== null && `${req.method} ${req.path}`.startsWith(holding.request)) {
         await holding.until;
       }
       return answer;
@@ -291,9 +293,9 @@ describe("two windows of one browser", () => {
       requests,
       prefs,
       drafts,
-      hold(path: string): () => void {
+      hold(request: string): () => void {
         let release = (): void => {};
-        holding = { path, until: new Promise((resolve) => (release = resolve)) };
+        holding = { request, until: new Promise((resolve) => (release = resolve)) };
         return () => {
           holding = null;
           release();
@@ -325,7 +327,7 @@ describe("two windows of one browser", () => {
     await first.startAccountSync("ann");
 
     const second = await openWindow();
-    const answer = server.hold("/api/me/");
+    const answer = server.hold("GET /api/me/");
     const opened = second.startAccountSync("ann");
     first.syncedStorage.setItem(DRAFT, text("hello"));
     first.syncedStorage.setItem(OTHER, text("newer"));
@@ -349,6 +351,51 @@ describe("two windows of one browser", () => {
     });
     expect(server.prefs.themeId).toBe("geek");
     expect(pending(store)).toBeNull();
+    // Each edit went up once, from the window it was made in.
+    const sent = server.requests.filter((r) => r.method !== "GET").map((r) => r.path);
+    expect(sent).toEqual(["/api/me/prefs", "/api/me/background-image", "/api/me/drafts"]);
+  });
+
+  it("keeps an edit that is back to what it was when the other window asked", async () => {
+    vi.useFakeTimers();
+    const store = stubLocalStorage(memoryStorage(signedInBefore));
+    const server = account({ prefs: { themeId: "modern" } });
+    const first = await openWindow();
+    await first.startAccountSync("ann");
+
+    Object.assign(server.prefs, { themeId: "geek" });
+    Object.assign(server.drafts, { "chat:p": { text: "hello" } });
+    const second = await openWindow();
+    const answer = server.hold("GET /api/me/");
+    const opened = second.startAccountSync("ann");
+    first.syncedStorage.setItem(DRAFT, text("hello"));
+    first.syncedStorage.removeItem(DRAFT);
+    first.writeCached("penguin.themeId", "geek");
+    first.writeCached("penguin.themeId", "modern");
+    answer();
+    await opened;
+    expect(store.getItem(DRAFT)).toBeNull();
+    expect(store.getItem("penguin.themeId")).toBe("modern");
+
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect(server.drafts).toEqual({ "chat:p": null });
+    expect(server.prefs.themeId).toBe("modern");
+  });
+
+  it("hands the browser's own values over when two windows sign in first together", async () => {
+    vi.useFakeTimers();
+    const store = stubLocalStorage(
+      memoryStorage({ [DRAFT]: text("from before"), "penguin.themeId": "geek" }),
+    );
+    const server = account({});
+    const answer = server.hold("GET /api/me/");
+    const both = [await openWindow(), await openWindow()].map((w) => w.startAccountSync("ann"));
+    answer();
+    await Promise.all(both);
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect(store.getItem(DRAFT)).toBe(text("from before"));
+    expect(server.drafts).toEqual({ "chat:p": { text: "from before" } });
+    expect(server.prefs).toEqual({ themeId: "geek" });
   });
 
   it("keeps a background image picked in one while the other fetches the account's", async () => {
@@ -359,7 +406,7 @@ describe("two windows of one browser", () => {
 
     server.prefs.backgroundImageId = "img-2";
     const second = await openWindow();
-    const answer = server.hold("/api/me/background-image");
+    const answer = server.hold("GET /api/me/background-image");
     const opened = second.startAccountSync("ann");
     await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
     first.writeCached("penguin.background.image", PICKED);
@@ -372,22 +419,34 @@ describe("two windows of one browser", () => {
   it("takes only its own edits off the list of unsent ones", async () => {
     vi.useFakeTimers();
     const store = stubLocalStorage(memoryStorage(signedInBefore));
-    account({});
+    const server = account({});
     const first = await openWindow();
     await first.startAccountSync("ann");
     const second = await openWindow();
     await second.startAccountSync("ann");
 
     first.syncedStorage.setItem(DRAFT, text("hello"));
+    first.writeCached("penguin.themeId", "geek");
+    second.syncedStorage.setItem(OTHER, text("rep"));
+    const unsent = { prefs: ["themeId"], drafts: ["chat:p", "session:s-1"] };
+    expect(pending(store)).toEqual(unsent);
+
+    // Typed on while its text is on the way: still unsent.
+    const answer = server.hold("PATCH");
+    const sent = second.flushAccountSync();
+    await vi.advanceTimersByTimeAsync(0);
     second.syncedStorage.setItem(OTHER, text("reply"));
-    expect(pending(store)).toEqual({ prefs: [], drafts: ["chat:p", "session:s-1"] });
+    answer();
+    await sent;
+    expect(pending(store)).toEqual(unsent);
     await second.flushAccountSync();
-    expect(pending(store)).toEqual({ prefs: [], drafts: ["chat:p"] });
+    expect(pending(store)).toEqual({ prefs: ["themeId"], drafts: ["chat:p"] });
 
     // The first window closes before it sent: the next one to open keeps the text.
     first.stopAccountSync();
     await (await openWindow()).startAccountSync("ann");
     expect(store.getItem(DRAFT)).toBe(text("hello"));
+    expect(store.getItem("penguin.themeId")).toBe("geek");
   });
 });
 
