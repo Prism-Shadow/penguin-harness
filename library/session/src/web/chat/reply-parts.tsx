@@ -12,9 +12,9 @@
  * - What needs the whole text gets it: find, a jump to a prompt, print and a copy that reaches over a
  *   spacer before they go on; select all, whose rest joins the selection in steps. The steps begin
  *   as Ctrl or Command goes down. A finished reply is drawn whole as soon as the page rests.
- * - The browser's own find gets the left out text as it was written, unseen in the spacer. A hit in
- *   it draws the rest, and the browser goes to the line. Words with a mark inside them (`a**b**`)
- *   are not found that way until the reader has been there.
+ * - The browser's own find gets the left out text, unseen in the spacer, without the marks of bold
+ *   and code, which are not there either once it is drawn. A hit in it draws the rest, and the
+ *   browser goes to the line.
  * - What is drawn takes its true room from the spacer it stood in for, before the frame is painted:
  *   the text after it stays where it is, and so does the scrollbar.
  */
@@ -23,6 +23,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -35,6 +36,13 @@ import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
 type Blocks = Parameters<LeftOut>[0];
+
+/** How the transcript around a reply follows its end. */
+export interface TranscriptFollowing {
+  isFollowing: () => boolean;
+  /** The view was moved to keep the text on the screen still: that was not the reader. */
+  placed: () => void;
+}
 
 /** What a reply measured when its conversation was left. */
 export interface ReplyRooms {
@@ -80,7 +88,7 @@ function FoundText({ text, onFound }: { text: string; onFound: () => void }) {
   }, []);
   return (
     <div ref={ref} data-reply-left-out="" className="absolute inset-x-0 top-0">
-      {text}
+      {useMemo(() => text.replace(/[*`]+|~~/g, ""), [text])}
     </div>
   );
 }
@@ -99,7 +107,7 @@ export function useReplyParts({
   /** Whether the reply was there already and may be drawn in part. */
   opening: boolean;
   streaming: boolean;
-  following: (() => boolean) | null;
+  following: TranscriptFollowing | null;
   left: ReplyRooms | undefined;
   leave: (rooms: ReplyRooms) => void;
 }): Pick<MarkdownOptions, "leftOut" | "blockRoots"> {
@@ -111,8 +119,8 @@ export function useReplyParts({
   /** Null until the blocks are known. */
   const [gaps, setGaps] = useState<readonly Gap[] | null>(opening ? null : []);
   const gapsRef = useRef<readonly Gap[]>([]);
-  /** The element after a gap, and where it is to stand, down from the reply's top. */
-  const holdRef = useRef<{ el: Element | null; at: number; gap: Gap } | null>(null);
+  /** What follows a gap (by itself what follows its spacer), and where it is to stand, down from the reply's top. */
+  const holdRef = useRef<{ el?: Element; at: number; gap: Gap }[]>([]);
 
   const roomOf = useCallback((i: number) => {
     const known = rooms.current[i];
@@ -142,7 +150,7 @@ export function useReplyParts({
     const screen = transcriptViewport();
     let from = length;
     let to = length;
-    if (following?.() === true) {
+    if (following?.isFollowing() === true) {
       for (let px = 0; from > 0 && px < screen * OPENING;) px += roomOf(--from);
     } else {
       if (left === undefined) return [];
@@ -158,7 +166,7 @@ export function useReplyParts({
     const out: Gap[] = [];
     if (from > 1) out.push({ from: 0, to: from, px: roomFrom(0, from) });
     if (to < length - 1) out.push({ from: to, to: length, px: roomFrom(to, length) });
-    if (out[0]?.from === 0) holdRef.current = { el: null, at: out[0].px, gap: out[0] };
+    if (out[0]?.from === 0) holdRef.current = [{ at: out[0].px, gap: out[0] }];
     return out;
   }, [following, left, roomOf, roomFrom]);
 
@@ -204,27 +212,49 @@ export function useReplyParts({
     [gaps, openAt],
   );
 
-  // What was drawn takes its room from what is left of its gap.
+  // What was drawn takes its room from what is left of its gap. The spacer has no margin, and what
+  // follows it may: so it is measured by where that stands.
   useLayoutEffect(() => {
-    const hold = holdRef.current;
+    const holds = holdRef.current;
     const el = host.current;
-    if (hold === null || el === null) return;
-    holdRef.current = null;
-    const index = gapsRef.current.indexOf(hold.gap);
-    const spacer = el.querySelectorAll<HTMLElement>(`:scope > ${SPACER}`)[index];
-    const after = hold.el ?? spacer?.nextElementSibling;
-    if (!spacer || !after?.isConnected) return;
-    const off = after.getBoundingClientRect().top - el.getBoundingClientRect().top - hold.at;
-    if (Math.abs(off) < 1 / 64) return;
-    hold.gap.px = Math.max(0, hold.gap.px - off);
-    spacer.style.height = `${hold.gap.px}px`;
+    if (holds.length === 0 || el === null) return;
+    holdRef.current = [];
+    const spacers = el.querySelectorAll<HTMLElement>(`:scope > ${SPACER}`);
+    for (const { el: held, at, gap } of holds) {
+      const spacer = spacers[gapsRef.current.indexOf(gap)];
+      const after = held ?? spacer?.nextElementSibling;
+      if (!spacer || !after?.isConnected) continue;
+      const off = after.getBoundingClientRect().top - el.getBoundingClientRect().top - at;
+      if (Math.abs(off) < 1 / 64) continue;
+      gap.px = Math.max(0, gap.px - off);
+      spacer.style.height = `${gap.px}px`;
+    }
   });
 
+  /**
+   * Draws all but `next`. Where a gap has gone, its rooms can have been wrong by some px: the text
+   * that follows it stays on the screen where it is.
+   */
+  const drawBut = useCallback(
+    (next: readonly Gap[], spacer: Element | null | undefined) => {
+      const scroller = host.current?.closest(VIEWPORT);
+      const after = spacer?.nextElementSibling;
+      const was = after?.getBoundingClientRect().top;
+      gapsRef.current = next;
+      flushSync(() => setGaps(next));
+      if (!scroller || !after?.isConnected || was === undefined) return;
+      if (was >= scroller.getBoundingClientRect().bottom) return;
+      const off = after.getBoundingClientRect().top - was;
+      if (Math.abs(off) < 1) return;
+      scroller.scrollTop += off;
+      following?.placed();
+    },
+    [host, following],
+  );
   const drawAll = useCallback(() => {
     if (gapsRef.current.length === 0) return;
-    gapsRef.current = [];
-    flushSync(() => setGaps([]));
-  }, []);
+    drawBut([], host.current?.querySelector(`:scope > ${SPACER}`));
+  }, [host, drawBut]);
 
   drawAllRef.current = drawAll;
   showRef.current = (gap) => {
@@ -282,17 +312,14 @@ export function useReplyParts({
       const { over, under } = splitGap(gap, from, to, roomOf);
       const next = list.flatMap((g) => (g === gap ? [over, under].filter((p) => p !== null) : [g]));
       const after = spacers[index]!.nextElementSibling;
+      const { top } = el.getBoundingClientRect();
       const rest = under ?? over;
-      holdRef.current =
-        rest !== null && after !== null
-          ? {
-              el: after,
-              at: after.getBoundingClientRect().top - el.getBoundingClientRect().top,
-              gap: rest,
-            }
-          : null;
-      gapsRef.current = next;
-      flushSync(() => setGaps(next));
+      holdRef.current = [];
+      if (over !== null && under !== null)
+        holdRef.current.push({ at: box.top - top + over.px, gap: over });
+      if (rest !== null && after !== null)
+        holdRef.current.push({ el: after, at: after.getBoundingClientRect().top - top, gap: rest });
+      drawBut(next, spacers[index]);
       if (isInView) return true;
       const took = performance.now() - began;
       charsRef.current = Math.min(
@@ -301,7 +328,7 @@ export function useReplyParts({
       );
       return true;
     },
-    [host, roomOf],
+    [host, roomOf, drawBut],
   );
 
   const partly = opening && (gaps === null || gaps.length > 0);
@@ -317,7 +344,7 @@ export function useReplyParts({
       const isRushing = now - rushed < RUSH_MS;
       const reach = isWaited.current
         ? Infinity
-        : isRushing || following?.() === true
+        : isRushing || following?.isFollowing() === true
           ? 0
           : scroller.clientHeight;
       if (draw(reach) || isRushing) look();
@@ -425,10 +452,14 @@ export function useReplyParts({
       if (refused > 0) console.warn(`[reply] ${refused} of ${tops.length} heights not kept`);
       const now = lookOf(el);
       const kept = now === lookRef.current ? rooms.current : [];
-      for (const gap of gapsRef.current)
-        roomsInGap(gap, kept, (i) => guess(blocksRef.current[i]!)).forEach((room, i) => {
+      for (const gap of gapsRef.current) {
+        // With the margin of what follows it, which the spacer's own height has not.
+        const over = tops[gap.from];
+        const px = over === undefined ? gap.px : (tops[gap.to] ?? box.height) - over;
+        roomsInGap({ ...gap, px }, kept, (i) => guess(blocksRef.current[i]!)).forEach((room, i) => {
           known[gap.from + i] = room;
         });
+      }
       leaveRef.current({
         look: now,
         rooms: known.map((room, i) => room ?? kept[i]),

@@ -321,7 +321,7 @@ export function holdPlace(
   };
 }
 
-function metricsOf(el: ScrollContainer): ScrollMetrics {
+export function metricsOf(el: ScrollContainer): ScrollMetrics {
   return {
     scrollTop: el.scrollTop,
     scrollHeight: el.scrollHeight,

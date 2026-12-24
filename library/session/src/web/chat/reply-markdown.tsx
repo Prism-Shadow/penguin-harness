@@ -19,7 +19,7 @@ import {
   useStreamStyle,
 } from "@prismshadow/penguin-ui";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
-import { useReplyParts } from "./reply-parts";
+import { useReplyParts, type TranscriptFollowing } from "./reply-parts";
 import {
   ensureSessionUiSnapshot,
   readRowDisclosure,
@@ -39,8 +39,8 @@ type BlockPluginsCache = Map<
  */
 export const TranscriptPaintedContext = createContext<RefObject<boolean> | null>(null);
 
-/** Whether the transcript around a reply keeps to its end. Null outside a MessageStream. */
-export const TranscriptFollowingContext = createContext<(() => boolean) | null>(null);
+/** The transcript around a reply. Null outside a MessageStream. */
+export const TranscriptFollowingContext = createContext<TranscriptFollowing | null>(null);
 
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({

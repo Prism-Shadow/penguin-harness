@@ -82,6 +82,7 @@ import {
   fillUpToPixel,
   followToBottom,
   holdPlace,
+  metricsOf,
   placeOf,
   scrolledPlace,
   stickToBottom,
@@ -915,6 +916,15 @@ export const MessageStream = memo(function MessageStream({
   const isFollowing = useCallback(
     () => followRef.current?.snaps === true && !returningRef.current,
     [],
+  );
+  const following = useMemo(
+    () => ({
+      isFollowing,
+      placed: () => {
+        if (scrollRef.current) followRef.current?.placed(metricsOf(scrollRef.current));
+      },
+    }),
+    [isFollowing],
   );
   const wayToEnd = useCallback(() => {
     const el = scrollRef.current;
@@ -1924,18 +1934,18 @@ export const MessageStream = memo(function MessageStream({
             <FindRevealContext.Provider value={revealedForFind}>
               <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                 <TranscriptPaintedContext.Provider value={paintedRef}>
-                  <TranscriptFollowingContext.Provider value={isFollowing}>
-                  <EnterRefContext.Provider value={enterContextValue}>
-                    <VirtualScrollContext.Provider value={virtualScrollValue}>
-                      <ReplyTableRule>
-                        <WayToEndContext.Provider value={wayToEnd}>
-                          <MessageItems items={items} ctx={ctx} />
-                        </WayToEndContext.Provider>
-                      </ReplyTableRule>
-                      {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
-                      <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
-                    </VirtualScrollContext.Provider>
-                  </EnterRefContext.Provider>
+                  <TranscriptFollowingContext.Provider value={following}>
+                    <EnterRefContext.Provider value={enterContextValue}>
+                      <VirtualScrollContext.Provider value={virtualScrollValue}>
+                        <ReplyTableRule>
+                          <WayToEndContext.Provider value={wayToEnd}>
+                            <MessageItems items={items} ctx={ctx} />
+                          </WayToEndContext.Provider>
+                        </ReplyTableRule>
+                        {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                        <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
+                      </VirtualScrollContext.Provider>
+                    </EnterRefContext.Provider>
                   </TranscriptFollowingContext.Provider>
                 </TranscriptPaintedContext.Provider>
               </ElidedBodiesContext.Provider>
