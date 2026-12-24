@@ -60,14 +60,14 @@ function Review({ openSubPage, kept, foot }: SettingsPageProps) {
   );
 }
 
-function contribute() {
+function contribute(category = "conversations") {
   setContributedSections([
     {
       from: "AcmeWeb",
       data: {
         key: "acme",
         group: "personal",
-        category: "conversations",
+        category,
         visibility: "everyone",
         icon: "hardDrive",
         order: 0,
@@ -172,6 +172,16 @@ describe("a contributed page's sub-page", () => {
     setServerModuleGates(new Map([["AcmeWeb", ["acme"]]]));
     await open(REVIEW);
     expect(here()).toBe(REVIEW);
+    expect(title()).toBeUndefined();
+    await run(() => setRunningServerModules(["acme"]));
+    await waitFor(() => title() === "Acme review");
+  });
+
+  it("waits for its module on a page that has sub-pages of its own", async () => {
+    contribute("sandbox");
+    setServerModuleGates(new Map([["AcmeWeb", ["acme"]]]));
+    await open("/settings/access/acme/review");
+    expect(here()).toBe("/settings/access/acme/review");
     expect(title()).toBeUndefined();
     await run(() => setRunningServerModules(["acme"]));
     await waitFor(() => title() === "Acme review");
