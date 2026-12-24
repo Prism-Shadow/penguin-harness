@@ -25,7 +25,7 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
   await page.getByRole("menuitem", { name: /^自己填写/ }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("做什么").fill("把昨天的构建结果列出来");
-  await expect(form.getByText(/^下次 (今天|明天) 09:00$/)).toBeVisible();
+  await expect(form.getByText(/^下次 (今天|明天) 9:00$/)).toBeVisible();
 
   const repeat = async (name) => {
     await form.getByRole("combobox", { name: "什么时候" }).click();
@@ -51,5 +51,5 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
   expect(schedules[0]).toMatchObject({ period: "1d", days: ["mon", "tue", "thu", "fri"] });
   expect(schedules[0].startAt).toMatch(/T09:00:00\+08:00$/);
   await expect(page.getByText("把昨天的构建结果列出来")).toBeVisible();
-  await expect(page.getByText(/^每周一、周二、周四、周五 09:00 · 下次 /)).toBeVisible();
+  await expect(page.getByText(/^每周一、周二、周四、周五 9:00 · 下次 /)).toBeVisible();
 });

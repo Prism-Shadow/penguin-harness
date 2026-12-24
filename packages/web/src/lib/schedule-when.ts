@@ -50,14 +50,20 @@ const dayOf = (d: Date): ScheduleDay => FROM_SUNDAY[d.getDay()]!;
 const inWeek = (days: readonly ScheduleDay[]) => WEEK_DAYS.filter((day) => days.includes(day));
 const isWorkWeek = (days: readonly ScheduleDay[]) => inWeek(days).join() === WORK_DAYS.join();
 
-/** Local wall-clock `HH:mm`. */
-const clockTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** The time as the kit's time field shows it, so the field and the sentence agree: 9:00, 9:00 AM. */
+const clockTime = (d: Date, locale: Locale) =>
+  new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : "en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(d);
 
 /** An instant as the pickers write it, on the reader's clock; "" for none or an unreadable one. */
 export function toLocalInput(iso: string | undefined): string {
   if (iso === undefined) return "";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : `${localYmd(d)}T${clockTime(d)}`;
+  return Number.isNaN(d.getTime())
+    ? ""
+    : `${localYmd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** A picker's value as an instant that keeps the reader's offset, which `days` are counted at. */
@@ -187,12 +193,12 @@ export function weekdayName(day: ScheduleDay, locale: Locale, width?: "narrow" |
   }).format(new Date(2026, 0, 4 + FROM_SUNDAY.indexOf(day)));
 }
 
-/** An instant relative to today: "today 10:00", "tomorrow 10:00", else its date, with the year only when it differs from today's. */
+/** An instant relative to today: "今天 10:00", "tomorrow 10:00 AM", else its date, with the year only when it differs from today's. */
 export function describeInstant(iso: string, locale: Locale, now: Date): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const h = S.schedule.human;
-  const time = clockTime(d);
+  const time = clockTime(d, locale);
   const day = localYmd(d);
   if (day === localYmd(now)) return h.today(time);
   if (day === localYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)))
@@ -204,7 +210,7 @@ export function describeInstant(iso: string, locale: Locale, now: Date): string 
 }
 
 /**
- * How often, in everyday words: "每天 09:00", "每个工作日 09:00", "Every Monday at 09:00", "Every 30
+ * How often, in everyday words: "每天 9:00", "每个工作日 9:00", "Every Monday at 9:00 AM", "Every 30
  * minutes"; a one-off task says when. Anchored on the NEXT run where the server named one, not on
  * `startAt`: the server steps in fixed milliseconds, so past a change of the clocks a daily task
  * runs an hour off its first time, and the words would contradict the next run beside them. A
@@ -221,7 +227,7 @@ export function describeRepeat(
   const minutes = periodMinutes(period);
   const anchor = new Date(stored.nextFireAt ?? stored.startAt);
   if (minutes === null || Number.isNaN(anchor.getTime())) return period;
-  const time = clockTime(anchor);
+  const time = clockTime(anchor, locale);
   const days = daysHere(stored.startAt, stored.days ?? []);
   if (isWorkWeek(days)) return h.everyWorkday(time);
   if (days.length > 0)

@@ -14,14 +14,14 @@ const daily = { status: "active" as const, period: "1d", startAt: at(1, 8) };
 
 it("ends with the next run of a repeating task", () => {
   expect(describeSchedule({ ...daily, nextFireAt: at(3, 8) }, "zh", NOW)).toBe(
-    "每天 08:00 · 下次 明天 08:00",
+    "每天 8:00 · 下次 明天 8:00",
   );
 });
 
 it("takes the time from the next run, so the line cannot contradict itself", () => {
   // The server steps in fixed milliseconds: past a change of the clocks the hour is another one.
   expect(describeSchedule({ ...daily, nextFireAt: at(3, 9) }, "zh", NOW)).toBe(
-    "每天 09:00 · 下次 明天 09:00",
+    "每天 9:00 · 下次 明天 9:00",
   );
 });
 
@@ -32,7 +32,7 @@ it("says a one-off's time once", () => {
 
 it("leaves the next run out of a task that is off; its state is the row's own word", () => {
   expect(describeSchedule({ ...daily, status: "disabled", nextFireAt: at(3, 8) }, "zh", NOW)).toBe(
-    "每天 08:00",
+    "每天 8:00",
   );
-  expect(describeSchedule({ ...daily, status: "expired" }, "zh", NOW)).toBe("每天 08:00");
+  expect(describeSchedule({ ...daily, status: "expired" }, "zh", NOW)).toBe("每天 8:00");
 });

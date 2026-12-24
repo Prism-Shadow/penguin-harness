@@ -23,11 +23,11 @@ The panel is one of the side panels of the chat page. It is available once the c
 
 The panel lists the tasks bound to **This chat** first, then the agent's other tasks: those that open a new conversation each time, or post to another one. The next to run comes first. From 10 tasks on, a search box and filters appear: the search box matches a task's file name and its prompt, and the filters are **All**, **Active** and **Paused**. Tasks that are done, missed or past their end time leave the list; see [Finished tasks are archived](#finished-tasks-are-archived). Each row shows what the task does (the first line of its prompt) and its schedule in plain words; a state is named only when the task is not active. Pointing at a task shows its whole prompt and its last run. A schedule reads, for example:
 
-- "Every day at 08:00 · Next: tomorrow 08:00"
+- "Every day at 8:00 AM · Next: tomorrow 8:00 AM"
 - "Every 30 minutes"
-- "Every weekday at 09:00"
-- "Every Monday and Friday at 09:00"
-- "One-off · Sep 3, 10:00"
+- "Every weekday at 9:00 AM"
+- "Every Monday and Friday at 9:00 AM"
+- "One-off · Sep 3, 10:00 AM"
 
 When a task fires while the conversation is still working, its prompt waits and is sent once the conversation is idle. Until then, the row carries a **Queued** badge. A task queues at most one run: further fire times during the wait do not stack up.
 
