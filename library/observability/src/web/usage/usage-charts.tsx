@@ -22,9 +22,10 @@
  * plot, not in Recharts' box, so it may wrap to any number of lines without meeting the dates.
  */
 import { useCallback, useMemo, useState, type CSSProperties } from "react";
-import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+import { CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
+  ChartBar,
   ChartContainer,
   ChartKey,
   ChartTooltip,
@@ -61,7 +62,7 @@ import {
   formatRate,
   rateAxis,
 } from "./chart-parts";
-import { PointedLine, StackedBars } from "./chart-marks";
+import { PointedLine } from "./chart-marks";
 
 export { Empty } from "./chart-parts";
 
@@ -148,6 +149,15 @@ export function bucketAxis(granularity: UsageGranularity, locale: "zh" | "en") {
     />
   );
 }
+
+/** The corners of a stack's topmost bar. */
+const TOP_RADIUS: [number, number, number, number] = [3, 3, 0, 0];
+
+/** The room a bar takes of its bucket: more where there are many, so they still read as bars. */
+const barRoom = (buckets: number) => ({
+  barCategoryGap: buckets > 14 ? "10%" : "20%",
+  maxBarSize: 96,
+});
 
 /** The chart frame: the kit container at the usage charts' height. */
 // The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
@@ -275,6 +285,7 @@ export function RequestsChart({
             aria-label={label}
             data={rows}
             margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+            {...barRoom(buckets.length)}
           >
             <CartesianGrid vertical={false} />
             {bucketAxis(granularity, locale)}
@@ -295,12 +306,10 @@ export function RequestsChart({
                     })}
               tickLine={false}
               axisLine={false}
-              includeHidden
             />
             {rated && rateAxis()}
             {axisBreaks(buckets, breaks)}
             <ChartTooltip
-              includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
                 <BucketTooltip
@@ -334,28 +343,21 @@ export function RequestsChart({
                 />
               }
             />
-            {/* Stacked request bars, bottom-up in list order; only the top of a stack rounds. */}
-            {drawn.map((e, si) => (
-              <Bar
-                key={`req${si}`}
-                dataKey={`req${si}`}
-                name={e.label}
-                stackId="entities"
-                fill={entityColor(e, si)}
-                hide
-              />
-            ))}
             <g className="usage-marks">
-              <StackedBars
-                rows={rows}
-                series={drawn.map((e, si) => ({
-                  key: `req${si}`,
-                  color: entityColor(e, si),
-                  opacity: barOpacity(`req${si}`),
-                }))}
-                onEnter={handleEnter}
-                onLeave={handleLeave}
-              />
+              {/* Bottom-up in list order; only the top of a stack rounds. */}
+              {drawn.map((e, si) => (
+                <ChartBar
+                  key={`req${si}`}
+                  dataKey={`req${si}`}
+                  name={e.label}
+                  stackId="entities"
+                  fill={entityColor(e, si)}
+                  fillOpacity={barOpacity(`req${si}`)}
+                  radius={si === drawn.length - 1 ? TOP_RADIUS : 0}
+                  onMouseEnter={() => handleEnter(`req${si}`)}
+                  onMouseLeave={() => handleLeave(`req${si}`)}
+                />
+              ))}
               {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
@@ -485,6 +487,7 @@ export function TokenBarChart({
             aria-label={label}
             data={rows}
             margin={{ top: 8, right: 0, bottom: 0, left: 0 }}
+            {...barRoom(buckets.length)}
           >
             <CartesianGrid vertical={false} />
             {bucketAxis(granularity, locale)}
@@ -493,12 +496,10 @@ export function TokenBarChart({
               tickLine={false}
               axisLine={false}
               width={44}
-              includeHidden
             />
             {rateAxis()}
             {axisBreaks(buckets, breaks)}
             <ChartTooltip
-              includeHidden
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}
               content={
                 <BucketTooltip
@@ -531,27 +532,20 @@ export function TokenBarChart({
                 />
               }
             />
-            {TOKEN_KEYS.map((k) => (
-              <Bar
-                key={k}
-                dataKey={k}
-                name={bucketLabel(k)}
-                stackId="tokens"
-                fill={TOKEN_COLOR[k]}
-                hide
-              />
-            ))}
             <g className="usage-marks">
-              <StackedBars
-                rows={rows}
-                series={TOKEN_KEYS.map((k) => ({
-                  key: k,
-                  color: TOKEN_COLOR[k],
-                  opacity: barOpacity(k),
-                }))}
-                onEnter={handleEnter}
-                onLeave={handleLeave}
-              />
+              {TOKEN_KEYS.map((k, i) => (
+                <ChartBar
+                  key={k}
+                  dataKey={k}
+                  name={bucketLabel(k)}
+                  stackId="tokens"
+                  fill={TOKEN_COLOR[k]}
+                  fillOpacity={barOpacity(k)}
+                  radius={i === TOKEN_KEYS.length - 1 ? TOP_RADIUS : 0}
+                  onMouseEnter={() => handleEnter(k)}
+                  onMouseLeave={() => handleLeave(k)}
+                />
+              ))}
               {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
               <PointedLine
                 buckets={buckets}
