@@ -97,6 +97,7 @@ import type {
   WorkbenchVersion,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -576,6 +577,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(res.status, await res.clone().text()).toBe(200);
     return (await res.json()) as AppCenterResponse;
   };
+  const shortcutsOf = async (client: typeof owner) => (await appCenter(client)).shortcuts;
   const shortcuts = async (): Promise<AppCenterShortcut[]> => (await appCenter()).shortcuts;
   const ids = async () => (await shortcuts()).map((s) => `${s.agentId}/${s.workbenchId}`);
   const shortcutOf = async (agentId: string, workbenchId: string) =>
@@ -813,6 +815,38 @@ describe("the App Center", { timeout: 30_000 }, () => {
       expect(await ids()).not.toContain(`${AGENT}/${id}`);
     },
   );
+
+  it("has the compiler ready for a viewer who may open an app next, and for nobody else", async () => {
+    const asked = vi.spyOn(WorkbenchService.prototype, "expectOpening");
+    try {
+      const list = `/api/projects/${PROJECT}/app-center`;
+      const opened = await owner.get(`${list}?opening`);
+      const { shortcuts } = (await opened.json()) as AppCenterResponse;
+      expect(asked.mock.calls).toEqual([[PROJECT, shortcuts]]);
+      expect(await shortcutsOf(owner)).toEqual(shortcuts);
+      await owner.get(`${list}/hidden`);
+      expect((await stranger.get(`${list}?opening`)).status).toBe(404);
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      const service = asked.mock.contexts[0] as unknown as {
+        builds: { warm(apps: { agentDir: string; id: string }[]): Promise<void> };
+      };
+      const warm = vi.spyOn(service.builds, "warm");
+      const apps = shortcuts.filter((app) => app.agentId === RECEIPTS);
+      asked.mock.contexts[0]!.expectOpening(PROJECT, apps);
+      expect(warm.mock.calls[0]![0].map((app) => app.id)).toEqual(apps.map((a) => a.workbenchId));
+      expect(warm.mock.calls[0]![0][0]!.agentDir).toBe(
+        path.dirname(agentStateDir(t.root, PROJECT, RECEIPTS)),
+      );
+      // Loaded once in this server, if only to fail: what opening one takes is known.
+      await owner.get(`/api/projects/${PROJECT}/agents/${RECEIPTS}/workbenches`);
+      asked.mock.contexts[0]!.expectOpening(PROJECT, apps);
+      expect(warm).toHaveBeenCalledTimes(1);
+      warm.mockRestore();
+    } finally {
+      asked.mockRestore();
+    }
+  });
 
   it("refuses the list to a user outside the Project", async () => {
     expect((await stranger.get(`/api/projects/${PROJECT}/app-center`)).status).toBe(404);
