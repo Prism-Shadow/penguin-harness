@@ -6,10 +6,10 @@
  *   node scripts/prebuild-workbenches.mjs <server.js> <web dist>
  *
  * It starts that server on a new data root and has it load every app its Agents come with. The server
- * writes what it compiled (library/workbench/src/builds.ts) into `workbench-builds/` beside
- * `<server.js>`, where it looks for it when it runs from the installed app. Its code is part of the
- * key, so this runs last: after any change of the file the output fits no more, and is not used.
- * An app that does not load, or is not written, stops the packing.
+ * writes what it compiled (library/workbench/src/builds.ts) aside; once all of it is there it goes
+ * into `workbench-builds/` beside `<server.js>`, where the installed app's server looks for it. That
+ * file is part of the key, so this runs last: after any change of it the output fits no more, and is
+ * not used. An app that does not load, or is not written, stops the packing.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -27,6 +27,7 @@ fs.rmSync(out, { recursive: true, force: true });
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-prebuild-"));
 const home = path.join(root, "home");
 fs.mkdirSync(home);
+const packed = path.join(root, "packed");
 const port = await new Promise((resolve, reject) => {
   const probe = net.createServer().once("error", reject);
   probe.listen(0, "127.0.0.1", () => {
@@ -47,13 +48,20 @@ const server = spawn(process.execPath, [serverFile], {
     PENGUIN_SEED_ADMIN_PASSWORD: password,
     HOST: "127.0.0.1",
     PORT: String(port),
-    PENGUIN_PACK_WORKBENCHES_INTO: out,
+    PENGUIN_PACK_WORKBENCHES_INTO: packed,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
 let log = "";
 for (const stream of [server.stdout, server.stderr]) stream.on("data", (text) => (log += text));
 const exited = new Promise((resolve) => server.once("exit", resolve));
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    server.kill("SIGKILL");
+    fs.rmSync(root, { recursive: true, force: true });
+    process.exit(1);
+  });
+}
 
 const base = `http://localhost:${port}`;
 const headers = { "content-type": "application/json", origin: base };
@@ -92,19 +100,18 @@ try {
       apps.push(app.id);
     }
   }
-  const files = fs.existsSync(out) ? fs.readdirSync(out) : [];
+  const files = fs.existsSync(packed) ? fs.readdirSync(packed) : [];
   if (apps.length === 0 || files.length !== apps.length) {
     throw new Error(`${files.length} of ${apps.length} apps were written (${apps.join(", ")})`);
   }
-  const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(out, name)).size, 0);
+  const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(packed, name)).size, 0);
+  fs.cpSync(packed, out, { recursive: true });
   const seconds = Math.round(performance.now() / 1000);
   console.log(
     `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s`,
   );
 } catch (err) {
   console.error(`[prebuild-workbenches] ${err.message}\n${log.split("\n").slice(-30).join("\n")}`);
-  // Nothing half-made ships.
-  fs.rmSync(out, { recursive: true, force: true });
   process.exitCode = 1;
 } finally {
   if (server.exitCode === null) server.kill("SIGTERM");
