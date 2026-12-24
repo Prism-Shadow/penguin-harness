@@ -27,6 +27,12 @@ describe("the list's parts", () => {
     expect(split()).toEqual({ usable: ["c", "a"], open: ["d"], rest: ["b", "e"] });
   });
 
+  it("doesn't fold away one alone", () => {
+    const none = { usable: () => false, favourite: () => false, searching: false };
+    expect(providerSections(["a", "b"], none)).toEqual({ usable: [], open: [], rest: ["a", "b"] });
+    expect(providerSections(["b"], none)).toEqual({ usable: [], open: ["b"], rest: [] });
+  });
+
   it("folds nothing away while a search runs", () => {
     expect(split(true)).toEqual({ usable: ["c", "a"], open: ["d", "b", "e"], rest: [] });
   });

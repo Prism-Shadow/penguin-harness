@@ -37,6 +37,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
   InfoPopover,
   InsetGroup,
   InsetGroupContent,
@@ -143,8 +147,33 @@ export interface DefaultModelSection {
   rows: readonly DefaultModelRow[];
 }
 
-/** Each section as an InsetGroup, a row for each default; a section with no rows is left out. */
+/**
+ * Each section as an InsetGroup, a row for each default; a section with no rows is left out. Where
+ * nothing can serve any of them, that is said once in place of the rows.
+ */
 export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
+  const rows = sections.flatMap((section) => section.rows);
+  if (rows.length > 0 && rows.every((row) => row.empty !== undefined)) {
+    const action = rows.find((row) => row.empty?.action)?.empty?.action;
+    return (
+      <InsetGroup>
+        <InsetGroupContent>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{S.defaultModels.nothing}</EmptyTitle>
+            </EmptyHeader>
+            {action && (
+              <EmptyContent>
+                <Button size="sm" variant="outline" onClick={action.onClick}>
+                  {action.label}
+                </Button>
+              </EmptyContent>
+            )}
+          </Empty>
+        </InsetGroupContent>
+      </InsetGroup>
+    );
+  }
   return (
     <div className="flex flex-col gap-6">
       {sections

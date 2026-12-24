@@ -87,6 +87,8 @@ export const zh = {
     chatHint: "新建对话时使用",
     /** A row nothing can serve, and where it sends the reader. */
     empty: "连接一个提供这类模型的 Provider",
+    /** In place of all rows, when nothing can serve any of them. */
+    nothing: "连接一个 Provider 后可以在这里选择",
     emptyAction: "前往模型库",
     choose: "选择模型",
     /** Under a default nothing is chosen for: what doesn't work until it is. By binding key. */

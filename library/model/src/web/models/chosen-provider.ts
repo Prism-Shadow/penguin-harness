@@ -65,10 +65,12 @@ export function providerSections<T>(
 ): ProviderSections<T> {
   const first = (list: T[]) => [...list.filter(favourite), ...list.filter((g) => !favourite(g))];
   const not = groups.filter((g) => !usable(g));
+  // A fold with one entry in it would take that entry's own line.
+  const all = searching || not.filter((g) => !favourite(g)).length < 2;
   return {
     usable: first(groups.filter(usable)),
-    open: searching ? first(not) : not.filter(favourite),
-    rest: searching ? [] : not.filter((g) => !favourite(g)),
+    open: all ? first(not) : not.filter(favourite),
+    rest: all ? [] : not.filter((g) => !favourite(g)),
   };
 }
 

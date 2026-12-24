@@ -78,6 +78,7 @@ export const en: Strings = {
     chatModel: "Default chat model",
     chatHint: "Used for new chats",
     empty: "Connect a provider that offers this kind of model",
+    nothing: "Connect a provider, then choose here",
     emptyAction: "Go to Models",
     choose: "Choose a model",
     /** Under a default nothing is chosen for: what doesn't work until it is. By binding key. */

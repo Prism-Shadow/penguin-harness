@@ -69,9 +69,11 @@ export function ProviderList({
           <ProviderMark id={id} label={label} />
           <span>{label}</span>
         </SidebarMenuButton>
-        <SidebarMenuBadge aria-label={S.models.modelCount(group.rows.length)}>
-          {group.rows.length}
-        </SidebarMenuBadge>
+        {group.rows.length > 0 && (
+          <SidebarMenuBadge aria-label={S.models.modelCount(group.rows.length)}>
+            {group.rows.length}
+          </SidebarMenuBadge>
+        )}
         {drag.drop && <SortableDropLine edge={drag.drop} />}
       </SidebarMenuItem>
     );

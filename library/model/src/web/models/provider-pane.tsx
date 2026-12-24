@@ -85,7 +85,7 @@ export function ProviderPane({
   return (
     <section data-provider={provider.id} className="flex flex-col gap-4">
       <InsetGroupHeader>
-        <div className="min-w-0">
+        <div>
           <InsetGroupLabel className="flex items-center gap-2">
             <ProviderMark id={provider.id} label={provider.label} />
             <Truncate>{provider.label}</Truncate>

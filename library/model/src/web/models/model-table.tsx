@@ -141,7 +141,9 @@ export function ModelTable({
               {[S.models.columns.input, S.models.bucketOutput].map((bucket) => (
                 <TableHead key={bucket} className="text-end">
                   {bucket}
-                  <span className="block text-xs">{S.models.perMillion}</span>
+                  <span className="block text-xs break-keep whitespace-normal">
+                    {S.models.perMillion}
+                  </span>
                 </TableHead>
               ))}
             </TableRow>

@@ -1807,8 +1807,9 @@ export function ModelsPage() {
             {/* "Add new models" appears only while new presets are actually waiting; its
                 accessible name carries what is waiting. It follows what is waiting, not the
                 trail: dismissing the notice leaves this button, or those presets could never be
-                added again short of "Restore defaults". Owner-only. */}
-            {isOwner && presetDelta && presetHost && (
+                added again short of "Restore defaults". While the notice stands, the action is
+                in it. Owner-only. */}
+            {isOwner && presetDelta && presetHost && !todo && (
               <AddNewModelsButton
                 onOpen={() => setSyncConfirmOpen(true)}
                 disabled={busy || rows === null}
