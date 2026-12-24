@@ -91,6 +91,7 @@ export function useAssistiveTechnology(): boolean {
   return useSyncExternalStore(
     (onChange) => windowBridge()?.onAssistiveTechnologyChange?.(onChange) ?? (() => undefined),
     () => windowBridge()?.hasAssistiveTechnology?.() === true,
+    () => false,
   );
 }
 
