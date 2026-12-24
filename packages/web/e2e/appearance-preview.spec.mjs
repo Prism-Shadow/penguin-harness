@@ -65,9 +65,14 @@ for (const { width, height } of [
       await page.goto(`${BASE}/settings/${path}`);
       await expect(page.locator(PREVIEW)).toBeVisible();
       await scrollTo(page, 0);
-      const rest = await places(page);
+      // Within the page: the notice about the first password may come in above it meanwhile.
+      const down = async () => {
+        const at = await places(page);
+        return at.card.top - at.page.top;
+      };
+      const rest = await down();
       await scrollTo(page, 100);
-      expect(rest.card.top - (await places(page)).card.top, path).toBeCloseTo(100, 0);
+      expect(rest - (await down()), path).toBeCloseTo(100, 0);
       await scrollTo(page, 700);
       const now = await places(page);
       expect(now.card.bottom, path).toBeLessThan(now.page.top);
