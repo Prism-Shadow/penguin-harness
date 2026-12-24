@@ -1,0 +1,245 @@
+/**
+ * The page's four trees and the wires from the capabilities to their entries. An entry's place and
+ * order come from the map's nodes; what hangs from what comes from the code: a command's own words,
+ * a path's folders, a plugin's Skills.
+ */
+import type { FoundPlace } from "./extract/found";
+import type { Budget, MapNode, Text, Tree, TreeEntry, Wire } from "./types";
+
+type Budgets = readonly (Budget & { value: number })[];
+
+export interface TreeResult {
+  trees: Tree[];
+  wires: Wire[];
+  errors: string[];
+}
+
+/** More features than this, and an entry is not made for any of them. */
+const MAX_FEATURES = 5;
+
+const noteOf = (node: MapNode): Text =>
+  node.note ?? { zh: node.line.zh.replace(/。$/, ""), en: node.line.en.replace(/\.$/, "") };
+
+const entryOf = (node: MapNode, name: string): TreeEntry => ({
+  id: node.id,
+  name,
+  note: noteOf(node),
+  ...(node.size !== undefined && { size: node.size }),
+  ...(node.base && { base: true }),
+});
+
+const argumentOf = (node: MapNode) => node.source!.slice(node.source!.indexOf(":") + 1);
+
+/** `config`, with `config model add` typed under it, holds `model`, which holds `add`. */
+function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
+  const word = argumentOf(node);
+  const root = entryOf(node, word);
+  for (const command of commands) {
+    const words = command.split(" ");
+    if (words[0] !== word) continue;
+    let at = root;
+    for (const next of words.slice(1)) {
+      let child = at.children?.find((entry) => entry.name === next);
+      if (child === undefined) {
+        child = { id: `${at.id}/${next}`, name: next, place: node.id };
+        (at.children ??= []).push(child);
+      }
+      at = child;
+    }
+  }
+  return root;
+}
+
+/** Hangs each path from the longest other path it lies in, and names it by what is left. */
+function fileEntries(nodes: readonly MapNode[]): TreeEntry[] {
+  const entries = new Map(nodes.map((node) => [argumentOf(node), entryOf(node, "")]));
+  const top: TreeEntry[] = [];
+  for (const [file, entry] of entries) {
+    const folders = file.split("/");
+    let depth = folders.length - 1;
+    while (depth > 0 && !entries.has(folders.slice(0, depth).join("/"))) depth--;
+    const holder = entries.get(folders.slice(0, depth).join("/"));
+    entry.name = folders.slice(depth).join("/");
+    if (holder === undefined) top.push(entry);
+    else (holder.children ??= []).push(entry);
+  }
+  return top;
+}
+
+export function* walk(entries: readonly TreeEntry[]): Generator<TreeEntry> {
+  for (const entry of entries) {
+    yield entry;
+    yield* walk(entry.children ?? []);
+  }
+}
+
+export function buildTrees(
+  nodes: readonly MapNode[],
+  found: ReadonlyMap<string, FoundPlace>,
+  written: ReadonlyMap<string, readonly string[]>,
+  commands: readonly string[],
+  budgets: Budgets,
+): TreeResult {
+  const errors: string[] = [];
+  const of = (kind: string) => nodes.filter((node) => node.source?.startsWith(`${kind}:`));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const budget = (key: Budget["key"]) => budgets.find((item) => item.key === key)!;
+  const holding = (id: string, name: string, key: Budget["key"], children: TreeEntry[]) => {
+    const { value, limit } = budget(key);
+    return { ...entryOf(byId.get(id)!, name), children, count: value, limit } satisfies TreeEntry;
+  };
+  const sum = (list: readonly MapNode[]) => list.reduce((all, node) => all + (node.size ?? 0), 0);
+  const skillsIn = (id: string) =>
+    nodes
+      .filter((node) => node.kind === "skill" && node.parent === id)
+      .map((node) => entryOf(node, node.title.en));
+
+  const libraries = of("library");
+  const packages = of("package");
+  const folders = of("folder").map((node): TreeEntry => {
+    const skills = skillsIn(node.id);
+    const inside = skills.length > 0 ? "/skills" : "";
+    return {
+      ...entryOf(node, `${argumentOf(node)}${inside}/`),
+      ...(skills.length > 0 && { children: skills }),
+    };
+  });
+  const plugins = nodes.filter((node) => node.kind === "plugin");
+  const cli = of("command").map((node) => commandEntry(node, commands));
+  const data = fileEntries(of("file"));
+  const skills = plugins.map((node): TreeEntry => {
+    const children = skillsIn(node.id);
+    return {
+      ...entryOf(node, node.source ? argumentOf(node) : node.id.split("/").at(-1)!),
+      ...(children.length > 0 && { children }),
+    };
+  });
+  const repo: TreeEntry[] = [
+    holding(
+      "libraries/packages",
+      "packages/",
+      "packages",
+      packages.map((n) => entryOf(n, argumentOf(n))),
+    ),
+    holding(
+      "libraries",
+      "library/",
+      "libraries",
+      libraries.map((n) => entryOf(n, argumentOf(n))),
+    ),
+    {
+      ...entryOf(byId.get("extensions/plugins")!, "plugins/"),
+      size: sum(plugins),
+      count: plugins.filter((node) => node.source).length,
+      base: true,
+    },
+    ...folders,
+  ].filter((entry) => entry.children?.length !== 0);
+
+  const all = new Map(
+    [...walk([...cli, ...repo, ...data, ...skills])].map((entry) => [entry.id, entry]),
+  );
+  const idOf = (source: string): string | undefined => {
+    const typed = /^command:(\S+) (.+)$/.exec(source);
+    const [key, rest] = typed
+      ? [`command:${typed[1]}`, `/${typed[2]!.replaceAll(" ", "/")}`]
+      : [source, ""];
+    const node = nodes.find((item) => item.source === key || (!item.source && item.id === key));
+    return node && all.has(node.id + rest) ? node.id + rest : undefined;
+  };
+
+  const features = new Map<string, Set<string>>();
+  const wire = (feature: string, entry: string) => {
+    if (all.get(entry)?.base) return;
+    features.set(entry, (features.get(entry) ?? new Set()).add(feature));
+  };
+  const capabilityOf = (node: MapNode): MapNode | undefined =>
+    node.kind === "capability"
+      ? node
+      : node.kind === "part" && node.parent !== null
+        ? capabilityOf(byId.get(node.parent)!)
+        : undefined;
+  const places = [...found.values()];
+  const nodeOf = new Map(nodes.flatMap((node) => (node.source ? [[node.source, node]] : [])));
+  for (const node of nodes) {
+    const feature = capabilityOf(node);
+    if (feature === undefined || node.status === "planned") continue;
+    for (const source of written.get(node.id) ?? []) {
+      const entry = idOf(source);
+      if (entry === undefined) errors.push(`${node.id}: ${source} is in none of the trees`);
+      else if (all.get(entry)!.base)
+        errors.push(`${node.id}: ${source} is marked as shared by all, so it takes no wire`);
+      else wire(feature.id, entry);
+    }
+    for (const { path: file, symbol } of node.code ?? [])
+      for (const place of places) {
+        const [kind] = place.source.split(":", 1);
+        const made =
+          kind === "command"
+            ? file === place.file
+            : kind === "file"
+              ? symbol !== undefined &&
+                place.code.some((c) => c.path === file && c.symbol === symbol)
+              : kind === "skill"
+                ? file.startsWith(place.code[0]!.path.replace(/SKILL\.md$/, ""))
+                : place.workspace !== undefined && `${file}/`.startsWith(`${place.workspace.dir}/`);
+        const entry = nodeOf.get(place.source);
+        if (made && entry !== undefined && all.has(entry.id)) wire(feature.id, entry.id);
+      }
+  }
+
+  // Once on a branch: what is wired higher up holds for what lies below.
+  const unserved = new Set<string>();
+  const wires: Wire[] = [];
+  const settle = (entry: TreeEntry, above: ReadonlySet<string>, covered: boolean): boolean => {
+    const own = [...(features.get(entry.id) ?? [])].filter((feature) => !above.has(feature));
+    const here = new Set([...above, ...own]);
+    if (own.length > MAX_FEATURES)
+      errors.push(
+        `${entry.id}: ${own.length} capabilities name it. Mark it \`base\`, or leave out those it is not made for.`,
+      );
+    wires.push(...own.map((feature) => ({ feature, entry: entry.id })));
+    const held = covered || entry.base === true || own.length > 0;
+    const below = (entry.children ?? []).map((child) => settle(child, here, held));
+    const serves = held || below.some(Boolean);
+    if (!serves) {
+      for (const child of entry.children ?? []) unserved.delete(child.id);
+      unserved.add(entry.id);
+    }
+    return serves;
+  };
+  const tree = (
+    id: Tree["id"],
+    root: string,
+    entries: TreeEntry[],
+    count: number,
+    limit?: number,
+  ): Tree => {
+    unserved.clear();
+    for (const entry of entries) settle(entry, new Set(), false);
+    return {
+      id,
+      root,
+      entries,
+      count,
+      ...(limit !== undefined && { limit }),
+      unserved: [...unserved],
+    };
+  };
+  const [ofCommands, ofLibraries, ofPackages, ofSkills] = (
+    ["commands", "libraries", "packages", "skills"] as const
+  ).map(budget);
+  const trees = [
+    tree("cli", "penguin", cli, ofCommands!.value, ofCommands!.limit),
+    tree(
+      "repo",
+      "penguin-harness/",
+      repo,
+      ofLibraries!.value + ofPackages!.value,
+      ofLibraries!.limit + ofPackages!.limit,
+    ),
+    tree("data", "~/.penguin/data/", data, [...walk(data)].length),
+    tree("skills", "Skill", skills, ofSkills!.value, ofSkills!.limit),
+  ];
+  return { trees, wires, errors };
+}

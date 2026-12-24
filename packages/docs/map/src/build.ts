@@ -28,6 +28,7 @@ function inputsKey(repo: string): string {
         "{library,packages,plugins}/*/src/**/*.{ts,tsx,mjs}",
         "packages/docs/{map,references}/**/*.{ts,json}",
         "packages/docs/content/*.md",
+        "{.agents,plugins/*}/skills/*/SKILL.md",
         ".github/workflows/*.yml",
         "scripts/**/*.{mjs,sh,ts}",
       ],
