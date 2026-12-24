@@ -140,8 +140,11 @@ await import("./${COMPILE_WORKER_FILE}");
     // Another server with the same code: what the first one built is there.
     const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
     await again.warm(it);
-    // One never opened beside one that was is not waited for.
-    await again.warm([...it, { agentDir: first.root, id: "other" }]);
+    // One never opened, or not since an update, beside one that was is not waited for.
+    const old = path.join(buildRecordsDir(first.root), "old.json");
+    await fs.writeFile(old, JSON.stringify({ key: "", code: "older", pages: false, files: {} }));
+    await fs.utimes(old, new Date(0), new Date(0));
+    await again.warm([...it, ...["other", "old"].map((id) => ({ agentDir: first.root, id }))]);
     const none = new WorkbenchBuilds(hostFor(first.root, { thread: () => null }));
     await none.warm([{ agentDir: first.root, id: "other" }]);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
