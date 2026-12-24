@@ -236,6 +236,9 @@ function textOf(children: unknown): string {
   return ""
 }
 
+/** A line that has not changed is not drawn again while its block grows. */
+const MarkdownCodeLine = React.memo(CodeBlockLine)
+
 function MarkdownCode({
   code,
   language,
@@ -258,7 +261,7 @@ function MarkdownCode({
       </CodeBlockHeader>
       <CodeBlockContent>
         {lines.map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+          <MarkdownCodeLine key={index}>{line}</MarkdownCodeLine>
         ))}
       </CodeBlockContent>
     </CodeBlock>
