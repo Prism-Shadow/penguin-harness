@@ -190,11 +190,11 @@ function barValue(row: unknown, dataKey: BarProps["dataKey"]) {
  * Recharts' `Bar`, drawn as one path. Recharts mounts several components for every single bar and
  * builds them all anew for each width, so a stacked month misses its frames while a panel slides.
  * It takes `Bar`'s props and keeps its place in the axis, the tooltip, the legend and the keyboard's
- * walk. A handler such as `onMouseEnter` gets the event alone, and is the series', not one bar's.
+ * walk. `onMouseEnter` and `onMouseLeave` get the event alone, and are the series', not one bar's.
  *
- * It draws as `Bar` does, bar by bar, where each bar needs its own element (`children`, `shape`,
- * `label`, `background`, `activeBar`, `minPointSize`), with a `barSize`, with a `stackOffset`, and
- * outside a chart that stands directly in a `ChartContainer`.
+ * It draws as `Bar` does, bar by bar, where each bar needs its own element (`children`, `onClick`,
+ * `shape`, `label`, `background`, `activeBar`, `minPointSize`), with a `barSize`, with a
+ * `stackOffset`, and outside a chart that stands directly in a `ChartContainer`.
  */
 function ChartBar(props: BarProps) {
   const {
@@ -213,7 +213,6 @@ function ChartBar(props: BarProps) {
     style,
     onMouseEnter,
     onMouseLeave,
-    onClick,
   } = props
   const own = React.useContext(ChartBarsContext)
   const { chart, bars, setBars } = own ?? { chart: NO_CHART, bars: [], setBars: undefined }
@@ -246,6 +245,7 @@ function ChartBar(props: BarProps) {
     (names !== undefined && names.length !== data.length) ||
     Boolean(
       props.children ||
+        props.onClick ||
         props.shape ||
         props.label ||
         props.background ||
@@ -334,7 +334,6 @@ function ChartBar(props: BarProps) {
           fillOpacity={fillOpacity}
           onMouseEnter={onMouseEnter as unknown as React.MouseEventHandler}
           onMouseLeave={onMouseLeave as unknown as React.MouseEventHandler}
-          onClick={onClick as unknown as React.MouseEventHandler}
         />
       )}
     </>
