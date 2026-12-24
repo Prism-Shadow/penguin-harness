@@ -45,7 +45,7 @@ export function MotionListDemo() {
           Move the last to top
         </Button>
       </div>
-      <ItemGroup className="relative" data-motion-target>
+      <ItemGroup className="relative gap-0" data-motion-target>
         <MotionList>
           {rows.map((row) => (
             <MotionItem key={row.id} render={<Item size="sm" />}>

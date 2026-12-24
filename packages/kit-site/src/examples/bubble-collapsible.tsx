@@ -29,7 +29,7 @@ export function BubbleCollapsible() {
         <BubbleContent>
           {/* Cut by lines, not characters: every language folds to the same three lines. */}
           <ClampedText lines={3}>
-            <ClampedTextContent className="flex flex-col gap-2">
+            <ClampedTextContent className="space-y-2">
               {text.split("\n\n").map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}

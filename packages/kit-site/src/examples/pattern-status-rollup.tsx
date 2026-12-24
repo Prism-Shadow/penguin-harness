@@ -35,7 +35,7 @@ export function PatternStatusRollup() {
         </SectionAction>
       </SectionHeader>
       <SectionContent>
-        <ItemGroup>
+        <ItemGroup className="gap-0">
           {sessions.map((s) => (
             <Item key={s.name} size="sm">
               <ItemContent>

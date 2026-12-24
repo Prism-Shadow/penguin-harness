@@ -27,14 +27,14 @@ import { machines } from "../blocks/demo-data"
 const box = machines.buildBox.name.replaceAll("-", "\u2011")
 
 /** A machine: its icon and name, and what it holds at the row's end. */
-function Machine({ name, children }: { name: string; children: React.ReactNode }) {
+function Machine({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Item size="sm">
-      <ItemMedia>
+      <ItemMedia variant="icon">
         <ServerIcon />
       </ItemMedia>
       <ItemContent>
-        <ItemTitle>{name}</ItemTitle>
+        <ItemTitle>{label}</ItemTitle>
       </ItemContent>
       <ItemContent className="flex-none text-muted-foreground">{children}</ItemContent>
     </Item>
@@ -56,10 +56,10 @@ export function PatternDegradedRetry() {
         <SectionTitle>Machines</SectionTitle>
       </SectionHeader>
       <SectionContent>
-        <ItemGroup>
-          <Machine name="This machine">{`${machines.local.sessions} chats`}</Machine>
+        <ItemGroup className="gap-0">
+          <Machine label="This machine">{`${machines.local.sessions} chats`}</Machine>
           {state === "loaded" ? (
-            <Machine name="build-box-02">{`${machines.buildBox.sessions} chats`}</Machine>
+            <Machine label="build-box-02">{`${machines.buildBox.sessions} chats`}</Machine>
           ) : (
             <Alert variant="destructive">
               <OctagonXIcon />
@@ -72,7 +72,7 @@ export function PatternDegradedRetry() {
               </AlertAction>
             </Alert>
           )}
-          <Machine name="gpu-runner">
+          <Machine label="gpu-runner">
             <Status status="stopped">Offline</Status>
           </Machine>
         </ItemGroup>

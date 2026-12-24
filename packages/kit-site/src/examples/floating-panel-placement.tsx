@@ -23,7 +23,7 @@ const placements: { value: FloatingPanelPlacement; label: string }[] = [
 
 export default function FloatingPanelPlacementDemo() {
   return (
-    <div className="flex h-svh flex-wrap content-center justify-center gap-2 p-4">
+    <div className="flex flex-wrap justify-center gap-2">
       {placements.map((placement) => (
         <FloatingPanel key={placement.value} defaultOpen={placement.value === "bottom-right"}>
           <FloatingPanelTrigger render={<Button variant="outline" />}>{placement.label}</FloatingPanelTrigger>

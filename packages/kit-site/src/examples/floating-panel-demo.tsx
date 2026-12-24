@@ -18,7 +18,7 @@ import {
 export default function FloatingPanelDemo() {
   return (
     <FloatingPanel defaultOpen>
-      <div className="flex max-w-sm flex-col items-start gap-2 p-4 text-sm">
+      <div className="flex w-full flex-col items-start gap-2 self-start text-sm">
         <p className="font-medium">Fix the flaky upload test</p>
         <p className="text-muted-foreground">Running the upload test…</p>
         <FloatingPanelTrigger render={<Button variant="outline" />}>
@@ -26,7 +26,7 @@ export default function FloatingPanelDemo() {
           Ask on the side
         </FloatingPanelTrigger>
       </div>
-      <FloatingPanelContent initialFocus={(type) => Boolean(type)}>
+      <FloatingPanelContent initialFocus={(type) => Boolean(type)} className="h-80">
         <FloatingPanelHeader>
           <FloatingPanelTitle>Side question</FloatingPanelTitle>
           <FloatingPanelDescription>The running chat isn’t interrupted.</FloatingPanelDescription>

@@ -30,7 +30,7 @@ export function PatternEmptySearch() {
     <div className="flex w-full max-w-sm flex-col gap-2">
       <SearchInput value={query} onValueChange={setQuery} placeholder="Search chats…" aria-label="Search chats" />
       {shown.length ? (
-        <ItemGroup>
+        <ItemGroup className="gap-0">
           {shown.map((s) => (
             <Item key={s} size="sm">
               <ItemTitle>{s}</ItemTitle>

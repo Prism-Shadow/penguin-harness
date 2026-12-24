@@ -14,7 +14,7 @@ export default function FileUploadOverlayDemo() {
   return (
     <div className="grid w-full max-w-2xl gap-4 sm:grid-cols-2">
       <FileUpload multiple>
-        <Card>
+        <Card className="h-48">
           <CardHeader>
             <CardTitle>Fix flaky e2e in session list</CardTitle>
             <CardDescription>Why does the session list test fail on CI?</CardDescription>
@@ -23,7 +23,7 @@ export default function FileUploadOverlayDemo() {
         <FileUploadOverlay open icon={<PaperclipIcon />} title="Attach to message" description="Images, PDFs and text files" />
       </FileUpload>
       <FileUpload multiple>
-        <Card>
+        <Card className="h-48">
           <CardHeader>
             <CardTitle>Files</CardTitle>
           </CardHeader>

@@ -37,7 +37,7 @@ export function PatternLoadingDelay() {
         </Button>
       </div>
       {/* The list keeps its height while it loads, so nothing below it moves. */}
-      <ItemGroup aria-busy={loading}>
+      <ItemGroup className="gap-0" aria-busy={loading}>
         {sessions.map((s) => (
           <Item key={s} size="sm" className="h-10">
             {loading ? showSkeleton ? <Skeleton className="h-3 w-2/5" /> : null : <ItemTitle>{s}</ItemTitle>}

@@ -12,7 +12,6 @@ import {
   EmptyTitle,
   Item,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemTitle,
   SearchInput,
@@ -125,17 +124,17 @@ export function PatternSearchFilter() {
           </EmptyContent>
         </Empty>
       ) : (
-        <ItemGroup>
+        <ItemGroup className="gap-0">
           {shown.map((s) => (
             <Item key={s.title} size="sm">
               <ItemContent>
-                <ItemTitle>
+                <ItemTitle className="font-normal">
                   <span>
                     <Highlight text={s.title} query={query.trim()} />
                   </span>
                 </ItemTitle>
-                <ItemDescription>{s.machine}</ItemDescription>
               </ItemContent>
+              <ItemContent className="flex-none text-muted-foreground">{s.machine}</ItemContent>
             </Item>
           ))}
         </ItemGroup>
