@@ -99,7 +99,7 @@ export const WindowPicture = memo(function WindowPicture({
       <span
         className={cn(
           "flex min-w-0 flex-1 flex-col border-s border-(--ui-fg)/10 bg-(--ui-shell-main-bg)",
-          small ? "gap-1 p-1.5" : "gap-1.5 p-2.5",
+          small ? "gap-1 p-1.5" : "gap-1.5 p-2",
         )}
       >
         <span
