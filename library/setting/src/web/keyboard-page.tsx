@@ -289,7 +289,7 @@ export function KeyboardPage() {
               // Folded, the rows would say it out of sight.
               holds={
                 commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)
-                  ? `${commands.length} · ${S.shortcuts.groupConflict}`
+                  ? S.shortcuts.groupConflict(commands.length)
                   : `${commands.length}`
               }
             >

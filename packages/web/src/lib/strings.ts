@@ -653,7 +653,7 @@ export const zh = {
       types: "不能单独用作快捷键",
       freeHint: "想用这个键：选一个命令，点「更改」，再点这个键。",
       change: "更改",
-      pickHint: "按下新的组合，或点图中空着的键。Esc 取消 · Backspace 清除",
+      pickHint: "按下新的组合，或点图中空着的键。Esc 取消，Backspace 清除。",
       /** Where the browser does not say what the keys type. */
       usLayout: "图中是美式键盘。这个浏览器不提供键盘布局，你的键盘可能不同。",
     },
@@ -672,7 +672,7 @@ export const zh = {
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
     /** On a folded group's name, while a key in it is taken twice. */
-    groupConflict: "有重复的快捷键",
+    groupConflict: (n: number): string => `${n} 条，有重复的快捷键`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
     /** Said once above the list, beside the mark the rows it applies to carry. */

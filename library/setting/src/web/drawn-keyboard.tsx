@@ -147,9 +147,9 @@ const CAP: Readonly<Record<Look, string>> = {
   command: "border-kind-1/70 bg-[color-mix(in_oklab,var(--kind-1)_16%,var(--card))]",
   free: "border-foreground/20 bg-card",
   shared: "border-dashed border-foreground/25 bg-card",
-  reserved: "border-transparent bg-muted",
-  typing: "border-transparent bg-muted",
-  inert: "border-transparent bg-muted",
+  reserved: "border-transparent bg-foreground/6",
+  typing: "border-transparent bg-foreground/6",
+  inert: "border-transparent bg-foreground/6",
   modifier: "border-foreground/20 bg-card",
   held: "border-foreground bg-foreground",
 };
@@ -227,9 +227,9 @@ const Key = memo(function Key({
       data-look={look}
       data-chosen={chosen || undefined}
       className={cn(
-        "group/key relative min-w-0 p-(--gap)",
-        half === "up" && "h-1/2 self-start pb-0 [&>:first-child]:bottom-[0.5px]",
-        half === "down" && "h-1/2 self-end pt-0 [&>:first-child]:top-[0.5px]",
+        "group/key relative min-w-0",
+        half === "up" && "h-1/2 self-start [&>:first-child]:bottom-[0.5px]",
+        half === "down" && "h-1/2 self-end [&>:first-child]:top-[0.5px]",
       )}
       style={{ gridRow: tall ? `${row} / span 2` : row, gridColumn: `${at} / span ${span}` }}
     >
@@ -244,14 +244,14 @@ const Key = memo(function Key({
       />
       <span
         className={cn(
-          "relative flex size-full flex-col items-center justify-center gap-[0.3cqi] text-center leading-none",
+          "relative flex size-full flex-col items-center justify-center text-center leading-none",
           PRINT[look],
           small ? "text-[1.3cqi]" : row === 1 ? "text-[1.6cqi]" : "text-[1.95cqi]",
         )}
       >
         {print}
         {name !== undefined && !small && (
-          <span className="text-[1.45cqi] whitespace-nowrap [&:lang(zh)]:text-[1.7cqi]">
+          <span className="text-[1.45cqi] leading-[1.4] whitespace-nowrap [&:lang(zh)]:text-[1.7cqi]">
             {name}
           </span>
         )}

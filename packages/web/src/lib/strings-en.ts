@@ -566,7 +566,7 @@ export const en: Strings = {
       types: "Can’t be a shortcut alone",
       freeHint: "To use this key, pick a command, choose Change, then click the key.",
       change: "Change",
-      pickHint: "Press new keys or click a free one. Esc cancels · Backspace clears",
+      pickHint: "Press new keys or click a free one. Esc cancels, Backspace clears.",
       usLayout:
         "Drawn as a US keyboard. This browser doesn’t say what your keys type, so yours may differ.",
     },
@@ -585,7 +585,7 @@ export const en: Strings = {
     conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
       `Taken by "${other}" in ${surface}`,
-    groupConflict: "Some keys are taken twice",
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
