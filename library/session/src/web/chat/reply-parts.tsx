@@ -6,6 +6,8 @@
  *   new, or stands in another width or type, is estimated from the ones that are known.
  * - A block is drawn when the reader comes within a screen of it, in small steps, or at once where
  *   the screen itself would be empty: a jump, a drag of the scrollbar.
+ * - A screen reader finds a button in the spacer that draws the rest. Where the app knows that one is
+ *   in use (the desktop shell says so), nothing is left out.
  * - What needs the whole text gets it first: find, a jump to a prompt, select all, a copy that
  *   reaches over a spacer, print. A finished reply is drawn whole as soon as the page rests.
  * - What is drawn takes its true room from the spacer it stood in for, before the frame is painted:
@@ -21,8 +23,8 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import type { MarkdownOptions } from "@prismshadow/penguin-kit";
-import { FindRevealContext } from "@prismshadow/penguin-web/internal";
+import { Button, type MarkdownOptions } from "@prismshadow/penguin-kit";
+import { FindRevealContext, S, useAssistiveTechnology } from "@prismshadow/penguin-web/internal";
 import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
@@ -63,7 +65,7 @@ const lookOf = (host: HTMLElement) => {
 
 export function useReplyParts({
   host,
-  opening,
+  opening: there,
   streaming,
   following,
   left,
@@ -77,6 +79,8 @@ export function useReplyParts({
   left: ReplyRooms | undefined;
   leave: (rooms: ReplyRooms) => void;
 }): Pick<MarkdownOptions, "leftOut" | "blockRoots"> {
+  const isRead = useAssistiveTechnology();
+  const [opening] = useState(there && !isRead);
   const blockRoots = useRef<number[]>([]);
   const blocksRef = useRef<Blocks>([]);
   const rooms = useRef<(number | undefined)[]>(left?.rooms ?? []);
@@ -134,6 +138,8 @@ export function useReplyParts({
     return out;
   }, [following, left, roomOf, roomFrom]);
 
+  /** Draws the rest, and goes on reading where the gap began. */
+  const showRef = useRef((_gap: Gap): void => undefined);
   const leftOut = useCallback<LeftOut>(
     (blocks) => {
       blocksRef.current = blocks;
@@ -148,9 +154,19 @@ export function useReplyParts({
           <div
             key={`gap-${gap.from}`}
             data-reply-spacer=""
-            aria-hidden
+            className="relative"
             style={{ height: gap.px, overflowAnchor: "none" }}
-          />
+          >
+            {/* Out of sight until the keyboard is on it, beside the text it goes on from. */}
+            <Button
+              variant="outline"
+              size="sm"
+              className={`sr-only focus-visible:not-sr-only focus-visible:absolute ${gap.from === 0 ? "bottom-2" : "top-2"}`}
+              onClick={() => showRef.current(gap)}
+            >
+              {gap.from === 0 ? S.chat.replyShowEarlier : S.chat.replyShowLater}
+            </Button>
+          </div>
         ),
       }));
     },
@@ -178,6 +194,17 @@ export function useReplyParts({
     gapsRef.current = [];
     flushSync(() => setGaps([]));
   }, []);
+
+  showRef.current = (gap) => {
+    const el = host.current;
+    const spacer = el?.querySelectorAll(`:scope > ${SPACER}`)[gapsRef.current.indexOf(gap)];
+    const before = spacer?.previousElementSibling;
+    drawAll();
+    const first = before ? before.nextElementSibling : el?.firstElementChild;
+    if (!(first instanceof HTMLElement)) return;
+    first.tabIndex = -1;
+    first.focus({ preventScroll: true });
+  };
 
   /**
    * Draws what is missing on the screen, or a step of what is within a screen of it. Answers
@@ -275,7 +302,7 @@ export function useReplyParts({
   }, [partly, host, following, draw]);
 
   // What needs the whole text.
-  const finding = useContext(FindRevealContext);
+  const finding = useContext(FindRevealContext) || isRead;
   useLayoutEffect(() => {
     if (finding && gapsRef.current.length > 0) {
       gapsRef.current = [];

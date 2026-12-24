@@ -15,6 +15,8 @@
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
  * - `setAppearance(mode)`: the page's light/dark choice ("light", "dark" or "system"), which the
  *   window's appearance, and the material with it, follows (window-material.ts);
+ * - `hasAssistiveTechnology()` and `onAssistiveTechnologyChange(listener)`: whether a screen reader
+ *   or the like is reading the app (assistive-technology.ts);
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts). The main window's alone: a second
@@ -41,6 +43,7 @@ import {
 } from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
+import { ASSISTIVE_CHANNEL } from "./assistive-technology.js";
 import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
@@ -81,6 +84,23 @@ ipcRenderer.on(WINDOW_MATERIAL_CHANNEL.vibrancyChanged, (_event, value: unknown)
 );
 ipcRenderer.invoke(WINDOW_MATERIAL_CHANNEL.isVibrant).then(
   (value: unknown) => adoptVibrant(value === true),
+  () => undefined,
+);
+
+let assistive = false;
+const assistiveListeners = new Set<(inUse: boolean) => void>();
+
+function adoptAssistive(next: boolean): void {
+  if (next === assistive) return;
+  assistive = next;
+  for (const listener of assistiveListeners) listener(next);
+}
+
+ipcRenderer.on(ASSISTIVE_CHANNEL.changed, (_event, value: unknown) =>
+  adoptAssistive(value === true),
+);
+ipcRenderer.invoke(ASSISTIVE_CHANNEL.inUse).then(
+  (value: unknown) => adoptAssistive(value === true),
   () => undefined,
 );
 
@@ -132,6 +152,13 @@ contextBridge.exposeInMainWorld("penguinWindow", {
     vibrancyListeners.add(listener);
     return () => {
       vibrancyListeners.delete(listener);
+    };
+  },
+  hasAssistiveTechnology: (): boolean => assistive,
+  onAssistiveTechnologyChange: (listener: (inUse: boolean) => void): (() => void) => {
+    assistiveListeners.add(listener);
+    return () => {
+      assistiveListeners.delete(listener);
     };
   },
   ...(process.argv.includes(SECOND_WINDOW_ARGUMENT) ? {} : { downloads }),
