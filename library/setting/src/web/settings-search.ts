@@ -247,7 +247,7 @@ const COMMON_ROWS: readonly SearchRow[] = [
     also: ["货币", "人民币", "美元", "价格", "CNY", "USD", "price"],
   },
   {
-    // The page's row for it only leads to the app, so the result opens that: one Cost Center in all.
+    // No page of Settings has it: the result opens the app.
     id: "cost-center",
     category: "usage",
     label: (d) => d.nav.usage,

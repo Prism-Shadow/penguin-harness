@@ -39,6 +39,7 @@
   "library/organization": {
     "box": 10,
     "excused-raw-control": 1,
+    "excused-width": 1,
     "forced": 6,
     "frame": 8,
     "reach": 16,

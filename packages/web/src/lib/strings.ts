@@ -3935,6 +3935,9 @@ export const zh = {
     deleteDone: "已删除",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => `${n} 个文件`,
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "原因",
+    howToApply: "怎么用",
     keptFiles: "文件",
     keptFilesHint:
       "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙箱与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
@@ -6318,7 +6321,9 @@ export const zh = {
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "打开记忆列表",
     memoryBack: "返回列表",
-    memoryEmptyAll: "还没有任何记忆——在对话里说「记住……」即可让 agent 保存",
+    memoryBackToTopic: "返回这条记忆",
+    memoryEmptyAll: "还没有记忆",
+    memoryEmptyHow: "在对话里说「记住……」，Agent 就会保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,
@@ -6888,19 +6893,25 @@ export const zh = {
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "清除已存 App Secret",
-    baseDomain: "API 域名",
-    baseDomainHint: "飞书为 https://open.feishu.cn，Lark 为 https://open.larksuite.com",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "平台",
+    platformName: { feishu: "飞书", lark: "Lark", own: "其他地址" },
+    baseDomain: "API 地址",
+    baseDomainRequired: "请填写平台的 API 地址，以 https:// 开头。",
     invalidDomain: "域名需为 http(s):// 地址",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在飞书中给机器人发一条消息，机器人才知道要发到哪个会话",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在飞书开发者后台创建机器人",
     setupSteps: [
-      "在飞书开发者后台创建一个企业自建应用",
+      "创建一个企业自建应用",
       "为应用开通机器人能力",
       "订阅「接收消息」事件，事件订阅方式选择「长连接」",
-      "在「凭证与基础信息」页取得 App ID 与 App Secret，填入上方表单",
-      "发布应用版本并通过审核，然后在飞书中给机器人发一条消息",
     ],
+    connectTitle: "填写 App ID 和 App Secret",
+    connectHint: "都在应用的「凭证与基础信息」页。",
+    finishTitle: "发布应用，然后给机器人发一条消息",
+    finishHint: "应用版本通过审核后，在飞书里找到机器人，消息会进入本对话。",
   },
 
   /** Telegram-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6924,12 +6935,12 @@ export const zh = {
     invalidToken: "Bot Token 形如「数字:密钥」，由 @BotFather 签发",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在 Telegram 中给机器人发一条消息，机器人才知道要发到哪个会话",
-    /** The setup FAQ fold's steps. */
-    setupSteps: [
-      "在 Telegram 中打开 @BotFather，发送 /newbot 创建机器人",
-      "按提示取名后，复制 @BotFather 返回的 Bot Token，填入上方表单",
-      "在 Telegram 中找到这个机器人，给它发一条消息",
-    ],
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在 Telegram 里创建机器人",
+    setupSteps: ["打开 @BotFather，发送 /newbot", "按提示取名，复制它返回的 Bot Token"],
+    connectTitle: "粘贴 Bot Token",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在 Telegram 里找到它，消息会进入本对话。",
   },
 
   /** QQ-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6960,8 +6971,6 @@ export const zh = {
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
     scanStarting: "生成二维码…",
-    /** In the setup fold: what scanning saves the user, in one line. */
-    scanHint: "也可以扫码连接：用 QQ 扫码授权，无需手动填写 App ID 与 App Secret。",
     scanQrLabel: "QQ 机器人授权二维码",
     scanWaiting: "等待在 QQ 中扫码…",
     scanSteps: "用手机 QQ 扫描二维码，在打开的页面里选择要授权的机器人并确认。",
@@ -6969,7 +6978,7 @@ export const zh = {
     scanRefreshed: "上一个二维码已过期，这是新的。",
     /** Why the secret is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy: "凭据由服务端直接接收并保存，解密密钥不会进入浏览器。",
-    scanDone: (appId: string): string => `已保存机器人 ${appId} 的凭据，可以启用连接了`,
+    scanDone: (appId: string): string => `已保存机器人 ${appId} 的凭据`,
     scanFailed: (reason: string): string => `扫码连接失败：${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly: "二维码多次在扫描前就已过期。请稍后重新发起扫码。",
@@ -6977,14 +6986,19 @@ export const zh = {
     scanDisableFirst: "先停用连接，再重新扫码绑定",
     /** Separates the scan path from the manual one; the fields below are the fallback, not the default. */
     scanOrManual: "或手动填写",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    setupTitle: "在 QQ 开放平台创建机器人",
     setupSteps: [
-      "在 QQ 开放平台注册开发者，创建一个机器人",
-      "在「开发设置」页取得 App ID 与 App Secret，填入上方表单",
+      "注册开发者，创建一个机器人",
       "在「开发配置」中把事件订阅方式设为 WebSocket，无需填写回调地址",
       "在沙箱配置中把自己的 QQ 号或测试群加入白名单",
-      "在 QQ 中找到这个机器人，给它发一条消息",
     ],
+    connectTitle: "用手机 QQ 扫码",
+    /** The other way to connect, folded under the scan. */
+    manual: "手动填写 App ID 和 App Secret",
+    manualHint: "都在「开发设置」页。",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在 QQ 里找到它，消息会进入本对话。",
   },
 
   /** WeChat-channel strings of the messaging binding editor (channel-neutral ones live under `messaging`). */
@@ -6994,8 +7008,6 @@ export const zh = {
       "绑定后，在微信中发给机器人的消息会进入本对话，AI 的回复会发回微信。用微信扫码授权即可完成绑定，无需公网地址，也无需在任何后台申请凭据。",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
     clearToken: "清除已存 Bot Token",
-    /** Why this channel's form has no credential fields at all. */
-    scanOnly: "微信机器人的凭据只能通过扫码授权获得，没有可手动填写的 App ID 或密钥。",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在微信中给机器人发一条消息，机器人才知道要发到哪个会话",
     /**
@@ -7020,7 +7032,7 @@ export const zh = {
     scanRefreshed: "上一个二维码已过期，这是新的。",
     /** Why the credential is safe to obtain this way — the question a careful user will ask. */
     scanPrivacy: "凭据由服务端直接接收并保存，不会经过浏览器。",
-    scanDone: (botId: string): string => `已保存机器人 ${botId} 的凭据，可以启用连接了`,
+    scanDone: (botId: string): string => `已保存机器人 ${botId} 的凭据`,
     scanFailed: (reason: string): string => `扫码连接失败：${reason}`,
     /** Shown when replacing lapsed codes stopped being worth another round trip. */
     scanExpiredRepeatedly: "二维码多次在扫描前就已过期。请稍后重新发起扫码。",
@@ -7038,14 +7050,18 @@ export const zh = {
     verifyRequired: "请输入微信里显示的配对码。",
     verifySubmit: "确认",
     verifySubmitting: "提交中…",
-    /** The setup FAQ fold's steps. */
+    /** The steps of a first connection: what to do at the platform, on this form, and in the chat. */
+    /** Nothing to prepare at a platform: the scan is the first step. */
     setupSteps: [
-      "点击上方的「扫码连接」，生成授权二维码",
-      "用手机微信扫描这个二维码",
+      "用手机微信扫描二维码",
       "如果手机上显示了一组数字，把它输入到面板中",
       "在手机上确认授权，凭据会自动保存",
-      "在微信中找到这个机器人，给它发一条消息",
     ],
+    connectTitle: "用手机微信扫码",
+    /** Why there is nothing to type here. */
+    connectHint: "微信机器人的凭据只能这样获得，没有可手动填写的 App ID 或密钥。",
+    finishTitle: "给机器人发一条消息",
+    finishHint: "在微信里找到它，消息会进入本对话。",
   },
 
   /**
@@ -7077,9 +7093,15 @@ export const zh = {
     /** The connection toggle (flips immediately, using the stored credentials). */
     enabled: "启用连接",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
-    bindByEnableHint: "启用即把该机器人绑定到本对话，停用即解除绑定；凭证在两种状态下都保留。",
+    bindByEnableHint: "在这个对话里收发消息。关掉后密钥仍保留。",
+    /** The first connection's button: saves the credentials and binds the bot, in one press. */
+    connect: "连接",
+    /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */
+    testLabel: "测试",
+    repliesTitle: "回复方式",
+    changeCredentials: "更换凭证",
     /** Why the toggle is gated while the form has unsaved edits. */
-    saveBeforeEnable: "先保存凭证，再启用连接",
+    saveBeforeEnable: "先保存改动，再启用连接",
     test: "测试连接",
     testing: "测试中…",
     testOk: (ms: number): string => `连接成功（${ms}ms）`,
@@ -7103,16 +7125,6 @@ export const zh = {
     },
     /** Why the enable switch is gated while the OTHER channel holds the connection. */
     otherEnabledHint: (other: string): string => `同一会话只能启用一个渠道：先停用${other}连接`,
-    /**
-     * Why the enable switch is gated while the selected channel has no stored credential — one
-     * per channel, because what is missing differs: a scan, typed fields, or either.
-     */
-    credentialMissingHint: {
-      feishu: "先填写 App ID 与 App Secret 并保存，再启用连接",
-      telegram: "先填写 Bot Token 并保存，再启用连接",
-      qq: "先扫码，或填写 App ID 与 App Secret 并保存，再启用连接",
-      wechat: "先扫码绑定微信，再启用连接",
-    },
     /** Why the clear checkbox is gated while the channel's connection is enabled. */
     disableBeforeClearHint: "先停用连接，才能清除凭证",
     /** The saved delivery option: render a reply's Markdown in the channel's own markup. */
@@ -7445,18 +7457,45 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
-    chartRequestsByAgent: "各 Agent 请求与成功率",
-    chartRequestsByModel: "各模型请求与成功率",
-    legendRequestCount: "请求数（左轴）",
+    /** The page's one answer, under the range's name: its other figures. */
+    successRate: "成功率",
+    todayCost: "今日",
+    /** How the range compares with the span of the same length before it, named by `daysBefore` or `hourBefore`. */
+    hourBefore: "前一小时",
+    daysBefore: (n: number): string => (n === 1 ? "前一天" : `前 ${n} 天`),
+    asBefore: (before: string): string => `和${before}差不多`,
+    moreThanBefore: (share: string, before: string): string => `比${before}多 ${share}`,
+    lessThanBefore: (share: string, before: string): string => `比${before}少 ${share}`,
+    timesBefore: (times: string, before: string): string => `是${before}的 ${times} 倍`,
+    /** Models whose use counts toward no cost: a single one is named, and the link goes to the models. */
+    unpriced: (n: number, name: string): string =>
+      n === 1 ? `${name} 没有价格` : `${n} 个模型没有价格`,
+    unpricedLeftOut: (n: number, name: string): string =>
+      n === 1 ? `未计入 ${name}，它没有价格` : `未计入 ${n} 个没有价格的模型`,
+    setPrice: "去填写",
+    noPrice: "没有价格",
+    /** The chart's two switches: what its bars count, and what they are split by. */
+    measureLabel: "图表显示",
+    splitLabel: "拆分方式",
+    byAgent: "Agent",
+    byModel: "模型",
+    byKind: "种类",
+    chartName: (measure: string, split: string): string => `每段时间的${measure}，按${split}`,
+    /** The list under the chart, most first. */
+    rankTitle: (split: string): string => `按${split}排行`,
+    share: "占比",
     legendSuccessRate: "成功率（右轴）",
-    chartTokenTrend: "Token 变化",
-    chartCostTrend: "成本变化",
     legendOther: (n: number): string => `其他 ${n} 项`,
     bucketTotal: "合计",
     legendHitRate: "缓存命中率",
     empty: "暂无用量记录",
     emptyRangeTitle: "这段时间没有用量",
-    emptyRangeBody: "所选时间与筛选条件下没有请求。换一个时间范围，或清除 Agent、模型筛选。",
+    emptyRangeBody: "换一个更长的时间范围看看。",
+    emptyFilteredTitle: "筛选后没有用量",
+    clearFilters: "清除筛选",
+    noUse: "没有用量",
+    emptyEverTitle: "还没有用量",
+    emptyEverBody: "和 Agent 对话后，这里会显示花了多少钱、花在哪里。",
     errors: "异常",
     errorsTotal: "总数",
     errorsUnexpected: "未预期",
@@ -7514,7 +7553,47 @@ export const zh = {
     task: (n: number) => `第 ${n} 轮`,
     globalSummary: "全局统计",
     tasksLabel: "轮次",
-    messages: "消息",
+    messages: "步骤",
+    /** One step of a round, in words; the name the file gives its records is in the opened step. */
+    steps: {
+      sessionMeta: "对话信息",
+      taskBegin: "本轮开始",
+      taskEnd: "本轮结束",
+      userMessage: "用户消息",
+      image: "图片",
+      audio: "音频",
+      toolOutput: "输出",
+      arguments: "参数",
+      approval: "审批",
+      request: "模型请求",
+      requestEnd: "模型请求结束",
+      usage: "Token 用量",
+      input: "输入",
+      output: "输出",
+      mcpConnect: "连接 MCP 服务器",
+      toolList: "工具清单",
+      toolCount: (n: number) => `${n} 个工具`,
+      hook: "钩子",
+      sessionId: "对话 ID",
+      source: "来源",
+      provider: "提供商",
+      model: "模型",
+      contextWindow: "上下文窗口",
+      agentState: "Agent 数据目录",
+      workspace: "工作区",
+      thisRequest: "本次请求",
+      soFar: "对话累计",
+      total: "合计",
+      reason: "原因",
+      noEnd: "没有结束记录",
+      waited: (time: string) => `等待 ${time}`,
+      asRecorded: "原始记录",
+      recordedAs: "记录名",
+      role: "角色",
+      toolName: "工具名",
+      callId: "调用 ID",
+      outcome: "结果",
+    },
     /** The control above the drawn round cards: how many earlier rounds are not drawn yet; a click draws the next page of them. */
     earlierRounds: (n: number) => `更早的 ${n} 轮`,
     /** Spoken by an open round's placeholder while its messages are being read. */
@@ -7523,22 +7602,21 @@ export const zh = {
     zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
-    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应消息。",
+    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应步骤。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,
     toolCalls: "工具调用",
     cacheHit: "命中缓存",
-    /** The uncached part of the input, beside its cache hits (a round's readings). */
-    cacheMiss: "未命中缓存",
     hitRate: "命中率",
+    /** Why a cost reads as a dash. */
+    costUnknown: "没有这个模型的价格，算不出成本。可以在模型设置里填写。",
     avgToolCalls: "每轮平均工具调用",
     /** The round-card badge reuses `chat.compactionTitle`, which names the mode (压缩 / 清空) and is the stem of the conversation row's state titles (压缩中 / 压缩完毕), so the Trace view and the conversation cannot drift apart; there is deliberately no Trace-local copy of that word. */
     inProgress: "进行中",
     systemPrompt: "系统提示词",
-    toolDefs: (n: number) => `工具定义（${n}）`,
     /** A `session_update` row's summary: what the record is, ahead of the model it names. */
-    sessionUpdate: "Session 设置变更",
+    sessionUpdate: "对话设置变更",
     exportFile: "导出",
     /** The round navigator the toolbar's rounds button opens: its title, and how many rounds it lists. */
     roundNav: "轮次导航",
@@ -7548,7 +7626,7 @@ export const zh = {
     jumpToRoundPlaceholder: "轮次编号或提问",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "没有匹配的轮次",
-    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
+    /** The accessible name of a round's numbers, or the file's. */
     roundReadings: "本轮读数",
   },
 
@@ -8297,15 +8375,14 @@ export const zh = {
       createTitle: "新建频道",
       creating: "创建中…",
       created: "频道已创建",
+      ownId: "自定频道 id",
       idField: "频道 id",
-      idRequired: "请填写 id，或根据显示名称生成。",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "请填写频道名称。",
       idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",
       nameField: "显示名",
-      nameHint: "留空则用 id",
       purposeHint: "一句话说明这个频道是做什么的",
       /** The message stream. */
       empty: "还没有消息",
@@ -8331,7 +8408,6 @@ export const zh = {
       /** Day separators, paging and the read cursor in the stream. */
       today: "今天",
       yesterday: "昨天",
-      noEarlier: "没有更早的记录",
       unreadDivider: "以下为未读",
       newMessages: (n: number): string => `${n} 条新消息`,
       /** The composer's @ autocomplete. */

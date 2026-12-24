@@ -2055,6 +2055,7 @@
  "Try again": "重试",
  "Try searching for pages…": "搜索页面…",
  "Turbopack": "Turbopack",
+ "Turn 1": "第 1 轮",
  "Turns": "轮数",
  "Type": "输入",
  "Type a command or search…": "输入命令或搜索…",
@@ -2711,5 +2712,7 @@
  "3 updates": "3 个更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "2,212 requests, 99% succeeded": "2,212 次请求，99% 成功",
+ "20% more than the 7 days before": "比前 7 天多 20%"
 }
