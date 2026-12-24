@@ -32,6 +32,7 @@ import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon, SearchIcon } from "kubai
 import { S } from "../lib/strings";
 import {
   useHistoryReach,
+  useWindowFullScreen,
   useWindowMaximized,
   useWindowZoom,
   windowBridge,
@@ -63,12 +64,13 @@ const TRAFFIC_LIGHTS_GAP = 17;
 /**
  * The room the row leaves them at its start, in the page's own pixels: the system draws the lights
  * at one size whatever the page's zoom, so a page at half its size leaves them twice as many. 0
- * where there are none.
+ * where there are none, as in full screen, where the row starts as it does in a browser.
  */
 export function useTrafficLightsRoom(): number {
   const bridge = windowBridge();
   const zoom = useWindowZoom(bridge);
-  if (bridge?.platform !== "darwin") return 0;
+  const fullScreen = useWindowFullScreen(bridge);
+  if (bridge?.platform !== "darwin" || fullScreen) return 0;
   return TRAFFIC_LIGHTS_END / zoom + TRAFFIC_LIGHTS_GAP * Math.max(1, 1 / zoom);
 }
 

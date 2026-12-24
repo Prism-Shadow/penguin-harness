@@ -245,6 +245,29 @@ describe("the app window's top row", () => {
     expect(lightsRoom()).toBe(93);
   });
 
+  it("leaves no room for lights in full screen, where there are none", async () => {
+    let fullScreen = false;
+    let told = (_: boolean) => {};
+    fakeBridge("darwin", {
+      isFullScreen: () => fullScreen,
+      onFullScreenChange: (listener: (state: boolean) => void) => {
+        told = listener;
+        return () => {};
+      },
+    });
+    const turn = (next: boolean) =>
+      run(() => {
+        fullScreen = next;
+        told(next);
+      });
+    await mount(h(WindowChrome));
+    expect(lightsRoom()).toBe(93);
+    await turn(true);
+    expect(lightsRoom()).toBeNaN();
+    await turn(false);
+    expect(lightsRoom()).toBe(93);
+  });
+
   it("leaves no room for lights on Windows", async () => {
     fakeBridge("win32", fakeZoom(0.5).bridge);
     await mount(h(WindowChrome));
