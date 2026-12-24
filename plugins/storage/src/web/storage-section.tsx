@@ -333,7 +333,11 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[8ch]" />
+      {/* A kind's name is never cut: on the narrowest phone, at the largest text, it takes two lines. */}
+      <UsageBarLegend
+        showEmpty
+        className="[&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:whitespace-normal"
+      />
     </UsageBar>
   );
   return (
