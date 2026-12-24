@@ -5,6 +5,7 @@
  * the server takes its time to answer:
  * - The folders are unfolded, the list stands at its place, the chosen file is open with its text,
  *   and the search has its words and its hits. Nothing is grey, turning or half clear on the way.
+ * - Text typed into a file and not saved is in the editor from the first frame, and nothing is said.
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
  * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
  *   not, and the open file that is gone says so. A deleted folder that was open closes.
@@ -93,6 +94,7 @@ const watchPanels = (page) =>
           top: Math.round(list.scrollTop),
           search: panel.querySelector("input")?.value ?? null,
           text: panel.querySelector('[data-slot="source-code"] .line')?.textContent ?? null,
+          editing: panel.querySelector("textarea")?.value ?? null,
           busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
             .length,
           clear: Math.round(clear * 100) / 100,
@@ -197,6 +199,20 @@ test("the Files panel is as it was left when one comes back to its conversation"
   expect(searched.search).toBe("part-3");
   await backFrom(page, toOther, slow);
   expect(await statesOf(page, files), "with a search").toEqual([searched]);
+});
+
+test("text that is not saved is still in the editor", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, slow } = await arranged(page, "filestyped");
+  await pane(page, files).getByRole("button", { name: "Edit", exact: true }).click();
+  const editor = pane(page, files).locator("[data-dock-panel] textarea");
+  await editor.fill("my own words\n");
+  await page.waitForTimeout(300);
+  await backFrom(page, () => chat(page, other).click(), slow);
+  await expect(editor).toHaveValue("my own words\n");
+  await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
+  // Nothing of the way back stood without it.
+  expect((await statesOf(page, files)).map(({ editing }) => editing)).toEqual(["my own words\n"]);
 });
 
 test("what happened to the files meanwhile follows without a word", async ({ page }) => {

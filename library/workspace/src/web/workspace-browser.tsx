@@ -279,7 +279,10 @@ function withStorageShim(html: string): string {
 }
 
 /** Whether a folder read again says what it said: then nothing is drawn anew. */
-const sameEntries = (was: WorkspaceFileEntry[] | undefined, now: WorkspaceFileEntry[]): boolean =>
+const sameEntries = (
+  was: readonly WorkspaceFileEntry[] | undefined,
+  now: readonly WorkspaceFileEntry[],
+): boolean =>
   was !== undefined &&
   was.length === now.length &&
   was.every(({ name, kind, sizeBytes, mtime }, i) => {
