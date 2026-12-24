@@ -114,7 +114,7 @@ function Who({
     <li
       data-box
       className={cn(
-        "flex min-w-0 flex-col gap-0.5 py-2 text-xs @max-xl:first:pt-0 @xl:self-center @xl:px-3",
+        "flex min-w-0 flex-col gap-1 py-2 text-xs @max-xl:first:pt-0 @xl:self-center @xl:px-3",
         BOX,
       )}
     >
@@ -205,7 +205,7 @@ export function RoutePicture({
             data-box
             data-slot="proxy-hub"
             className={cn(
-              "relative flex w-full min-w-0 flex-col items-center gap-0.5 px-3 py-2 text-center text-xs text-muted-foreground",
+              "relative flex w-full min-w-0 flex-col items-center gap-1 px-3 py-2 text-center text-xs text-muted-foreground",
               BOX,
               unused && "border-dashed",
             )}
