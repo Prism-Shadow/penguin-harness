@@ -5723,7 +5723,7 @@ export const zh = {
       localUnsupported: "本机的沙箱后端不支持只允许 localhost",
       notInstalled: "未安装",
       noBackend:
-        "本服务器没有安装沙箱后端，命令无法被封禁。管理员可在插件页启用适用于本平台的后端（更多…）。",
+        "本服务器没有安装沙箱后端，命令无法被封禁。管理员可在「更多…」里启用适用于本平台的后端。",
       noNetworkUnsupported: (backends?: string) =>
         `本机的沙箱只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
       maskUnsupported: (backends?: string) =>

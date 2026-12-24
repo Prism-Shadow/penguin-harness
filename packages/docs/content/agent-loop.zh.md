@@ -135,7 +135,7 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 
 Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录里的钩子包，无论是[插件](/skills#钩子包)携带的，还是有人（包括 Agent 自己）手写进去的。它们像 Skill 一样，连同 `hooks.enabled` 开关，在每个模型上下文开启时从磁盘读取：创建 Session 时、每次压缩之后，以及恢复时。新上下文的钩子整体替换旧的，因此对话中写入的钩子包从下一个上下文起生效。SDK 嵌入方也可以经 `SessionConfig.hooks.stop` / `.preToolUse` / `.userPrompt` 注册进程内函数。
 
-已安装的钩子是纯 Node 脚本，像 Claude Code 运行 command hook 那样以子进程运行。这个子进程与命令完全一样，在 Session 的[沙盒](/settings#沙盒)下运行：同一份策略，同一个后端。沙盒无法封禁它时，该次钩子失败，reason 以 `hook failed: sandbox:` 开头，脚本绝不会脱离封禁运行。它只被告知去哪里看，其余一切都由它从 Trace 推导：Token 用量、轮数、Task 的结束方式，以及它自己的状态文件。退出码非零即为失败，stderr 的末尾成为 reason；超时的脚本会被终止，超时时长取清单里的 `timeout`，缺省 60 秒。
+已安装的钩子是纯 Node 脚本，像 Claude Code 运行 command hook 那样以子进程运行。这个子进程与命令完全一样，在 Session 的[沙箱](/settings#沙箱)下运行：同一份策略，同一个后端。沙箱无法封禁它时，该次钩子失败，reason 以 `hook failed: sandbox:` 开头，脚本绝不会脱离封禁运行。它只被告知去哪里看，其余一切都由它从 Trace 推导：Token 用量、轮数、Task 的结束方式，以及它自己的状态文件。退出码非零即为失败，stderr 的末尾成为 reason；超时的脚本会被终止，超时时长取清单里的 `timeout`，缺省 60 秒。
 
 ### Stop hook
 
@@ -469,7 +469,7 @@ interface CompactionSettings {
 - **轮数用尽后**（`max_rounds` 为 `0` 或更小即没有轮），工具调用立即以 `fatal` 的 `[tool error] the compaction request expects a summary, not tool calls` 应答，既不经过工具门也不经过审批回调；此后仍不是摘要的响应以交接说明结束压缩。
 - **摘要与它的写入可以在同一个回复里。** 同时包含标签内已闭合的摘要与交接文件写入的响应，一个请求就结束压缩：其中的调用照常应答（执行或拒绝），此后不再向旧上下文发送任何请求。
 - 工具轮能做什么由组合层的工具门决定：`read_file`，以及绝对路径位于本 Session scratchpad 内的 `write_file` / `edit_file`；其余调用以 `fatal` 的 `[tool error]` 应答并说明允许什么，既不询问也不执行。
-- 工具门放行的调用与普通轮次一样经审批回调（`always-ask` 下用户逐个批准交接文件的写入），再由 Environment 执行；沙盒照常适用，`read-only` 下写入失败，模型随之直接给出摘要。
+- 工具门放行的调用与普通轮次一样经审批回调（`always-ask` 下用户逐个批准交接文件的写入），再由 Environment 执行；沙箱照常适用，`read-only` 下写入失败，模型随之直接给出摘要。
 - 一轮的输出与提醒行就是下一请求的全部输入，仍发在同一个 LLM 对象上：请求只向它延续的上下文追加，提示词缓存不受影响。每轮按缓存读价重读已缓存的前缀，外加它追加的内容。
 - 工具轮中被中断时，正在运行的工具随之中止，每个未应答的调用都得到应答，旧上下文保持可配对；已写下的文件留在 scratchpad 中，随 Session 存续。
 
