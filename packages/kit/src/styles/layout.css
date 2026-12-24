@@ -187,6 +187,7 @@
 @source inline("bg-border");
 @source inline("bg-card");
 @source inline("bg-current");
+@source inline("bg-destructive/10");
 @source inline("bg-foreground");
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
@@ -194,6 +195,7 @@
 @source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
+@source inline("bg-success");
 @source inline("bg-transparent");
 @source inline("block");
 @source inline("border");
@@ -223,6 +225,7 @@
 @source inline("cursor-ew-resize");
 @source inline("cursor-grab");
 @source inline("cursor-text");
+@source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[active=false]:duration-(--duration-exit)");
 @source inline("data-[active=false]:opacity-0");
