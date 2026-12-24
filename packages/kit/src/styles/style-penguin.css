@@ -2862,7 +2862,7 @@
   }
 
   .pk-toggle-variant-outline {
-    @apply border-input hover:bg-muted border bg-transparent;
+    @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
   }
 
   .pk-toggle-size-default {
