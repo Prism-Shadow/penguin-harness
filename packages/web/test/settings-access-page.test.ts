@@ -204,6 +204,8 @@ describe("the page's own settings", () => {
   let holdFrom: number;
   let holdSave: Promise<void> | null;
   let refuseSave: boolean;
+  /** Gives the controls back at once, whatever the card is doing. */
+  let clearBusy: () => void;
   let puts: Values[];
 
   const entryOf = (): PluginConfigEntry => ({
@@ -226,6 +228,7 @@ describe("the page's own settings", () => {
   function Page() {
     const [entries, setEntries] = useState([entryOf()]);
     const [busy, setBusy] = useState<string | null>(null);
+    clearBusy = () => setBusy(null);
     const [fold, setFold] = useState<HTMLElement | null>(null);
     return h(
       PermissionGuard,
@@ -438,6 +441,24 @@ describe("the page's own settings", () => {
     await click(radio("Full access"));
     expect(question()).not.toBeNull();
     expect(puts).toHaveLength(2);
+  });
+
+  it("takes no change while a save is under way, also when the controls are given back", async () => {
+    await open({ defaultPreset: "full-access" });
+    let answer!: () => void;
+    holdSave = new Promise<void>((done) => (answer = done));
+    await click(radio("Read only"));
+    expect(puts).toHaveLength(1);
+    await run(() => clearBusy());
+    await click(radio("Workspace write"));
+    await pressSwitch("Temporary folder writable");
+    expect(puts).toHaveLength(1);
+    await run(answer);
+    await settle();
+    expect(isChosen("Read only")).toBe(true);
+    await click(radio("Workspace write"));
+    expect(question()).not.toBeNull();
+    expect(puts).toHaveLength(1);
   });
 
   it("asks when the server doesn't say what it holds", async () => {

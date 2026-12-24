@@ -413,7 +413,8 @@ export function PluginsSection({
    * because a setup that worked changes what the card says about itself.
    */
   const runAction = async (entry: PluginConfigEntry, action: string) => {
-    setBusy(`${entry.name}\0${action}`);
+    const mark = `${entry.name}\0${action}`;
+    setBusy(mark);
     try {
       const res = await api.adminRunPluginConfigAction({ name: entry.name, action }, machine);
       setEntries(res.plugins);
@@ -433,7 +434,8 @@ export function PluginsSection({
     } catch (e) {
       toastApiError(e);
     } finally {
-      setBusy(null);
+      // A change can have begun meanwhile: the mark is its own then.
+      setBusy((now) => (now === mark ? null : now));
     }
   };
 

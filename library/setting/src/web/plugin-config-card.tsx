@@ -28,7 +28,15 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as the footer of what they save.
  */
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -191,7 +199,8 @@ export interface PluginCardProps {
   machine: string | null;
   /** What on the page is mid-write (a card's save, a switch, an action); everything waits for it. */
   busy: string | null;
-  setBusy: (busy: string | null) => void;
+  /** Shared with the page: whoever marked it clears only its own mark. */
+  setBusy: Dispatch<SetStateAction<string | null>>;
   locale: Locale;
   /** One entry's stored state changed: the page takes it as the new truth. */
   onStored: (entry: PluginConfigEntry) => void;
@@ -236,14 +245,15 @@ export function PluginCard({
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
   const guard = useContext(SaveGuard);
-  /** A change is being asked about: nothing else is stored meanwhile. */
-  const asking = useRef(false);
+  /** From the question about a change to the server's answer, nothing else is stored. */
+  const storing = useRef(false);
   /** How many writes have begun: a reading that one overtook no longer speaks for the card. */
   const writes = useRef(0);
   const beginWrite = (key: string) => {
     writes.current += 1;
     setBusy(key);
   };
+  const free = (key: string) => setBusy((now) => (now === key ? null : now));
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save, by entry; after the first press, as the boxes change. Reset clears it.
@@ -288,13 +298,8 @@ export function PluginCard({
   const readAgain = async (entry: PluginConfigEntry): Promise<PluginConfigEntry | null> => {
     const begun = writes.current;
     const overtaken = () => writes.current !== begun;
-    // `busy` is the write's once one began: this reading neither sets it nor ends it then.
-    let waits = false;
-    const shown = window.setTimeout(() => {
-      if (overtaken()) return;
-      waits = true;
-      setBusy(keyOf(entry.name, "read"));
-    }, SHOWN_MS);
+    const mark = keyOf(entry.name, "read");
+    const shown = window.setTimeout(() => setBusy((now) => now ?? mark), SHOWN_MS);
     let late = 0;
     try {
       const res = await Promise.race([
@@ -312,7 +317,7 @@ export function PluginCard({
     } finally {
       clearTimeout(shown);
       clearTimeout(late);
-      if (waits && !overtaken()) setBusy(null);
+      free(mark);
     }
   };
 
@@ -321,16 +326,8 @@ export function PluginCard({
     entry: PluginConfigEntry,
     values: Record<string, unknown>,
     named?: string,
-  ): Promise<boolean> => {
-    if (guard === null) return true;
-    if (asking.current) return false;
-    asking.current = true;
-    try {
-      return await guard({ entry, values, named, machine, read: () => readAgain(entry) });
-    } finally {
-      asking.current = false;
-    }
-  };
+  ): Promise<boolean> =>
+    guard === null || guard({ entry, values, named, machine, read: () => readAgain(entry) });
 
   /** Writes `values` to their entry now; the answer is the new truth. Whether it was stored. */
   const write = async (
@@ -339,10 +336,12 @@ export function PluginCard({
     values: Record<string, unknown>,
     on: { named?: string; onWrite?: () => void } = {},
   ): Promise<boolean> => {
-    if (!(await mayStore(entry, values, on.named))) return false;
-    beginWrite(key);
-    on.onWrite?.();
+    if (storing.current) return false;
+    storing.current = true;
     try {
+      if (!(await mayStore(entry, values, on.named))) return false;
+      beginWrite(key);
+      on.onWrite?.();
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
@@ -357,7 +356,8 @@ export function PluginCard({
       if (guard !== null) void readAgain(entry);
       return false;
     } finally {
-      setBusy(null);
+      storing.current = false;
+      free(key);
     }
   };
 
@@ -407,10 +407,12 @@ export function PluginCard({
     if (busy !== null || values === null) return;
     setSubmitted((prev) => [...new Set([...prev, entry.name])]);
     if (unparsed.some((key) => isOf(entry.name, key))) return;
-    if (!(await mayStore(entry, values))) return;
-    beginWrite(entry.name);
-    clearErrors(entry);
+    if (storing.current) return;
+    storing.current = true;
     try {
+      if (!(await mayStore(entry, values))) return;
+      beginWrite(entry.name);
+      clearErrors(entry);
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
@@ -434,7 +436,8 @@ export function PluginCard({
       } else toastApiError(e);
       if (guard !== null) void readAgain(entry);
     } finally {
-      setBusy(null);
+      storing.current = false;
+      free(entry.name);
     }
   };
 
