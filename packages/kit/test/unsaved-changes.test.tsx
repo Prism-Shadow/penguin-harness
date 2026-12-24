@@ -16,6 +16,7 @@ import {
   type FormDraft,
   type UnsavedRegistry,
 } from "../src/components/unsaved-changes"
+import { Button } from "../src/components/button"
 import { discardUnsaved, sameValue } from "../src/lib/unsaved-changes"
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -198,4 +199,16 @@ it("compares form values by what they hold", () => {
   expect(sameValue({ a: [1, { b: new Set([1, 2]) }] }, { a: [1, { b: new Set([2, 1]) }], c: undefined })).toBe(true)
   expect(sameValue({ a: [1, 2] }, { a: [2, 1] })).toBe(false)
   expect(sameValue([1], { 0: 1 })).toBe(false)
+})
+
+it("keeps Save off without an edit, whatever else is said about it", async () => {
+  await render(
+    <>
+      <Button unchanged disabled={false}>Save</Button>
+      <Button unchanged={false} disabled>Busy</Button>
+      <Button unchanged={false}>Ready</Button>
+    </>
+  )
+  expect(["Save", "Busy", "Ready"].map((name) => button(name)!.disabled)).toEqual([true, true, false])
+  expect(["Save", "Busy"].map((name) => button(name)!.hasAttribute("data-unchanged"))).toEqual([true, false])
 })

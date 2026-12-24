@@ -37,6 +37,8 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 }
 ```
 
+Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
+
 Give `close` to Cancel too. After a successful save call `adopt` with the server's answer, then close the dialog directly.
 
 ## Scope
