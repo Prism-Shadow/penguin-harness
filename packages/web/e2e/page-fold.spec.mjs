@@ -611,11 +611,11 @@ test("the title bar shows the run's figures wherever they have the room", async 
   const seen = new Set();
   for (const folded of [false, true]) {
     await foldSidebar(page, folded);
-    for (let width = 1000; width >= 776; width -= 16) {
+    for (let width = 1160; width >= 840; width -= 20) {
       await page.setViewportSize({ width, height: 860 });
       await page.waitForTimeout(400);
       const { room, shown } = await bar();
-      expect.soft(shown, `${folded ? "folded" : "open"} at ${width}, ${room} rem`).toBe(room >= 32);
+      expect.soft(shown, `${folded ? "folded" : "open"} at ${width}, ${room} rem`).toBe(room >= 42);
       seen.add(`${folded} ${shown}`);
     }
   }
