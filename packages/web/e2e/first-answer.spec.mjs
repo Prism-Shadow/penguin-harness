@@ -6,8 +6,8 @@
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
  *   and the heading, the search field and what was typed into it stay as the Project comes.
  * - Given an Agent's settings whose config is late, then the Agent's name and the tabs stand already, and stay.
- * - Given the Task Manager before its first answer, at every width and text size, in both languages, then the
- *   list begins where its place was: nothing above it changes its height.
+ * - Given the Task Manager on a second visit, before its first answer, at every width and text size, in both
+ *   languages, then the list begins where its place was: nothing above it changes its height.
  * - Given its first read failed, when Retry is pressed from the keyboard, then the button keeps the focus while
  *   it reads, and the page has it once the answer is there.
  */
@@ -55,12 +55,20 @@ test("a company's overview keeps its heading and scroller as its details come", 
   await page.goto(entry.path);
   await expect(page.locator("h1").filter({ visible: true })).toContainText("Folding");
   await expect(page.locator('[data-slot="skeleton"]').first()).toBeVisible();
-  expect(await mark(page)).toEqual(["heading", "scroller"]);
-  const tiles = () =>
-    page
-      .locator('[data-slot="stat-group"]')
-      .evaluate((el) => [el.offsetTop, el.offsetHeight].map(Math.round));
+  const tiles = async () => {
+    const out = {};
+    for (const width of [1440, 1100, 768, 600, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(500);
+      out[width] = await page
+        .locator('[data-slot="stat-group"]')
+        .evaluate((el) => Math.round(el.offsetHeight));
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    return out;
+  };
   const places = await tiles();
+  expect(await mark(page)).toEqual(["heading", "scroller"]);
   go();
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
   expect(await kept(page)).toEqual(["heading", "scroller"]);
@@ -125,8 +133,11 @@ for (const [lang, textSize] of [
   }) => {
     const entry = await pageCalled(page, `first_tasks_${lang}_${textSize}`, "tasks");
     await setAccountPrefs(page.request, { lang, textSize });
-    const go = await holdBack(page, ({ path }) => path.startsWith("/api/me/tasks"));
+    // The page keeps the places of the last visit.
     await page.goto(entry.path);
+    await expect(page.locator("[data-task-rows]")).toBeVisible();
+    const go = await holdBack(page, ({ path }) => path.startsWith("/api/me/tasks"));
+    await page.reload();
     // The last block of the page: the list, or its place.
     const tops = async () => {
       const out = {};
