@@ -447,7 +447,7 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - **没有图片的东西，绝不用名字里的字来画。** 任何组件都不把首字母、第一个字或字母组合画成图标或头像。每一类只有一个设计好的默认图形：人是 muted 圆盘上的人形图标（不带子元素的 `AvatarFallback`），群组或「所有人」是多人图标（`AvatarFallback kind="group"`），Agent 是它生成的企鹅（`AgentAvatar`），Simple Icons 没有标志的厂商或模型（比如 xAI）是盒子图标（没有标志的 `ModelSelectorLogo`），应用或工作台是默认应用图标（什么都不画的 `AppIcon`），网站是它的 Simple Icons 标志或地球图标。默认图形占头像的一半。计数（`AvatarGroupCount`，「+3」）是数字，不是占位，保留。
 
 ## 语气
-<!-- en: "Voice" sha256:2e8e8454a8a0 -->
+<!-- en: "Voice" sha256:fc47ddfd654b -->
 
 - 英文界面文案和正文使用印刷引号和撇号（“Refactor auth”、don’t）；直引号只用在代码里。文档站会在 MDX 正文和提供给 Agent 的 Markdown 里自动替换；TSX 字符串里要自己写：示例、区块或站点文件的英文字符串里出现直引号，`check-copy.mjs` 会报错。
 - 用朴素的动词和句首大写：“Allow once”、「仅本次允许」（术语表：allow）。范围选择下方的确认按钮只写“Allow”/「允许」，范围由选项来说明。站点界面也一样：“Copy page”、“On this page”。
