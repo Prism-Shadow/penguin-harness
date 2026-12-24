@@ -7,9 +7,10 @@ const InsetGroup = part("div", "pk-inset-group")
 
 /**
  * The heading with controls at its end: InsetGroupLabel and InsetGroupDescription at the start, an
- * InsetGroupAction at the end. The controls go under the words where both don't fit on one line.
+ * InsetGroupAction at the end. The words give way first: the controls go under them only
+ * where less than 10rem would be left.
  */
-const InsetGroupHeader = part("div", "pk-inset-group-header", "flex min-w-0 flex-wrap items-center gap-2")
+const InsetGroupHeader = part("div", "pk-inset-group-header", "flex min-w-0 flex-wrap items-center gap-2 *:first:min-w-40 *:first:flex-1")
 
 const InsetGroupAction = part("div", "pk-inset-group-action", "ms-auto flex min-w-0 flex-wrap items-center gap-2")
 

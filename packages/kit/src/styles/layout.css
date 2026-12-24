@@ -13,6 +13,8 @@
 @source inline("*:data-[slot=select-value]:truncate");
 @source inline("*:data-slot:rounded-b-none");
 @source inline("*:data-slot:rounded-r-none");
+@source inline("*:first:flex-1");
+@source inline("*:first:min-w-40");
 @source inline("*:flex-1");
 @source inline("*:focus-visible:relative");
 @source inline("*:focus-visible:z-10");
