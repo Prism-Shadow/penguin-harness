@@ -13,4 +13,4 @@ Settings › Appearance now shows first what people change most: the theme, ligh
 - The last picture after the themes leads to a theme of your own: customize the one you use, or import a theme file. The file can also be dropped on it.
 - The fonts take one line that names them and shows how they look. **Change** opens the Latin, Chinese and code fonts right there.
 - **More** at the end holds the terminal theme and the theme packs, which no longer need a page of their own. Links to the old page still lead there.
-- The search in Settings also finds the Latin and the Chinese font by name, and opens what they are folded in.
+- The search in Settings also finds the Latin and the Chinese font by name, and opens what they are folded in. "Customize", "corners" and "import" lead to a theme of your own.
