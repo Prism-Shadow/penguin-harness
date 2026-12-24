@@ -6,6 +6,7 @@
  * - Given an administrator, the switch stands on the page whether collection is on or off, shows
  *   the new value at once, and writes the plugin's own setting; the page's next answer has it.
  * - Given a write the server refuses, the switch goes back.
+ * - Given `/tasks#collect`, the switch has the focus.
  * - Given a member, there is no switch: a line says who has it while collection is off, and nothing
  *   while it is on.
  * - Given a server older than the setting, there is neither.
@@ -84,6 +85,13 @@ it("turns collection on and off in one place for an administrator", async () => 
     { name: "task-manager", values: { collectSystemUsage: true } },
     { name: "task-manager", values: { collectSystemUsage: false } },
   ]);
+});
+
+it("takes the focus when the address names it", async () => {
+  window.history.replaceState(null, "", "/tasks#collect");
+  const page = await open({ collecting: false, canChange: true });
+  expect(document.activeElement).toBe(toggle(page));
+  window.history.replaceState(null, "", "/tasks");
 });
 
 it("goes back when the server refuses", async () => {

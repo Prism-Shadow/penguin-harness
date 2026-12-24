@@ -299,6 +299,33 @@ function RefreshButton({ busy, onRefresh }: { busy: boolean; onRefresh: () => vo
   );
 }
 
+/** The address of the switch on this page (`/tasks#collect`), for a link or an old bookmark of it. */
+const COLLECT_HASH = "#collect";
+/** How long the switch an address named stays ringed. */
+const LIT_MS = 1600;
+
+/** Brings the switch into view with the focus, once per history entry whose address names it. */
+function useCollectLanding() {
+  const row = useRef<HTMLDivElement>(null);
+  const landed = useRef<unknown>(null);
+  useEffect(() => {
+    const el = row.current;
+    // The router's own name for the entry; the page is kept, and shown again by Back.
+    const entry = (window.history.state as { key?: string } | null)?.key ?? "first";
+    if (window.location.hash !== COLLECT_HASH || el === null || landed.current === entry) return;
+    landed.current = entry;
+    el.scrollIntoView({ block: "center" });
+    el.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true });
+    el.setAttribute("data-highlight", "");
+    const unlit = window.setTimeout(() => el.removeAttribute("data-highlight"), LIT_MS);
+    return () => {
+      clearTimeout(unlit);
+      el.removeAttribute("data-highlight");
+    };
+  }, []);
+  return row;
+}
+
 /**
  * Whether the server collects CPU and memory: an administrator's switch, in one place whether it is
  * on or off, and a member's note while it is off. It is the plugin's own setting, so wherever else
@@ -317,6 +344,7 @@ function UsageControl({
 }) {
   const words = S.tasks;
   const id = useId();
+  const row = useCollectLanding();
   /** The value being written, until the page's own answer has it. */
   const [writing, setWriting] = useState<boolean | null>(null);
   if (!canChange) {
@@ -339,7 +367,12 @@ function UsageControl({
     }
   };
   return (
-    <Item variant="outline" size="sm" className="flex-nowrap">
+    <Item
+      ref={row}
+      variant="outline"
+      size="sm"
+      className="flex-nowrap data-highlight:ring-2 data-highlight:ring-ring"
+    >
       <ItemContent>
         <ItemTitle id={`${id}-name`}>{words.usage}</ItemTitle>
         <ItemDescription id={`${id}-info`} className="line-clamp-none">
