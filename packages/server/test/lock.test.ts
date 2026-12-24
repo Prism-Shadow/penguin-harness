@@ -20,6 +20,12 @@ import { makeTempRoot } from "./helpers.js";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
+/** A loopback address other than 127.0.0.1. macOS configures only 127.0.0.1 and ::1. */
+const OTHER_LOOPBACK = process.platform === "darwin" ? "::1" : "127.0.0.2";
+
+/** Windows has no SIGTERM: kill() ends the process at once, without its shutdown. */
+const STOPS_CLEANLY = process.platform !== "win32";
+
 function deadPid(): number {
   return spawnSync(process.execPath, ["-e", ""]).pid ?? 2 ** 21;
 }
@@ -162,7 +168,7 @@ describe("server lock", () => {
     const root = await makeTempRoot();
     const children: ChildHandle[] = [];
     try {
-      const a = await runServer(root, "127.0.0.2", "port-a", children);
+      const a = await runServer(root, OTHER_LOOPBACK, "port-a", children);
       expect(a.status).toBe("started");
       if (a.status !== "started") return;
       const lockA = readServerLock(root);
@@ -181,14 +187,21 @@ describe("server lock", () => {
       if (c.status === "exited") expect(c.stderr).not.toContain("undefined");
       expect(readServerLock(root)).toBeNull();
 
-      // Normal stop releases the root so another server can start and shut down cleanly.
-      expect(await a.stop()).toBe(0);
-      expect(fs.existsSync(a.portFile)).toBe(false);
+      // Once A is gone, stopped cleanly or killed, another server can take the root.
+      const stopped = await a.stop();
+      if (STOPS_CLEANLY) {
+        expect(stopped).toBe(0);
+        expect(fs.existsSync(a.portFile)).toBe(false);
+      }
 
       const d = await runServer(root, "127.0.0.1", "port-d", children);
       expect(d.status).toBe("started");
-      if (d.status === "started") expect(await d.stop()).toBe(0);
-      expect(readServerLock(root)).toBeNull();
+      if (d.status !== "started") return;
+      const stoppedAgain = await d.stop();
+      if (STOPS_CLEANLY) {
+        expect(stoppedAgain).toBe(0);
+        expect(readServerLock(root)).toBeNull();
+      }
     } finally {
       for (const p of children) {
         if (p.child.exitCode === null && p.child.signalCode === null) p.child.kill("SIGKILL");
