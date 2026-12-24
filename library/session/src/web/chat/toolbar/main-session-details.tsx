@@ -7,21 +7,17 @@
  * any is alive), each named by its own tooltip; a narrow bar collapses the whole entry to the
  * info icon. No breakdown rides on a chip: the breakdowns sit behind the "?"s in the card.
  */
-import type { ComponentType, ReactNode, SVGProps } from "react";
-import {
-  ActivityIcon,
-  CircleDollarSignIcon,
-  ClockIcon,
-  DatabaseIcon,
-  InfoIcon,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { ActivityIcon, CircleDollarSignIcon, ClockIcon, DatabaseIcon } from "lucide-react";
 import {
   Button,
+  ChatHeaderStats,
   CopyButton,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  IconText,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -47,34 +43,6 @@ import { Presence } from "../presence";
 import { useFlag, type Flag } from "../flag-store";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
-
-/** One reading in the trigger's chip row: its icon and value, named by its tooltip. */
-function StatChip({
-  icon: Icon,
-  value,
-  label,
-  className = "",
-}: {
-  icon: ComponentType<SVGProps<SVGSVGElement>>;
-  value: ReactNode;
-  label: string;
-  className?: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className={`flex shrink-0 items-center gap-1 tabular-nums ${className}`} />}
-      >
-        <Icon aria-hidden className="size-3.5 shrink-0" />
-        {/* The figure as shown, then what it counts for a screen reader: the button's name
-            starts with the words on it (label in name). */}
-        <span>{value}</span>
-        <span className="sr-only"> {label} </span>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** A labelled fact in the card: one row of its definition list. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -174,79 +142,48 @@ export function renderMainSessionDetails(scope: MainChatView) {
     ) : null;
   return (
     <DetailsPopover flag={infoOpen}>
+      {/* Wide, the figures; narrow, one icon. When there's no cost (the Model has no pricing
+          configured) its figure is left out rather than showing a "—" that reads as zero or broken. */}
       <PopoverTrigger
         render={
-          <Button
-            variant="ghost"
-            size="sm"
+          <ChatHeaderStats
+            label={S.chat.infoPanel}
             // Not drawn before the history is first read: the figures would say 0, and the
             // outline's button comes in beside them with it.
-            data-reading={!historyRead || undefined}
-            // Narrow, a square that clips the chips fading out over the info icon to its icon's box.
-            className="relative shrink-0 px-1.5 text-muted-foreground data-reading:invisible aria-expanded:bg-accent @max-[36rem]/session-toolbar:overflow-clip @max-[36rem]/session-toolbar:[overflow-clip-margin:content-box]"
+            className={historyRead ? undefined : "invisible"}
           />
         }
       >
-        {/* Wide: the chip row. When there's no cost (the Model has no pricing configured) the
-            cost chip is left out rather than showing a "—" that reads as zero or broken. The
-            row and the info icon swap by the toolbar's width: the one leaving is lifted out of
-            the row and fades out over the one coming in (`motion-fit`), so the first chip's
-            icon and the info icon cross-fade in one cell. While the sidebar folds, the one leaving
-            is carried from where it stood, so the one coming in waits until it has faded. */}
-        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @min-[36rem]/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-[36rem]/session-toolbar:absolute @max-[36rem]/session-toolbar:start-1 @max-[36rem]/session-toolbar:hidden @max-[36rem]/session-toolbar:opacity-0">
-          {/* A chip that arrives on its own (background work starting, the cost, which is read
-              after the history) fades in where it sits, and fades out when it goes. Those two
-              stand first: the row grows towards the title, so nothing beside them moves. */}
-          {/* Only while the conversation still owns background work (processes past their
-              yield window, background subagents mid-round): their count, in the neutral
-              stat tone; the tooltip names it in words. */}
-          <Presence inline show={backgroundCount > 0} height={false} className="flex">
-            <StatChip
-              icon={ActivityIcon}
-              value={backgroundCount}
-              label={S.chat.backgroundTasks(backgroundCount)}
-            />
-          </Presence>
-          <Presence inline show={hs.costText != null} height={false} className="flex">
-            <StatChip
-              icon={CircleDollarSignIcon}
-              value={
-                <>
-                  {/* `$0.123` and `$99.99`; a longer one grows towards the title. */}
-                  <FigureRoom ch={Math.max(6, money(hs.costUsd ?? 0).length) - 0.5}>
-                    {costNumber}
-                  </FigureRoom>
-                  {hs.costUncosted ? " *" : ""}
-                </>
-              }
-              label={S.common.costIn(currency)}
-            />
-          </Presence>
-          {/* The token and cost figures count to each new value during a run (LiveNumber), on
-              tabular digits. The room of each is as wide at rest as in a run, so none jumps when
-              one starts or ends, and what stands right of a figure never moves. */}
-          <StatChip
-            icon={DatabaseIcon}
-            value={<FigureRoom ch={tokensRoom(hs.tokens)}>{tokensNumber}</FigureRoom>}
-            label={S.chat.statTokens}
-          />
-          <StatChip icon={ClockIcon} value={hs.elapsedInBar} label={S.chat.statElapsed} />
-        </span>
-        {/* Narrow: the info icon alone (the chips would crowd the title out). */}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span className="flex motion-fit @max-[36rem]/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @min-[36rem]/session-toolbar:absolute @min-[36rem]/session-toolbar:start-2 @min-[36rem]/session-toolbar:hidden @min-[36rem]/session-toolbar:opacity-0" />
-            }
-          >
-            <InfoIcon aria-hidden />
-          </TooltipTrigger>
-          <TooltipContent>{S.chat.infoPanel}</TooltipContent>
-        </Tooltip>
-        {/* What the button opens, after the figures (or alone, when only the icon shows). */}
-        <span className="sr-only"> {S.chat.infoPanel}</span>
+        {/* A figure that arrives on its own (background work starting, the cost, which is read
+            after the history) fades in where it sits, and fades out when it goes. Those two
+            stand first: the row grows towards the title, so nothing beside them moves. */}
+        {/* Only while the conversation still owns background work (processes past their yield
+            window, background subagents mid-round): their count. */}
+        <Presence inline show={backgroundCount > 0} height={false} className="flex">
+          <IconText icon={<ActivityIcon />} label={S.chat.backgroundTasks(backgroundCount)}>
+            {backgroundCount}
+          </IconText>
+        </Presence>
+        <Presence inline show={hs.costText != null} height={false} className="flex">
+          <IconText icon={<CircleDollarSignIcon />} label={S.common.costIn(currency)}>
+            {/* `$0.123` and `$99.99`; a longer one grows towards the title. */}
+            <FigureRoom ch={Math.max(6, money(hs.costUsd ?? 0).length) - 0.5}>
+              {costNumber}
+            </FigureRoom>
+            {hs.costUncosted ? " *" : ""}
+          </IconText>
+        </Presence>
+        {/* The token and cost figures count to each new value during a run (LiveNumber), on
+            tabular digits. The room of each is as wide at rest as in a run, so none jumps when
+            one starts or ends, and what stands right of a figure never moves. */}
+        <IconText icon={<DatabaseIcon />} label={S.chat.statTokens}>
+          <FigureRoom ch={tokensRoom(hs.tokens)}>{tokensNumber}</FigureRoom>
+        </IconText>
+        <IconText icon={<ClockIcon />} label={S.chat.statElapsed}>
+          {hs.elapsedInBar}
+        </IconText>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] gap-3 text-sm">
+      <PopoverContent align="end" className="w-96 gap-3 text-sm">
         {/* One definition list: every fact is a row, its label in the first column. A name
             comes first, in the UI face; the id the API speaks follows it, muted, in the code
             face, and is dropped when the name would only repeat it. */}
