@@ -6,6 +6,8 @@
  * - Given an area that changes its size, the ball and what it holds are rendered only as the area
  *   becomes too narrow for it (`hideBelow`), where it goes, or wide enough again.
  * - Given no limit, it is there before anything is measured, and no size renders it.
+ * - Given `tuckable={false}`, it is in sight: no × beside it, and a value that says tucked is read as
+ *   not tucked.
  */
 import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -75,4 +77,22 @@ it("is there without being measured where it has no limit", () => {
   const before = renders
   resize?.(200)
   expect(renders).toBe(before)
+})
+
+it("can't be put away where it is the way out", () => {
+  const value = { side: "right" as const, y: 1, tucked: true }
+  const draw = (tuckable: boolean) =>
+    act(() =>
+      root.render(
+        <FloatingBall value={value} tuckable={tuckable}>
+          <FloatingBallTrigger aria-label="Leave" />
+        </FloatingBall>
+      )
+    )
+  draw(true)
+  expect(ball()!.hasAttribute("data-tucked")).toBe(true)
+  expect(host.querySelector('[data-slot="floating-ball-tuck"]')).not.toBeNull()
+  draw(false)
+  expect(ball()!.hasAttribute("data-tucked")).toBe(false)
+  expect(host.querySelectorAll("button")).toHaveLength(1)
 })
