@@ -24,6 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   forwardFrameKeys,
+  letFramePrint,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
@@ -99,6 +100,7 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    letFramePrint(frameRef.current);
     setShownKey(frameKey);
   }, [applyTheme, frameKey]);
   useEffect(() => {
