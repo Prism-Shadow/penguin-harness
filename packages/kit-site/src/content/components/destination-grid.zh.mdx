@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e07a46499996 */}
+{/* en: sha256:e84579118d2d */}
 
 <ComponentPreview name="destination-grid-demo" />
 
@@ -78,7 +78,9 @@ DestinationGrid
 
 ## 拖动排序 \{#drag-to-reorder\}
 
-`useDrag` 拖动的是卡片自己的画面，它会跟着指针走。这时该项带有 `data-lifted`，网格会把它原来的位置画成空的。`DragRoom` 让其他卡片让出位置；在某一项上设置 `data-drop="into"`，会在能收下它的卡片外画一圈。放下之前不会重新渲染。
+`useDrag` 拖动的是卡片自己的画面，它会跟着指针走。这时该项带有 `data-lifted`，网格会把它原来的位置画成空的。
+
+`DragRoom` 让其他卡片让出位置；在某一项上设置 `data-drop="into"`，会在能收下它的卡片外画一圈。放下之前不会重新渲染。
 
 <ComponentPreview name="destination-grid-drag" />
 
