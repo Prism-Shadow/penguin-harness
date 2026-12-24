@@ -13,10 +13,9 @@ const shorter = parseChord("Alt+Shift+ArrowUp");
  * on-screen keyboard leaves, or, sized by hand, up to three. */
 const AUTO = 0.4;
 const BY_HAND = 0.58;
-/** What stays of the page over the foot: the quick starts, whole, up to two rows of them, and the
- * least air around them (prompt-action-row.tsx, start-dashboard.tsx), in rem. */
+/** What stays of the page over the foot: the quick starts, whole, up to two rows of them, in rem
+ * (prompt-action-row.tsx). */
 const TWO_ROWS_REM = 4.675;
-const AIR_REM = 0.275;
 const STARTS = '[data-slot="examples"]';
 
 /** How tall the box is with so many lines in it, its inset over the first one included. */
@@ -39,7 +38,7 @@ export function mostHeight(box: HTMLElement, share: number): number {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const starts = page.querySelector<HTMLElement>(STARTS)?.scrollHeight ?? 0;
   // A pixel more than that: a fraction less than two rows would show one.
-  const strip = Math.min(starts, TWO_ROWS_REM * rem) + AIR_REM * rem + 1;
+  const strip = Math.min(starts, TWO_ROWS_REM * rem) + 1;
   const left = page.clientHeight - (foot.offsetHeight - box.offsetHeight);
   const roomy = Math.max(left - strip, Math.min(left, heightOf(box, 2)), heightOf(box, 1));
   return Math.min(ofWindow, roomy);

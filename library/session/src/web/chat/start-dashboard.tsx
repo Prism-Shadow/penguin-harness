@@ -70,20 +70,22 @@ export function StartDashboard({
         data-prompt-input-page=""
         className="@container-[size]/start isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
-        {/* What there is no room for isn't there, never half of it. The examples come first and stand
-            at the foot of the column; a brand that doesn't fit over them wraps into a second column,
-            which is cut. Rows of examples that don't fit scroll, a whole row at a time. The air over and
-            under them grows evenly with the room: a step in it would take a row away and bring it back. */}
-        <div className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap content-start justify-center gap-y-11 overflow-clip py-(--air) [--air:clamp(--spacing(0.5),(100cqh_-_5.5rem)/8,--spacing(8))]">
-          <StartBrand className="order-1 w-full" />
-          <ExamplesSection
-            ready={skillsLoaded}
-            fill={fill}
-            exampleText={exampleText}
-            readComposerText={readComposerText}
-            projectId={activeProjectId}
-            machineId={machineId}
-          />
+        {/* What there is no room for isn't there, never half of it, and nothing jumps as it goes. The
+            brand and the examples stand in the middle of the room. Where both don't fit, the examples
+            stand at its foot, where they had come to by then, and the brand wraps into a second
+            column, which is cut. The air grows evenly with the room: a step in it would move them. */}
+        <div className="flex h-full flex-col overflow-clip py-(--air) [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
+          <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap content-start gap-y-12">
+            <StartBrand className="order-1 w-full" />
+            <ExamplesSection
+              ready={skillsLoaded}
+              fill={fill}
+              exampleText={exampleText}
+              readComposerText={readComposerText}
+              projectId={activeProjectId}
+              machineId={machineId}
+            />
+          </div>
         </div>
       </div>
       {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
