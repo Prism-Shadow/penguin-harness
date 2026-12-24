@@ -263,7 +263,10 @@ describe("a choice with a long entry", () => {
     const rule = /:where\(select:not\(td \*, th \*\)\)\s*\{\s*max-width:\s*100%;?\s*\}/;
     expect(css).toMatch(rule);
     // The label round it as a cell of a row would otherwise be as wide as the choice.
-    expect(css).toMatch(/:where\(label:has\(> select\)\)\s*\{\s*min-width:\s*0;?\s*\}/);
+    // A short choice keeps enough room to be read; a browser without calc-size() keeps the 0.
+    expect(css).toMatch(
+      /:where\(label:has\(> select\)\)\s*\{\s*min-width:\s*0;[^}]*min-width:\s*calc-size\(max-content, min\(size, 7rem\)\);\s*\}/,
+    );
     expect(weigh(":where(select:not(td *, th *))")).toEqual([0, 0, 0]);
   });
 });

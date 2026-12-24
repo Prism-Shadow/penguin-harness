@@ -304,6 +304,8 @@ textarea {
 }
 :where(label:has(> select)) {
   min-width: 0;
+  /* A short choice stays readable. A browser without calc-size() keeps the line above. */
+  min-width: calc-size(max-content, min(size, 7rem));
 }
 /* The keyboard's ring weighs more than a class: `outline: none` on a field or a button is written
    against a ring after a click, and would leave someone at the keyboard with no sign at all. It is
