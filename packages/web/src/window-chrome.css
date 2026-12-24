@@ -853,7 +853,7 @@ body {
       min-height: 0;
       padding-block: 0;
     }
-    & :is([class*="pk-button-size-icon"], .pk-page-header-media > *) {
+    & [class*="pk-button-size-icon"] {
       width: var(--row-control) !important;
       height: var(--row-control) !important;
     }
@@ -864,6 +864,12 @@ body {
     }
     & .pk-dock-tab {
       height: var(--row-control);
+    }
+    /* What stands before a page's title, a picture or a Back. The kit sets its size, `!important`
+       in a layer, which wins over one here: so it is capped. */
+    & .pk-page-header-media > * {
+      max-width: var(--row-control);
+      max-height: var(--row-control);
     }
     /* Nothing in the row is taller than it: what hangs under it goes by what its head holds
        (page-strip.tsx). */
