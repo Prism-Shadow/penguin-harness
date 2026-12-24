@@ -2,14 +2,13 @@
    window-chrome.tsx). Unlayered, so it wins over a call site's utilities on the boxes it moves,
    and over a theme's recipe for the same boxes.
 
-   The window is the chrome plane, and the content card (`.shell-card`, a surface and nothing else)
-   is laid on it, always under one thin bar that runs over the whole window: the traffic lights, the
-   sidebar's button, back, forward and search, then the page's title and its actions, and at the end
-   the panels' tabs and their two switches. Hiding the sidebar slides the card's start edge over it
-   to the window's edge, and the page's surface comes up under everything (`.shell-ground`): then
-   the window is that one surface, with no card on it. Nothing else of the card moves, nothing goes
-   up or down, and what stands in the bar stays, but for a title, which follows the edge as far as
-   the buttons before it. */
+   The window is two surfaces side by side (owner, 2026-12-24): the sidebar's, and the page's, which
+   has the top bar's part over it as well. One straight line stands between them from the window's top
+   to its bottom, and one runs under the page's part of the bar. The page's surface (`.shell-card`,
+   a surface and nothing else) lies over the sidebar's; hiding the sidebar slides its start edge to
+   the end of the column of icons, and the same surface comes up under those as well
+   (`.shell-ground`). Nothing goes up or down, and what stands in the bar stays, but for a title,
+   which follows the edge as far as the buttons before it. */
 
 /* The fold as one number: 1 open, 0 hidden. The content card carries it on a transition, and that
    is the fold's clock. The rules here say where every other part rests, open and hidden; the way
@@ -174,7 +173,7 @@ body {
 }
 
 .ui-shell {
-  --card-gap: calc(var(--spacing) * 2);
+  --card-gap: 0px;
   /* Folded, the sidebar is the column of its rows' icons, and the page starts at that column's end. */
   --sidebar-width-icon: calc(var(--spacing) * 10.5);
   /* The row's buttons: the sidebar's own over the icons of its rows, and where the last one ends. */
@@ -184,8 +183,11 @@ body {
   --row-gap: calc(var(--spacing) * 0.75);
   /* The panels' two switches at the row's other end, one where the panels are one (dock-toggles.tsx). */
   --switches: calc(var(--row-control) * 2 + var(--row-gap));
-  --switches-edge: 0px;
-  --card-radius: var(--radius-xl);
+  /* Clear of the window's round corner. */
+  --switches-edge: max(0px, var(--spacing) * 2 - var(--controls-room, 0px));
+  --card-radius: 0px;
+  /* The shell's lines: beside the sidebar, under the bar, round the docks. */
+  --shell-line: color-mix(in srgb, var(--ui-fg) 10%, transparent);
 }
 @media (width < 64rem) {
   .ui-shell {
@@ -201,26 +203,17 @@ body {
 :root[data-window-platform="mac"] .ui-shell {
   --shell-nav-start: var(--window-lights-room, var(--nav-start));
 }
-/* Over a wallpaper the image is the window: the page runs to its edges. */
-.ui-shell[data-variant="flat"] {
-  --card-gap: 0px;
-  /* No margin of the card's between them and the window's round corner. */
-  --switches-edge: max(0px, var(--spacing) * 2 - var(--controls-room, 0px));
-  --card-radius: 0px;
-}
 /* The quiet ink is chosen for the plain page: over an image, a small grey line under an answer
    takes a step toward the ink, so it keeps 4.5:1 over the app's own pictures as they come. */
 .ui-shell[data-wallpaper] [data-slot="sidebar-inset"] {
   --muted-foreground: color-mix(in oklab, var(--ui-fg-muted) 65%, var(--ui-fg));
 }
-/* A theme's line is a fixed light grey, which shines on a picture darker than the page: here the
-   shell's lines, under the top row and beside its columns, are a little of the ink. */
-.ui-shell[data-wallpaper] {
-  --shell-line: color-mix(in srgb, var(--ui-fg) 9%, transparent);
-
-  & .pk-dock {
-    border-color: var(--shell-line);
-  }
+.ui-shell .pk-dock {
+  border-color: var(--shell-line);
+}
+/* The outline's marks lie on the picture itself, where a theme's line is lost. */
+.ui-shell[data-wallpaper] [data-outline-rail] {
+  --border: color-mix(in srgb, var(--ui-fg) 32%, transparent);
 }
 @media (width < 48rem) {
   .ui-shell[data-wallpaper] :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
@@ -242,18 +235,6 @@ body {
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
-  /* They stand on the chrome, beside the sidebar: quiet words take the sidebar's quiet ink, which
-     follows how clear it is set (state/sidebar-clarity.ts). Over a wallpaper the page's own ink is
-     nearer to the text already, and with the sidebar hidden they stand on the page's surface. */
-  .ui-shell:not([data-wallpaper], [data-sidebar="collapsed"])
-    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
-    --muted-foreground: color-mix(
-      in srgb,
-      var(--sidebar-muted-foreground),
-      var(--ui-fg) calc(max(0, var(--sidebar-clarity, 0)) * var(--clear-ink, 0%))
-    );
-  }
-
   /* The clock, and a right dock's header, which has more than one thing to follow. */
   .ui-shell :is(.shell-card, .pk-dock-header),
   .ui-shell .pk-dock-header::before {
@@ -273,8 +254,6 @@ body {
     transition: none;
   }
 
-  /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
-     image shows through. */
   .shell-card {
     --fold-open: var(--sidebar-width);
     --fold-hidden: var(--sidebar-width-icon);
@@ -284,31 +263,46 @@ body {
     display: block;
     position: absolute;
     pointer-events: none;
-    inset-block: var(--shell-row) var(--card-gap);
-    inset-inline: var(--fold-x) var(--card-gap);
+    inset-block: 0;
+    inset-inline: var(--fold-x) 0;
+    box-shadow: -1px 0 0 var(--shell-line);
   }
-  .shell-card[data-recessed] {
-    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
+  /* The line under the bar. The ground has it too, so it stays as one comes up over the other. */
+  .shell-card::after,
+  .shell-ground::after {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(var(--shell-row) - 1px);
+    inset-inline: 0;
+    height: 1px;
+    background-color: var(--shell-line);
   }
+  /* Over a wallpaper the page's surface is the picture. What the sidebar lays over it ends at the
+     same edge. */
   .ui-shell[data-variant="flat"] .shell-card {
-    border-radius: 0;
     background-color: transparent;
-    box-shadow:
-      0 0 0 1px var(--shell-line, var(--sidebar-border)),
-      0 0 0 200vmax var(--sidebar);
   }
-  .ui-shell[data-variant="flat"] .shell-card[data-recessed] {
-    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
+  .ui-shell[data-variant="flat"] .shell-card::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(100% + 1px);
+    width: 100vw;
+    background-color: var(--sidebar-over-picture, var(--sidebar));
   }
+  /* A full page has no sidebar beside it, and no bar of the app's. */
   .ui-shell[data-sidebar="none"] .shell-card {
-    inset: var(--card-gap);
+    inset: 0;
+    box-shadow: none;
+  }
+  .ui-shell[data-sidebar="none"] .shell-card::after {
+    content: none;
   }
 
-  /* With the sidebar hidden the whole window is the page's surface: no card, no frame. The surface
-     is one box as large as the window, over the card and the sidebar and under the page. Only how
-     much of it shows changes, with the card's edge and on its clock (web-app/fold-parts.ts), so the
-     compositor blends it and nothing is painted on the way. It hides the card's line, corners and
-     shadow with the chrome. */
+  /* With the sidebar hidden the whole window is the page's surface. The surface is one box as large as
+     the window, over the card and the sidebar's fill and under the page and the sidebar. Only how much
+     of it shows changes, with the card's edge and on its clock (web-app/fold-parts.ts), so the
+     compositor blends it and nothing is painted on the way. It hides the card's edge. */
   .shell-ground {
     display: block;
     position: absolute;
@@ -317,68 +311,15 @@ body {
     background-color: var(--background);
     opacity: 0;
   }
-  .shell-ground[data-recessed] {
-    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
-  }
   .ui-shell[data-sidebar="collapsed"] .shell-ground {
     opacity: 1;
   }
-  /* Over a wallpaper the image is that surface: there the card goes, which is the chrome round it. */
+  /* Over a wallpaper the image is that surface: there the card goes, and the sidebar's fill with it. */
   .ui-shell[data-variant="flat"] .shell-ground {
     background-color: transparent;
   }
-  .ui-shell[data-variant="flat"] .shell-ground[data-recessed] {
-    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
-  }
   .ui-shell[data-variant="flat"][data-sidebar="collapsed"] .shell-card {
     opacity: 0;
-  }
-
-  /* Without the card's edge something else has to say where the page ends under the bar: a hairline
-     across the window, there only while something is scrolled under the bar (web-app/under-bar.ts
-     marks it). The page draws one and what stands beside it the other, in one place; it is opaque,
-     so two are not darker. */
-  .ui-shell {
-    & :is(.pk-page-bar:not([data-disabled], :has([data-find-open])), [data-page-viewport])::after {
-      content: "";
-      position: absolute;
-      z-index: var(--layer-sticky);
-      pointer-events: none;
-      inset-block-start: calc(var(--shell-row) - 1px);
-      inset-inline: calc(var(--sidebar-width-icon) * -1) calc(var(--card-gap) * -1);
-      height: 1px;
-      background-color: var(--line-ground, var(--background));
-      box-shadow: inset 0 0 0 1px var(--shell-line, var(--border));
-      opacity: 0;
-      scale: 1 0;
-      transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
-    }
-    /* A dock grown over the page covers what the page has scrolled, and a tab, a page or a dock that
-       is not shown keeps its mark. What isn't shown is named by its own box: `[inert] *` would look at
-       a whole sidebar's rows again as it is hidden. */
-    &
-      .pk-page-bar:has([data-under-bar]:not(.pk-dock *)):not(
-        :has(.pk-dock[data-fullscreen])
-      )::after,
-    &
-      [data-page-viewport]:has(
-        :is(
-            .pk-dock[data-side="right"][data-state="open"]
-              :not([data-covered])
-              > div
-              > [data-dock-panel]:not([hidden], [data-hidden]),
-            [data-pane="right"]
-          )
-          [data-under-bar]
-      )::after {
-      opacity: 1;
-    }
-    &[data-sidebar="collapsed"] :is(.pk-page-bar, [data-page-viewport])::after {
-      scale: 1 1;
-    }
-    &[data-wallpaper] :is(.pk-page-bar, [data-page-viewport])::after {
-      --line-ground: transparent;
-    }
   }
 
   /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
@@ -453,7 +394,7 @@ body {
     inset-block: var(--shell-row) 0;
     inset-inline-start: 0;
     width: 1px;
-    background-color: var(--border);
+    background-color: var(--shell-line);
   }
   /* With no card the docks' lines run on through its gap, to the window's edges, and end at the
      column of icons. The tails come and

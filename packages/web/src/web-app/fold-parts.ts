@@ -74,13 +74,7 @@ function ways({ open, hidden, stop, gap, foot }: Lengths): [selector: string, pa
     // The page's surface comes up over the chrome and the card; over a wallpaper the card goes.
     [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
     ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
-    // The bar's hairline (its opacity says whether anything is scrolled under it), and the docks' lines out to the edges.
-    ...[".pk-page-bar:not([data-disabled])", "[data-page-viewport]"].map(
-      (selector): [string, Path] => [
-        selector,
-        { at: (fold) => ({ scale: `1 ${1 - fold}` }), pseudoElement: "::after" },
-      ],
-    ),
+    // The docks' lines out to the window's edges.
     ...[
       ['.pk-dock[data-side="right"]', "::after"],
       ['.pk-dock[data-side="bottom"]', "::after"],
