@@ -85,8 +85,9 @@
   initial-value: 0px;
 }
 
-/* The window's top row and what stands in it, all on its middle line. A mouse needs a thin row, a
-   finger a taller one; a phone's bar has the height of every pane's header. What has a fill or a
+/* The window's top row and what stands in it, all on its middle line. A mouse needs a thin row, in
+   a narrow window too; a finger needs a taller one, and a phone's bar has the height of every
+   pane's header. What has a fill or a
    line of its own (a button with words, a field) is a little lower than an icon's button, whose
    box shows under the pointer only: so it keeps clear of the card. */
 body {
@@ -94,7 +95,7 @@ body {
   --row-control: calc(var(--spacing) * 7);
   --row-field: calc(var(--spacing) * 7);
 }
-@media (width >= 48rem) {
+@media (width >= 48rem), (pointer: fine) {
   body {
     --shell-row: calc(var(--spacing) * 7);
     --row-control: calc(var(--spacing) * 5.75);
@@ -782,7 +783,10 @@ body {
   padding-inline-start: var(--shell-nav-start);
 }
 /* Every control in the row has the row's size, whatever size it has elsewhere. */
-@media (width >= 48rem) {
+@media (width >= 48rem), (pointer: fine) {
+  .ui-shell .pk-app-shell-header .pk-button {
+    height: var(--row-control);
+  }
   .ui-shell
     :is(
       .shell-nav-line,
@@ -889,9 +893,12 @@ body {
   :root[data-window-controls] .ui-shell {
     --card-gap: 0px;
   }
+  .ui-shell :is([data-top-row], .pk-app-shell-header) {
+    --pane-header-height: var(--shell-row);
+  }
   /* The bar's buttons stand centred above its hairline. */
   .window-row-line {
-    height: calc((var(--pane-header-height) - 1px) / 2);
+    height: calc((var(--shell-row) - 1px) / 2);
   }
   :root[data-window-controls] .ui-shell .pk-app-shell-header {
     padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
