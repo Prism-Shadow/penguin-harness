@@ -56,7 +56,7 @@ export const browserLinksSettingsPage: SettingsSectionCode = {
   // The search has its row from `browserSettingsPage`, whose address leads here.
 };
 
-/** Settings › This device: which browser the Agents drive (the desktop app only). */
+/** Settings › Agent access: which browser the Agents drive (the desktop app only). */
 export const browserBackendSettingsPage: SettingsSectionCode = {
   label: () => S.browserSettings.backend,
   Body: BrowserBackendSection,
@@ -72,7 +72,7 @@ export const browserBackendSettingsPage: SettingsSectionCode = {
 };
 
 /**
- * Settings › Agent permissions: the parts above a person has for themselves, together. The search
+ * Settings › Agent access: the parts above a person has for themselves, together. The search
  * finds them by their own entries, which lead to this page once it is the one drawn.
  */
 export const browserAccessSettingsPage: SettingsSectionCode = {

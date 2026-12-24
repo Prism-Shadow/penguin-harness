@@ -1,6 +1,14 @@
 "use client"
 
-import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from "@prismshadow/penguin-kit"
+import {
+  Citation,
+  CitationContent,
+  CitationDescription,
+  CitationSource,
+  CitationTitle,
+  CitationTrigger,
+  InlineCode,
+} from "@prismshadow/penguin-kit"
 
 type Source = {
   url: string
@@ -27,34 +35,16 @@ const sources = {
   },
 } satisfies Record<string, Source>
 
-function hostname(url: string) {
-  return new URL(url).hostname.replace(/^www\./, "")
-}
-
-function Citation({ source }: { source: Source }) {
-  const host = hostname(source.url)
-
+function Cite({ index, source }: { index: number; source: Source }) {
   return (
-    <HoverCard>
-      <HoverCardTrigger
-        render={<Button variant="secondary" size="xs" />}
-      >
-        {host}
-      </HoverCardTrigger>
-      <HoverCardContent className="flex w-64 flex-col gap-1">
-        <div className="font-medium">{source.title}</div>
-        <p className="text-muted-foreground">{source.description}</p>
-        <a
-          href={source.url}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
-        >
-          {host}
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      </HoverCardContent>
-    </HoverCard>
+    <Citation index={index} href={source.url}>
+      <CitationTrigger />
+      <CitationContent>
+        <CitationSource />
+        <CitationTitle>{source.title}</CitationTitle>
+        <CitationDescription>{source.description}</CitationDescription>
+      </CitationContent>
+    </Citation>
   )
 }
 
@@ -65,18 +55,18 @@ export function InlineCitationDemo() {
         Every turn of a session sends its system prompt, tools and history
         again, so most of each request matches the one before. Prompt caching
         reuses that shared prefix instead of reading it again.{" "}
-        <Citation source={sources.claude} />
+        <Cite index={1} source={sources.claude} />
       </p>
       <p>
         Claude models cache up to a{" "}
-        <code className="font-mono">cache_control</code> breakpoint you place
-        in the request. <Citation source={sources.claude} /> GPT-5 caches a long
+        <InlineCode>cache_control</InlineCode> breakpoint you place
+        in the request. <Cite index={1} source={sources.claude} /> GPT-5 caches a long
         prompt’s prefix on its own, with nothing to set.{" "}
-        <Citation source={sources.openai} />
+        <Cite index={2} source={sources.openai} />
       </p>
       <p>
         Gemini calls it context caching, and caches either on its own or when
-        you ask it to. <Citation source={sources.gemini} />
+        you ask it to. <Cite index={3} source={sources.gemini} />
       </p>
     </div>
   )

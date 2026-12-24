@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The pages under a Settings category (library/setting/src/web/settings-pages.tsx), mounted in a
- * memory router: the archived chats, Plugins' own two, and those a contributed page brings.
+ * The pages under a page of Settings (library/setting/src/web/settings-pages.tsx), mounted in a
+ * memory router: the archived chats, a theme of one's own, and those a contributed page brings.
  *
  * - Every one has the top of a category's page — its icon, its name — and says where it is in the
  *   bar over the page, with a link back to the category.
@@ -60,14 +60,14 @@ function Review({ openSubPage, kept, foot }: SettingsPageProps) {
   );
 }
 
-function contribute() {
+function contribute(category = "conversations") {
   setContributedSections([
     {
       from: "AcmeWeb",
       data: {
         key: "acme",
         group: "personal",
-        category: "conversations",
+        category,
         visibility: "everyone",
         icon: "hardDrive",
         order: 0,
@@ -89,7 +89,7 @@ function contribute() {
   ]);
 }
 
-const REVIEW = "/settings/conversations/acme/review";
+const REVIEW = "/settings/storage/acme/review";
 
 beforeAll(() => setActiveStrings(en));
 beforeEach(stubMatchMedia);
@@ -108,10 +108,9 @@ afterEach(async () => {
 
 describe("the top of a page under a category", () => {
   it.each([
-    ["/settings/conversations/archived", "Archived chats", "Conversations & storage"],
-    ["/settings/plugins/sources", "Plugin sources", "Plugins"],
-    ["/settings/plugins/requests", "Module requests", "Plugins"],
-    [REVIEW, "Acme review", "Conversations & storage"],
+    ["/settings/storage/archived", "Archived chats", "Storage & backup"],
+    ["/settings/appearance/customize", en.settings.customize.title, "Appearance"],
+    [REVIEW, "Acme review", "Storage & backup"],
   ])("%s has an icon, its name and the way back", async (path, name, category) => {
     contribute();
     await open(path);
@@ -127,14 +126,14 @@ describe("the top of a page under a category", () => {
 describe("a contributed page's sub-page", () => {
   it("is a place: opened, left and come back to, as it was", async () => {
     contribute();
-    await open("/settings/conversations");
+    await open("/settings/storage");
     await click(button("Review Acme"));
     await settle();
     expect(here()).toBe(REVIEW);
     expect(document.body.textContent).toContain("What goes.");
     await click(button("Choose"));
     await go(-1);
-    expect(here()).toBe("/settings/conversations");
+    expect(here()).toBe("/settings/storage");
     await go(1);
     expect(here()).toBe(REVIEW);
     expect(document.body.textContent).toContain("1 chosen");
@@ -157,15 +156,15 @@ describe("a contributed page's sub-page", () => {
     await open(REVIEW);
     await click(button("Done"));
     await settle();
-    expect(here()).toBe("/settings/conversations#acme");
+    expect(here()).toBe("/settings/storage#acme");
     await go(-1);
     expect(here()).toBe("/chat/abc");
   });
 
   it("lands on the category for a name nobody has", async () => {
     contribute();
-    await open("/settings/conversations/acme/gone");
-    expect(here()).toBe("/settings/conversations");
+    await open("/settings/storage/acme/gone");
+    expect(here()).toBe("/settings/storage");
   });
 
   it("waits for a page whose module is not known to run yet", async () => {
@@ -173,6 +172,16 @@ describe("a contributed page's sub-page", () => {
     setServerModuleGates(new Map([["AcmeWeb", ["acme"]]]));
     await open(REVIEW);
     expect(here()).toBe(REVIEW);
+    expect(title()).toBeUndefined();
+    await run(() => setRunningServerModules(["acme"]));
+    await waitFor(() => title() === "Acme review");
+  });
+
+  it("waits for its module on a page that has sub-pages of its own", async () => {
+    contribute("sandbox");
+    setServerModuleGates(new Map([["AcmeWeb", ["acme"]]]));
+    await open("/settings/access/acme/review");
+    expect(here()).toBe("/settings/access/acme/review");
     expect(title()).toBeUndefined();
     await run(() => setRunningServerModules(["acme"]));
     await waitFor(() => title() === "Acme review");
