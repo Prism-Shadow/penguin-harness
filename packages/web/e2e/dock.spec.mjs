@@ -711,14 +711,38 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
   await expect(landing).toHaveCount(0);
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
   await expect(picture).toHaveCount(0);
+  // The place's name stands still, in full ink, while the hand goes into it, over the name and out.
+  const strip = await wsTab.boundingBox();
   await lift();
-  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2, { steps: 4 });
+  await expect.poll(() => landing.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await landing.evaluate((el) => {
+    const name = el.querySelector("span");
+    const seen = new Set();
+    window.__name = seen;
+    const look = () => {
+      const { x, y, width, height } = name.getBoundingClientRect();
+      seen.add([x, y, width, height, name.textContent, getComputedStyle(el).opacity].join(" "));
+      if (el.isConnected) requestAnimationFrame(look);
+    };
+    look();
+  });
+  const name = await landing.locator("span").boundingBox();
+  await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2, { steps: 12 });
   await expect(landing).toHaveAttribute("data-over", "");
+  await page.mouse.move(place.x - 60, place.y + place.height / 2, { steps: 8 });
+  await expect(landing).not.toHaveAttribute("data-over");
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2, { steps: 8 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  expect(await page.evaluate(() => [...window.__name])).toHaveLength(1);
+  // Escape: both frames go, the place it left and the place it would go to, and the tab is back.
+  await expect(page.locator("[data-lifted]")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(landing).toHaveCount(0);
+  await expect(picture).toHaveCount(0);
+  await expect(page.locator("[data-lifted]")).toHaveCount(0);
   await page.mouse.up();
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
-  await expect(picture).toHaveCount(0);
+  expect(await wsTab.boundingBox()).toEqual(strip);
   // Let go over it, the panel stands exactly there.
   await lift();
   await page.mouse.move(place.x + 20, place.y + 40, { steps: 4 });
