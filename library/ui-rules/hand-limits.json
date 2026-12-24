@@ -101,14 +101,10 @@
   },
   "library/workbench": {
     "before": 1,
-    "box": 3,
-    "frame": 6,
-    "reach": 3,
+    "frame": 4,
     "resized": 1,
-    "size": 5,
-    "svg": 1,
-    "twin": 1,
-    "width": 2
+    "size": 3,
+    "svg": 1
   },
   "library/workspace": {
     "box": 10,
@@ -142,6 +138,7 @@
   },
   "packages/kit-site": {
     "box": 165,
+    "css": 1,
     "fixed-color": 23,
     "forced": 10,
     "frame": 14,
@@ -203,7 +200,7 @@
     "width": 44
   },
   "packages/kit-site/src/examples": {
-    "box": 114,
+    "box": 113,
     "browser-dialog": 1,
     "color": 1,
     "css": 5,
@@ -232,7 +229,7 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 104,
+    "css": 114,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,

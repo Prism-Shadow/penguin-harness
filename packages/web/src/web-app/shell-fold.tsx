@@ -180,7 +180,7 @@ class Fold {
     const name = at.getAttribute("aria-label");
     const row = at
       .closest('[data-sidebar="menu-item"]')
-      ?.querySelector<HTMLElement>(".sidebar-row");
+      ?.querySelector<HTMLElement>("[data-icon-cell]");
     const twin = [
       ...this.shell.querySelectorAll<HTMLElement>(
         `.pk-sidebar-container [data-only="${shows}"] button`,
