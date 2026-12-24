@@ -54,6 +54,7 @@ describe("visibility", () => {
     shouldShowLauncher({
       rightDockVisible: false,
       bottomDockVisible: false,
+      rightDockKeptBack: false,
       narrow: false,
       hidden: false,
       ...v,
@@ -75,6 +76,11 @@ describe("visibility", () => {
   it("hides behind the narrow merged surface, whichever dock put it there", () => {
     expect(at({ narrow: true, rightDockVisible: true })).toBe(false);
     expect(at({ narrow: true, bottomDockVisible: true })).toBe(false);
+  });
+
+  it("leaves a dock that is kept back to that dock's own button", () => {
+    expect(at({ rightDockKeptBack: true })).toBe(false);
+    expect(at({ rightDockKeptBack: true, narrow: true })).toBe(false);
   });
 
   it("stays away once the user put it away, whatever the layout", () => {

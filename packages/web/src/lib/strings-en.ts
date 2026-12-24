@@ -524,6 +524,14 @@ export const en: Strings = {
       terminal: "the terminal",
       editor: "the editor",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select all",
+      quit: "Quit",
+    },
     unbound: "Not set",
     /** The recorder button's tooltip. */
     rebind: "Click to change",
@@ -539,12 +547,15 @@ export const en: Strings = {
     conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
       `Taken by "${other}" in ${surface}`,
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
     browserCommonLegend:
       "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
+    systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
@@ -655,7 +666,7 @@ export const en: Strings = {
     moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
-    rightDockKept: "open here, hidden while the window is narrow",
+    rightDockKept: "Open in this chat, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -720,7 +731,23 @@ export const en: Strings = {
       app: "App",
       admin: "Administration",
       extend: "Extensions & developer",
+      personal: "Personal",
+      agent: "Agents & data",
+      server: "Administration",
     },
+    pages: {
+      appearance: "Appearance",
+      chat: "Chat & notifications",
+      keyboard: "Keyboard",
+      account: "Account & users",
+      access: "Agent access",
+      storage: "Storage & backup",
+      server: "Server",
+      general: "General & updates",
+    },
+    memberPages: { account: "Account", storage: "Storage" },
+    more: "More",
+    advanced: "Advanced",
     configure: "Configure",
     back: "Back",
     forward: "Forward",
@@ -925,8 +952,9 @@ export const en: Strings = {
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
+    shortcutsInfo: "Saved per account and per platform.",
+    shortcutsBrowserInfo:
+      "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",

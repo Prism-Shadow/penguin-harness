@@ -328,7 +328,7 @@ export function TerminalView({
   }, [shownFonts.mono]);
   const shownRef = useRef(shown);
   const comeBack = useRef<() => void>(() => {});
-  /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */
+  /** In the frame a kept view comes back in, a size that grew meanwhile is fitted at once. */
   const returning = useRef(false);
   useLayoutEffect(() => {
     const back = shown && !shownRef.current;
@@ -904,8 +904,12 @@ export function TerminalView({
       };
       const observer = new ResizeObserver(([entry]) => {
         if (disposed || !shownRef.current) return;
+        const moving = resizeTimer !== null;
         if (resizeTimer !== null) clearTimeout(resizeTimer);
-        if (returning.current) return refit();
+        // A narrower one can be a panel on its way open: the shell hears of it when it rests. Told
+        // on the way, it draws its prompt again a row too high, over the last lines printed.
+        const narrower = moving || (fit.proposeDimensions()?.cols ?? term.cols) < term.cols;
+        if (returning.current && !narrower) return refit();
         // A view off the page has no box to follow.
         if (!coarseRef.current && entry !== undefined && entry.contentRect.width > 0) follow();
         resizeTimer = setTimeout(refit, RESIZE_SETTLE_MS);
