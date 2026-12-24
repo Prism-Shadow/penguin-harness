@@ -225,6 +225,17 @@ body {
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
+  /* They stand on the chrome, beside the sidebar: quiet words take the sidebar's quiet ink, which
+     follows how clear it is set (state/sidebar-clarity.ts). Over a wallpaper the page's own ink is
+     nearer to the text already. */
+  .ui-shell:not([data-wallpaper])
+    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    --muted-foreground: color-mix(
+      in srgb,
+      var(--sidebar-muted-foreground),
+      var(--ui-fg) calc(max(0, var(--sidebar-clarity, 0)) * var(--clear-ink, 0%))
+    );
+  }
 
   /* The clock, and a right dock's header, which has more than one thing to follow. */
   .ui-shell :is(.shell-card, .pk-dock-header),
@@ -1117,6 +1128,8 @@ body {
         .pk-button,
         .pk-toggle,
         .pk-select-trigger,
+        .pk-native-select,
+        .pk-combobox-trigger,
         .pk-input-group,
         .pk-input,
         .pk-segmented
@@ -1124,6 +1137,12 @@ body {
       height: var(--row-field);
       min-height: 0;
       padding-block: 0;
+    }
+    /* What a plugin draws itself is no taller than the row's own either, whatever it says of itself. */
+    & :is(button, select, input, [role="button"]):not([class*="pk-"]) {
+      min-height: 0 !important;
+      max-height: var(--row-control) !important;
+      padding-block: 0 !important;
     }
     & [class*="pk-button-size-icon"] {
       width: var(--row-control) !important;
