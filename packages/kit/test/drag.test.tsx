@@ -130,6 +130,17 @@ describe("useDrag", () => {
     fire(window, "pointercancel", 0, 0)
   })
 
+  it("gives a ground to a thing that has one only where it stands, as under the pointer", () => {
+    const style = document.head.appendChild(document.createElement("style"))
+    host.id = "list"
+    style.textContent = "#list * { background-color: rgb(240, 240, 240) }"
+    lift()
+    expect(picture()!.dataset.ground).toBe("")
+    fire(window, "pointercancel", 0, 0)
+    style.remove()
+    host.removeAttribute("id")
+  })
+
   it("leaves a press that stays put a click", () => {
     fire(el("a"), "pointerdown", 10, 10)
     fire(window, "pointermove", 14, 12)
