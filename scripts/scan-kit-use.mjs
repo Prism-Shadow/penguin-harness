@@ -14,7 +14,7 @@
  *   --json            the whole result as JSON
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tsImport } from "tsx/esm/api";
 
@@ -97,7 +97,8 @@ const results = groups.map(({ name, surface, files, library }) => ({
   ...kitUse(files.map(read), library, surface),
 }));
 if (flag("json")) {
-  console.log(JSON.stringify(results, null, 1));
+  // At once and whole: a pipe would lose what is still on its way when the process ends.
+  writeFileSync(1, `${JSON.stringify(results, null, 1)}\n`);
   process.exit(0);
 }
 for (const { name, files: read, hands } of results) {
