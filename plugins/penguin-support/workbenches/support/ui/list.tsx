@@ -187,7 +187,7 @@ export function List({
                   {items.map((ticket) => (
                     <div key={ticket.id} role="listitem">
                       <Item
-                        className="flex-nowrap text-start hover:bg-muted"
+                        className="flex-nowrap text-start"
                         render={
                           <button
                             type="button"

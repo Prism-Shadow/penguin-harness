@@ -84,6 +84,11 @@ test("a question opens under the window's row, stays through a reload and leads 
   const line = frame.getByRole("button", { name: QUESTIONS[1].title });
   await expect(line).toContainText("未能回答", { timeout: 60_000 });
   await expect(line).toContainText("模型服务没有响应。");
+  // A row that is a button answers to the pointer by the library's own hover.
+  const ground = () => line.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const rest = await ground();
+  await line.hover();
+  await expect.poll(ground).not.toBe(rest);
   await line.focus();
   await page.keyboard.press("Enter");
   await expect(row.locator("h1")).toContainText(QUESTIONS[1].title);
