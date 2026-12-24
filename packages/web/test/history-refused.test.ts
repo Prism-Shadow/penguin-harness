@@ -7,6 +7,8 @@
  *   asked until the caller reads again.
  * - An answer that comes before that is the history, and no word was said about the ones before.
  * - A stream that opened in between starts the count again.
+ * - A 503 counts as well: a machine out of reach is said inside the stream, so one before it is this
+ *   server's or a proxy's own, and waiting for it in silence would leave the page grey for good.
  */
 import { assistantText, userText } from "@prismshadow/amsp";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -66,9 +68,9 @@ async function read() {
 }
 
 /** The server answers the last ask with a 500, and the socket's next wait passes. */
-function refuse(waitMs: number): void {
-  const body = { error: { code: "internal", message: "out of order" } };
-  socket().receive({ id: calls().at(-1)!.id, status: 500, headers: {}, body });
+function refuse(waitMs: number, status = 500, code = "internal"): void {
+  const body = { error: { code, message: "out of order" } };
+  socket().receive({ id: calls().at(-1)!.id, status, headers: {}, body });
   vi.advanceTimersByTime(waitMs);
 }
 
@@ -94,6 +96,12 @@ it("says nothing of a fault that passed", async () => {
     socket().receive({ id, event: name, data: JSON.stringify(data) });
   expect(windows).toEqual([2]);
   expect(failures).toEqual([]);
+});
+
+it("waits no longer for a 503", async () => {
+  const { failures } = await read();
+  for (const waitMs of [1_000, 2_000, 0]) refuse(waitMs, 503, "not_connected");
+  expect(failures).toMatchObject([{ status: 503 }]);
 });
 
 it("counts from nothing after a stream that opened", async () => {
