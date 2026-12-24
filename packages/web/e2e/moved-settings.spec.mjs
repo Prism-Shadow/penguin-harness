@@ -61,7 +61,10 @@ test("the plugin sources open from the market and lead back to it as it was", as
   await page.goto("/plugins");
   const search = page.getByPlaceholder("搜索插件");
   await search.fill("task");
-  await page.getByRole("button", { name: "更多操作" }).click();
+  await page
+    .locator('[data-slot="page-header-actions"]')
+    .getByRole("button", { name: "更多操作" })
+    .click();
   await page.getByRole("button", { name: "插件源" }).click();
   await expect(page).toHaveURL(/\/plugins\?view=sources$/);
   await expect(page.getByRole("heading", { name: "插件源", level: 1 })).toBeVisible();
