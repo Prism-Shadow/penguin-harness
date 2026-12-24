@@ -14,15 +14,17 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
 import { useHighlightedCode } from "../src/hooks/use-highlighted-code"
 
 type Token = { c: string; k?: string; f?: number }
-type Asked = { id: number; code: string; lang: string; from: number }
+type Asked = { id: number; code: string; lang: string; from: number; grammars?: number }
 
 const asked: Asked[] = []
-let answerTo: (message: { id: number; tokens: Token[][] }) => void = () => {}
-/** The worker's answer to the oldest question: every line red. */
-function answer() {
-  const { id, code, from } = asked.shift()!
-  const tokens = code.split("\n").slice(from).map((line) => (line === "" ? [] : [{ c: line, k: "red" }]))
-  answerTo({ id, tokens })
+let answerTo: (message: { id: number; tokens: Token[][]; from: number; grammars: number }) => void = () => {}
+/** The worker's answer to the oldest question: every line in one colour, by the languages it knows. */
+function answer(grammars = 1) {
+  const { id, code, from, grammars: had } = asked.shift()!
+  const start = had === grammars ? from : 0
+  const k = grammars === 1 ? "red" : "blue"
+  const tokens = code.split("\n").slice(start).map((line) => (line === "" ? [] : [{ c: line, k }]))
+  answerTo({ id, tokens, from: start, grammars })
 }
 
 let root: Root | null = null
@@ -121,4 +123,14 @@ it("a text that does not go on from the last one is plain until it has its own c
   expect(lines()).toEqual([["", "let x"], ["", "let b"]])
   await act(async () => answer())
   expect(lines().map(([coloured]) => coloured)).toEqual(["let x", "let b"])
+})
+
+it("the lines kept are coloured anew when the worker has learned a language since", async () => {
+  const colours = () => [...host.querySelectorAll("span")].map((s) => s.style.color)
+  await show("# one\nlet a")
+  await act(async () => answer())
+  await show("# one\nlet a\nlet b")
+  await act(async () => answer(2))
+  expect(lines()).toEqual([["# one", "# one"], ["let a", "let a"], ["let b", "let b"]])
+  expect(colours()).toEqual(["blue", "blue", "blue"])
 })

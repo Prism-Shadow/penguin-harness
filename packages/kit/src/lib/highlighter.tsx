@@ -240,7 +240,7 @@ export async function highlightCode(code: string, language: string) {
 }
 
 type WorkerTok = { c: string; k?: string; f?: number }
-type WorkerRes = { id: number; tokens?: WorkerTok[][]; error?: string }
+type WorkerRes = { id: number; tokens?: WorkerTok[][]; from?: number; grammars?: number; error?: string }
 
 const HIGHLIGHT_CACHE_LIMIT = 512
 const highlightedCache = new Map<string, React.ReactNode[]>()
@@ -284,6 +284,8 @@ export interface ColouredCode {
   lang: string
   code: string
   lines: React.ReactNode[]
+  /** The worker's grammars they were coloured with (highlight.worker.ts), none for the page's own. */
+  grammars?: number
 }
 
 const RECENT_LIMIT = 24
@@ -335,7 +337,7 @@ function renderWorkerTokens(tokens: WorkerTok[][]): React.ReactNode[] {
 let worker: Worker | null = null
 let workerFailed = false
 let nextWorkerId = 1
-const pendingWorker = new Map<number, (tokens: WorkerTok[][] | null) => void>()
+const pendingWorker = new Map<number, (answer: WorkerRes | null) => void>()
 
 function getWorker(): Worker | null {
   if (workerFailed || typeof Worker === "undefined") return null
@@ -343,11 +345,11 @@ function getWorker(): Worker | null {
   try {
     worker = new Worker(new URL("./highlight.worker.ts", import.meta.url), { type: "module" })
     worker.onmessage = (event: MessageEvent<WorkerRes>) => {
-      const { id, tokens } = event.data
+      const { id } = event.data
       const resolve = pendingWorker.get(id)
       if (!resolve) return
       pendingWorker.delete(id)
-      resolve(tokens ?? null)
+      resolve(event.data)
     }
     worker.onerror = () => {
       workerFailed = true
@@ -370,20 +372,21 @@ export async function highlightCodeOffThread(code: string, language: string): Pr
   const hit = getCachedHighlight(key)
   if (hit) return hit
 
-  // All but the last line of the text this one goes on from stay as they are: the worker answers
-  // only for what follows them.
-  const kept = colouredStart(lang, code)?.lines.slice(0, -1) ?? []
+  // All but the last line of the text this one goes on from can stay as they are: the worker answers
+  // for what follows them, or for every line when it has learned a language since.
+  const start = colouredStart(lang, code)
+  const kept = start?.lines.slice(0, -1) ?? []
   const w = getWorker()
   if (w) {
-    const tokens = await new Promise<WorkerTok[][] | null>((resolve) => {
+    const answer = await new Promise<WorkerRes | null>((resolve) => {
       const id = nextWorkerId++
       pendingWorker.set(id, resolve)
-      w.postMessage({ id, code, lang, from: kept.length })
+      w.postMessage({ id, code, lang, from: kept.length, grammars: start?.grammars })
     })
-    if (tokens) {
-      const lines = kept.concat(renderWorkerTokens(tokens))
+    if (answer?.tokens) {
+      const lines = kept.slice(0, answer.from).concat(renderWorkerTokens(answer.tokens))
       setCachedHighlight(key, lines)
-      noteColoured({ lang, code, lines })
+      noteColoured({ lang, code, lines, grammars: answer.grammars })
       return lines
     }
   }

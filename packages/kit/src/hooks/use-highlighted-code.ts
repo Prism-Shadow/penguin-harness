@@ -30,7 +30,7 @@ export function useHighlightedCode(value: string, language: string, enabled = tr
   // One question at a time: text written while the worker is at it is asked for after its answer,
   // so a long block never waits behind the texts it has outgrown.
   const asking = React.useRef(false)
-  const [answer, setAnswer] = React.useState<(Omit<ColouredCode, "lines"> & { lines: React.ReactNode[] | null }) | null>(null)
+  const [answer, setAnswer] = React.useState<{ lang: string; code: string; lines: React.ReactNode[] | null } | null>(null)
   const answered = answer !== null && answer.lang === lang && answer.code === code
 
   React.useEffect(() => {
