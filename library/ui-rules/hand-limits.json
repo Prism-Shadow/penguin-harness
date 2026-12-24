@@ -1,0 +1,280 @@
+{
+  "library/agent": {
+    "box": 3,
+    "forced": 1,
+    "frame": 21,
+    "reach": 8,
+    "role": 2,
+    "size": 3,
+    "twin": 4,
+    "width": 26
+  },
+  "library/machine": {
+    "frame": 2,
+    "reach": 1,
+    "repeat": 1,
+    "role": 1,
+    "twin": 1
+  },
+  "library/model": {
+    "box": 6,
+    "color": 1,
+    "css": 7,
+    "excused-role": 5,
+    "forced": 10,
+    "frame": 6,
+    "reach": 6,
+    "size": 6,
+    "svg": 1,
+    "twin": 2,
+    "width": 1
+  },
+  "library/observability": {
+    "box": 1,
+    "frame": 1,
+    "reach": 1,
+    "size": 1
+  },
+  "library/organization": {
+    "box": 10,
+    "excused-raw-control": 1,
+    "forced": 6,
+    "frame": 8,
+    "reach": 16,
+    "repeat": 2,
+    "size": 14,
+    "svg": 1,
+    "twin": 7,
+    "width": 16
+  },
+  "library/plugin": {
+    "box": 8,
+    "forced": 1,
+    "frame": 7,
+    "reach": 6,
+    "repeat": 1,
+    "size": 3,
+    "svg": 1,
+    "twin": 9
+  },
+  "library/project": {
+    "frame": 1
+  },
+  "library/session": {
+    "box": 14,
+    "color": 2,
+    "excused-raw-control": 1,
+    "forced": 5,
+    "frame": 17,
+    "reach": 27,
+    "size": 28,
+    "svg": 2,
+    "twin": 9,
+    "width": 27
+  },
+  "library/setting": {
+    "box": 19,
+    "color": 2,
+    "excused-role": 2,
+    "forced": 5,
+    "frame": 16,
+    "reach": 30,
+    "role": 5,
+    "size": 27,
+    "twin": 6,
+    "width": 15
+  },
+  "library/terminal": {
+    "frame": 3,
+    "role": 1,
+    "size": 3
+  },
+  "library/trace": {
+    "frame": 3,
+    "size": 3
+  },
+  "library/workbench": {
+    "before": 1,
+    "box": 3,
+    "frame": 6,
+    "reach": 3,
+    "size": 5,
+    "svg": 1,
+    "twin": 2,
+    "width": 2
+  },
+  "library/workspace": {
+    "box": 10,
+    "forced": 9,
+    "frame": 6,
+    "reach": 14,
+    "size": 14,
+    "width": 11
+  },
+  "packages/browser-extension": {
+    "css": 74,
+    "repeat": 2,
+    "svg": 10
+  },
+  "packages/desktop": {
+    "css": 45,
+    "reach": 1,
+    "role": 1,
+    "small-text": 1
+  },
+  "packages/kit": {
+    "color": 28,
+    "forced": 61,
+    "image-alt": 1,
+    "reach": 1,
+    "shadow": 14,
+    "size": 108,
+    "width": 24
+  },
+  "packages/kit-site": {
+    "box": 165,
+    "fixed-color": 23,
+    "forced": 10,
+    "frame": 14,
+    "kit-class": 6,
+    "page-background": 5,
+    "px-text": 48,
+    "raw-control": 2,
+    "raw-z-index": 3,
+    "reach": 17,
+    "reduced-motion": 1,
+    "repeat": 20,
+    "role": 1,
+    "shadow": 4,
+    "size": 139,
+    "small-text": 20,
+    "svg": 3,
+    "twin": 15,
+    "width": 4
+  },
+  "packages/kit-site/src/blocks": {
+    "box": 15,
+    "fixed-color": 1,
+    "forced": 8,
+    "frame": 9,
+    "kit-class": 2,
+    "page-background": 1,
+    "px-text": 2,
+    "raw-control": 6,
+    "reach": 10,
+    "repeat": 5,
+    "size": 8
+  },
+  "packages/kit-site/src/cards": {
+    "box": 2,
+    "frame": 1,
+    "px-text": 3,
+    "reach": 2,
+    "repeat": 1,
+    "size": 5
+  },
+  "packages/kit-site/src/charts": {
+    "fixed-color": 1,
+    "frame": 2,
+    "reach": 3,
+    "size": 14
+  },
+  "packages/kit-site/src/content": {
+    "box": 12,
+    "fixed-color": 56,
+    "forced": 4,
+    "image-alt": 4,
+    "raw-control": 4,
+    "reach": 66,
+    "size": 144,
+    "width": 44
+  },
+  "packages/kit-site/src/examples": {
+    "box": 114,
+    "browser-dialog": 1,
+    "color": 1,
+    "css": 5,
+    "fixed-color": 47,
+    "fixed-font": 3,
+    "forced": 12,
+    "frame": 109,
+    "kit-class": 9,
+    "page-background": 1,
+    "px-text": 27,
+    "raw-control": 16,
+    "raw-z-index": 9,
+    "reach": 51,
+    "reduced-motion": 2,
+    "repeat": 53,
+    "size": 113,
+    "small-text": 6,
+    "svg": 4,
+    "twin": 4,
+    "width": 4
+  },
+  "packages/server": {
+    "css": 15
+  },
+  "packages/web": {
+    "box": 11,
+    "color": 8,
+    "css": 104,
+    "excused-raw-control": 1,
+    "excused-role": 1,
+    "forced": 8,
+    "frame": 13,
+    "reach": 1,
+    "size": 20,
+    "svg": 1,
+    "twin": 5,
+    "width": 17
+  },
+  "plugins/agent-development": {
+    "before": 1
+  },
+  "plugins/backup": {
+    "reach": 1,
+    "role": 1,
+    "size": 1
+  },
+  "plugins/browser-automation": {
+    "box": 2,
+    "css": 6,
+    "frame": 2,
+    "reach": 1,
+    "size": 2,
+    "svg": 2,
+    "twin": 1
+  },
+  "plugins/multimodal-tools": {
+    "before": 1,
+    "css": 56,
+    "svg": 1
+  },
+  "plugins/penguin-support": {
+    "before": 8,
+    "css": 60
+  },
+  "plugins/software-development": {
+    "fixed-color": 38,
+    "fixed-font": 2
+  },
+  "plugins/storage": {
+    "frame": 2,
+    "reach": 3,
+    "role": 1,
+    "size": 7,
+    "width": 3
+  },
+  "plugins/task-manager": {
+    "frame": 3,
+    "reach": 1,
+    "twin": 1
+  },
+  "plugins/use-bento-slides": {
+    "before": 7,
+    "css": 158,
+    "role": 2,
+    "svg": 4
+  }
+}
