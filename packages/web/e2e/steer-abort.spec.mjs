@@ -69,7 +69,7 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   ).toBeVisible();
 
   // Interrupt while the tool is still running — the case that used to lose the message.
-  await page.getByRole("button", { name: "停止" }).click();
+  await page.getByRole("button", { name: "停止", exact: true }).click();
 
   // It comes back to the input box, ready to send again, and its queued row goes.
   await expect(ta).toHaveValue(STEER_TEXT, { timeout: 15_000 });

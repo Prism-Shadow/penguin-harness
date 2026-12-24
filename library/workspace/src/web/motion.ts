@@ -184,7 +184,9 @@ function ghost(el: HTMLElement, parent: HTMLElement, box: DOMRect): void {
  * mode): a child element inserted after the row's first render fades in, and one removed fades
  * out where it stood (inert, hidden from assistive technology, gone when its fade ends), as
  * `leaveInPlace` does for a box. Each child's box is read after every commit and on resize, so a
- * removed child leaves from where it was last drawn. Under a view transition neither fades.
+ * removed child leaves from where it was last drawn. Under a view transition neither fades,
+ * nor while the sidebar folds, which carries the row along: the fold fades them where they are on
+ * their way (packages/web/src/web-app/fold-forms.ts).
  * `mounted` is whether the row itself is drawn, for a row that comes and goes.
  */
 export function useChildPresence(ref: RefObject<HTMLElement | null>, mounted = true): void {
@@ -206,7 +208,7 @@ export function useChildPresence(ref: RefObject<HTMLElement | null>, mounted = t
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     resize?.observe(el);
     const observer = new MutationObserver((records) => {
-      if (inViewTransition()) {
+      if (inViewTransition() || el.closest("[data-page-folding]") !== null) {
         scheduleMeasure();
         return;
       }

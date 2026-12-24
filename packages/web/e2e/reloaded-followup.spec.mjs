@@ -80,7 +80,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
   });
   await page.reload();
   await composer.waitFor();
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
 
   await composer.fill("hello after reload");

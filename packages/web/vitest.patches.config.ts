@@ -1,6 +1,6 @@
 /**
- * Runs the tests of the build-time Base UI patches (`patchBaseUiPerf()` in vite.config.ts) against
- * the transformed `@base-ui/react` / `@base-ui/utils` modules the app bundles. Kept apart from
+ * Runs the tests of the build-time patches (`patchBaseUiPerf()` in vite.config.ts) against the
+ * transformed `@base-ui/react`, `@base-ui/utils` and `framer-motion` modules the app bundles. Kept apart from
  * vitest.config.ts because inlining Base UI through Vite slows every suite that imports the kit.
  */
 import { defineConfig, mergeConfig, type Plugin } from "vitest/config";
@@ -13,7 +13,9 @@ export default mergeConfig(
     plugins: [patchBaseUiPerf() as unknown as Plugin],
     test: {
       include: ["test/base-ui-patches/**/*.test.ts"],
-      server: { deps: { inline: [/@base-ui\/react/, /@base-ui\/utils/] } },
+      server: {
+        deps: { inline: [/@base-ui\/react/, /@base-ui\/utils/, /framer-motion/, /motion\/dist/] },
+      },
     },
   }),
 );
