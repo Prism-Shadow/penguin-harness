@@ -403,7 +403,7 @@ export default function AppSidebar({
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1">
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           <Breadcrumb>
