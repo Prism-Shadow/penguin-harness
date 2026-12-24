@@ -577,6 +577,7 @@ describe("a theme of the reader's own", () => {
     light: {
       "--ui-accent": "#1f7a4d",
       "--ui-shell-field": "#cfe0d2",
+      "--ui-shell-nav-vibrant": "#cfe0d273",
       "--ui-radius-md": "0.5rem",
       "--ui-fg": "url(//x)",
       background: "#ffffff",
@@ -594,6 +595,7 @@ describe("a theme of the reader's own", () => {
     expect([...light.properties]).toEqual([
       ["--ui-accent", "#1f7a4d"],
       ["--ui-shell-field", "#cfe0d2"],
+      ["--ui-shell-nav-vibrant", "#cfe0d273"],
       ["--ui-radius-md", "0.5rem"],
     ]);
     expect(light.dataset.fontLatin).toBe("own");

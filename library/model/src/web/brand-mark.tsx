@@ -162,19 +162,24 @@ export function brandColor(icon: Mark): string | null {
   return color;
 }
 
-function drawn(icon: Mark): React.ReactElement {
+function drawn(icon: Mark, ink = false): React.ReactElement {
+  const fill = ink ? "currentColor" : (brandColor(icon) ?? "currentColor");
   return (
-    <svg viewBox="0 0 24 24" style={{ fill: brandColor(icon) ?? "currentColor" }} aria-hidden>
+    <svg viewBox="0 0 24 24" style={{ fill }} aria-hidden>
       <path d={icon.path} />
     </svg>
   );
 }
 
 /** The Simple Icons mark of a group as an svg, or null when Simple Icons has none. */
-export function brandMark(providerId: string): React.ReactElement | null {
+export function brandMark(providerId: string, ink = false): React.ReactElement | null {
   const icon = Object.hasOwn(MARKS, providerId) ? MARKS[providerId] : undefined;
-  return icon === undefined ? null : drawn(icon);
+  return icon === undefined ? null : drawn(icon, ink);
 }
+
+/** On a button: no tile, the ink of the words beside the mark and the height of their letters. */
+const INK =
+  "size-[1.15em] rounded-none bg-transparent text-inherit [&_svg[data-slot=model-selector-logo-glyph]]:size-full";
 
 /**
  * A group's mark in the kit's logo slot: its brand mark, the product's logo for its own group, or
@@ -183,25 +188,28 @@ export function brandMark(providerId: string): React.ReactElement | null {
 export function ProviderMark({
   id,
   label,
+  ink = false,
   className,
 }: {
   /** The group id (`anthropic`, `custom`, a user-defined id). */
   id: string;
   /** The group's name, for the slot's `data-provider`; it is never drawn. */
   label: string;
+  /** Drawn for a button that names a chosen model ({@link ModelMark}). */
+  ink?: boolean;
   className?: string;
 }) {
-  const mark = brandMark(id);
+  const mark = brandMark(id, ink);
   if (mark !== null)
     return (
-      <ModelSelectorLogo provider={label} className={cn(className)}>
+      <ModelSelectorLogo provider={label} className={cn(ink && INK, className)}>
         {mark}
       </ModelSelectorLogo>
     );
   return (
     <ModelSelectorLogo
       provider={label}
-      className={cn(OWN_GROUPS.has(id) && "rounded-[22%]", className)}
+      className={cn(ink && INK, OWN_GROUPS.has(id) && "rounded-[22%]", className)}
       {...(OWN_GROUPS.has(id) && { src: PENGUIN_LOGO_URL })}
     />
   );
@@ -242,20 +250,23 @@ export function ModelMark({
   provider,
   modelId,
   name,
+  ink = false,
   className,
 }: {
   provider: string;
   modelId: string;
   /** The name it is shown by. */
   name: string;
+  /** On a button that names the chosen model: one ink with the words, no tile. */
+  ink?: boolean;
   className?: string;
 }) {
   const maker = makerFor(name, modelId);
   if (maker === undefined)
-    return <ProviderMark id={provider} label={provider} className={cn(className)} />;
+    return <ProviderMark id={provider} label={provider} ink={ink} className={cn(className)} />;
   return (
-    <ModelSelectorLogo provider={maker?.title ?? provider} className={cn(className)}>
-      {maker === null ? null : drawn(maker)}
+    <ModelSelectorLogo provider={maker?.title ?? provider} className={cn(ink && INK, className)}>
+      {maker === null ? null : drawn(maker, ink)}
     </ModelSelectorLogo>
   );
 }

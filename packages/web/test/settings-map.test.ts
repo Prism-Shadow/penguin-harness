@@ -32,9 +32,11 @@ import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {
   SEARCH_ROWS,
+  iconOf,
   searchSettings,
   type SearchContext,
 } from "@prismshadow/penguin-library-setting/web/settings-search";
+import { rowsFor, viewer } from "./helpers/settings-search-rows";
 
 const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
 const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
@@ -86,6 +88,7 @@ describe("the table of what moved", () => {
     device: "/settings/general#tray-icon",
     "device#cli": "/settings/general#cli",
     "device#browserBackend": "/settings/access#browserBackend",
+    "device#agent-browser": "/settings/access#agent-browser",
     users: "/settings/account#users",
     "users#company": "/settings/account#company",
     sandbox: "/settings/access",
@@ -97,9 +100,11 @@ describe("the table of what moved", () => {
     "plugins/sources": "/plugins?view=sources",
     "plugins/requests": "/plugins?view=requests",
     "plugins/@penguinharness/browser-automation": "/settings/access#browser",
+    "plugins/@penguinharness/browser-automation#browser-links": "/settings/chat#browser-links",
     "plugins/@penguinharness/browser-automation#chromeExtension":
       "/settings/access#chromeExtension",
-    "plugins/@penguinharness/task-manager": "/tasks",
+    "plugins/@penguinharness/task-manager": "/tasks#collect",
+    "plugins/@penguinharness/task-manager#field:task-manager.collect": "/tasks#collect",
     "plugins/@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
     developer: "/settings/server#agent-api",
     "developer#version-engine": "/settings/server#version-engine",
@@ -162,7 +167,10 @@ describe("the search", () => {
       if (row.when !== undefined && !row.when(here)) continue;
       const names = typeof row.label === "function" ? [row.label(zh), row.label(en)] : [];
       for (const word of [...names, ...(row.also ?? [])]) {
-        if (!searchSettings(word, here).some((found) => found.row.id === row.id)) {
+        // An old page's name gives way to the page that has its settings now (below).
+        const place = row.id.startsWith("category-") ? newPlace({ category: row.category }) : null;
+        const now = place === null || "outside" in place ? row.id : `category-${place.category}`;
+        if (!searchSettings(word, here).some(({ row: { id } }) => id === row.id || id === now)) {
           missed.push(`${row.id}: ${word}`);
         }
       }
@@ -175,9 +183,55 @@ describe("the search", () => {
     expect(first("网络与限制")).toBe("/settings/server");
     expect(first("Developer")).toBe("/settings/server#agent-api");
     expect(first("通知")).toBe("/settings/chat#notifications");
-    expect(first("备份")).toBe("/settings/storage#backup");
+    expect(first("备份")).toBe("/settings/storage");
+    expect(first("备份与迁移")).toBe("/settings/storage#backup");
     expect(first("币种")).toBe("/usage#currency");
     expect(first("插件源")).toBe("/plugins?view=sources");
+  });
+
+  it("opens what plugins contribute, and their options, where they are now", () => {
+    const here = viewer(true, "desktop");
+    const at = Object.fromEntries(
+      rowsFor(here).flatMap((row) => {
+        const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
+        const found = searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === row.id);
+        return found === undefined ? [] : [[row.id, found.to]];
+      }),
+    );
+    expect(at).toMatchObject({
+      "storage:0": "/settings/storage#storage",
+      "storage:temporary-files": "/settings/storage/storage/temporary-files",
+      "backup:backup-traces": "/settings/storage#backup-traces",
+      "browser:browser-input": "/settings/access#browser-input",
+      "chromeExtension:chrome-extension": "/settings/access#chrome-extension",
+      "plugin:@penguinharness/browser-automation": "/settings/access#browser",
+      "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
+      "field:plugin-mirrors.mirrors": "/plugins?view=sources#field:plugin-mirrors.mirrors",
+    });
+    const stray = Object.entries(at).filter(
+      ([, to]) =>
+        /^\/settings\//.test(to) &&
+        !SETTINGS_PAGES.some((p) => to.startsWith(`/settings/${p}`)) &&
+        !to.startsWith("/settings/plugins/@"),
+    );
+    expect(stray).toEqual([]);
+  });
+
+  it("names an old page only where the page that has its settings now is not found", () => {
+    const here = viewer(true);
+    const pages = (query: string) =>
+      searchSettings(query, here, rowsFor(here))
+        .map((found) => found.row.id)
+        .filter((id) => id.startsWith("category-"));
+    expect(pages("备份")).toEqual(["category-storage"]);
+    expect(pages("网络与限制")).toEqual(["category-network"]);
+  });
+
+  it("marks a result with the icon of the page it opens", () => {
+    const marks = searchSettings("备份", viewer(true), rowsFor(viewer(true))).map((r) =>
+      iconOf(r.row),
+    );
+    expect(new Set(marks)).toEqual(new Set(["storage"]));
   });
 
   it("finds nothing of the server's for a member", () => {

@@ -1,17 +1,17 @@
 ---
 title: App icons
 titleZh: 应用图标
-description: Our apps wear crafted full-colour icons; any other app names a Lucide icon in its manifest.
-descriptionZh: 我们的应用用精心绘制的全彩图标；其他应用在清单里声明一个 Lucide 图标。
+description: Our apps wear their own full-colour drawings; any other app names a Lucide icon in its manifest.
+descriptionZh: 我们的应用用自己的全彩图形；其他应用在清单里声明一个 Lucide 图标。
 ---
 
-{/* en: sha256:bca804c96376 */}
+{/* en: sha256:2b8b230e595c */}
 
 <ComponentPreview name="design-app-icon-tiles" />
 
-PenguinHarness 自带的每个应用和插件都有自己精心绘制的图标：一个物件，光从上方来，放在白色或饱和色的底块上。颜色和圆角（底块的 22%，每个主题包都一样）属于图标本身，在每个主题和明暗模式下都一样，就像手机上的图标：应用图标像头像一样是身份。主题只决定阴影。
+PenguinHarness 自带的每个应用和插件都有自己的扁平全彩图形，直接放在下面的底色上：没有底块、圆角和阴影。颜色属于图标本身，在每个主题和明暗模式下都一样，就像手机上的图标：应用图标像头像一样是身份。
 
-不是我们出品的应用，依次用：它的全彩 `colorIcon`；它声明的 Lucide `icon`，白色画在对应色调的底块上；它的单色 SVG 图标，画法相同；都没有就用默认应用图标，一个应用窗口。从不用名字里的字。
+不是我们出品的应用放在底块上，这样任何图片或标记都有完整的外形：每个主题包圆角都是 22%，阴影由主题决定。依次用：它的全彩 `colorIcon`；它声明的 Lucide `icon`，白色画在对应色调的底块上；它的单色 SVG 图标，画法相同；都没有就用默认应用图标，一块没有底块的拼图。从不用名字里的字。
 
 ## 声明图标 \{#declare-the-icon\}
 
@@ -39,8 +39,8 @@ PenguinHarness 自带的每个应用和插件都有自己精心绘制的图标�
 
 - 画应用做什么，而不是它的名字或形式。报销登记是 `receipt`，不是 `notebook`；发布日历是 `calendar-days`；引用核对是 `quote`。
 - 具体的物件胜过抽象的：`file-search` 胜过 `search`，`square-kanban` 胜过 `layout-grid`。
-- 不用只表示「一个应用」的图标：`sparkles`、`box`、`package`、`app-window`、`layout-grid`、`blocks`、`star`、`zap`。每个图块本来就在说这件事。
-- 不借用内置应用的物件：芯片或 `brain-circuit`（模型库）、`puzzle`（插件市场）、`server`（机器管理）、`chart-column`（成本中心）、`activity`（任务管理器）、`square-terminal`（命令行终端）、`globe`（浏览器）。选相近的，比如仪表盘用 `chart-line`。
+- 不用只表示「一个应用」的图标：`sparkles`、`box`、`package`、`app-window`、`layout-grid`、`blocks`、`puzzle`、`star`、`zap`。每个图块本来就在说这件事。
+- 不借用内置应用的物件：`layers`（模型库）、`shopping-bag`（插件市场）、`server`（机器管理）、`coins`（成本中心）、`brain`（记忆）、`activity`（任务管理器）、`square-terminal`（命令行终端）、`globe`（浏览器）。选相近的，比如仪表盘用 `chart-line`。
 - 只有一个图形，不加东西：不加文字、不加角标、不用品牌标志。
 
 ## 选色调 \{#pick-the-hue\}
@@ -72,4 +72,4 @@ PenguinHarness 自带的每个应用和插件都有自己精心绘制的图标�
 </Dont>
 </DoDont>
 
-在代码里，每个应用图标都是 kit 的[应用图标](/docs/components/app-icon) App Icon：我们的应用写 `<AppIcon app="models" />`，声明了图标的写 `<AppIcon mark={ReceiptIcon} hue="green" />`，默认图标写 `<AppIcon app={appId} />`。我们新增的应用或插件把图形加到共享注册表（`packages/ui/src/components/icons/app-tile-icon/`），再运行 `pnpm --filter @prismshadow/penguin-kit gen:app-icons` 生成文件。
+在代码里，每个应用图标都是 kit 的[应用图标](/docs/components/app-icon) App Icon：我们的应用写 `<AppIcon app="models" />`，声明了图标的写 `<AppIcon mark={ReceiptIcon} hue="green" />`，默认图标写 `<AppIcon app={appId} />`。我们新增的应用或插件加一个 SVG 文件 `packages/kit/src/assets/app-icons/<name>.svg`：240 × 240 的画布，图形在中间 220 以内，只用纯色的普通路径，底色透明。没有图形之前用默认图标。
