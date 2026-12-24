@@ -28,11 +28,11 @@ export const zh = {
     runClosed: "每条命令都会被拒绝",
   },
   also: {
-    temp: "临时文件夹例外，可以写。",
-    hidden: "被屏蔽的路径也读不到。",
-    policy: "Project 的安全策略仍可能先问，例如删除整个文件夹。",
-    mcp: "通过网址连接的 MCP 服务器不受此限。",
-    mcpAndBrowser: "浏览器和通过网址连接的 MCP 服务器不受此限。",
+    temp: "临时文件夹不受文件限制，可以写。",
+    hidden: "被屏蔽的路径读不到。",
+    policy: "Project 的安全策略仍可能先问，例如删除整个文件夹之前。",
+    mcp: "通过网址连接的 MCP 服务器不受网络限制。",
+    mcpAndBrowser: "浏览器和通过网址连接的 MCP 服务器不受网络限制。",
   },
   /** An ask mode a Project pins for its own new conversations. */
   pinned: (project: string, mode: string): string =>
@@ -41,7 +41,16 @@ export const zh = {
   /** Runs nobody watches: there is no one to ask. */
   unattended: "定时任务、应用和公司模式的对话没有人在旁边回答，所以不会先问。",
   level: "默认权限",
-  recommended: "推荐",
+  /** Under a card's name. */
+  short: {
+    nothing: "什么都不能做",
+    asks: "每一步都先问你",
+    asksChanges: "改动之前先问你",
+    everywhere: "整台电脑都能改",
+    workspace: "只能改工作区",
+    look: "只能看，不能改",
+  },
+  recommended: (short: string): string => `推荐 · ${short}`,
   custom: "现在的默认值不是下面任何一个预设。",
   /** Under a card that can't be chosen on this machine. */
   blocked: {
@@ -121,11 +130,12 @@ export const en: typeof zh = {
     runClosed: "Every command is refused",
   },
   also: {
-    temp: "Temporary folders are the exception: it can write there.",
-    hidden: "Masked paths can't be read either.",
+    temp: "Temporary folders are the exception: Agents can write there.",
+    hidden: "Masked paths can't be read.",
     policy: "A Project's security policy may still ask, for example before deleting a folder.",
-    mcp: "MCP servers reached by a web address are not held by this.",
-    mcpAndBrowser: "The browser and MCP servers reached by a web address are not held by this.",
+    mcp: "The network limit doesn't hold MCP servers reached by a web address.",
+    mcpAndBrowser:
+      "The network limit doesn't hold the browser or MCP servers reached by a web address.",
   },
   pinned: (project, mode) =>
     `${project} sets “${mode}” for its own new conversations, and that applies in this Project.`,
@@ -133,7 +143,15 @@ export const en: typeof zh = {
   unattended:
     "Scheduled tasks, apps and company mode conversations have nobody there to answer, so they don't ask.",
   level: "Default permission",
-  recommended: "Recommended",
+  short: {
+    nothing: "Can do nothing",
+    asks: "Asks before every step",
+    asksChanges: "Asks before changes",
+    everywhere: "Can change the whole computer",
+    workspace: "Changes only the workspace",
+    look: "Looks, changes nothing",
+  },
+  recommended: (short) => `Recommended · ${short}`,
   custom: "The default in use is none of the presets below.",
   blocked: {
     unavailable: "The sandbox backend failed its check",

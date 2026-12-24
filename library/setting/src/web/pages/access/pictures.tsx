@@ -13,6 +13,7 @@ import {
   LaptopIcon,
   MessageCircleQuestionIcon,
   SquareTerminalIcon,
+  TriangleAlertIcon,
 } from "kubai-icons-react/line";
 import { cn } from "@prismshadow/penguin-kit";
 import type { RowIcon } from "../../settings-kit";
@@ -26,28 +27,34 @@ export const AREA_ICON: Readonly<Record<AreaKey, RowIcon>> = {
 };
 
 const MARK: Readonly<Record<Openness, RowIcon>> = {
+  wide: TriangleAlertIcon,
   free: CheckIcon,
   look: EyeIcon,
   asks: MessageCircleQuestionIcon,
   closed: BanIcon,
 };
 
-/** The ground each openness lies on. */
+/**
+ * The ground each openness lies on: attention for what reaches past the workspace, green for what
+ * stays in it, blue for what is held to looking or asking.
+ */
 export const TINT: Readonly<Record<Openness, string>> = {
+  wide: "bg-warning/15",
   free: "bg-success/12",
   look: "bg-info/12",
-  asks: "bg-warning/15",
+  asks: "bg-info/12",
   closed: "bg-muted",
 };
 
 const INK: Readonly<Record<Openness, string>> = {
+  wide: "text-warning-ink",
   free: "text-success",
   look: "text-info",
-  asks: "text-warning-ink",
+  asks: "text-info",
   closed: "text-muted-foreground",
 };
 
-/** How open a thing is, as a mark: a check, an eye, a question, a bar across. */
+/** How open a thing is, as a mark: a triangle, a check, an eye, a question, a bar across. */
 export function OpenMark({ open, size = 16 }: { open: Openness; size?: number }) {
   const Icon = MARK[open];
   return (
@@ -87,15 +94,15 @@ export function LevelPicture({ areas }: { areas: readonly Area[] }) {
             )}
           >
             <Plain icon={FolderIcon} size={16} />
-            <OpenMark open={open("workspace")} size={14} />
+            <OpenMark open={open("workspace")} size={16} />
           </span>
         </span>
       </span>
       <span className="flex items-center justify-center gap-4 border-t py-1.5">
         {(["network", "run"] as const).map((key) => (
           <span key={key} className="flex items-center gap-1">
-            <Plain icon={AREA_ICON[key]} size={14} />
-            <OpenMark open={open(key)} size={12} />
+            <Plain icon={AREA_ICON[key]} size={16} />
+            <OpenMark open={open(key)} size={16} />
           </span>
         ))}
       </span>

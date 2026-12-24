@@ -92,8 +92,11 @@ export function startBlock(
 }
 
 export type AreaKey = "workspace" | "computer" | "network" | "run";
-/** How open an area is: at will, by looking only, only after asking, or not at all. */
-export type Openness = "free" | "look" | "asks" | "closed";
+/**
+ * How open an area is: at will beyond the workspace (`wide`), at will, by looking only, only after
+ * asking, or not at all.
+ */
+export type Openness = "wide" | "free" | "look" | "asks" | "closed";
 /** The words for an area (`T.says`). */
 export type Says =
   | "write"
@@ -110,13 +113,17 @@ export type Says =
   | "runs"
   | "runAsks"
   | "runClosed";
-/** What else is true of it, in smaller words (`T.also`). */
+/** What else is true, in smaller words under the four (`T.also`). */
 export type Also = "temp" | "hidden" | "policy" | "mcp" | "mcpAndBrowser";
 
 export interface Area {
   key: AreaKey;
   open: Openness;
   says: Says;
+}
+
+export interface Areas {
+  areas: Area[];
   also: Also[];
 }
 
@@ -132,39 +139,57 @@ function files(writable: boolean, approval: ApprovalMode): Pick<Area, "open" | "
   return { open: "free", says: "write" };
 }
 
-export function areasOf(start: Start): Area[] {
+export function areasOf(start: Start): Areas {
   const { mode, network, approval } = start;
   if (start.refused || approval === "deny-all") {
-    return [
-      { key: "workspace", open: "closed", says: "filesClosed", also: [] },
-      { key: "computer", open: "closed", says: "filesClosed", also: [] },
-      { key: "network", open: "closed", says: "networkClosed", also: [] },
-      { key: "run", open: "closed", says: "runClosed", also: [] },
-    ];
+    return {
+      areas: [
+        { key: "workspace", open: "closed", says: "filesClosed" },
+        { key: "computer", open: "closed", says: "filesClosed" },
+        { key: "network", open: "closed", says: "networkClosed" },
+        { key: "run", open: "closed", says: "runClosed" },
+      ],
+      also: [],
+    };
   }
   const everywhere = mode === "danger-full-access";
   const asks = approval === "always-ask";
-  const online: Pick<Area, "open" | "says" | "also"> =
+  const computer = files(everywhere, approval);
+  const online: Pick<Area, "open" | "says"> =
     network === "none"
-      ? { open: "closed", says: "offline", also: ["mcp"] }
+      ? { open: "closed", says: "offline" }
       : network === "local"
-        ? { open: "look", says: "local", also: ["mcpAndBrowser"] }
-        : { open: asks ? "asks" : "free", says: asks ? "onlineAsks" : "online", also: [] };
-  return [
-    { key: "workspace", ...files(mode !== "read-only", approval), also: [] },
-    {
-      key: "computer",
-      ...files(everywhere, approval),
-      also: [
-        ...(everywhere || start.closedTemp ? [] : (["temp"] as const)),
-        ...(start.hidesPaths ? (["hidden"] as const) : []),
-      ],
-    },
-    { key: "network", ...online },
-    approval === "allow-all"
-      ? { key: "run", open: "free", says: "runs", also: ["policy"] }
-      : { key: "run", open: "asks", says: "runAsks", also: [] },
-  ];
+        ? { open: "look", says: "local" }
+        : { open: asks ? "asks" : "free", says: asks ? "onlineAsks" : "online" };
+  return {
+    areas: [
+      { key: "workspace", ...files(mode !== "read-only", approval) },
+      { key: "computer", ...computer, ...(computer.open === "free" ? { open: "wide" } : {}) },
+      { key: "network", ...online },
+      // A command nobody is asked about reaches as far as the files it may change.
+      approval === "allow-all"
+        ? { key: "run", open: everywhere ? "wide" : "free", says: "runs" }
+        : { key: "run", open: "asks", says: "runAsks" },
+    ],
+    also: [
+      ...(everywhere || start.closedTemp ? [] : (["temp"] as const)),
+      ...(start.hidesPaths ? (["hidden"] as const) : []),
+      ...(network === "none" ? (["mcp"] as const) : []),
+      ...(network === "local" ? (["mcpAndBrowser"] as const) : []),
+      ...(approval === "allow-all" ? (["policy"] as const) : []),
+    ],
+  };
+}
+
+/** A start in one line (`T.short`), under its card's name. */
+export type Short = "nothing" | "asks" | "asksChanges" | "everywhere" | "workspace" | "look";
+
+export function shortOf({ mode, approval }: Pick<Start, "mode" | "approval">): Short {
+  if (approval === "deny-all") return "nothing";
+  if (approval === "always-ask") return "asks";
+  if (approval === "read-only") return "asksChanges";
+  if (mode === "danger-full-access") return "everywhere";
+  return mode === "workspace-write" ? "workspace" : "look";
 }
 
 /** What a new default lets through that the old one held. */

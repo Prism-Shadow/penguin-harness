@@ -18,7 +18,7 @@ import {
   RadioGroup,
   RadioGroupItem,
 } from "@prismshadow/penguin-kit";
-import { ChromeIcon, GlobeIcon } from "kubai-icons-react/line";
+import { AppWindowIcon, GlobeIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { switchBrowserBackend } from "./browser-actions";
 import { SettingRow } from "./browser-kit";
@@ -56,7 +56,7 @@ function ChromePicture() {
         <span className="h-3 w-8 rounded-t-sm bg-card/50" />
       </span>
       <span className="flex flex-1 items-center justify-center rounded-md bg-card text-info ring-2 ring-info/40">
-        <ChromeIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
+        <AppWindowIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
       </span>
     </span>
   );
@@ -145,7 +145,7 @@ export function BrowserAccessSection() {
             choice !== null && (
               <SettingRow
                 anchor="agent-browser"
-                icon={choice.backend === "chrome" ? ChromeIcon : GlobeIcon}
+                icon={choice.backend === "chrome" ? AppWindowIcon : GlobeIcon}
                 label={S.browserSettings.backend}
                 description={`${noteOf(choice.backend)} ${S.browserSettings.choice.only}`}
               >

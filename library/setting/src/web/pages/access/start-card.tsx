@@ -29,6 +29,7 @@ import {
   chosenPreset,
   loosened,
   refusal,
+  shortOf,
   startOf,
   startWith,
   type Area,
@@ -73,11 +74,6 @@ function AreaTile({ area }: { area: Area }) {
             <OpenMark open={area.open} />
           </span>
         </span>
-        {area.also.map((key) => (
-          <span key={key} className="text-xs text-pretty text-muted-foreground">
-            {T.also[key]}
-          </span>
-        ))}
       </span>
     </li>
   );
@@ -166,7 +162,7 @@ export function StartCard({
   const now = startOf(sandbox);
   const start = pending === null ? now : startWith(sandbox, pending, extras);
   const pin = defaults.approvalMode;
-  const areas = areasOf({ ...start, approval: pin ?? start.approval });
+  const { areas, also } = areasOf({ ...start, approval: pin ?? start.approval });
 
   const choose = async (preset: Preset) => {
     if (editing === null) return;
@@ -182,7 +178,7 @@ export function StartCard({
     else void choose(preset);
   };
 
-  const notes: ReactNode[] = [];
+  const notes: ReactNode[] = also.map((key) => <span key={key}>{T.also[key]}</span>);
   if (pin !== undefined && pin !== start.approval) {
     notes.push(
       <span key="pin">
@@ -207,7 +203,11 @@ export function StartCard({
   return (
     <>
       {start.refused && <RefusedWarning sandbox={sandbox} editing={editing} />}
-      <SettingsCard anchor="access-areas" title={T.title} footnote={T.scope}>
+      <SettingsCard
+        anchor="access-areas"
+        title={T.title}
+        footnote={editing === null ? undefined : T.scope}
+      >
         <SettingsBlock className="@container flex flex-col gap-2.5 py-4">
           <ul aria-live="polite" className="grid gap-2 @md:grid-cols-2">
             {areas.map((area) => (
@@ -238,23 +238,27 @@ export function StartCard({
               >
                 {cardPresets(sandbox, chosen).map((preset) => {
                   const block = cardBlock(sandbox, preset, extras.hidesPaths);
+                  const short =
+                    T.short[shortOf({ mode: preset.mode, approval: preset.approvalMode })];
                   const note =
                     block !== null
                       ? T.blocked[block]
                       : preset.id === "workspace-write"
-                        ? T.recommended
-                        : undefined;
+                        ? T.recommended(short)
+                        : short;
                   return (
                     <PictureChoice
                       key={preset.id}
                       value={preset.id}
                       name={nameOf(preset)}
-                      {...(note !== undefined ? { note } : {})}
+                      note={note}
                       disabled={block !== null && preset.id !== chosen?.id}
                       className="h-24"
                     >
                       <LevelPicture
-                        areas={areasOf({ ...startWith(sandbox, preset, extras), refused: false })}
+                        areas={
+                          areasOf({ ...startWith(sandbox, preset, extras), refused: false }).areas
+                        }
                       />
                     </PictureChoice>
                   );

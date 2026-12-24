@@ -18,6 +18,7 @@ import {
   chosenPreset,
   loosened,
   refusal,
+  shortOf,
   startOf,
   startWith,
   type Preset,
@@ -46,9 +47,10 @@ const BARE: SessionSandbox = {
   maskPathsSupported: false,
 };
 const row = (id: string): Preset => BUILTIN_PRESETS.find((p) => p.id === id)!;
-const words = (start: Start) => Object.fromEntries(areasOf(start).map((a) => [a.key, a.says]));
-const also = (start: Start) =>
-  Object.fromEntries(areasOf(start).flatMap((a) => (a.also.length > 0 ? [[a.key, a.also]] : [])));
+const words = (start: Start) =>
+  Object.fromEntries(areasOf(start).areas.map((a) => [a.key, a.says]));
+const also = (start: Start) => areasOf(start).also;
+const open = (start: Start) => areasOf(start).areas.map((a) => a.open);
 
 describe("the four areas", () => {
   it.each([
@@ -75,19 +77,38 @@ describe("the four areas", () => {
   it("names what a cut network leaves open", () => {
     const cut = (network: Start["network"]) =>
       startWith(ABLE, { ...row("workspace-write"), network }, NONE);
-    expect([words(cut("none")).network, also(cut("none")).network]).toEqual(["offline", ["mcp"]]);
-    expect([words(cut("local")).network, also(cut("local")).network]).toEqual([
-      "local",
-      ["mcpAndBrowser"],
-    ]);
+    expect(words(cut("none")).network).toBe("offline");
+    expect(also(cut("none"))).toContain("mcp");
+    expect(words(cut("local")).network).toBe("local");
+    expect(also(cut("local"))).toContain("mcpAndBrowser");
   });
 
   it("names the temporary folders and the hidden paths only where they hold", () => {
     const held = { hidesPaths: true, closedTemp: true };
-    expect(also(startWith(ABLE, row("workspace-write"), NONE)).computer).toEqual(["temp"]);
-    expect(also(startWith(ABLE, row("read-only"), held)).computer).toEqual(["hidden"]);
+    expect(also(startWith(ABLE, row("workspace-write"), NONE))).toEqual(["temp", "policy"]);
+    expect(also(startWith(ABLE, row("read-only"), held))).toEqual(["hidden", "policy"]);
     // Full access confines nothing, the hidden paths included.
-    expect(also(startWith(ABLE, row("full-access"), held)).computer).toBeUndefined();
+    expect(also(startWith(ABLE, row("full-access"), held))).toEqual(["policy"]);
+  });
+
+  it("call attention to what reaches past the workspace unasked, and to nothing else", () => {
+    const of = (id: string) => open(startWith(ABLE, row(id), NONE));
+    expect(of("full-access")).toEqual(["free", "wide", "free", "wide"]);
+    for (const id of ["always-ask", "workspace-write", "read-only"]) {
+      expect(of(id)).not.toContain("wide");
+    }
+  });
+
+  it("have one line each for the shipped presets", () => {
+    const line = (p: Preset) => shortOf({ mode: p.mode, approval: p.approvalMode });
+    expect(BUILTIN_PRESETS.map((p) => [p.id, line(p)])).toEqual([
+      ["full-access", "everywhere"],
+      ["always-ask", "asks"],
+      ["workspace-write", "workspace"],
+      ["read-only", "look"],
+      ["workspace-write-ask", "asks"],
+      ["denied-all", "nothing"],
+    ]);
   });
 });
 
@@ -95,7 +116,7 @@ describe("a default nothing here can enforce", () => {
   it("refuses everything, and full access needs no backend", () => {
     const refused = startWith(BARE, row("workspace-write"), NONE);
     expect(refused.refused).toBe(true);
-    expect(areasOf(refused).every((a) => a.open === "closed")).toBe(true);
+    expect(areasOf(refused).areas.every((a) => a.open === "closed")).toBe(true);
     expect(startWith(BARE, row("full-access"), NONE).refused).toBe(false);
     // The network cut alone needs one too.
     expect(startWith(BARE, { ...row("full-access"), network: "none" }, NONE).refused).toBe(true);
