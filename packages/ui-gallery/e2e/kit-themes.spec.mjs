@@ -52,9 +52,9 @@ async function openAppearance(page, width, size = "m") {
   await expect(themes(page)).toBeVisible();
 }
 
-/** Import, export and removal are on a page of their own behind the last row. */
+/** Import, export and removal are folded at the end of the page. */
 async function openThemePacks(page) {
-  await page.locator('[data-settings-anchor="theme-packs"]').click();
+  await page.getByRole("button", { name: /^More Terminal/ }).click();
   await expect(page.locator("[data-pack-id]")).toHaveCount(5);
 }
 
@@ -73,6 +73,7 @@ test("Appearance loads the imported theme, its accent and a font override", asyn
     .last()
     .click();
   await expect.poll(() => token("--primary")).toBe("#2c4f9e");
+  await page.locator('[data-settings-anchor="fonts"]').getByRole("button").first().click();
   await page
     .getByRole("radiogroup", { name: "Latin font", exact: true })
     .getByRole("radio", { name: "Mona Sans", exact: true })
@@ -120,7 +121,11 @@ test("Appearance keeps pack names and choices readable at 320 px and XL text", a
   await expect(themes(page).getByRole("radio")).toHaveCount(5);
   expect(await clips('[role="radiogroup"] label > span, [data-slot="item-title"]')).toEqual([]);
   await openThemePacks(page);
-  expect(await clips('[data-pack-id], [data-slot="item-title"]')).toEqual([]);
+  await page.locator('[data-settings-anchor="fonts"]').getByRole("button").first().click();
+  await expect(page.getByRole("radiogroup", { name: "Code font", exact: true })).toBeVisible();
+  expect(
+    await clips('[data-pack-id], [data-slot="item-title"], [role="radiogroup"] label > span'),
+  ).toEqual([]);
 });
 
 for (const width of [390, 1440]) {

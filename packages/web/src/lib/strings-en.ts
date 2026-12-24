@@ -779,8 +779,6 @@ export const en: Strings = {
       taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
-      text: "Text",
-      terminal: "Terminal",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -1239,8 +1237,8 @@ export const en: Strings = {
     customize: {
       title: "Custom theme",
       info: "Only what you change is saved. The rest follows the theme.",
-      start: "Customize",
-      startInfo: "Start from this theme and change its colors, fonts, corners and spacing.",
+      tile: "Make or import",
+      start: "Customize this theme",
       mine: (base: string) => `Yours, based on ${base}`,
       row: (count: number, base: string) =>
         `${count} ${count === 1 ? "change" : "changes"}. The rest follows ${base}.`,
@@ -1252,8 +1250,7 @@ export const en: Strings = {
       removeInfo: (base: string) =>
         `The app goes back to ${base}. You can undo this until you leave Appearance.`,
       exportTheme: "Export",
-      importTheme: "Import theme",
-      importInfo: "A small file with colors, sizes and font names. It holds no code.",
+      importTheme: "Import a theme file…",
       imported: (name: string) => `Imported “${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
@@ -1308,8 +1305,6 @@ export const en: Strings = {
     },
     themePacks: {
       title: "Theme packs",
-      manage: "Import, export and remove",
-      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1368,6 +1363,7 @@ export const en: Strings = {
     ownFont: {
       choose: "Other font",
       missing: "Not on this device",
+      lacking: (names: string) => `Not on this device: ${names}`,
       title: {
         latin: "Choose a Latin font",
         cjk: "Choose a Chinese font",
