@@ -164,7 +164,9 @@ test("a plugin's icon covers its row's plate in Settings, in every theme", async
   for (const themeId of THEMES) {
     await setAccountPrefs(page.request, { lang: "en", themeId, themeMode: "light" });
     await page.goto("/settings/access");
-    await page.getByRole("button", { name: /^Advanced/ }).click();
+    // Left open, it is open again.
+    const advanced = page.getByRole("button", { name: /^Advanced/ });
+    if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
     const plate = page
       .locator(".pk-item-media-variant-icon")
       .filter({ has: page.locator(".pk-app-icon") })
