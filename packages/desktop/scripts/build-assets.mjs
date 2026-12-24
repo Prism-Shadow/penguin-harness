@@ -26,6 +26,9 @@
  *   names, the one the server build and the hot push take too. Only the ~4 KB scripts
  *   travel: the far side downloads the release itself.
  *
+ * - `dist/workbench-compile-worker.mjs` — the thread the server compiles workbenches on, which
+ *   the one-file bundle cannot hold (scripts/workbench-compiler.mjs).
+ *
  * Run from anywhere (after tsup); all paths derive from this file's location.
  */
 import fs from "node:fs";
@@ -68,6 +71,11 @@ for (const { name, from } of FAR_SIDE_SCRIPTS) {
   }
   fs.copyFileSync(src, path.join(distDir, name));
 }
+// The thread the server compiles workbenches on: a file of its own beside the server bundle.
+const { buildWorkbenchCompiler } = await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "workbench-compiler.mjs")).href
+);
+await buildWorkbenchCompiler(distDir);
 const { copyDocsBundle } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "docs-bundle.mjs")).href
 );
