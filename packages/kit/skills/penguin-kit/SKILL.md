@@ -344,7 +344,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
 - **Command** ([command](references/overlays.md#command)): A searchable list of actions, opened from the keyboard.
-- **Listbox** ([listbox](references/overlays.md#listbox)): The look and roles of a list that one search field drives.
+- **Listbox** ([listbox](references/overlays.md#listbox)): The look and roles of a list that one search box drives.
 
 ### Navigation and layout
 
