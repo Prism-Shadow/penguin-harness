@@ -16,7 +16,14 @@ import type {
   SessionsArchiveCount,
   SessionsArchiveResponse,
 } from "@prismshadow/penguin-server/api";
-import { ApiError, workspaceGroupQuery } from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  isSidebarRow,
+  machineForSession,
+  workspaceGroupKey,
+  workspaceGroupQuery,
+  type LaidOutSession,
+} from "@prismshadow/penguin-web/internal";
 
 export interface DeleteWorkspaceTarget {
   /** workspaceGroupKey(path, machineId). */
@@ -52,6 +59,22 @@ export async function countForQuestion(
     throw error;
   }
 }
+
+/**
+ * The held rows an archived group takes along: its sidebar rows but the `kept` ones. An archived
+ * conversation or a program's Session of the same directory was none of them, so its page stays.
+ */
+export const rowsGoing = (
+  held: readonly LaidOutSession[],
+  key: string,
+  kept: readonly string[],
+): LaidOutSession[] =>
+  held.filter(
+    (s) =>
+      isSidebarRow(s) &&
+      workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === key &&
+      !kept.includes(s.sessionId),
+  );
 
 export interface DeleteWorkspaceDeps {
   /** POST …/sessions/archive on the group's server, for what was counted at `until`. */

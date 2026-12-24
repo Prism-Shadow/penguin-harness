@@ -1,17 +1,12 @@
 import { useEffect, useRef } from "react";
 import { toast } from "@prismshadow/penguin-kit";
-import {
-  S,
-  api,
-  machineForSession,
-  toastApiError,
-  workspaceGroupKey,
-} from "@prismshadow/penguin-web/internal";
+import { S, api, toastApiError, workspaceGroupKey } from "@prismshadow/penguin-web/internal";
 
 import {
   countForQuestion,
   deleteWorkspaceGroup,
   isOutdatedMachine,
+  rowsGoing,
   type DeleteWorkspaceTarget,
 } from "./delete-workspace";
 import { afterLeaving } from "./leaving-row";
@@ -175,11 +170,7 @@ export function useMainSidebarApplyRegistryChange(
         archive: (group, machineId, until) =>
           api.archiveWorkspaceSessions(projectId, group, machineId, until),
         leaveIfOpenIn: (key, kept) => {
-          const going = allSessions.filter(
-            (s) =>
-              workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === key &&
-              !kept.includes(s.sessionId),
-          );
+          const going = rowsGoing(allSessions, key, kept);
           for (const s of going) {
             releaseSessionCache(s.sessionId);
             mineRef.current.add(s.sessionId);
