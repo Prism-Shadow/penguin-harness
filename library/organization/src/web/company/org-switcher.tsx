@@ -233,7 +233,7 @@ export function OrgSwitcher({
               </DropdownMenuGroup>
             ))}
           </DropdownMenuRadioGroup>
-          {groups.length === 0 && (
+          {(groups.length === 0 || !company.orgsLoaded) && (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">
               {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
             </p>
