@@ -489,6 +489,16 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
 test("layout: the phone's start page has its panel switch in the one bar", async ({ page }) => {
   await provisionAndLogin(page.request, "layoutswitch", P);
   await setAccountPrefs(page.request, { lang: "en" });
+  // A keyed model, or the question for a key lies over the page.
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/chat/new`);
   const toggle = page.getByTestId("dock-toggle-bottom");

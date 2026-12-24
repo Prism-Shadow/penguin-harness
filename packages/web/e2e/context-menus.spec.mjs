@@ -411,6 +411,24 @@ test("archiving a conversation that waits for an approval says that it still doe
   const row = sidebarOf(page).locator(`[data-session-id="${sessionId}"]`);
   await expect(row.locator('[data-glyph="approvals"]')).toBeVisible();
 
+  // The hidden sidebar says so with a dot on its button; how much waits is in its name.
+  const toggle = page.locator("[data-sidebar-toggle]");
+  const dot = toggle.locator("[data-corner-dot]");
+  await expect(dot).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(dot).toBeVisible();
+  await expect(toggle).toHaveAccessibleName(/ · 1 waiting for you(;|$)/);
+  // The conversation on screen asks there itself.
+  const elsewhere = page.url();
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await expect(page.locator("[data-pane] [data-session-toolbar]")).toContainText("Paint the boats");
+  await expect(toggle).not.toHaveAccessibleName(/waiting for you/);
+  await page.goto(elsewhere);
+  await expect(toggle).toHaveAccessibleName(/ · 1 waiting for you(;|$)/);
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(dot).toHaveCount(0);
+  await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+
   await rightClick(page, folderRow(page, "slips"));
   await page.keyboard.press("Backspace");
   const ask = page.getByRole("alertdialog");
@@ -433,9 +451,7 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(row).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
-  // The hidden sidebar says that something waits with a dot on its button; how much is in its name.
-  const toggle = page.locator("[data-sidebar-toggle]");
-  await expect(toggle.locator("[data-corner-dot]")).toBeVisible();
+  await expect(dot).toBeVisible();
   await expect(toggle).toHaveAccessibleName(/Archived chats: 1 waiting for you/);
   await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();

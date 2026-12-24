@@ -892,6 +892,8 @@ for (const way of ["the sidebar", "Back", "Agents"]) {
       await row(page, other).click();
       await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
     }
+    // The address changes first: until the conversation has gone, its frames are still the ones left.
+    await expect(page.locator(`[data-workspace-page="chat:${id}"][data-pane]`)).toHaveCount(0);
     const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
     await page.waitForTimeout(2500);
     if (way === "Back") await page.goBack();
