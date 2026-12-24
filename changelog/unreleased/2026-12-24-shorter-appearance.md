@@ -14,3 +14,4 @@ Settings › Appearance now shows first what people change most: the theme, ligh
 - The fonts take one line that names them and shows how they look. **Change** opens the Latin, Chinese and code fonts right there.
 - **More** at the end holds the terminal theme and the theme packs, which no longer need a page of their own. Links to the old page still lead there.
 - The search in Settings also finds the Latin and the Chinese font by name, and opens what they are folded in. "Customize", "corners" and "import" lead to a theme of your own.
+- While the sidebar folds, theme and background pictures that get another row fade there instead of crossing each other.
