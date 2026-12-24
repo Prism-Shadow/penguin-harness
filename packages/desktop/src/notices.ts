@@ -44,6 +44,39 @@ function finishedNotice(value: unknown): FinishedNotice | null {
   return text === null ? null : { sessionId, ...text };
 }
 
+/**
+ * How long a trial waits for the system's word. macOS may first ask the person, who takes a while;
+ * a system that says nothing at all is taken to have shown it.
+ */
+export const TRIAL_ANSWER_MS = 15_000;
+
+/** What a trial needs of Electron's `Notification`. */
+export interface TrialNotification {
+  on(event: "show", listener: () => void): unknown;
+  on(event: "failed", listener: (event: unknown, error: string) => void): unknown;
+  show(): void;
+}
+
+/** Shows a trial and waits for the system's word: false when it says it was not shown. */
+export function showTrial(
+  notification: TrialNotification,
+  log: (line: string) => void,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(true), TRIAL_ANSWER_MS);
+    const answer = (shown: boolean) => {
+      clearTimeout(timer);
+      resolve(shown);
+    };
+    notification.on("show", () => answer(true));
+    notification.on("failed", (_event, error) => {
+      log(`the system did not show a notification: ${error}`);
+      answer(false);
+    });
+    notification.show();
+  });
+}
+
 export interface NoticeDeps<W, Event> {
   /** The page behind a message, when it is the App's own page in a window of the App; else null. */
   ownPage(event: Event): object | null;

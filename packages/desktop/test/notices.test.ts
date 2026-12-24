@@ -14,9 +14,15 @@
  *   page is offered it only where the system has an address for them.
  * - Given a message from a page that is not the App's, or one that is no notice, nothing happens.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NOTICE_CHANNEL, noticeBridge } from "../src/notice-bridge.js";
-import { LATE_REPORT_MS, installNotices, notificationSettingsUrl } from "../src/notices.js";
+import {
+  LATE_REPORT_MS,
+  TRIAL_ANSWER_MS,
+  installNotices,
+  notificationSettingsUrl,
+  showTrial,
+} from "../src/notices.js";
 
 const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
 
@@ -188,4 +194,34 @@ it("shows a trial also in front, and tells the page whether the system took it",
   seen.allowed = true;
   expect(await stranger.tryNotice(text)).toBe(false);
   expect(seen.tried).toHaveLength(2);
+});
+
+it("waits for the system's word on a trial, and takes silence for a yes", async () => {
+  vi.useFakeTimers();
+  try {
+    const trial = () => {
+      const heard: Record<string, (event: unknown, error: string) => void> = {};
+      const on = (event: string, listener: (event: unknown, error: string) => void) =>
+        void (heard[event] = listener);
+      let answer: boolean | undefined;
+      void showTrial({ on, show: () => undefined }, () => undefined).then((a) => (answer = a));
+      return { heard, answer: () => answer };
+    };
+    const [shown, refused, silent] = [trial(), trial(), trial()];
+    // The person may take a while over macOS's question.
+    await vi.advanceTimersByTimeAsync(TRIAL_ANSWER_MS - 1);
+    expect([shown, refused, silent].map((t) => t.answer())).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    shown.heard["show"]!({}, "");
+    refused.heard["failed"]!({}, "not allowed");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([shown.answer(), refused.answer(), silent.answer()]).toEqual([true, false, undefined]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(silent.answer()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

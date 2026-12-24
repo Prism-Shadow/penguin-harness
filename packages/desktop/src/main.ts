@@ -147,7 +147,7 @@ import type { MenuCommands } from "./menu-commands.js";
 import { installAppMenu } from "./menu.js";
 import type { AppMenuHandle } from "./menu.js";
 import { NOTICE_CHANNEL } from "./notice-bridge.js";
-import { installNotices, notificationSettingsUrl } from "./notices.js";
+import { installNotices, notificationSettingsUrl, showTrial } from "./notices.js";
 import { QUIT_LEAVE, leaveQuestion, quitGate, quitQuestion } from "./quit-question.js";
 import type { Leaving } from "./quit-question.js";
 import { isDevToolsKey, isMenuBarKey } from "./shortcuts.js";
@@ -838,30 +838,12 @@ function raiseNotification(text: { title: string; body: string }, clicked: () =>
   return () => notification.close();
 }
 
-/**
- * How long a trial waits for the system's word. macOS may first ask the person, who takes a while;
- * a system that says nothing at all is taken to have shown it.
- */
-const TRIAL_ANSWER_MS = 15_000;
-
 /** Shows a notification as a trial; false when the system says it did not show it. */
-function tryNotification(text: { title: string; body: string }): Promise<boolean> {
-  if (!Notification.isSupported()) return Promise.resolve(false);
-  return new Promise((resolve) => {
-    const notification = newNotification(text);
-    const timer = setTimeout(() => resolve(true), TRIAL_ANSWER_MS);
-    const answer = (shown: boolean) => {
-      clearTimeout(timer);
-      resolve(shown);
-    };
-    notification.on("show", () => answer(true));
-    notification.on("failed", (_event, error) => {
-      logLine(`[shell] the system did not show a notification: ${error}`);
-      answer(false);
-    });
-    notification.on("click", () => notification.close());
-    notification.show();
-  });
+async function tryNotification(text: { title: string; body: string }): Promise<boolean> {
+  if (!Notification.isSupported()) return false;
+  const notification = newNotification(text);
+  notification.on("click", () => notification.close());
+  return showTrial(notification, (line) => logLine(`[shell] ${line}`));
 }
 
 /** Brings the main window forward and has its page go to a conversation. */
