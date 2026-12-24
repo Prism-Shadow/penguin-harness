@@ -97,5 +97,17 @@ function AppIcon({
   )
 }
 
+/** An icon with a small mark on its bottom corner: the Agent that tells two apps of one name apart. */
+function AppIconOwned({ owner, children, ...props }: React.ComponentProps<"span"> & { owner: React.ReactNode }) {
+  return (
+    <span data-slot="app-icon-owned" className="pk-app-icon-owned" {...props}>
+      {children}
+      <span data-slot="app-icon-owner" className="pk-app-icon-owner">
+        {owner}
+      </span>
+    </span>
+  )
+}
+
 // The drawings by file name: a page may warm the ones it will draw soon.
-export { AppIcon, ART as APP_ICON_FILES, type AppIconHue }
+export { AppIcon, AppIconOwned, ART as APP_ICON_FILES, type AppIconHue }
