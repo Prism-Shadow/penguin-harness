@@ -1367,7 +1367,7 @@ body {
    picture (`data-wallpaper`), which the sidebar lets through too (the kit's theme-pack.css). */
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-vibrancy] .ui-shell {
-    background-color: var(--sidebar-vibrant);
+    background-color: var(--sidebar-tint, var(--sidebar-vibrant));
   }
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] .sticky {
     background-color: transparent;
