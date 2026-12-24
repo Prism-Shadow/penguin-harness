@@ -48,6 +48,8 @@ export function dockTransitionMs(): number {
  * Hears of a change made before it listened. A page kept hidden (`<Activity>`) doesn't listen, and
  * on its return the docks are pointed at its conversation in a layout effect, before it listens
  * again. React looks for a missed change only when a component mounts, not when it is shown again.
+ * Telling the listener works only with a snapshot that never comes back to an earlier value, as
+ * `dockVersion`: React compares it with the one from before the page was hidden.
  */
 const followDock = (listener: () => void) => {
   const stop = subscribeDock(listener);
