@@ -40,7 +40,7 @@ import {
   nameOnMachine,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import { ModelMark, modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
+import { ModelName, modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
 import { FigureRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
@@ -247,15 +247,13 @@ export function renderMainSessionDetails(scope: MainChatView) {
             <Named name={sessionAgentName} id={selected.agentId} />
           </Fact>
           <Fact label={S.chat.model}>
-            <span className="me-1.5 inline-flex align-[-0.15em]">
-              <ModelMark
-                ink
-                provider={selected.provider}
-                modelId={selected.modelId}
-                name={modelName ?? selected.modelId}
-              />
-            </span>
-            <Named name={modelName} id={selected.modelId} />
+            <ModelName
+              provider={selected.provider}
+              modelId={selected.modelId}
+              name={modelName ?? selected.modelId}
+            >
+              <Named name={modelName} id={selected.modelId} />
+            </ModelName>
           </Fact>
           <Fact label={S.chat.sessionIdLabel}>
             {/* The copy button hangs in the line: negative margins keep the row a line high. */}

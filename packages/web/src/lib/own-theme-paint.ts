@@ -30,15 +30,20 @@ const COLORS: Readonly<Record<keyof BaseColors, string>> = {
   mark: "--ui-tone-attention-emphasis",
 };
 
-/** Any colour CSS can name as `#rrggbb`: a theme may write oklch, which computes to no `rgb()`. */
-function colorReader(doc: Document): (color: string) => string | null {
+/**
+ * Any colour CSS can name as `#rrggbb`: a theme may write oklch, which computes to no `rgb()`. A
+ * translucent one is read as it looks on `ground`.
+ */
+function colorReader(doc: Document): (color: string, ground: string) => string | null {
   const canvas = doc.createElement("canvas");
   canvas.width = canvas.height = 1;
   const pen = canvas.getContext("2d", { willReadFrequently: true });
-  return (color) => {
+  return (color, ground) => {
     if (pen === null || color === "") return null;
-    pen.fillStyle = color;
-    pen.fillRect(0, 0, 1, 1);
+    for (const layer of [ground, color]) {
+      pen.fillStyle = layer;
+      pen.fillRect(0, 0, 1, 1);
+    }
     const [r = 0, g = 0, b = 0] = pen.getImageData(0, 0, 1, 1).data;
     return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
   };
@@ -134,10 +139,15 @@ export function readBaseLook(doc: Document, themeId: string): BaseLook | null {
   try {
     const read = (mode: ModeName): BaseColors | null => {
       probe.classList.toggle("dark", mode === "dark");
+      const computed = (token: string) => {
+        ink.style.color = `var(${token})`;
+        return getComputedStyle(ink).color;
+      };
+      const main = hexOf(computed(COLORS.main), "#ffffff");
+      if (main === null) return null;
       const colors: Partial<BaseColors> = {};
       for (const [name, token] of Object.entries(COLORS)) {
-        ink.style.color = `var(${token})`;
-        const hex = hexOf(getComputedStyle(ink).color);
+        const hex = hexOf(computed(token), main);
         if (hex === null) return null;
         colors[name as keyof BaseColors] = hex;
       }

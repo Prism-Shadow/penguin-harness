@@ -254,14 +254,14 @@ describe("the paced reveal", () => {
     expect(showAt(replaced, 2030, 100, "typewriter").shown).toBe("Hello the");
   });
 
-  it("starts a reply that mounts mid-stream near its end, and a settled one whole", () => {
+  it("starts a reply that mounts mid-stream whole, and a settled one too", () => {
     const text = "a".repeat(1000);
-    expect(startReveal(text, 0, { streaming: true, rate: 100 }).cursor).toBe(850);
+    expect(startReveal(text, 0, { streaming: true, rate: 100 }).cursor).toBe(1000);
     expect(startReveal(text, 0, { streaming: false, rate: 100 }).cursor).toBe(1000);
     expect(startReveal("", 0, { streaming: true, rate: 100 }).cursor).toBe(0);
   });
 
-  it("starts a reply that comes back at what the reader left of it, and reveals what came since", () => {
+  it("shows a reply that comes back with all that was written meanwhile, and paces the rest", () => {
     const left = new LeftMidway();
     const read = "word ".repeat(40);
     left.leave(read);
@@ -269,10 +269,12 @@ describe("the paced reveal", () => {
     const text = `${read}and more`;
     expect(left.seen(text)).toBe(200);
     expect(left.seen("Another reply")).toBe(0);
-    let s = startReveal(text, 0, { streaming: true, rate: 100 }, left.seen(text));
-    expect(visibleLength(s, "fade", true, 0)).toBe(200);
-    s = stepReveal(s, REVEAL_MAX_LAG_MS, 100);
-    expect(visibleLength(s, "fade", true, REVEAL_MAX_LAG_MS)).toBe(text.length);
+    let s = startReveal(text, 0, { streaming: true, rate: 100 }, left.seen(text) > 0);
+    // The last word may still grow: it waits for the next delta, as at any live edge.
+    expect(visibleLength(s, "fade", true, 0)).toBe(`${read}and `.length);
+    s = receiveText(s, `${text} than ever before`, 500);
+    s = stepReveal(s, 600, 100);
+    expect(visibleLength(s, "fade", true, 600)).toBe(`${text} than `.length);
   });
 
   it("forgets the streams left longest ago", () => {

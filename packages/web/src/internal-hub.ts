@@ -40,6 +40,7 @@ export {
 export {
   ModelCatalogSelect,
   ModelMark,
+  ModelName,
   ModelWords,
   ModelPickerModal,
   ProviderMark,
