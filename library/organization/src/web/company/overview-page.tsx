@@ -19,7 +19,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
 } from "react";
 
@@ -41,6 +40,7 @@ import {
   GlideHighlight,
   InfoPopover,
   Item,
+  ItemButton,
   ItemContent,
   ItemGroup,
   ItemMedia,
@@ -159,10 +159,9 @@ function RowTime({ at, label }: { at: string | null; label: (iso: string) => str
 }
 
 /**
- * The one row the overview's three lists share (inbox, today's schedule, alerts): a 16px mark
- * or face, the title with its time at the line's end, and a 12px muted MetaLine under it. The
- * same media column in all three puts every title at the same x. A row that opens something is
- * rendered as its button and sits in a GlideHighlight, which gives it the hover fill.
+ * The one row the overview's three lists share (what waits, today's schedule, what is finished): a
+ * mark, the title with its time at the line's end, and a quiet MetaLine under it. A row that opens
+ * something is an ItemButton and sits in a GlideHighlight, which gives it the hover fill.
  */
 function OverviewRow({
   media,
@@ -170,17 +169,17 @@ function OverviewRow({
   at,
   timeLabel: label,
   meta,
-  render,
+  onClick,
 }: {
   media: ReactNode;
   title: string;
   at: string | null;
   timeLabel: (iso: string) => string;
   meta: ReactNode;
-  render?: ComponentProps<typeof Item>["render"];
+  onClick?: () => void;
 }) {
-  return (
-    <Item size="sm" render={render} className={render !== undefined ? "text-start" : undefined}>
+  const row = (
+    <>
       <ItemMedia variant="icon">{media}</ItemMedia>
       <ItemContent>
         <ItemTitle className="w-full">
@@ -189,7 +188,14 @@ function OverviewRow({
         </ItemTitle>
         <MetaLine className="text-xs text-muted-foreground">{meta}</MetaLine>
       </ItemContent>
-    </Item>
+    </>
+  );
+  return onClick === undefined ? (
+    <Item size="sm">{row}</Item>
+  ) : (
+    <ItemButton size="sm" onClick={onClick}>
+      {row}
+    </ItemButton>
   );
 }
 
@@ -502,16 +508,13 @@ export function OverviewPage() {
 
   const alerts = groupAlerts(detail.alerts);
   const rowsOf = (rows: readonly InboxRow[]) => (
-    // The kit's hover fill for a list of rows that open something (a button-rendered Item has none of
-    // its own).
     <GlideHighlight render={<ItemGroup className="gap-1" />}>
       {rows.map((row) => {
         const Icon = INBOX_ICON[row.category];
         return (
           <OverviewRow
             key={row.key}
-            // ui-allow hand-raw-control: Item's own render, the way the kit makes a row a button.
-            render={<button type="button" onClick={() => openInboxRow(row.target)} />}
+            onClick={() => openInboxRow(row.target)}
             media={<Icon />}
             title={row.title}
             at={row.time}
