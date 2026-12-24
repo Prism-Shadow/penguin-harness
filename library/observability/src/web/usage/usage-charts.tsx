@@ -20,7 +20,7 @@
  * the axis skipped an interval.
  *
  * A rate line has a point on every rate it measured and breaks wherever a bucket has nothing to
- * rate (chart-parts' rate runs); the tooltip prints a dash for such a bucket.
+ * rate (`rateRuns`); the tooltip prints a dash for such a bucket.
  *
  * Every chart can be inspected without a mouse: Recharts' accessibility layer makes the chart a
  * tab stop whose arrow keys walk the buckets and open each one's tooltip.
@@ -48,6 +48,7 @@ import {
   bucketFullLabel,
   foldEntitySeries,
   hitRateValues,
+  rateRuns,
   rateSeries,
   sumCounts,
   type EntityCounts,
@@ -55,6 +56,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   Empty,
+  RATE_AXIS,
   SettledWidth,
   TooltipItem,
   axisBreaks,
@@ -62,9 +64,8 @@ import {
   dashIcon,
   formatRate,
   rateAxis,
-  rateLines,
-  writeRateRuns,
 } from "./chart-parts";
+import { PointedLine, StackedBars } from "./chart-marks";
 
 export { Empty } from "./chart-parts";
 
@@ -95,6 +96,9 @@ const HIT_RATE_COLOR = "var(--foreground)";
 
 /** The folded tail of a requests chart, and the legend items that name a shape: the neutral. */
 const NEUTRAL_COLOR = "var(--muted-foreground)";
+
+/** The radius of a rate line's point: every measured rate has one, joined or alone. */
+const RATE_POINT = { radius: 2, activeRadius: 3 };
 
 /** Opacity for bars and rate lines outside the hovered or focused series. */
 const DIM_OPACITY = 0.25;
@@ -157,6 +161,7 @@ export function bucketAxis(granularity: UsageGranularity, locale: "zh" | "en") {
       // Every label or an even subset (every other, every third…): Recharts' default drops
       // whichever label collides, which leaves uneven gaps on a narrow plot.
       interval="equidistantPreserveStart"
+      includeHidden
       tickFormatter={(b: string) => bucketAxisLabel(granularity, b, locale)}
     />
   );
@@ -221,13 +226,13 @@ export function RequestsChart({
     const rates = drawn.map((e) => rateSeries(e));
     const buckets = series.map((p) => p.bucket);
     const rows: Record<string, unknown>[] = series.map((p, i) => {
-      const row: Record<string, unknown> = { bucket: p.bucket };
+      const row: Record<string, unknown> = { bucket: p.bucket, rateLegend: totalRate[i] };
       drawn.forEach((e, si) => {
         row[`req${si}`] = e.requests[i] ?? 0;
       });
       return row;
     });
-    const runs = drawn.map((_, si) => writeRateRuns(rows, `rate${si}`, rates[si]!, breaks));
+    const runs = rates.map((rate) => rateRuns(rate, breaks));
     return { drawn, totals, totalRate, rates, buckets, rows, runs };
   }, [series, entities, breaks, otherLabel]);
 
@@ -282,10 +287,12 @@ export function RequestsChart({
             tickLine={false}
             axisLine={false}
             width={32}
+            includeHidden
           />
           {rateAxis()}
           {axisBreaks(buckets, breaks)}
           <ChartTooltip
+            includeHidden
             cursor={{ fill: "var(--muted)", opacity: 0.6 }}
             content={
               <ChartTooltipContent
@@ -321,46 +328,45 @@ export function RequestsChart({
             }
           />
           {/* Stacked request bars, bottom-up in list order; only the top of a stack rounds. */}
-          {drawn.map((e, si) => {
-            const key = `req${si}`;
-            return (
-              <Bar
-                key={key}
-                dataKey={key}
-                name={e.label}
-                stackId="requests"
-                fill={entityColor(e, si)}
-                fillOpacity={barOpacity(key)}
-                maxBarSize={24}
-                radius={si === drawn.length - 1 ? [3, 3, 0, 0] : 0}
-                isAnimationActive={false}
-                onMouseEnter={() => handleEnter(key)}
-                onMouseLeave={() => handleLeave(key)}
-              />
-            );
-          })}
+          {drawn.map((e, si) => (
+            <Bar
+              key={`req${si}`}
+              dataKey={`req${si}`}
+              name={e.label}
+              stackId="requests"
+              fill={entityColor(e, si)}
+              hide
+            />
+          ))}
+          <StackedBars
+            rows={rows}
+            series={drawn.map((e, si) => ({
+              key: `req${si}`,
+              color: entityColor(e, si),
+              opacity: barOpacity(`req${si}`),
+            }))}
+            maxBarSize={24}
+            onEnter={handleEnter}
+            onLeave={handleLeave}
+          />
           {/* One success-rate line per entity on the right-hand scale, all in the chart's ink,
             drawn after the bars so a tall segment never hides it. Dashed, like the Token chart's
             hit-rate curve: the dash says the stroke belongs to the right-hand percentage axis. */}
-          {drawn.flatMap((e, si) =>
-            rateLines({
-              runs: runs[si]!,
-              color: HIT_RATE_COLOR,
-              dash: "4 3",
-              opacity: rateOpacity(si),
-              name: e.label,
-            }),
-          )}
-          {/* The success rate's legend entry: a line with no data, so it draws nothing but its key. */}
-          <Line
-            dataKey="rateLegend"
-            yAxisId="rate"
-            stroke="none"
-            dot={false}
-            activeDot={false}
-            tooltipType="none"
-            isAnimationActive={false}
-          />
+          {drawn.map((e, si) => (
+            <PointedLine
+              key={`rate${si}`}
+              buckets={buckets}
+              values={rates[si]!}
+              runs={runs[si]!}
+              yAxisId={RATE_AXIS}
+              color={HIT_RATE_COLOR}
+              dash="4 3"
+              opacity={rateOpacity(si)}
+              {...RATE_POINT}
+            />
+          ))}
+          {/* The success rate's legend entry. Its values are what gives the percentage axis a scale. */}
+          <Line dataKey="rateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
           <ChartLegend
             // In the order the config lists them (the series, then the rate line), not by name.
             itemSorter={sortLegendItems}
@@ -415,13 +421,14 @@ export function TokenBarChart({
 
     const buckets = series.map((p) => p.bucket);
     const rates = hitRateValues(series);
-    const rows: Record<string, unknown>[] = series.map((p) => ({
+    const rows: Record<string, unknown>[] = series.map((p, i) => ({
       bucket: p.bucket,
+      hitRateLegend: rates[i],
       output: p.output,
       cacheWrite: p.cacheWrite,
       cacheRead: p.cacheRead,
     }));
-    const runs = writeRateRuns(rows, "hitRate", rates, breaks);
+    const runs = rateRuns(rates, breaks);
     return { buckets, rates, rows, runs };
   }, [series, breaks]);
 
@@ -465,10 +472,12 @@ export function TokenBarChart({
             tickLine={false}
             axisLine={false}
             width={44}
+            includeHidden
           />
           {rateAxis()}
           {axisBreaks(buckets, breaks)}
           <ChartTooltip
+            includeHidden
             cursor={{ fill: "var(--muted)", opacity: 0.6 }}
             content={
               <ChartTooltipContent
@@ -502,39 +511,40 @@ export function TokenBarChart({
               />
             }
           />
-          {TOKEN_KEYS.map((k, n) => (
+          {TOKEN_KEYS.map((k) => (
             <Bar
               key={k}
               dataKey={k}
               name={bucketLabel(k)}
               stackId="tokens"
               fill={TOKEN_COLOR[k]}
-              fillOpacity={barOpacity(k)}
-              maxBarSize={25}
-              radius={n === TOKEN_KEYS.length - 1 ? [3, 3, 0, 0] : 0}
-              isAnimationActive={false}
-              onMouseEnter={() => handleEnter(k)}
-              onMouseLeave={() => handleLeave(k)}
+              hide
             />
           ))}
-          {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
-          {rateLines({
-            runs,
-            color: HIT_RATE_COLOR,
-            dash: "5 4",
-            opacity: hitRateOpacity,
-            name: hitRateLegendLabel,
-          })}
-          {/* The hit rate's legend entry: a line with no data, so it draws nothing but its key. */}
-          <Line
-            dataKey="hitRateLegend"
-            yAxisId="rate"
-            stroke="none"
-            dot={false}
-            activeDot={false}
-            tooltipType="none"
-            isAnimationActive={false}
+          <StackedBars
+            rows={rows}
+            series={TOKEN_KEYS.map((k) => ({
+              key: k,
+              color: TOKEN_COLOR[k],
+              opacity: barOpacity(k),
+            }))}
+            maxBarSize={25}
+            onEnter={handleEnter}
+            onLeave={handleLeave}
           />
+          {/* Cache-hit-rate curve, dashed, in front of the bars on the right-hand 0–100% scale. */}
+          <PointedLine
+            buckets={buckets}
+            values={rates}
+            runs={runs}
+            yAxisId={RATE_AXIS}
+            color={HIT_RATE_COLOR}
+            dash="5 4"
+            opacity={hitRateOpacity}
+            {...RATE_POINT}
+          />
+          {/* The hit rate's legend entry. Its values are what gives the percentage axis a scale. */}
+          <Line dataKey="hitRateLegend" yAxisId={RATE_AXIS} stroke="none" tooltipType="none" hide />
           <ChartLegend
             // In the order the config lists them (the series, then the rate line), not by name.
             itemSorter={sortLegendItems}

@@ -1,12 +1,12 @@
 /**
  * What the cost center's four charts share on the kit's Chart (Recharts plus the kit's parts):
- * the empty line, the right-hand rate axis, the axis-break marks, the rate lines and the legend.
+ * the empty line, the right-hand rate axis, the axis-break marks, the legend's parts and the width
+ * that settles. The bars and lines are in chart-marks.tsx.
  *
  * - A **rate line** (a requests chart's success rates, the Token chart's cache hit rate) is drawn
  *   only where there is a rate. Every rate is a point; neighbouring points are joined by a stroke,
- *   and a bucket with nothing to rate (or an axis break) leaves the line open: `rateRuns` cuts the
- *   rates into runs, and each run is one Recharts `Line` over its own data key, so Recharts never
- *   joins two runs. A run of one draws as its point alone.
+ *   and a bucket with nothing to rate (or an axis break) leaves the line open (`rateRuns`). A rate
+ *   with no neighbour draws as its point alone.
  * - An **axis break** (compactSeries dropped an empty interval there) is a dashed hairline at the
  *   end of the bucket before the gap.
  * - The **tooltip** and **legend** are the kit's `ChartTooltipContent` and `ChartLegendContent`:
@@ -21,7 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Line, ReferenceLine, YAxis } from "recharts";
+import { ReferenceLine, YAxis } from "recharts";
 import {
   Empty as KitEmpty,
   EmptyDescription,
@@ -29,7 +29,7 @@ import {
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 
-import { S, formatPercent, rateRuns } from "@prismshadow/penguin-web/internal";
+import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors panel passes its own copy). */
 export function Empty({ text }: { text?: string }) {
@@ -50,6 +50,7 @@ export function rateAxis() {
       yAxisId={RATE_AXIS}
       orientation="right"
       domain={[0, 100]}
+      includeHidden
       ticks={[0, 50, 100]}
       tickFormatter={(v: number) => `${v}%`}
       tickLine={false}
@@ -63,90 +64,6 @@ export function rateAxis() {
 /** A measured zero prints 0%; an unavailable ratio prints a dash. */
 export function formatRate(v: number | null | undefined): string {
   return formatPercent(v == null ? null : v / 100);
-}
-
-/** One rate line's data keys and how each run draws, for a chart's data rows and its `Line`s. */
-export interface RateRuns {
-  /** The data key of each run, in order. */
-  keys: string[];
-  /** The bucket indices of each run (a run of one is a lone point). */
-  runs: number[][];
-}
-
-/**
- * Cut `rates` into runs (rateRuns) and write each run's values into `rows` under its own key
- * (`<prefix>:<run>`), null outside the run — so a `Line` per key joins only that run's points.
- */
-export function writeRateRuns(
-  rows: Record<string, unknown>[],
-  prefix: string,
-  rates: readonly (number | null)[],
-  breaks: readonly number[] | undefined,
-): RateRuns {
-  const runs = rateRuns(rates, breaks);
-  const keys = runs.map((_, r) => `${prefix}:${r}`);
-  runs.forEach((run, r) => {
-    for (const row of rows) row[keys[r]!] = null;
-    for (const i of run) rows[i]![keys[r]!] = rates[i];
-  });
-  return { keys, runs };
-}
-
-/** The radius of a rate line's point: every measured rate has one, joined or alone. */
-const RATE_POINT_R = 2;
-
-/**
- * The `Line`s of one rate series: a stroke per run with a point on each rate, a lone rate as its
- * point alone. `className` marks
- * the layer (`usage-rate-run`, `usage-rate-point`) so a test can tell the two apart.
- */
-export function rateLines({
-  runs,
-  color,
-  dash,
-  opacity = 1,
-  name,
-}: {
-  runs: RateRuns;
-  color: string;
-  dash: string;
-  opacity?: number;
-  /** The series' name in the tooltip payload. */
-  name: string;
-}) {
-  return runs.keys.map((key, r) => {
-    const lone = runs.runs[r]!.length === 1;
-    return (
-      <Line
-        key={key}
-        yAxisId={RATE_AXIS}
-        dataKey={key}
-        name={name}
-        type="linear"
-        connectNulls={false}
-        isAnimationActive={false}
-        stroke={color}
-        strokeWidth={1.5}
-        strokeDasharray={dash}
-        strokeOpacity={lone ? 0 : opacity}
-        className={lone ? "usage-rate-point" : "usage-rate-run"}
-        // A point on every measured rate, in a run or alone: on every chart a dot means "a rate
-        // was measured in this bucket", never "something happened here".
-        dot={{ r: RATE_POINT_R, fill: color, stroke: color, strokeWidth: 0, fillOpacity: opacity }}
-        activeDot={{
-          r: 3,
-          fill: color,
-          stroke: "var(--background)",
-          strokeWidth: 1,
-          fillOpacity: opacity,
-          strokeOpacity: opacity,
-        }}
-        legendType="none"
-        // The tooltip names the rate beside its series' own row; a run has no row of its own.
-        tooltipType="none"
-      />
-    );
-  });
 }
 
 /**

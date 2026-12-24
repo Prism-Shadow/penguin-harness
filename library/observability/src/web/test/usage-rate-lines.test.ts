@@ -9,6 +9,7 @@
  * - Given idle buckets and a skipped interval, a success-rate line joins only neighbouring rates
  *   and leaves the rest open, with a point on every rate it measured; an entity whose every request was aborted draws its bars and no
  *   line at all.
+ * - Given a bucket's three token counts, its bars stand on one another in proportion.
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
@@ -102,15 +103,26 @@ async function requests(completed: number[], denominator: number[], breaks: numb
   return container;
 }
 
-/** A lone rate draws as its point alone; a run of rates as a stroke through its points. */
-const marks = (root: Element, part: "point" | "series") =>
-  [
-    ...root.querySelectorAll(part === "point" ? ".usage-rate-point" : ".usage-rate-run"),
-  ] as SVGElement[];
+/** The places a path visits, one list for each stroke it begins. */
+const strokes = (path: Element | null) =>
+  (path?.getAttribute("d") ?? "")
+    .split("M")
+    .slice(1)
+    .map((stroke) => stroke.split("L").map((at) => at.split(",").map((n) => parseFloat(n))));
 
-/** Where the chart's one rate dot sits: Recharts draws a line's dots in a layer of their own. */
-const dotY = (root: Element) =>
-  Number(root.querySelector(".recharts-line-dot")!.getAttribute("cy"));
+/** What the chart's rate lines draw: the runs a stroke joins, and the middle of every point. */
+function rates(root: Element) {
+  const lines = [...root.querySelectorAll(".usage-line")];
+  return {
+    runs: lines.flatMap((line) => strokes(line.querySelector('[data-mark="line"]'))),
+    points: lines.flatMap((line) =>
+      strokes(line.querySelector('[data-mark="points"]')).map(([start]) => start!),
+    ),
+  };
+}
+
+/** The bars' paths, bottom-up, one for each series. */
+const bars = (root: Element) => [...root.querySelectorAll<SVGPathElement>(".usage-bars path")];
 
 /** The right-hand axis tick whose label sits closest to `y`. */
 function nearestRightTick(root: Element, y: number): string | undefined {
@@ -129,25 +141,25 @@ describe("the success-rate lines", () => {
     [2, "100%"],
   ])("draws %i successes out of two in a lone bucket as a point at %s", async (ok, tick) => {
     const chart = await requests([ok], [2]);
-    expect(marks(chart, "point")).toHaveLength(1);
-    expect(marks(chart, "series")).toHaveLength(0);
-    expect(nearestRightTick(chart, dotY(chart))).toBe(tick);
+    const { runs, points } = rates(chart);
+    expect(runs).toHaveLength(0);
+    expect(points).toHaveLength(1);
+    expect(nearestRightTick(chart, points[0]![1]!)).toBe(tick);
   });
 
   it("joins only neighbouring rates, leaving idle buckets and skipped intervals open", async () => {
     // Rated, nothing to rate, rated | skipped | rated, rated.
     const chart = await requests([2, 0, 0, 1, 2], [2, 0, 2, 2, 2], [2]);
-    expect(marks(chart, "point")).toHaveLength(2);
-    expect(marks(chart, "series")).toHaveLength(1);
-    // A point on every measured rate, joined or alone: four rates, four points.
-    expect(chart.querySelectorAll(".recharts-line-dot")).toHaveLength(4);
+    const { runs, points } = rates(chart);
+    // One stroke, over the last two; a point on every measured rate, joined or alone.
+    expect(runs.map((run) => run.length)).toEqual([2]);
+    expect(points).toHaveLength(4);
   });
 
   it("draws no line for an entity whose every request was aborted", async () => {
     const chart = await requests([0, 0], [0, 0]);
-    expect(chart.querySelector(".recharts-bar-rectangle")).not.toBeNull();
-    expect(marks(chart, "point")).toHaveLength(0);
-    expect(marks(chart, "series")).toHaveLength(0);
+    expect(bars(chart)[0]!.getAttribute("d")).not.toBe("");
+    expect(rates(chart)).toEqual({ runs: [], points: [] });
   });
 });
 
@@ -170,43 +182,60 @@ describe("the cache hit-rate curve", () => {
   it("links bars to the legend and dims every unrelated rate segment until leave", async () => {
     const chart = await tokens();
     const items = chart.querySelectorAll<HTMLElement>(".recharts-legend-wrapper [tabindex]");
-    const bars = chart.querySelectorAll(".recharts-bar");
-    const opacity = () =>
-      [...bars].map((bar) =>
-        bar.querySelector(".recharts-bar-rectangle path")?.getAttribute("fill-opacity"),
-      );
-    const rates = () =>
-      marks(chart, "series").map((line) =>
-        line.querySelector("path")?.getAttribute("stroke-opacity"),
-      );
+    const opacity = () => bars(chart).map((bar) => bar.getAttribute("fill-opacity"));
+    const rate = () =>
+      chart.querySelector('.usage-line [data-mark="line"]')!.getAttribute("stroke-opacity");
     const mouse = (node: Element, event: string) =>
       run(() => node.dispatchEvent(new MouseEvent(event, { bubbles: true })));
 
     expect(items).toHaveLength(4);
     await mouse(items[0]!, "mouseover");
     expect(opacity()).toEqual(["1", "0.25", "0.25"]);
-    expect(rates()).toEqual(["0.25", "0.25"]);
+    expect(rate()).toBe("0.25");
     await mouse(items[0]!, "mouseout");
     expect(opacity()).toEqual(["1", "1", "1"]);
-    expect(rates()).toEqual(["1", "1"]);
+    expect(rate()).toBe("1");
 
-    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseover");
+    await mouse(bars(chart)[1]!, "mouseover");
     expect(items[1]!.hasAttribute("data-active")).toBe(true);
     expect(opacity()).toEqual(["0.25", "1", "0.25"]);
-    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseout");
+    await mouse(bars(chart)[1]!, "mouseout");
     expect(chart.querySelector("[data-dimmed]")).toBeNull();
 
     await run(() => items[3]!.focus());
     expect(opacity()).toEqual(["0.25", "0.25", "0.25"]);
-    expect(rates()).toEqual(["1", "1"]);
+    expect(rate()).toBe("1");
     await run(() => items[3]!.blur());
     expect(opacity()).toEqual(["1", "1", "1"]);
   });
 
   it("breaks at a bucket with no cache traffic instead of crossing it at the top", async () => {
     const chart = await tokens();
-    expect(marks(chart, "series")).toHaveLength(2);
-    expect(marks(chart, "point")).toHaveLength(0);
+    const { runs, points } = rates(chart);
+    expect(runs.map((run) => run.length)).toEqual([2, 2]);
+    expect(points).toHaveLength(4);
+  });
+
+  it("stacks a bucket's bars without a gap, each as high as its share", async () => {
+    const chart = await tokens();
+    // output 20, cache write 10, cache read 30: top and foot of each one's first bar.
+    const edges = bars(chart).map((bar) => {
+      const d = bar.getAttribute("d")!.split("Z")[0]!;
+      const foot = Number(/V([\d.]+)H/.exec(d)![1]);
+      const tops = [...d.matchAll(/[M,]([\d.]+)(?=[HA])/g)].map((m) => Number(m[1]));
+      return { top: Math.min(...tops), foot };
+    });
+    const [output, write, read] = edges as [
+      { top: number; foot: number },
+      { top: number; foot: number },
+      { top: number; foot: number },
+    ];
+    expect(write.foot).toBe(output.top);
+    expect(read.foot).toBe(write.top);
+    const unit = (output.foot - output.top) / 20;
+    expect(unit).toBeGreaterThan(0);
+    expect((write.foot - write.top) / unit).toBeCloseTo(10, 1);
+    expect((read.foot - read.top) / unit).toBeCloseTo(30, 1);
   });
 
   it("opens a bucket's bubble from the keyboard, with a dash where there is no hit rate", async () => {
