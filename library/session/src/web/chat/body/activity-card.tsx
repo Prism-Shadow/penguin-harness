@@ -126,6 +126,8 @@ export interface ActivityGroupProps {
   pending?: boolean;
   rows?: readonly ActivityGroupRow[];
   displayMode?: ActivityDisplayMode;
+  /** Compact keeps the title in the line, not the current step. */
+  titled?: boolean;
   terminal?:
     | { state: "done" | "failed" | "stopped" | "denied"; label: string; durationMs?: number }
     | undefined;
@@ -237,6 +239,7 @@ export function ActivityGroup({
   stepNavigation,
   persistKey,
   displayMode: preference = DEFAULT_ACTIVITY_DISPLAY_MODE,
+  titled = false,
   terminal: terminalProp,
   children,
   actions,
@@ -321,7 +324,7 @@ export function ActivityGroup({
   const finding = !!stepNavigation?.revealAll;
   const asking = rows?.findLast((row) => row.needsAction);
   const currentRow =
-    compact && running && !terminal && !finding
+    compact && running && !terminal && !finding && !titled
       ? (asking ?? rows?.findLast((row) => row.active) ?? rows?.at(-1))
       : undefined;
   const rawSummary = currentRow?.summary;

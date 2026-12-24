@@ -85,11 +85,7 @@ import { openReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { S, humanizeDuration, humanizeDurationLive } from "@prismshadow/penguin-web/internal";
 
 import { useSwapFade } from "../presence";
-import {
-  readRowDisclosure,
-  useSessionUiContext,
-  writeRowDisclosure,
-} from "../session-ui-state";
+import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "../session-ui-state";
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
@@ -166,8 +162,8 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
 // ---------------------------------------------------------------------------------------------
 // Marks
 
-/** The run states a transcript row shows. */
-export type RunState = "running" | "waiting" | "done" | "failed" | "stopped" | "denied";
+/** The run states a transcript row shows. `exited`: done, but its command ended with an error code. */
+export type RunState = "running" | "waiting" | "done" | "exited" | "failed" | "stopped" | "denied";
 
 /**
  * A row's state as one Lucide mark: running is quiet (a muted spinner), a wait and a failure take
@@ -189,6 +185,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
       <CircleStopIcon />
     ) : state === "denied" ? (
       <CircleSlashIcon />
+    ) : state === "exited" ? (
+      <CircleAlertIcon />
     ) : (
       <CircleCheckIcon />
     );
@@ -224,14 +222,15 @@ export function LineAction({
   onClick: () => void;
   disabled?: boolean;
   busy?: boolean;
-  tone?: "default" | "danger";
+  /** `quiet`: beside the line's own presses, one that only tells more. */
+  tone?: "default" | "danger" | "quiet";
   children: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant={tone === "quiet" ? "ghost" : "outline"}
       disabled={disabled || busy}
       focusableWhenDisabled={busy}
       onClick={onClick}
@@ -377,7 +376,7 @@ export function NoticeLine({
   if (tone === "neutral") {
     return (
       <div data-slot="notice-line" className={cn("flex flex-wrap items-center gap-2", className)}>
-        <Marker className="min-w-0">
+        <Marker className="w-auto min-w-0">
           <MarkerIcon>
             <CircleStopIcon />
           </MarkerIcon>
@@ -448,11 +447,7 @@ export function CountdownText({
       style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
     >
       {before}
-      <Countdown
-        to={wait}
-        format={(ms) => String(Math.ceil(ms / 1000))}
-        style={{ minWidth: 0 }}
-      />
+      <Countdown to={wait} format={(ms) => String(Math.ceil(ms / 1000))} style={{ minWidth: 0 }} />
       {after}
     </span>
   );
@@ -506,7 +501,7 @@ export function RetryRow({
       data-retry-phase={phase}
       className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1", className)}
     >
-      <Marker role="status" className={cn("min-w-0", size === "sm" && "text-sm")}>
+      <Marker role="status" className={cn("w-auto min-w-0", size === "sm" && "text-sm")}>
         <MarkerIcon>{mark}</MarkerIcon>
         <MarkerContent className="wrap-break-word">
           {counting ? (
@@ -519,7 +514,11 @@ export function RetryRow({
       </Marker>
       {(retry !== null || secondary !== null) && (
         <div className="flex flex-wrap items-center gap-2">
-          <RetryPresses retry={retry} secondary={secondary} attemptKey={`${phase}:${nextAt ?? ""}`} />
+          <RetryPresses
+            retry={retry}
+            secondary={secondary}
+            attemptKey={`${phase}:${nextAt ?? ""}`}
+          />
         </div>
       )}
     </div>
@@ -553,14 +552,20 @@ export function TransferLine({
       data-transfer=""
       value={known ? Math.min(value, max) : null}
       {...(known ? { max } : {})}
-      className={cn("w-full max-w-sm gap-x-3 gap-y-1.5", size === "sm" ? "text-sm" : "text-xs", className)}
+      className={cn(
+        "w-full max-w-sm gap-x-3 gap-y-1.5",
+        size === "sm" ? "text-sm" : "text-xs",
+        className,
+      )}
     >
       <ProgressLabel className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
         {mark}
         <span className="min-w-0 wrap-break-word">{label}</span>
       </ProgressLabel>
       {amount !== null && (
-        <ProgressValue className="whitespace-pre text-muted-foreground">{() => amount}</ProgressValue>
+        <ProgressValue className="whitespace-pre text-muted-foreground">
+          {() => amount}
+        </ProgressValue>
       )}
     </Progress>
   );
@@ -614,7 +619,9 @@ export function HarnessNote({
   const parts = (
     <>
       {icon !== undefined && (
-        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>{icon}</MarkerIcon>
+        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>
+          {icon}
+        </MarkerIcon>
       )}
       {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
           would squeeze it below that (a phone), they wrap to a line of their own. */}
@@ -655,9 +662,7 @@ export function HarnessNote({
         {hasTrailing && (
           // The last fact, never pushed to the far edge: one left-aligned flow at every width,
           // wrapping as text from the subject's column.
-          <span className="shrink-0 whitespace-nowrap tabular-nums">
-            {trailing}
-          </span>
+          <span className="shrink-0 whitespace-nowrap tabular-nums">{trailing}</span>
         )}
       </MarkerContent>
       {end}
@@ -785,7 +790,9 @@ export function ActivityRow({
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <DisclosureControlContext.Provider value={null}>
-          <DisclosureRequested.Provider value={row.requested}>{children}</DisclosureRequested.Provider>
+          <DisclosureRequested.Provider value={row.requested}>
+            {children}
+          </DisclosureRequested.Provider>
         </DisclosureControlContext.Provider>
       </TraceCollapsibleContent>
     </TraceCollapsible>
@@ -793,14 +800,28 @@ export function ActivityRow({
 }
 
 /** The provider a holding list wraps each of its rows in. */
-export function HeldRow({ control, children }: { control: DisclosureControl; children: ReactNode }) {
+export function HeldRow({
+  control,
+  children,
+}: {
+  control: DisclosureControl;
+  children: ReactNode;
+}) {
   return (
-    <DisclosureControlContext.Provider value={control}>{children}</DisclosureControlContext.Provider>
+    <DisclosureControlContext.Provider value={control}>
+      {children}
+    </DisclosureControlContext.Provider>
   );
 }
 
 /** The requested flag for a body a component mounts itself (a Tool's content). */
-export function RequestedScope({ requested, children }: { requested: boolean; children: ReactNode }) {
+export function RequestedScope({
+  requested,
+  children,
+}: {
+  requested: boolean;
+  children: ReactNode;
+}) {
   return (
     <DisclosureControlContext.Provider value={null}>
       <DisclosureRequested.Provider value={requested}>{children}</DisclosureRequested.Provider>
@@ -863,15 +884,7 @@ export function PaneState({
  * An image a message carried, as a tile that opens larger: `md` above a prompt's text, `sm` in a
  * steer's chip. A picture that does not load says so in its frame (the kit's Image).
  */
-export function ImageTile({
-  src,
-  alt,
-  size,
-}: {
-  src: string;
-  alt: string;
-  size: "sm" | "md";
-}) {
+export function ImageTile({ src, alt, size }: { src: string; alt: string; size: "sm" | "md" }) {
   return (
     <ImageLightbox>
       <ImageLightboxTrigger render={<button type="button" className="block shrink-0" />}>

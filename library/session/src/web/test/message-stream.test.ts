@@ -615,12 +615,8 @@ describe("an interrupted run's marker", () => {
   afterEach(() => setActiveStrings(zh));
 
   it.each([
-    [zh, "已中断：PenguinHarness 关闭或重启了", "已中断：你停止了这次运行"],
-    [
-      en,
-      "Interrupted: PenguinHarness was closed or restarted",
-      "Interrupted: you stopped this run",
-    ],
+    [zh, "PenguinHarness 关闭或重启了", "你停止了这次运行"],
+    [en, "This run stopped: PenguinHarness was closed or restarted", "You stopped this run"],
   ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
     setActiveStrings(dict);
     expect(marker("server_shutdown")).toContain(shutdown);
@@ -628,8 +624,8 @@ describe("an interrupted run's marker", () => {
   });
 
   it.each([
-    [zh, "已中断"],
-    [en, "Interrupted"],
+    [zh, "已停止"],
+    [en, "Stopped"],
   ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
     setActiveStrings(dict);
     const html = marker("a_cause_from_a_newer_server");

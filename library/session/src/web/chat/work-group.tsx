@@ -116,8 +116,11 @@ function runHead(
     // The title doubles as status: "Running", "Waiting for you", then "Done".
     title,
     ...(startMs !== undefined ? { startMs } : {}),
-    // As on its rows: what never ran has no time.
-    durationMs: refused ? undefined : durationMs,
+    // As on its rows: what never ran has no time. Nor has a wait that came before anything took any.
+    durationMs:
+      refused || (waiting && outcome === undefined && (durationMs ?? 0) < 1000)
+        ? undefined
+        : durationMs,
   };
 }
 

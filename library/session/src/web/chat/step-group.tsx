@@ -13,7 +13,7 @@
  * and retry rows are steps on screen but add nothing to it. Refused calls are counted beside it, so
  * a folded group never passes one off as done.
  */
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import type { ReactNode } from "react";
 import {
   ActivityGroup,
@@ -33,6 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
+import { ToolApproval } from "./tool-approval";
 import { toolRowDetails } from "./tool-call-card";
 import { toolActivity, toolAwaitsReader } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
@@ -158,8 +159,9 @@ export function SessionStepGroup({
   const appearance = useActivityAppearance();
   const toolAliases = appearance?.toolAliases ?? false;
   // `pending` forces the body open without touching the group's own open state, so the reader's
-  // choice is back once the reason is gone: an approval or retry waiting inside, or a search of
-  // this region, which can only see the rows while they are mounted.
+  // choice is back once the reason is gone: a subagent's approval waiting inside, or a search of
+  // this region, which can only see the rows while they are mounted. What the person can answer
+  // here, a step's own approval or a retry that goes on, stands under the group and forces nothing.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
   const lastStep = live ? steps.at(-1) : undefined;
@@ -170,8 +172,12 @@ export function SessionStepGroup({
   const undone = told
     ? undefined
     : S.chat.workGroupUndone(failed.length, denied.length, exits) || undefined;
+  // What stands under the group is not listed as well; a call that waits is, where it is alone.
+  const listed = steps.filter((item) => !needsAction(item));
+  const alone = listed.length === 0 && after.length === 0;
+  const childAsks = steps.some((item) => hasChildApproval(item, ctx));
   const rows: ActivityGroupRow[] = [
-    ...steps.map((item) => ({
+    ...(alone ? steps.filter((item) => item.kind === "tool_call") : listed).map((item) => ({
       key: item.id,
       summary: () => stepSummary(item, ctx, toolAliases, item === lastStep),
       active: stepActive(item, ctx) || needsAction(item),
@@ -181,18 +187,33 @@ export function SessionStepGroup({
     })),
     ...after,
   ];
-  return (
+  const group = (
     <ActivityGroup
       {...head}
+      // The line keeps to its title; what it waits for stands under it.
+      titled={steps.some(needsAction) && !childAsks}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
       undone={undone}
-      pending={
-        revealedForFind || steps.some((item) => needsAction(item) || hasChildApproval(item, ctx))
-      }
+      pending={revealedForFind || childAsks}
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(persistKey !== undefined ? { persistKey } : {})}
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />
+  );
+  // A retry that is all there is so far says it alone.
+  const bare =
+    after.length === 0 && steps.every((item) => item.kind === "reconnect" && needsAction(item));
+  return (
+    <>
+      {!bare && group}
+      {steps.map(
+        (item) =>
+          (item.kind === "tool_call" && <ToolApproval key={item.id} item={item} ctx={ctx} />) ||
+          (item.kind === "reconnect" && needsAction(item) && (
+            <Fragment key={item.id}>{renderStep(item, item === lastStep)}</Fragment>
+          )),
+      )}
+    </>
   );
 }
