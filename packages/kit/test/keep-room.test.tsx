@@ -4,7 +4,8 @@
  *
  * - Given texts to keep room for, the page's own text is the shown one alone; the others only
  *   take room, hidden from assistive technology.
- * - Given an element to keep room for, it is hidden and can't be reached.
+ * - Given an element to keep room for, it is hidden and can't be reached; an entry that isn't
+ *   there draws nothing.
  * - Given another element to render as, the props and the class of the caller are on it.
  */
 import { renderToStaticMarkup } from "react-dom/server"
@@ -26,11 +27,12 @@ it("keeps the room of texts without putting them into the page's text", () => {
 })
 
 it("hides an element it keeps the room of", () => {
-  const host = doc(renderToStaticMarkup(<KeepRoom room={<button>Wide</button>}>now</KeepRoom>))
+  const host = doc(renderToStaticMarkup(<KeepRoom room={[<button key="wide">Wide</button>, false, null]}>now</KeepRoom>))
   const kept = host.querySelector("button")!.parentElement!
   expect(kept.getAttribute("aria-hidden")).toBe("true")
   expect(kept.hasAttribute("inert")).toBe(true)
   expect(kept.classList).toContain("invisible")
+  expect(host.firstElementChild!.childElementCount).toBe(2)
 })
 
 it("renders as what the caller wants", () => {
