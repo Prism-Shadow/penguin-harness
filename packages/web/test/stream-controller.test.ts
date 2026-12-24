@@ -2466,6 +2466,60 @@ describe("a transcript on screen that can't be read again", () => {
         "answer two",
       ]);
     });
+
+    it.each(["the first read", "all of it read again"])(
+      "when they are in windows before the newest, after a failure of %s",
+      async (read) => {
+        const h = createHarness();
+        const p = h.controller.load();
+        h.controller.handleServer({ type: "task_state", state: "idle" });
+        const first = HISTORY_TASK.map((msg, n) => placed(msg, `2:${10 + n}`));
+        const firstPage = pageInfo({ before: "2:10", earlierTurns: 1 });
+        const older = [at(userText("old question"), "2026-07-04T00:00:00.000Z")];
+        if (read === "the first read") {
+          await refuse(h);
+        } else {
+          h.resolveLoad(first, undefined, null, firstPage);
+          await p;
+          h.resolveOlder(older, pageInfo());
+          await settle();
+          h.controller.handleServer({ type: "resync_required" });
+          await refuse(h);
+        }
+
+        const names = ["one", "two", "three"];
+        const tasks = names.map((name, n) => [
+          at(taskBegin(), second(2 * n)),
+          at(userText(`question ${name}`), second(2 * n)),
+          at(assistantText(`answer ${name}`), second(2 * n + 1)),
+        ]);
+        tasks.flat().forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+        // One that came after the history was read.
+        const last = at(userText("question four"), second(9));
+        void h.controller.retry();
+        h.controller.handleRecord(last, "e2-9");
+        const tail = tasks[2]!.map((msg, n) => placed(msg, `4:${n}`));
+        h.resolveLoad(tail, undefined, null, pageInfo({ before: "4:0", earlierTurns: 4 }));
+        await settle();
+        const between = tasks.slice(0, 2).flat();
+        h.resolveOlder(
+          [...first, ...between.map((msg, n) => placed(msg, `3:${n}`))],
+          pageInfo({ before: "2:10", earlierTurns: 1 }),
+        );
+        await settle();
+        if (read === "the first read") {
+          h.resolveOlder(older, pageInfo());
+          await settle();
+        }
+        expect(spoken(h)).toEqual([
+          "old question",
+          "question",
+          "answer",
+          ...names.flatMap((name) => [`question ${name}`, `answer ${name}`]),
+          "question four",
+        ]);
+      },
+    );
   });
 });
 

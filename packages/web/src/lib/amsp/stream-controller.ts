@@ -800,7 +800,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+  /** `earlier`: it lies in an older window, which the page reads on its own (see load). */
+  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null, earlier = false): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
     const delivered = isDeliveredSteering(msg);
@@ -813,7 +814,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onPendingChange();
       }
     }
-    if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
+    if (earlier || (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg))) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
       return;
@@ -1192,9 +1193,22 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
       buffer = [];
+      // What waited since before the oldest window read here begins lies in the ones before it: they
+      // are on screen, or the page reads them next.
+      const oldestRead = (again ?? bridged)?.[0] ?? res;
+      const head = oldestRead.page?.before === undefined ? undefined : oldestRead.messages[0];
+      const headIndex = head === undefined ? null : buildDedupIndex([head]);
+      const begins = replay.findIndex(
+        (e) =>
+          e.kind === "record" &&
+          e.msg.timestamp === head?.timestamp &&
+          headIndex !== null &&
+          isDuplicate(headIndex, e.msg),
+      );
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
-        if (e.kind === "record") feedRecord(e.msg, dedup);
+        // A subagent's records are sorted out with the window that holds it (takeOverLiveChildren).
+        if (e.kind === "record") feedRecord(e.msg, dedup, i < begins && !e.msg.origin?.length);
         else handleServer(e.ev);
         if (disposed) return;
         if (currentEpoch !== epoch) {
