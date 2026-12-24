@@ -264,12 +264,15 @@ function partsOfPage(STILL) {
       const away = [];
       // What has gone, or stands elsewhere, may fade out as a copy where it stood: a card in another
       // cell of its grid, a table's column with no more room. A chart is covered by its own picture
-      // while it is drawn anew.
+      // while it is drawn anew. The icon of a switch changes with what it says, where it stands.
       const seenThere = (el, was) =>
         [...now].some(
           ([other, is]) =>
             is !== null &&
-            other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
+            (other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null ||
+              (el.tagName === "svg" &&
+                !el.isConnected &&
+                other.parentElement?.matches("button"))) &&
             Math.abs(is.left - was.left) <= STILL &&
             Math.abs(is.top - was.top) <= STILL &&
             [names.get(el), nameOf(el)].includes(nameOf(other)),
@@ -858,7 +861,8 @@ test("the panel's start page has one name in each place while its cards change t
   page,
 }) => {
   test.setTimeout(600_000);
-  // The panel takes the width it opened with along, as far as the window has the room.
+  // The panel takes the width it opened with along, as far as the window has the room. Narrower
+  // than these widths it goes while the sidebar is open.
   await page.setViewportSize({ width: 1440, height: 860 });
   await page.addInitScript(standInBridge, "darwin");
   await page.addInitScript(partsOfPage, STILL);
@@ -867,5 +871,5 @@ test("the panel's start page has one name in each place while its cards change t
     page,
     pages.find(({ name }) => name === "right dock"),
   );
-  await walkWidths(page, [1280, 1200, 1120], true);
+  await walkWidths(page, [1280, 1200, 1140], true);
 });
