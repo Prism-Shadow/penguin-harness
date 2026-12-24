@@ -138,8 +138,8 @@ export function SettingsRoutePage() {
   if (section !== null) {
     query.delete("section");
     const rest = query.toString();
-    const place =
-      contributedPlace(section, model) ?? settingsPath({ category: model.categories[0]! });
+    const known = settingsTargetFor(section) ?? { category: model.categories[0]! };
+    const place = contributedPlace(section, model) ?? settingsPath(known);
     const [path, hash = ""] = place.split("#");
     const to = `${path}${rest === "" ? "" : `?${rest}`}${hash !== "" ? `#${hash}` : location.hash}`;
     return <Navigate replace to={to} />;

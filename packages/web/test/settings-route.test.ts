@@ -308,6 +308,12 @@ describe("Settings as a route", () => {
     expect(here()).toBe(path);
   });
 
+  it("opens an old key's place from `?section=` as well", async () => {
+    server(ADMIN_ME);
+    await open("/settings?section=archived");
+    await waitFor(() => here() === "/settings/storage/archived");
+  });
+
   it("says on Agent access that the plugins' settings could not be read, and asks again", async () => {
     const unread = { now: true };
     server(ADMIN_ME, { unread });
