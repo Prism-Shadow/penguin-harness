@@ -61,6 +61,8 @@ export interface PaletteItem {
   /** Unique across the panel; sources prefix their own ids. */
   id: string;
   title: string;
+  /** The name of what it opens, where the title says more ("Go to Agents"): typed, it names the item. */
+  name?: string;
   /** Muted words after the title: where it is, what it does. */
   detail?: string;
   /**
@@ -69,6 +71,11 @@ export interface PaletteItem {
    */
   detailFinds?: boolean;
   icon?: ReactNode;
+  /**
+   * The address of the place it opens, when that is one of the app's pages. The first group that
+   * lists a place has it: a later group's row for the same place is left out.
+   */
+  place?: string;
   /** Words that find the item beyond its title and detail. */
   keywords?: readonly string[];
   /** A chord that runs the same command. */

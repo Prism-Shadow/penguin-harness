@@ -546,10 +546,45 @@ const CLEAR_END = (mode: ThemeModeName) => {
   const at = KIT_THEME_PACK.indexOf(
     `:root[data-theme][data-vibrancy]${mode === "dark" ? ".dark" : ""} {`,
   );
-  const part = (name: string) =>
-    Number(KIT_THEME_PACK.slice(at).match(new RegExp(`\\s${name}: (\\d+)%`))?.[1] ?? Number.NaN) /
-    100;
-  return { tint: part("--clear-tint"), ink: part("--clear-ink"), row: part("--clear-row") };
+  const part = (name: string) => {
+    const [, value, unit] =
+      KIT_THEME_PACK.slice(at).match(new RegExp(`\\s${name}: ([\\d.]+)(%?);`)) ?? [];
+    return Number(value ?? Number.NaN) / (unit === "%" ? 100 : 1);
+  };
+  return {
+    /** What it takes from a tint: nearly all of a grey one, less the more colour it has. */
+    tint: ({ r, g, b }: Rgba) =>
+      Math.min(
+        Math.max(part("--clear-tint"), 1 - (9 * (Math.max(r, g, b) - Math.min(r, g, b))) / 255),
+        part("--clear-grey"),
+      ),
+    ink: part("--clear-ink"),
+    row: part("--clear-row"),
+  };
+};
+/** `color-mix(in oklab, a 50%, b)`, as the Web App mixes a waiting conversation's mark. */
+const halfwayInOklab = (a: Rgba, b: Rgba): Rgba => {
+  const linear = (v: number) =>
+    v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+  const cones = (color: Rgba) => {
+    const [r, g, b] = [linear(color.r), linear(color.g), linear(color.b)];
+    return [
+      Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b),
+      Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+      Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b),
+    ];
+  };
+  // OKLab is linear in the cube roots, so halfway there is halfway in OKLab.
+  const other = cones(b);
+  const [l, m, s] = cones(a).map((v, i) => ((v + other[i]!) / 2) ** 3) as [number, number, number];
+  const channel = (v: number) =>
+    255 * (v <= 0.0031308 ? 12.92 * Math.max(0, v) : 1.055 * v ** (1 / 2.4) - 0.055);
+  return {
+    r: channel(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: channel(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: channel(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+    a: 1,
+  };
 };
 /** How far a colour moves between the backdrops: the widest channel's range, out of 255. */
 const backdropSpread = (colors: readonly Rgba[]) =>
@@ -729,7 +764,7 @@ describe("the sidebar's transparency, as its slider sets it", () => {
     const at = (clarity: number) => {
       const clear = Math.max(0, clarity);
       const solid = Math.max(0, -clarity);
-      const kept = tint.a * (1 - clear * end.tint) * (1 - solid);
+      const kept = tint.a * (1 - clear * end.tint(tint)) * (1 - solid);
       const a = kept + solid;
       const channel = (c: "r" | "g" | "b") => (tint[c] * kept + field[c] * solid) / a;
       const quiet = composite({ ...muted, a: 1 - clear * end.ink }, ink);
@@ -770,6 +805,14 @@ describe("the sidebar's transparency, as its slider sets it", () => {
           // The window's buttons, on the same tint beside the sidebar, keep the pack's ink.
           least(muted, column, 3, "a button of the window");
           if (!frost) continue;
+          // What has a colour of its own in the Web App's sidebar: a conversation's state. Toward
+          // the clear end the icon hues of `ui-icon-decor` may fall under 3:1; no window with
+          // the material draws one.
+          for (const tone of ["success", "danger", "info"] as const)
+            least(base(`--ui-tone-${tone}-fg` as TokenName, mode), column, 3, tone);
+          const waiting = halfwayInOklab(base("--ui-tone-attention-emphasis", mode), ink);
+          least(waiting, column, 3, "waiting");
+          if (clarity > 0) continue;
           for (const hue of ICON_TINT_NAMES)
             least(base(`--ui-icon-tint-${hue}` as TokenName, mode), column, 3, hue);
         }
@@ -783,6 +826,14 @@ describe("the sidebar's transparency, as its slider sets it", () => {
       expect(formatColor(at(-1).fill)).toBe(formatColor(field));
       expect(spread(1)).toBeGreaterThan(spread(0) * 1.2);
     });
+
+    if (mode === "light" && frost)
+      it(`${name}: from the middle to the clear end the column changes enough to see`, () => {
+        // In light the material itself hides most of the desktop.
+        const over = (clarity: number) =>
+          composite(at(clarity).fill, parseColor(SIDEBAR_MATERIAL.light.black!)!).g;
+        expect(over(0) - over(1)).toBeGreaterThan(10);
+      });
   }
 });
 
