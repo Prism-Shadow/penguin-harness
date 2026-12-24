@@ -96,6 +96,21 @@
   flex-shrink: 0;
 }
 
+.map-copy {
+  display: grid;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 0 0.875rem;
+  border-radius: 6px;
+  background: var(--map-ink);
+  color: var(--map-land);
+  font-weight: 500;
+}
+.map-copy:hover {
+  opacity: 0.88;
+}
+
 /* ---------- The parts below the trees ---------- */
 .map-foot {
   display: flex;

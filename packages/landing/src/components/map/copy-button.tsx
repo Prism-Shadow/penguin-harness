@@ -1,0 +1,38 @@
+/** Copies a prompt whole, and says so for a moment. */
+import { useEffect, useState } from "react";
+import { S } from "../../lib/strings";
+
+export function CopyButton({
+  text,
+  label,
+  className,
+}: {
+  /** null while it has not loaded. */
+  text: string | null;
+  label: string;
+  className: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={text === null}
+      data-copied={copied ? "" : undefined}
+      onClick={() => {
+        void navigator.clipboard.writeText(text!).then(() => setCopied(true));
+      }}
+    >
+      {/* Both texts keep their room, so nothing beside the button moves. */}
+      <span aria-hidden={copied}>{label}</span>
+      <span aria-hidden={!copied} role="status">
+        {copied && S.map.copied}
+      </span>
+    </button>
+  );
+}

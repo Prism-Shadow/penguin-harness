@@ -4,14 +4,18 @@
  */
 import type { CodeRef, Text } from "../../../../docs/map/src/types";
 import { RELEASE_ITEMS } from "./release";
+import { RUN_ITEMS } from "./runs";
 
 export interface MapItem {
   title: Text;
   line: Text;
   more?: Text;
-  code?: CodeRef[];
+  code?: readonly CodeRef[];
   /** Places it touches, by id. */
-  places?: string[];
+  places?: readonly string[];
 }
 
-export const MAP_ITEMS: Readonly<Record<string, MapItem>> = { ...RELEASE_ITEMS };
+export const MAP_ITEMS: Readonly<Record<string, MapItem>> = {
+  ...RUN_ITEMS,
+  ...RELEASE_ITEMS,
+};

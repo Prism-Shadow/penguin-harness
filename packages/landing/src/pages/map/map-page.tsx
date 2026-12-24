@@ -15,10 +15,14 @@ import {
 } from "@prismshadow/penguin-ui/site";
 import type { SiteSearchResult } from "@prismshadow/penguin-ui/site";
 import type { AtlasIndex } from "../../../../docs/map/src/types";
+import { CopyButton } from "../../components/map/copy-button";
 import { ExamplePanel } from "../../components/map/example-panel";
 import { Know } from "../../components/map/know";
 import { MapIcon } from "../../components/map/map-icon";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
+import { Repositories } from "../../components/map/repositories";
+import { Runs } from "../../components/map/runs";
+import { SkillGuide } from "../../components/map/skill-guide";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
 import { Trees, TreesLegend } from "../../components/map/trees/trees";
@@ -262,6 +266,11 @@ export function MapPage() {
             <span>{S.map.search.button}</span>
             <kbd>{currentSearchShortcutLabel()}</kbd>
           </button>
+          <CopyButton
+            className="map-copy"
+            label={S.map.setup}
+            text={atlas?.repositories?.setupPrompt[locale] ?? null}
+          />
         </header>
         <Trees />
         <footer className="map-foot">
@@ -282,6 +291,19 @@ export function MapPage() {
             </p>
           )}
         </footer>
+        <Part name="runs">
+          <Runs nodes={nodes} selected={selected} onSelect={choose} />
+        </Part>
+        {atlas?.repositories && (
+          <Part name="repos">
+            <Repositories data={atlas.repositories} />
+          </Part>
+        )}
+        {atlas && atlas.guide.length > 0 && (
+          <Part name="skills">
+            <SkillGuide guide={atlas.guide} />
+          </Part>
+        )}
         <Part name="know">
           <Know />
         </Part>

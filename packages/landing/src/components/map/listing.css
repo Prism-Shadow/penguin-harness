@@ -1,0 +1,137 @@
+/** Plain trees of sentences, on the branches of trees/trees.css. */
+.ls,
+.ls-root {
+  font-size: 0.8125rem;
+  line-height: 20px;
+}
+.ls li {
+  position: relative;
+  padding-left: 1.875rem;
+}
+.ls li::before,
+.ls li::after {
+  position: absolute;
+  left: 0.25rem;
+  background: var(--map-branch);
+  content: "";
+}
+.ls li::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.ls li:last-child::before {
+  bottom: auto;
+  height: 10px;
+}
+.ls li::after {
+  top: 10px;
+  width: 1.125rem;
+  height: 1px;
+}
+.ls li[data-arrow] > .ls-line::before {
+  position: absolute;
+  top: 7px;
+  left: 1.125rem;
+  border: 3.5px solid transparent;
+  border-left: 6px solid var(--map-muted);
+  content: "";
+}
+.ls-name,
+.ls-root {
+  color: var(--map-ink);
+  font-family: var(--map-mono);
+  font-size: 0.75rem;
+  text-align: left;
+}
+.ls-root {
+  font-weight: 600;
+}
+.ls-name:is(a, button):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ls-name[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+.ls-kind {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+}
+.ls-note {
+  margin-left: 0.625rem;
+  color: var(--map-muted);
+}
+.ls-copy {
+  display: inline-grid;
+  margin-left: 0.75rem;
+  color: var(--map-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-decoration-color: var(--map-line-strong);
+  text-underline-offset: 3px;
+}
+.ls-copy:hover {
+  color: var(--map-ink);
+  text-decoration-color: currentColor;
+}
+.ls-copy span,
+.map-copy span {
+  grid-area: 1 / 1;
+}
+:is(.ls-copy, .map-copy) span[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+/* ---------- Repositories: the organisation at a glance, and how to begin in the core ones ---------- */
+.repos {
+  display: grid;
+  align-items: start;
+  gap: 2rem 3.5rem;
+  grid-template-columns: minmax(22rem, 2fr) minmax(0, 5fr);
+}
+.repos-core {
+  columns: 21rem auto;
+  column-gap: 2.5rem;
+}
+.repos-core > section {
+  padding-bottom: 1.5rem;
+  break-inside: avoid;
+}
+.repos-core p {
+  margin-bottom: 0.125rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+
+/* ---------- Skills by reader ---------- */
+.guide {
+  display: grid;
+  align-items: start;
+  gap: 2rem 2.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+}
+.guide h3 {
+  font-weight: 600;
+}
+.guide h3 + p {
+  margin-bottom: 0.25rem;
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+}
+.guide-unlike {
+  color: var(--map-muted);
+  font-size: 0.75rem;
+}
+.guide-unlike span {
+  color: var(--map-ink);
+  font-family: var(--map-mono);
+}
+
+@media (max-width: 1023px) {
+  .repos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
