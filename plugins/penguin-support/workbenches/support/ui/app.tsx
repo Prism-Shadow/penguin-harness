@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  AppTitleRow,
   Button,
   Empty,
   EmptyContent,
@@ -15,7 +16,6 @@ import {
   Skeleton,
 } from "@prismshadow/penguin-kit";
 import { Ask } from "./ask.js";
-import { Header } from "./header.js";
 import { List, type Search } from "./list.js";
 import { Question } from "./question.js";
 import type { Draft, Language, Place } from "./shared.js";
@@ -67,35 +67,37 @@ function usePlace(): [Place, (place: Place) => void] {
 
 function Unread({ copy, store }: { copy: Strings; store: Tickets }) {
   return (
-    <PageFrame contentClassName="max-w-3xl">
-      <Header row={{ title: copy.title, buttons: [] }} />
-      {store.unread ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{copy.loadFailed}</EmptyTitle>
-            <EmptyDescription>{store.unread}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={() => void store.refresh()}>
-              {copy.tryAgain}
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <InsetGroup role="status" aria-label={copy.loading}>
-          <InsetGroupContent>
-            {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
-              <Item key={width}>
-                <ItemContent>
-                  <Skeleton className={`h-4 ${width}`} />
-                  <Skeleton className="h-4 w-4/5" />
-                </ItemContent>
-              </Item>
-            ))}
-          </InsetGroupContent>
-        </InsetGroup>
-      )}
-    </PageFrame>
+    <div className="flex h-full flex-col">
+      <AppTitleRow title={copy.title} />
+      <PageFrame contentClassName="max-w-3xl">
+        {store.unread ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{copy.loadFailed}</EmptyTitle>
+              <EmptyDescription>{store.unread}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => void store.refresh()}>
+                {copy.tryAgain}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <InsetGroup role="status" aria-label={copy.loading}>
+            <InsetGroupContent>
+              {["w-1/2", "w-2/5", "w-3/5"].map((width) => (
+                <Item key={width}>
+                  <ItemContent>
+                    <Skeleton className={`h-4 ${width}`} />
+                    <Skeleton className="h-4 w-4/5" />
+                  </ItemContent>
+                </Item>
+              ))}
+            </InsetGroupContent>
+          </InsetGroup>
+        )}
+      </PageFrame>
+    </div>
   );
 }
 

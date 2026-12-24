@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  AppTitleRow,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -15,7 +16,6 @@ import {
   Suggestion,
   Suggestions,
 } from "@prismshadow/penguin-kit";
-import { Header } from "./header.js";
 import { LONGEST, Refused, type Draft, type View } from "./shared.js";
 import { toldBy } from "./tickets.js";
 
@@ -42,62 +42,61 @@ export function Ask({
     }
   };
   return (
-    <PageFrame contentClassName="min-h-full max-w-3xl">
-      <Header
-        row={{
-          title: first ? copy.title : copy.newTicket,
-          ...(!first && {
-            back: { id: "back", label: copy.allTickets, press: () => go("/") },
-          }),
-          buttons: [],
-        }}
+    <div className="flex h-full flex-col">
+      <AppTitleRow
+        title={first ? copy.title : copy.newTicket}
+        {...(!first && {
+          back: { id: "back", label: copy.allTickets, onPress: () => go("/") },
+        })}
       />
-      <Empty>
-        <EmptyHeader className="max-w-none">
-          <EmptyTitle className="text-2xl">{copy.ask}</EmptyTitle>
-          <EmptyDescription>{copy.about}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent className="max-w-none">
-          <div className="w-full text-start">
-            <Refused>{refused}</Refused>
-            <PromptInput variant="raised" onSubmit={({ text }) => send(text)}>
-              <PromptInputBody>
-                <PromptInputTextarea
-                  ref={field}
-                  autoFocus={!first}
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  hints={[copy.question]}
-                  aria-label={copy.question}
-                  maxLength={LONGEST}
-                  readOnly={store.busy}
-                />
-              </PromptInputBody>
-              <PromptInputFooter>
-                <PromptInputTools />
-                <PromptInputSubmit
-                  status={store.busy ? "submitted" : "ready"}
-                  aria-label={copy.submit}
-                />
-              </PromptInputFooter>
-            </PromptInput>
-          </div>
-          {first && (
-            <Suggestions className="flex-wrap justify-center">
-              {copy.examples.map((example) => (
-                <Suggestion
-                  key={example}
-                  suggestion={example}
-                  onClick={() => {
-                    setDraft(example);
-                    field.current?.focus();
-                  }}
-                />
-              ))}
-            </Suggestions>
-          )}
-        </EmptyContent>
-      </Empty>
-    </PageFrame>
+      <PageFrame contentClassName="min-h-full max-w-3xl">
+        <Empty>
+          <EmptyHeader className="max-w-none">
+            <EmptyTitle className="text-2xl">{copy.ask}</EmptyTitle>
+            <EmptyDescription>{copy.about}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="max-w-none">
+            <div className="w-full text-start">
+              <Refused>{refused}</Refused>
+              <PromptInput variant="raised" onSubmit={({ text }) => send(text)}>
+                <PromptInputBody>
+                  <PromptInputTextarea
+                    ref={field}
+                    autoFocus={!first}
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                    hints={[copy.question]}
+                    aria-label={copy.question}
+                    maxLength={LONGEST}
+                    readOnly={store.busy}
+                  />
+                </PromptInputBody>
+                <PromptInputFooter>
+                  <PromptInputTools />
+                  <PromptInputSubmit
+                    status={store.busy ? "submitted" : "ready"}
+                    aria-label={copy.submit}
+                  />
+                </PromptInputFooter>
+              </PromptInput>
+            </div>
+            {first && (
+              <Suggestions className="flex-wrap justify-center">
+                {copy.examples.map((example) => (
+                  <Suggestion
+                    key={example}
+                    suggestion={example}
+                    onClick={() => {
+                      setDraft(example);
+                      field.current?.focus();
+                    }}
+                  />
+                ))}
+              </Suggestions>
+            )}
+          </EmptyContent>
+        </Empty>
+      </PageFrame>
+    </div>
   );
 }

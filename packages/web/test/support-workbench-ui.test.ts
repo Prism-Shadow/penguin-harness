@@ -220,7 +220,7 @@ it("asks only for a question, follows its title and keeps an honest waiting esti
   expect(requests.find(({ method }) => method === "POST")?.body).toEqual({
     text: "Where is my workbench?",
   });
-  const title = () => document.querySelector('[data-slot="page-header-title"]')!.textContent;
+  const title = () => document.querySelector("h1")!.textContent;
   expect(title()).toBe("Session-generated title");
   expect(text()).toContain("about 2 min");
   await settle(61_000);

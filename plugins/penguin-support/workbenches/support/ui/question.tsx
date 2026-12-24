@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  AppTitleRow,
   Bubble,
   BubbleContent,
   Button,
@@ -27,7 +28,6 @@ import {
   PromptInputTools,
   StatusIcon,
 } from "@prismshadow/penguin-kit";
-import { Header } from "./header.js";
 import { LONGEST, Refused, useEstimate, when, type Draft, type View } from "./shared.js";
 import { toldBy, useLive, type Ticket } from "./tickets.js";
 
@@ -111,28 +111,25 @@ export function Question({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mx-auto w-full max-w-3xl px-4 pt-4 in-data-title-row:hidden md:px-6">
-        <Header
-          row={{
-            title: ticket.title || copy.newTicket,
-            status:
-              ticket.status === "failed" && ticket.stopped
-                ? copy.stoppedStatus
-                : copy[ticket.status],
-            back: { id: "back", label: copy.allTickets, press: () => go("/") },
-            buttons: resolved
-              ? []
-              : [
-                  {
-                    id: "resolve",
-                    label: copy.resolve,
-                    disabled: running || store.busy,
-                    press: () => void send({ action: "resolve" }),
-                  },
-                ],
-          }}
-        />
-      </div>
+      <AppTitleRow
+        title={ticket.title || copy.newTicket}
+        status={
+          ticket.status === "failed" && ticket.stopped ? copy.stoppedStatus : copy[ticket.status]
+        }
+        back={{ id: "back", label: copy.allTickets, onPress: () => go("/") }}
+        buttons={
+          resolved
+            ? []
+            : [
+                {
+                  id: "resolve",
+                  label: copy.resolve,
+                  disabled: running || store.busy,
+                  onPress: () => void send({ action: "resolve" }),
+                },
+              ]
+        }
+      />
       <MessageScrollerProvider>
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport className="px-4 md:px-6">
