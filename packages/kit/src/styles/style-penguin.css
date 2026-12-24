@@ -6371,12 +6371,10 @@
   }
 
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
-    /* ui-allow hand-size: room for the words, in rem as their size is */
     @apply min-w-[min(14rem,100%-var(--spacing)*13)];
   }
 
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
-    /* ui-allow hand-size: room for the words, in rem as their size is */
     @apply min-w-[min(14rem,100%-var(--spacing)*19)];
   }
 
