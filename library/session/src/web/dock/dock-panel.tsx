@@ -105,7 +105,7 @@ import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
-import { CoveredPane, useDockCover } from "./dock-cover";
+import { useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
@@ -808,7 +808,13 @@ export function DockPanel({
         />
       )}
       {tabs.length > 0 && (
-        <CoveredPane key="tabs" ref={coveredPaneRef} cover={cover} className="min-h-0 flex-1">
+        <CoveredPane
+          key="tabs"
+          ref={coveredPaneRef}
+          cover={cover}
+          coverClassName="px-(--dock-gutter)"
+          className="min-h-0 flex-1"
+        >
           {tabs.map((tab) => {
             const key = tabKey(tab);
             const native = borrowedDockPanel(key) ?? key;
