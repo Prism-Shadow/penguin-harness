@@ -552,18 +552,23 @@ async function prefixEntries(
  * Listed as a prefix package is, so every page that names one names it as its own card does, in
  * both languages, with its icon: its package.json's npm fields here, its card and icon in the
  * listing. A shipped package the library lists (`inLibrary`) is named by the library, and one an
- * index lists keeps its row.
+ * index lists keeps its row. With no library to ask (null), what the package carries decides: a
+ * package of server modules alone is listed.
  */
 async function shippedEntries(
   bases: readonly PluginBase[],
   listed: ReadonlySet<string>,
-  inLibrary: ReadonlySet<string>,
+  inLibrary: ReadonlySet<string> | null,
 ): Promise<IndexDocumentEntry[]> {
   const entries: IndexDocumentEntry[] = [];
   for (const name of await discoverBuiltinPlugins(bases)) {
-    if (listed.has(name) || inLibrary.has(name) || !PACKAGE_NAME.test(name)) continue;
+    if (listed.has(name) || inLibrary?.has(name) || !PACKAGE_NAME.test(name)) continue;
     const found = resolvePluginPackage(name, bases);
     if (found === null || !found.base.builtin) continue;
+    if (inLibrary === null) {
+      const parts = libraryParts(found.dir);
+      if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
+    }
     const entry = ownEntry(name, found.dir);
     if (entry !== null) entries.push(entry);
   }
@@ -620,8 +625,15 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
   const bases = options.bases ?? (() => []);
   const prefix = options.prefix ?? (() => null);
-  const libraryPackages = async (): Promise<ReadonlySet<string>> =>
-    new Set((await options.library?.current({ recent: true }))?.map((p) => p.packageName));
+  /** The packages the plugin library lists, or null when it will not read: the listing stands without it. */
+  const libraryPackages = async (): Promise<ReadonlySet<string> | null> => {
+    try {
+      const plugins = await options.library?.current({ recent: true });
+      return plugins === undefined ? null : new Set(plugins.map((plugin) => plugin.packageName));
+    } catch {
+      return null;
+    }
+  };
 
   /** Local reader for prefix-only entries (ZIP uploads and `penguin plugin link` packages). */
   const localPrefixOwner: PluginRegistry = {

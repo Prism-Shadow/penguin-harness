@@ -331,7 +331,8 @@ function resolvePlugin(
  * The plugins a set of bases SHIPS: every package under a builtin prefix's node_modules
  * (scoped or not) whose package.json declares `penguin`. Being shipped means installing one
  * needs no download — it does not mean it is installed. Nothing here loads; the list is what
- * marks a catalogue row as available offline and lets an install skip npm.
+ * marks a catalogue row as available offline and lets an install skip npm. An older installation's
+ * bundle may hold a plugin the builds stopped shipping: that one is left out.
  */
 export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Promise<string[]> {
   const names: string[] = [];
@@ -347,7 +348,9 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
     }
     const deps = manifest.dependencies;
     if (typeof deps !== "object" || deps === null) continue;
-    for (const name of Object.keys(deps)) if (!names.includes(name)) names.push(name);
+    for (const name of Object.keys(deps)) {
+      if (!names.includes(name) && !FORMER_BUILTINS.has(name)) names.push(name);
+    }
   }
   return names.sort();
 }
@@ -656,13 +659,19 @@ export async function loadPluginSpecifiers(
 const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-state-git"]);
 
 /**
- * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
- * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
- * same data. The registry listing leaves it out too: an index that still has it would offer an
- * install that does nothing here. One a person installed resolves, and runs like any other.
+ * Whether a name is one the builds stopped shipping and nobody installed here. A copy in the bundle
+ * of an older installation, which a pushed build still runs from, does not count. That is no fault
+ * anyone could mend, so nothing loads, reports, ships or offers it; a Project's entry stays for an
+ * older build that opens the same data. One a person installed loads like any other.
  */
 export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
-  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;
+  return (
+    FORMER_BUILTINS.has(specifier) &&
+    resolvePlugin(
+      specifier,
+      bases.filter((base) => !base.builtin),
+    ) === null
+  );
 }
 
 export async function loadPlugins(

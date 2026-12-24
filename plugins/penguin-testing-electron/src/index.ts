@@ -16,7 +16,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Electron Testing",
         titleZh: "Electron 测试",
         descriptionZh:
-          "在真实的 harness 桌面壳（Electron）里测试插件：起当前检出或指定版本的实例，从当前 harness 的配置与保险库完成 setup，装入被测插件，跑它的测试单元模块，测完还原。",
+          "在真实的 PenguinHarness 桌面应用里测试插件：启动你的源码或指定版本，用你的设置和密钥完成配置，装入插件，运行它的测试，最后清理干净。",
         shortDescription: "Test a plugin in the real desktop app.",
         shortDescriptionZh: "在真实的桌面应用里测试插件。",
         category: "software-development",

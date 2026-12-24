@@ -1675,9 +1675,13 @@ describe("the build's own server modules in the listing", () => {
     await rm(shipped, { recursive: true, force: true });
   });
 
-  const listing = async (registries: PluginRegistry[] = [], inLibrary: string[] = []) => {
+  /** `inLibrary`: the packages the plugin library lists, or null for one that will not read. */
+  const listing = async (registries: PluginRegistry[] = [], inLibrary: string[] | null = []) => {
     const library = {
-      current: async () => inLibrary.map((packageName) => ({ packageName }) as LibraryPlugin),
+      current: async () => {
+        if (inLibrary === null) throw new Error("a package of the library is missing");
+        return inLibrary.map((packageName) => ({ packageName }) as LibraryPlugin);
+      },
     };
     const routes = pluginRegistryRoutes({ registries, bases: () => bases, library });
     return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
@@ -1740,6 +1744,29 @@ describe("the build's own server modules in the listing", () => {
       description: "Test in a real shell.",
     });
     expect((await listing([], [name])).body.plugins).toEqual([]);
+  });
+
+  it("lists on when the library will not read: the index's rows, and packages of server modules alone", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", { card: { title: "Backup" } }),
+    );
+    const { registry } = stubRegistry("https://index.test/index.json", [VALID_ENTRY]);
+    const { body } = await listing([registry], null);
+    expect(body.plugins.map((e) => e.name)).toEqual([VALID_ENTRY.name, "@penguinharness/backup"]);
+  });
+
+  it("does not offer a former plugin that an older installation's bundle still holds", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await ship(former, contentTable(former, { card: { title: "Native Git for Agent State" } }));
+    const { registry } = stubRegistry("https://index.test/index.json", [
+      { ...VALID_ENTRY, name: former },
+    ]);
+    expect((await listing([registry])).body.plugins).toEqual([]);
   });
 
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
