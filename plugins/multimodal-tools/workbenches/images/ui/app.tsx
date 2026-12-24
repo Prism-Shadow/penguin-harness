@@ -17,6 +17,7 @@ import {
   EmptyTitle,
   Suggestion,
   Suggestions,
+  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import { CircleStopIcon, ImageIcon, ImageOffIcon, UnplugIcon } from "lucide-react";
 import * as api from "./api.js";
@@ -27,8 +28,6 @@ import { Past } from "./past.js";
 import { Stage } from "./stage.js";
 import { S, lang } from "./strings.js";
 
-/** Narrower than this (`md`) the history has no room beside the picture and takes its place. */
-const NARROW = 768;
 /** From here on the history stands beside the picture from the start. */
 const WIDE = 900;
 
@@ -55,7 +54,12 @@ function App() {
   const [outcomes, setOutcomes] = useState<Record<string, Outcome | "unreadable">>({});
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
   const [stopping, setStopping] = useState<string | null>(null);
-  const [past, setPast] = useState(() => window.innerWidth >= WIDE);
+  // On a narrow page (below `md`) the history has no room beside the picture and takes its place.
+  // Only a press does that: a window made narrower goes on showing the picture.
+  const narrow = useIsMobile();
+  const [beside, setBeside] = useState(() => window.innerWidth >= WIDE);
+  const [instead, setInstead] = useState(false);
+  const past = narrow ? instead : beside;
   const main = useRef<HTMLElement>(null);
   const references = useRef<References>(null);
 
@@ -78,7 +82,7 @@ function App() {
     }));
   const choose = useCallback((next: Job | null) => {
     setBox((now) => ({ ...now, key: next?.id ?? NEW, turn: now.turn + 1 }));
-    if (window.innerWidth < NARROW) setPast(false);
+    setInstead(false);
   }, []);
 
   const refreshSetup = useCallback(async () => {
@@ -217,7 +221,7 @@ function App() {
                   icon: "panel" as const,
                   pressed: past,
                   hint: past ? S.hideHistory : S.showHistory,
-                  onPress: () => setPast((shown) => !shown),
+                  onPress: () => (narrow ? setInstead : setBeside)((shown) => !shown),
                 },
               ]
             : []),

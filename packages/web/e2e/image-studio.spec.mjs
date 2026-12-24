@@ -11,7 +11,7 @@
  *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
  * - And at every width, in the largest text too, nothing hangs over the page's edge, and the ratio
- *   and the send button are there whole.
+ *   and the send button are there whole. An open history doesn't take the picture's place by itself.
  *
  * What the server knows is made up here: no image model is asked for anything.
  */
@@ -331,7 +331,7 @@ for (const textSize of ["m", "xl"])
       pictures: { s1: 4 },
     });
     await expect(frame.getByRole("img", { name: long }).first()).toBeVisible({ timeout: 60_000 });
-    for (const width of [1440, 1180, 1000, 860, 700, 560, 390]) {
+    for (const width of [1440, 1180, 1000, 860, 700, 560, 390, 1440]) {
       await page.setViewportSize({ width, height: 700 });
       await expect
         .poll(
@@ -354,5 +354,11 @@ for (const textSize of ["m", "xl"])
         frame.getByRole("button", { name: "生成图像" }),
       ])
         await expect(part, `at ${width} px`).toBeInViewport({ ratio: 1 });
+      // The open history gives way to the picture on a narrow page and is back on a wide one.
+      const room = await frame.locator("main").evaluate(() => window.innerWidth);
+      await expect(
+        frame.getByRole("navigation", { name: "历史记录" }),
+        `at ${width} px`,
+      ).toHaveCount(room < 768 ? 0 : 1);
     }
   });
