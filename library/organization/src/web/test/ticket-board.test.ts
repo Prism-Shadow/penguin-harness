@@ -128,7 +128,7 @@ describe("columns", () => {
 });
 
 describe("what asks for a hand", () => {
-  const about = { me: "user:alice", todayKey: "2026-09-10" };
+  const about = { me: "user:carol", todayKey: "2026-09-10" };
   const res = board({
     in_progress: [
       ticket({ ticketId: "urgent", priority: "P0" }),
@@ -138,11 +138,11 @@ describe("what asks for a hand", () => {
         ticketId: "asked",
         priority: "P2",
         blocked: "which name?",
-        blockedBy: "user:alice",
+        blockedBy: "user:carol",
       }),
-      ticket({ ticketId: "own", priority: "P1", owner: "user:alice" }),
+      ticket({ ticketId: "own", priority: "P1", owner: "user:carol" }),
     ],
-    done: [ticket({ ticketId: "past", status: "done", owner: "user:alice", due: "2026-09-01" })],
+    done: [ticket({ ticketId: "past", status: "done", owner: "user:carol", due: "2026-09-01" })],
   });
 
   it("stands above priority: the reader's word, then what is held up, then what is late", () => {
@@ -159,7 +159,12 @@ describe("what asks for a hand", () => {
   it("is counted for the row above the board, and a closed ticket asks for nothing", () => {
     expect(showCounts(res, about)).toEqual({ all: 6, blocked: 2, overdue: 1, mine: 2 });
     // The reader's own ticket that is held up by somebody else waits for that person.
-    const own = ticket({ owner: "user:alice", blocked: "x", blockedBy: "user:bob" });
+    const own = ticket({
+      ticketId: "own",
+      owner: "user:carol",
+      blocked: "x",
+      blockedBy: "user:bob",
+    });
     expect(waitsForMe(own, about.me)).toBe(false);
   });
 

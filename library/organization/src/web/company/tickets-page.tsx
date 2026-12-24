@@ -151,7 +151,7 @@ export function TicketsPage() {
   const [move, setMove] = useState<{ ticket: OrgTicketItem; to: OrgTicketStatus } | null>(null);
   const [menuOf, setMenuOf] = useState<OrgTicketItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const me = user === null ? null : `user:${user.userId}`;
+  const me = user ? `user:${user.userId}` : null;
 
   const load = useCallback(async () => {
     // Each half stands without the other: the board with ids for names, the names for a new ticket.

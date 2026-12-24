@@ -1,7 +1,7 @@
 /**
  * The drawer's shaping of what hangs off a ticket (pure, unit tested): the operation history
  * the ticket's frontmatter carries — newest first, as a `principal · action [object] · time`
- * line — and the counts the two folded lists report from their closed headers.
+ * line.
  */
 import type {
   OrgTicketHistoryAction,
