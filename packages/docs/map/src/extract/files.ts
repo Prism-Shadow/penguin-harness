@@ -20,8 +20,8 @@ const ARGUMENTS: Record<string, string> = {
   scopeKey: "<scope>",
 };
 
-/** Where something used to be: only what cleans up after an older version reads it. */
-const FORMER = new Set(["legacyProjectDir", "initial-admin-password"]);
+/** What an older version wrote, and this one only deletes. */
+const FORMER = new Set(["initial-admin-password"]);
 
 /** A `path.join(root, …)` whose `root` is some other folder than the data root. */
 const OTHER_ROOTS = [
@@ -43,8 +43,7 @@ function pathsFromFunctions(): [string, string][] {
     Object.values(ARGUMENTS).map((name) => [paths.runSegment(name), name] as const),
   );
   return Object.entries(paths).flatMap(([symbol, value]): [string, string][] => {
-    if (typeof value !== "function" || !/(?:Dir|Path)$/.test(symbol) || FORMER.has(symbol))
-      return [];
+    if (typeof value !== "function" || !/(?:Dir|Path)$/.test(symbol)) return [];
     const names = /\(([^)]*)\)/
       .exec(String(value))?.[1]!
       .split(",")
@@ -103,7 +102,7 @@ export function readDataPaths(repo: string): DataPaths {
   // A folder that holds one folder per id and nothing else is one line: `projects/<project>`.
   for (const folder of [...found.keys()].sort((a, b) => b.length - a.length)) {
     const below = [...found.keys()].filter((file) => file.startsWith(`${folder}/`));
-    const [only] = below.filter((file) => /^<[^/]+>$/.test(file.slice(folder.length + 1)));
+    const [only] = below.filter((file) => /^(?:<[^/]+>\/?)+$/.test(file.slice(folder.length + 1)));
     if (only === undefined || !below.every((file) => `${file}/`.startsWith(`${only}/`))) continue;
     found.set(only, [...found.get(folder)!, ...found.get(only)!]);
     found.delete(folder);
