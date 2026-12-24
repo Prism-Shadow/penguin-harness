@@ -14,7 +14,7 @@ export default function CarouselSpacing() {
   return (
     <Carousel
       aria-label="Slides with spacing"
-      className="w-full max-w-[12rem] sm:max-w-xs md:max-w-sm"
+      className="w-full max-w-48 sm:max-w-xs md:max-w-sm"
     >
       <CarouselContent className="-ml-1">
         {Array.from({ length: 5 }).map((_, index) => (

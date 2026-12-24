@@ -111,6 +111,7 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[:root[data-title-row]_&]:hidden");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -190,6 +191,7 @@
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
 @source inline("bg-transparent");
@@ -198,11 +200,14 @@
 @source inline("border-(--color-border)");
 @source inline("border-0");
 @source inline("border-[1.5px]");
+@source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
 @source inline("border-l");
+@source inline("border-primary");
 @source inline("border-transparent");
+@source inline("border-x");
 @source inline("bottom-0");
 @source inline("bottom-3");
 @source inline("box-border");
@@ -413,6 +418,7 @@
 @source inline("gap-4");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
+@source inline("gap-x-2");
 @source inline("gap-x-4");
 @source inline("gap-y-1");
 @source inline("grid");
@@ -584,6 +590,7 @@
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
+@source inline("max-h-60");
 @source inline("max-h-72");
 @source inline("max-md:me-0");
 @source inline("max-md:w-[calc(--spacing(4)+1rem)]");
@@ -610,6 +617,7 @@
 @source inline("min-h-11");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-8");
 @source inline("min-h-[1lh]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");
@@ -698,8 +706,10 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-2");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
@@ -743,6 +753,7 @@
 @source inline("select-text");
 @source inline("selection:bg-primary");
 @source inline("selection:text-primary-foreground");
+@source inline("self-baseline");
 @source inline("self-center");
 @source inline("self-end");
 @source inline("self-start");
@@ -768,12 +779,14 @@
 @source inline("sm:data-stacked:flex-nowrap");
 @source inline("sm:data-stacked:items-stretch!");
 @source inline("sm:flex");
+@source inline("sm:flex-nowrap");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");
 @source inline("sm:hidden");
 @source inline("sm:justify-end");
 @source inline("sm:min-h-0");
 @source inline("sm:mx-0");
+@source inline("sm:shrink-0");
 @source inline("sm:w-full");
 @source inline("snap-center");
 @source inline("snap-mandatory");
@@ -795,6 +808,13 @@
 @source inline("text-destructive");
 @source inline("text-end");
 @source inline("text-foreground");
+@source inline("text-kind-1");
+@source inline("text-kind-2");
+@source inline("text-kind-3");
+@source inline("text-kind-4");
+@source inline("text-kind-5");
+@source inline("text-kind-6");
+@source inline("text-kind-7");
 @source inline("text-left");
 @source inline("text-lg");
 @source inline("text-muted-foreground");

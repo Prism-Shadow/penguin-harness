@@ -46,25 +46,36 @@ describe("the answers with no App behind them", () => {
 });
 
 /** The starting page as a browser runs it, with what the test decides: storage, system, server. */
-async function openPage(o: { theme?: string; lang?: string; dark?: boolean; language?: string }) {
+async function openPage(o: {
+  theme?: string;
+  themeId?: string;
+  textSize?: string;
+  lang?: string;
+  dark?: boolean;
+  language?: string;
+}) {
   const asked = new Request("http://127.0.0.1/chat/s1", { headers: { accept: "text/html" } });
   const html = await startingResponse(asked).text();
   const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
-  const texts = new Map<string, { textContent: string; classList: { toggle(): void } }>();
+  const texts = new Map<string, { textContent: string; style: Record<string, string> }>();
   const element = (id: string) => {
     if (!html.includes(`id="${id}"`)) throw new Error(`no element ${id}`);
-    if (!texts.has(id)) texts.set(id, { textContent: "", classList: { toggle: () => undefined } });
+    if (!texts.has(id)) texts.set(id, { textContent: "", style: {} });
     return texts.get(id)!;
   };
   const classes = new Set<string>();
   const root = {
     lang: "",
+    dataset: { theme: "modern", themeBase: "modern" } as Record<string, string>,
+    style: {} as Record<string, string>,
     classList: {
       toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)),
     },
   };
   const stored: Record<string, string | undefined> = {
     "penguin.theme": o.theme,
+    "penguin.themeId": o.themeId,
+    "penguin.textSize": o.textSize,
     "penguin.lang": o.lang,
   };
   const server = { answer: async (): Promise<Response> => startingResponse(asked) };
@@ -124,6 +135,14 @@ describe("the page while the server starts", () => {
     expect([system.classes.has("dark"), system.root.lang]).toEqual([true, "zh-CN"]);
     const english = await openPage({ theme: "dark", lang: "en", language: "zh-CN" });
     expect([english.classes.has("dark"), english.root.lang]).toEqual([true, "en"]);
+  });
+
+  it("wears the theme and the text size chosen in the app, and Frost for one it can't load", async () => {
+    const console_ = await openPage({ themeId: "geek", textSize: "xl" });
+    expect(console_.root.dataset).toEqual({ theme: "geek" });
+    expect(console_.root.style.fontSize).toBe("20px");
+    const own = await openPage({ themeId: "a-pack-of-mine" });
+    expect(own.root.dataset).toEqual({ theme: "modern", themeBase: "modern" });
   });
 
   it("says how long it has taken while the server is too busy to answer", async () => {

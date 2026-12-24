@@ -333,7 +333,13 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM, EDIT_MODEL_PARAM, EDIT_PROVIDER_PARAM, GROUP_PARAM } from "../connect-link";
+import {
+  CONNECT_PARAM,
+  EDIT_MODEL_PARAM,
+  EDIT_PRICE_PARAM,
+  EDIT_PROVIDER_PARAM,
+  GROUP_PARAM,
+} from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1061,6 +1067,8 @@ export function ModelsPage() {
     row ? usageTargets(rowRef(row), toolBindings.bindings, locale) : [];
   /** Edit target: paired reference of an existing row. */
   const [editing, setEditing] = useState<ModelRefDto | null>(null);
+  /** The dialog was asked for over the model's price (modelPricePath). */
+  const [editingPrice, setEditingPrice] = useState(false);
   /**
    * Whether the dialog about to open should already have moved its row into the custom
    * group: set by a card's "move to custom group" action, which is a shortcut into the
@@ -1362,9 +1370,11 @@ export function ModelsPage() {
     const next = new URLSearchParams(searchParams);
     next.delete(EDIT_PROVIDER_PARAM);
     next.delete(EDIT_MODEL_PARAM);
+    next.delete(EDIT_PRICE_PARAM);
     setSearchParams(next, { replace: true });
     setEditingMovedToCustom(false);
     setEditing({ provider: editProvider, modelId: editModel });
+    setEditingPrice(searchParams.has(EDIT_PRICE_PARAM));
   }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
   // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
@@ -1513,6 +1523,7 @@ export function ModelsPage() {
     editing !== null ? rows?.find((r) => sameModelRef(rowRef(r), editing)) : undefined;
   const closeModelDialog = () => {
     setEditing(null);
+    setEditingPrice(false);
     setEditingMovedToCustom(false);
     setAddingTo(null);
   };
@@ -2370,6 +2381,7 @@ export function ModelsPage() {
             row={addingTo !== null ? null : (editingRow ?? null)}
             addProvider={addingTo ?? "custom"}
             movedToCustom={editingMovedToCustom}
+            atPrice={editingPrice}
             existingRefs={rows.map(rowRef)}
             providers={providers}
             detectedEnvKeys={envKeysDetected}
@@ -3438,6 +3450,7 @@ function ModelDialog({
   row,
   addProvider,
   movedToCustom,
+  atPrice,
   existingRefs,
   providers,
   detectedEnvKeys,
@@ -3456,6 +3469,8 @@ function ModelDialog({
   addProvider: string;
   /** Edit mode: open with the row already moved into the custom group (a card's "move to custom group" action). */
   movedToCustom: boolean;
+  /** Edit mode: open with the details unfolded and the cursor in the first price. */
+  atPrice: boolean;
   existingRefs: ModelRefDto[];
   /** Every group's stored connection: what the form's blank fields follow, shown as placeholders. */
   providers: ProviderConnections;
@@ -3546,7 +3561,7 @@ function ModelDialog({
    * The Details fold (model-dialog-details.tsx): closed whenever the dialog opens, never
    * remembered. A wrong field inside it opens it.
    */
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(atPrice);
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -4518,7 +4533,7 @@ function ModelDialog({
           onChange={(e) => set({ apiKeyInput: e.target.value, clearApiKey: false })}
           className="font-mono"
           autoComplete="off"
-          autoFocus={!isNew}
+          autoFocus={!isNew && !atPrice}
           placeholder={apiKeyHint}
         />
         {envNote && <FieldDescription>{envNote}</FieldDescription>}
@@ -4717,6 +4732,7 @@ function ModelDialog({
                   disabled={!canEdit}
                   aria-invalid={shownErrors[key] !== undefined || undefined}
                   aria-describedby={idFor("price-rule")}
+                  autoFocus={atPrice && key === "cacheRead"}
                   onChange={(e) => set({ [key]: decimalOnly(e.target.value) })}
                   className="text-right font-mono"
                 />

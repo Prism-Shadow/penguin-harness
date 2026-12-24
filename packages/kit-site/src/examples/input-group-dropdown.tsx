@@ -50,10 +50,10 @@ export function InputGroupDropdown() {
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <InputGroupButton variant="ghost" className="pr-1.5! text-xs" />
+                <InputGroupButton variant="ghost" />
               }
             >
-              This Project <ChevronDownIcon className="size-3" />
+              This Project <ChevronDownIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={8} alignOffset={-4}>
               <DropdownMenuGroup>

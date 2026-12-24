@@ -61,11 +61,11 @@ export function MotionStreaming() {
   }
 
   return (
-    <div className="flex h-[22rem] w-full max-w-xl flex-col gap-3 rounded-xl border p-3">
+    <>
       <MessageScrollerProvider>
         <MessageScroller className="min-h-0 flex-1">
           <MessageScrollerViewport data-motion-target>
-            <MessageScrollerContent className="gap-4 p-2">
+            <MessageScrollerContent className="gap-4 p-4">
               {turns.map((turn) => (
                 <MessageScrollerItem
                   key={turn.id}
@@ -93,10 +93,10 @@ export function MotionStreaming() {
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
-      <Button className="self-end" size="sm" onClick={send} disabled={streaming} data-motion-action="send">
+      <Button className="m-3 self-end" size="sm" onClick={send} disabled={streaming} data-motion-action="send">
         <ArrowUpIcon />
         Send the next question
       </Button>
-    </div>
+    </>
   )
 }

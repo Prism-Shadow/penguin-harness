@@ -389,7 +389,7 @@ function Rows() {
 }
 
 /** The draft, once the Project is known (the chat page renders it the same way). */
-function Draft() {
+function Draft({ parkedId }: { parkedId?: string | undefined }) {
   const { currentProject } = useProject();
   const models = useSyncExternalStore(
     (listener) => {
@@ -406,6 +406,7 @@ function Draft() {
       modelAsks += 1;
     },
     ownsDocks: true,
+    ...(parkedId === undefined ? {} : { draftId: parkedId }),
   });
 }
 
@@ -421,8 +422,8 @@ const unmatchedQuery = (media: string) => ({
   dispatchEvent: () => false,
 });
 
-/** Mounts the new-chat page at `/chat/new` and returns the router. */
-export async function mountDraft() {
+/** Mounts the new-chat page at `/chat/new`, or the parked draft `parkedId`, and returns the router. */
+export async function mountDraft(parkedId?: string) {
   const router = createMemoryRouter(
     [
       {
@@ -436,7 +437,7 @@ export async function mountDraft() {
           ),
         ),
         children: [
-          { path: "/chat/new", element: h(Draft) },
+          { path: "/chat/new", element: h(Draft, { parkedId }) },
           { path: "/chat/:sessionId", element: h("p", null, "Conversation") },
         ],
       },

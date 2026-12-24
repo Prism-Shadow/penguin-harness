@@ -331,7 +331,7 @@ const items = [
 ]
 
 <Select items={items}>
-  <SelectTrigger className="w-[180px]">
+  <SelectTrigger className="w-44">
     <SelectValue placeholder="Choose a machine" />
   </SelectTrigger>
   <SelectContent>
@@ -822,7 +822,6 @@ export function CalendarDemo() {
       mode="single"
       selected={date}
       onSelect={setDate}
-      className="rounded-lg border"
     />
   )
 }

@@ -12,8 +12,12 @@ import { useActiveTooltipLabel, useIsTooltipActive, useXAxisScale, useYAxisScale
 /** To a hundredth of a px: what one sees is the same, and the path is half as long. */
 const px = (n: number) => Math.round(n * 100) / 100;
 
-/** The share of a band left free on either side of its bar, as Recharts leaves it. */
-const BAND_GAP = 0.1;
+/** The share of a band its bar takes: more where the bands are narrow, so many days still read as bars. */
+const BAR_SHARE = 0.6;
+const NARROW_BAND = 32;
+const NARROW_SHARE = 0.8;
+/** The widest a bar gets, however few the bands. */
+const MAX_BAR = 96;
 
 /** A bar from `top` to `bottom`, the corners at its top rounded by `radius`. */
 function barPath(x: number, top: number, width: number, bottom: number, radius: number): string {
@@ -42,13 +46,11 @@ export interface BarSeries {
 export function StackedBars({
   rows,
   series,
-  maxBarSize,
   onEnter,
   onLeave,
 }: {
   rows: readonly Record<string, unknown>[];
   series: readonly BarSeries[];
-  maxBarSize: number;
   onEnter: (key: string) => void;
   onLeave: (key: string) => void;
 }) {
@@ -63,11 +65,10 @@ export function StackedBars({
       const end = xOf?.(row.bucket, { position: "end" });
       if (start === undefined || end === undefined || yOf === undefined) continue;
       const band = end - start;
-      const room = band * (1 - 2 * BAND_GAP);
+      const room = Math.min(MAX_BAR, band * (band < NARROW_BAND ? NARROW_SHARE : BAR_SHARE));
       // Whole px, so no bar is blurred at its sides beside a sharp one.
-      const most = room > 1 ? Math.floor(room) : room;
-      const width = Math.min(most, maxBarSize);
-      const x = start + band * BAND_GAP + (most - width) / 2;
+      const width = room > 1 ? Math.floor(room) : room;
+      const x = start + (band - width) / 2;
       let under = 0;
       names.forEach((name, i) => {
         const value = Number(row[name] ?? 0);
@@ -78,7 +79,7 @@ export function StackedBars({
       });
     }
     return parts;
-  }, [rows, keys, maxBarSize, xOf, yOf]);
+  }, [rows, keys, xOf, yOf]);
   return (
     <g className="usage-bars">
       {series.map(({ key, color, opacity }, i) => (
