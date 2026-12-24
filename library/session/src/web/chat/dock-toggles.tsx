@@ -8,8 +8,9 @@
  *
  * While a subagent waits for the person, an hourglass rides the toggle of the dock
  * that holds the agents tab (the right one while the panel is closed — the default edge panels open
- * on), and a press that opens the dock goes to the question. A crossed-out eye says that a right
- * dock this conversation has open is kept back for want of room (`isDockKeptBack`).
+ * on), and a press that opens the dock goes to the question. A panel icon with a dashed
+ * divider says that a right dock this conversation has open is kept back for want of room
+ * (`isDockKeptBack`).
  */
 import {
   useSyncExternalStore,
@@ -17,10 +18,15 @@ import {
   type ComponentType,
   type SVGProps,
 } from "react";
-import { EyeOffIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
+import {
+  PanelBottomDashedIcon,
+  PanelBottomIcon,
+  PanelRightDashedIcon,
+  PanelRightIcon,
+} from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
-import { CommandKbd, CornerIcon, CornerStatus, S } from "@prismshadow/penguin-web/internal";
+import { CommandKbd, CornerStatus, S } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
@@ -45,8 +51,8 @@ const ON_ICON = "end-1";
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut's keys). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * What waits behind it is an hourglass on its corner, a panel that is kept back a crossed-out eye;
- * the one place shows what waits first. Its name and tooltip say both.
+ * What waits behind it is an hourglass on its corner; a panel that is kept back shows in the icon
+ * itself. Its name and tooltip say both.
  */
 function PanelToggle({
   testId,
@@ -70,17 +76,16 @@ function PanelToggle({
   unavailable?: boolean;
   onToggle: () => void;
 }) {
-  const notes = [pending && S.dock.launcherPending, keptBack && S.dock.rightDockKept]
-    .filter(Boolean)
-    .map((note) => ` · ${note}`)
-    .join("");
+  const notes = [pending && S.dock.launcherPending, keptBack && S.dock.rightDockKept].filter(
+    (note) => note !== false,
+  );
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={`${label}${notes}`}
+            aria-label={[label, ...notes].join(" · ")}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -94,15 +99,16 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending ? (
-          <CornerStatus status="pending" className={ON_ICON} />
-        ) : (
-          keptBack && <CornerIcon icon={EyeOffIcon} className={ON_ICON} />
-        )}
+        {pending && <CornerStatus status="pending" className={ON_ICON} />}
       </TooltipTrigger>
-      <TooltipContent>
-        {label} <CommandKbd id={command} />
-        {notes}
+      {/* The name and its keys on one line, and under it what is the matter. */}
+      <TooltipContent className={notes.length > 0 ? "flex-col items-start gap-1" : undefined}>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          {label} <CommandKbd id={command} />
+        </span>
+        {notes.map((note) => (
+          <span key={note}>{note}</span>
+        ))}
       </TooltipContent>
     </Tooltip>
   );
@@ -148,7 +154,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
           testId="dock-toggle-bottom"
           label={S.dock.bottomDock}
           command="dock.toggleBottom"
-          icon={PanelBottomIcon}
+          icon={rightKept ? PanelBottomDashedIcon : PanelBottomIcon}
           active={mergedOpen}
           pending={pending}
           keptBack={rightKept}
@@ -175,7 +181,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
         testId="dock-toggle-right"
         label={S.dock.rightDock}
         command="dock.toggleRight"
-        icon={PanelRightIcon}
+        icon={rightKept ? PanelRightDashedIcon : PanelRightIcon}
         active={rightOpen}
         pending={pending && agentsDock === "right"}
         keptBack={rightKept}

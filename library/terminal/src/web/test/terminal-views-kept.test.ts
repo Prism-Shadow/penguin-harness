@@ -580,6 +580,27 @@ it("reads what came meanwhile at the size it was written for", async () => {
   ).toEqual(["=".repeat(40), "=".repeat(40)]);
 });
 
+it("tells the shell nothing of the widths a panel opens through", async () => {
+  const size = await measured();
+  const [session] = conversations("a");
+  const show = await app();
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  const [stream] = attached("a");
+
+  await show(null);
+  const before = stream!.told.length;
+  const shown = show(session!);
+  await vi.waitFor(() => expect(screen()).not.toBeNull());
+  // Narrower than its prompt, a shell goes up a row to draw it again, over the last line printed.
+  for (const cols of [37, 60, 80]) size.drag(cols);
+  await shown;
+  size.rest();
+  await settle();
+
+  expect(new Set(stream!.told.slice(before))).toEqual(new Set([80]));
+});
+
 it("settles at the size it left with, after leaving in the middle of a drag", async () => {
   const { Terminal } = await import("@xterm/xterm");
   const write = vi.spyOn(Terminal.prototype, "write");
