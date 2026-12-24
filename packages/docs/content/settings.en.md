@@ -222,7 +222,7 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 **Manage chats** › **Review** lists the chats of your Projects by size or by last activity. Filter by agent, by **Archived** or **Not archived**, and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
 
-**Clean up old chats** opens the same list with archived chats last active more than 30 days ago, all selected. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
+**Clean up old chats** opens the same list with archived chats last active more than 30 days ago, all selected. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. A selected chat that was used after the list was read, or is running, is kept, and the message afterwards says how many were. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
 
 ## Account
 

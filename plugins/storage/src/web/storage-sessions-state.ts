@@ -9,8 +9,9 @@
  * - A running Session is listed but cannot be chosen. A read that opens with everything chosen
  *   (Clean up old chats) chooses every row but those. A read again keeps the choice on the rows
  *   it still lists that are not running, and drops the rest.
- * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), takes those
- *   rows off the list at once, then reads it again.
+ * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), with the time
+ *   the list was read: the server keeps a Session used since. What was sent is off the list at once,
+ *   then the list is read again.
  *
  * A vanilla store, so the dialog's behaviour runs in Node against the fetch fake.
  */
@@ -70,10 +71,17 @@ export interface SessionsStoreState extends SessionsState {
   load: (filters: SessionFilters, options?: { chooseAll?: boolean }) => Promise<void>;
   /** Sets the choice; a running Session is never in it. */
   setSelected: (next: ReadonlySet<string>) => void;
-  /** Deletes the chosen Sessions; the number deleted, or null when the server refused. */
-  remove: () => Promise<number | null>;
+  /** Deletes the chosen Sessions not used since they were listed; null when the server refused. */
+  remove: () => Promise<Removed | null>;
   /** Drops the answers still on their way (the dialog is closing). */
   dispose: () => void;
+}
+
+/** What a delete did. */
+export interface Removed {
+  deleted: number;
+  /** Left alone: used after the list was read, or in use. */
+  kept: number;
 }
 
 /** A Session's size on the page: its Trace and, once measured, its scratchpad. */
@@ -135,21 +143,23 @@ export function createSessionsStore(
 
       remove: async () => {
         const ids = chosenSessions(get()).map((row) => row.sessionId);
-        if (ids.length === 0) return null;
+        const until = get().list?.asOf;
+        if (ids.length === 0 || until === undefined) return null;
         set({ busy: true });
-        let done = 0;
+        const removed: Removed = { deleted: 0, kept: 0 };
         const gone = new Set<string>();
         try {
           for (let i = 0; i < ids.length; i += BATCH_MAX) {
             const part = ids.slice(i, i + BATCH_MAX);
-            const answer = await api.deleteSessions({ sessionIds: part });
-            done += answer.done;
+            const answer = await api.deleteSessions({ sessionIds: part, until });
+            removed.deleted += answer.done;
+            removed.kept += answer.kept?.length ?? 0;
             for (const id of part) gone.add(id);
           }
-          return done;
+          return removed;
         } catch (err) {
           onError(apiErrorText(err), err);
-          return done > 0 ? done : null;
+          return removed.deleted > 0 ? removed : null;
         } finally {
           // What was sent is off the list at once; the read below is the server's word on the rest.
           const list = get().list;

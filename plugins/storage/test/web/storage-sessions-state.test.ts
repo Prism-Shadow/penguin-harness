@@ -6,7 +6,8 @@
  * - Given the filters, every one rides on the list request, and none that is unset does.
  * - Given a list that opens with everything chosen, every row is chosen but a running one; and a
  *   running row cannot be chosen by hand either.
- * - Given chosen conversations deleted, exactly those ids go to the one batch delete, they leave
+ * - Given chosen conversations deleted, exactly those ids go to the one batch delete with the time
+ *   the list was read, they leave
  *   the list at once, and the list is read again; the rows not chosen stay.
  * - Given a delete the server refuses, the rows stay and the failure is reported.
  */
@@ -45,12 +46,19 @@ function row(sessionId: string, running = false): StorageSessionRow {
 /** The fake server's conversations; a delete removes them. */
 let rows: StorageSessionRow[];
 let refuse = false;
+const AS_OF = "2026-10-05T12:00:00.000Z";
 let fetch: FakeFetch;
 
 function serve() {
   fetch = stubFetch((request) => {
     if (request.path === "/api/me/storage/sessions") {
-      return json({ sessions: rows, total: rows.length, totalBytes: 0, truncated: false });
+      return json({
+        sessions: rows,
+        total: rows.length,
+        totalBytes: 0,
+        truncated: false,
+        asOf: AS_OF,
+      });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
       if (refuse) return apiError(403, "forbidden");
@@ -105,9 +113,9 @@ describe("the conversation list", () => {
     const store = createSessionsStore();
     await store.getState().load(ALL_SESSIONS);
     store.getState().setSelected(new Set(["go-1", "go-2"]));
-    expect(await store.getState().remove()).toBe(2);
+    expect(await store.getState().remove()).toEqual({ deleted: 2, kept: 0 });
     const deletes = fetch.requests.filter((r) => r.path === "/api/me/archived-sessions/delete");
-    expect(deletes.map((r) => r.body)).toEqual([{ sessionIds: ["go-1", "go-2"] }]);
+    expect(deletes.map((r) => r.body)).toEqual([{ sessionIds: ["go-1", "go-2"], until: AS_OF }]);
     expect(store.getState().list?.sessions.map((r) => r.sessionId)).toEqual(["keep"]);
     expect(store.getState().selected.size).toBe(0);
     // Read again after the delete.

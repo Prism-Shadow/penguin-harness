@@ -11,8 +11,8 @@
  *   size (its Trace and its scratchpad). The server lists at most 500; a muted line says so when
  *   more matched.
  * - The foot counts the choice and its size; Delete asks first, then deletes through the archive
- *   page's batch delete (the one way a conversation is deleted), says how many went, lists again,
- *   and the page measures again.
+ *   page's batch delete (the one way a conversation is deleted), says how many went and how many
+ *   stayed because they were used since the list was read, lists again, and the page measures again.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -163,10 +163,10 @@ export function StorageSessionsDialog({
   const close = () => (state.busy ? undefined : onClose());
 
   const remove = async () => {
-    const deleted = await store.getState().remove();
+    const removed = await store.getState().remove();
     setConfirming(false);
-    if (deleted === null) return;
-    toastSuccess(S.storage.chats.deleted(deleted));
+    if (removed === null) return;
+    toastSuccess(S.storage.chats.deleted(removed.deleted, removed.kept));
     onDeleted();
   };
 
