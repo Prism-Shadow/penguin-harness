@@ -6,7 +6,7 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -98,6 +98,40 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       const { out } = await look(["--url", SOUND, "--do", file]);
       expect(out).toMatch(/<p#late>.*hard to read/);
       expect(out).not.toContain("Seen only as it opens");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("saves its four pictures in one run, and says which one it could not take", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    try {
+      const form = page(
+        `<h1>Stock</h1><button id="add" onclick="box.showModal()">Add</button>
+         <dialog id="box"><label>Name <input type="text" maxlength="24"></label><button>Save</button></dialog>`,
+        "button:focus-visible,input:focus-visible{outline:2px solid #06c;outline-offset:2px}",
+      );
+      const [opens, fails] = [path.join(dir, "open.js"), path.join(dir, "fail.js")];
+      await writeFile(opens, `document.querySelector("#add").click()`);
+      await writeFile(fails, `document.querySelector("#gone").click()`);
+      const all = await look(["--url", form, "--dialog", opens, "--pictures", `${dir}/all`]);
+      expect((await readdir(`${dir}/all`)).sort()).toEqual([
+        "dark.png",
+        "dialog.png",
+        "phone.png",
+        "wide.png",
+      ]);
+      expect(all.out).not.toMatch(/ No \w+\.png/);
+      // The form's own fields are typed into as well.
+      expect(all.out).toMatch(/\[typing\] <input>.*after 24 characters/);
+      const width = async (name: string) =>
+        (await readFile(path.join(dir, "all", name))).readUInt32BE(16);
+      expect([await width("wide.png"), await width("phone.png")]).toEqual([1080, 390]);
+      const some = await look(["--url", form, "--dialog", fails, "--pictures", `${dir}/some`]);
+      expect((await readdir(`${dir}/some`)).sort()).toEqual(["dark.png", "phone.png", "wide.png"]);
+      expect(some.out).toMatch(/The dialog was not looked at: .*fail\.js opened none/);
+      expect(some.out).toMatch(/ No dialog\.png: /);
+      expect(some.code).toBe(0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

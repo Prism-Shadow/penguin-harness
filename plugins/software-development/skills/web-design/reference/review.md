@@ -100,6 +100,6 @@ penguin browser cdp Emulation.clearDeviceMetricsOverride
 penguin browser cdp Emulation.setEmulatedMedia --params '{"features":[]}'
 ```
 
-Alternatively use the project's Playwright or an installed Chromium. With the penguin-plugin Skill, its `look.mjs` takes one picture with `--picture`.
+Alternatively use the project's Playwright or an installed Chromium. With the penguin-plugin Skill, its `look.mjs` saves four with `--pictures <folder>`.
 
 Open each capture with `read_file`. If the Project's vision model describes it, ask where the eye lands, whether labels clip and what looks unfinished. Check the console and the tail of the dev server log and fix errors. If rendering is unavailable, review the code, name the specific unverified interaction and say what remains to be seen.

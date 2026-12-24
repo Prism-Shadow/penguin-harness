@@ -372,6 +372,7 @@ export function inPage() {
       }
       return out;
     },
+    dialogOpen: () => Boolean(dialog()),
     layout(state) {
       const out = [];
       const add = (kind, el, text) =>
@@ -572,7 +573,7 @@ export function inPage() {
     refocus: () => (focused?.focus({ focusVisible: true }), 0),
     /** Focuses the n-th empty field and gives what to type into it: null after the last, "" to skip. */
     typeInto(n) {
-      const el = [...document.querySelectorAll(FIELD)].filter(shown)[n];
+      const el = [...top().querySelectorAll(FIELD)].filter(shown)[n];
       if (!el) return null;
       if (
         el.value ||
