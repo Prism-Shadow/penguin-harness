@@ -55,6 +55,7 @@ import {
   writeCliCommandState,
 } from "./cli-link.js";
 import type { CliAttempt as Attempt, SyncResult } from "./cli-link.js";
+import { readWindowsUserPath } from "./win-user-path.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -98,21 +99,11 @@ async function attemptDarwin(force: boolean, elevate: boolean): Promise<Attempt>
 /** Windows: idempotent, append-only HKCU\Environment PATH entry via reg.exe. */
 async function attemptWindows(): Promise<Attempt> {
   const dir = binDir();
-  let current: string | null = null;
-  try {
-    const { stdout } = await execFileAsync("reg", ["query", "HKCU\\Environment", "/v", "Path"]);
-    // Output line: "    Path    REG_EXPAND_SZ    C:\foo;C:\bar"
-    const m = /^\s*Path\s+REG(?:_EXPAND)?_SZ\s+(.*)$/im.exec(stdout);
-    if (m === null) {
-      // The value is there and this output does not name it. Writing the merge now would
-      // put the app's directory in place of the whole user PATH, so nothing is written.
-      return { ok: false, result: "failed", detail: `Could not read the user PATH:\n${stdout}` };
-    }
-    current = m[1]!.trim();
-  } catch {
-    current = null; // No user Path value yet.
-  }
-  const merged = mergeWindowsUserPath(current, dir);
+  const current = await readWindowsUserPath();
+  // Writing the merge now would replace the whole user PATH with what little was read of it,
+  // so nothing is written.
+  if (!current.ok) return { ok: false, result: "failed", detail: current.detail };
+  const merged = mergeWindowsUserPath(current.value, dir);
   if (merged === null) {
     return { ok: true, result: "current", detail: `${dir} is already on your PATH.` };
   }
