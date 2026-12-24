@@ -77,8 +77,9 @@ export const en: Strings = {
     tools: "Tools",
     chatModel: "Default chat model",
     chatHint: "Used for new chats",
-    empty: "Connect a provider that offers this kind of model",
-    emptyAction: "Go to Models",
+    none: "No model available",
+    missing: "Where it says “No model available”, connect a provider that offers one first.",
+    missingAction: "Go to Models",
     done: "Done",
     followsDefault: (model: string) => `Follows the default chat model (${model})`,
     followDefault: "Follow the default chat model",
@@ -123,6 +124,7 @@ export const en: Strings = {
     archivedChats: "Archived chats",
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
+    accountSettings: "Account settings",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
@@ -1928,9 +1930,6 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
-    /** Under the grid: the gestures a card does not show, with a mouse and with a finger. */
-    arrangeHint: "Drag an app to reorder, or onto another to group them. Right-click for more.",
-    arrangeHintTouch: "Press and hold an app to reorder it or for more.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -2172,13 +2171,20 @@ export const en: Strings = {
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
     /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to update`,
+    agentsOutdated: (n: number): string =>
+      n === 1
+        ? "1 Agent has a new default configuration"
+        : `${n} Agents have a new default configuration`,
+    agentsUpdate: "Update",
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `Update the kernel of ${n} agent(s)`,
+    agentsConfirmTitle: (n: number): string =>
+      n === 1
+        ? "Update the default configuration of 1 Agent"
+        : `Update the default configuration of ${n} Agents`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `Update ${n} plugin(s)`,
     pluginsConfirmBody:
@@ -2739,9 +2745,6 @@ export const en: Strings = {
     firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
     sessionCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
-    vaultKeyCount: (n: number): string => `${n} vault key${n === 1 ? "" : "s"}`,
-    scheduleCount: (n: number): string => `${n} scheduled task${n === 1 ? "" : "s"}`,
-    memoryCount: (n: number): string => (n === 1 ? "1 memory" : `${n} memories`),
     updatedAt: "Last modified",
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
@@ -2944,25 +2947,27 @@ export const en: Strings = {
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
       `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
-    usageThisServerOnly: "The usage center counts this server's Agents only",
     readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
-    builtinUndeletable: "Built-in Agents cannot be deleted",
+    newAgent: "New Agent",
+    ways: {
+      ai: "Have AI create it",
+      aiHint: "Say what it is for, and AI writes it",
+      manual: "Fill it in yourself",
+      manualHint: "Name, description and plugins",
+      import: "Import an Agent",
+      importHint: "From a file, Claude Code, Codex or others",
+    },
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
-    systemTag: "System",
-    systemTagHint:
-      "The system Agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
       "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
-    pluginCountUnknown: "Plugin count unavailable from this server",
-    systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
       `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
@@ -3058,8 +3063,7 @@ export const en: Strings = {
     resetConfigDone: "Configuration restored to the current defaults",
     kernelTitle: "Kernel",
     kernelLegacy: "predates kernel versioning",
-    kernelOutdatedHint: "Kernel update available",
-    kernelUpdateNeeded: "Kernel update needed",
+    kernelOutdatedHint: "New default configuration",
     kernelUpToDate: "Up to date",
     kernelUpdateTitle: "Update kernel",
     kernelCurrent: "current",
@@ -7600,7 +7604,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
-      ceoCannotLeave: "The CEO cannot leave",
       setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
@@ -8028,7 +8031,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
-      allHandsNoArchive: "The all-hands channel cannot be archived",
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",

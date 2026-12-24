@@ -27,21 +27,33 @@ describe("what is made by hand", () => {
     ["reaching into a part", "reach", '<Card className="[&_svg]:size-4" />'],
     ["a forced class", "forced", '<Card className="p-0!" />'],
     ["a frame put on a part", "frame", '<Card className="border bg-card" />'],
+    ["a part of another size than its own", "resized", '<Button className="h-7 text-xs" />'],
+    ["a type size by the text around it", "size", '<p className="text-[0.92em]" />'],
     ["a frame under the pointer", "frame", '<Card className="hover:shadow-lg" />'],
   ])("finds %s", (_, kind, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([kind]);
   });
 
   it.each([
-    ["parts of the library", '<Card className="p-4"><Button>Save</Button></Card>'],
+    ["parts of the library", '<Card className="mt-4"><Button>Save</Button></Card>'],
     ["a tag a part is told to be", '<Row render={<button type="button" />}>Open</Row>'],
     ["a size the theme or a variable gives", '<div className="w-64 h-[var(--row-height)]" />'],
     ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
-    ["an alert that only speaks", '<div role="alert">Lost</div>'],
-    ["a part's own corner and place", '<Card className="mt-4 rounded-lg" />'],
+    ["an alert that only speaks", '<p role="alert" className="text-sm">Lost</p>'],
+    ["a height or a gap by the text", '<span className="h-[1lh] px-[0.3em]" />'],
+    ["the middle of a line", '<span className="mt-[calc((1lh-100%)/2)]" />'],
+    ["a part's place and width", '<Button className="mt-2 w-full self-end" />'],
+    ["the room a card fills", '<Card className="h-112" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
   ])("leaves alone %s", (_, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([]);
+  });
+
+  it("reads a long number once, however it ends", () => {
+    const started = performance.now();
+    const height = `h-[calc(1lh-${"1".repeat(2000)}px)]`;
+    expect(kinds(wrap(`<span className="${height}" />`))).toEqual(["size"]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it("finds a box whose classes stand in a constant or a table", () => {
@@ -54,6 +66,33 @@ describe("what is made by hand", () => {
     const css = '[data-slot="item-content"] { color: red }\n.mine { color: red }\n';
     const { hands } = kitUse([{ path: "library/x/src/web/a.css", text: css }], KIT);
     expect(hands.map((h) => [h.kind, h.beside])).toEqual([["css", "item-content"]]);
+  });
+
+  it("finds a rule on a class of our own that stands on a part of the library", () => {
+    const tsx = `import { Button, Card } from "@prismshadow/penguin-kit";
+import { ROW } from "./row";
+export const A = () => (
+  <div className="page">
+    <Button className={cn(ROW, "wide")} />
+    <Card className="sheet hover:bright" />
+  </div>
+);
+`;
+    const css =
+      ".row { padding: 0 }\n.foot > .row > svg { color: red }\n.sheet { gap: 0 }\n.page { gap: 0 }\n.bright { gap: 0 }\n";
+    const { hands } = kitUse(
+      [
+        { path: "library/x/src/web/a.css", text: css },
+        { path: "library/x/src/web/row.ts", text: 'export const ROW = "row shrink-0";\n' },
+        { path: "library/x/src/web/a.tsx", text: tsx },
+      ],
+      KIT,
+    );
+    expect(hands.map((h) => [h.kind, h.found, h.beside])).toEqual([
+      ["css", ".row", "Button"],
+      ["css", ".foot > .row > svg", "Button"],
+      ["css", ".sheet", "Card"],
+    ]);
   });
 
   it("finds the same composition in two places, the outer one only", () => {
@@ -70,10 +109,13 @@ describe("what is made by hand", () => {
   });
 
   it("calls a component a twin only while it leaves the library's part out", () => {
-    const own = 'function PlanBadge() {\n  return <span className="text-xs">Pro</span>;\n}\n';
+    const own =
+      'function PlanBadge() {\n  return <span className="rounded-full bg-accent">Pro</span>;\n}\n';
     const made =
       'function SaveButton() {\n  return <Button className="mt-1"><b className="font-medium">Save</b></Button>;\n}\n';
-    expect(use(own + made).hands.map((h) => [h.found, h.beside])).toEqual([["PlanBadge", "Badge"]]);
+    const line = 'function DueBadge() {\n  return <b className="text-xs">Due</b>;\n}\n';
+    const twins = use(own + made + line).hands.filter((h) => h.kind === "twin");
+    expect(twins.map((h) => [h.found, h.beside])).toEqual([["PlanBadge", "Badge"]]);
   });
 });
 

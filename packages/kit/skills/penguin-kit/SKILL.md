@@ -247,6 +247,7 @@ Reference: [references/actions.md](references/actions.md)
 - **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
+- **Create Menu** ([create-menu](references/actions.md#create-menu)): One button with a plus that makes a new thing, and a menu of the ways to make it.
 - **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
 
@@ -278,6 +279,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
+- **Unsaved Changes** ([unsaved-changes](references/forms.md#unsaved-changes)): A form’s draft beside its stored value, and one question before the edits are lost.
 
 ### Data display
 
