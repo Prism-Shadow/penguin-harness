@@ -23,6 +23,7 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  Skeleton,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
@@ -131,6 +132,7 @@ export function ConfirmDelete({
   open,
   title,
   body,
+  counting = false,
   busy = false,
   onClose,
   onClosed,
@@ -139,6 +141,8 @@ export function ConfirmDelete({
   open: boolean;
   title: string;
   body: string | null;
+  /** What goes is still being counted: the words only keep their place, and nothing can go yet. */
+  counting?: boolean;
   busy?: boolean;
   onClose: () => void;
   /** The closing motion ended. */
@@ -161,11 +165,17 @@ export function ConfirmDelete({
       <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{shown.current}</AlertDialogDescription>
+          {counting ? (
+            <AlertDialogDescription render={<div />} aria-busy>
+              <Skeleton>{shown.current}</Skeleton>
+            </AlertDialogDescription>
+          ) : (
+            <AlertDialogDescription>{shown.current}</AlertDialogDescription>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+          <Button variant="destructive" disabled={busy || counting} onClick={onConfirm}>
             {busy && <Spinner />}
             {S.common.delete}
           </Button>

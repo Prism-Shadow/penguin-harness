@@ -14,13 +14,7 @@ import type {
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import { useId, type ReactNode } from "react";
-import {
-  Checkbox,
-  InfoPopover,
-  Input,
-  PasswordInput,
-  useKitStrings,
-} from "@prismshadow/penguin-kit";
+import { Checkbox, Input, PasswordInput, useKitStrings } from "@prismshadow/penguin-kit";
 import {
   CloudDownloadIcon,
   HashIcon,
@@ -166,11 +160,8 @@ export function ConfigField({
   const OVER_EDITOR = "[&_[data-slot=item-description]]:text-pretty";
   /** A list's or a table's name. The card puts the focus on it when the line edited is gone. */
   const blockName = (markOptional: boolean) => (
-    <span className="inline-flex items-center gap-1">
-      <span data-plugin-field-name tabIndex={-1}>
-        <Named label={label} optional={markOptional} />
-      </span>
-      {rest !== undefined && <InfoPopover subject={label}>{rest}</InfoPopover>}
+    <span data-plugin-field-name tabIndex={-1}>
+      <Named label={label} optional={markOptional} />
     </span>
   );
   /** A list's or a table's row naming it, with its editor across the card under it. */
@@ -180,6 +171,8 @@ export function ConfigField({
         anchor={anchor}
         icon={own ?? kind}
         label={blockName(markOptional)}
+        info={rest}
+        subject={label}
         description={description}
         error={errorLine === undefined ? error : undefined}
         className={OVER_EDITOR}
@@ -200,6 +193,8 @@ export function ConfigField({
             anchor={anchor}
             icon={own ?? TableIcon}
             label={blockName(false)}
+            info={rest}
+            subject={label}
             description={description}
             className={OVER_EDITOR}
           />
