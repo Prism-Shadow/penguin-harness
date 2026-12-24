@@ -548,8 +548,8 @@
      CardStrokeColorDefault, black 6%; white 7% in dark). */
   --edge: oklch(0 0 0 / 0.1);
   --edge-soft: oklch(0 0 0 / 0.06);
-  /* A destination card: lighter than the ground it lies on, in every theme and mode. */
-  --tile: color-mix(in oklab, var(--card), white 75%);
+  /* A destination card: a step lighter than a card, in every theme and mode. */
+  --tile: oklch(from var(--card) calc(l + 0.08) c h);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
@@ -679,7 +679,7 @@
   --ring: oklch(0.7 0.13 248);
   --edge: oklch(1 0 0 / 0.1);
   --edge-soft: oklch(1 0 0 / 0.07);
-  --tile: color-mix(in oklab, var(--card), white 9%);
+  --tile: oklch(from var(--card) calc(l + 0.08) c h);
 
   --brand: oklch(0.83 0.15 84);
   --brand-foreground: oklch(0.205 0 0);

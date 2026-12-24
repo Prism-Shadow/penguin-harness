@@ -150,7 +150,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Canvas, inline content, fields, outline buttons | — | none (no shadow on any control) | the field's own edge |
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
-| Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` mixed with white, 75% in light, 9% in dark, 27% in dark over a picture; 4% black when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
+| Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` with 0.08 more OKLCH lightness (white in light), 0.2 more in dark over a picture; 4% black when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
 | Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |

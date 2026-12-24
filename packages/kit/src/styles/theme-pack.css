@@ -155,7 +155,7 @@
 
 /* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
 .dark [data-wallpaper] {
-  --tile: color-mix(in oklab, var(--card), white 27%);
+  --tile: oklch(from var(--card) calc(l + 0.2) c h);
 }
 
 /* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets
