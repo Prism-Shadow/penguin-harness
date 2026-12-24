@@ -776,8 +776,8 @@ export function WorkspaceBrowser({
    */
   const { copied, copy: copyText } = useCopyToClipboard();
   const rootRef = useRef<HTMLDivElement | null>(null);
-  /** How much of a panel that starts whole is drawn: its frame, the tree (1), the file (2). */
-  const { drawn, mark: undrawn } = useDrawnInSteps(rootRef, 2, restored !== null);
+  /** What of a panel that starts whole is drawn already: its frame is, then the tree, then the file. */
+  const { list: treeDrawn, file: fileDrawn, mark } = useDrawnInSteps(rootRef, restored !== null);
   // ----------------------------------------------------------------------- context menus
   // One menu per surface, not per row: the tree draws hundreds of rows. The row a gesture landed
   // on is resolved from the event instead, and held here for as long as its menu is up.
@@ -1740,7 +1740,7 @@ export function WorkspaceBrowser({
   }, [viewScopeKey, scopeKey, scopeSessionId, keptKey]);
 
   // Restore saved tree scroll position once the root listing arrives, before it is painted.
-  const hasRootListing = drawn > 0 && listings.has("");
+  const hasRootListing = treeDrawn && listings.has("");
   useLayoutEffect(() => {
     const pending = pendingRestoreViewRef.current;
     if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
@@ -2560,7 +2560,7 @@ export function WorkspaceBrowser({
           </ContextMenuTrigger>
         )}
       >
-        {drawn > 0 && (
+        {treeDrawn && (
           <WorkspaceTreeView
             rows={rows}
             selectedPath={selectedPath}
@@ -3066,7 +3066,7 @@ export function WorkspaceBrowser({
     <CoveredPane cover={machineCover} className="h-full min-h-0">
       <div
         ref={rootRef}
-        {...undrawn}
+        {...mark}
         className="relative flex h-full min-h-0 flex-col"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -3103,7 +3103,7 @@ export function WorkspaceBrowser({
           treeAlone={showTree}
           treeVisible={treeVisible}
           tree={tree}
-          preview={drawn > 1 && previewPane}
+          preview={fileDrawn && previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
           onTreeCollapsed={(focused) => {

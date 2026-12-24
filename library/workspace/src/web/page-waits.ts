@@ -1,6 +1,6 @@
 /** Whether a page is laid out behind the one that still stands, for those who wait with it. */
 
-/** On a panel that has what it shows and draws it in steps, until it is done (draw-in-steps.ts). */
+/** On a panel that has what it shows, until its list is drawn (files/draw-in-steps.ts). */
 export const UNDRAWN = "data-undrawn";
 
 let waiting = false;

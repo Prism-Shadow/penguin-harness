@@ -3,9 +3,9 @@
  * arriving page is there, so no frame is empty and none shows two texts:
  *
  * - "conversation": one conversation for another, in one frame and at full strength. One that is
- *   in memory draws its messages, and a panel as it was left, unseen first: some frames for which
- *   the one on screen stands,
- *   so that it is there whole, in its final place. One whose messages have to be fetched is there
+ *   in memory draws its messages, and the list of a panel as it was left, unseen first, a frame or
+ *   two for which the one on screen stands, so that they are there whole, in their final place. An
+ *   open file in that panel follows once the page is seen (files/draw-in-steps.ts). One whose messages have to be fetched is there
  *   at once: its title, its panels and its composer, where the messages then come in. Nothing
  *   fades, and a press on the page meanwhile is the arriving one's.
  * - "page": any other change. The arriving page is visible from its first frame and comes up to
@@ -39,9 +39,6 @@ const PAGES = ":is([data-pane], [data-page-route])";
 
 /** The longest a conversation stands in for one in memory (ms), should that never be drawn. */
 const STAND_MS = 100;
-
-/** The longest a conversation stands in for such a panel of the next one (ms). */
-const PANEL_STAND_MS = 250;
 
 /** The strength an arriving page is first seen at. */
 const ENTER_FROM = 0.6;
@@ -97,8 +94,7 @@ function settle(page: Element): void {
 
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, and
- * the panels that have what they show, then
- * calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
+ * its panels their lists, then calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
  * scrolled to their place (the transcript's observer sees to that after layout). One that has them
  * drawn already, or has to fetch them, is there in its first frame. A press on the page ends the
  * wait: it is for the page arriving. Returns what ends it now.
@@ -137,10 +133,8 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
     done();
   }
   const check = () => {
-    const stood = performance.now() - since;
-    const messages = stood < STAND_MS && isDrawing(area);
-    const panel = stood < PANEL_STAND_MS && area.querySelector(`[data-pane] [${UNDRAWN}]`) !== null;
-    if (!messages && !panel) return show();
+    const drawing = isDrawing(area) || area.querySelector(`[data-pane] [${UNDRAWN}]`) !== null;
+    if (!drawing || performance.now() - since >= STAND_MS) return show();
     frame = requestAnimationFrame(check);
   };
   frame = requestAnimationFrame(check);
