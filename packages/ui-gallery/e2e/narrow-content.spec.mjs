@@ -172,13 +172,20 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   const buttons = await actions.boundingBox();
   expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
   expect({ title: await left(title), actions: Math.round(buttons.x) }).toEqual(shut);
-  // That line is on the card: at its inset, as far under its edge as over the rule that ends it.
-  const card = await page.locator('[data-slot="shell-card"]').boundingBox();
+  // It stands as far under the window's bar as over the rule that ends it.
+  const top = await page.locator(".ui-shell").evaluate((el) => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position: fixed; top: var(--shell-row)";
+    el.append(probe);
+    const { top } = probe.getBoundingClientRect();
+    probe.remove();
+    return top;
+  });
   const row = await header.boundingBox();
   expect(await uneven()).toBeLessThanOrEqual(1);
   const below = row.y + row.height - (bar.y + bar.height);
   expect(below).toBeGreaterThan(6);
-  expect(Math.abs(bar.y - card.y - below)).toBeLessThanOrEqual(1.5);
+  expect(Math.abs(bar.y - top - below)).toBeLessThanOrEqual(1.5);
   const rule = () => header.evaluate((el) => getComputedStyle(el, "::before").opacity);
   expect(await rule()).toBe("1");
   // Beside the title it is on the window's ground, over the card's edge, and the title stays.
