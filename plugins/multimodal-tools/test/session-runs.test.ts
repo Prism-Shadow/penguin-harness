@@ -3,6 +3,7 @@
  *
  * - A run in flight is listed running; once stopped, it is listed cancelled and has no file.
  * - A completed image run is listed with its file, which the Session's files list and serve.
+ * - Invalid video settings are reported together before a detached run is created.
  * - Another Session's runs are not listed.
  * - A run's body names its reference images, a file's bytes or an address each, which reach the
  *   model after the prompt; a malformed one is refused before anything is sent.
@@ -17,6 +18,7 @@ import { answer, bindings, modelTable, PNG, scriptedModel, tempRoot } from "./he
 
 const PROJECT = "studio";
 const IMAGE = { provider: "openai", modelId: "gpt-image-2.5-flare" };
+const VIDEO = { provider: "google", modelId: "gemini-omni-1.2-flash" };
 const BASE = `/api/projects/${PROJECT}/multimodal-tools`;
 
 const roots: string[] = [];
@@ -51,8 +53,8 @@ async function setup() {
   };
   const tools = new Tools({
     requests: model,
-    bindings: bindings({ t2i: IMAGE }),
-    models: modelTable([{ ...IMAGE }]),
+    bindings: bindings({ t2i: IMAGE, t2v: VIDEO }),
+    models: modelTable([IMAGE, VIDEO]),
     root,
   });
   const app = new Hono<RouteEnv>();
@@ -81,6 +83,27 @@ async function setup() {
 }
 
 describe("a Session's runs", () => {
+  it("reports all invalid video settings before starting a detached run", async () => {
+    const { post, runs, model } = await setup();
+    const response = await post("/t2v/run", {
+      text: "A lighthouse at dusk",
+      sessionId: "s-1",
+      detach: true,
+      aspectRatio: "3:4",
+      resolution: "2K",
+      duration: 2,
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: "bad_request",
+        message: expect.stringMatching(/3:4.*9:16.*16:9.*2K.*720p.*duration.*2.*3.*15/),
+      },
+    });
+    expect(await runs("s-1")).toEqual([]);
+    expect(model.received).toEqual([]);
+  });
+
   it("lists a run in flight as running, and as cancelled once it is stopped", async () => {
     const { app, runs, post } = await setup();
     const started = await post("/t2i/run", {

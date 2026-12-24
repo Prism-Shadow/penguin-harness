@@ -7,6 +7,7 @@
  * operation from the CLI and from the routes; both hand it over in the shape below.
  */
 import type { ContentItem, UniConfig, UniMessage } from "@prismshadow/mmsp";
+import { ASPECT_RATIOS, videoConfig } from "./video-options.js";
 import { badInput } from "./errors.js";
 import { referenceItems, type Reference } from "./references.js";
 
@@ -80,9 +81,7 @@ export const MAX_TEXT_CHARS = 100_000;
 /** The largest file an operation takes. */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-const ASPECT_RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"] as const;
 const IMAGE_RESOLUTIONS = ["1K", "2K"] as const;
-const VIDEO_RESOLUTIONS = ["360p", "720p", "1080p", "4K"] as const;
 const IMAGE_TYPES = /^image\/(?:png|jpeg|webp|gif)$/i;
 const AUDIO_TYPE = /^audio\/[a-z0-9.+-]+(?:\s*;[\w =.-]+)*$/i;
 
@@ -175,11 +174,17 @@ const TRANSCRIBE =
 /** The question an image is read with when the caller asks none. */
 export const DEFAULT_IMAGE_PROMPT = "Describe this image.";
 
+/** The upstream model id and the client MMSP selected for this request. */
+export interface OperationModel {
+  modelId: string;
+  client?: string | null;
+}
+
 /** One operation's MMSP request: its user message and its config. Throws a 400 on bad input. */
 export function operationRequest(
   op: Operation,
   input: OperationInput,
-  client?: string | null,
+  model?: OperationModel,
 ): { messages: UniMessage[]; config: UniConfig } {
   const config: UniConfig = {};
   if (
@@ -202,8 +207,8 @@ export function operationRequest(
       ];
       break;
     case "s2t":
-      items = [attachment(input.audio, "audio", isGoogleContentClient(client))];
-      if (isGoogleContentClient(client)) items.push({ type: "text.done", text: TRANSCRIBE });
+      items = [attachment(input.audio, "audio", isGoogleContentClient(model?.client))];
+      if (isGoogleContentClient(model?.client)) items.push({ type: "text.done", text: TRANSCRIBE });
       break;
     case "fetch":
       items = [{ type: "text.done", text: pageUrl(input.url) }];
@@ -244,16 +249,8 @@ export function operationRequest(
         { type: "text.done", text: text(input.text, "a video prompt") },
         ...referenceItems(input.references),
       ];
-      const aspect_ratio = choice(input.aspectRatio, ASPECT_RATIOS, "aspect ratio");
-      const resolution = choice(input.resolution, VIDEO_RESOLUTIONS, "video resolution");
-      const duration = integer(input.duration, 1, 120, "duration in seconds");
-      if (aspect_ratio !== undefined || resolution !== undefined || duration !== undefined) {
-        config.video_config = {
-          ...(aspect_ratio !== undefined ? { aspect_ratio } : {}),
-          ...(resolution !== undefined ? { resolution } : {}),
-          ...(duration !== undefined ? { duration } : {}),
-        };
-      }
+      const video = videoConfig(input, model);
+      if (video !== undefined) config.video_config = video;
       break;
     }
     case "t2t":

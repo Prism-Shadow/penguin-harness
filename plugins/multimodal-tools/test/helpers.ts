@@ -149,6 +149,7 @@ export async function runCli(
   argv: string[],
   caller: CliCommandCaller,
   sent: Record<string, { name: string; data: Uint8Array }> = {},
+  language = "en",
 ): Promise<CliRun> {
   const run: CliRun = { stdout: "", stderr: "", exitCode: 0, files: [] };
   let exitCode: number | undefined;
@@ -165,7 +166,7 @@ export async function runCli(
       node = node.commands.find((c) => c.name() === segment) ?? node.command(segment);
     }
     code.register(node as unknown as CliCommandProgram, {
-      messages: { language: "en" },
+      messages: { language },
       stdout: { write: (t) => void (run.stdout += t) },
       stderr: { write: (t) => void (run.stderr += t) },
       exit: (c) => void (exitCode = c),

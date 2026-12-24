@@ -38,11 +38,7 @@ export function testSpeech(): Uint8Array {
 
 const BUILDERS: Partial<Record<Operation, (model?: Candidate) => TestRequest>> = {
   s2t: (model) =>
-    operationRequest(
-      "s2t",
-      { audio: { data: testSpeech(), mimeType: "audio/wav" } },
-      model?.client,
-    ),
+    operationRequest("s2t", { audio: { data: testSpeech(), mimeType: "audio/wav" } }, model),
   search: () => operationRequest("search", { text: "PenguinHarness", count: 1 }),
   fetch: () => operationRequest("fetch", { url: TEST_PAGE }),
   t2s: () => operationRequest("t2s", { text: "OK." }),
@@ -52,12 +48,16 @@ const BUILDERS: Partial<Record<Operation, (model?: Candidate) => TestRequest>> =
       aspectRatio: "1:1",
       resolution: "1K",
     }),
-  t2v: () => ({
-    ...operationRequest("t2v", {
-      text: "A small blue circle on a white background.",
-      resolution: "360p",
-      duration: 4,
-    }),
+  t2v: (model) => ({
+    ...operationRequest(
+      "t2v",
+      {
+        text: "A small blue circle on a white background.",
+        resolution: "360p",
+        duration: 4,
+      },
+      model,
+    ),
     idleTimeoutMs: VIDEO_TEST_TIMEOUT_MS,
   }),
 };

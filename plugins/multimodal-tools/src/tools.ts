@@ -4,7 +4,14 @@
  * the same whichever surface asked for it.
  */
 import { routedClientType } from "@prismshadow/mmsp/credentials";
-import type { ModelBindings, ModelRef, ModelRequests, ProjectModels } from "./host.js";
+import type {
+  ModelBindings,
+  ModelRef,
+  ModelRequests,
+  ProjectModels,
+  ProjectModelTable,
+} from "./host.js";
+import { videoOptionsFor, type VideoOptions } from "./video-options.js";
 import { ToolError } from "./errors.js";
 import { DEEPSEEK_TRANSCRIPTION_CLIENT, requireDeepSeekAudio } from "./deepseek-audio.js";
 import {
@@ -33,6 +40,7 @@ export interface OperationView {
    */
   via: "binding" | "vision" | "default";
   model?: ModelRef;
+  videoOptions?: VideoOptions;
 }
 
 const VISION_TITLE = { en: "Image understanding (the vision model)", zh: "图片理解（视觉模型）" };
@@ -43,6 +51,18 @@ export interface ToolsHost {
   models: ProjectModels;
   /** The folder every Project's folder sits in (the host's layout). */
   root: string;
+}
+
+/** Resolve once against the same Project table for discovery and for a run with references. */
+function routedModel(table: ProjectModelTable, model: ModelRef) {
+  const row = table.models.find(
+    (m) => m.provider === model.provider && m.modelId === model.modelId,
+  );
+  return {
+    modelId: model.modelId,
+    client: routedClientType(model.modelId, row?.effective.clientType),
+    vision: row?.vision,
+  };
 }
 
 export class Tools {
@@ -107,16 +127,20 @@ export class Tools {
     input: OperationInput,
   ): Promise<{ record: RunRecord; done: Promise<Finished> }> {
     const model = await this.modelFor(projectId, op);
-    const client = op === "s2t" ? await this.routedClient(projectId, model) : undefined;
-    const { messages, config } = operationRequest(op, input, client);
-    if (input.references !== undefined && input.references.length > 0) {
-      requireReferenceInput(
-        model,
-        (await this.rowOf(projectId, model))?.vision,
-        op === "t2v" ? "t2v" : "t2i",
-      );
+    const hasReferences = input.references !== undefined && input.references.length > 0;
+    const target =
+      op === "s2t" || op === "t2v" || hasReferences
+        ? routedModel(await this.host.models.getModels(projectId), model)
+        : undefined;
+    const { messages, config } = operationRequest(op, input, target);
+    if (hasReferences) {
+      requireReferenceInput(model, target?.vision, op === "t2v" ? "t2v" : "t2i");
     }
-    if (client === DEEPSEEK_TRANSCRIPTION_CLIENT && input.audio !== undefined) {
+    if (
+      op === "s2t" &&
+      target?.client === DEEPSEEK_TRANSCRIPTION_CLIENT &&
+      input.audio !== undefined
+    ) {
       requireDeepSeekAudio(input.audio);
     }
     return this.runs.start({
@@ -155,25 +179,18 @@ export class Tools {
       ) {
         return { operation, title, via: "default", model: table.defaultModel };
       }
+      const model = binding?.model;
+      const videoOptions =
+        operation === "t2v" && model !== undefined
+          ? videoOptionsFor(routedModel(table, model))
+          : undefined;
       return {
         operation,
         title,
         via: "binding",
-        ...(binding?.model !== undefined ? { model: binding.model } : {}),
+        ...(videoOptions !== undefined ? { videoOptions } : {}),
+        ...(model !== undefined ? { model } : {}),
       };
     });
-  }
-
-  /** The Project's row of a configured model. */
-  private async rowOf(projectId: string, model: ModelRef) {
-    return (await this.host.models.getModels(projectId)).models.find(
-      (m) => m.provider === model.provider && m.modelId === model.modelId,
-    );
-  }
-
-  /** The MMSP client a request to a configured model goes to. */
-  private async routedClient(projectId: string, model: ModelRef): Promise<string | null> {
-    const row = await this.rowOf(projectId, model);
-    return routedClientType(model.modelId, row?.effective.clientType ?? null);
   }
 }
