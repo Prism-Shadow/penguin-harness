@@ -11,7 +11,6 @@ import { memo } from "react";
 import {
   FloatingBall,
   FloatingBallTrigger,
-  Kbd,
   PromptInput,
   PromptInputBody,
   PromptInputButton,
@@ -101,8 +100,11 @@ export const ChatPreview = memo(function ChatPreview({
             !wallpaper && "bg-background",
           )}
         >
-          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
-            <div className="flex shrink-0 flex-col gap-4 pt-4">
+          {/* Turned over, it stands at its end and stays there while a step opens; what goes over
+              its top edge fades out, as in a chat. */}
+          <div className="flex min-h-0 flex-1 flex-col-reverse overflow-hidden scroll-fade-y [--scroll-fade-size:--spacing(8)]">
+            {/* On a narrow page the text ends before the round button's handle. */}
+            <div className="flex shrink-0 flex-col gap-4 pt-4 @max-[34rem]:pe-6">
               <Transcript />
             </div>
           </div>

@@ -12,12 +12,13 @@ export const zh = {
   newline: "换行",
   sendBy: (key: string) => `${key} 发送`,
   notifications: "通知",
-  moreHolds: "工具短名",
   tryNotice: "试一下",
+  systemSettings: "打开系统设置",
   /** The one line under the notification's name: what happens, or why nothing can. */
   notice: {
     on: "窗口在后台时弹出。这台设备已允许通知。",
-    off: "关着：任务完成时只在侧栏标出来。",
+    off: "关着：任务完成时只在侧栏标出来。这台设备已允许通知。",
+    offNotAsked: "关着：任务完成时只在侧栏标出来。这台设备还没有询问过权限。",
     sent: "发出去了。没看到就查一下系统的通知设置和勿扰模式。",
     failed: "系统没有显示它。请查一下系统的通知设置和勿扰模式。",
     denied: "系统拒绝了通知。请先在系统的通知设置里允许。",
@@ -51,11 +52,13 @@ export const en: typeof zh = {
   newline: "New line",
   sendBy: (key) => `${key} sends`,
   notifications: "Notifications",
-  moreHolds: "Short tool names",
   tryNotice: "Try it",
+  systemSettings: "Open system settings",
   notice: {
     on: "Shows while the window is in the background. This device allows it.",
-    off: "Off: a finished task is only marked in the sidebar.",
+    off: "Off: a finished task is only marked in the sidebar. This device allows notifications.",
+    offNotAsked:
+      "Off: a finished task is only marked in the sidebar. This device hasn't been asked yet.",
     sent: "Sent. Not there? Check your system's notification settings.",
     failed: "Your system didn't show it. Check its notification settings.",
     denied: "Your system blocks them. Allow them in its notification settings.",

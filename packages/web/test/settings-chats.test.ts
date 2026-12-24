@@ -5,7 +5,9 @@
  * - The conversation on top follows the choices: how much of the work shows, the key that sends,
  *   the round button, the short tool names. It takes neither the keyboard nor the pointer.
  * - "Try it" shows one real notification and leaves the account's wish alone; a refusal, a prompt
- *   without an answer and a notice the system did not show are each said on the row.
+ *   without an answer and a notice the system did not show are each said on the row. In the
+ *   desktop app the button then opens the system's settings.
+ * - The row for web links is there in the page's first frame, once the window knows its browser.
  * - The search finds the display by its name now and by the one it had, and where web links open.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -132,6 +134,33 @@ describe("trying a notification", () => {
     await open();
     expect(tryIt().disabled).toBe(true);
     expect(row("notifications").textContent).toContain("Your system blocks them");
+    system("granted");
+    await run(() => window.dispatchEvent(new Event("focus")));
+    expect(tryIt().disabled).toBe(false);
+  });
+
+  it("drops an old answer once the system refuses", async () => {
+    system("granted");
+    await open();
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("Sent."));
+    system("denied");
+    await run(() => window.dispatchEvent(new Event("focus")));
+    expect(row("notifications").textContent).not.toContain("Sent.");
+    expect(row("notifications").textContent).toContain("Your system blocks them");
+  });
+
+  it("leads to the system's settings where the desktop app can open them", async () => {
+    const openSettings = vi.fn();
+    vi.stubGlobal("penguinNotices", { finished() {}, onOpen: () => () => {}, openSettings });
+    system("denied");
+    await open();
+    expect(tryIt()).toBeUndefined();
+    const button = [...row("notifications").querySelectorAll("button")].find(
+      (b) => b.textContent === "Open system settings",
+    )!;
+    await click(button);
+    expect(openSettings).toHaveBeenCalledOnce();
     system("granted");
     await run(() => window.dispatchEvent(new Event("focus")));
     expect(tryIt().disabled).toBe(false);
