@@ -991,7 +991,7 @@ export function WorkspaceBrowser({
   const [rereading, setRereading] = useState(false);
   /** Reads the root and the open folders though nobody asked: what stands there stays meanwhile. */
   const reread = useCallback(
-    (opts?: { dedupe: boolean; prefetchToken: object | null }) => {
+    (opts?: { dedupe: boolean; prefetchToken: object | null | undefined }) => {
       const slow = listingsRef.current.has("")
         ? setTimeout(() => setRereading(true), QUIET_MS)
         : undefined;
