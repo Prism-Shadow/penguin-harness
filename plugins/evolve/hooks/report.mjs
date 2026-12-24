@@ -21,8 +21,8 @@ const TEXT = {
     stands: (files) =>
       `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace now: ${files.join(", ")}.` : ""}`,
     started: "The first result is on its way in the background; the user can keep talking to you.",
-    first: ({ total, causes }) =>
-      `The first result scored ${total} of ${FULL}. Points were lost mainly because: ${causes}. It is being improved now.`,
+    first: ({ total, causes, begins }) =>
+      `The first result scored ${total} of ${FULL}. Points were lost mainly because: ${causes}.${begins ? " It is being improved now." : ""}`,
     already: ({ total }) =>
       `The first result scored ${total} of ${FULL}, so there is next to nothing to win on it. The Agent is now being tried on a harder task of the same kind.`,
     harder: ({ total, title }) =>
@@ -45,6 +45,7 @@ const TEXT = {
         ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points; the Agent stays at version ${r.agent.from}, because ${r.why}.**`
         : `**Your own result was already good (${r.first} of ${FULL} points); the Agent stays at version ${r.agent.from}, because ${r.why}.**`,
     handover: (r) => `**Your result went from ${r.from} to ${r.to} of ${FULL} points.**`,
+    placed: (files) => `In your Workspace now: ${files.join(", ")}.`,
     /** Above the second card, which itself says that the version stays and what the check gave. */
     keeps: () => "You keep the better result above.",
     keepsAfterConflict: () =>
@@ -98,6 +99,8 @@ const TEXT = {
         ? `Scored ${to}, against ${from} before it`
         : "The judge of that round did not find it better than the one before it",
     notConfirmed: () => "Two fresh judges did not both find it better",
+    again: () =>
+      "The scores in the card are those of the two judges who confirmed the gain. They scored every version anew, so the figures differ from the ones told after each round.",
     asked: (list) =>
       `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run, each pair with scores of its own: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.${list.at(-1).passed ? ` The gain was confirmed at the ${ordinal(list.length)} check.` : ""}`,
     of: (name, title) => `${name} of “${title}”`,
@@ -127,8 +130,8 @@ const TEXT = {
       `这是第一版结果，还没有人核对过，请先不要据此行动。后台正在检查和改进它，最终的一版稍后随报告一起给出。${at ? `它的文件暂时在 ${at}，最终的文件会放进 Workspace。` : ""}`,
     stands: (files) =>
       `上面给出的第一版结果就是最终结果。${files.length > 0 ? `它的文件已放进你的 Workspace：${files.join("、")}。` : ""}`,
-    first: ({ total, causes }) =>
-      `第一版得 ${total} 分（满分 ${FULL}）。失分主要因为：${causes}。现在开始改进。`,
+    first: ({ total, causes, begins }) =>
+      `第一版得 ${total} 分（满分 ${FULL}）。失分主要因为：${causes}。${begins ? "现在开始改进。" : ""}`,
     already: ({ total }) =>
       `第一版得 ${total} 分（满分 ${FULL}），几乎没有可以再提高的地方，现在换一道更难的同类题来考这个智能体。`,
     harder: ({ total, title }) =>
@@ -151,6 +154,7 @@ const TEXT = {
         ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`
         : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`,
     handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）**。`,
+    placed: (files) => `已放进你的 Workspace：${files.join("、")}。`,
     keeps: () => "上面更好的结果归你使用。",
     keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
@@ -188,6 +192,8 @@ const TEXT = {
     lost: ({ from, to }) =>
       to < from ? `得 ${to} 分，此前最好的是 ${from} 分` : "那一轮的评委没有认为它比此前最好的更好",
     notConfirmed: () => "两名新评委没有一致认为它更好",
+    again: () =>
+      "卡片里的得分由确认提高的两名新评委重新给出，每一版都重新打过，所以与每轮之后报告的分数不同。",
     asked: (list) =>
       `这次运行共 ${list.length} 次请两名新评委确认提高，每次的分数由当次的评委给出：${list.map((a) => `${a.name}${a.passed ? "得到确认" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。${list.at(-1).passed ? `提高是在第 ${list.length} 次确认时得到确认的。` : ""}`,
     of: (name, title) => `「${title}」的${name}`,
@@ -279,7 +285,15 @@ export function newsOf(run) {
     if (FULL - total <= LITTLE) {
       if (k === 0) news.push({ id: "already", text: t.already({ total }) });
     } else if (k === 0)
-      news.push({ id: "first", text: t.first({ total, causes: causes.join(t.list) }) });
+      news.push({
+        id: "first",
+        // Told together with the first round it is no news that the improving begins.
+        text: t.first({
+          total,
+          causes: causes.join(t.list),
+          begins: !c.rounds?.some((r) => r.scored),
+        }),
+      });
     else news.push({ id: `first-${k}`, text: t.harder({ total, title: c.title }) });
     for (const r of c.rounds ?? []) {
       if (!r.scored) continue;
@@ -455,7 +469,14 @@ export function evolutionBlock(run, part = lastPart(run)) {
 const button = (label, send, more = "") =>
   `<Button label={${JSON.stringify({ en: TEXT.en[label], zh: TEXT.zh[label] })}} send=${JSON.stringify(send)}${more} />`;
 
-/** The one or two sentences above the card: what came of the run, and what the task comes to. */
+/** Where the files of a better result lie; the first result's own message says so for those. */
+const placedText = (run, t) =>
+  run.best !== "base" && run.delivered?.files.length > 0 ? t.placed(run.delivered.files) : "";
+
+/**
+ * The one or two sentences above the card: what came of the run, and what the task comes to. A
+ * result that comes to nothing in particular is a thing to use, so its files are named instead.
+ */
 function above(run, c, t, part) {
   const own = run.cases[0];
   const settled = (own.key?.conclusions ?? []).filter((k) => !k.open);
@@ -467,7 +488,7 @@ function above(run, c, t, part) {
       : own.key?.conclusions?.length > 0
         ? t.unsettled()
         : "";
-  return [headline(run, c, t, part), main].filter(Boolean).join(t.join);
+  return [headline(run, c, t, part), main || placedText(run, t)].filter(Boolean).join(t.join);
 }
 
 /** Where the points come from and what the run went through, for whoever wants to know. */
@@ -485,6 +506,7 @@ function detailsOf(run, c, t, part) {
     settled.length > 0 && t.key({ own, third: settled.some((k) => k.by === "third") }),
     open.length > 0 && t.open(open),
     changed.length > 0 && t.changed(changed),
+    settled.length > 0 && placedText(run, t),
     ran.length > 0 && t.measured(ran),
     ran.length < criteria.length && t.others(ran.length + settled.length > 0),
     run.outcome === "rolled_back" &&
@@ -495,7 +517,7 @@ function detailsOf(run, c, t, part) {
         best: Math.max(...points.map((p) => p.score.total)),
         kept: handed(run, c) === c.base,
       }),
-    asked.length > 0 && t.asked(asked),
+    asked.length > 0 ? t.asked(asked) : c.gain && t.again(),
     part === "whole" && run.outcome === "improved" && t.effect(),
   ].filter(Boolean);
 }
@@ -601,7 +623,8 @@ export function stoppedText(run) {
     : run.best === c.base
       ? t.stoppedFirst(version)
       : t.stoppedBetter(version, from.total, to.total);
-  return `${said}\n\n${button("onLabel", t.on)}`;
+  const text = [said, placedText(run, t)].filter(Boolean).join(t.join);
+  return `${text}\n\n${button("onLabel", t.on)}`;
 }
 
 const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();

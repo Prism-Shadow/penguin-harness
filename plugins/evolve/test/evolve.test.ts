@@ -468,6 +468,19 @@ describe("a lesson", () => {
   }
 });
 
+describe("the scores told on the way", () => {
+  it("do not say that the improving begins when a round of it is already told in the same breath", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+    const told = [...chat.heard.matchAll(/Points were lost mainly because[^\n]*/g)].map(([m]) => m);
+    expect(told).not.toEqual([]);
+    for (const line of told)
+      expect(line.includes("being improved now")).toBe(!line.includes("Round 1:"));
+    // The judges who confirm a gain score every version anew.
+    expect(details(report)).toContain("scored every version anew");
+  });
+});
+
 describe("the first result", () => {
   it("is shown as soon as it is there, before anybody has scored it", () => {
     const chat = stage.session();
@@ -495,6 +508,16 @@ describe("the first result", () => {
 });
 
 describe("an improved answer", () => {
+  it("tells where its files are, and is refused when it names the folder they were handed in with", () => {
+    const files = () => ({ "note.txt": "better" });
+    const report = stage.session().evolve(TASK, { ...BETTER, files, adds: "See note.txt." });
+    expect(report).toContain("In your Workspace now: note.txt.");
+    const refused = elsewhere((chat) =>
+      chat.evolve(TASK, { ...BETTER, files, adds: "See files/note.txt." }),
+    );
+    expect(prop(refused, "outcome")).toBe("rolled_back");
+  });
+
   const long = `Aside: ${"what would hold in another case. ".repeat(20)}`;
 
   it("that grew well beyond the first is refused until every new passage is accounted for", () => {

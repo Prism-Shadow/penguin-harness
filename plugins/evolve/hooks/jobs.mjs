@@ -533,10 +533,21 @@ function tooLong(dir, first) {
       ];
 }
 
+/** The files of a result the answer calls by the folder they are handed in with, which its reader never sees. */
+const innerNames = (dir, text) =>
+  listFiles(path.join(dir, "files")).filter((f) => text.includes(`files/${f}`));
+
 const readers = {
   work(dir) {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
-    return text.length < 2 ? { errors: ["answer.md is missing or empty"] } : { result: {} };
+    if (text.length < 2) return { errors: ["answer.md is missing or empty"] };
+    const inner = innerNames(dir, text);
+    if (inner.length === 0) return { result: {} };
+    return {
+      errors: [
+        `answer.md writes ${inner.map((f) => `\`files/${f}\``).join(", ")}. The user gets the files without that folder: write ${inner.map((f) => `\`${f}\``).join(", ")}`,
+      ],
+    };
   },
   optimize(dir) {
     const { errors = [] } = readers.work(dir);
