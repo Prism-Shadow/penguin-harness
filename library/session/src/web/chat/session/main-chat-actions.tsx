@@ -354,7 +354,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       stream.pendingApprovals,
-      // The table is changed in place: the messages that show a request are drawn again with it.
+      // The table is changed in place. A stopped run ends its step first and closes the request
+      // after it: nothing else would take the request off a step that says no more.
       stream.approvalsVersion,
       stream.bodies,
       presses,
