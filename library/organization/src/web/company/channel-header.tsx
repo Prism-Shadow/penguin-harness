@@ -29,6 +29,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AvatarGroup,
   Button,
   ChatHeader,
   ChatHeaderActions,
@@ -46,6 +47,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   InfoPopover,
+  GlideHighlight,
   Item,
   ItemActions,
   ItemContent,
@@ -60,6 +62,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   toast,
 } from "@prismshadow/penguin-kit";
 import { DoorOpenIcon, EllipsisIcon, UserPlusIcon } from "lucide-react";
@@ -89,9 +92,10 @@ export const DESK_ICON = DoorOpenIcon;
  * it. Its place closes with the row, pixel by pixel, so the name doesn't jump into it. The row is
  * measured without the window's own buttons (window-chrome.css).
  */
-const INVITE_ON_ROW = "@max-[18rem]/channel:hidden";
-const MEMBERS_ON_ROW = "@max-[14.5rem]/channel:hidden";
+const INVITE_ON_ROW = "@max-2xs/channel:hidden";
+const MEMBERS_ON_ROW = "@max-3xs/channel:hidden";
 const MARK =
+  // ui-allow hand-width: the mark's place closes with the row's own width, pixel by pixel.
   "w-[clamp(0px,100cqi-11rem+--spacing(4),--spacing(4))] me-[clamp(--spacing(-2),100cqi-11rem+--spacing(4),0px)] @max-[11rem]/channel:opacity-0";
 
 type ButtonRef = RefObject<HTMLButtonElement | null>;
@@ -117,25 +121,41 @@ function usePlace(own: ButtonRef, menu: ButtonRef) {
 const AVATAR_STACK = 3;
 
 /** One member's avatar: an employee's tile, a person's default glyph. */
-function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number }) {
+function MemberAvatar({
+  member,
+  size,
+  className,
+}: {
+  member: OrgChannelMember;
+  size: number;
+  className?: string;
+}) {
   const parsed = parsePrincipal(member.principal);
   if (parsed.kind === "agent") {
-    return <EmployeeAvatar id={parsed.id} size={size} className="shrink-0 rounded-md" />;
+    return <EmployeeAvatar id={parsed.id} size={size} className={cn("rounded-md", className)} />;
   }
-  return <PersonAvatar kind={personAvatarKind(parsed.kind)} size={size} />;
+  return (
+    <PersonAvatar
+      kind={personAvatarKind(parsed.kind)}
+      size={size}
+      {...(className !== undefined ? { className } : {})}
+    />
+  );
 }
 
 /** The first few members as overlapping avatars: an employee's face, a person's glyph. */
 function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
   return (
-    <span
-      aria-hidden
-      className="flex -space-x-1 *:ring-2 *:ring-background @max-[23rem]/channel:*:not-first:hidden"
-    >
-      {members.slice(0, AVATAR_STACK).map((member) => (
-        <MemberAvatar key={member.principal} member={member} size={18} />
+    <AvatarGroup aria-hidden className="-space-x-1">
+      {members.slice(0, AVATAR_STACK).map((member, i) => (
+        <MemberAvatar
+          key={member.principal}
+          member={member}
+          size={20}
+          {...(i === 0 ? {} : { className: "@max-sm/channel:hidden" })}
+        />
       ))}
-    </span>
+    </AvatarGroup>
   );
 }
 
@@ -179,11 +199,11 @@ function MemberPopover({
             >
               {/* The first few only: the count beside the stack already says how many there are. */}
               <MemberStack members={members} />
-              <span className="text-xs tabular-nums @max-[23rem]/channel:hidden">
+              <span className="text-xs tabular-nums @max-sm/channel:hidden">
                 {S.company.channels.memberCount(members.length)}
               </span>
               {/* In a narrow header the number alone; the button's name says what it counts. */}
-              <span className="hidden text-xs tabular-nums @max-[23rem]/channel:inline">
+              <span className="hidden text-xs tabular-nums @max-sm/channel:inline">
                 {members.length}
               </span>
             </PopoverTrigger>
@@ -196,7 +216,7 @@ function MemberPopover({
         anchor={place.anchor}
         finalFocus={place.button}
         aria-label={S.company.channels.memberList}
-        className="max-h-[60vh] w-72 overflow-y-auto p-1.5"
+        className="max-h-80 w-72 overflow-y-auto p-1.5"
       >
         {members.length === 0 ? (
           <Item size="sm">
@@ -208,12 +228,15 @@ function MemberPopover({
           // One row shape for an employee and a person: 32px, no border, the avatar and the name.
           // An employee's row carries the way to its desk at the trailing edge, shown while the
           // row is pointed at or holds the focus (always on a touch screen, which has neither).
-          <ItemGroup aria-label={S.company.channels.memberList} className="gap-0">
+          <GlideHighlight
+            itemSelector="[data-slot=item]"
+            render={<ItemGroup aria-label={S.company.channels.memberList} className="gap-0" />}
+          >
             {members.map((m) => (
               <Item
                 key={m.principal}
                 size="xs"
-                className="group/member min-h-8 flex-nowrap border-0 px-2 py-0 hover:bg-muted focus-within:bg-muted"
+                className="group/member min-h-8 flex-nowrap border-0 px-2 py-0"
               >
                 <ItemMedia>
                   <MemberAvatar member={m} size={FACE_PX.row} />
@@ -245,7 +268,7 @@ function MemberPopover({
                 )}
               </Item>
             ))}
-          </ItemGroup>
+          </GlideHighlight>
         )}
       </PopoverContent>
     </Popover>
@@ -296,7 +319,7 @@ function InvitePicker({
       >
         <UserPlusIcon />
         {/* Icon-only in a narrow header, so the channel's name keeps the row. */}
-        <span className="@max-[28rem]/channel:sr-only">{S.company.channels.invite}</span>
+        <span className="@max-md/channel:sr-only">{S.company.channels.invite}</span>
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -519,7 +542,7 @@ export function ChannelHeader({
             </InfoPopover>
           </div>
           {purpose !== null && (
-            <ChatHeaderDescription className="min-w-0 shrink-[9999] max-md:pointer-coarse:max-w-full pointer-fine:@max-[30rem]/channel:hidden">
+            <ChatHeaderDescription className="min-w-0 shrink-[9999] max-md:pointer-coarse:max-w-full pointer-fine:@max-lg/channel:hidden">
               {purpose}
             </ChatHeaderDescription>
           )}

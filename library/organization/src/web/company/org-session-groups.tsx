@@ -70,9 +70,7 @@ import {
   CornerStatus,
   api,
   OpenOnly,
-  RowFill,
   S,
-  SIDEBAR_ROW,
   copyAndSay,
   sessionActivityLabel,
   useAuth,
@@ -243,6 +241,7 @@ function DeskRow({
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
   const button = (
     <SidebarMenuButton
+      icon={<EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />}
       size="compact"
       isActive={active}
       aria-current={active ? "true" : undefined}
@@ -253,19 +252,17 @@ function DeskRow({
       onClick={() => {
         if (!missing) onOpen();
       }}
-      className={`${SIDEBAR_ROW} ${active ? "" : "text-muted-foreground"} ${missing ? "pointer-events-auto cursor-default opacity-60" : ""}`}
+      className={`${active ? "" : "text-muted-foreground"} ${missing ? "pointer-events-auto cursor-default opacity-60" : ""}`}
     />
   );
   const content = (
-    <RowFill
-      icon={<EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />}
-    >
+    <>
       {/* Who, then the note that tells them apart (deskRowLabel); the note yields first when
           the row runs out of room. */}
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
         <span className="min-w-0 truncate">{shown.primary}</span>
         {shown.note !== "" && (
-          <span className="max-w-[45%] shrink-[9999] truncate text-xs text-muted-foreground">
+          <span className="max-w-2/5 shrink-[9999] truncate text-xs text-muted-foreground">
             {shown.note}
           </span>
         )}
@@ -279,7 +276,7 @@ function DeskRow({
         </span>
       )}
       <RunMark label={activity !== null ? sessionActivityLabel(activity) : null} />
-    </RowFill>
+    </>
   );
   // The name and title are cut in a narrow column; a messaging binding is a mark only.
   const tip =
@@ -388,26 +385,23 @@ function TempRow({
         <TooltipTrigger
           render={
             <SidebarMenuButton
+              icon={
+                <>
+                  <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
+                  <RailRunMark running={row.activity !== null} />
+                </>
+              }
               size="compact"
               isActive={row.active}
               aria-current={row.active ? "true" : undefined}
               aria-label={label}
               onClick={onOpen}
-              className={`${SIDEBAR_ROW} ${row.active ? "" : "text-muted-foreground"}`}
+              className={row.active ? "" : "text-muted-foreground"}
             />
           }
         >
-          <RowFill
-            icon={
-              <>
-                <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
-                <RailRunMark running={row.activity !== null} />
-              </>
-            }
-          >
-            <span className="min-w-0 flex-1 truncate">{row.title}</span>
-            <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
-          </RowFill>
+          <span className="min-w-0 flex-1 truncate">{row.title}</span>
+          <RunMark label={row.activity !== null ? sessionActivityLabel(row.activity) : null} />
         </TooltipTrigger>
         <TooltipContent side="right">{`${row.name} · ${row.title}`}</TooltipContent>
       </Tooltip>

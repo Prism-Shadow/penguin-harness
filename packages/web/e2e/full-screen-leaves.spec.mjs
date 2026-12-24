@@ -8,6 +8,7 @@
  * - A tab pressed inside a system app keeps full screen, and leaving shows that tab.
  * - In a panel beside a conversation, it comes back to that panel at its size, with the keyboard,
  *   which does not go to the message box.
+ * - A reload stays in full screen, under the same address.
  * - Escape leaves; what the page has open takes the first press.
  */
 import { test, expect } from "@playwright/test";
@@ -133,4 +134,18 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     await page.waitForTimeout(300);
     expect(await app.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   }
+});
+
+test("a reload stays in full screen, under the same address", async ({ page }) => {
+  await page.goto("/apps?app=penguin_support%2Fsupport");
+  await expect(slot(page, SUPPORT).locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await fullScreen(page, "penguin_support/support");
+  await expect(page).toHaveURL(/\/app\/[^/]+\/penguin_support\/support/);
+  const shown = page.url();
+  await page.reload();
+  await expect(ball(page)).toBeVisible();
+  await expect(page).toHaveURL(shown);
+  await expect(slot(page, SUPPORT).locator("iframe")).toBeVisible({ timeout: 30_000 });
+  await ball(page).click();
+  await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
 });

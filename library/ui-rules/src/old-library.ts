@@ -53,6 +53,10 @@ const NEW_HOME: readonly (readonly [RegExp, string])[] = [
     /^toastError$/,
     "toastApiError(error) from @prismshadow/penguin-web/internal for a request that failed, toast.error from @prismshadow/penguin-kit for a check of the page's own",
   ],
+  [
+    /^(useFormDraft|useGuardedClose|useSaving|useUnsavedChanges|guardLeave|hasUnsaved|discardUnsaved|confirmDiscard|FormDraft(Options)?)$/,
+    "the same name from @prismshadow/penguin-kit",
+  ],
   [/^(ICONS|IconName)$/, "an icon from lucide-react, drawn with the kit's Icon"],
 ];
 
