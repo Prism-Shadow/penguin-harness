@@ -45,7 +45,7 @@ export function StageLooks() {
 export function StartWindow({ steps }: { steps: number }) {
   return (
     <>
-      <main id="starting" className="flex flex-col items-center px-8 pt-10 text-center">
+      <main id="starting" className="flex flex-col items-center px-8 pt-8 text-center">
         <img id="icon" alt="" className="mb-3 size-12" />
         <NoticeTitle id="heading" />
         <div className="mt-4 w-56">

@@ -53,7 +53,7 @@ export interface StartWindowOptions {
   showAfterMs: number;
 }
 
-const STARTING_SIZE = { width: 460, height: 300 };
+const STARTING_SIZE = { width: 460, height: 320 };
 /** The failure has output to read: larger, and resizable down to the minimum. */
 const FAILED_SIZE = { width: 680, height: 540 };
 const FAILED_MIN = { width: 520, height: 400 };

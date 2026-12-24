@@ -6,11 +6,13 @@
  *   fonts only it used.
  * - A page that can't know the person's choice follows the system: what the app draws under `.dark`
  *   comes under the system's dark setting.
+ * - For a page that draws itself, a class the script finishes while it runs keeps every class that
+ *   starts like it.
  */
 // @ts-expect-error jsdom ships no types.
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { cutSheet, livesIn } from "../scripts/sheet.mjs";
+import { cutSheet, livesIn, livesInScripts } from "../scripts/sheet.mjs";
 
 function cut(css: string, body: string, dark: "class" | "system" = "class"): string {
   const { document } = new JSDOM(`<html class="h-full"><body>${body}</body></html>`).window;
@@ -63,6 +65,15 @@ describe("a page's sheet", () => {
     expect(cut(css, '<p class="a"></p>', "system")).toBe(
       ":root{--bg:white}@media (prefers-color-scheme:dark){:root{--bg:black}}" +
         ".a{color:var(--bg)}@media (prefers-color-scheme:dark){.a:is(:root *){top:0}}",
+    );
+  });
+
+  it("keeps the classes a script finishes while it runs", () => {
+    const script = "a.className=`pk-tone-${s}`,b.className='pk-row'";
+    const words = new Set(script.match(/[^\s"'`<>\\]+/g));
+    const css = ".pk-tone-error{top:0}.pk-row{top:1px}.pk-table{top:2px}";
+    expect(cutSheet(css, { lives: livesInScripts(words, script, {}), dark: "class" })).toBe(
+      ".pk-tone-error{top:0}.pk-row{top:1px}",
     );
   });
 });

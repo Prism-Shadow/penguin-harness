@@ -37,7 +37,7 @@ const en = {
   titleNotConnected: "PenguinHarness Browser — not connected",
   titlePaused: "PenguinHarness Browser — paused",
   groupTitle: "Penguin",
-  lookTitle: "Look",
+  lookTitle: "Appearance",
   languageLabel: "Language",
   languageSystem: "System",
   themeLabel: "Theme",
@@ -49,7 +49,7 @@ const en = {
   pairIntro:
     "Agents in PenguinHarness can use the Chrome tabs you hand them, with your sign-ins. They can’t see your other tabs or your history, or read Chrome’s cookies directly.",
   pairedTitle: "Paired servers",
-  pairedBy: (origin: string, user: string) => `${origin}, paired by ${user}`,
+  pairedBy: (user: string) => `Paired by ${user}`,
   remove: "Remove",
   removeHint: "Forgets the server here. Revoke it in the Web App too, under Settings › Browser.",
   addTitle: "Add a server",
@@ -70,19 +70,19 @@ const en = {
   statusWaiting: "Not reachable; retrying",
   statusReplaced: "Another Chrome took over this pairing",
   statusRevoked: "Revoked in the Web App",
-  statusProtocolMismatch: "This extension is too old or too new for the server; update it",
-  statusDisabled: "Turned off by the server's administrator; retrying hourly",
+  statusProtocolMismatch: "The versions of this extension and the server don’t fit",
+  statusDisabled: "Turned off by the server’s administrator; retrying hourly",
   statusStopped: "Not connected",
   reconnect: "Reconnect",
 
-  errorUrlEmpty: "Enter the server's address.",
+  errorUrlEmpty: "Enter the server’s address.",
   errorUrlInvalid: "That is not a web address.",
   errorUrlScheme: "The address must start with http:// or https://.",
   errorCode: "Paste the whole pairing code: 43 letters, digits, - or _.",
   errorUnreachable: (origin: string) =>
     `${origin} did not answer. Check the address, and that the server is running.`,
   errorRefused: (message: string) => `The server refused the code: ${message}`,
-  errorBadResponse: "The server's answer is not a pairing. Is this a PenguinHarness server?",
+  errorBadResponse: "The server’s answer is not a pairing. Is this a PenguinHarness server?",
   paired: (label: string) => `Paired with ${label}.`,
 
   popupTabs: (count: number) =>
@@ -95,7 +95,7 @@ const en = {
   popupAdd: "Hand over this tab",
   popupAddTo: (label: string) => `Hand this tab to ${label}`,
   popupRelease: "Take this tab back",
-  popupDriven: (label: string) => `Agents on ${label} can use this tab.`,
+  popupDriven: (label: string) => `This tab is handed to ${label}.`,
   popupReleased: "You stopped the agent on this tab.",
   popupAgentDriving: "An agent is using this tab. Your clicks and keys don’t reach it.",
   popupTakeControl: "Take control",
@@ -110,8 +110,8 @@ const en = {
     "Connect to your PenguinHarness, and its agents can use the tabs you hand them.",
   popupPair: "Connect",
 
-  /** The consent page a server's cookie import opens: who asks, what it means, Allow or Deny. */
-  consentTitle: "Copy this Chrome profile's cookies?",
+  /** The consent page a server’s cookie import opens: who asks, what it means, Allow or Deny. */
+  consentTitle: "Copy this Chrome profile’s cookies?",
   consentBody: (origin: string) =>
     `${origin} asks for the cookies of this Chrome profile, to sign its built-in browser in to the same sites. They go to that server only; Chrome keeps its own.`,
   consentCaution:
@@ -148,7 +148,7 @@ const zh: Strings = {
   pairIntro:
     "PenguinHarness 里的 Agent 可以使用你交给它们的 Chrome 标签页，并沿用你的登录状态。它们看不到你的其他标签页和浏览历史，也不能直接读取 Chrome 的 Cookie。",
   pairedTitle: "已配对的服务器",
-  pairedBy: (origin, user) => `${origin}，由 ${user} 配对`,
+  pairedBy: (user) => `由 ${user} 配对`,
   remove: "移除",
   removeHint: "只在这里忘记该服务器。请同时在 Web App 的「设置 › 浏览器」中撤销。",
   addTitle: "添加服务器",
@@ -165,10 +165,10 @@ const zh: Strings = {
 
   statusConnected: "已连接",
   statusConnecting: "正在连接",
-  statusWaiting: "无法访问，稍后重试",
+  statusWaiting: "无法访问，会自动重试",
   statusReplaced: "另一个 Chrome 接管了此配对",
   statusRevoked: "已在 Web App 中撤销",
-  statusProtocolMismatch: "扩展版本与服务器不匹配，请更新扩展",
+  statusProtocolMismatch: "扩展与服务器的版本不匹配",
   statusDisabled: "服务器管理员已关闭此功能，每小时重试一次",
   statusStopped: "未连接",
   reconnect: "重新连接",
@@ -187,9 +187,9 @@ const zh: Strings = {
   popupAdd: "交出此标签页",
   popupAddTo: (label) => `将此标签页交给 ${label}`,
   popupRelease: "收回此标签页",
-  popupDriven: (label) => `${label} 上的 Agent 可以使用此标签页。`,
+  popupDriven: (label) => `此标签页已交给 ${label}。`,
   popupReleased: "你已停止 Agent 使用此标签页。",
-  popupAgentDriving: "Agent 正在使用此标签页，你的点击和按键暂不生效。",
+  popupAgentDriving: "Agent 正在使用此标签页，你的操作暂不生效。",
   popupTakeControl: "接管",
   popupUserControl: "此标签页由你操作，Agent 正在等待。",
   popupHandBack: "交还给 Agent",

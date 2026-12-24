@@ -214,12 +214,16 @@ if (!existsSync(ENTRY)) throw new Error(`The Web App's sheet is not at ${ENTRY}.
 
 /**
  * `lives` for pages that draw themselves: a class, an id or a `data-slot` counts when the scripts
- * hold its word, a tag always, and any other attribute when the scripts name it.
+ * hold its word, a tag always, and any other attribute when the scripts name it. A word the scripts
+ * finish while they run (`pk-status-tone-${status}`) stands for every class that starts like it.
  */
 export function livesInScripts(words, scripts, rootStates) {
   const states = /^data-(?:theme|theme-base)$|^lang$/;
+  const starts = [...words].flatMap((word) => /^([a-z][\w-]*-)\$\{/.exec(word)?.[1] ?? []);
+  const known = (name) =>
+    name === "dark" || words.has(name) || starts.some((start) => name.startsWith(start));
   return (compound) =>
-    compound.classes.every((name) => name === "dark" || words.has(name)) &&
+    compound.classes.every(known) &&
     compound.ids.every((id) => words.has(id)) &&
     compound.attributes.every((node) => {
       if (states.test(node.attribute))

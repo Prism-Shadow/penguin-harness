@@ -83,7 +83,7 @@ function Servers() {
             facts={
               <>
                 <ItemDescription>
-                  {strings.pairedBy(server.origin, server.user.displayName ?? server.user.userId)}
+                  {strings.pairedBy(server.user.displayName ?? server.user.userId)}
                 </ItemDescription>
                 {isUpdateAvailable(extensionVersion, server.serverVersion) && (
                   <ItemDescription>{strings.updateAvailable(server.serverVersion)}</ItemDescription>
