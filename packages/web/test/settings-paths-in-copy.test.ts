@@ -56,6 +56,13 @@ describe("a line", () => {
     ["选择「沙箱」卡片上的保存", "沙箱」卡片"],
     ["a switch in **Settings**.", "in Settings"],
     ["到设置中重新开启", "到设置中"],
+    ["Open Settings > General", "Settings > General"],
+    ["under Settings / Plugins", "Settings / Plugins"],
+    ["the Archived chats page of Settings", "Archived chats page of Settings"],
+    ["in the Users section of Settings", "Users section of Settings"],
+    ["close the Settings dialog", "Settings dialog"],
+    ["在「设置 › 服务端模块请求」中", "设置 › 服务端模块请求」中"],
+    ["币种跟随设置里的币种", "设置里的"],
     ["(System settings › Server › Company mode)", "System settings › Server › Company mode)"],
   ])("with a wrong place: %s", (line, words) => {
     expect(faultsOf(line)).toContain(words);
@@ -69,6 +76,10 @@ describe("a line", () => {
     "Agent 设置 › 定时任务",
     "使用项目设置 › 多模态模型中绑定的模型",
     "在分组设置里粘贴 key",
+    "在**设置 › 对话与通知**把**打开链接的方式**改掉",
+    "the Account & users page",
+    "Open the Server page of Settings",
+    "请检查模型设置里的地址",
     "the **Plugins** page",
     "本机页数",
   ])("with nothing wrong: %s", (line) => {

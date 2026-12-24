@@ -10,7 +10,11 @@
  * - a direction (`Settings › …`, 「设置 › …」) to anything but one of PAGES;
  * - a page's name from before (RETIRED), wherever it stands;
  * - a name of a page or a card from before with the word for it ("the Users page", 「沙箱卡片」);
+ * - "the Settings dialog": Settings is a page of the app;
  * - "in Settings" with no page: a reader has eight to look through, and the option may have left.
+ *
+ * It doesn't look at what follows a right page (`Settings › Server › …`): the app has no list of a
+ * page's rows by the names on screen.
  *
  * A page that is renamed changes PAGES here and its name goes to RETIRED; the Web App's test holds
  * both against the app's own names. What stays on purpose is in ALLOWED, with the reason; an entry
@@ -125,6 +129,8 @@ export const ALLOWED = [
   // Not Settings: a page of a plugin is told ("通知页面"), and the settings of another product.
   { file: "packages/docs/content/skills.zh.md", text: "用 `penguin:title-row-press` 通知页面" },
   { file: "plugins/use-bento-slides/", text: "under Settings → Skills" },
+  // An open fault: the helper this Skill tells of still opens Settings as the dialog it was.
+  { file: "plugins/penguin-testing-electron/", text: "Settings dialog" },
   // For who writes the code: what a reader's choice there does to it.
   { file: "library/ui-rules/src/rules/type.ts", text: "in Settings" },
   // What a released version was called then.
@@ -133,7 +139,19 @@ export const ALLOWED = [
     file: "packages/web/src/lib/release-notes-data.ts",
     text: "the Storage page shows what the data",
   },
+  { file: "packages/web/src/lib/release-notes-data.ts", text: "One Settings dialog; usage charts" },
 ];
+
+/** The end of a page's name: "Server" isn't "Servers", nor 「服务端」 the start of 「服务端模块请求」. */
+const END = /^(?![\w\u4e00-\u9fff])|^[里中的页内上下与和或并]/;
+const isPage = (text) =>
+  [...PAGES.en, ...PAGES.zh].some(
+    (page) => text.startsWith(page) && END.test(text.slice(page.length)),
+  );
+
+/** "the X page of Settings", the other way round. */
+const PAGE_OF =
+  /([A-Z][\w&]*(?: (?:&|[\w-]+))*) (?:page|section|part|card|tab) (?:of|in) Settings\b/g;
 
 /** The operating system's own settings, which a direction may name. */
 const SYSTEM = /^(Privacy & Security|Notifications|隐私与安全性|通知)/;
@@ -141,30 +159,40 @@ const SYSTEM = /^(Privacy & Security|Notifications|隐私与安全性|通知)/;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const any = (names) => names.map(escape).join("|");
 
-const DIRECTION = /(System |Agent |Project |系统|项目|组织)?(Settings|设置)\s?[›→]\s?(.+)/gi;
+// `¦` stands where bold or a link ends (`marked`).
+const DIRECTION =
+  /(System |Agent |Project |系统|项目|组织)?(?:(?:Settings|(?<=System )settings)¦?(?:\s?[›→]\s?|\s[>/]\s)|设置¦?\s?[›→>]\s?)¦?(.+)/g;
 const NAMED = [
   new RegExp(any([...RETIRED.en, ...RETIRED.zh]), "g"),
-  new RegExp(`\\b(?:${any(RETIRED_WORDS.en)}) (?:settings )?(?:page|card|dialog)\\b`, "gi"),
+  new RegExp(`(?<!& )\\b(?:${any(RETIRED_WORDS.en)}) (?:settings )?(?:page|card|dialog)\\b`, "gi"),
   new RegExp(`(?:${any(RETIRED_WORDS.zh)})[」”]?\\s?(?:设置)?(?:页(?!数)|卡片|弹窗|对话框)`, "g"),
   /\bin Settings\b(?! ?[›→])/g,
+  // Settings is a page of the app, no dialog.
+  /(?<!(?:Project|Agent|Model) )\bSettings dialog\b/g,
+  /(?:系统设置|「设置」)(?:对话框|弹窗)/g,
+  // 「设置里的币种」, but not a model's, a group's or an organization's settings.
+  /(?<!系统|模型|分组|组织|项目|Project |Agent |对话与)设置里的(?!选项\))/g,
   /(?:在|到|去)「?设置」?(?:里|中)/g,
 ];
 
 /** The text without what Markdown adds to it, so that a name in bold or in a link reads as one. */
 const plain = (line) => line.replace(/\*\*|\[|\]\([^)]*\)/g, "");
+/** The same with `¦` where such a name may end. */
+const marked = (line) => line.replace(/\*\*|\]\([^)]*\)/g, "¦").replaceAll("[", "");
 
 /** What a line says wrong, each as the words found. */
 export function faultsOf(line) {
   const text = plain(line);
   const found = [];
-  for (const m of text.matchAll(DIRECTION)) {
-    const [, whose, word, place] = m;
-    if (word !== "设置" && word !== "Settings" && whose === undefined) continue;
-    if (/^(Agent |Project |项目|组织)$/i.test(whose ?? "")) continue;
-    const known = [...PAGES.en, ...PAGES.zh].some((page) => place.startsWith(page));
-    const system = whose !== undefined && SYSTEM.test(place);
-    if (system || (known && whose === undefined)) continue;
-    found.push(m[0].slice(0, 50));
+  for (const [all, whose = "", place] of marked(line).matchAll(DIRECTION)) {
+    if (/^(Agent |Project |项目|组织)$/.test(whose)) continue;
+    if (whose === "" ? isPage(place) : SYSTEM.test(place)) continue;
+    found.push(all.replaceAll("¦", "").slice(0, 50));
+  }
+  for (const m of text.matchAll(PAGE_OF)) {
+    // The words before the name belong to the sentence: "Open the Server page of Settings".
+    const known = PAGES.en.some((page) => m[1] === page || m[1].endsWith(` ${page}`));
+    if (!known) found.push(m[0]);
   }
   for (const named of NAMED) for (const m of text.matchAll(named)) found.push(m[0]);
   return found;
