@@ -123,7 +123,8 @@ export interface ArchivedSessionsResponse {
  * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
  *
  * With `until` (ISO: when the list the ids were chosen from was read), a delete by ids leaves alone
- * the Sessions used since, or in use now, and names them in `kept`.
+ * the Sessions used since, or in use now, and names them in `kept`; one it could not delete is
+ * named in `failed`, and the rest go all the same.
  */
 export type ArchivedSessionsBatch = (
   { sessionIds: string[]; until?: string } | { filter: ArchivedSessionsBatchFilter }
@@ -153,6 +154,8 @@ export interface ArchivedSessionsBatchResponse {
   missing: string[];
   /** A delete by ids with `until` only, when there are any: the Sessions used since, left alone. */
   kept?: string[];
+  /** The same delete, when there are any: the Sessions whose deletion failed, still there. */
+  failed?: string[];
   /**
    * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
    * scratchpads and Traces the OS would not let the server remove (see SessionDeleteResponse).
@@ -184,6 +187,8 @@ export interface ArchivedSessionsDeps {
    * resolves with the entries the OS refused to remove.
    */
   deleteSession(row: SessionRow): Promise<SkippedPath[]>;
+  /** Hears why one Session of a batch could not be deleted, where the batch goes on without it. */
+  deleteFailed(row: SessionRow, err: unknown): void;
   /** A Session's run status: a filter's delete leaves a running one alone. */
   statusOf(sessionId: string): SessionStatus;
   /** Whether a Session is in use now (SessionActivity.sessionInUse): a delete with `until` keeps it. */
@@ -522,6 +527,9 @@ export class ArchivedSessionsService {
    * judged in the same step in which its deletion begins, so no Task can start in between;
    * a filter — a whole group — leaves a running one alone, since nobody named it, and does not
    * count it. A named Session already deleted as another's child counts as done.
+   *
+   * A deletion that fails ends the batch with its error. With `until` the batch goes on instead and
+   * names the Session, so the answer accounts for every id: nobody has to guess how far it came.
    */
   async delete(
     caller: ArchiveCaller,
@@ -532,6 +540,7 @@ export class ArchivedSessionsService {
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
     const kept: string[] = [];
+    const failed: string[] = [];
     let done = 0;
     const skipped: SkippedPath[] = [];
     for (const row of rows) {
@@ -542,7 +551,17 @@ export class ArchivedSessionsService {
           kept.push(current.sessionId);
           continue;
         }
-        skipped.push(...(await this.deps.deleteSession(current)));
+        try {
+          skipped.push(...(await this.deps.deleteSession(current)));
+        } catch (err) {
+          if (until === null) throw err;
+          this.deps.deleteFailed(current, err);
+          // One whose row is gone was deleted, whatever failed after.
+          if (this.deps.sessions.findById(current.sessionId) !== null) {
+            failed.push(current.sessionId);
+            continue;
+          }
+        }
       }
       done += 1;
     }
@@ -550,6 +569,7 @@ export class ArchivedSessionsService {
       done,
       missing,
       ...(kept.length > 0 ? { kept } : {}),
+      ...(failed.length > 0 ? { failed } : {}),
       ...(skipped.length > 0 ? skippedPaths(skipped) : {}),
     };
   }
