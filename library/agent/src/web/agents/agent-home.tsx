@@ -12,6 +12,7 @@ import type {
 } from "@prismshadow/penguin-library-agent/types";
 import {
   Button,
+  Skeleton,
   SettingsHero,
   SettingsHeroActions,
   SettingsHeroDescription,
@@ -82,7 +83,7 @@ export function AgentHome({
   onReset,
 }: {
   data: AgentConfigResponse;
-  /** The list's row: the counts. Absent for a moment on a machine's Agent. */
+  /** The list's row: the counts. Absent until a machine's list is read: no count is shown then. */
   summary: AgentSummary | undefined;
   projectId: string;
   agentId: string;
@@ -103,14 +104,15 @@ export function AgentHome({
   const { config } = data;
   const { currency } = useTheme();
   const machineId = useAgentLocation();
-  const [recent, setRecent] = useState<Conversation[] | null>(null);
+  /** Null until the answer; undefined when there was none, and only the way to them all is shown. */
+  const [recent, setRecent] = useState<Conversation[] | null | undefined>(null);
   const [cost, setCost] = useState<{ cost: number | null; requests: number } | null>(null);
 
   useEffect(() => {
     let on = true;
     readConversations(projectId, agentId, machineId, RECENT)
       .then((sessions) => on && setRecent(sessions))
-      .catch(() => on && setRecent([]));
+      .catch(() => on && setRecent(undefined));
     // The usage of a machine's Agent is that machine's own.
     if (machineId === null)
       api
@@ -122,23 +124,9 @@ export function AgentHome({
     };
   }, [projectId, agentId, machineId]);
 
-  const updates = summary?.pluginUpdates.length ?? 0;
   const thinking = config.model?.thinkingLevel;
-  const row = (
-    tab: string,
-    icon: RowIcon,
-    label: string,
-    value?: ReactNode,
-    description?: ReactNode,
-  ) => (
-    <SettingsLinkRow
-      chevron
-      icon={icon}
-      label={label}
-      value={value}
-      description={description}
-      to={partPath(tab)}
-    />
+  const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
+    <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
   );
 
   return (
@@ -182,7 +170,7 @@ export function AgentHome({
           />
         </SettingsCard>
       )}
-      <SettingsCard title={T.can}>
+      <SettingsCard>
         {row("prompt", FileTextIcon, S.agent.tabPrompt)}
         {row(
           "tools",
@@ -194,13 +182,13 @@ export function AgentHome({
           "plugins",
           BlocksIcon,
           S.agent.tabPlugins,
-          updates > 0 ? S.todo.countUpdates(updates) : undefined,
           summary &&
             T.pluginsHint(
               summary.pluginCount,
               summary.skillCount,
               summary.hookCount,
               summary.workbenchCount,
+              summary.pluginUpdates.length,
             ),
         )}
         {row(
@@ -210,25 +198,27 @@ export function AgentHome({
           T.limitsHint(thinking && S.chat.thinkingLevelNames[thinking], config.maxTurns),
         )}
       </SettingsCard>
-      <SettingsCard title={T.holds}>
+      <SettingsCard>
         {row(
           "memory",
           BrainIcon,
           S.agent.tabMemory,
-          config.memory.enabled ? T.memoryHint(summary?.memoryCount ?? 0) : T.off,
+          config.memory.enabled ? summary && T.memoryHint(summary.memoryCount) : T.off,
         )}
-        {row("vault", KeyRoundIcon, S.agent.tabVault, T.keysHint(summary?.vaultKeyCount ?? 0))}
-      </SettingsCard>
-      <SettingsCard title={T.runs}>
+        {row("vault", KeyRoundIcon, S.agent.tabVault, summary && T.keysHint(summary.vaultKeyCount))}
         {row(
           "schedules",
           AlarmClockIcon,
           S.agent.tabSchedules,
-          T.schedulesHint(summary?.scheduleCount ?? 0),
+          summary && T.schedulesHint(summary.scheduleCount),
         )}
-        {row("api", CodeIcon, S.agent.tabApi, summary?.apiEnabled ? T.on : T.off)}
+        {row("api", CodeIcon, S.agent.tabApi, summary && (summary.apiEnabled ? T.on : T.off))}
       </SettingsCard>
       <SettingsCard title={T.conversations}>
+        {recent === null &&
+          Array.from({ length: RECENT }, (_, i) => (
+            <SettingsRow key={i} label={<Skeleton className="w-40">A</Skeleton>} />
+          ))}
         {recent?.map((session) => (
           <ConversationRow key={session.sessionId} session={session} />
         ))}

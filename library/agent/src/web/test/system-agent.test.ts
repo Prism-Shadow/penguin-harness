@@ -14,9 +14,9 @@
  *   Project's owner is asked to move it to another id, and its card can be deleted as any other;
  *   a member is not asked.
  * - A connected machine's own system Agent is not listed beside this server's Agents.
- * - The system Agent's settings page has only the Overview and Plugins tabs, a deep link to any
- *   other tab included: the overview names it from the dictionary and offers no save or export,
- *   and the Plugins tab lists the system apps the viewer sees, read-only, each with its own icon
+ * - The system Agent's own page leads to its plugins and system apps only, and a link to any other
+ *   part lands on it: it names the Agent from the dictionary and offers no edit, save or export,
+ *   and the Plugins part lists the system apps the viewer sees, read-only, each with its own icon
  *   (one thing, one icon: owner 2026-12-24) and opening its page:
  *   Machines is available to administrators.
  * - The plugin market's install guide offers neither this server's system Agent nor a
@@ -212,7 +212,10 @@ describe("the system Agent's settings page", () => {
       pages: SYSTEM_APP_PAGES,
       extra: [{ path: "/models", element: h("p", null, "Models page") }],
     });
-    await waitFor(() => hasButton(en.agent.tabOverview));
+    await waitFor(
+      () => document.querySelector('main a[href="/agents"], a[href="/agents"]') !== null,
+    );
+    await waitFor(() => document.querySelector('[data-slot="settings-hero"]') !== null);
     return router;
   }
 
@@ -224,20 +227,12 @@ describe("the system Agent's settings page", () => {
       ),
     ].map((row) => row.textContent!.replace(/Open$/, ""));
 
-  it("has only the Overview and Plugins tabs, and a deep link to another lands on the overview", async () => {
+  it("leads to its plugins and system apps only, and a link to another part lands on its own page", async () => {
     await openSystemPage("tools");
-    expect(hasButton(en.agent.tabPlugins)).toBe(true);
-    for (const gone of [
-      en.agent.tabPrompt,
-      en.agent.tabRuntime,
-      en.agent.tabTools,
-      en.agent.tabMemory,
-      en.agent.tabVault,
-      en.agent.tabSchedules,
-      en.agent.tabApi,
-    ]) {
-      expect(hasButton(gone)).toBe(false);
-    }
+    const parts = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="tab="]')].map((a) =>
+      new URL(a.href).searchParams.get("tab"),
+    );
+    expect(parts).toEqual(["plugins", "workbenches"]);
     expect(document.body.textContent).toContain(en.agent.systemDescription);
   });
 
@@ -246,7 +241,12 @@ describe("the system Agent's settings page", () => {
     expect(document.body.textContent).toContain(en.agent.systemName);
     expect(document.body.textContent).not.toContain("Helps");
     expect(document.querySelector("input, textarea, select")).toBeNull();
-    for (const gone of [en.common.save, en.agent.exportOpen, en.agent.resetConfigAction]) {
+    for (const gone of [
+      en.common.save,
+      en.agent.exportOpen,
+      en.agent.home.edit,
+      en.agent.home.resetAction,
+    ]) {
       expect(hasButton(gone)).toBe(false);
     }
   });

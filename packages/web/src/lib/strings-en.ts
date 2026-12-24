@@ -2949,22 +2949,21 @@ export const en: Strings = {
     /** The Agent's own page: a row a part, each with how it stands. */
     home: {
       edit: "Edit profile",
-      editTitle: "Edit profile",
       updateTitle: "New default configuration",
       updateHint: (from: string | null, to: string): string =>
         `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
       update: "Update",
       updated: "Default configuration updated",
       keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
-      can: "Abilities",
       toolsHint: (n: number, mcp: number): string =>
-        `${n}${mcp > 0 ? `, ${mcp} MCP ${mcp === 1 ? "server" : "servers"}` : ""}`,
-      pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP ${mcp === 1 ? "server" : "servers"}` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
-          p === undefined ? "" : `${p} plugins`,
-          `${s} Skills`,
-          h > 0 ? `${h} hook packages` : "",
-          w > 0 ? `${w} workbenches` : "",
+          p === undefined ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
+          `${s} ${s === 1 ? "Skill" : "Skills"}`,
+          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
+          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
         ]
           .filter(Boolean)
           .join(", "),
@@ -2975,11 +2974,9 @@ export const en: Strings = {
         ]
           .filter(Boolean)
           .join(", "),
-      holds: "Memory and keys",
       memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       off: "Off",
       keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
-      runs: "Automatic runs and access",
       schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       on: "On",
       allConversations: "All conversations",
@@ -4855,7 +4852,7 @@ export const en: Strings = {
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
       `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
-    mcpSetUpWhere: "set it in the Vault tab",
+    mcpSetUpWhere: "set it under Keys",
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>

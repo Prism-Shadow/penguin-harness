@@ -52,18 +52,18 @@ export function SystemAgentOverview({
         <SettingsHeroTitle>{S.agent.systemName}</SettingsHeroTitle>
         <SettingsHeroDescription>{S.agent.systemDescription}</SettingsHeroDescription>
       </SettingsHero>
-      <SettingsCard title={T.can}>
+      <SettingsCard>
         <SettingsLinkRow
           icon={BlocksIcon}
           label={S.agent.tabPlugins}
-          description={summary && T.pluginsHint(summary.pluginCount, summary.skillCount, 0, 0)}
+          value={summary && T.pluginsHint(summary.pluginCount, summary.skillCount, 0, 0, 0)}
           to={partPath("plugins")}
           chevron
         />
         <SettingsLinkRow
           icon={AppWindowIcon}
           label={S.agentPlugins.subPages.workbenches}
-          description={S.agent.systemAppCount(apps)}
+          value={S.agent.systemAppCount(apps)}
           to={partPath("workbenches")}
           chevron
         />

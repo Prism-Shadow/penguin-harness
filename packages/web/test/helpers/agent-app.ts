@@ -146,6 +146,7 @@ import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider } from "../../src/state/sessions";
+import { ThemeProvider } from "../../src/state/theme";
 import { NavigationGuard } from "../../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";
 import { PagesContext } from "../../src/lib/web-app-pages";
@@ -1691,14 +1692,18 @@ export async function mountAgentApp(
       LocaleProvider,
       null,
       h(
-        AuthProvider,
+        ThemeProvider,
         null,
         h(
-          PagesContext.Provider,
-          { value: table },
-          h(BackgroundProvider, null, h(RouterProvider, { router })),
+          AuthProvider,
+          null,
+          h(
+            PagesContext.Provider,
+            { value: table },
+            h(BackgroundProvider, null, h(RouterProvider, { router })),
+          ),
+          h(UnsavedPrompt),
         ),
-        h(UnsavedPrompt),
       ),
     ),
   );

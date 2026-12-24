@@ -1,54 +1,28 @@
 /**
- * Agent settings page: nine tabs —
- * Overview (avatar field, name/description form + two ruled sections in the skills import modal's
- * family: Agent State — State version, export / replace from file and the copyable State
- * path — and Kernel — the defaults generation with its update / restore-defaults
- * actions), System Prompt (AGENTS.md and system_prompt editors + placeholder
- * reference), Runtime (max_turns, model.*, compaction.*), Tools (editable built-in
- * tools table + the MCP Server form, mcp-servers-section.tsx), Plugins (plugins-tab.tsx: four
- * sub-pages — the Agent's plugins, its Skills, its hook packages and its workbenches),
- * Memory (memory-tab.tsx), Vault (vault-tab.tsx), Schedule (schedules-tab.tsx), API (api-tab.tsx:
- * the Agent's public API, kept by this server). The system Agent's page has only a read-only
- * Overview and the Plugins tab's system apps (system-agent-settings.tsx).
- * Save = PUT config (sends only the changed keys; YAML comments are preserved
- * server-side).
+ * An Agent's page. Its own page (`?tab=overview`, or none) is about the Agent and leads to its parts
+ * (agent-home.tsx); a part is a value of the same `?tab=` key: Instructions (`prompt`), Tools,
+ * Plugins with its sub-pages (plugins-tab.tsx: `plugins`, `skills`, `hooks`, `workbenches`), Runtime,
+ * Memory, Keys (`vault`), Schedules, API and its conversations. The trail in the top bar leads back.
+ * The system Agent has only its own page and the Plugins part (system-agent-settings.tsx).
  *
- * Every form tab follows the settings commit model: its typed fields are a draft
- * (`useFormDraft`) that only Save writes, Save is live while the draft changed and checks it
- * when pressed (the kit's Forms pattern: each error under its field, the caret on the first),
- * and Reset puts the stored values back. The open tab lives in `?tab=` alone, so a tab
- * switch, Back, a sidebar link and the browser's back button are all navigations that the
- * app's leave guard holds while a tab has unsaved edits. Switches write at once, alone — the
- * tools table's `call_description` included. A replace from file asks before it replaces the
- * Agent State.
+ * The open part lives in the address alone, so going to one, Back, a sidebar link and the browser's
+ * back button are all navigations, which the app's leave guard holds while a part has unsaved
+ * edits. A typed form is a draft that only its Save writes; a lone switch or choice writes at once.
+ * A write sends only the changed keys, and the server keeps the file's comments.
  *
  * A machine's Agent has the same page at `?machine=<id>` (lib/agent-location.ts): every read and
- * write goes to that machine, which the page hands every tab through `AgentLocationContext`.
+ * write goes to that machine, which the page hands every part through `AgentLocationContext`.
  * While the machine cannot be asked, the page says why instead of showing anything stale.
- *
- * The header leads with the Agent's avatar — its own picture, or the default — and only shows it:
- * the Overview tab's first field changes it (agent-avatar-field.tsx), saved on its own the moment
- * a crop is confirmed rather than with the tab's Save.
  */
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type {
-  AgentConfigDto,
   AgentConfigResponse,
   AgentSummary,
   AgentConfigUpdateRequest,
   AgentKernelUpdateResponse,
 } from "@prismshadow/penguin-library-agent/types";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 
 import {
   Breadcrumb,
@@ -57,28 +31,15 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   SettingsHero,
   SettingsHeroTitle,
   Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  Input,
   PageHeader,
   PageHeaderContent,
   PageHeaderDescription,
   PageHeaderTitle,
   Skeleton,
   Spinner,
-  Textarea,
-  cn,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -86,8 +47,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@prismshadow/penguin-kit";
-import { ArrowLeftIcon, BotOffIcon } from "lucide-react";
-import { toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { BotOffIcon } from "lucide-react";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -111,17 +72,19 @@ import {
   remoteAgentsEmpty,
   publishMachineAgentsChanged,
   readMachineAgents,
+  useHeldMachineAgents,
   useAgentAvatarSrc,
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import { prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
-import { AgentAvatarField } from "./agent-avatar-field";
+
 import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
 
 import { PluginsTab } from "./plugins-tab";
 
 import { AgentConversations } from "./agent-conversations";
+import { AgentProfileDialog } from "./agent-profile-dialog";
 import { AgentHome } from "./agent-home";
 import { AgentInstructions } from "./agent-instructions";
 import { AgentRuntime } from "./agent-runtime";
@@ -218,8 +181,11 @@ export function AgentSettingsPage() {
   const pageScope = scopeKey(projectId, agentId, machineId);
   const [dataRead, setDataRead] = useState<Scoped<AgentConfigResponse> | null>(null);
   const data = scopedValue(dataRead, pageScope);
-  /** What this server's list says of the Agent, for the header and the tabs until the config is read. */
-  const listed = machineId === null ? agents.find((a) => a.agentId === agentId) : undefined;
+  const onMachines = useHeldMachineAgents(projectId);
+  /** What the list of the Agent's server says of it: its counts, and its name until the config is read. */
+  const listed = (machineId === null ? agents : onMachines.get(machineId))?.find(
+    (a) => a.agentId === agentId,
+  );
   /** The system Agent has only its read-only overview and its system apps (system-agent-settings.tsx). */
   const system = (data?.config ?? listed)?.system === true;
   const tabs = system ? TABS.filter((t) => t.key === "overview" || t.key === "plugins") : TABS;
@@ -345,10 +311,9 @@ export function AgentSettingsPage() {
   }, [load, reloadAgents]);
 
   /**
-   * Kernel update succeeded: refresh in place (keepStale keeps the Overview mounted so its
-   * kept-fields report stays visible; the other tabs re-seed on their next mount) and reload
-   * the list for its outdated markers. The toast comes from the Overview tab, which holds
-   * the merge report.
+   * The update of the default configuration landed: refresh in place (keepStale keeps the Agent's own
+   * page mounted, which holds the list of parts the update left alone) and reload the list for its
+   * update marks.
    */
   const onKernelUpdated = useCallback(() => {
     void load({ keepStale: true });
@@ -421,7 +386,8 @@ export function AgentSettingsPage() {
       <div ref={top} tabIndex={-1} className="outline-none">
         <PageHeader>
           <PageHeaderContent>
-            <PageHeaderTitle>
+            {/* The trail; the page's heading is the title under it. */}
+            <PageHeaderTitle render={<div />}>
               <Breadcrumb>
                 <BreadcrumbList>
                   <BreadcrumbItem>
@@ -450,12 +416,17 @@ export function AgentSettingsPage() {
                 </BreadcrumbList>
               </Breadcrumb>
             </PageHeaderTitle>
+            {machineLabel !== null && (
+              <PageHeaderDescription>{S.chat.machineTag(machineLabel)}</PageHeaderDescription>
+            )}
           </PageHeaderContent>
         </PageHeader>
-        {part !== null && (
+        {part !== null ? (
           <SettingsHero className="pb-1">
             <SettingsHeroTitle>{part}</SettingsHeroTitle>
           </SettingsHero>
+        ) : (
+          data === null && <h1 className="sr-only">{title}</h1>
         )}
       </div>
       {content}
@@ -515,9 +486,6 @@ export function AgentSettingsPage() {
   return frame(
     unknown ? unnamed : name,
     <>
-      {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
-          from the Agents list has to cross the tab strip to reach it: the Overview tab says there
-          is an update, and which in its name for screen readers. */}
       <div className="flex flex-col gap-4">
         {!data || !projectId ? (
           <Loading>
@@ -599,93 +567,6 @@ export function AgentSettingsPage() {
 /** The page's config write: the stored config on success, null once a refusal has been toasted. */
 type SaveFn = (update: AgentConfigUpdateRequest) => Promise<AgentConfigResponse | null>;
 
-/**
- * A labelled text field of a form tab: the label (with its "?" when there is something to
- * ask), the box, and under it the error once there is one, else the hint.
- */
-function TextField({
-  label,
-  info,
-  hint,
-  error,
-  value,
-  onChange,
-  mono = false,
-  numeric = false,
-  disabled = false,
-}: {
-  label: string;
-  info?: string;
-  hint?: string;
-  error?: string | undefined;
-  value: string;
-  onChange: (value: string) => void;
-  mono?: boolean;
-  numeric?: boolean;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  const under = `${id}-under`;
-  const invalid = error !== undefined;
-  return (
-    <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} info={info}>
-        {label}
-      </FieldLabel>
-      <Input
-        id={id}
-        value={value}
-        disabled={disabled}
-        aria-invalid={invalid || undefined}
-        {...(invalid || hint !== undefined ? { "aria-describedby": under } : {})}
-        {...(numeric ? { inputMode: "numeric" as const } : {})}
-        className={cn(mono && "font-mono", numeric && "tabular-nums")}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {invalid ? (
-        <FieldError id={under}>{error}</FieldError>
-      ) : (
-        hint !== undefined && <FieldDescription id={under}>{hint}</FieldDescription>
-      )}
-    </Field>
-  );
-}
-
-/** Runs one tab save with its busy flag, adopting the stored answer when there is one. */
-async function saveWith(
-  setBusy: (busy: boolean) => void,
-  run: () => Promise<AgentConfigResponse | null>,
-  adopt: (res: AgentConfigResponse) => void,
-): Promise<void> {
-  setBusy(true);
-  try {
-    const res = await run();
-    if (res !== null) adopt(res);
-  } finally {
-    setBusy(false);
-  }
-}
-
-interface OverviewDraft {
-  name: string;
-  description: string;
-  author: AgentAuthor;
-}
-
-const overviewDraftOf = (config: AgentConfigDto): OverviewDraft => ({
-  name: config.name ?? "",
-  description: config.description ?? "",
-  // An older server reports no author; its Agents read as made by a person.
-  author: config.author ?? "user",
-});
-
-/** What Save sends: the two text fields trimmed. */
-const trimOverview = (draft: OverviewDraft): OverviewDraft => ({
-  ...draft,
-  name: draft.name.trim(),
-  description: draft.description.trim(),
-});
-
 function OverviewTab({
   data,
   summary,
@@ -717,8 +598,6 @@ function OverviewTab({
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   const machineId = useAgentLocation();
-  const form = useFormDraft(overviewDraftOf(data.config), { normalize: trimOverview });
-  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -726,7 +605,7 @@ function OverviewTab({
   const [resetting, setResetting] = useState(false);
   const [kernelOpen, setKernelOpen] = useState(false);
   const [kernelUpdating, setKernelUpdating] = useState(false);
-  /** Last kernel update's merge report (kept fields listed under the section until the next full reload). */
+  /** What the last update answered: the parts it left alone are listed until the next full reload. */
   const [kernelResult, setKernelResult] = useState<AgentKernelUpdateResponse | null>(null);
 
   const runReset = async () => {
@@ -759,21 +638,6 @@ function OverviewTab({
     }
   };
 
-  /** Sends the trimmed fields that differ from the stored ones. */
-  const submit = () => {
-    const draft = trimOverview(form.draft);
-    const stored = trimOverview(form.baseline);
-    const config: NonNullable<AgentConfigUpdateRequest["config"]> = {};
-    if (draft.name !== stored.name) config.name = draft.name;
-    if (draft.description !== stored.description) config.description = draft.description;
-    if (draft.author !== stored.author) config.author = draft.author;
-    void saveWith(
-      setSaving,
-      () => onSave({ config }),
-      (res) => form.adopt(overviewDraftOf(res.config)),
-    );
-  };
-
   return (
     <div className="flex flex-col gap-6">
       {projectId && (
@@ -795,46 +659,21 @@ function OverviewTab({
           onReset={() => setResetOpen(true)}
         />
       )}
-      <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{S.agent.home.editTitle}</DialogTitle>
-          </DialogHeader>
-          {projectId && (
-            <AgentAvatarField
-              projectId={projectId}
-              agentId={agentId}
-              machineId={machineId}
-              picture={picture}
-              onChanged={onAvatarChanged}
-            />
-          )}
-          <FieldGroup className="gap-4">
-            <TextField
-              label={S.common.name}
-              value={form.draft.name}
-              onChange={(name) => form.patch({ name })}
-            />
-            <Field>
-              <FieldLabel htmlFor={`${agentId}-description`}>{S.agent.description}</FieldLabel>
-              <Textarea
-                id={`${agentId}-description`}
-                rows={3}
-                value={form.draft.description}
-                onChange={(e) => form.patch({ description: e.target.value })}
-              />
-            </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(false)}>
-              {S.common.cancel}
-            </Button>
-            <Button disabled={!form.dirty || saving} onClick={submit}>
-              {S.common.save}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DialogPresence when={projectId && editing ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentProfileDialog
+            {...presence}
+            config={data.config}
+            projectId={projectId}
+            agentId={agentId}
+            machineId={machineId}
+            picture={picture}
+            onAvatarChanged={onAvatarChanged}
+            onSave={onSave}
+            onClose={() => setEditing(false)}
+          />
+        )}
+      </DialogPresence>
 
       <DialogPresence when={projectId && exportOpen ? projectId : null}>
         {(projectId, presence) => (

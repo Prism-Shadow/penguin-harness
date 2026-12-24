@@ -2832,7 +2832,7 @@ export const zh = {
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
-    /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
+    /** The author select under Advanced: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
     authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
@@ -3175,22 +3175,21 @@ export const zh = {
     /** The Agent's own page: a row a part, each with how it stands. */
     home: {
       edit: "编辑资料",
-      editTitle: "编辑资料",
       updateTitle: "默认配置有新版本",
       updateHint: (from: string | null, to: string): string =>
         `${from ?? "很早的版本"} 更新到 ${to}；你改过的部分保持不变。`,
       update: "更新",
       updated: "默认配置已更新",
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
-      can: "能力",
       toolsHint: (n: number, mcp: number): string =>
-        `${n} 个${mcp > 0 ? `，${mcp} 个 MCP Server` : ""}`,
-      pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP Server` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
           p === undefined ? "" : `${p} 个插件`,
           `${s} 个技能`,
           h > 0 ? `${h} 个钩子包` : "",
           w > 0 ? `${w} 个工作台` : "",
+          u > 0 ? `${u} 个更新` : "",
         ]
           .filter(Boolean)
           .join("、"),
@@ -3201,11 +3200,9 @@ export const zh = {
         ]
           .filter(Boolean)
           .join("，"),
-      holds: "记忆与密钥",
       memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
       off: "已关闭",
       keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
-      runs: "自动运行与外部访问",
       schedulesHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
       on: "已开启",
       allConversations: "全部对话",
@@ -5089,7 +5086,7 @@ export const zh = {
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
-    mcpSetUpWhere: "在「密钥保险柜」中填写",
+    mcpSetUpWhere: "在「密钥」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
     mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,

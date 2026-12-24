@@ -40,10 +40,42 @@ import {
 
 export type SaveConfig = (update: AgentConfigUpdateRequest) => Promise<AgentConfigResponse | null>;
 
-/** One card's form over the stored config: its draft, and its Save, which sends only what differs. */
-function useRuntimeForm(data: AgentConfigResponse, onSave: SaveConfig) {
-  const form = useFormDraft(runtimeDraftOf(data.config), { normalize: normalizeRuntime });
-  const errors = runtimeErrors(form.draft, form.baseline);
+/** What each card holds: its Save answers for these alone. */
+const TASK_FIELDS = ["maxTurns", "maxTokens", "timeoutMs", "thinkingLevel"] as const;
+const CONTEXT_FIELDS = [
+  "maxContextLength",
+  "maxSessionTurns",
+  "mode",
+  "maxRounds",
+  "prompt",
+  "reminder",
+  "handoffNote",
+] as const;
+
+/** `from` with only `fields` of `draft` laid over it. */
+const withFields = (
+  from: RuntimeDraft,
+  draft: RuntimeDraft,
+  fields: readonly (keyof RuntimeDraft)[],
+): RuntimeDraft => ({ ...from, ...Object.fromEntries(fields.map((f) => [f, draft[f]])) });
+
+const NOTHING = runtimeDraftOf({} as AgentConfigResponse["config"]);
+
+/**
+ * One card's form over the stored config: its draft, and its Save, which sends only what differs in
+ * the card's own fields. The other card may have saved since this draft was begun, so what the draft
+ * holds of the other's fields is old and never read.
+ */
+function useRuntimeForm(
+  data: AgentConfigResponse,
+  onSave: SaveConfig,
+  fields: readonly (keyof RuntimeDraft)[],
+) {
+  const form = useFormDraft(runtimeDraftOf(data.config), {
+    normalize: (draft) => normalizeRuntime(withFields(NOTHING, draft, fields)),
+  });
+  const own = withFields(form.baseline, form.draft, fields);
+  const errors = runtimeErrors(own, form.baseline);
   const [busy, setBusy] = useState(false);
   // Checked on Save; after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
@@ -64,7 +96,7 @@ function useRuntimeForm(data: AgentConfigResponse, onSave: SaveConfig) {
     }
     setBusy(true);
     try {
-      const res = await onSave({ config: runtimeUpdateOf(form.draft, form.baseline) });
+      const res = await onSave({ config: runtimeUpdateOf(own, form.baseline) });
       if (res !== null) form.adopt(runtimeDraftOf(res.config));
     } finally {
       setBusy(false);
@@ -105,7 +137,7 @@ function NumberRow({
   return (
     <SettingsRow label={label} labelFor={id} description={description} error={error}>
       {(describedBy) => (
-        <div data-field>
+        <div data-field className="w-32 max-w-full @max-lg:w-full">
           <Input
             id={id}
             inputMode="numeric"
@@ -143,8 +175,8 @@ export function AgentRuntime({
     };
   }, [projectId, machineId]);
   const { model, compaction } = data.config;
-  const task = useRuntimeForm(data, onSave);
-  const context = useRuntimeForm(data, onSave);
+  const task = useRuntimeForm(data, onSave, TASK_FIELDS);
+  const context = useRuntimeForm(data, onSave, CONTEXT_FIELDS);
   return (
     <div className="flex flex-col gap-6">
       <div ref={task.card}>

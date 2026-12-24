@@ -35,7 +35,8 @@ function TextCard({
   update,
   onSave,
 }: {
-  title: string;
+  /** None where the fold around the card says it. */
+  title?: string;
   label: string;
   rows: number;
   tokens?: readonly string[];
@@ -107,7 +108,6 @@ export function AgentInstructions({
         holds={T.systemPromptHolds}
       >
         <TextCard
-          title={S.agent.systemPrompt}
           label={T.systemPromptLabel}
           rows={12}
           tokens={S.agent.placeholders.map(([token]) => token)}
