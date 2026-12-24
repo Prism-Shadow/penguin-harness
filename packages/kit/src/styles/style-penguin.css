@@ -6389,7 +6389,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply rounded-lg;
+    @apply rounded-lg object-cover;
   }
 
   .pk-image-variant-default {
@@ -6400,8 +6400,9 @@
     @apply bg-muted border;
   }
 
+  /* The fit is said on the frame: `object-contain` there shows the picture whole. */
   .pk-image-img {
-    @apply object-cover;
+    object-fit: inherit;
   }
 
   .pk-image[data-state='loading'] {

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/scroll-area#api-reference
 ---
 
-{/* en: sha256:cd3e68e98a1f */}
+{/* en: sha256:5c735ed114c5 */}
 
 <ComponentPreview
   name="scroll-area-demo"
@@ -51,7 +51,7 @@ ScrollArea
 
 加上 `scroll-fade`，只在内容还能继续滚动的边缘渐隐。
 
-把它加在真正滚动的元素上。对 `ScrollArea` 来说，那是视口：在 `ScrollArea` 上加 `*:data-[slot=scroll-area-viewport]:scroll-fade`。
+把它加在真正滚动的元素上。`ScrollArea` 用自己的 `fade` 属性。
 
 在菜单、对话框或侧边面板里，改用 `scroll-hint-b`。下方还有内容时，它让最后几行渐隐到背景色里，而且不会像 `scroll-fade` 那样裁掉阴影或打开动画。
 
@@ -96,4 +96,8 @@ ScrollArea
 
 ## API 参考 \{#api-reference\}
 
-见 [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) 文档。
+见 [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) 文档。`ScrollArea` 多一个属性：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `fade` | `boolean` | `false` | 在内容还能继续滚动的边缘渐隐。 |
