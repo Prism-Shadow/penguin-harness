@@ -281,6 +281,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
+- **Unsaved Changes** ([unsaved-changes](references/forms.md#unsaved-changes)): A form’s draft beside its stored value, and one question before the edits are lost.
 
 ### Data display
 

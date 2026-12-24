@@ -481,9 +481,9 @@ function ArchiveGroup({
   );
   return (
     <section>
-      {/* The head stays at the top of the list while its rows scroll: the page's own colour, over the
-          list's side insets, with the rule the rows pass under. Over a wallpaper it
-          is clear like the page, so it goes with its rows rather than over them. */}
+      {/* The head stays at the top of the list while its rows scroll, in the page's
+          own colour over the list's side insets, with the rule the rows pass under. Over a
+          wallpaper it is clear like the page, so it goes with its rows rather than over them. */}
       <div
         data-slot="archived-group-head"
         className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-background px-1 py-1.5"

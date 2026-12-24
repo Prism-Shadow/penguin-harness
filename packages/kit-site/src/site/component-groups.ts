@@ -34,6 +34,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "color-picker",
       "rating",
       "file-upload",
+      "unsaved-changes",
     ],
   },
   {

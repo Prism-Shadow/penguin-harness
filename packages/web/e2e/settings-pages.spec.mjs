@@ -12,9 +12,12 @@
  * - Given a storage cleanup, it has an address of its own: a link opens it, back returns to the
  *   Storage part where it was scrolled, and forward to the choice as it was made.
  * - Given any page, no list has a coloured drawing beside line icons in grey tiles.
+ * - Given any page opened by its address, whatever the order of the server's answers, no row that
+ *   was on screen moves up or down, or goes away.
  * - Given Settings reloaded, Esc still returns to the page it was opened from.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { mixedIconLists } from "./one-icon-kind.mjs";
 import { BACKEND, withSandboxBackend } from "./sandbox-backend.mjs";
@@ -245,3 +248,74 @@ test("every list has one kind of icon", async ({ page }) => {
   // The pages were drawn when they were looked at.
   expect(marks).toBeGreaterThan(30);
 });
+
+/**
+ * Notes, in every frame, each heading and row that has moved up or down since it was first seen, or
+ * gone. Counted from the page's title: a notice over the whole app moves that along.
+ */
+function watchRows() {
+  const NAMES = ["inset-group-label", "item-title", "fold-trigger"]
+    .map((slot) => `[data-settings-page] [data-slot="${slot}"]`)
+    .join(", ");
+  const known = new Map();
+  window.__rows = { seen: 0, faults: [] };
+  const look = () => {
+    const now = new Map();
+    const title = document.querySelector("[data-settings-page] h1")?.getBoundingClientRect().top;
+    for (const el of document.querySelectorAll(NAMES)) {
+      if (!el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true })) continue;
+      const name = el.textContent.trim().slice(0, 40);
+      let key = name;
+      for (let n = 2; now.has(key); n += 1) key = `${name} (${n})`;
+      now.set(key, el.getBoundingClientRect().top - (title ?? 0));
+    }
+    for (const [key, top] of known) {
+      const next = now.get(key);
+      if (next === undefined) window.__rows.faults.push(`${key} went away`);
+      else if (Math.abs(next - top) > 1)
+        window.__rows.faults.push(`${key} moved by ${Math.round(next - top)}`);
+      if (next === undefined) known.delete(key);
+    }
+    for (const [key, top] of now) known.set(key, top);
+    window.__rows.seen = known.size;
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
+for (const late of ["nothing", "the list of Projects"])
+  test(`no row moves or goes away on a page opened by its address, with ${late} late`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    // Tall enough for every row, so what a page draws below is judged too.
+    await page.setViewportSize({ width: 1280, height: 5000 });
+    let release = () => undefined;
+    let held = Promise.resolve();
+    const socket = await watchSocket(page);
+    socket.answerLate(
+      (call) => call.method === "GET" && call.path.split("?")[0] === "/api/projects",
+      () => held,
+    );
+    const open = async (path) => {
+      await page.goto(`${BASE}/settings/${path}`);
+      await expect(titleOf(page)).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => document.fonts.ready);
+    };
+    // A first visit fetches the fonts; from then on they are there when the page is drawn.
+    for (const path of PAGES) await open(path);
+    await page.addInitScript(watchRows);
+    const faults = [];
+    for (const path of PAGES) {
+      if (late !== "nothing") held = new Promise((resolve) => (release = resolve));
+      await open(path);
+      await page.waitForTimeout(700);
+      release();
+      await page.waitForTimeout(700);
+      const rows = await page.evaluate(() => window.__rows);
+      expect(rows.seen, path).toBeGreaterThan(0);
+      faults.push(...rows.faults.map((fault) => `${path}: ${fault}`));
+    }
+    expect(faults).toEqual([]);
+  });

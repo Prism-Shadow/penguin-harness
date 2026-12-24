@@ -4,8 +4,7 @@
  * everyone else reads what holds for them, and keeps what is theirs (their browser, their paired
  * Chromes). A sandbox backend's options are a sub-page (`access/<package>`).
  */
-import { useState, type ReactNode } from "react";
-import { cn } from "@prismshadow/penguin-kit";
+import { useState } from "react";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import {
   SandboxBackends,
@@ -15,6 +14,7 @@ import {
   usePluginPages,
 } from "../../plugins-pages";
 import { ConfigMachinePicker, SettingsUnread } from "../../plugins-section";
+import { Arriving } from "../arriving";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
@@ -36,25 +36,13 @@ export function AccessPage(props: PageProps) {
   return props.model.viewer.isAdmin ? <AdminAccess {...props} /> : <MemberAccess {...props} />;
 }
 
-/**
- * What follows the first card. Only the answer says how tall that card is (its notes, its columns),
- * so the rest shows once it is there: nothing under it moves away from a pointer. A link to one of
- * these rows waits for that too (`data-arriving`, settings-anchor.ts).
- */
-function AfterStart({ waits, children }: { waits: boolean; children: ReactNode }) {
-  return (
-    <div data-arriving={waits || undefined} className={cn("contents", waits && "invisible")}>
-      {children}
-    </div>
-  );
-}
-
 function AdminAccess({ machine, model }: PageProps) {
   const { pages, retry } = usePluginPages(model);
   /** The fold's room for the sandbox's own settings, which are read and saved with the cards above. */
   const [fold, setFold] = useState<HTMLElement | null>(null);
   /** The backends the settings already name with a link to their page. */
   const [named, setNamed] = useState<readonly string[]>([]);
+  /** The first card's height isn't known yet (its notes, its columns). */
   const [waits, setWaits] = useState(false);
   return (
     <PermissionGuard>
@@ -66,14 +54,14 @@ function AdminAccess({ machine, model }: PageProps) {
           <AccessSettings group={group} fold={fold} onNamed={setNamed} onWait={setWaits} />
         )}
       />
-      <AfterStart waits={waits}>
+      <Arriving waits={waits}>
         <ContributedPart page="access" name="browserAccess" model={model} />
         <ContributedPart page="access" name="chromeExtension" model={model} />
         <SettingsFold id="access-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
           <div ref={setFold} className="contents" />
           <SandboxBackends pages={sandboxBackends(pages).filter((p) => !named.includes(p.key))} />
         </SettingsFold>
-      </AfterStart>
+      </Arriving>
     </PermissionGuard>
   );
 }
@@ -109,9 +97,9 @@ function MemberAccess({ model }: PageProps) {
       {read.state === "ready" && (
         <StartCard defaults={read.defaults} projectName={project?.name ?? ""} editing={null} />
       )}
-      <AfterStart waits={waits}>
+      <Arriving waits={waits}>
         <ContributedPart page="access" name="browserAccess" model={model} />
-      </AfterStart>
+      </Arriving>
     </>
   );
 }
