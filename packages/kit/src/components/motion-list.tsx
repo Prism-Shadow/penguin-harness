@@ -180,10 +180,17 @@ function MotionItem({ render, className, children, fadeIn = true, layoutDependen
   const fallback = useListTransitions(listed == null)
   const t = listed ?? fallback
   // In a still list the row is told that nothing changed: `motion` would measure it twice, only to
-  // put it in its new place in no time. The next change that is shown is measured from there.
-  const shown = React.useRef(layoutDependency)
+  // put it in its new place in no time. `told` is what it was told last. The next change that is
+  // shown is measured from there, also one that brings back the rows `motion` last heard of: it is
+  // told of an object of its own then.
+  const told = React.useRef({ of: layoutDependency, as: layoutDependency, missed: false })
+  let as = layoutDependency
+  if (t === still) as = told.current.as ?? "still"
+  else if (told.current.missed) as = { of: layoutDependency }
+  else if (layoutDependency === told.current.of) as = told.current.as
   React.useLayoutEffect(() => {
-    if (t !== still) shown.current = layoutDependency
+    if (t !== still) told.current = { of: layoutDependency, as, missed: false }
+    else if (layoutDependency !== told.current.of) told.current.missed = true
   })
   const element = render ?? <div />
   const Comp = motionOf(element.type as React.ElementType)
@@ -195,7 +202,7 @@ function MotionItem({ render, className, children, fadeIn = true, layoutDependen
       data-slot={(own as Record<string, unknown>)["data-slot"] ?? "motion-item"}
       className={cn(own.className, className)}
       layout="position"
-      layoutDependency={t === still ? (shown.current ?? "still") : layoutDependency}
+      layoutDependency={as}
       initial={fadeIn ? { opacity: 0 } : false}
       animate={{ opacity: 1, transition: t.enter }}
       exit={{ opacity: 0, transition: t.exit }}

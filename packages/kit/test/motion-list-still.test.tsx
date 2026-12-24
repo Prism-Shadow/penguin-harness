@@ -16,11 +16,12 @@ let host: HTMLElement
 let root: ReturnType<typeof createRoot>
 
 beforeEach(() => {
-  // Each row stands under those before it.
+  // Each row stands under those before it. A leaving one is lifted out of the flow.
   HTMLElement.prototype.getBoundingClientRect = function () {
     if (!this.dataset.row) return original.call(this)
     measured(this.dataset.row)
-    const top = Array.from(this.parentElement!.children).indexOf(this) * HEIGHT
+    const rows = Array.from(this.parentElement!.children) as HTMLElement[]
+    const top = rows.filter((row) => row === this || !row.dataset.motionPopId).indexOf(this) * HEIGHT
     return new DOMRect(0, top, 100, HEIGHT)
   }
   globalThis.DOMRect ??= class {
@@ -58,12 +59,22 @@ const show = (rows: string[], animate: boolean) =>
       <ul>
         <MotionList animate={animate}>
           {rows.map((row) => (
-            <MotionItem key={row} data-row={row} layoutDependency={rows.join()} render={<li />} />
+            // `motion` lifts out only what has a size.
+            <MotionItem
+              key={row}
+              data-row={row}
+              layoutDependency={rows.join()}
+              render={<li />}
+              style={{ width: 100, height: HEIGHT }}
+            />
           ))}
         </MotionList>
       </ul>,
     )
   })
+/** How far down from its place a row shows, on its way there. On a busy machine it has set out by now. */
+const shift = (row: string) =>
+  parseFloat(host.querySelector<HTMLElement>(`[data-row="${row}"]`)!.style.transform.split(",")[1] ?? "0")
 const settle = () => act(() => new Promise((done) => setTimeout(done, 200)))
 
 it("measures no row of a still list, and all of them once it moves again", async () => {
@@ -85,5 +96,23 @@ it("measures no row of a still list, and all of them once it moves again", async
 
   await show(["x", "y", "z", "a", "b", "c"], true)
   expect(measured).toHaveBeenCalledWith("b")
-  expect(host.querySelector<HTMLElement>('[data-row="b"]')!.style.transform).toContain(`-${HEIGHT}px`)
+  expect(shift("b")).toBeLessThan(0)
+})
+
+it("moves the rows for a change that brings a still list back to what it last showed", async () => {
+  await show(["b", "c"], true)
+  await settle()
+  await show(["a", "b", "c"], false)
+  await settle()
+  measured.mockClear()
+
+  await show(["b", "c"], true)
+  expect(measured).toHaveBeenCalledWith("b")
+  expect(shift("b")).toBeGreaterThan(0)
+
+  // And only for that one: the same rows again are no change.
+  await settle()
+  measured.mockClear()
+  await show(["b", "c"], true)
+  expect(measured).not.toHaveBeenCalled()
 })
