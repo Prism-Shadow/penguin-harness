@@ -1,6 +1,6 @@
 "use client"
 
-import { CopyButton, InputGroup, InputGroupAddon, InputGroupInput } from "@prismshadow/penguin-kit"
+import { CopyButton, Item, ItemActions, ItemContent } from "@prismshadow/penguin-kit"
 
 import { sessions } from "../blocks/demo-data"
 
@@ -8,11 +8,13 @@ const command = sessions.fixFlaky.waitingFor?.command ?? ""
 
 export default function CopyButtonDemo() {
   return (
-    <InputGroup className="max-w-sm">
-      <InputGroupInput readOnly value={command} aria-label="Command" className="font-mono" />
-      <InputGroupAddon align="inline-end">
+    <Item variant="outline" size="xs" className="max-w-sm">
+      <ItemContent>
+        <code className="font-mono text-xs">{command}</code>
+      </ItemContent>
+      <ItemActions>
         <CopyButton value={command} size="icon-xs" />
-      </InputGroupAddon>
-    </InputGroup>
+      </ItemActions>
+    </Item>
   )
 }
