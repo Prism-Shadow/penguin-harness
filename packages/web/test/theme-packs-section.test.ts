@@ -115,7 +115,7 @@ function server(me: MeResponse): Server {
   const fetch = stubFetch((req) => {
     if (req.path === "/api/me") return json(me);
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
-    if (req.path === "/api/me/drafts") return json({ drafts: {} });
+    if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
     if (req.path === "/api/themes" && req.method === "GET") {
       const answer = () => json({ themes: s.listed });
       if (held === null) return answer();

@@ -1,0 +1,90 @@
+/**
+ * Joins two states of one draft that began at the same one (join-text.ts), as the values the
+ * account keeps: the words by what each side wrote and took away, everything else by who changed
+ * it, this side first.
+ *
+ * Two kinds are not joined, and this side's stays: the create-organization form and a reply's form
+ * answers. Their fields are values, and two halves of a value make none.
+ */
+import { joinText, joinUnknown, type JoinedText } from "@prismshadow/penguin-server/api";
+
+export type Fields = Record<string, unknown>;
+
+const isFields = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {});
+export const textOf = (box: unknown): string => {
+  const { text } = fieldsOf(box);
+  return typeof text === "string" ? text : "";
+};
+
+/** A value as one text, however its fields are ordered; an empty field counts as none. */
+const contentOf = (value: unknown): string =>
+  JSON.stringify(value ?? null, (_name, field: unknown) =>
+    isFields(field)
+      ? Object.fromEntries(
+          Object.entries(field)
+            .filter(([, inner]) => inner !== undefined && inner !== "")
+            .sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : field,
+  );
+export const isSame = (a: unknown, b: unknown): boolean => contentOf(a) === contentOf(b);
+
+/** Names that either side added and none took away. */
+function joinNames(was: unknown, theirs: unknown, mine: unknown): unknown[] {
+  const names = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const [t, m] = [names(theirs), names(mine)];
+  const gone = names(was).filter((name) => !t.includes(name) || !m.includes(name));
+  return [...new Set([...t, ...m])].filter((name) => !gone.includes(name));
+}
+
+/** A message box's draft. `was` is undefined when nobody can say where the two began. */
+export function joinBox(
+  was: Fields | undefined,
+  theirs: Fields,
+  mine: Fields,
+): { draft: Fields; place: JoinedText["place"] } {
+  const before = was ?? {};
+  const { text, place } =
+    was === undefined
+      ? joinUnknown(textOf(theirs), textOf(mine))
+      : joinText(textOf(was), textOf(theirs), textOf(mine));
+  // Named as it is there by now, for both send it under one name. What is left of one that was
+  // sent there is another draft, and is named so there, or by the box.
+  const id = isSame(theirs.id, before.id) ? mine.id : theirs.id;
+  const joined: Fields = id === undefined ? { text } : { id, text };
+  // A path names a folder on its machine only: the two are one value.
+  const folder = (box: Fields) => [box.workspace, box.machineId];
+  const { workspace, machineId } = isSame(folder(mine), folder(before)) ? theirs : mine;
+  if (workspace !== undefined) joined.workspace = workspace;
+  if (machineId !== undefined) joined.machineId = machineId;
+  for (const name of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    if (["id", "text", "workspace", "machineId"].includes(name)) continue;
+    // The mark of an untouched prompt from "Create with AI" goes with the first other word.
+    if (name === "aiPrefill" && text !== textOf(mine)) continue;
+    const value =
+      name === "tookBack" || name === "sentOn"
+        ? joinNames(before[name], theirs[name], mine[name])
+        : isSame(mine[name], before[name])
+          ? theirs[name]
+          : mine[name];
+    if (value !== undefined && !(Array.isArray(value) && value.length === 0)) joined[name] = value;
+  }
+  return { draft: joined, place };
+}
+
+/** Whether nothing is left in a box that its draft would keep. */
+const isEmpty = (box: Fields): boolean =>
+  textOf(box) === "" && Object.keys(box).every((name) => ["id", "text"].includes(name));
+
+/** What the draft `key` of the account holds now that it was changed there and here; null: nothing. */
+export function joinDraft(key: string, was: unknown, theirs: unknown, mine: unknown): unknown {
+  if (/^(org|a2ui):/.test(key)) return mine;
+  const box = (value: unknown) =>
+    key.startsWith("parked:") ? fieldsOf(fieldsOf(value).draft) : fieldsOf(value);
+  const { draft } = joinBox(was === undefined ? undefined : box(was), box(theirs), box(mine));
+  if (!key.startsWith("parked:")) return isEmpty(draft) ? null : draft;
+  return textOf(draft).trim() === "" ? null : { ...fieldsOf(theirs), ...fieldsOf(mine), draft };
+}

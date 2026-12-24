@@ -13,10 +13,6 @@
  *   initial theme.
  * - A cached draft key maps to the account's `<kind>:<id>` key and back for every kind, a user
  *   named "session" included; another user's key maps to nothing.
- * - Given a first sign-in, cached drafts the account lacks go up, except form answers (their keys
- *   carry no user), which are dropped; later, a cached draft the account lacks was sent or
- *   deleted elsewhere and is dropped. Either way the account wins a conflict, a pending edit wins over the account, and a
- *   pending removal is not resurrected.
  * - Signed in: an edit is cached at once and reaches the account after the debounce; one whose
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
@@ -26,7 +22,7 @@
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeCached } from "../src/lib/account-sync/cache";
-import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";
+import { accountKeyOf, placeOf } from "../src/lib/account-sync/drafts";
 import { BACKGROUND_IMAGE_ID_KEY, planPrefs } from "../src/lib/account-sync/prefs";
 import {
   PREF_FLUSH_MS,
@@ -129,15 +125,21 @@ describe("the account's draft keys", () => {
     const pairs: Array<[cache: string, account: string]> = [
       ["penguin.chatDraft.ann.ann-default_project", "chat:ann-default_project"],
       ["penguin.chatDraft.session.ann.session-1", "session:session-1"],
-      ["penguin.chatDrafts.ann.ann-default_project", "parked:ann-default_project"],
       ["penguin.channelDraft.ann.p.acme.general", "channel:p.acme.general"],
       ["penguin.orgCreateDraft.ann.p", "org:p"],
       ["penguin.a2uiDraft.session-1:block-9", "a2ui:session-1:block-9"],
     ];
     for (const [cacheKey, accountKey] of pairs) {
       expect(accountKeyOf(cacheKey, "ann")).toBe(accountKey);
-      expect(cacheKeyOf(accountKey, "ann")).toBe(cacheKey);
+      expect(placeOf(accountKey, "ann")).toEqual({ cacheKey });
     }
+    // The parked drafts of a Project are one list here, and each is a draft of its own there.
+    const list = "penguin.chatDrafts.ann.ann-default_project";
+    expect(accountKeyOf(list, "ann")).toBe("parked:ann-default_project");
+    expect(placeOf("parked:ann-default_project:draft-1", "ann")).toEqual({
+      cacheKey: list,
+      entryId: "draft-1",
+    });
     // A user named "session": a Session's composer and a Project's draft stay apart.
     expect(accountKeyOf("penguin.chatDraft.session.session.session-1", "session")).toBe(
       "session:session-1",
@@ -145,43 +147,7 @@ describe("the account's draft keys", () => {
     expect(accountKeyOf("penguin.chatDraft.session.p", "session")).toBe("chat:p");
     expect(accountKeyOf("penguin.chatDraft.bob.p", "ann")).toBeNull();
     expect(accountKeyOf("penguin.theme", "ann")).toBeNull();
-    expect(cacheKeyOf("notes:x", "ann")).toBeNull();
-  });
-});
-
-describe("reading the account's drafts into the cache", () => {
-  const cached = new Map([
-    ["penguin.chatDraft.ann.p", '{"text":"typed here"}'],
-    ["penguin.chatDraft.session.ann.s-1", '{"text":"local reply"}'],
-    ["penguin.a2uiDraft.s-1:b", '{"v":1,"at":1,"state":{}}'],
-    ["penguin.chatDraft.bob.p", '{"text":"bob\'s"}'],
-  ]);
-
-  it("on a first sign-in, hands the account the drafts it lacks and takes the ones it has", () => {
-    const plan = planDrafts(
-      { "session:s-1": { text: "account reply" }, "session:s-2": { text: "from elsewhere" } },
-      cached,
-      { userId: "ann", importing: true, pending: new Set() },
-    );
-    expect(plan.upload).toEqual(["chat:p"]);
-    expect(plan.cache).toEqual([
-      ["penguin.chatDraft.session.ann.s-1", '{"text":"account reply"}'],
-      ["penguin.a2uiDraft.s-1:b", null],
-      ["penguin.chatDraft.session.ann.s-2", '{"text":"from elsewhere"}'],
-    ]);
-  });
-
-  it("afterwards drops what the account lacks, keeps a pending edit, and does not resurrect a pending removal", () => {
-    const plan = planDrafts(
-      { "session:s-1": { text: "account reply" }, "session:s-3": { text: "deleted here" } },
-      cached,
-      { userId: "ann", importing: false, pending: new Set(["session:s-1", "session:s-3"]) },
-    );
-    expect(plan.cache).toEqual([
-      ["penguin.chatDraft.ann.p", null],
-      ["penguin.a2uiDraft.s-1:b", null],
-    ]);
-    expect(plan.upload.sort()).toEqual(["session:s-1", "session:s-3"]);
+    expect(placeOf("notes:x", "ann")).toBeNull();
   });
 });
 
@@ -197,7 +163,7 @@ describe("carrying edits to the account", () => {
     let prefs: Record<string, unknown> = { lang: "zh" };
     let down = false;
     const fetch = stubFetch((req) => {
-      if (req.path === "/api/me/drafts") return json({ drafts: {} });
+      if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
       if (req.path !== "/api/me/prefs") return apiError(404, "not_found");
       if (req.method === "GET") return json({ prefs });
       if (down) return apiError(503, "unavailable");
@@ -262,7 +228,7 @@ describe("the server's theme packs at sign-in", () => {
     let down = false;
     stubFetch((req) => {
       if (req.path === "/api/me/prefs") return json({ prefs: { themeId: "paper" } });
-      if (req.path === "/api/me/drafts") return json({ drafts: {} });
+      if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
       if (req.path === "/api/themes")
         return down ? apiError(503, "unavailable") : json({ themes: [PAPER] });
       return apiError(404, "not_found");

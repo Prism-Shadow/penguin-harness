@@ -1,0 +1,256 @@
+/**
+ * The cached drafts of one browser and the account's (lib/account-sync/draft-sync.ts), against the
+ * server's own rule for them; whole days of it are draft-days.test.ts's.
+ *
+ * - Given a first sign-in, the browser's own drafts go up, form answers (whose keys name no user)
+ *   go, and another user's stay as they are.
+ * - Given nothing unsaved, the account wins, also where it holds no draft any more; an edit that
+ *   an earlier version had yet to save is joined to it, however late the account can be read.
+ * - Given a message that was accepted while the save of its draft was still on its way, its words do
+ *   not come back when that save comes and the page is loaded again; what was typed since stays.
+ * - Given a message too large for a draft of the account, and its page gone before the answer, the
+ *   next page asks the server for it: taken, its words leave the box; not taken, they stay.
+ * - Given New chat pressed while a message is on its way, and the page gone before the answer, the
+ *   parked copy goes with the message, and stays when it was not accepted.
+ * - Given an account out of reach, a message waits for it only so long, and names its save.
+ *
+ * And a box on screen (box-draft.ts):
+ *
+ * - Words from elsewhere come in beside its own. While it can't show them, what is typed is stored
+ *   with them, and they come in later, once.
+ * - A draft that was sent elsewhere leaves the box; one the browser has no room for costs it nothing.
+ */
+import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-drafts";
+import type { DraftRows, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { DraftsPatchRequest } from "@prismshadow/penguin-server/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BoxDraft } from "../src/lib/account-sync/box-draft";
+import { syncedStorage } from "../src/lib/account-sync/cache";
+import {
+  DRAFT_FLUSH_MS,
+  draftsImportedKey,
+  flushAccountSync,
+  leaveDraft,
+  startAccountSync,
+  stopAccountSync,
+  syncPendingKey,
+} from "../src/lib/account-sync/sync";
+import { Rows } from "./helpers/draft-rows";
+import { apiError, json, stubFetch } from "./helpers/fetch";
+import type { FetchRequest } from "./helpers/fetch";
+import { memoryStorage, stubLocalStorage, type MemoryStorage } from "./helpers/storage";
+
+const KEY = "session:s1";
+const CACHE = "penguin.chatDraft.session.ann.s1";
+
+describe("the drafts of a browser and the account's", () => {
+  let store: MemoryStorage;
+  let account: ReturnType<typeof accountDrafts>;
+  let isAway: boolean;
+  /** Messages the server took, by their keys. */
+  let taken: Set<string>;
+  /** Answers instead of the server, when it returns something. */
+  let before: (req: FetchRequest) => Response | Promise<Response> | undefined;
+
+  const answer = (req: FetchRequest): Response => {
+    if (isAway) return apiError(503, "unavailable");
+    if (req.path === "/api/me/prefs") return json({ prefs: {} });
+    if (req.path.startsWith("/api/sessions/s1/sent/")) {
+      const isTaken = taken.has(req.path.split("/").at(-1)!);
+      return json({ keptMs: 1, ...(isTaken ? { taken: { sessionId: "s1" } } : {}) });
+    }
+    if (req.path !== "/api/me/drafts") return apiError(404, "not_found");
+    if (req.method === "PATCH") return json(account.patch("ann", req.body as never));
+    return json(account.read("ann", Object.fromEntries(req.query) as { browser: string }));
+  };
+  const held = () => (account.read("ann", { browser: "x" }) as { drafts: object }).drafts;
+  const cached = (key = CACHE) => JSON.parse(store.getItem(key) ?? "null") as unknown;
+  const type = (text: string) => syncedStorage.setItem(CACHE, JSON.stringify({ text }));
+  /** The page is gone at once, and the next one opens. */
+  const reload = async () => {
+    stopAccountSync();
+    await startAccountSync("ann");
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    isAway = false;
+    taken = new Set();
+    before = () => undefined;
+    const rows = new Rows();
+    const change = (_user: string, work: (rows: DraftRows) => unknown) => work(rows);
+    account = accountDrafts({ change } as unknown as UserDraftsStore, () => {});
+    store = stubLocalStorage(memoryStorage({ [draftsImportedKey("ann")]: "1" }));
+    stubFetch((req) => before(req) ?? answer(req));
+  });
+  afterEach(() => {
+    stopAccountSync();
+    vi.useRealTimers();
+  });
+
+  it("hands the account the browser's own at the first sign-in", async () => {
+    store.removeItem(draftsImportedKey("ann"));
+    store.setItem(CACHE, '{"text":"typed here"}');
+    store.setItem("penguin.a2uiDraft.s1:b", '{"v":1,"at":1,"state":{}}');
+    store.setItem("penguin.chatDraft.bob.p", '{"text":"bob\'s"}');
+    await reload();
+    expect(held()).toEqual({ [KEY]: { text: "typed here" } });
+    expect(cached("penguin.a2uiDraft.s1:b")).toBeNull();
+    expect(cached("penguin.chatDraft.bob.p")).toEqual({ text: "bob's" });
+  });
+
+  it("goes by the account where nothing is unsaved, and joins what is", async () => {
+    account.patch("ann", { drafts: { [KEY]: { text: "from the phone" } } });
+    store.setItem(CACHE, '{"text":"old words"}');
+    store.setItem("penguin.chatDraft.ann.p", '{"text":"sent weeks ago"}');
+    store.setItem("penguin.chatDraft.session.ann.s2", '{"text":"never saved"}');
+    store.setItem(syncPendingKey("ann"), '{"prefs":[],"drafts":["session:s2"]}');
+    // At first the account is out of reach.
+    isAway = true;
+    await reload();
+    expect(cached()).toEqual({ text: "old words" });
+    isAway = false;
+    await reload();
+    expect(cached()).toEqual({ text: "from the phone" });
+    expect(cached("penguin.chatDraft.ann.p")).toBeNull();
+    expect(held()).toEqual({
+      [KEY]: { text: "from the phone" },
+      "session:s2": { text: "never saved" },
+    });
+    expect(store.getItem(syncPendingKey("ann"))).toBeNull();
+  });
+
+  it("does not bring the words of a message back with a save that was late", async () => {
+    await reload();
+    type("hello");
+    await flushAccountSync();
+    type("hello world");
+    // The save of the draft hangs, and the message goes out without waiting any longer.
+    let late: DraftsPatchRequest | undefined;
+    before = (req) => {
+      if (req.method !== "PATCH") return undefined;
+      late = req.body as DraftsPatchRequest;
+      return new Promise(() => {});
+    };
+    const leaving = leaveDraft(CACHE, "hello world");
+    await vi.advanceTimersByTimeAsync(3_000);
+    const query = new URLSearchParams(await leaving.saved);
+    const [browser, name] = [query.get("browser")!, query.get("try")!];
+    account.sent("ann", { key: KEY, browser, try: name });
+    type("hello world and more");
+    stopAccountSync();
+    before = () => undefined;
+    expect(account.patch("ann", { ...late! })).toMatchObject({
+      saved: { [KEY]: { isTaken: false } },
+    });
+
+    await reload();
+    expect(cached()).toMatchObject({ text: "and more" });
+    expect(held()).toMatchObject({ [KEY]: { text: "and more" } });
+  });
+
+  it.each([true, false])(
+    "asks for a message too large for a draft (taken: %j)",
+    async (isTaken) => {
+      await reload();
+      const text = "word ".repeat(60_000).trim();
+      type(text);
+      const leaving = leaveDraft(CACHE, text);
+      const query = new URLSearchParams(await leaving.saved);
+      expect(query.get("draft")).toBe(KEY);
+      leaving.postedTo({ sessionId: "s1", messageKey: "m1" });
+      if (isTaken) taken.add("m1");
+      await reload();
+      expect((cached() as { text: string } | null)?.text).toBe(isTaken ? undefined : text);
+    },
+  );
+
+  it.each([true, false])("parks a message on its way (accepted: %j)", async (isAccepted) => {
+    await reload();
+    const [slot, list] = ["penguin.chatDraft.ann.p", "penguin.chatDrafts.ann.p"];
+    const draft = { id: "one", text: "hello" };
+    syncedStorage.setItem(slot, JSON.stringify(draft));
+    const query = new URLSearchParams(await leaveDraft(slot, "hello").saved);
+    syncedStorage.setItem(list, JSON.stringify([{ id: "draft-1", savedAt: "2026", draft }]));
+    syncedStorage.removeItem(slot);
+    const [browser, name] = [query.get("browser")!, query.get("try")!];
+    if (isAccepted) account.sent("ann", { key: "chat:p", browser, try: name });
+    await reload();
+    const texts = JSON.stringify([held(), cached(list), cached(slot)]).match(/hello/g) ?? [];
+    // On the account and in this browser's list, or nowhere.
+    expect(texts).toHaveLength(isAccepted ? 0 : 2);
+  });
+
+  it("lets a message go when the account can't be reached", async () => {
+    await reload();
+    type("hello");
+    isAway = true;
+    const leaving = leaveDraft(CACHE, "hello");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(new URLSearchParams(await leaving.saved).get("try")).toMatch(/^\w{16}$/);
+    // It was refused: the words are a draft like any other.
+    leaving.end();
+    isAway = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(held()).toEqual({ [KEY]: { text: "hello" } });
+  });
+});
+
+describe("a box and the draft stored for it", () => {
+  let stored: string | null;
+  let shown: string;
+  let canShow: boolean;
+  let hasRoom: boolean;
+  const box = (text: string) => {
+    shown = text;
+    stored = JSON.stringify({ id: "a", text });
+    const write = (draft: object) => {
+      if (hasRoom) stored = JSON.stringify(draft);
+    };
+    return new BoxDraft<{ id?: string; text?: string }>(
+      { read: () => stored, write },
+      { id: "a", text },
+    );
+  };
+  const show = (text: string) => {
+    if (canShow) shown = text;
+    return canShow;
+  };
+  const text = () => (JSON.parse(stored ?? "{}") as { text?: string }).text;
+
+  beforeEach(() => {
+    canShow = hasRoom = true;
+  });
+
+  it("takes in the words of another window, also when it can't show them at once", () => {
+    const one = box("hello");
+    stored = '{"id":"a","text":"hello\\nfrom elsewhere"}';
+    canShow = false;
+    expect(one.save({ id: "a", text: "hello world" }, show)).toBeNull();
+    expect(text()).toBe("hello world\nfrom elsewhere");
+    expect(one.isBehind).toBe(true);
+    canShow = true;
+    expect(one.save({ id: "a", text: "hello world on" }, show)?.text).toBe(shown);
+    expect(shown).toBe("hello world on\nfrom elsewhere");
+    expect(text()).toBe(shown);
+  });
+
+  it("empties with a draft that was sent elsewhere, and keeps what was typed since", () => {
+    const one = box("hello");
+    stored = null;
+    expect(one.save({ id: "a", text: "hello and more" }, show)?.text).toBe("and more");
+    expect(text()).toBe("and more");
+  });
+
+  it("keeps the words that the browser has no room for", () => {
+    const one = box("");
+    stored = null;
+    hasRoom = false;
+    expect(one.save({ id: "a", text: "hello" }, show)?.text).toBe("hello");
+    expect(one.isStored).toBe(false);
+    hasRoom = true;
+    expect(one.save({ id: "a", text: "hello world" }, show)?.text).toBe("hello world");
+    expect(text()).toBe("hello world");
+  });
+});
