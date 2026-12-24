@@ -17,6 +17,7 @@
  * theme pack, and its face is `TERMINAL_FONT_FAMILY` with a wide face cut to the grid.
  */
 import type { CSSProperties } from "react";
+import { OWN_FONT_FACES } from "@prismshadow/penguin-ui/boot";
 import { useTheme } from "@prismshadow/penguin-web/internal";
 
 export interface TerminalChrome {
@@ -55,16 +56,21 @@ const LIGHT_TOKENS = {
   "--warning": "oklch(0.66 0.16 52)",
 } as CSSProperties;
 
-export function useTerminalChrome(): TerminalChrome {
-  const { dark, terminalDark } = useTheme();
+/** The chrome of a terminal that paints `terminalDark`, in an app that paints `dark`. */
+export function terminalChrome(dark: boolean, terminalDark: boolean): TerminalChrome {
   if (terminalDark)
     return { dark: true, root: { className: dark ? "" : "dark", style: undefined } };
   return { dark: false, root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
 }
 
+export function useTerminalChrome(): TerminalChrome {
+  const { dark, terminalDark } = useTheme();
+  return terminalChrome(dark, terminalDark);
+}
+
 /** The screen's face: the code faces, then whatever the system has. */
 const BASE_FONT_FAMILY =
-  '"JetBrains Mono", "Fira Code", Menlo, Monaco, "DejaVu Sans Mono", Consolas';
+  '"JetBrains Mono Variable", "JetBrains Mono", "Fira Code", Menlo, Monaco, "DejaVu Sans Mono", Consolas';
 
 /** The wide face's name: the system's CJK face, enlarged to span two cells. */
 const WIDE_FACE = "Penguin Terminal Wide";
@@ -91,10 +97,29 @@ const WIDE_RANGE =
   "U+1100-115F, U+2E80-303E, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+A000-A4CF, " +
   "U+AC00-D7A3, U+F900-FAFF, U+FE30-FE6F, U+FF00-FF60, U+FFE0-FFE6, U+20000-3FFFD";
 
-export function terminalFontFamily(wide: boolean): string {
-  return wide
-    ? `${BASE_FONT_FAMILY}, "${WIDE_FACE}", monospace`
-    : `${BASE_FONT_FAMILY}, monospace`;
+/** `own`: the reader's own code font stands first (`ownTerminalFace`). */
+export function terminalFontFamily(wide: boolean, own = false): string {
+  const family = own ? `"${OWN_FACE}", ${BASE_FONT_FAMILY}` : BASE_FONT_FAMILY;
+  return wide ? `${family}, "${WIDE_FACE}", monospace` : `${family}, monospace`;
+}
+
+const OWN_FACE = OWN_FONT_FACES.mono.family;
+
+/**
+ * Whether the screen can be written in the reader's own code font: it is chosen, the device has
+ * it, and all of its letters are one width. In any other the columns of a screen would not line
+ * up, so the terminal keeps its own face.
+ */
+export async function ownTerminalFace(): Promise<boolean> {
+  if (typeof document === "undefined" || document.documentElement.dataset.fontMono !== "own") {
+    return false;
+  }
+  const loaded = await document.fonts.load(`13px "${OWN_FACE}"`, "iW0").catch(() => []);
+  const pen = document.createElement("canvas").getContext("2d");
+  if (loaded.length === 0 || pen === null) return false;
+  pen.font = `100px "${OWN_FACE}"`;
+  const widths = [..."iWm0."].map((letter) => pen.measureText(letter).width);
+  return Math.max(...widths) - Math.min(...widths) < 1;
 }
 
 /**

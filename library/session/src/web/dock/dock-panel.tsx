@@ -108,7 +108,9 @@ import { CoveredPane, useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { DockTabIcon } from "./dock-tab-icon";
 import { dockTabMenu } from "./dock-tab-menu";
+import { ToolIcon } from "./tool-icon";
 import { usePointerDrag } from "./gesture";
 import { fade, useSwapFade } from "./dock-motion";
 
@@ -124,10 +126,10 @@ import type { ComponentProps, CSSProperties } from "react";
 import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { flushSync } from "react-dom";
 import {
-  DOCK_MIN_HEIGHT_PX,
   bottomDockHeight,
   bottomDockHeightCss,
   bottomDockMaxHeight,
+  bottomDockMinHeight,
 } from "./bottom-dock-size";
 import {
   dockPanelDefinition,
@@ -315,7 +317,7 @@ export function DockPanel({
   const shown = useOwnDocks(
     new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
   );
-  const kept = useOwnDocks(new Set(tabs.map(tabKey).filter((key) => keptDockPage(key) !== null)));
+  const kept = useOwnDocks(new Map(tabs.map((tab) => [tabKey(tab), keptDockPage(tabKey(tab))])));
   const pageOf = (key: string) => shown.get(key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
@@ -456,15 +458,26 @@ export function DockPanel({
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
     ) ?? null;
 
-  const [column, setColumn] = useState({ host: 0, area: 0 });
+  const [column, setColumn] = useState({ host: 0, area: 0, find: 0 });
+  /** The toolbar's height without a find bar. */
+  const toolbarRest = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
     const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
     if (!host || !area) return;
     const measure = () => {
-      const next = { host: host.clientHeight, area: area.clientHeight };
-      setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
+      // In parts of a pixel: rounded, a find bar's line would move the dock's edge by one.
+      const whole = host.getBoundingClientRect().height;
+      const below = area.getBoundingClientRect().height;
+      const toolbar = whole - below;
+      if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
+        toolbarRest.current = toolbar;
+      const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
+      const next = { host: whole, area: below, find };
+      setColumn((last) =>
+        next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
+      );
     };
     measure();
     // In the frame that measured: a plain update would lay the inside out one frame after the box.
@@ -522,7 +535,7 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          icon: <definition.icon />,
+          icon: definition.icon,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position),
         }));
@@ -545,7 +558,7 @@ export function DockPanel({
             data-testid={`dock-add-${entry.key}`}
             onClick={entry.choose}
           >
-            {entry.icon}
+            <ToolIcon id={entry.key} icon={entry.icon} />
             {entry.label}
             {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
           </DropdownMenuItem>
@@ -574,8 +587,11 @@ export function DockPanel({
   // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
   // the box's text as it is: the dock follows by layout, and an opening under way goes on. Where the
   // window changes the composer too (its limit, or how its words wrap), the dock follows that at
-  // once as well.
+  // once as well. A toolbar that takes a line or gives it back (the find bar's) changes the text and
+  // not the height, so the dock, and the composer over it, stand still.
+  const toolbar = column.host === 0 ? null : column.host - column.area;
   const [lastBottom, setLastBottom] = useState({
+    toolbar,
     max: bottomMax,
     height: bottomHeight,
     box: bottomBox,
@@ -587,13 +603,11 @@ export function DockPanel({
       lastBottom.height !== bottomHeight ||
       lastBottom.box !== bottomBox)
   ) {
-    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox, composer });
-    if (
-      bottomBox !== lastBottom.box &&
-      ((composer !== lastBottom.composer && composerChangedByRoom()) ||
-        (bottomMax < lastBottom.max && bottomHeight < lastBottom.height))
-    )
-      setSnap(true);
+    setLastBottom({ toolbar, max: bottomMax, height: bottomHeight, box: bottomBox, composer });
+    const toolbarMoved = lastBottom.toolbar !== null && toolbar !== lastBottom.toolbar;
+    const composerGave = composer !== lastBottom.composer && composerChangedByRoom();
+    const gaveWay = bottomMax < lastBottom.max && bottomHeight < lastBottom.height;
+    if (bottomBox !== lastBottom.box && (toolbarMoved || composerGave || gaveWay)) setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;
@@ -610,8 +624,8 @@ export function DockPanel({
   const overlayActive = headerDrag.active || tabDrag.active;
   const overlayCandidate = headerDrag.active ? headerDrag.candidate : tabDrag.candidate;
 
-  // The strip's items: panel tabs by their panel's name and mark (the registry's, or the id and
-  // the puzzle piece while no definition is registered). A docked app's tab wears its speaker
+  // The strip's items: panel tabs by their panel's name and icon (DockTabIcon; the id and the
+  // default app icon while no definition is registered). A docked app's tab wears its speaker
   // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
   const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
@@ -621,7 +635,13 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      icon: panelIcon(panel),
+      icon: {
+        tool: panel,
+        glyph: panelIcon(panel),
+        appKey,
+        page: page?.kind,
+        kept: kept.get(tabKey(tab))?.icon,
+      },
       badge: badgeOf(tabKey(tab)),
       ...(appKey !== null &&
         audio !== null &&
@@ -797,7 +817,7 @@ export function DockPanel({
                   collapsed dock should cost nothing while it is away. */}
                 {hasSlot(native) ? (
                   <NativePanelSlot id={native} />
-                ) : kept.has(key) && !seen.has(key) ? null : (
+                ) : kept.get(key) && !seen.has(key) ? null : (
                   <PanelBody
                     id={tab.panel}
                     position={position}
@@ -816,7 +836,7 @@ export function DockPanel({
 
   const handle = (
     <DockEdge
-      bottomMax={horizontal ? bottomMax : null}
+      bottom={horizontal ? [bottomDockMinHeight(bottomSpace), bottomMax] : null}
       onValueCommitted={resizeEnd}
       onDoubleClick={onResizerDoubleClick}
     />
@@ -863,10 +883,13 @@ export function DockPanel({
             }
           >
             {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab
-                moves as it comes and goes. */}
-            <span aria-hidden className="relative flex shrink-0 [&_svg]:size-3.5">
-              <span className={cn("flex", tab.badge && "invisible")}>
-                <tab.icon />
+                moves as it comes and goes. The icon is a hair wider than its place. */}
+            <span
+              aria-hidden
+              className="relative flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <span className={cn("flex shrink-0", tab.badge && "invisible")}>
+                <DockTabIcon {...tab.icon} />
               </span>
               {tab.badge && (
                 <Tooltip>
@@ -874,7 +897,7 @@ export function DockPanel({
                     render={
                       <span
                         data-slot="waiting"
-                        className="absolute inset-0 flex items-center justify-center"
+                        className="absolute inset-0 flex items-center justify-center [&_svg]:size-3.5"
                       />
                     }
                   >
@@ -991,11 +1014,11 @@ export function DockPanel({
  * bound follows the area's width while the sidebar is dragged.
  */
 function DockEdge({
-  bottomMax,
+  bottom,
   ...props
 }: {
-  /** The tallest a bottom dock may be; null for a dock at the right. */
-  bottomMax: number | null;
+  /** The least and the tallest a bottom dock may be; null for a dock at the right. */
+  bottom: [min: number, max: number] | null;
 } & Pick<ComponentProps<typeof DockResizeHandle>, "onValueCommitted" | "onDoubleClick">) {
   const rightMax = useDockAreaWidth((width) =>
     rightDockWidth(maxWidthFor(window.innerWidth))(width),
@@ -1004,8 +1027,8 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
-      max={bottomMax ?? rightMax}
+      min={bottom?.[0] ?? 320}
+      max={bottom?.[1] ?? rightMax}
       {...props}
     />
   );

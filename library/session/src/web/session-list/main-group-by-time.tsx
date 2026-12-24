@@ -2,6 +2,8 @@ import { S, TIME_LIST_KEY, sectionWindow } from "@prismshadow/penguin-web/intern
 import { GroupBlock } from "./main-group-block";
 import { ListNote, ListWaiting } from "./list-parts";
 import { rowSet } from "./list-motion";
+import { SessionRows } from "./main-sidebar-render-rows";
+import { RevealRows } from "./main-sidebar-show-more";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 
@@ -18,14 +20,14 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
     timeRows,
     timeGroups,
     timeMoreAgents,
-    renderGroupBody,
     orderRows,
     openLists,
     keepsRow,
     projectActiveAgents,
     countsByAgent,
-    renderRows,
-    renderRevealRows,
+    rowsFrom,
+    revealOf,
+    folderActs,
   } = scope;
   const renderTimeList = () => {
     const ordered = timeGroups.map((group) => orderRows(group.sessions));
@@ -61,8 +63,14 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               onToggle={() => toggleGroup(group.key)}
               label={S.chat.timeGroups[group.bucket]}
               foldCue
+              rows={rows.length}
             >
-              {() => renderRows(rows, true, dragCtx)}
+              {() => (
+                <SessionRows
+                  from={rowsFrom}
+                  shown={{ rows, withAgentHint: true, ...(dragCtx ? { drag: dragCtx } : {}) }}
+                />
+              )}
             </GroupBlock>
           );
         })}
@@ -77,17 +85,21 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
             <ListWaiting rows={2} />
           ) : null)}
 
-        {!searching &&
-          renderRevealRows(
-            TIME_LIST_KEY,
-            timeWindow,
-            projectActiveAgents,
-            timeMoreAgents.length > 0,
+        {!searching && (
+          <RevealRows
+            acts={folderActs}
+            shown={revealOf(
+              TIME_LIST_KEY,
+              timeWindow,
+              projectActiveAgents,
+              timeMoreAgents.length > 0,
+            )}
             // The groups drawn and their rows; a group folding moves it on its own collapse.
-            timeGroups
+            layoutDependency={timeGroups
               .map((group, i) => `${group.key}:${rowSet((shown[i] ?? []).map((s) => s.sessionId))}`)
-              .join("\n"),
-          )}
+              .join("\n")}
+          />
+        )}
       </>
     );
   };

@@ -2,12 +2,12 @@ import {
   ApiError,
   S,
   api,
-  configuredCompactionLimit,
+  keepEqual,
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  watchSession,
   onModelsChanged,
-  scopeKey,
   scoped,
   toastApiError,
   withoutOrgSessions,
@@ -44,15 +44,14 @@ import {
   reownTerminals,
 } from "../../dock";
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
-import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
-import { changeCompactionLimit } from "./change-compaction-limit";
+import { useAgentSettings } from "./use-agent-settings";
 import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
-import { isReloadedVisit } from "./reloaded-visit";
-import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
+import { useListedVisit } from "./listed-visit";
+import { lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -64,7 +63,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     reloadAgents,
     agents,
     projectId,
-    sessions,
+    listRows,
+    allConversations,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,
@@ -180,34 +180,23 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
   // An organization session joined by any route — a deep link, a ticket dialog, the history —
-  // joins the company sidebar's Temporary group here, once per VISIT: the ref marks the
-  // conversation entered, so the caches refreshing while the reader stays (the roster, the
-  // title) do not write again, and an entry the reader dismissed is not written back. Reloading
-  // the page is the same visit. Leaving and coming back is a new one, and lists it again, the
-  // way opening it from its ticket does. Whether the session is a desk is the sidebar's
-  // draw-time call (org-session-groups filters the rows by the live roster on every render),
-  // and this is the list's one writer — the dialog that opens a session from a ticket only
-  // navigates.
-  const routedVisitRef = useRef<string | null>(null);
-  useEffect(() => {
-    const visit =
-      projectId && selectedSessionId && selectedAgentId && selectedOrgId
-        ? `${user?.userId ?? ""}|${projectId}|${selectedOrgId}|${selectedSessionId}`
-        : null;
-    if (visit === routedVisitRef.current) return;
-    routedVisitRef.current = visit;
-    if (visit === null || !projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId)
-      return;
-    if (isReloadedVisit(`/chat/${selectedSessionId}`)) return;
-    openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
-      sessionId: selectedSessionId,
-      agentId: selectedAgentId,
-      title: selectedTitle,
-    });
-    // The visit is the conversation entered, not its caches or its title: the sidebar names
-    // the row from the organization's sessions route once that route has read the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.userId, projectId, selectedSessionId, selectedAgentId, selectedOrgId]);
+  // joins the company sidebar's Temporary group here, once per visit (listed-visit.ts). Whether the
+  // session is a desk is the sidebar's draw-time call (org-session-groups filters the rows by the
+  // live roster on every render), and this is the list's one writer — the dialog that opens a
+  // session from a ticket only navigates. The sidebar names the row from the organization's
+  // sessions route once that route has read the session.
+  useListedVisit(
+    routeSessionId,
+    projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null,
+    () => {
+      if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
+      openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
+        sessionId: selectedSessionId,
+        agentId: selectedAgentId,
+        title: selectedTitle,
+      });
+    },
+  );
 
   useEffect(() => {
     if (!draft && selectedSessionId && routeSessionId && routeSessionId !== selectedSessionId) {
@@ -253,99 +242,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     messagesShown,
   );
 
-  // Two readouts come off the session Agent's config, via the same agent-config endpoint the
-  // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session
-  // picker DISPLAYS while the user hasn't picked a level (auto-follow — sending still omits the
-  // level until touched, see turnThinkingLevel). The configured compaction threshold is the
-  // basis the composer's context ring fills against, and the number its small-window notice is
-  // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down). Until the read answers,
-  // both stand as the last page read them for this Agent (last-read.ts).
   const userId = user?.userId;
-  const settingsScope = scopeKey(projectId, selectedAgentId);
-  const [agentThinkingLevel, setAgentThinkingLevel] = useState(
-    () => lastAgentSettings.get(userId, settingsScope)?.thinkingLevel ?? "",
-  );
-  const [compactionLimit, setCompactionLimit] = useState(
-    () => lastAgentSettings.get(userId, settingsScope)?.compactionLimit,
-  );
-  /** Both were asked for once, by this page or the last one, and answered; a refusal is an answer. */
-  const [agentSettingsRead, setAgentSettingsRead] = useState(
-    () => lastAgentSettings.get(userId, settingsScope) !== null,
-  );
-  // Exchanged on an Agent switch only. A plain refresh must not blank values that are about to
-  // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
-  // em dash and drop the ring to the window basis on every refetch.
-  const prevAgentConfigKeyRef = useRef(`${projectId ?? ""}\0${selectedAgentId ?? ""}`);
-  useEffect(() => {
-    const key = `${projectId ?? ""}\0${selectedAgentId ?? ""}`;
-    if (prevAgentConfigKeyRef.current === key) return;
-    prevAgentConfigKeyRef.current = key;
-    const last = lastAgentSettings.get(userId, settingsScope);
-    setAgentThinkingLevel(last?.thinkingLevel ?? "");
-    setCompactionLimit(last?.compactionLimit);
-  }, [projectId, selectedAgentId, userId, settingsScope]);
-  // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
-  // the value this composer holds can go stale under it. Routing to the settings page and back
-  // remounts this page and refetches anyway; the focus listener covers the other tab editing the
-  // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
-  // way a threshold is, and it already listens for its own change event.) The listener starts the
-  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
-  const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
-  useEffect(() => {
-    if (!projectId || !selectedAgentId) return;
-    const refresher = createAgentConfigRefresher(
-      () => api.getAgentConfig(projectId, selectedAgentId, null),
-      (res) => {
-        const read = {
-          thinkingLevel: res.config.model?.thinkingLevel ?? "",
-          compactionLimit: configuredCompactionLimit(res.config.compaction?.maxContextLength),
-        };
-        if (settingsScope !== null) lastAgentSettings.set(userId, settingsScope, read);
-        setAgentThinkingLevel(read.thinkingLevel);
-        setCompactionLimit(read.compactionLimit);
-        setAgentSettingsRead(true);
-      },
-      () => setAgentSettingsRead(true),
-    );
-    agentConfigRefresher.current = refresher;
-    refresher.refresh();
-    const onFocus = () => refresher.refresh();
-    window.addEventListener("focus", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      refresher.dispose();
-      if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
-    };
-  }, [projectId, selectedAgentId, userId, settingsScope]);
-  /**
-   * Commits the threshold the context panel's menu proposed, then re-reads the Agent config
-   * this page holds so the ring, the panel and the small-window notice all move together.
-   *
-   * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
-   * swallowing the failure is what keeps the dialog open on the value the user typed.
-   */
-  const onChangeCompactionLimit = useCallback(
-    async (to: number): Promise<void> => {
-      // Both ways to change it show only once the threshold is known.
-      if (!projectId || !selectedAgentId || compactionLimit === undefined) return;
-      const refresher = agentConfigRefresher.current;
-      await changeCompactionLimit({
-        projectId,
-        agentId: selectedAgentId,
-        machineId: null,
-        from: compactionLimit,
-        to,
-        onSaved: (tokens) => {
-          // Undo can come after the page went on to a conversation of another Agent.
-          if (agentConfigRefresher.current === refresher) setCompactionLimit(tokens);
-          agentConfigRefresher.current?.refresh(true);
-        },
-      });
-    },
-    [projectId, selectedAgentId, compactionLimit],
-  );
+  const { agentThinkingLevel, compactionLimit, agentSettingsRead, onChangeCompactionLimit } =
+    useAgentSettings(userId, projectId, selectedAgentId, selectedAgentMachine);
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
   // beyond the loaded pages. Look it up directly and insert it before the auto-select effect
@@ -493,7 +392,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         },
       },
     );
-    // `selected` rather than `sessions`: while the routed row stays unloaded, list churn
+    // `selected` rather than the list's rows: while the routed row stays unloaded, list churn
     // (status flips, new pages) keeps it null and leaves the in-flight lookup alone —
     // depending on the array identity cancelled and re-issued it on every user event.
   }, [
@@ -515,10 +414,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const row = addWhenListed.current;
     if (sessionsLoading || row === null) return;
     addWhenListed.current = null;
-    if (row.sessionId !== routeSessionId || sessions.some((s) => s.sessionId === row.sessionId))
+    if (row.sessionId !== routeSessionId || listRows.some((s) => s.sessionId === row.sessionId))
       return;
     addSession(row);
-  }, [sessionsLoading, sessions, routeSessionId, addSession]);
+  }, [sessionsLoading, listRows, routeSessionId, addSession]);
 
   /**
    * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
@@ -550,9 +449,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // An organization's desk or ticket Session is never auto-opened: landing in one by default
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
-    const last = latestConversation(withoutOrgSessions(sessions));
+    const last = latestConversation(withoutOrgSessions(allConversations()));
     navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessions, navigate]);
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, allConversations, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
@@ -623,6 +522,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (stream.taskState !== "idle") return; // Still working: nothing settled to have read yet.
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
+  // The end of a run comes from the server with the row's new time: what is on screen is read in
+  // that same update, before the effect above could.
+  useEffect(() => {
+    if (projectId === null || selectedSessionId === null) return undefined;
+    return watchSession(projectId, selectedSessionId);
+  }, [projectId, selectedSessionId]);
 
   const workspace = selected?.workspace ?? null;
   // Which of the files the replies name exist: kept with the Session, asked again behind it.
@@ -698,9 +603,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
       .then((row) => {
         if (cancelled) return;
-        const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
-        applyUsageFetch(costHoldRef.current, usageSessionId, row);
+        const news = applyUsageFetch(costHoldRef.current, usageSessionId, row);
         if (row) lastUsage.set(user?.userId, usageSessionId, row);
         const nextBuckets = row
           ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
@@ -726,7 +630,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
             ? prev
             : nextParts,
         );
-        if (!alreadyApplied || row !== null) bumpUsageStamp((n) => n + 1);
+        if (news) bumpUsageStamp((n) => n + 1);
       })
       .catch(() => undefined);
     return () => {
@@ -762,9 +666,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .getSessionProcesses(selectedSessionId)
         .then((res) => {
           if (!cancelled) {
-            setProcesses((prev) =>
-              prev.length === 0 && res.processes.length === 0 ? prev : res.processes,
-            );
+            setProcesses((held) => keepEqual(held, res.processes));
           }
         })
         .catch(() => undefined);
@@ -868,7 +770,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const res = await api.getModels(projectId, null);
         if (cancelled) return;
         lastModels.set(userId, projectId, res);
-        setModels(scoped(projectId, res));
+        setModels((held) => keepEqual(held, scoped(projectId, res)));
         const { prefs } = await api.getPrefs();
         if (cancelled || prefs.credentialGuideSeen) return;
         const def = res.models.find((m) => sameModelRef(m, res.defaultModel));
@@ -900,7 +802,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           (res) => {
             if (!current()) return;
             lastModels.set(userId, projectId, res);
-            setModels(scoped(projectId, res));
+            setModels((held) => keepEqual(held, scoped(projectId, res)));
           },
           () => {
             if (current()) setModelsFailed(true);
@@ -931,7 +833,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .then((res) => {
           if (cancelled) return;
           lastModels.set(userId, projectId, res);
-          setModels(scoped(projectId, res));
+          setModels((held) => keepEqual(held, scoped(projectId, res)));
         })
         .catch(() => {
           if (!cancelled) setModelsFailed(true);
@@ -956,7 +858,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .then((res) => {
           if (cancelled) return;
           lastModels.set(userId, projectId, res);
-          setModels(scoped(projectId, res));
+          setModels((held) => keepEqual(held, scoped(projectId, res)));
         })
         .catch(() => undefined);
     });
@@ -998,9 +900,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     agentSkillsAnswer,
     agentThinkingLevel,
     agentSettingsRead,
-    setAgentThinkingLevel,
     compactionLimit,
-    setCompactionLimit,
     onChangeCompactionLimit,
     routeSessionOwner,
     machineNameOf,

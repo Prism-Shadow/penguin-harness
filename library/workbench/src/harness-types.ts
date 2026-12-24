@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts } from "@prismshadow/penguin-library-http/iface-check";
+import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -78,8 +79,8 @@ running harness's types afresh.
 ## Files
 
 - \`package.json\` — \`"type": "module"\`, and the manifest under \`penguin.modules\`: a module named
-  \`Workbench\` that requires \`host\` (\`@prismshadow/penguin-server#WorkbenchHost\`, from \`Host\`),
-  provides \`main\` (\`@prismshadow/penguin-server#WorkbenchMain\`) and contributes its tabs.
+  \`Workbench\` that requires \`host\` (\`penguin#WorkbenchHost\`, from \`Host\`),
+  provides \`main\` (\`penguin#WorkbenchMain\`) and contributes its tabs.
 - \`index.ts\` — TypeScript, never JavaScript. \`export default { modules: { Workbench: { create(ctx) {
   … } } } } satisfies WorkbenchPackage\`, types imported from \`@prismshadow/penguin-server/plugin\`
   (it resolves to \`.harness/plugin.d.ts\`; nothing to install).
@@ -138,8 +139,9 @@ keep uploaded files in \`dataDir\` (below), never among the source. Never edit s
 \`host.createSession({ model: { provider, modelId } })\` opens the Session on that model of the
 Project's catalog instead of its default. To let the user choose it, a page calls the page SDK's
 \`chooseChatModel(current?)\`: the app shows its own model picker and the call resolves
-\`{ provider, modelId, label }\`, or null when the user closes it. \`getChatModel(current?)\` names
-a model, the Project default when none is given. Both reject with \`WorkbenchHostUnavailable\` when
+\`{ provider, modelId, label, mark? }\`, or null when the user closes it. \`getChatModel(current?)\`
+names a model, the Project default when none is given. Hand \`mark\` to \`ModelSelect\`, which draws
+the model as the app does. Both reject with \`WorkbenchHostUnavailable\` when
 the page is not shown in the app. From a visible workbench on the local server,
 \`openModelSettings()\` opens the host's Models page for the workbench's Project. Users enter keys there.
 
@@ -257,6 +259,17 @@ export function installHarnessTypes(
   );
   fs.renameSync(staging, target);
   writeReadme(target);
+}
+
+/** The types and the table a workbench was written against, as a text that differs when they do; null without them. */
+export function harnessIdentity(dir: string): string | null {
+  try {
+    return [TYPES_FILE, TABLE_FILE]
+      .map((name) => digest(fs.readFileSync(path.join(dir, HARNESS_DIR, name))))
+      .join(":");
+  } catch {
+    return null;
+  }
 }
 
 /** The table the workbench was written against, or why it cannot be read. */

@@ -98,6 +98,34 @@ describe("explicit DOM presence flags replacing broad :has() selectors", () => {
     expect(trace.hasAttribute("data-has-disclosing-trace")).toBe(true)
   })
 
+  it("a row with something to open renders once, and is one again after its page was put away", () => {
+    let renders = 0
+    const Row = ({ shown, body }: { shown: boolean; body: boolean }) => (
+      <React.Profiler id="row" onRender={() => (renders += 1)}>
+        <React.Activity mode={shown ? "visible" : "hidden"}>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>Row</TraceCollapsibleTrigger>
+            {body && <TraceCollapsibleContent>Body</TraceCollapsibleContent>}
+          </TraceCollapsible>
+        </React.Activity>
+      </React.Profiler>
+    )
+    const el = mount(<Row shown body />)
+    expect(renders).toBe(1)
+    const line = (shown: boolean, body: boolean) => {
+      act(() => root!.render(<Row shown={shown} body={body} />))
+      return el.querySelector("[data-slot=trace-collapsible-trigger]")!.tagName
+    }
+    line(false, true)
+    expect(line(true, true)).toBe("BUTTON")
+
+    // What goes and comes while the page is away counts once it is back.
+    line(false, false)
+    expect(line(true, false)).toBe("DIV")
+    line(false, true)
+    expect(line(true, true)).toBe("BUTTON")
+  })
+
   it("marks a non-trace wrapper holding TraceIcon with data-trace-icon-wrap", () => {
     const el = mount(
       <TraceLine>

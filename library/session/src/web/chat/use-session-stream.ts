@@ -20,7 +20,6 @@
 import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import type {
   GoalServerEvent,
-  PendingFollowUpInfo,
   PendingSteeringInfo,
   SessionStatus,
   SubagentRuntimeInfo,
@@ -30,6 +29,7 @@ import {
   createStreamController,
   createStreamModel,
   getGoal,
+  keepEqual,
   machineForSession,
   openHistoryStream,
   openSessionStream,
@@ -47,6 +47,7 @@ import type {
   StreamModel,
   ThinkingItem,
   ToolCallItem,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import type { GoalBannerState } from "./goal-use";
@@ -118,16 +119,22 @@ export interface SessionStreamState {
   forgetSteering: (steerId: string) => void;
   /** Steering a finished run never delivered (from task_state events): the composer takes each back into its draft, so an interrupt never eats the typed message. */
   returnedSteering: PendingSteeringInfo[];
-  /** Queued follow-up tasks (from task_state events): per-entry content + recall handle; empty on old servers (the count above still renders a plain hint). */
-  pendingFollowUps: PendingFollowUpInfo[];
+  /**
+   * Queued follow-up tasks (the server's queue, the one a run takes handed over to its record in
+   * one update): per-entry content + recall handle; empty on old servers (the count above still
+   * renders a plain hint).
+   */
+  pendingFollowUps: readonly WaitingFollowUp[];
   /**
    * Live subagent children of this session's runtime (from task_state events and the
-   * subscribe snapshot): the panel's structural running marks. Empty for dead/unloaded
-   * runtimes and on old servers — the topology then falls back to its text heuristics.
+   * subscribe snapshot): the only source of the panel's and call graph's running marks.
+   * Empty for unloaded runtimes (after a restart, for one): then no child reads as running.
    */
   subagents: SubagentRuntimeInfo[];
   /** approvalKey(origin, toolCallId) → pending approval. */
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
+  /** Moves on with every change of `pendingApprovals`, which is changed in place. */
+  approvalsVersion: number;
   /** Recorded when this client clicks an approval decision (marks it as "manual"). */
   markLocalDecision: (toolCallId: string) => void;
   /** The answer marked by `markLocalDecision` did not count: another came first, or it never arrived. */
@@ -167,6 +174,7 @@ export interface SessionStreamState {
 const EMPTY_PENDING: ReadonlyMap<string, PendingApproval> = new Map();
 const EMPTY_PREFIX: readonly ChatItem[] = [];
 const NO_STEERING: readonly PendingSteeringInfo[] = [];
+const NO_FOLLOW_UPS: readonly WaitingFollowUp[] = [];
 const EMPTY_SUBAGENTS: ReadonlyMap<string, StreamModel> = new Map();
 const IDLE_OLDER: OlderHistoryState = {
   hasMore: false,
@@ -218,7 +226,6 @@ interface StreamSink {
   onTaskState: (state: SessionStatus) => void;
   onQueuedFollowUps: (count: number) => void;
   onReturnedSteering: (items: PendingSteeringInfo[]) => void;
-  onPendingFollowUps: (items: PendingFollowUpInfo[]) => void;
   onSubagents: (items: SubagentRuntimeInfo[]) => void;
   onLoading: (loading: boolean) => void;
   onError: (message: string | null, cause?: unknown) => void;
@@ -233,7 +240,6 @@ const NOOP_SINK: StreamSink = {
   onTaskState: () => {},
   onQueuedFollowUps: () => {},
   onReturnedSteering: () => {},
-  onPendingFollowUps: () => {},
   onSubagents: () => {},
   onLoading: () => {},
   onError: () => {},
@@ -253,7 +259,6 @@ interface ParkedSnapshot {
   errorCause: unknown;
   transfer: HistoryTransfer;
   subagents: SubagentRuntimeInfo[];
-  pendingFollowUps: PendingFollowUpInfo[];
   queuedFollowUps: number;
   goal: GoalBannerState | null;
   returnedSteering: PendingSteeringInfo[];
@@ -579,9 +584,6 @@ function createParkedSink(
     onReturnedSteering: (items) => {
       entry.snapshot.returnedSteering = items;
     },
-    onPendingFollowUps: (items) => {
-      entry.snapshot.pendingFollowUps = items;
-    },
     onSubagents: (items) => {
       entry.snapshot.subagents = items;
     },
@@ -650,9 +652,6 @@ export function useSessionStream(
   const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>(
     was?.returnedSteering ?? [],
   );
-  const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpInfo[]>(
-    was?.pendingFollowUps ?? [],
-  );
   const [subagents, setSubagents] = useState<SubagentRuntimeInfo[]>(was?.subagents ?? []);
   const [error, setErrorText] = useState<string | null>(null);
   const [errorCause, setErrorCause] = useState<unknown>(null);
@@ -673,8 +672,6 @@ export function useSessionStream(
   // Refs for state fields snapshotted when parking so a reused controller restores all of them.
   const subagentsRef = useRef(subagents);
   subagentsRef.current = subagents;
-  const pendingFollowUpsRef = useRef(pendingFollowUps);
-  pendingFollowUpsRef.current = pendingFollowUps;
   const queuedFollowUpsRef = useRef(queuedFollowUps);
   queuedFollowUpsRef.current = queuedFollowUps;
   const goalRef = useRef(goal);
@@ -749,7 +746,6 @@ export function useSessionStream(
       setTaskState("idle");
       setQueuedFollowUps(0);
       setReturnedSteering([]);
-      setPendingFollowUps([]);
       setSubagents([]);
       setLoading(false);
       setError(null);
@@ -792,9 +788,12 @@ export function useSessionStream(
       },
       onTaskState: setTaskState,
       onQueuedFollowUps: setQueuedFollowUps,
-      onReturnedSteering: setReturnedSteering,
-      onPendingFollowUps: setPendingFollowUps,
-      onSubagents: setSubagents,
+      // Told whole with every state of the run, also when nothing in them changed.
+      // A new list of these asks again for what did not get through (chat-input.tsx), an equal
+      // one too: only an empty one stays.
+      onReturnedSteering: (items) =>
+        setReturnedSteering((held) => (held.length + items.length === 0 ? held : items)),
+      onSubagents: (items) => setSubagents((held) => keepEqual(held, items)),
       onLoading: (value) => {
         loadingRef.current = value;
         setLoading(value);
@@ -813,7 +812,6 @@ export function useSessionStream(
       errorCause: errorCauseRef.current,
       transfer: transferRef.current,
       subagents: subagentsRef.current,
-      pendingFollowUps: pendingFollowUpsRef.current,
       queuedFollowUps: queuedFollowUpsRef.current,
       goal: goalRef.current,
       returnedSteering: returnedSteeringRef.current,
@@ -934,7 +932,6 @@ export function useSessionStream(
         }
         setHistoryOwner(parked.historyOwner);
         setSubagents(restored.subagents);
-        setPendingFollowUps(restored.pendingFollowUps);
         setQueuedFollowUps(restored.queuedFollowUps);
         setGoal(restored.goal);
         setReturnedSteering(restored.returnedSteering);
@@ -1059,7 +1056,6 @@ export function useSessionStream(
     setGoal(null);
     setQueuedFollowUps(0);
     setReturnedSteering([]);
-    setPendingFollowUps([]);
     setSubagents([]);
     setPendingTick((t) => t + 1);
     openedRef.current = openKey;
@@ -1096,7 +1092,6 @@ export function useSessionStream(
       onTaskState: (state) => sink.onTaskState(state),
       onQueuedFollowUps: (count) => sink.onQueuedFollowUps(count),
       onReturnedSteering: (items) => sink.onReturnedSteering(items),
-      onPendingFollowUps: (items) => sink.onPendingFollowUps(items),
       onSubagents: (items) => sink.onSubagents(items),
       onLoading: (value) => sink.onLoading(value),
       onError: (message, cause) => sink.onError(message, cause),
@@ -1208,9 +1203,6 @@ export function useSessionStream(
     load: (item) => controllerRef.current?.loadBodies(item),
   });
 
-  // pendingTick participates in the render dependencies, ensuring pending-table changes trigger a re-render.
-  void pendingTick;
-
   // On a return, render runs once before useEffect reclaims the parked controller; peek it
   // read-only here so the transcript never flashes empty.
   const activeController =
@@ -1242,9 +1234,10 @@ export function useSessionStream(
     pendingSteering: activeController?.pendingSteering ?? NO_STEERING,
     forgetSteering,
     returnedSteering,
-    pendingFollowUps,
+    pendingFollowUps: activeController?.pendingFollowUps ?? NO_FOLLOW_UPS,
     subagents,
     pendingApprovals: activeController?.pendingApprovals ?? EMPTY_PENDING,
+    approvalsVersion: pendingTick,
     markLocalDecision,
     forgetLocalDecision,
     resolveApproval,

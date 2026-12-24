@@ -1,4 +1,5 @@
 import { lang, S } from "./strings.js";
+import { titleRow } from "./title-row.js";
 const $ = (id) => document.getElementById(id);
 document.documentElement.lang = lang;
 document.title = S.title;
@@ -246,6 +247,24 @@ async function refresh(job, serial) {
   }
 }
 $("jobs").onchange = () => choose(jobs.find((j) => j.id === $("jobs").value) || null);
+titleRow(
+  [$("jobs")],
+  () => ({
+    title: S.title,
+    buttons: [
+      {
+        id: "jobs",
+        label: S.history,
+        value: $("jobs").value,
+        choices: [...$("jobs").options].map(({ value, label }) => ({ value, label })),
+      },
+    ],
+  }),
+  (_id, value) => {
+    $("jobs").value = value;
+    $("jobs").onchange();
+  },
+);
 $("brief").onsubmit = async (event) => {
   event.preventDefault();
   const prompt = $("prompt").value.trim(),

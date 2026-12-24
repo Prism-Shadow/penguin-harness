@@ -129,6 +129,9 @@ function installRecorder() {
         .filter((el) => {
           const at = box(el);
           if (at.right - at.left < 8 || at.bottom > innerHeight) return false;
+          // Past the column's edge it is cut off, and what one sees there is the page.
+          const column = el.closest('[data-slot="sidebar-container"]');
+          if (column !== null && at.left >= box(column).right) return false;
           const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
           return !el.contains(hit);
         })
@@ -732,11 +735,16 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await provisionAndLogin(page.request, "fold_focus_list", P);
   await prepare(page, {});
   const id = await project(page);
-  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
-    data: { provider: "custom", modelId: "claude-4-8" },
-  });
-  expect([200, 201], await made.text()).toContain(made.status());
-  const { session } = await made.json();
+  const make = async () => {
+    const made = await page.request.post(
+      `${BASE}/api/projects/${id}/agents/default_agent/sessions`,
+      { data: { provider: "custom", modelId: "claude-4-8" } },
+    );
+    expect([200, 201], await made.text()).toContain(made.status());
+    return (await made.json()).session;
+  };
+  await make();
+  const session = await make();
   await page.goto(`${BASE}/agents`);
   const row = page.locator(
     `[data-slot="sidebar-container"] button[data-session-id="${session.sessionId}"]`,
@@ -753,6 +761,18 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
   await fold("expanded");
   await expect(row).toBeFocused();
+
+  // Deleted elsewhere while the sidebar is folded. The list stands still under the keyboard, so the
+  // row is still in it, and takes no focus: that goes to what does.
+  await fold("collapsed");
+  const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
+  await expect(deleted).toBeOK();
+  await expect(
+    page.locator(`[data-gone] button[data-session-id="${session.sessionId}"]`),
+  ).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
+  await fold("expanded");
+  await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
 });
 
 test("a folded channel shows that messages wait beside its icon, which stays whole", async ({

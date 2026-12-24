@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e4a5a9f077de */}
+{/* en: sha256:1d1ac7d42d65 */}
 
 <ComponentPreview name="page-header-demo" />
 
@@ -58,9 +58,11 @@ PageFrame
 
 `PageFrame` 是顶层页面的外框：页面的滚动容器，里面是一个居中的栏。先放 `PageHeader`，再放页面的各个区块。放在外框里的页面宽度和内边距都相同，滚动条的位置始终预留（窗口宽度达到 48rem 时两侧都预留），所以切换页面时标题的位置不变。
 
-`PageFrame` 的宽度小于 `collapseBelow` 时，操作在标题下方单独占一行，从标题的起始边开始排。搜索框单独占一行，`PageHeaderSecondary` 里的操作收进行尾的“…”菜单。
+所有操作都放得下时，它们排在标题旁边。放不下时移到标题下方，搜索框单独占一行。仍然放不下的 `PageHeaderSecondary` 操作才收进“…”菜单。
 
-`PageHeaderMore` 里的操作始终在这个菜单里。菜单里有内容时才会显示，所以每个操作只写一次，页面不用自己做更多菜单。不在 `PageFrame` 里的头部不会折叠，操作只会换行。
+这里不用设置宽度。头部会测量各个操作，文字或字号变化后再测一次。
+
+`PageHeaderMore` 里的操作始终在这个菜单里。菜单里有内容时才会显示，所以每个操作只写一次，页面不用自己做更多菜单。
 
 ## 示例 \{#examples\}
 
@@ -128,11 +130,8 @@ PageFrame
 ### PageHeader
 
 | 属性 | 类型 | 默认值 |
-| --------------- | ---------------------- | ----------- |
-| `size`          | `"default" \| "sm"`    | `"default"` |
-| `collapseBelow` | `"sm" \| "md" \| "lg"` | `"md"`      |
-
-`collapseBelow` 是一个 `PageFrame` 宽度，小于它时操作移到单独一行，次要操作折叠：`sm` 为 32rem，`md` 为 40rem，`lg` 为 56rem。
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
 
 接受 `header` 的属性。
 
@@ -158,7 +157,7 @@ PageFrame
 
 ### PageHeaderActions
 
-页面的控件。在较窄的 `PageFrame` 里，其中的 `Input`、`InputGroup` 或 `SearchInput` 会伸展占满这一行。其他需要伸展的子元素加上 `data-grow`。
+页面的控件。其中的 `Input`、`InputGroup` 或 `SearchInput` 与其他操作同行时宽 12rem 到 14rem，放不下时单独占满一行。其他需要这样伸展的子元素加上 `data-grow`；除此之外的操作都保持自身宽度。
 
 每个操作是一个子元素。图标按钮的 `aria-label` 就是它在“…”菜单里的名称。
 

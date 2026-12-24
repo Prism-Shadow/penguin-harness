@@ -61,6 +61,7 @@ import {
 import { launcherColumnClearance } from "./launcher-geometry";
 import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
+import { ToolIcon, useMenuIconsRead } from "./tool-icon";
 
 export interface DockLauncherProps {
   /** A subagent waits for the person: the ball and the agents entry say so. */
@@ -211,6 +212,8 @@ function FloatingLauncher({
   // The menu opens from the ball's own click, which the kit's ball drops after a drag; the menu's
   // press-to-open on the trigger would open it under every drag.
   const [open, setOpen] = useState(false);
+  // Opened with a key it stands on its first entry, which the menu itself knows only of its own press.
+  const [byKey, setByKey] = useState(false);
   // The ball's name shows as a hint on hover and focus, but not over its own menu, nor while a
   // press may be dragging the ball.
   const [pressed, setPressed] = useState(false);
@@ -229,7 +232,9 @@ function FloatingLauncher({
   }
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
+  useMenuIconsRead(opens.map((entry) => entry.key));
   const hide = shortcuts.find((entry) => entry.key === "hide");
+  const HideIcon = hide?.icon;
   const label = agents ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
 
   return (
@@ -257,7 +262,10 @@ function FloatingLauncher({
                       aria-label={label}
                       data-testid="dock-launcher-ball"
                       className="relative"
-                      onClick={() => setOpen((was) => !was)}
+                      onClick={({ detail }) => {
+                        setByKey(detail === 0);
+                        setOpen((was) => !was);
+                      }}
                       onPointerDown={() => {
                         setPressed(true);
                         window.addEventListener("pointerup", () => setPressed(false), {
@@ -276,6 +284,7 @@ function FloatingLauncher({
           </Tooltip>
           <DropdownMenuContent
             data-testid="dock-launcher-fan"
+            fromKey={byKey}
             aria-label={S.dock.launcherPanels}
             side={ball.side === "right" ? "left" : "right"}
             align="center"
@@ -289,7 +298,7 @@ function FloatingLauncher({
                 // While a subagent waits, its row goes to the question.
                 onClick={entry.key === "agents" && agents ? agents.onShow : entry.choose}
               >
-                {entry.icon}
+                <ToolIcon id={entry.key} icon={entry.icon} />
                 {entry.label}
                 {entry.key === "agents" && agents && (
                   <StatusIcon status="pending" aria-label={S.dock.launcherPending} />
@@ -297,11 +306,14 @@ function FloatingLauncher({
                 {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
               </DropdownMenuItem>
             ))}
-            {hide !== undefined && (
+            {hide !== undefined && HideIcon !== undefined && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem data-testid="dock-launcher-hide" onClick={hide.choose}>
-                  {hide.icon}
+                  {/* A command, not a tool: a line glyph, in the middle of the tools' icon column. */}
+                  <span aria-hidden className="flex size-[1.25rem] items-center justify-center">
+                    <HideIcon />
+                  </span>
                   {hide.label}
                 </DropdownMenuItem>
               </>

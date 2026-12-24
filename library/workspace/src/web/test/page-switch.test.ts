@@ -25,6 +25,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "r
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import { HOLDING } from "../page-workspace/composer-hold";
 import {
   pageOnScreen,
   pageSwitch,
@@ -431,6 +432,20 @@ describe("the composer through the first send", () => {
     await pass(17);
     expect(picture()).toBeNull();
     expect(area().dataset.composerHeld).toBeUndefined();
+  });
+
+  it("holds back the pages' own composers, not the picture, and names no mark that changes with the page", async () => {
+    await send();
+    const held = HOLDING.slice(HOLDING.indexOf("&") + 1, HOLDING.lastIndexOf("]:")).replaceAll(
+      "_",
+      " ",
+    );
+    const found = [...document.querySelectorAll(held)];
+    expect(found).toHaveLength(1);
+    expect(found[0]!.closest("[data-workspace-page]")).not.toBeNull();
+    expect(found).not.toContain(picture());
+    // A change of `data-pane` would style everything in the page with a `data-slot` again.
+    expect(HOLDING).not.toContain("data-pane");
   });
 
   it("waits for the arriving page to have faded in", async () => {

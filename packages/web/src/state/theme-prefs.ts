@@ -15,9 +15,12 @@ import {
   THEME_STORAGE_KEYS,
   readCachedThemePack,
   readTextSize,
+  OWN_FONT,
+  readOwnFonts,
   type AccentChoice,
   type FontCjk,
   type FontLatin,
+  type FontMono,
   type TextSize,
   type ThemeAttributes,
 } from "@prismshadow/penguin-ui/boot";
@@ -89,6 +92,7 @@ export function effectiveAccent(theme: ThemeEntry, accent: AccentChoice): Accent
 
 export function readFontLatin(storage: PrefStorage): FontLatin {
   const stored = storage.getItem(THEME_STORAGE_KEYS.fontLatin);
+  if (stored === OWN_FONT && readOwnFonts(storage).latin !== undefined) return OWN_FONT;
   return (
     FONT_LATIN_OPTIONS.find((option) => option.id === stored)?.id ??
     (FONT_FOLLOWS_THEME as FontLatin)
@@ -97,9 +101,17 @@ export function readFontLatin(storage: PrefStorage): FontLatin {
 
 export function readFontCjk(storage: PrefStorage): FontCjk {
   const stored = storage.getItem(THEME_STORAGE_KEYS.fontCjk);
+  if (stored === OWN_FONT && readOwnFonts(storage).cjk !== undefined) return OWN_FONT;
   return (
     FONT_CJK_OPTIONS.find((option) => option.id === stored)?.id ?? (FONT_FOLLOWS_THEME as FontCjk)
   );
+}
+
+export function readFontMono(storage: PrefStorage): FontMono {
+  return storage.getItem(THEME_STORAGE_KEYS.fontMono) === OWN_FONT &&
+    readOwnFonts(storage).mono !== undefined
+    ? OWN_FONT
+    : "theme";
 }
 
 /**
@@ -119,5 +131,6 @@ export function readThemePrefs(storage: PrefStorage): ThemePrefs {
     textSize: readTextSize(storage),
     fontLatin: readFontLatin(storage),
     fontCjk: readFontCjk(storage),
+    fontMono: readFontMono(storage),
   };
 }

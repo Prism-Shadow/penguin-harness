@@ -14,23 +14,30 @@
  *     two — a value that came from the account must not be reported back to it — and then
  *     {@link noteAccountApplied} tells every holder of an in-memory copy to read the cache again.
  *
- * A leaf: it imports nothing of the app, so the stores that report through it and the sync
+ * A leaf: it imports nothing of the app that imports it, so the stores that report through it and the sync
  * module that listens can both import it without a cycle.
  */
 
-type Listener<T> = (value: T) => void;
+import { versionsOf, type Versions } from "./versions";
 
-const writeListeners = new Set<Listener<string>>();
+type Listener<T> = (value: T) => void;
+/** `before` is what a draft's key held until this write; a preference's isn't told. */
+type WriteListener = (key: string, before: string | null) => void;
+
+const writeListeners = new Set<WriteListener>();
 const appliedListeners = new Set<Listener<void>>();
 
-/** Hears every cached key a user edit wrote or removed. Returns the unsubscribe. */
-export function subscribeCachedWrites(listener: (key: string) => void): () => void {
+/**
+ * Hears every cached key a user edit writes or removes: of a draft just before, for another window
+ * can answer the words as soon as they are there. Returns the unsubscribe.
+ */
+export function subscribeCachedWrites(listener: WriteListener): () => void {
   writeListeners.add(listener);
   return () => void writeListeners.delete(listener);
 }
 
-function noteWrite(key: string): void {
-  for (const listener of [...writeListeners]) listener(key);
+function noteWrite(key: string, before: string | null = null): void {
+  for (const listener of [...writeListeners]) listener(key, before);
 }
 
 /**
@@ -44,20 +51,71 @@ export function writeCached(key: string, value: string | null): void {
   noteWrite(key);
 }
 
+/** What an emptied draft holds for a moment before it goes, beside the versions that went. */
+const EMPTIED = "emptied";
+
+/**
+ * Whether `stored` is a draft that is being emptied: the versions that went with it, or true when
+ * it doesn't say, as with a page that knows of none.
+ */
+export function emptiedOf(stored: string | null): Versions | boolean {
+  if (stored === "null") return true;
+  if (stored === null || !stored.startsWith(`{"${EMPTIED}":`)) return false;
+  return versionsOf({ v: (JSON.parse(stored) as Record<string, unknown>)[EMPTIED] }) ?? true;
+}
+
+/** The versions in a stored draft's text. */
+export function storedVersions(stored: string | null): Versions | undefined {
+  try {
+    return versionsOf(JSON.parse(stored ?? "null"));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Removes a draft that was sent or emptied. The other windows of this browser hear that from the
+ * value it has last: one that only goes away has lost its conversation, and a page that still
+ * shows its words keeps them. A page of an earlier version knows the plain "null" alone.
+ */
+export function emptyCached(key: string): void {
+  const went = storedVersions(localStorage.getItem(key));
+  if (went) localStorage.setItem(key, JSON.stringify({ [EMPTIED]: went }));
+  localStorage.setItem(key, "null");
+  localStorage.removeItem(key);
+}
+
+/** Forgets the draft of something that was deleted; see {@link emptyCached}. */
+export function forgetCachedDraft(key: string): void {
+  try {
+    const before = localStorage.getItem(key);
+    if (before === null) return;
+    noteWrite(key, before);
+    localStorage.removeItem(key);
+  } catch {
+    // Blocked site data: there is no draft either.
+  }
+}
+
 /**
  * The storage the draft modules read and write through: `localStorage`, with every write and
- * removal reported. Resolved on each call rather than captured, because merely touching
+ * removal that changes something reported: a page writes its draft on many occasions, and one that
+ * says what is there already is no edit. Resolved on each call rather than captured, because merely touching
  * `localStorage` throws where site data is blocked — the callers already catch that.
  */
 export const syncedStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => {
+    const before = localStorage.getItem(key);
+    if (before === value) return;
+    noteWrite(key, before);
     localStorage.setItem(key, value);
-    noteWrite(key);
   },
   removeItem: (key) => {
-    localStorage.removeItem(key);
-    noteWrite(key);
+    const before = localStorage.getItem(key);
+    if (before === null || emptiedOf(before) !== false) return;
+    noteWrite(key, before);
+    emptyCached(key);
   },
 };
 

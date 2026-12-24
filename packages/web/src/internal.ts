@@ -19,7 +19,12 @@
  */
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
+export * from "./lib/account-sync/box-draft";
 export * from "./lib/account-sync/cache";
+export { joinText, type Place } from "./lib/account-sync/join-text";
+export { versionsOf, type Versions } from "./lib/account-sync/versions";
+export { watchDraft, type DraftChange } from "./lib/account-sync/sync";
+export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
@@ -36,6 +41,7 @@ export * from "./api/tool-types";
 export * from "./api/sse";
 export { useMachines } from "./state/machines";
 export * from "./components/ui/avatar-picker";
+export * from "./components/ui/plugin-icon";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";
 export * from "./lib/agent-deletion-progress";
@@ -81,6 +87,7 @@ export {
   RowIcon,
   useSidebarFolded,
 } from "./web-app/sidebar/fold-row";
+export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -162,6 +169,7 @@ export type {
   MemoryChangeRow,
   MemoryLocateTarget,
 } from "./lib/amsp/memory-changes";
+export type { WaitingFollowUp } from "./lib/amsp/pending-follow-ups";
 export {
   FIRST_PAINT_BYTES,
   FIRST_READ,
@@ -190,6 +198,7 @@ export {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  sessionRunning,
 } from "./lib/amsp/stream-model";
 export type {
   ChatItem,
@@ -278,6 +287,7 @@ export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export { readPaste } from "./lib/paste-files";
 export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
+export { FindSlot } from "./components/find/find-slot";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
@@ -320,10 +330,17 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
-export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
+export {
+  addressIsAhead,
+  goAhead,
+  isSessionLeft,
+  useIsPageLeft,
+  usePageSession,
+} from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
+export { settleOverlays, useAskingPage, useCloseOutsidePages } from "./lib/page-overlays";
 export * from "./lib/page-slot";
 export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
@@ -395,13 +412,14 @@ export {
 export type { SessionOrderStorage, SessionSortMode } from "./lib/session-order";
 export { closeSessionResources, listSessionResourceCounts } from "./lib/session-resource-counts";
 export * from "./lib/session-row-contributions";
-export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
+export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { kitLayerOpen } from "./lib/kit-layers";
+export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
+export { saysTheSame } from "./lib/keep-rows";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
@@ -437,6 +455,8 @@ export * from "./lib/frame-messages";
 export * from "./lib/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
+export * from "./lib/frame-title-row";
+export * from "./lib/title-row";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";
 // The search palette: `openPalette({ scope, query })` opens it from anywhere (the sidebar's Search
@@ -458,6 +478,7 @@ export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
+export * from "./lib/send-shortcut-pref";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
@@ -471,6 +492,9 @@ export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
+export * from "./lib/own-theme";
+export { anchorSave } from "./lib/downloads/download-sinks";
+export { readBaseLook, readablePaint } from "./lib/own-theme-paint";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";
@@ -499,6 +523,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/reader-jump";
 export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";

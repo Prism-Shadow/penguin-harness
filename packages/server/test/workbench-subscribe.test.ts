@@ -34,9 +34,9 @@ import type { MockLLM } from "./live-session.js";
 const P = "default_project";
 const A = "default_agent";
 const BASE = `/api/projects/${P}/agents/${A}/workbenches`;
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
-const RECORD_KEY = "@prismshadow/penguin-library-workbench#WorkbenchRecord";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
+const RECORD_KEY = "penguin#WorkbenchRecord";
 
 const PACKAGE = JSON.stringify({
   name: "Follow",

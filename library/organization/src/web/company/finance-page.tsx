@@ -70,6 +70,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   toast,
+  useFieldReturnFocus,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, ChevronRightIcon, PencilIcon, XIcon } from "lucide-react";
@@ -245,6 +246,7 @@ export function BudgetEditor({
 }) {
   const stored = fromStoredUsd(initial, currency);
   const [text, setText] = useState(stored);
+  useFieldReturnFocus();
   useUnsavedChanges(text.trim() !== stored.trim(), {
     scope: BUDGET_EDIT_SCOPE,
     discard: onCancel,
@@ -492,10 +494,10 @@ export function FinancePage() {
           // Where the header is short of room the option shows its month alone; the full wording
           // stays its name.
           <SegmentedItem key={option.value} value={option.value} aria-label={option.label}>
-            <span aria-hidden className="@md/page-frame:hidden">
+            <span aria-hidden className="hidden @max-lg/page-frame:inline">
               {option.value}
             </span>
-            <span aria-hidden className="@max-md/page-frame:hidden">
+            <span aria-hidden className="@max-lg/page-frame:hidden">
               {option.label}
             </span>
           </SegmentedItem>

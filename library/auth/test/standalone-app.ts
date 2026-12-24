@@ -20,6 +20,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -40,6 +41,7 @@ import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { UserDraftsRepo } from "../src/repos/user-drafts.js";
 import { BackgroundImagesRepo } from "../src/repos/background-images.js";
+import { UserFontsRepo } from "../src/repos/user-fonts.js";
 import { hashPassword } from "../src/password.js";
 import { makeTempRoot, removeTempRoot } from "./helpers.js";
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -58,6 +60,7 @@ import {
   DRAFTS_MAX_TOTAL_CHARS,
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
+import { draftMark } from "@prismshadow/penguin-library-workspace/drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -115,6 +118,8 @@ export interface AuthTestApp {
   authService: AuthService;
   adminService: AdminService;
   liveStreams: LiveStreamRegistry;
+  /** The drafts announced to the users' pages, with their marks, oldest first. */
+  announced: Array<[key: string, mark: string]>;
   root: string;
   /** Initial password of the seeded admin (null when seeding generated a random one). */
   adminPassword: string | null;
@@ -145,18 +150,23 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const db = openDatabase(
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
   );
+  db.exec(SCOPE_SCHEMA_SQL);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
 
   const users = wire(UsersRepo, { db });
   const authSessions = wire(AuthSessionsRepo, { db });
   const prefsRepo = wire(UiPrefsRepo, { db });
   const draftsRepo = wire(UserDraftsRepo, { db });
   const backgroundImages = wire(BackgroundImagesRepo, { db });
+  const fonts = wire(UserFontsRepo, { db });
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
   const liveStreams = new LiveStreamRegistry();
+  const announced: Array<[key: string, mark: string]> = [];
   const clock = { now: options.now ?? (() => new Date()) };
   // A project stand-in: no migrated test asserts on Projects, but seeding and account
   // creation call provisionInitialProject, which succeeds as a no-op here.
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   const unused = (name: string): never => {
     throw new Error(`ProjectLifecycle.${name} is not wired in auth standalone-app`);
   };
@@ -217,6 +227,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       prefsRepo,
       draftsRepo,
       backgroundImages,
+      fonts,
       serverSettingsRepo,
       usersRepo: users,
       validateDraftShortcuts,
@@ -224,6 +235,9 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       parseDraftsPatch,
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
+      announceDrafts: (_userId, changed) => {
+        for (const { key, valueJson } of changed) announced.push([key, draftMark(valueJson)]);
+      },
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
@@ -254,6 +268,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     authService,
     adminService,
     liveStreams,
+    announced,
     root,
     adminPassword: config.seedAdminPassword,
     /** Closes the database; a root the harness created is removed with it. */

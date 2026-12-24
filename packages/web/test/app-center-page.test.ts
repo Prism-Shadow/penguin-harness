@@ -37,14 +37,17 @@
  *   focus back to its tile. A right-click outside the App Center keeps the browser's own menu.
  * - With nothing shown, the page says what a workbench is and offers to have one built.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, useLayoutEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
 import { closeReport, reportStore } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { PageArrival } from "../src/lib/page-focus";
 import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
 import { useProject } from "../src/state/project";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -110,6 +113,26 @@ function RunningList() {
   );
 }
 
+/**
+ * App Center's page as the workspace keeps it: away while an app is in front of it, and arriving
+ * again when that one closes.
+ */
+function AppCenterSlot(): ReactNode {
+  const { pathname, search } = useLocation();
+  const isHere = pathname === "/apps" && !new URLSearchParams(search).has("app");
+  const [overlays] = useState(() => new PageOverlays());
+  const [arrival, setArrival] = useState(0);
+  useLayoutEffect(() => {
+    overlays.move(isHere ? "here" : "away");
+    if (isHere) setArrival((n) => n + 1);
+  }, [overlays, isHere]);
+  return h(
+    PageArrival.Provider,
+    { value: arrival },
+    h(PageOverlaysProvider, { value: overlays }, h(AppCenterPage)),
+  );
+}
+
 async function open(
   workbenches: WorkbenchInfo[],
   options: {
@@ -127,7 +150,7 @@ async function open(
     ...(options.otherProject === true ? { otherProject: true } : {}),
   });
   for (const id of options.building ?? []) server.setBuilding(id, true);
-  const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
+  const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterSlot)), {
     route: "/apps",
     at: "/apps",
     extra: [
@@ -342,10 +365,15 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
   expect(tile("ghost").querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true);
   expect(tile("ghost").style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);
   // A monochrome SVG is its mark, white on a tile; a raster icon and none wear the default app icon.
-  expect(tile("mono").querySelector<HTMLElement>("span.bg-current")!.style.mask).toContain(
+  expect(tile("mono").querySelector<HTMLElement>(":scope > span")!.style.mask).toContain(
     "/api/icon.svg",
   );
   for (const id of ["photo", "plain"]) expect(art(id)).toMatch(/default\.white\.svg/);
+  // One that does not load gives way to the default app icon, not to an empty tile.
+  await run(async () => {
+    tile("mono").querySelector("img")!.dispatchEvent(new Event("error"));
+  });
+  expect(art("mono")).toMatch(/default\.white\.svg/);
   // Never the app's own raster, never a letter.
   expect(document.querySelector('img[src*="icon.png"]')).toBeNull();
   expect(tile("plain").textContent).toBe("");
@@ -676,6 +704,9 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
   const trigger = folderButton("Study");
   await pressOn(trigger);
   await click(tileButton(key("notes")));
+  // The panel goes with its page, and the address still names the folder under the app.
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(whereIs(router)).toBe("/apps?folder=study&app=helper%2Fnotes");
   await pageAction("Notes", en.appCenter.windowClose);
   expect(whereIs(router)).toBe("/apps?folder=study");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");

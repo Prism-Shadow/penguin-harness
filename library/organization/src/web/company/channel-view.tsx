@@ -508,14 +508,14 @@ export function ChannelView() {
     if (item.kind === "unread") {
       return (
         <MessageScrollerItem key={`unread-${i}`} className="py-2">
-          {/* What waits on the reader: the warning hue. */}
+          {/* What waits on the reader: the warning hue, on the mark. */}
           <Marker
             variant="separator"
             role="separator"
             aria-label={S.company.channels.unreadDivider}
-            className="text-xs text-warning"
+            className="text-xs"
           >
-            <MarkerIcon>
+            <MarkerIcon className="text-warning">
               <BellDotIcon />
             </MarkerIcon>
             <MarkerContent>{S.company.channels.unreadDivider}</MarkerContent>
@@ -645,165 +645,168 @@ export function ChannelView() {
     <ChannelReaderProvider reader={reader}>
       {/* A cited file a message names opens in the preview beside the stream. */}
       <CitedFileOpenerProvider open={openCited}>
-      {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
-      <div data-page-top="" className="flex h-full min-h-0 flex-col">
-        <ChannelHeader
-          projectId={projectId}
-          orgId={orgId}
-          me={myPrincipal}
-          detail={detail}
-          employees={employees}
-          projectMembers={members}
-          onChanged={() => {
-            void loadDetail();
-            void company.reloadChannels();
-          }}
-        />
-        {detailError !== null && detail === null && (
-          // A card of the page, clear of the content card's corners.
-          <Alert variant="destructive" role="alert" className="mx-3 mt-3 w-auto shrink-0 md:mx-4">
-            <CircleAlertIcon />
-            <AlertDescription>
-              {S.company.channels.channelLoadFailed} · {detailError}
-            </AlertDescription>
-          </Alert>
-        )}
-        <div className="relative flex min-h-0 flex-1">
-        <div
-          ref={gutter.column}
-          className="flex min-h-0 min-w-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4"
-        >
-          <div
-            ref={streamBox}
-            className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
-          >
-            {days === null && error !== null ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{error}</EmptyTitle>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" onClick={() => void load()}>
-                    {S.common.retry}
-                  </Button>
-                </EmptyContent>
-              </Empty>
-            ) : days === null ? (
-              <StreamSkeleton />
-            ) : messageCount(days) === 0 && earlier === null ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{S.company.channels.empty}</EmptyTitle>
-                  <EmptyDescription>{S.company.channels.emptyHint}</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              // Remounted per channel: a new stream opens at its end.
-              <MessageScrollerProvider key={myKey + channelId} defaultScrollPosition="end">
-                <ScrollerBridge scroller={scroller} onAtEnd={onAtEnd} />
-                <MessageScroller>
-                  <MessageScrollerViewport
-                    ref={gutter.viewport}
-                    preserveScrollOnPrepend
-                    aria-label={S.company.channels.streamLabel(label)}
-                  >
-                    <MessageScrollerContent>
-                      <MessageScrollerItem className="py-2">
-                        {earlier !== null ? (
-                          <div className="flex justify-center">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={loadingEarlier}
-                              onClick={() => void loadEarlier()}
-                            >
-                              {loadingEarlier && <Spinner />}
-                              {loadingEarlier ? S.common.loading : S.company.channels.earlierDays}
-                            </Button>
-                          </div>
-                        ) : (
-                          <Marker className="justify-center text-xs">
-                            <MarkerContent>{S.company.channels.noEarlier}</MarkerContent>
-                          </Marker>
-                        )}
-                      </MessageScrollerItem>
-                      {stream.map(renderItem)}
-                    </MessageScrollerContent>
-                  </MessageScrollerViewport>
-                  <MessageScrollerButton
-                    variant="outline"
-                    size={pendingNew > 0 ? "sm" : "icon-sm"}
-                    aria-label={
-                      pendingNew > 0
-                        ? S.company.channels.newMessages(pendingNew)
-                        : S.chat.jumpToLatest
-                    }
-                  >
-                    {pendingNew > 0 ? (
-                      <>
-                        {S.company.channels.newMessages(pendingNew)}
-                        <ArrowDownIcon />
-                      </>
-                    ) : undefined}
-                  </MessageScrollerButton>
-                </MessageScroller>
-              </MessageScrollerProvider>
+        {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
+        <div data-page-top="" className="flex h-full min-h-0 flex-col">
+          <ChannelHeader
+            projectId={projectId}
+            orgId={orgId}
+            me={myPrincipal}
+            detail={detail}
+            employees={employees}
+            projectMembers={members}
+            onChanged={() => {
+              void loadDetail();
+              void company.reloadChannels();
+            }}
+          />
+          {detailError !== null && detail === null && (
+            // A card of the page, clear of the content card's corners.
+            <Alert variant="destructive" role="alert" className="mx-3 mt-3 w-auto shrink-0 md:mx-4">
+              <CircleAlertIcon />
+              <AlertDescription>
+                {S.company.channels.channelLoadFailed} · {detailError}
+              </AlertDescription>
+            </Alert>
+          )}
+          <div className="relative flex min-h-0 flex-1">
+            <div
+              ref={gutter.column}
+              className="flex min-h-0 min-w-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4"
+            >
+              <div
+                ref={streamBox}
+                className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
+              >
+                {days === null && error !== null ? (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>{error}</EmptyTitle>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button variant="outline" onClick={() => void load()}>
+                        {S.common.retry}
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                ) : days === null ? (
+                  <StreamSkeleton />
+                ) : messageCount(days) === 0 && earlier === null ? (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>{S.company.channels.empty}</EmptyTitle>
+                      <EmptyDescription>{S.company.channels.emptyHint}</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  // Remounted per channel: a new stream opens at its end.
+                  <MessageScrollerProvider key={myKey + channelId} defaultScrollPosition="end">
+                    <ScrollerBridge scroller={scroller} onAtEnd={onAtEnd} />
+                    <MessageScroller>
+                      <MessageScrollerViewport
+                        ref={gutter.viewport}
+                        preserveScrollOnPrepend
+                        aria-label={S.company.channels.streamLabel(label)}
+                      >
+                        <MessageScrollerContent>
+                          <MessageScrollerItem className="py-2">
+                            {earlier !== null ? (
+                              <div className="flex justify-center">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={loadingEarlier}
+                                  onClick={() => void loadEarlier()}
+                                >
+                                  {loadingEarlier && <Spinner />}
+                                  {loadingEarlier
+                                    ? S.common.loading
+                                    : S.company.channels.earlierDays}
+                                </Button>
+                              </div>
+                            ) : (
+                              <Marker className="justify-center text-xs">
+                                <MarkerContent>{S.company.channels.noEarlier}</MarkerContent>
+                              </Marker>
+                            )}
+                          </MessageScrollerItem>
+                          {stream.map(renderItem)}
+                        </MessageScrollerContent>
+                      </MessageScrollerViewport>
+                      <MessageScrollerButton
+                        variant="outline"
+                        size={pendingNew > 0 ? "sm" : "icon-sm"}
+                        aria-label={
+                          pendingNew > 0
+                            ? S.company.channels.newMessages(pendingNew)
+                            : S.chat.jumpToLatest
+                        }
+                      >
+                        {pendingNew > 0 ? (
+                          <>
+                            {S.company.channels.newMessages(pendingNew)}
+                            <ArrowDownIcon />
+                          </>
+                        ) : undefined}
+                      </MessageScrollerButton>
+                    </MessageScroller>
+                  </MessageScrollerProvider>
+                )}
+              </div>
+              {/* Inset by the scroller's reserved gutter, so the composer ends where the bubbles end. */}
+              <div className="mx-auto w-full max-w-5xl pe-(--stream-gutter,0px)">
+                {canPost ? (
+                  <ChannelComposer
+                    // Remounted per draft: the box starts from the text this channel was left with.
+                    key={draft.key ?? channelId}
+                    channel={label}
+                    candidates={candidates}
+                    names={names}
+                    initialText={draft.initial}
+                    onTextChange={draft.onTextChange}
+                    outsideWords={draft.outside}
+                    onSend={send}
+                  />
+                ) : detail !== null && detail.archived ? (
+                  <Alert role="status" className="mt-3">
+                    <ArchiveIcon />
+                    <AlertDescription>{S.company.channels.archivedNotice}</AlertDescription>
+                  </Alert>
+                ) : detail !== null ? (
+                  <Alert variant="warning" className="mt-3">
+                    <UserPlusIcon />
+                    <AlertDescription>{S.company.channels.notMemberNotice}</AlertDescription>
+                    <AlertAction>
+                      <Button size="sm" disabled={joining} onClick={() => setConfirmJoin(true)}>
+                        {joining && <Spinner />}
+                        {joining ? S.company.channels.joining : S.company.channels.join}
+                      </Button>
+                    </AlertAction>
+                  </Alert>
+                ) : null}
+              </div>
+            </div>
+            {citedFile !== null && (
+              // Beside the stream from md up; over it on a phone (later in order, so it paints on top).
+              <aside
+                aria-label={S.company.citedFile.panel}
+                className="absolute inset-0 bg-background md:static md:w-[min(36rem,45%)] md:shrink-0 md:border-s"
+              >
+                <CitedFilePreview
+                  projectId={projectId}
+                  orgId={orgId}
+                  file={citedFile}
+                  onClose={() => setCited(null)}
+                />
+              </aside>
             )}
           </div>
-          {/* Inset by the scroller's reserved gutter, so the composer ends where the bubbles end. */}
-          <div className="mx-auto w-full max-w-5xl pe-(--stream-gutter,0px)">
-            {canPost ? (
-              <ChannelComposer
-                // Remounted per draft: the box starts from the text this channel was left with.
-                key={draft.key ?? channelId}
-                channel={label}
-                candidates={candidates}
-                names={names}
-                initialText={draft.initial}
-                onTextChange={draft.onTextChange}
-                onSend={send}
-              />
-            ) : detail !== null && detail.archived ? (
-              <Alert role="status" className="mt-3">
-                <ArchiveIcon />
-                <AlertDescription>{S.company.channels.archivedNotice}</AlertDescription>
-              </Alert>
-            ) : detail !== null ? (
-              <Alert variant="warning" className="mt-3">
-                <UserPlusIcon />
-                <AlertDescription>{S.company.channels.notMemberNotice}</AlertDescription>
-                <AlertAction>
-                  <Button size="sm" disabled={joining} onClick={() => setConfirmJoin(true)}>
-                    {joining && <Spinner />}
-                    {joining ? S.company.channels.joining : S.company.channels.join}
-                  </Button>
-                </AlertAction>
-              </Alert>
-            ) : null}
-          </div>
+          <JoinChannelConfirm
+            open={confirmJoin}
+            busy={joining}
+            onClose={() => setConfirmJoin(false)}
+            onConfirm={() => void join()}
+          />
         </div>
-        {citedFile !== null && (
-          // Beside the stream from md up; over it on a phone (later in order, so it paints on top).
-          <aside
-            aria-label={S.company.citedFile.panel}
-            className="absolute inset-0 bg-background md:static md:w-[min(36rem,45%)] md:shrink-0 md:border-s"
-          >
-            <CitedFilePreview
-              projectId={projectId}
-              orgId={orgId}
-              file={citedFile}
-              onClose={() => setCited(null)}
-            />
-          </aside>
-        )}
-        </div>
-        <JoinChannelConfirm
-          open={confirmJoin}
-          busy={joining}
-          onClose={() => setConfirmJoin(false)}
-          onConfirm={() => void join()}
-        />
-      </div>
       </CitedFileOpenerProvider>
     </ChannelReaderProvider>
   );

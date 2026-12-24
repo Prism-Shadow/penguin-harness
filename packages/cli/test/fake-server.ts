@@ -68,6 +68,21 @@ export interface FakeSessionState {
   /** PATCH bodies, in order. */
   patches: Json[];
   aborts: number;
+  /** Background reports the Session still owes (absent = none): an idle `task_state` then says `quiescent: false`. */
+  owedReports?: number;
+}
+
+/** One subagent child as the Agent panel's listing serves it (GET /api/sessions/:id/subagents). */
+export interface FakeSubagentChild {
+  sessionId: string;
+  agentId: string | null;
+  spawnedAt: string;
+  turnKey: string;
+  title: string | null;
+  subagentId?: string | null;
+  running: boolean;
+  taskBeganAt?: string;
+  lastTaskEnd?: string;
 }
 
 /**
@@ -225,6 +240,11 @@ export class FakeServer {
   /** When set, a request that carries no credential at all is a 401, as a server behind its token gate answers it. */
   refuseAnonymous = false;
   readonly sessions = new Map<string, FakeSessionState>();
+  /**
+   * Each parent Session's direct subagent children, oldest first, as its Trace orders them:
+   * what GET /api/sessions/:id/subagents serves, newest first, a page at a time.
+   */
+  readonly subagents = new Map<string, FakeSubagentChild[]>();
   agents: Array<Json> = [
     {
       agentId: "default_agent",
@@ -305,6 +325,14 @@ export class FakeServer {
   projectProviders: Record<string, Json> = {};
   /** When true, a task POST emits `running` + the script's messages but never `idle` — the turn hangs (soft-yield timeout tests). */
   hangTasks = false;
+  /**
+   * Background reports a task POST's turn leaves owed (the agent started work with
+   * `run_in_background` and ended its turn): its idle `task_state` says `quiescent: false`
+   * until `deliverReport` or `settleReports`.
+   */
+  reportsOwedByTask = 0;
+  /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
+  quiescenceMarker = true;
   /**
    * Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here.
    * An answer it returns is the server's refusal.
@@ -706,11 +734,31 @@ export class FakeServer {
     this.emitServerEvent(session.sessionId, this.stateEvent(session));
   }
 
+  /**
+   * An owed background report arrives: the Session owes one fewer, and the Task the report
+   * starts runs as a scripted turn of `messages` — `running`, the records, then `idle`.
+   */
+  deliverReport(sessionId: string, messages: unknown[]): void {
+    const session = this.sessions.get(sessionId)!;
+    session.owedReports = Math.max(0, (session.owedReports ?? 0) - 1);
+    this.runTurn(session, messages);
+  }
+
+  /** The owed background work settles without a report: a fresh idle `task_state`, quiescent. */
+  settleReports(sessionId: string): void {
+    const session = this.sessions.get(sessionId)!;
+    session.owedReports = 0;
+    this.emitServerEvent(sessionId, this.stateEvent(session));
+  }
+
   /** A `task_state` event as the server publishes it: the status, and the queue when one waits. */
   private stateEvent(session: FakeSessionState): Json {
     return {
       type: "task_state",
       state: session.status,
+      ...(session.status === "idle" && this.quiescenceMarker
+        ? { quiescent: (session.owedReports ?? 0) === 0 }
+        : {}),
       ...(session.followUps.length > 0
         ? {
             pendingFollowUps: session.followUps.map((f) => ({
@@ -2430,6 +2478,21 @@ export class FakeServer {
         if (typeof body?.title === "string") session.title = body.title;
         return this.json({ session: this.sessionInfo(session) });
       }
+      // The Agent panel's listing (routes/sessions.ts): newest first, `limit` per page, and a
+      // `before` cursor that is the last item's position.
+      if (rest === "/subagents" && method === "GET") {
+        const limit = Number(url.searchParams.get("limit") ?? "25");
+        const before = url.searchParams.get("before");
+        const all = (this.subagents.get(sessionId) ?? [])
+          .map((child, i) => ({ child, i }))
+          .reverse();
+        const candidates = before === null ? all : all.filter(({ i }) => i < Number(before));
+        const page = candidates.slice(0, limit);
+        return this.json({
+          items: page.map(({ child }) => child),
+          nextCursor: candidates.length > page.length ? String(page.at(-1)!.i) : null,
+        });
+      }
       if (rest === "/messages" && method === "GET") {
         this.beforeHistoryRead?.(session);
         const idle = session.status === "idle";
@@ -2509,6 +2572,7 @@ export class FakeServer {
           return this.json({ sessionId: session.sessionId, queued: true }, 202);
         }
         session.tasks.push(body ?? {});
+        session.owedReports = (session.owedReports ?? 0) + this.reportsOwedByTask;
         if (this.hangTasks) {
           session.status = "running";
           this.emitServerEvent(session.sessionId, this.stateEvent(session));

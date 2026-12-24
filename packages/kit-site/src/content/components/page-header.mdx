@@ -56,9 +56,11 @@ PageFrame
 
 `PageFrame` is the frame of a top-level page: the page’s scroller and one centered column inside it. Put the `PageHeader` first, then the page’s sections. Every page in a frame has the same width and padding, and the scrollbar’s room is always reserved (on both sides in a window of 48rem or more), so a title keeps its place from page to page.
 
-Inside a `PageFrame` narrower than `collapseBelow`, the actions take one row under the title, starting at its leading edge. A search field takes a line of its own, and the actions in `PageHeaderSecondary` go into the "…" menu at the end of the row.
+The actions stand beside the title while they all fit there. When they don't, they go under it, with a search field on a line of its own. Only the `PageHeaderSecondary` actions that still have no room go into the "…" menu.
 
-`PageHeaderMore` holds the actions that are always in that menu. The menu is drawn only when it has something in it, so write each action once and give the page no more menu of its own. A header outside a `PageFrame` never folds; its actions only wrap.
+There is no width to set for this. The header measures its actions, and does so again when their words or the text size change.
+
+`PageHeaderMore` holds the actions that are always in that menu. The menu is drawn only when it has something in it, so write each action once and give the page no more menu of its own.
 
 ## Examples
 
@@ -125,12 +127,9 @@ Takes the props of a `div`.
 
 ### PageHeader
 
-| Prop            | Type                   | Default     |
-| --------------- | ---------------------- | ----------- |
-| `size`          | `"default" \| "sm"`    | `"default"` |
-| `collapseBelow` | `"sm" \| "md" \| "lg"` | `"md"`      |
-
-`collapseBelow` is the `PageFrame` width under which the actions move to their own row and the secondary ones fold: 32rem for `sm`, 40rem for `md` and 56rem for `lg`.
+| Prop   | Type                | Default     |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
 
 Takes the props of a `header`.
 
@@ -156,7 +155,7 @@ One line under the title, such as a status or an id.
 
 ### PageHeaderActions
 
-The page's controls. In a narrow `PageFrame`, an `Input`, an `InputGroup` or a `SearchInput` among them grows to fill the row. Add `data-grow` to any other child that should grow.
+The page's controls. An `Input`, an `InputGroup` or a `SearchInput` among them is 12rem to 14rem wide beside the others and fills its own line when they don't all fit. Add `data-grow` to any other child that should do the same; everything else keeps its own width.
 
 Each action is one child. An icon button's `aria-label` is its name in the "…" menu.
 

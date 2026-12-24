@@ -9,6 +9,11 @@
  * - And a fold turned back halfway goes on from what is on screen.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
+ * - And where a grid takes another number of columns its cards keep to their cells, none across
+ *   another, and in a grid of a few cards no place ever shows two names.
+ * - And its title goes with the card's edge and ends before what stands beside it on its line, in a
+ *   browser window too, whether the find bar is shut, on a line of its own or beside the title.
+ *   Where the bar has the title's place, the title is back once the bar is out of it.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -50,6 +55,11 @@ function partsOfPage(STILL) {
       range.selectNodeContents(el);
       const { left, top, right, bottom } = (text ? range : el).getBoundingClientRect();
       if (right - left < 2 || bottom - top < 2) continue;
+      // The box of what spins grows and shrinks around its middle.
+      if (el.getAnimations().some((run) => run.effect.getComputedTiming().endTime === Infinity)) {
+        found.set(el, { left: (left + right) / 2, top: (top + bottom) / 2 });
+        continue;
+      }
       if (bottom < 0 || top > innerHeight || right < 0 || left > innerWidth) continue;
       found.set(el, { left, top, ...(card && !text ? { right } : null) });
     }
@@ -67,9 +77,55 @@ function partsOfPage(STILL) {
     }
   };
   const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  /** What lies over what at rest. */
+  let layers = new Map();
+  const overlaps = () => {
+    const found = [];
+    for (const grid of document.querySelectorAll(
+      '[data-slot="page-bar"] :is([class~="grid"], [class*="grid-cols-"])',
+    )) {
+      const cards = [...grid.children]
+        .filter((el) => el.checkVisibility() && Number(getComputedStyle(el).opacity) > 0.02)
+        .filter((el) => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return top < innerHeight && bottom > 0;
+        })
+        .map((el) => {
+          // A picture with its name under it is seen by the picture.
+          const seen = [el, ...el.children].find((at) => {
+            const { borderTopWidth, boxShadow } = getComputedStyle(at);
+            return borderTopWidth !== "0px" || boxShadow !== "none";
+          });
+          const box = (seen ?? el).getBoundingClientRect();
+          const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
+          return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
+        })
+        .map(({ box, left, right, ...card }) => ({
+          ...card,
+          left: Math.max(left, box.left),
+          right: Math.min(right, box.right),
+        }));
+      cards.forEach((one, i) => {
+        for (const other of cards.slice(i + 1)) {
+          const across = Math.min(one.right, other.right) - Math.max(one.left, other.left);
+          const down = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
+          if (Math.min(across, down) > 4)
+            found.push({ one: one.el, other: other.el, size: `${across | 0} by ${down | 0}` });
+        }
+      });
+    }
+    return found;
+  };
   const press = () => document.querySelector('[data-slot="window-nav"] button').click();
+  /** What an element says, without the copy of another card that lies on it. */
+  const saysOf = (el) => {
+    if (el.querySelector("[data-fold-copy]") === null) return el.textContent;
+    const own = el.cloneNode(true);
+    for (const copy of own.querySelectorAll("[data-fold-copy]")) copy.remove();
+    return own.textContent;
+  };
   const nameOf = (el) =>
-    `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
+    `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? saysOf(el) ?? "").trim().slice(0, 24)}"`;
   /** Whether the title of the conversation on screen ends in "…". */
   const cutShort = () =>
     [...document.querySelectorAll("[data-fold-title] h1, [data-fold-title] h1 *")].some(
@@ -143,9 +199,33 @@ function partsOfPage(STILL) {
     }
     return found;
   };
+  /** Waits for the charts that are drawn anew: each is under its own picture until then. */
+  const chartsDrawn = async () => {
+    /** Not begun yet, or under way. */
+    const waits = (el) =>
+      el.querySelector(":scope > [inert]") !== null ||
+      Math.abs(el.offsetWidth - el.firstElementChild.offsetWidth) > 1;
+    while ([...document.querySelectorAll("[data-settled-width]")].some(waits)) {
+      for (const run of document.getAnimations())
+        if (run.effect.target?.closest("[data-settled-width]")) run.finish();
+      await frame();
+    }
+  };
+  /** Ends the fades of what the last width had no room for, or has room for now. */
+  const fitted = () => {
+    for (const run of document.getAnimations())
+      if (run.effect.target?.closest(".motion-fit")) run.finish();
+  };
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
+      await chartsDrawn();
+      fitted();
+      if (!document.querySelector(".ui-shell").hasAttribute("data-folding")) {
+        layers = new Map();
+        for (const { one, other } of overlaps())
+          layers.set(one, (layers.get(one) ?? new Set()).add(other));
+      }
       const before = places();
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
@@ -164,9 +244,22 @@ function partsOfPage(STILL) {
       const now = places();
       const off = [];
       const away = [];
+      // What has gone, or stands elsewhere, may fade out as a copy where it stood: a card in another
+      // cell of its grid, a table's column with no more room. A chart is covered by its own picture
+      // while it is drawn anew.
+      const seenThere = (el, was) =>
+        [...now].some(
+          ([other, is]) =>
+            is !== null &&
+            other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
+            Math.abs(is.left - was.left) <= STILL &&
+            Math.abs(is.top - was.top) <= STILL &&
+            nameOf(other) === nameOf(el),
+        );
       for (const [el, was] of before) {
         const is = now.get(el);
         if (was === null || is === null) continue;
+        if (seenThere(el, was)) continue;
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
@@ -212,6 +305,45 @@ function partsOfPage(STILL) {
         await this.at(0);
       }
       return { parts: before.size, off };
+    },
+    /** Presses the button at each of these times, and tells for every frame until the page stands
+     * how far from the dock on its right the conversation is cut. */
+    async dockApart(turns) {
+      const column = document.querySelector("[data-session-column]");
+      const dock = document.querySelector('.pk-dock[data-side="right"][data-state="open"]');
+      const [apart, start, left] = [[], performance.now(), [...turns]];
+      const shell = document.querySelector(".ui-shell");
+      const last = turns.at(-1) + 250;
+      while (performance.now() - start < last || shell.hasAttribute("data-folding")) {
+        if (performance.now() - start >= left[0]) {
+          left.shift();
+          press();
+          await null;
+          const late = performance.now() + 40;
+          while (performance.now() < late);
+        }
+        // After everything that follows the page's size has had its turn in this frame.
+        await new Promise((done) =>
+          requestAnimationFrame(() => {
+            const laid = new ResizeObserver(() => {
+              laid.disconnect();
+              done();
+            });
+            laid.observe(document.body);
+          }),
+        );
+        const { right } = column.getBoundingClientRect();
+        const cut = /^inset\(\S+ (-?[\d.]+)px/.exec(getComputedStyle(column).clipPath)?.[1] ?? 0;
+        apart.push(dock.getBoundingClientRect().left - right + Number(cut));
+      }
+      return apart;
+    },
+    /** The cards of a grid that lie over one another now, as far as one sees them, and don't at
+     * rest, as the layers of a message box do. */
+    over() {
+      return overlaps()
+        .filter(({ one, other }) => !layers.get(one)?.has(other))
+        .map(({ one, other, size }) => `${nameOf(one)} and ${nameOf(other)}: ${size}`);
     },
     async at(part) {
       hold(part);
@@ -287,8 +419,18 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
   const pages = await shellPages(page, "still_pages", "password123");
   const script = `(${standInBridge})("darwin"); (${partsOfPage})(${STILL})`;
   await eachShellPage(page, pages, script, async (tab, entry) => {
+    // What comes in place of its skeleton is another element, and no jump. A machine that does not
+    // answer keeps its own for longer than that.
+    const loading = tab.locator(
+      '[data-slot="page-bar"] :is([data-slot="skeleton"], [data-slot="spinner"], .animate-spin)',
+    );
+    await expect(loading.filter({ visible: true }))
+      .toHaveCount(0, { timeout: 15_000 })
+      .catch(() => {});
     for (const width of [1440, 1280, 1024, 900]) {
       await tab.setViewportSize({ width, height: 860 });
+      // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
+      await tab.waitForTimeout(400);
       await foldSidebar(tab, false);
       await tab.waitForTimeout(400);
       const turn = async (what) => {
@@ -297,6 +439,11 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
         // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
         expect.soft(parts, where).toBeGreaterThan(0);
         expect.soft(off, where).toEqual([]);
+        for (const part of [0.15, 0.45, 0.8]) {
+          await tab.evaluate((at) => window.__page.at(at), part);
+          const over = await tab.evaluate(() => window.__page.over());
+          expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
+        }
       };
       await turn("folding");
       await tab.evaluate(() => window.__page.finish());
@@ -362,6 +509,84 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
   }
 });
 
+test("a conversation's title goes with the card's edge in a browser window, the find bar shut or open", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const pages = await shellPages(page, "still_title", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  const title = "Letters to the lighthouse keeper about the lamp that was replaced last winter";
+  const renamed = await page.request.patch(
+    `${process.env.BASE_URL}${talk.path.replace("/chat/", "/api/sessions/")}`,
+    { data: { title } },
+  );
+  expect(renamed.ok()).toBe(true);
+  await openShellPage(page, talk);
+  /** Presses the sidebar's button and reads, in every frame drawn, where the title stands. */
+  const turn = () =>
+    page.evaluate(async () => {
+      const row = [...document.querySelectorAll("[data-session-toolbar]")].find((el) =>
+        el.checkVisibility({ visibilityProperty: true }),
+      );
+      const box = (el) => el.getBoundingClientRect();
+      const edge = document.querySelector(".shell-card");
+      const [from, over] = [[], []];
+      const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      const read = () => {
+        const block = row.querySelector("[data-fold-title]");
+        if (!block.checkVisibility() || Number(getComputedStyle(block).opacity) < 0.01) return;
+        const at = box(row.querySelector("h1"));
+        const beside = [
+          ...row.querySelectorAll('[data-slot="chat-header-actions"] button, [role="search"]'),
+        ]
+          .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+          .map(box)
+          .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
+        from.push(at.left - box(edge).left);
+        over.push(at.right - Math.min(...beside.map(({ left }) => left)));
+      };
+      read();
+      document.querySelector('[data-slot="window-nav"] button').click();
+      const until = performance.now() + 1200;
+      while (performance.now() < until) {
+        await drawn();
+        read();
+      }
+      return {
+        frames: from.length,
+        off: Math.max(...from) - Math.min(...from),
+        over: Math.max(...over),
+      };
+    });
+  for (const find of ["shut", "open"]) {
+    if (find === "open") {
+      await page.getByPlaceholder(/输入消息|Message/).focus();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(page.getByRole("search")).toBeVisible();
+    }
+    for (const width of [820, 1000, 1300]) {
+      await page.setViewportSize({ width, height: 860 });
+      await foldSidebar(page, false);
+      await page.waitForTimeout(400);
+      for (const way of ["folding", "unfolding"]) {
+        const { frames, off, over } = await turn();
+        const where = `${way} at ${width}, find bar ${find}`;
+        expect(frames, where).toBeGreaterThan(10);
+        expect.soft(off, `${where}: off the card's edge`).toBeLessThanOrEqual(STILL);
+        expect.soft(over, `${where}: over what is beside it`).toBeLessThanOrEqual(STILL);
+      }
+    }
+  }
+  // Here the open bar has the title's place beside the open sidebar: the title is back when that is free.
+  await page.setViewportSize({ width: 1240, height: 860 });
+  await foldSidebar(page, false);
+  const block = page.locator("[data-session-toolbar] [data-fold-title]");
+  await expect.poll(() => block.evaluate((el) => el.checkVisibility())).toBe(false);
+  const { frames, over } = await turn();
+  expect(frames, "frames with the title at 1240").toBeGreaterThan(1);
+  expect.soft(over, "folding at 1240: over the find bar").toBeLessThanOrEqual(STILL);
+});
+
 test("the title bar shows the run's figures wherever they have the room", async ({ page }) => {
   test.setTimeout(300_000);
   await page.addInitScript(standInBridge, "darwin");
@@ -398,77 +623,225 @@ test("the title bar shows the run's figures wherever they have the room", async 
   expect([...seen]).toEqual(expect.arrayContaining(["false true", "false false", "true true"]));
 });
 
-test("a card turns into the next one where the grid gets another column, and none crosses another", async ({
-  page,
-}) => {
+/**
+ * Holds a fold at one step after the other, turned back at `turnAt`, and reads the cards of the grid
+ * on screen: all are there in every step, and each begins where it was. In a grid of a few,
+ * `oneName`, no place shows two names at once.
+ */
+const walkGrid = (page, { turnAt, oneName = false }) =>
+  page.evaluate(
+    async ({ turnAt, oneName }) => {
+      const grid = [...document.querySelectorAll('[data-slot="destination-grid"]')].find((el) =>
+        el.checkVisibility(),
+      );
+      const seenOf = (el) => {
+        let seen = 1;
+        for (let at = el; at !== grid; at = at.parentElement) seen *= getComputedStyle(at).opacity;
+        return seen;
+      };
+      const over = (a, b) => [
+        Math.min(a.right, b.right) - Math.max(a.left, b.left),
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+      ];
+      // A card, and its copy in the card that is taking its place.
+      const cards = () =>
+        [...grid.querySelectorAll(".pk-destination-card")]
+          .map((el) => {
+            const title = el.querySelector(".pk-destination-card-title");
+            return {
+              name: title.textContent.trim(),
+              seen: seenOf(el),
+              read: seenOf(title),
+              at: el.getBoundingClientRect(),
+              title: title.getBoundingClientRect(),
+            };
+          })
+          .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
+      const all = new Set(cards().map(({ name }) => name));
+      const wrong = new Set();
+      let copies = 0;
+      const look = () => {
+        const now = cards();
+        copies = Math.max(copies, grid.querySelectorAll("[data-fold-copy]").length);
+        for (const [i, a] of now.entries())
+          for (const b of now.slice(i + 1)) {
+            const [wide, high] = over(a.at, b.at);
+            const cell = ["left", "top", "right", "bottom"].every(
+              (side) => Math.abs(a.at[side] - b.at[side]) < 3,
+            );
+            if (wide > 1.5 && high > 1.5 && !cell) wrong.add(`${a.name} lies over ${b.name}`);
+            if (
+              oneName &&
+              a.read > 0.02 &&
+              b.read > 0.02 &&
+              Math.min(...over(a.title, b.title)) > 0
+            )
+              wrong.add(`${a.name} and ${b.name} are read in one place`);
+          }
+        const names = new Set(now.map(({ name }) => name));
+        for (const name of all) if (!names.has(name)) wrong.add(`${name} is missing`);
+      };
+      const go = async (to) => {
+        // What is read as the fold begins or turns back is read there still, in its first frame.
+        const was = cards().filter(({ read }) => read > 0.9);
+        await window.__page.turn();
+        const now = cards().filter(({ read }) => read > 0.8);
+        for (const { name, at } of was)
+          if (
+            !now.some(
+              (card) =>
+                card.name === name &&
+                Math.abs(card.at.left - at.left) < 3 &&
+                Math.abs(card.at.top - at.top) < 3,
+            )
+          )
+            wrong.add(`${name} is not where it was`);
+        for (let at = 0; at <= to; at += 0.1) {
+          await window.__page.at(Math.min(at, 0.9999));
+          look();
+        }
+      };
+      if (turnAt !== undefined) await go(turnAt);
+      await go(1);
+      window.__page.finish();
+      return { wrong: [...wrong], copies };
+    },
+    { turnAt, oneName },
+  );
+
+/** Folds and unfolds at each width, also turned back early and half-way, and reads the grid. */
+async function walkWidths(page, widths, oneName) {
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 860 });
+    for (const folded of [false, true])
+      for (const turnAt of [undefined, 0.1, 0.5]) {
+        await foldSidebar(page, folded);
+        await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+        await page.waitForTimeout(300);
+        const where = `${folded ? "unfolding" : "folding"} at ${width}, turned back at ${turnAt}`;
+        const { wrong, copies } = await walkGrid(page, { turnAt, oneName });
+        expect(copies, where).toBeGreaterThan(0);
+        expect.soft(wrong, where).toEqual([]);
+        await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+        await expect(page.locator("[data-fold-copy]"), where).toHaveCount(0);
+      }
+  }
+}
+
+test("cards that get another row fade there, and none lies over another", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  // At widths the walk over all pages leaves out.
+  for (const [name, width] of [
+    ["usage", 1160],
+    ["tasks", 960],
+    ["settings", 860],
+    ["company overview", 840],
+    ["company finance", 840],
+  ]) {
+    await page.setViewportSize({ width, height: 860 });
+    await openShellPage(
+      page,
+      pages.find((entry) => entry.name === name),
+    );
+    await expect(page.locator('[data-slot="page-bar"] [data-slot="skeleton"]')).toHaveCount(0);
+    for (const way of ["folding", "unfolding"]) {
+      await page.waitForTimeout(400);
+      await page.evaluate(() => window.__page.turn());
+      const copies = page.locator('[data-slot="page-bar"] [data-fold-copy]');
+      expect.soft(await copies.count(), `${name} at ${width}, ${way}`).toBeGreaterThan(0);
+      for (const part of [0.05, 0.15, 0.3, 0.45, 0.6, 0.8, 0.95]) {
+        await page.evaluate((at) => window.__page.at(at), part);
+        const over = await page.evaluate(() => window.__page.over());
+        expect.soft(over, `${name} at ${width}, ${way}, ${part}`).toEqual([]);
+      }
+      await page.evaluate(() => window.__page.finish());
+      await foldSidebar(page, way === "folding");
+    }
+  }
+});
+
+test("a list card with very many rows cuts off none of its buttons", async ({ page }) => {
   test.setTimeout(300_000);
   await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "plugins"),
+  );
+  await expect(page.locator('[data-slot="page-bar"] [data-slot="skeleton"]')).toHaveCount(0);
+  // The page takes a box of this many elements to its final width at once. This store has few.
+  const cards = await page.evaluate(() => {
+    const lists = [...document.querySelectorAll('[data-slot="page-bar"] *')].filter((el) => {
+      const { borderTopWidth, overflowX } = getComputedStyle(el);
+      return borderTopWidth !== "0px" && overflowX !== "visible" && el.querySelector("button");
+    });
+    for (const list of lists)
+      for (let i = 0; i < 1000; i += 1) list.lastElementChild.append(document.createElement("wbr"));
+    return lists.length;
+  });
+  expect(cards).toBeGreaterThan(0);
+  for (const way of ["folding", "unfolding"]) {
+    await page.waitForTimeout(400);
+    const { off } = await page.evaluate(() => window.__page.turn());
+    expect.soft(off, way).toEqual([]);
+    await page.evaluate(() => window.__page.finish());
+    await foldSidebar(page, way === "folding");
+  }
+});
+
+test("a conversation ends at the dock beside it all the way", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  // Folded, unfolded, and turned on the way, each time with a frame that comes late.
+  for (const turns of [[0], [0], [0, 60], [0, 140], [0], [0, 100]]) {
+    await page.waitForTimeout(400);
+    const apart = await page.evaluate((at) => window.__page.dockApart(at), turns);
+    expect(apart.length, "frames").toBeGreaterThan(2);
+    const most = Math.max(...apart.map(Math.abs));
+    expect.soft(most, `pressed at ${turns.join(", ")} ms`).toBeLessThanOrEqual(STILL);
+  }
+});
+
+test("a card turns into the next one where the grid has another column, and none crosses another", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
   const pages = await shellPages(page, "still_pages", "password123");
   await openShellPage(
     page,
     pages.find(({ name }) => name === "app center"),
   );
-  await page.setViewportSize({ width: 900, height: 860 });
-  /** Presses the sidebar's button, and again after `turnAt` ms, and reads the cards in every frame. */
-  const past = (turnAt) =>
-    page.evaluate(async (turnAt) => {
-      const press = () => document.querySelector('[data-slot="window-nav"] button').click();
-      const grid = document.querySelector('[data-slot="destination-grid"]');
-      const cards = () =>
-        [...grid.querySelectorAll("li")]
-          .map((el) => ({
-            name: el.textContent.trim(),
-            seen: Number(getComputedStyle(el).opacity),
-            at: el.firstElementChild.getBoundingClientRect(),
-          }))
-          .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
-      const rows = () => new Set(cards().map(({ at }) => Math.round(at.top))).size;
-      const all = new Set(cards().map(({ name }) => name));
-      const [wasRows, crossed, missing] = [rows(), new Set(), new Set()];
-      const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
-      press();
-      const start = performance.now();
-      let turned = turnAt === undefined;
-      let copies = 0;
-      while (performance.now() < start + 1200) {
-        await frame();
-        if (!turned && performance.now() > start + turnAt) {
-          turned = true;
-          press();
-        }
-        copies = Math.max(copies, grid.querySelectorAll("[data-fold-copy]").length);
-        const now = cards();
-        for (const [i, a] of now.entries())
-          for (const b of now.slice(i + 1)) {
-            const wide = Math.min(a.at.right, b.at.right) - Math.max(a.at.left, b.at.left);
-            const high = Math.min(a.at.bottom, b.at.bottom) - Math.max(a.at.top, b.at.top);
-            const cell = Math.abs(a.at.left - b.at.left) < 8 && Math.abs(a.at.top - b.at.top) < 8;
-            if (wide > 8 && high > 8 && !cell) crossed.add(`${a.name} over ${b.name}`);
-          }
-        const names = new Set(now.map(({ name }) => name));
-        for (const name of all) if (!names.has(name)) missing.add(name);
-      }
-      const left = grid.querySelectorAll("[data-fold-copy]").length;
-      return {
-        crossed: [...crossed],
-        missing: [...missing],
-        copies,
-        left,
-        rows: [wasRows, rows()],
-      };
-    }, turnAt);
-  for (const [way, folded, turnAt] of [
-    ["folding", false],
-    ["unfolding", true],
-    ["folding, turned back", false, 90],
-    ["unfolding, turned back", true, 90],
-  ]) {
-    await foldSidebar(page, folded);
-    await page.waitForTimeout(600);
-    const seen = await past(turnAt);
-    // Beside the open sidebar the cards take a row more, so the walk holds what it is about.
-    if (turnAt === undefined) expect(new Set(seen.rows).size, way).toBe(2);
-    expect(seen.copies, way).toBeGreaterThan(0);
-    expect.soft(seen, way).toMatchObject({ crossed: [], missing: [], left: 0 });
-  }
+  // Folded, the grid has a column more at 900, and two more at 780: the last is out of the window
+  // as the fold begins.
+  await walkWidths(page, [900, 780], false);
+});
+
+test("the panel's start page has one name in each place while its cards change their columns", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  // The panel takes the width it opened with along, as far as the window has the room.
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  await walkWidths(page, [1280, 1200, 1120], true);
 });

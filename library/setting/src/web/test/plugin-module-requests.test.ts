@@ -249,8 +249,7 @@ describe("the administrator's server module requests", () => {
     await waitFor(() => rowText().includes("Backup"));
     expect(hasButton(`${words.stop} Backup`)).toBe(true);
     const tile = document.querySelector(`[aria-label="${words.title}"] [data-slot="item"]`);
-    expect(tile?.querySelector('[data-slot="item-media"] svg')).not.toBeNull();
-    expect(tile?.querySelector("img")).toBeNull();
+    expect(tile?.innerHTML).toMatch(/@penguinharness--backup\.\w+\.svg/);
     await unmountAll();
 
     // In Chinese: the language on screen is the dictionary's (outside the provider, which would

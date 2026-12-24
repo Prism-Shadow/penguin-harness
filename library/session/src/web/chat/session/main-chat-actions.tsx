@@ -9,6 +9,7 @@ import {
   bucketCostUsd,
   draftUploadsWait,
   filesApi,
+  machineForSession,
   requestModelSettings,
   requestSettings,
   toastApiError,
@@ -26,9 +27,14 @@ import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
-import { waitingCalls, waitingSubagents, type SubagentQuestions } from "../../lib/waiting-subagents";
+import {
+  waitingCalls,
+  waitingSubagents,
+  type SubagentQuestions,
+} from "../../lib/waiting-subagents";
 import { useLastingSubagents } from "../use-lasting-subagents";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
@@ -136,12 +142,13 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
   // held, like Retry's — and the edited message goes out as a new one when the user sends it.
+  const audioInput = models?.models.find((m) => sameModelRef(m, activeModelRef))?.audio === true;
   const onEditStopped = useCallback(
     async (message: StoppedMessage): Promise<boolean> => {
-      const restored = await readStoppedMessage(message);
+      const restored = await readStoppedMessage(message, audioInput);
       return composerRef.current?.restoreMessage(restored) ?? false;
     },
-    [composerRef],
+    [composerRef, audioInput],
   );
 
   // Auth-dead notice primary CTA: the Models page is where the credential is actually fixed.
@@ -201,6 +208,14 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     [models?.models],
   );
   const modelPricing = useMemo(() => pricingOf(activeModelRef), [pricingOf, activeModelRef]);
+  // A chip whose child's records this page does not hold reads the server's listing instead.
+  const listedSubagents = useListedSubagents(
+    selected?.sessionId ?? null,
+    selected ? machineForSession(selected.sessionId) : null,
+    stream.model,
+    stream.version,
+    JSON.stringify([stream.taskState, stream.subagents.map((s) => [s.sessionId, s.running])]),
+  );
 
   // Ref-backed stable callbacks keep StreamRenderContext identity stable across unrelated
   // ChatPage re-renders (dock opens, toolbar stats, usage fetches) so memoized transcript
@@ -214,6 +229,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     setMemoryRequest,
     setSubagentFocus,
     setSubagentTaskScope,
+    onApprove,
+    onSendToBackground,
+    onRetry,
+    onFork,
   });
   actionRefs.current = {
     selected,
@@ -224,7 +243,20 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     setMemoryRequest,
     setSubagentFocus,
     setSubagentTaskScope,
+    onApprove,
+    onSendToBackground,
+    onRetry,
+    onFork,
   };
+  // The conversation's own row is read again at the start and the end of every run, and these four
+  // are new with it: the messages get them by way of the ref, and stay as they are.
+  const [presses] = useState(() => ({
+    onApprove: ((...given) =>
+      actionRefs.current.onApprove(...given)) as StreamRenderContext["onApprove"],
+    onSendToBackground: (toolCallId: string) => actionRefs.current.onSendToBackground(toolCallId),
+    onRetry: () => actionRefs.current.onRetry(),
+    onFork: (target: ForkTarget) => actionRefs.current.onFork(target),
+  }));
   const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>((stats, model) => {
     const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
     return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
@@ -296,18 +328,19 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     () => ({
       pendingApprovals: stream.pendingApprovals,
       bodies: stream.bodies,
-      onApprove,
-      onSendToBackground,
+      onApprove: presses.onApprove,
+      onSendToBackground: presses.onSendToBackground,
       origin: EMPTY_ORIGIN,
       taskRunning,
       taskCost,
       onRetryNow,
       onGiveUp,
-      ...(canRetry ? { onRetry, onEditStopped } : {}),
+      ...(canRetry ? { onRetry: presses.onRetry, onEditStopped } : {}),
       onShowFailure,
       onFixRequest,
       lockedSettings,
       onOpenFile: openWorkspaceFile,
+      ...(listedSubagents ? { listedSubagents } : {}),
       onOpenSubagent,
       onOpenMemory,
       onLocateMemoryChange,
@@ -315,14 +348,17 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       workspace,
       files,
       ...(fileActs ? { fileActs } : {}),
-      onFork,
+      onFork: presses.onFork,
       a2uiActions,
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       stream.pendingApprovals,
+      // The table is changed in place. A stopped run ends its step first and closes the request
+      // after it: nothing else would take the request off a step that says no more.
+      stream.approvalsVersion,
       stream.bodies,
-      onApprove,
-      onSendToBackground,
+      presses,
       taskRunning,
       taskCost,
       onRetryNow,
@@ -331,9 +367,9 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onFixRequest,
       lockedSettings,
       canRetry,
-      onRetry,
       onEditStopped,
       openWorkspaceFile,
+      listedSubagents,
       onOpenSubagent,
       onOpenMemory,
       onLocateMemoryChange,
@@ -341,7 +377,6 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       workspace,
       files,
       fileActs,
-      onFork,
       a2uiActions,
       pricingOf,
       modelPricing,
@@ -351,9 +386,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // Calls of subagents that wait for an answer: what the toolbar, the panel's tab and the launcher
   // say, and the way to the first of them. Null while none waits. The table of approvals is changed
   // in place, so it is read anew on every render.
-  const waiting = useLastingSubagents(
-    waitingSubagents(stream.pendingApprovals.keys()),
-    (id) => stream.subagents.some((subagent) => subagent.sessionId === id && subagent.running),
+  const waiting = useLastingSubagents(waitingSubagents(stream.pendingApprovals.keys()), (id) =>
+    stream.subagents.some((subagent) => subagent.sessionId === id && subagent.running),
   );
   const calls = waitingCalls(waiting);
   const first = waiting[0]?.origin.join("/") ?? "";

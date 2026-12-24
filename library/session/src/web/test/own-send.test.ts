@@ -17,6 +17,8 @@
  *   little because rows around the end are measured, on the way down or just after: the view ends
  *   at the end. Given the reader takes the scrollbar just then, or on the way down and still holds
  *   it, it stays where they put it.
+ * - Given a view at its end, and the browser pulls it up as a message or its answer comes in, it goes
+ *   back to its end and keeps up; given the reader has just taken the scrollbar, it stays.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -51,6 +53,7 @@ let version = 1;
 /** How far down the rows begin: less than 0 once what stood above them shrank. */
 let above = 0;
 let rowHeight = 1000;
+let running = false;
 
 const stream = (items: ChatItem[]) =>
   h(
@@ -59,7 +62,13 @@ const stream = (items: ChatItem[]) =>
     h(
       MemoryRouter,
       null,
-      h(MessageStream, { items, version, ctx, scrollElRef: scroller, onAddExcerpt: () => {} }),
+      h(MessageStream, {
+        items,
+        version,
+        ctx: { ...ctx, taskRunning: running },
+        scrollElRef: scroller,
+        onAddExcerpt: () => {},
+      }),
     ),
   );
 /** The transcript now holds `items` and is `next` px tall. */
@@ -107,6 +116,7 @@ beforeEach(async () => {
   top = 0;
   above = 0;
   rowHeight = 1000;
+  running = false;
   version = 1;
   // Rows a thousand px tall, one under the other, in a view at the top of the page. The spacer for
   // those that are not mounted is as tall as it says.
@@ -270,7 +280,7 @@ describe("rows measured around the end", () => {
 
   it("do not hold back a reader who takes the scrollbar just then", async () => {
     await sendAndLand();
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     await pulledUp();
     const left = end() - 40;
     await grow([...HISTORY, MINE], 3400);
@@ -284,12 +294,67 @@ describe("rows measured around the end", () => {
     });
     await grow([...HISTORY, MINE], 3100);
     await pass(64);
-    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     for (let i = 0; i < 100 && top !== end(); i++) await pass(16);
     await pass(16);
     await pulledUp();
     const left = end() - 40;
     await grow([...HISTORY, MINE], 3400);
+    await pass(100);
+    expect(top).toBe(left);
+  });
+});
+
+describe("a message that comes in under a view at its end", () => {
+  const REPLY: ChatItem = { kind: "assistant_text", id: 4, text: "Yes", streaming: true };
+  /** As far as a queued row is high, with no height changed that anyone could have seen. */
+  const pulledUp = () =>
+    act(async () => {
+      top -= 37;
+      scroller.current!.dispatchEvent(new Event("scroll"));
+    });
+  beforeEach(async () => {
+    await act(async () => {
+      await ownSend(scroller, async () => true)();
+    });
+    await grow([...HISTORY, MINE], 3100);
+    await pass(5000);
+    expect(top).toBe(end());
+    running = true;
+  });
+
+  it.each([
+    ["the message", [MINE]],
+    ["its answer", [MINE, REPLY]],
+  ])("ends at the end when the browser pulls it up with %s", async (_, more) => {
+    await grow([...HISTORY, MINE], 3100);
+    if (more.length > 1) {
+      await pass(5000);
+      await grow([...HISTORY, ...more], 3100);
+    }
+    await pulledUp();
+    expect(top).toBe(end());
+    await grow([...HISTORY, MINE, REPLY], 3400);
+    await pass(100);
+    expect(top).toBe(end());
+  });
+
+  it("stays where a screen reader puts it a moment later, with no input behind it", async () => {
+    await grow([...HISTORY, MINE], 3100);
+    await pass(200);
+    await pulledUp();
+    const left = end() - 37;
+    await grow([...HISTORY, MINE, REPLY], 3400);
+    await pass(100);
+    expect(top).toBe(left);
+  });
+
+  it("stays where a reader puts it who takes the scrollbar just then", async () => {
+    await grow([...HISTORY, MINE], 3100);
+    scroller.current!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await pulledUp();
+    const left = end() - 37;
+    await grow([...HISTORY, MINE, REPLY], 3400);
     await pass(100);
     expect(top).toBe(left);
   });

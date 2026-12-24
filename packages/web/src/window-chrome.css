@@ -68,6 +68,11 @@
   inherits: false;
   initial-value: 0px;
 }
+@property --fold-foot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 /* The own inset and margin of a box that reaches back over the sidebar's place (`data-fold-reach`),
    how far its margins take it over the box it is in, and how far it reaches: measured, for
    `--sidebar-width` ends at what a page or a dock holds (styles.css). */
@@ -152,6 +157,25 @@
   --card-gap: 0px;
   --card-radius: 0px;
 }
+/* The quiet ink is chosen for the plain page: over an image, a small grey line under an answer
+   takes a step toward the ink, so it keeps 4.5:1 over the app's own pictures as they come. */
+.ui-shell[data-wallpaper] [data-slot="sidebar-inset"] {
+  --muted-foreground: color-mix(in oklab, var(--ui-fg-muted) 65%, var(--ui-fg));
+}
+/* A theme's line is a fixed light grey, which shines on a picture darker than the page: here the
+   shell's lines, under the top row and beside its columns, are a little of the ink. */
+.ui-shell[data-wallpaper] {
+  --shell-line: color-mix(in srgb, var(--ui-fg) 9%, transparent);
+
+  & .pk-dock {
+    border-color: var(--shell-line);
+  }
+}
+@media (width < 48rem) {
+  .ui-shell[data-wallpaper] :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
+    border-color: var(--shell-line);
+  }
+}
 
 .shell-card,
 .shell-nav {
@@ -185,6 +209,7 @@
     --fold-rail: var(--sidebar-width-icon);
     --fold-stop: var(--shell-nav-end);
     --fold-gap: calc(var(--spacing) * 2);
+    --fold-foot: var(--rail-foot);
     display: block;
     position: absolute;
     pointer-events: none;
@@ -199,8 +224,11 @@
     border-radius: 0;
     background-color: transparent;
     box-shadow:
-      0 0 0 1px var(--sidebar-border),
+      0 0 0 1px var(--shell-line, var(--sidebar-border)),
       0 0 0 200vmax var(--sidebar);
+  }
+  .ui-shell[data-variant="flat"] .shell-card[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
   }
   .ui-shell[data-sidebar="none"] .shell-card {
     inset: var(--card-gap);
@@ -481,6 +509,8 @@
   .ui-shell[data-page-beside="rail"] [data-session-toolbar] {
     --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
     --title-room: calc(var(--shell-bar-start) - var(--title-start));
+    /* An open find bar's own line is on the card: it goes back to the card's inset. */
+    --trigger-room: calc(var(--title-start) - var(--sidebar-width-icon));
     margin-inline-start: calc(var(--title-start) - var(--sidebar-width-icon));
     &::before {
       margin-inline-start: var(--title-room);
@@ -489,6 +519,51 @@
       position: relative;
       inset-inline-start: var(--title-room);
       margin-inline-end: var(--title-room);
+    }
+  }
+  /* That line stands under the folded card's edge as far as over the rule below, and in the same
+     place beside the open sidebar: a fold leaves the row's height. */
+  .ui-shell[data-page-beside] [data-session-toolbar] {
+    --find-room: calc(var(--spacing) * 2 + 1px);
+  }
+  /* Beside the rail an open find bar has it (`--find-line: 1`) up to the same window as beside the
+     open sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
+     which the window's buttons take a part. */
+  .ui-shell[data-page-beside="rail"] [data-find-open] {
+    &::before {
+      --row-rule: var(--find-line);
+    }
+    > [data-find-slot] {
+      order: var(--find-line, 0);
+      flex: calc(1.5 * (1 - var(--find-line, 0))) 1 calc(300% * var(--find-line, 0));
+      max-width: calc(34rem + 100vw * var(--find-line, 0));
+      margin-inline-start: calc(var(--trigger-room) * -1 * var(--find-line, 0));
+      padding-block: calc(var(--find-room) * var(--find-line, 0))
+        calc(var(--spacing) * 2 * var(--find-line, 0));
+    }
+  }
+  @container session-toolbar (width < 65.06rem) {
+    :root:not([data-window-controls]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 61.06rem) {
+    :root[data-window-controls]:not([data-window-platform="mac"]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 56.56rem) {
+    :root[data-window-platform="mac"] .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
     }
   }
   .ui-shell[data-column-next]
@@ -535,11 +610,18 @@
     inset-block-end: -1px;
     inset-inline: calc(var(--sidebar-width) - var(--shell-bar-start)) 0;
     height: 1px;
-    background-color: var(--border);
+    background-color: var(--shell-line, var(--border));
   }
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
-    opacity: 0;
+    opacity: var(--row-rule, 0);
+  }
+  /* Under an open find bar with a line of its own, the rule is on the card in both states (beside the
+     rail, see `--find-line`). */
+  @container session-toolbar (width < 48rem) {
+    .ui-shell [data-top-row][data-find-open]::before {
+      --row-rule: 1;
+    }
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
   .ui-shell
@@ -551,9 +633,17 @@
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
      and the room under it for the notices, which its own row then keeps. */
   .ui-shell [data-page-top] {
-    --own-row: calc(var(--pane-header-height) + var(--shell-notices, 0px));
+    --own-row: calc(
+      var(--pane-header-height) + var(--shell-notices, 0px) + var(--shell-strip, 0px)
+    );
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
+  }
+  /* The start page has no row there. The message box it expands starts at its top, and under the
+     notices where any stand. */
+  .ui-shell [data-page-top] .ui-start [data-slot="prompt-input-dock"][data-expanded] {
+    --over: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
+    padding-block-start: calc(var(--spacing) * 3 + min(var(--own-row), var(--over) * 99));
   }
   /* A page's first line keeps its height as the page gets its other width: a page in this frame
      has one top padding, not the kit's two steps by width. */
@@ -590,7 +680,7 @@
   }
   /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
      them, so none of a list's own lies under one. */
-  .pk-sidebar-container {
+  .ui-shell {
     --rail-foot: calc(var(--spacing) * 19.5);
   }
   .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
@@ -599,18 +689,23 @@
   .sidebar-foot-rail {
     position: absolute;
     inset-block-end: calc(100% - var(--spacing) * 1.5);
-    inset-inline: calc(var(--spacing) * 2);
+    inset-inline-start: calc(var(--spacing) * 2);
+    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
   }
   .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-sidebar-container
+    [data-only="open"]:not(.sidebar-foot > *) {
     opacity: 0;
   }
   /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
-  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"] {
+  .ui-shell[data-sidebar="expanded"]
+    .pk-sidebar-container
+    [data-only="rail"]:not(.sidebar-foot-rail) {
     pointer-events: none;
   }
   .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
@@ -626,7 +721,8 @@
     content-visibility: hidden;
   }
 
-  /* The notices lie under the top row, over the page, whose header keeps their height free. */
+  /* The notices lie under the top row, over the page, whose header keeps their height free. So does
+     the strip about the whole app where a page has no air for it (web-app/page-strip.tsx). */
   .ui-shell [data-shell-notices] {
     position: absolute;
     z-index: var(--layer-sticky);
@@ -636,7 +732,11 @@
   }
   .ui-shell
     :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
-    margin-block-end: var(--shell-notices, 0px);
+    margin-block-end: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
+  }
+  /* The strip is as wide as the page, so a panel beside that keeps no room for it. */
+  .ui-shell .pk-dock[data-side="right"] {
+    --shell-strip: 0px;
   }
 }
 /* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest
@@ -801,8 +901,15 @@
 :root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
   padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
 }
+/* A channel's row too: its container then has the width that is left. On a phone's width the window's
+   buttons are on the row above. */
+@media (width >= 48rem) {
+  :root[data-window-controls] .ui-shell [data-top-row="padded"] {
+    padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+  }
+}
 /* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
-:root[data-window-controls] .ui-shell [data-top-row]::after {
+:root[data-window-controls] .ui-shell [data-top-row]:not([data-top-row="padded"])::after {
   content: "";
   flex: none;
   width: var(--controls-room);
@@ -920,52 +1027,106 @@
   /* That cut: while a box passes under its head, the box inside it moves down as far as the list
      scrolls, cut at its top, and the one inside that moves up by as much. Both run on the
      scroller's timeline, so they are drawn with the scroll itself and hold when the page is late.
-     The rows' outer box keeps the moved ones out of the list's length. A browser does not hold a moving
-     box in place when the list changes, so the list does that itself (session-list/hold-place.ts). */
+     A browser does not hold a moving box in place when the list changes, so the list does that itself
+     (session-list/hold-place.ts). */
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] {
+    --ahead: 400px;
+    /* The section's heading, a folder's row, and room for one conversation; taller under a finger. */
+    --cut-heading: calc(var(--spacing) * 8);
+    --cut-folder: calc(var(--spacing) * 6.5);
+    --cut-row: calc(var(--spacing) * 8);
+    @media (pointer: coarse) {
+      --cut-heading: calc(var(--spacing) * 11);
+      --cut-folder: calc(var(--spacing) * 10);
+      --cut-row: calc(var(--spacing) * 11);
+    }
     & [data-session-group] {
       view-timeline: --session-group block;
-      view-timeline-inset: calc(var(--spacing) * 8) 0px;
+      view-timeline-inset: var(--cut-heading) 0px;
     }
-    & [data-head-cut="rows"] {
+    /* A browser draws nothing ahead of a scroll that a clip out of sight hides, and stops moving a box
+       that shows nothing: only the page can go on with either, so a folder that comes into view while
+       the page is busy would be empty. `--ahead` is how far a list may scroll meanwhile, and in that
+       distance no clip hides a folder. Above it the cut starts that much earlier, over nothing but
+       the folder itself. Below it hangs a line too faint to change a pixel, which an open folder's
+       panel lets through; the list's own end cuts it off, and keeps the moved boxes out of the
+       list's length. */
+    & [data-head-cut="rows"] > div > div::after {
+      content: "";
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 1px;
+      height: var(--ahead);
+      /* ui-allow fixed-color: no colour anyone sees, only something to draw */
+      background: rgb(128 128 128 / 0.001);
+      pointer-events: none;
+    }
+    /* With room for the last row's focus ring. */
+    & [data-session-list] {
+      overflow-y: clip;
+      margin-block-end: -4px;
+      padding-block-end: 4px;
+    }
+    /* Its height is a number of pixels for as long as it opens or closes. */
+    & [data-slot="collapsible-content"][style*="--collapsible-panel-height: auto"] {
+      overflow-clip-margin: var(--ahead);
+    }
+    /* A row on its way out of the folder doesn't show under it. */
+    & [data-head-cut="rows"] > div > div > :has([data-motion-pop-id]) {
       overflow: clip;
       overflow-clip-margin: 4px;
     }
+    /* The moved box lies over the rows below it. */
     & [data-head-cut] > div {
-      clip-path: inset(0 -100vw -100vh);
+      clip-path: inset(0 -100vw calc(-100vh - var(--ahead)));
+      pointer-events: none;
       animation: head-cut linear both;
     }
     & [data-head-cut] > div > div {
+      position: relative;
+      pointer-events: auto;
       animation: head-cut-back linear both;
     }
+    /* Both run `--ahead` past the folder's end: an animation that is over is stopped as well, and one
+       that runs costs the page time in every frame of a scroll. */
+    & [data-head-cut] > div,
+    & [data-head-cut] > div > div {
+      animation-timeline: --session-group;
+      animation-range: exit-crossing calc(var(--cut-from) - var(--ahead)) exit-crossing
+        calc(var(--cut-from) + var(--cut-to));
+    }
     /* From the moment the group's row is pinned: the group's top pad and all its rows after it. */
-    & [data-head-cut="rows"] > div,
-    & [data-head-cut="rows"] > div > div {
-      --cut: 100000px;
-      animation-timeline: --session-group;
-      animation-range: exit-crossing calc(var(--spacing) * 0.5) exit-crossing
-        calc(var(--spacing) * 0.5 + 100000px);
+    & [data-head-cut="rows"] {
+      --cut-from: calc(var(--spacing) * 0.5);
+      /* At least as far as its rows reach, with a line that shows more of them. More only runs
+         longer. */
+      --cut-to: calc((var(--rows) + 3) * var(--cut-row) + var(--ahead));
     }
-    /* From the moment the group's end reaches its row, which is 6.5 units tall. At rest the row's
-       focus ring stands 2px over it: the cut starts that much higher, and that much earlier. */
+    /* From the moment the group's end reaches its row. At rest the row's focus ring stands 2px over
+       it: the cut starts that much higher, and that much earlier. */
+    & [data-head-cut="head"] {
+      --cut-from: calc(100% - var(--cut-folder) - 2px);
+      --cut-to: calc(var(--cut-folder) + 2px + var(--ahead));
+    }
     & [data-head-cut="head"] > div {
-      clip-path: inset(-2px -100vw -100vh);
-    }
-    & [data-head-cut="head"] > div,
-    & [data-head-cut="head"] > div > div {
-      --cut: calc(var(--spacing) * 6.5 + 2px);
-      animation-timeline: --session-group;
-      animation-range: exit-crossing calc(100% - var(--spacing) * 6.5 - 2px) exit-crossing 100%;
+      clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));
     }
   }
 }
 @keyframes head-cut {
+  from {
+    transform: translateY(calc(-1 * var(--ahead)));
+  }
   to {
-    transform: translateY(var(--cut));
+    transform: translateY(var(--cut-to));
   }
 }
 @keyframes head-cut-back {
+  from {
+    transform: translateY(var(--ahead));
+  }
   to {
-    transform: translateY(calc(-1 * var(--cut)));
+    transform: translateY(calc(-1 * var(--cut-to)));
   }
 }

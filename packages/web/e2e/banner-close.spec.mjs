@@ -35,13 +35,13 @@ const misplaced = () => {
 };
 
 for (const lang of ["zh", "en"]) {
-  for (const fontSize of ["m", "xl"]) {
-    test(`a notice's × stays in its corner at every width (${lang}, ${fontSize})`, async ({
+  for (const textSize of ["m", "xl"]) {
+    test(`a notice's × stays in its corner at every width (${lang}, ${textSize})`, async ({
       page,
     }) => {
       test.setTimeout(300_000);
       await provisionAndLogin(page.request, `close_${randomUUID().slice(0, 8)}`, "password123");
-      await setAccountPrefs(page.request, { lang, fontSize });
+      await setAccountPrefs(page.request, { lang, textSize });
       await page.goto(`${BASE}/chat/new`);
       const banner = page.locator('[data-slot="alert-banner"]');
       await expect(banner).toBeVisible();

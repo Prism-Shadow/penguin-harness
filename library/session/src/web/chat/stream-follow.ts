@@ -39,9 +39,10 @@
  *   own scrolling still exits or resumes follow during a hold, and releasing it lets a view that
  *   was following catch up with whatever arrived meanwhile.
  * - Layout, not the reader: with no input since the view was put at its end (`beforeInput`), a
- *   move up that comes with a change of height is the browser's. Just after a glide has landed
- *   (`settling`) so is one without: rows are measured around the end then, and the browser clamps
- *   the view against a height that is gone again by the time it reports the move.
+ *   move up that comes with a change of height is the browser's. In the second after a glide has
+ *   landed, and in the few frames after a message or its answer has come in (`settling`), so is one
+ *   without: rows are measured around the end then, and the view can stand higher with no height
+ *   changed by the time the browser reports the move.
  */
 export interface ScrollMetrics {
   scrollTop: number;
@@ -197,16 +198,26 @@ export interface ScrollContainer {
 export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
   const scrollHeight = el.scrollHeight;
   const clientHeight = el.clientHeight;
-  const target = Math.max(0, scrollHeight - clientHeight);
-  if (Math.abs(el.scrollTop - target) > 0.5) {
-    el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
-  }
+  el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
   follow.scrolled({
     scrollTop: el.scrollTop,
     scrollHeight,
     clientHeight,
     clientWidth: el.clientWidth,
   });
+}
+
+/**
+ * Fills a transcript's height up to a whole pixel of the screen, above its text. The rows' heights
+ * have fractions and the browser scrolls whole pixels, so the end would stand up to one elsewhere each time
+ * rows above it come in. Not for a reply being written: its end moves anyway, and each step would
+ * lay the whole transcript out once more.
+ */
+export function fillUpToPixel(content: HTMLElement, height: number): void {
+  // A height that is whole already may come with a rounding error.
+  const whole = Math.ceil(height * devicePixelRatio - 0.004) / devicePixelRatio;
+  const margin = `${+(whole - height).toFixed(4)}px`;
+  if (content.style.marginTop !== margin) content.style.marginTop = margin;
 }
 
 /**
@@ -220,11 +231,8 @@ export function followToBottom(el: ScrollContainer, follow: StreamFollow): void 
   const m = metricsOf(el);
   follow.observed(m);
   if (!follow.snaps) return;
-  const target = Math.max(0, m.scrollHeight - m.clientHeight);
-  if (Math.abs(m.scrollTop - target) <= 0.5) {
-    follow.scrolled(m);
-    return;
-  }
+  // Asked for each time: the two heights are rounded and the end is not, so they can't tell a view at
+  // its end from one that is a device pixel short of it.
   el.scrollTop = m.scrollHeight;
   follow.scrolled({ ...m, scrollTop: el.scrollTop });
 }
@@ -239,6 +247,8 @@ export interface Edges {
 export interface Place extends Edges {
   asked: number;
   took: number;
+  /** Where it stood in the frame drawn before `frame`, and how far the text was moved since. */
+  drawn?: Edges & { frame: number; held: number };
 }
 
 export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
@@ -256,12 +266,24 @@ export function scrolledPlace(el: ScrollContainer, place: Place | null): Place |
   return placeOf(el, place);
 }
 
+/** How far a container's top edge went by itself. One that moved as a whole takes its text along. */
+export function edgeShift(now: Edges, before: Edges): number {
+  const moved = now.top - before.top;
+  return Math.abs(now.bottom - before.bottom - moved) <= 1 ? 0 : moved;
+}
+
 /**
  * Keeps what is being read where it is on the screen when something above the container takes room
- * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
- * edge stays. A container that moved as a whole, or that something below it made taller or
- * shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
- * short to scroll, there is less to scroll than the edge moved; the rest moves with the edge.
+ * or gives it back (a notice across the top of the page, the find bar's line in the header): its
+ * top edge moves then, by more than its bottom edge does. A container that moved as a whole, or
+ * that something below it made taller or shorter, is left alone, and so is its position. Near the
+ * top of a transcript, and in one too short to scroll, there is less to scroll than the edge moved;
+ * the rest moves with the edge.
+ *
+ * The page may be laid out more than once before a frame is drawn: a dock below gives its room up
+ * to the header's new line, hears of that line, and takes it back. What the reader saw is the last
+ * frame drawn, so `now` is compared with that (`frame` is the one being made; left out, it is
+ * another one each time), and not with a layout nobody saw.
  *
  * Returns the place to compare the next change with. The browser rounds a position to device
  * pixels, so a height that closes over many frames goes on from what was asked, not from what the
@@ -274,17 +296,29 @@ export function holdPlace(
   follow: StreamFollow,
   now: Edges,
   before: Place | null,
+  frame = Number.NaN,
 ): Place {
-  const moved =
-    before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
-  if (before === null || moved === 0) return placeOf(el, now);
+  if (before === null) return placeOf(el, now);
+  const drawn =
+    before.drawn?.frame === frame
+      ? before.drawn
+      : { top: before.top, bottom: before.bottom, frame, held: 0 };
+  const left = edgeShift(now, drawn) - drawn.held;
+  if (left === 0) return { ...placeOf(el, now), drawn };
   const end = el.scrollHeight - el.clientHeight;
   const pulledBack = before.took > end && el.scrollTop >= end - 1;
   const from = el.scrollTop === before.took || pulledBack ? before.asked : el.scrollTop;
-  const asked = Math.max(0, from + moved);
+  const asked = Math.max(0, from + left);
   el.scrollTop = asked;
   follow.placed(metricsOf(el));
-  return { top: now.top, bottom: now.bottom, asked, took: el.scrollTop };
+  const held = drawn.held + asked - from;
+  return {
+    top: now.top,
+    bottom: now.bottom,
+    asked,
+    took: el.scrollTop,
+    drawn: { ...drawn, held },
+  };
 }
 
 function metricsOf(el: ScrollContainer): ScrollMetrics {

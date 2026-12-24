@@ -18,14 +18,28 @@ const LIT_MS = 1600;
 const WAIT_MS = 4000;
 const SETTLE_MS = 2000;
 
-/** Centres `target` in the page; one taller than the page is shown from its group's title. */
+/** The page's height less what lies over its edges (its `scroll-padding`: a pinned head, a fade). */
+function roomIn(scroller: HTMLElement): number {
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
+  const covered = [scrollPaddingTop, scrollPaddingBottom].map(
+    (edge) => Number.parseFloat(edge) || 0,
+  );
+  return covered.reduce((room, edge) => room - edge, scroller.clientHeight);
+}
+
+/**
+ * Centres `target` in the page. One taller than its room is shown from its top, or from its card's
+ * title when it is the first row of the card.
+ */
 function place(target: HTMLElement, scroller: HTMLElement): void {
-  if (target.offsetHeight <= scroller.clientHeight) {
+  if (target.offsetHeight <= roomIn(scroller)) {
     target.scrollIntoView({ block: "center" });
     return;
   }
   const group = target.closest<HTMLElement>('[data-slot="inset-group"]');
-  (group ?? target).scrollIntoView({ block: "start" });
+  const first = group?.querySelector("[data-settings-anchor]") ?? null;
+  const later = first !== null && first !== target && !first.contains(target);
+  (later ? target : (group ?? target)).scrollIntoView({ block: "start" });
 }
 
 /**
@@ -61,8 +75,11 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
 /** What says the reader has taken over the scroll. */
 export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/** What is chosen in a group: the keyboard's place in it, also before the group has said so. */
+const CHOSEN = "[role=radio][aria-checked=true]";
 /** A row's controls; the marks that explain it (a "?", a hint's icon) are not among them. */
 const FOCUSABLE =
+  `${CHOSEN}, ` +
   'input:not([disabled]):not([type="hidden"]), button:not([disabled]):not([data-slot="info-popover-trigger"]), [role=switch], [tabindex]:not([tabindex="-1"]):not([data-slot="info-popover-trigger"], [data-slot="tooltip-trigger"]), a[href]';
 
 /**
@@ -81,7 +98,8 @@ export function focusControl(target: HTMLElement, scroller: HTMLElement): boolea
   }
   const controls = target.querySelectorAll<HTMLElement>(FOCUSABLE);
   for (const control of target.matches(FOCUSABLE) ? [target, ...controls] : controls) {
-    if (control.tabIndex < 0 || control.closest("[inert]") !== null) continue;
+    if (control.tabIndex < 0 && !control.matches(CHOSEN)) continue;
+    if (control.closest("[inert]") !== null) continue;
     control.focus({ preventScroll: true });
     // One that is not on screen (hidden) takes none.
     if (document.activeElement === control) return true;

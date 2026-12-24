@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent an
   session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
   sender     TEXT REFERENCES users(user_id) ON DELETE CASCADE, -- who sent it and takes it back; NULL when nobody signed in did
   recall     TEXT NOT NULL,                   -- JSON RecallStore { text, images, audio?, files }: the message as the composer sent it; the files' bytes are in the Session scratchpad
-  taken_at   TEXT,                            -- when a run was given it; NULL while it waits. The Trace says whether that run recorded it
+  taken_at   TEXT,                            -- when a run was given it; NULL while it waits, 'steering' for steering not delivered yet. The Trace says whether that run recorded it
   sent_at    TEXT NOT NULL                    -- the timestamp of the message's own record, which the Trace keeps
 );
 CREATE INDEX IF NOT EXISTS idx_queued_messages_session ON queued_messages(session_id);
@@ -211,6 +211,18 @@ CREATE TABLE IF NOT EXISTS user_background_images ( -- the custom background ima
   image      TEXT NOT NULL,                   -- data URL (image/png|jpeg|webp, <= BACKGROUND_IMAGE_MAX_CHARS characters)
   image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
   updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_fonts ( -- user data: the font files a user brought for the app's text; bounded per user (FONTS_MAX_BYTES)
+  user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  font_id  TEXT NOT NULL,                     -- content hash: the same file twice is one row, and a file's address never changes what it serves
+  name     TEXT NOT NULL,                     -- the family as the file names it, else the file's own name
+  format   TEXT NOT NULL,                     -- 'ttf' | 'otf' | 'woff2', by the file's first bytes
+  weight   INTEGER NOT NULL,                  -- 1..1000 (OS/2 usWeightClass)
+  italic   INTEGER NOT NULL,                  -- 0 | 1
+  variable INTEGER NOT NULL,                  -- 0 | 1: one file with every weight (fvar)
+  added_at TEXT NOT NULL,
+  bytes    BLOB NOT NULL,                     -- the file as it came (<= FONT_MAX_BYTES); last, so a list never reads past it
+  PRIMARY KEY (user_id, font_id)
 );
 CREATE TABLE IF NOT EXISTS browser_extensions ( -- one row per Chrome paired to a user (builtin-browser/extension-pairing.ts): the PenguinHarness Browser extension's long-lived credential, stored only hashed; NOT rebuildable — a lost row means pairing that Chrome again
   extension_id TEXT PRIMARY KEY,              -- random id shown in the Web App's list

@@ -24,6 +24,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -51,6 +52,7 @@ import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
 import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
+import { PREVIEW_EDGES } from "./appearance-preview";
 import { useContributionsSettled } from "./contributions-settled";
 
 /**
@@ -161,6 +163,8 @@ function SettingsFrame({
   const root = useSettingsPlace();
   /** The bar's room for a sub-page's trail, which the page fills (settings-trail.tsx). */
   const [trail, setTrail] = useState<HTMLElement | null>(null);
+  /** The bar's other end, for what acts on the whole page. */
+  const [actions, setActions] = useState<HTMLElement | null>(null);
   /** The room under the page's scroller (`SettingsPageProps.foot`). */
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   useEscapeLeaves(useLeaveSettings());
@@ -177,9 +181,10 @@ function SettingsFrame({
           : model.categories.includes(target.category);
       },
       trail: { category, slot: trail },
+      actions,
       foot,
     }),
-    [navigate, model, category, trail, foot],
+    [navigate, model, category, trail, actions, foot],
   );
 
   const historyButton = (direction: "back" | "forward") => {
@@ -214,11 +219,11 @@ function SettingsFrame({
       {/* The page leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
           recessed plane is darker still, so the cards stand further above it. The shell's content
-          card carries the tone (module.ts, `recessed`); this one is for a phone and a wallpaper,
-          which have no card. */}
+          card carries the tone (module.ts, `recessed`), over a wallpaper too; this one is for a
+          phone, which has no card. */}
       <div
         data-page-top=""
-        className="flex h-full min-h-0 flex-col max-md:bg-surface/40 [[data-wallpaper]_&]:bg-surface/40"
+        className="flex h-full min-h-0 flex-col max-md:bg-surface/40"
         data-settings-page={category}
       >
         {/* The window's top row over the page: back and forward through the history. In the
@@ -226,7 +231,7 @@ function SettingsFrame({
             of it only drags. */}
         <div
           data-top-row="blank"
-          className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
+          className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
             aria-label={S.settingsPage.title}
@@ -236,6 +241,7 @@ function SettingsFrame({
             {historyButton("forward")}
           </ButtonGroup>
           <div ref={setTrail} data-fold-title="" className="min-w-0 empty:hidden" />
+          <div ref={setActions} data-page-actions="" className="ms-auto shrink-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
           <PageFrame
@@ -248,7 +254,11 @@ function SettingsFrame({
         ) : (
           <PageFrame
             ref={root}
-            className={PAGE_EDGES}
+            className={cn(
+              PAGE_EDGES,
+              // Its sub-page, a theme of one's own, has the picture at the top as well.
+              category === "appearance" && PREVIEW_EDGES,
+            )}
             contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />

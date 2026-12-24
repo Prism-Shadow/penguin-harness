@@ -45,13 +45,13 @@ function Stat({
   )
 }
 
+// With `columns` a row never breaks into a short last row with an empty slot. The column maths
+// reads `--stat-gap`.
 /**
  * A row of stats. By default it fits as many columns as it can, each at least `--stat-min` (12rem)
- * wide, and leaves the rest of the row empty. With `columns` the stats share the row instead: that
- * many equal columns while each is at least `--stat-min` (9rem here), otherwise one column, so a
- * row never breaks into a short last row with an empty slot. Four or six columns step through half
- * (2 by 2, 3 by 2) before one. The gap is `--stat-gap` (16px); set the variable, not a `gap-*`
- * class, so the column maths follows it.
+ * wide. With `columns` the stats share the row instead: that many equal columns while each is at
+ * least `--stat-min` (9rem here), otherwise one column (four and six step through half first). The
+ * gap is `--stat-gap` (16px); set the variable, not a `gap-*` class.
  */
 function StatGroup({
   className,
@@ -131,8 +131,8 @@ const StatUnit = part("span", "pk-stat-unit", "min-w-0 whitespace-normal wrap-an
 const StatDescription = part("div", "pk-stat-description", "wrap-break-word")
 
 /**
- * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link
- * to the detail. It takes the trailing column of the label and value rows, as CardAction does.
+ * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link to
+ * the detail.
  */
 function StatAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)

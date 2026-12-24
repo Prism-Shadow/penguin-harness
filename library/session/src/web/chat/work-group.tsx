@@ -22,6 +22,7 @@ import { memo } from "react";
 import { S, useLastingWait } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
+import { itemState, sameList } from "./item-state";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
@@ -120,17 +121,19 @@ function runHead(
   };
 }
 
-export const SessionWorkGroup = memo(
-  function SessionWorkGroup({
-    items,
-    ctx,
-    isLast,
-  }: {
-    items: ChatItem[];
-    ctx: StreamRenderContext;
-    /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
-    isLast: boolean;
-  }) {
+interface WorkGroupProps {
+  items: ChatItem[];
+  ctx: StreamRenderContext;
+  /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
+  isLast: boolean;
+}
+
+export function SessionWorkGroup(props: WorkGroupProps) {
+  return <DrawnGroup {...props} states={props.items.map(itemState)} />;
+}
+
+const DrawnGroup = memo(
+  function DrawnGroup({ items, ctx, isLast }: WorkGroupProps & { states: readonly ChatItem[] }) {
     const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
     const standing = runStanding(items, ctx, isLast);
     // An answer followed by the next question does not make it run in between.
@@ -149,33 +152,11 @@ export const SessionWorkGroup = memo(
       />
     );
   },
-  (prev, next) => {
-    if (
-      prev.isLast !== next.isLast ||
-      prev.ctx !== next.ctx ||
-      prev.items.length !== next.items.length
-    ) {
-      return false;
-    }
-    if (next.isLast || next.ctx.taskRunning) return false;
-    for (let i = 0; i < next.items.length; i++) {
-      const a = prev.items[i];
-      const b = next.items[i]!;
-      if (a !== b) return false;
-      if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
-      if (
-        b.kind === "tool_call" &&
-        (b.callStreaming ||
-          b.outputStreaming ||
-          !b.outputComplete ||
-          b.elidedCall ||
-          b.elidedOutput ||
-          b.bodyLoad)
-      ) {
-        return false;
-      }
-      if (b.kind === "reconnect") return false;
-    }
-    return true;
-  },
+  // The group the run is at is always drawn: its clock and its last step go on.
+  (prev, next) =>
+    !next.isLast &&
+    !prev.isLast &&
+    prev.ctx === next.ctx &&
+    sameList(prev.items, next.items) &&
+    sameList(prev.states, next.states),
 );

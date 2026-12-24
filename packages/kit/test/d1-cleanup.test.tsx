@@ -58,10 +58,11 @@ describe("PageHeader", () => {
     expect(classes).toContain("has-[>.pk-page-header-description]:basis-60")
   })
 
-  it("grows a SearchInput in a narrow frame, as it grows an Input", () => {
-    const rules = css.match(/> \.pk-page-header-actions > \* > :is\([^)]*\)/g) ?? []
-    expect(rules).toHaveLength(3)
-    for (const rule of rules) expect(rule).toContain('[data-slot="search-input"]')
+  it("grows a SearchInput on a line of its own, as it grows an Input", () => {
+    const recipe = css.slice(css.indexOf("  .pk-page-header-actions {"))
+    const fields = recipe.match(/> \* > :is\(([^)]*)\) \{/)?.[1]
+    expect(fields).toContain('[data-slot="input"]')
+    expect(fields).toContain('[data-slot="search-input"]')
   })
 })
 
@@ -94,7 +95,8 @@ describe("Trace", () => {
     expect(at).toBeGreaterThan(0)
     const body = css.slice(at, css.indexOf("}", at))
     expect(body).toContain("overflow: visible")
-    expect(body).toContain("transition-behavior: allow-discrete")
+    // A discrete height would keep its number for half a duration after the opening has let go of it.
+    expect(body).toContain("transition-behavior: normal, normal, allow-discrete")
   })
 
   it("paints a stuck head's fill and hairline across the scroller", () => {

@@ -1,33 +1,33 @@
-/** The InfoPopover's hover, pin and dismiss rules, as a pure reducer the tests can drive. */
+// The InfoPopover's hover, pin and dismiss rules, as a pure reducer the tests can drive.
 
-/** How long a hover-opened panel outlives the pointer leaving it, in ms. */
+// How long a hover-opened panel outlives the pointer leaving it, in ms.
 export const INFO_POPOVER_CLOSE_GRACE = 200
 
 export interface InfoPopoverState {
-  /** The panel is showing. */
+  // The panel is showing.
   open: boolean
-  /** Held by a click, a key or a press inside the panel: leaving does not close it. */
+  // Held by a click, a key or a press inside the panel: leaving does not close it.
   pinned: boolean
-  /** The change waiting on a timer: the hover's open delay, the leave's grace, or none. */
+  // The change waiting on a timer: the hover's open delay, the leave's grace, or none.
   pending: "open" | "close" | null
 }
 
 export type InfoPopoverEvent =
   | { kind: "enter"; part: "trigger" | "panel"; pointerType: string }
   | { kind: "leave"; pointerType: string }
-  /** A press inside the open panel. */
+  // A press inside the open panel.
   | { kind: "press" }
-  /** The "?" was activated: a click, a tap, or Enter or Space. */
+  // The "?" was activated: a click, a tap, or Enter or Space.
   | { kind: "toggle" }
-  /** The pending timer ran out. */
+  // The pending timer ran out.
   | { kind: "elapsed" }
-  /** An outside click, Esc, a scroll or a resize. */
+  // An outside click, Esc, a scroll or a resize.
   | { kind: "dismiss" }
 
 export const INFO_POPOVER_CLOSED: InfoPopoverState = { open: false, pinned: false, pending: null }
 const PINNED: InfoPopoverState = { open: true, pinned: true, pending: null }
 
-/** Only a mouse hovers; a touch or a pen raises enter and leave around a tap. */
+// Only a mouse hovers; a touch or a pen raises enter and leave around a tap.
 const hovers = (pointerType: string) => pointerType === "mouse"
 
 export function reduceInfoPopover(state: InfoPopoverState, event: InfoPopoverEvent): InfoPopoverState {

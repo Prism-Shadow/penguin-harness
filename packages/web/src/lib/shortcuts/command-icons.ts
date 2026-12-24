@@ -8,6 +8,7 @@ import {
   CircleXIcon,
   CommandIcon,
   MessageSquareIcon,
+  PaletteIcon,
   PanelBottomIcon,
   PanelRightIcon,
   SaveIcon,
@@ -44,4 +45,5 @@ export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "terminal.close": SquareXIcon,
   "editor.save": SaveIcon,
   "settings.open": SettingsIcon,
+  "appearance.reset": PaletteIcon,
 };

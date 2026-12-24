@@ -53,6 +53,7 @@ import {
   applyTerminalTextSpacing,
   loadTerminalWideFace,
   screenSurface,
+  ownTerminalFace,
   terminalFontFamily,
 } from "./terminal-appearance";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
@@ -285,12 +286,14 @@ export function TerminalView({
   // remounted: the xterm instance, its scrollback and its WebSocket all outlive a switch
   // (the view pool exists to keep exactly those alive). The ref is what lets the
   // once-per-mount effect below read the current appearance without depending on it.
-  const { terminalDark } = useTheme();
+  const { terminalDark, shownFonts } = useTheme();
   const { user, sessionVia } = useAuth();
   const userId = user?.userId ?? "";
   const darkRef = useRef(terminalDark);
   darkRef.current = terminalDark;
   const termRef = useRef<XTerminal | null>(null);
+  /** Writes the screen in the faces the device has, once they are in. */
+  const setFace = useRef<(() => Promise<void>) | null>(null);
   // Touch affordances. The bar is the only consumer of all three: the control handle the
   // effect publishes once a terminal is live, the sticky modifiers it arms (spent on the
   // data path below), and whether xterm holds focus (which way the keyboard cap points).
@@ -318,6 +321,11 @@ export function TerminalView({
     page.observe(document.documentElement, { attributeFilter: ["class", "data-theme"] });
     return () => page.disconnect();
   }, [shown, terminalDark]);
+  // Another code font while the screen stands. The page names it after React has drawn.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => void setFace.current?.());
+    return () => cancelAnimationFrame(id);
+  }, [shownFonts.mono]);
   const shownRef = useRef(shown);
   const comeBack = useRef<() => void>(() => {});
   /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */
@@ -396,11 +404,17 @@ export function TerminalView({
           leave: () => links.leave(),
         },
       });
-      // The wide face arrives after the first paint at the earliest; naming it then makes the
+      // Both faces arrive after the first paint at the earliest; naming them then makes the
       // renderer measure its glyphs again.
-      void loadTerminalWideFace().then((loaded) => {
-        if (loaded && !disposed) term.options.fontFamily = terminalFontFamily(true);
-      });
+      setFace.current = async () => {
+        const [wide, own] = await Promise.all([loadTerminalWideFace(), ownTerminalFace()]);
+        const family = terminalFontFamily(wide, own);
+        if (disposed || term.options.fontFamily === family) return;
+        term.options.fontFamily = family;
+        // Its cells may be of another width.
+        fit.fit();
+      };
+      void setFace.current();
       const fit = new FitAddon();
       const screen = followScreen(term);
       term.loadAddon(fit);

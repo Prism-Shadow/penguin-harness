@@ -39,9 +39,9 @@ function useCompaction() {
 /**
  * The line a compaction leaves in the transcript: the context was replaced by a summary, from
  * `before` to `after` tokens. It expands to what happened to each part of the context
- * (`CompactionGroup`: pinned, kept, summarized, dropped), so the person can tell what the agent
- * no longer sees. Closed by default; the line itself is the notice. With no `CompactionContent`
- * inside (while it runs, or when it failed) the line is plain text: no chevron, nothing to open.
+ * (`CompactionGroup`: pinned, kept, summarized, dropped). Closed by default. With no
+ * `CompactionContent` inside (while it runs, or when it failed) the line is plain text, with
+ * nothing to open.
  */
 function Compaction({
   status = "done",
@@ -91,11 +91,12 @@ function CompactionError({ children }: { children: string }) {
   )
 }
 
+// The reason follows the title on its line while both fit, and otherwise wraps under it, so neither
+// is cut.
 /**
- * The line: "Compacting the context" while it runs, "Compacted the context" with `182K → 24K`
- * at the row's end after, "Couldn't compact the context" and the reason (`errorText` on the
- * root) when it failed: the reason follows the title on its line while both fit, and otherwise
- * wraps under it, so neither is cut. Children replace the title.
+ * The line: "Compacting the context" while it runs, "Compacted the context" with `182K → 24K` at
+ * the row's end after, "Couldn't compact the context" and the reason (`errorText` on the root) when
+ * it failed. Children replace the title.
  */
 function CompactionTrigger({
   className,

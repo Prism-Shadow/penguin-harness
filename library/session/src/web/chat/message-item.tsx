@@ -29,6 +29,7 @@ import { ReplyMarkdown } from "./reply-markdown";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
 import {
   S,
+  attachedFileUrl,
   attachmentFileName,
   formatMessageTime,
   parseSkillsMessage,
@@ -38,6 +39,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
 
+import { isAudioFileName } from "./audio-clips";
+import { AudioTile } from "./audio-tile";
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
 import {
@@ -50,6 +53,7 @@ import {
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
+import { childRunning } from "./agent-topology";
 import { CompactionBanner } from "./compaction-banner";
 import { McpConnectBanner } from "./mcp-connect-banner";
 import { HandoffBanner, ModelSwitchBanner } from "./handoff-banner";
@@ -66,6 +70,7 @@ import {
   parseScheduledMessage,
 } from "./agent-handoff";
 
+import { itemState, sameList } from "./item-state";
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
 import {
@@ -121,12 +126,20 @@ function SentAttachments({
   const imageTiles = images.map((src, i) => (
     <ImageTile key={`image-${i}`} src={src} alt={S.chat.imageAlt} size="md" />
   ));
-  const fileTiles = files.map((path, i) => (
-    <FileTile key={`file-${i}`} name={attachmentFileName(path)} />
-  ));
+  const fileTiles = files.map((path, i) => {
+    const name = attachmentFileName(path);
+    const src = isAudioFileName(name) ? attachedFileUrl(path) : null;
+    return src === null ? (
+      <FileTile key={`file-${i}`} name={name} />
+    ) : (
+      <AudioTile key={`file-${i}`} name={name} src={src} />
+    );
+  });
   return (
     <div className="flex max-w-full flex-col items-end gap-2">
-      {imageTiles.length > 0 && <div className="flex flex-wrap justify-end gap-2">{imageTiles}</div>}
+      {imageTiles.length > 0 && (
+        <div className="flex flex-wrap justify-end gap-2">{imageTiles}</div>
+      )}
       {fileTiles.length > 0 && <div className="flex flex-wrap justify-end gap-2">{fileTiles}</div>}
     </div>
   );
@@ -189,24 +202,16 @@ function RetryRunButton({
   );
 }
 
-/**
- * "Edit" beside the stop marker's Retry: the message the stopped run holds goes back to the
- * composer. The same text action as Retry; it spins while the message's images and files are
- * read back, and once the message is in the composer it stays disabled, so a second press
- * cannot put it there twice. A refusal (the composer was mid-send) enables it again.
- */
+/** Edit can restore the same message again as soon as the previous restore settles. */
 function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
-  const [state, setState] = useState<"idle" | "reading" | "done">("idle");
+  const [restoring, setRestoring] = useState(false);
+  const finish = () => setRestoring(false);
   return (
     <LineAction
-      busy={state === "reading"}
-      disabled={state === "done"}
+      busy={restoring}
       onClick={() => {
-        setState("reading");
-        void onEdit().then(
-          (placed) => setState(placed ? "done" : "idle"),
-          () => setState("idle"),
-        );
+        setRestoring(true);
+        void onEdit().then(finish, finish);
       }}
     >
       {S.chat.editStopped}
@@ -495,14 +500,7 @@ export function SentMessage({
   );
 }
 
-export const MessageItem = memo(function MessageItem({
-  item,
-  ctx,
-  last = false,
-  stopped,
-  switchedTo,
-  images: followingImages = [],
-}: {
+interface MessageItemProps {
   item: ChatItem;
   ctx: StreamRenderContext;
   /**
@@ -527,288 +525,287 @@ export const MessageItem = memo(function MessageItem({
    * otherwise.
    */
   images?: readonly string[];
-}) {
-  switch (item.kind) {
-    case "user_text": {
-      // Harness-injected completion notice of a run_in_background task: collapsed into a
-      // one-line banner with the report body below it (the raw block shows on the Trace page).
-      // Checked before the generic harness card: the notice carries the same stamp.
-      const backgroundDone = parseBackgroundTaskDoneMessage(item.text);
-      if (backgroundDone) {
+}
+
+/** One item of the transcript. Drawn again only when what it holds, or what it is given, changes. */
+export function MessageItem(props: MessageItemProps) {
+  return <DrawnItem {...props} state={itemState(props.item)} />;
+}
+
+const DrawnItem = memo(
+  function DrawnItem({
+    item,
+    ctx,
+    last = false,
+    stopped,
+    switchedTo,
+    images: followingImages = [],
+  }: MessageItemProps & { state: ChatItem }) {
+    switch (item.kind) {
+      case "user_text": {
+        // Harness-injected completion notice of a run_in_background task: collapsed into a
+        // one-line banner with the report body below it (the raw block shows on the Trace page).
+        // Checked before the generic harness card: the notice carries the same stamp.
+        const backgroundDone = parseBackgroundTaskDoneMessage(item.text);
+        if (backgroundDone) {
+          return (
+            <BackgroundDoneBanner
+              done={backgroundDone.done}
+              body={backgroundDone.rest}
+              persistKey={`bg-${item.id}`}
+            />
+          );
+        }
+        // Any other harness-injected input (a goal round's protocol, a hook's continue or
+        // expansion context): a compact collapsed card, not a user bubble — nothing in it was typed.
+        if (item.sender === "harness")
+          return <HarnessInjectedBanner text={item.text} persistKey={`harness-${item.id}`} />;
+        // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
+        const handoff = parseHandoffMessage(item.text);
+        if (handoff) return <HandoffBanner origin={handoff} />;
+        // Source block for a chat opened by the /model switch: collapsed into a single-line switch notice, clickable to jump back to the source conversation.
+        const modelSwitch = parseModelSwitchMessage(item.text);
+        if (modelSwitch) return <ModelSwitchBanner origin={modelSwitch} />;
+        // Source block for an organization trigger (a desk or ticket session's work run):
+        // collapsed into a single-line notice like the scheduled banner, the trigger body
+        // rendered as usual. A message carries at most one origin block, so the chain simply
+        // continues on whatever this leaves.
+        const orgTrigger = parseOrgTriggerMessage(item.text);
+        const afterOrgTrigger = orgTrigger ? orgTrigger.rest : item.text;
+        // Source block for a scheduled-task trigger: collapsed into a single-line notice, with the task's prompt body rendered as usual (verbatim on the Trace page).
+        const scheduled = parseScheduledMessage(afterOrgTrigger);
+        // The rest is the message as the person sent it: a skill invocation's source block
+        // collapses into a "using skill" banner and the attachment lines into tiles (SentMessage);
+        // the files' bytes live in the session scratchpad, where the model opens them by path
+        // (goal mode never gets here: it takes text and images only).
         return (
-          <BackgroundDoneBanner
-            done={backgroundDone.done}
-            body={backgroundDone.rest}
-            persistKey={`bg-${item.id}`}
-          />
+          <>
+            {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
+            {scheduled && <ScheduledBanner origin={scheduled.origin} />}
+            <SentMessage
+              body={scheduled ? scheduled.rest : afterOrgTrigger}
+              images={followingImages}
+              atMs={item.atMs}
+            />
+          </>
         );
       }
-      // Any other harness-injected input (a goal round's protocol, a hook's continue or
-      // expansion context): a compact collapsed card, not a user bubble — nothing in it was typed.
-      if (item.sender === "harness")
-        return <HarnessInjectedBanner text={item.text} persistKey={`harness-${item.id}`} />;
-      // Source block for a chat created via the /agent handoff: collapsed into a single-line handoff notice (the raw text isn't shown), clickable to jump back to the original chat.
-      const handoff = parseHandoffMessage(item.text);
-      if (handoff) return <HandoffBanner origin={handoff} />;
-      // Source block for a chat opened by the /model switch: collapsed into a single-line switch notice, clickable to jump back to the source conversation.
-      const modelSwitch = parseModelSwitchMessage(item.text);
-      if (modelSwitch) return <ModelSwitchBanner origin={modelSwitch} />;
-      // Source block for an organization trigger (a desk or ticket session's work run):
-      // collapsed into a single-line notice like the scheduled banner, the trigger body
-      // rendered as usual. A message carries at most one origin block, so the chain simply
-      // continues on whatever this leaves.
-      const orgTrigger = parseOrgTriggerMessage(item.text);
-      const afterOrgTrigger = orgTrigger ? orgTrigger.rest : item.text;
-      // Source block for a scheduled-task trigger: collapsed into a single-line notice, with the task's prompt body rendered as usual (verbatim on the Trace page).
-      const scheduled = parseScheduledMessage(afterOrgTrigger);
-      // The rest is the message as the person sent it: a skill invocation's source block
-      // collapses into a "using skill" banner and the attachment lines into tiles (SentMessage);
-      // the files' bytes live in the session scratchpad, where the model opens them by path
-      // (goal mode never gets here: it takes text and images only).
-      return (
-        <>
-          {orgTrigger && <OrgTriggerBanner origin={orgTrigger.origin} />}
-          {scheduled && <ScheduledBanner origin={scheduled.origin} />}
-          <SentMessage
-            body={scheduled ? scheduled.rest : afterOrgTrigger}
-            images={followingImages}
-            atMs={item.atMs}
-          />
-        </>
-      );
-    }
-    case "background_notice": {
-      // A background completion notice steered into the running Task (delivery: steering on
-      // its block): the same collapsed banner as a task-starting notice, but the dedicated
-      // item kind keeps it inside the running Task — no new turn, no outline entry, and the
-      // stats row still arrives once, at task end.
-      const done = parseBackgroundTaskDoneMessage(item.text);
-      if (done)
+      case "background_notice": {
+        // A background completion notice steered into the running Task (delivery: steering on
+        // its block): the same collapsed banner as a task-starting notice, but the dedicated
+        // item kind keeps it inside the running Task — no new turn, no outline entry, and the
+        // stats row still arrives once, at task end.
+        const done = parseBackgroundTaskDoneMessage(item.text);
+        if (done)
+          return (
+            <BackgroundDoneBanner done={done.done} body={done.rest} persistKey={`bg-${item.id}`} />
+          );
+        return null; // unreachable: the reducer only creates this kind from a parsed notice
+      }
+      case "user_steering":
+        // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
+        // person's message, drawn exactly as a prompt is, where the agent received it — it starts
+        // no Task, which the stream's grouping and the outline already know (the Trace page still
+        // shows the raw marker text as-is). Its images are path lines in the text, like a
+        // prompt's; on a vision model they also came as image messages right behind the text
+        // (`item.images`: the live stream's links or a history page's Trace references), which a
+        // Trace written before every image got a line has alone. SentMessage draws the lines when
+        // there are any. A delivery that took the place of its queued row enters with no rise
+        // (MessageItems leaves its entrance off), in the same update the row leaves.
+        return <SentMessage body={item.text} images={item.images ?? []} atMs={item.atMs} />;
+      case "user_image":
+        // A prompt with no text: its first image, with the ones behind it. The live stream's link
+        // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
+        // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
+        // the machine the Session lives on; inline bytes otherwise.
         return (
-          <BackgroundDoneBanner done={done.done} body={done.rest} persistKey={`bg-${item.id}`} />
-        );
-      return null; // unreachable: the reducer only creates this kind from a parsed notice
-    }
-    case "user_steering":
-      // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the
-      // person's message, drawn exactly as a prompt is, where the agent received it — it starts
-      // no Task, which the stream's grouping and the outline already know (the Trace page still
-      // shows the raw marker text as-is). Its images are path lines in the text, like a
-      // prompt's; on a vision model they also came as image messages right behind the text
-      // (`item.images`: the live stream's links or a history page's Trace references), which a
-      // Trace written before every image got a line has alone. SentMessage draws the lines when
-      // there are any. A delivery that took the place of its queued row enters with no rise
-      // (MessageItems leaves its entrance off), in the same update the row leaves.
-      return (
-        <SentMessage
-          body={item.text}
-          images={item.images ?? []}
-          atMs={item.atMs}
-        />
-      );
-    case "user_image":
-      // A prompt with no text: its first image, with the ones behind it. The live stream's link
-      // (`/api/sessions/<id>/stream-image/<sha256>`) or a windowed history page's reference to
-      // the Trace record (`/api/sessions/<id>/trace-image?…`), which the browser must fetch from
-      // the machine the Session lives on; inline bytes otherwise.
-      return (
-        <SentRow>
-          <SentAttachments
-            images={[item.imageUrl, ...followingImages].map(routedUrl)}
-            files={[]}
-          />
-          <SentMessageMeta atMs={item.atMs} />
-        </SentRow>
-      );
-    case "assistant_text":
-      // Doesn't attach MessageMeta: this turn's reply timestamp and copy both belong to the
-      // stats line right below it (TaskStatsLine) — that line already serves as this reply's
-      // footer, and rendering both would pop up two copy buttons in the same spot. The stats
-      // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
-      // which is more useful than copying segment by segment.
-      // The body (Markdown, caret, the theme's reveal) is ReplyMarkdown; a nested reply's files
-      // card follows the text once it is fully revealed. How the Request ended is not the
-      // text's to say: the retry line, error banner or stop marker that follows says it.
-      return (
-        <ReplyMarkdown text={item.text} streaming={item.streaming} persistKey={`reveal-${item.id}`}>
-          {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
-          {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.files && (
-            <MessageFilesCard
-              text={item.text}
-              workspace={ctx.workspace ?? null}
-              files={ctx.files}
-              onOpenFile={ctx.onOpenFile}
-              persistKey={`files-${item.id}`}
+          <SentRow>
+            <SentAttachments
+              images={[item.imageUrl, ...followingImages].map(routedUrl)}
+              files={[]}
             />
-          )}
-        </ReplyMarkdown>
-      );
-    case "thinking":
-      return <SessionThinking item={item} />;
-    case "tool_call":
-      return <SessionToolCall item={item} ctx={ctx} />;
-    case "subagent":
-      // Standalone child session (no run_subagent card to bind to): same full-width shortcut
-      // bar as the bound site — the conversation itself lives in the subagents panel.
-      return (
-        <div className="my-2">
-          <SessionSubagentChip
-            sessionId={item.sessionId}
-            model={item.model}
-            running={false}
-            ctx={ctx}
-          />
-        </div>
-      );
-    case "abort": {
-      // A stopped run holds its unfinished turn just as a failed one does, so its marker offers
-      // the same Retry — and, when that turn began with a message the person sent, Edit, which
-      // puts the message back in the composer to fix and send again.
-      const retry = retryOffer(ctx, last);
-      const onEdit = ctx.onEditStopped;
-      const edit =
-        retry !== undefined && onEdit !== undefined && stopped !== undefined
-          ? () => onEdit(stopped)
-          : null;
-      return (
-        // Its own line between the reply and the reply's footer, which tucks up under prose: the
-        // margins keep the marker clear of both.
-        <NoticeLine
-          tone="neutral"
-          className="mt-3 mb-4"
-          actions={
-            retry ? (
-              <>
-                <RetryRunButton onRetry={retry} />
-                {edit !== null && <EditStoppedButton onEdit={edit} />}
-              </>
-            ) : undefined
-          }
-        >
-          {/* A cause that carries a web address shows it as the conversation's link; any other
-              stays the plain sentence the line clamps. */}
-          {abortedText(S.chat.aborted(item))}
-        </NoticeLine>
-      );
-    }
-    case "llm_error": {
-      const standing = { switchedTo, locked: ctx.lockedSettings };
-      const notice = llmErrorNotice(item, { ...standing, helps: ctx.origin.length === 0 });
-      // Whether there is something to do about it still.
-      const due = last && item.sentAgainAtMs === undefined;
-      const failure = {
-        ...fatalFailure(item),
-        ...standing,
-      };
-      return (
-        <NoticeLine
-          className={AFTER_NOTICE}
-          title={notice.title}
-          actions={failureActions(notice.help, failure, ctx, due)}
-        >
-          {/* What to do is said while it is there to do. */}
-          {due ? notice.text || null : item.sentAgainAtMs !== undefined ? S.chat.failure.sentAgain : null}
-        </NoticeLine>
-      );
-    }
-    case "reconnect":
-      return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
-    case "compaction":
-      return <CompactionBanner item={item} ctx={ctx} />;
-    case "model_change": {
-      // A slim divider between two contexts on different models (an in-session model switch),
-      // named by model id: it renders from the Trace alone, so a model removed from the
-      // configuration since still reads. One id under two providers is told apart by the pair.
-      const sameId = item.from.modelId === item.to.modelId;
-      const name = (m: { provider: string; modelId: string }): string =>
-        sameId ? `${m.provider} / ${m.modelId}` : m.modelId;
-      // A switch that handed the history over by Trace path says so; the hand-over itself, its
-      // file and why there was no summary, sits in the compaction row above the divider.
-      return (
-        <Marker variant="separator" className="my-3 text-xs">
-          <MarkerContent className="min-w-0 wrap-break-word">
-            {item.handover
-              ? S.chat.modelChangedByTrace(name(item.from), name(item.to))
-              : S.chat.modelChanged(name(item.from), name(item.to))}
-          </MarkerContent>
-        </Marker>
-      );
-    }
-    case "missing_part":
-      return (
-        <Marker variant="separator" className="my-3 text-xs">
-          <MarkerContent className="min-w-0 wrap-break-word">{S.chat.partMissing}</MarkerContent>
-        </Marker>
-      );
-    case "mcp_connect":
-      return <McpConnectBanner item={item} />;
-    case "task_stats":
-      return (
-        <>
-          {/* Root-session file references are a Task-level summary: task_stats is emitted only after the Task closes, and assistantText aggregates every assistant segment in that Task. */}
-          {ctx.origin.length === 0 &&
-            ctx.onOpenFile &&
-            ctx.files &&
-            item.assistantText.trim() !== "" && (
+            <SentMessageMeta atMs={item.atMs} />
+          </SentRow>
+        );
+      case "assistant_text":
+        // Doesn't attach MessageMeta: this turn's reply timestamp and copy both belong to the
+        // stats line right below it (TaskStatsLine) — that line already serves as this reply's
+        // footer, and rendering both would pop up two copy buttons in the same spot. The stats
+        // line's copy grabs **all** of this turn's assistant text (see collectTaskAssistant),
+        // which is more useful than copying segment by segment.
+        // The body (Markdown, caret, the theme's reveal) is ReplyMarkdown; a nested reply's files
+        // card follows the text once it is fully revealed. How the Request ended is not the
+        // text's to say: the retry line, error banner or stop marker that follows says it.
+        return (
+          <ReplyMarkdown
+            text={item.text}
+            streaming={item.streaming}
+            persistKey={`reveal-${item.id}`}
+          >
+            {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
+            {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.files && (
               <MessageFilesCard
-                text={item.assistantText}
+                text={item.text}
                 workspace={ctx.workspace ?? null}
                 files={ctx.files}
                 onOpenFile={ctx.onOpenFile}
                 persistKey={`files-${item.id}`}
               />
             )}
-          {/* Memory changes sit below the file list: same Task-level summary, but sourced from
+          </ReplyMarkdown>
+        );
+      case "thinking":
+        return <SessionThinking item={item} />;
+      case "tool_call":
+        return <SessionToolCall item={item} ctx={ctx} />;
+      case "subagent":
+        // Standalone child session (no run_subagent card to bind to): same full-width shortcut
+        // bar as the bound site — the conversation itself lives in the subagents panel.
+        return (
+          <div className="my-2">
+            <SessionSubagentChip
+              sessionId={item.sessionId}
+              model={item.model}
+              running={childRunning(item.sessionId, item.model, ctx.listedSubagents)}
+              ctx={ctx}
+            />
+          </div>
+        );
+      case "abort": {
+        // A stopped run holds its unfinished turn just as a failed one does, so its marker offers
+        // the same Retry — and, when that turn began with a message the person sent, Edit, which
+        // puts the message back in the composer to fix and send again.
+        const retry = retryOffer(ctx, last);
+        const onEdit = ctx.onEditStopped;
+        const edit =
+          retry !== undefined && onEdit !== undefined && stopped !== undefined
+            ? () => onEdit(stopped)
+            : null;
+        return (
+          // Its own line between the reply and the reply's footer, which tucks up under prose: the
+          // margins keep the marker clear of both.
+          <NoticeLine
+            tone="neutral"
+            className="mt-3 mb-4"
+            actions={
+              retry ? (
+                <>
+                  <RetryRunButton onRetry={retry} />
+                  {edit !== null && <EditStoppedButton onEdit={edit} />}
+                </>
+              ) : undefined
+            }
+          >
+            {/* A cause that carries a web address shows it as the conversation's link; any other
+              stays the plain sentence the line clamps. */}
+            {abortedText(S.chat.aborted(item))}
+          </NoticeLine>
+        );
+      }
+      case "llm_error": {
+        const standing = { switchedTo, locked: ctx.lockedSettings };
+        const notice = llmErrorNotice(item, { ...standing, helps: ctx.origin.length === 0 });
+        // Whether there is something to do about it still.
+        const due = last && item.sentAgainAtMs === undefined;
+        const failure = {
+          ...fatalFailure(item),
+          ...standing,
+        };
+        return (
+          <NoticeLine
+            className={AFTER_NOTICE}
+            title={notice.title}
+            actions={failureActions(notice.help, failure, ctx, due)}
+          >
+            {/* What to do is said while it is there to do. */}
+            {due
+              ? notice.text || null
+              : item.sentAgainAtMs !== undefined
+                ? S.chat.failure.sentAgain
+                : null}
+          </NoticeLine>
+        );
+      }
+      case "reconnect":
+        return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
+      case "compaction":
+        return <CompactionBanner item={item} ctx={ctx} />;
+      case "model_change": {
+        // A slim divider between two contexts on different models (an in-session model switch),
+        // named by model id: it renders from the Trace alone, so a model removed from the
+        // configuration since still reads. One id under two providers is told apart by the pair.
+        const sameId = item.from.modelId === item.to.modelId;
+        const name = (m: { provider: string; modelId: string }): string =>
+          sameId ? `${m.provider} / ${m.modelId}` : m.modelId;
+        // A switch that handed the history over by Trace path says so; the hand-over itself, its
+        // file and why there was no summary, sits in the compaction row above the divider.
+        return (
+          <Marker variant="separator" className="my-3 text-xs">
+            <MarkerContent className="min-w-0 wrap-break-word">
+              {item.handover
+                ? S.chat.modelChangedByTrace(name(item.from), name(item.to))
+                : S.chat.modelChanged(name(item.from), name(item.to))}
+            </MarkerContent>
+          </Marker>
+        );
+      }
+      case "missing_part":
+        return (
+          <Marker variant="separator" className="my-3 text-xs">
+            <MarkerContent className="min-w-0 wrap-break-word">{S.chat.partMissing}</MarkerContent>
+          </Marker>
+        );
+      case "mcp_connect":
+        return <McpConnectBanner item={item} />;
+      case "task_stats":
+        return (
+          <>
+            {/* Root-session file references are a Task-level summary: task_stats is emitted only after the Task closes, and assistantText aggregates every assistant segment in that Task. */}
+            {ctx.origin.length === 0 &&
+              ctx.onOpenFile &&
+              ctx.files &&
+              item.assistantText.trim() !== "" && (
+                <MessageFilesCard
+                  text={item.assistantText}
+                  workspace={ctx.workspace ?? null}
+                  files={ctx.files}
+                  onOpenFile={ctx.onOpenFile}
+                  persistKey={`files-${item.id}`}
+                />
+              )}
+            {/* Memory changes sit below the file list: same Task-level summary, but sourced from
               the structured tool record (stream model) rather than the reply text, so it also
               renders when the reply never named the files. */}
-          {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
-            <MemoryChangesCard
-              rows={item.memoryChanges}
-              persistKey={`memory-${item.id}`}
-              {...(ctx.deletedMemoryKeys ? { deletedKeys: ctx.deletedMemoryKeys } : {})}
-              {...(ctx.onLocateMemoryChange ? { onLocateChange: ctx.onLocateMemoryChange } : {})}
-              {...(ctx.onOpenMemory ? { onOpenPanel: ctx.onOpenMemory } : {})}
+            {ctx.origin.length === 0 && item.memoryChanges !== undefined && (
+              <MemoryChangesCard
+                rows={item.memoryChanges}
+                persistKey={`memory-${item.id}`}
+                {...(ctx.deletedMemoryKeys ? { deletedKeys: ctx.deletedMemoryKeys } : {})}
+                {...(ctx.onLocateMemoryChange ? { onLocateChange: ctx.onLocateMemoryChange } : {})}
+                {...(ctx.onOpenMemory ? { onOpenPanel: ctx.onOpenMemory } : {})}
+              />
+            )}
+            <TaskStatsLine
+              stats={item.stats}
+              assistantText={item.assistantText}
+              readAloudText={item.readAloudText}
+              cost={item.stats ? (ctx.taskCost?.(item.stats, item.model) ?? null) : null}
+              {...(item.atMs !== undefined ? { atMs: item.atMs } : {})}
+              {...(ctx.origin.length === 0 && item.forkable && ctx.onFork
+                ? { onFork: ctx.onFork }
+                : {})}
+              {...(item.forkPosition !== undefined ? { forkPosition: item.forkPosition } : {})}
             />
-          )}
-          <TaskStatsLine
-            stats={item.stats}
-            assistantText={item.assistantText}
-            readAloudText={item.readAloudText}
-            cost={item.stats ? (ctx.taskCost?.(item.stats, item.model) ?? null) : null}
-            {...(item.atMs !== undefined ? { atMs: item.atMs } : {})}
-            {...(ctx.origin.length === 0 && item.forkable && ctx.onFork
-              ? { onFork: ctx.onFork }
-              : {})}
-            {...(item.forkPosition !== undefined ? { forkPosition: item.forkPosition } : {})}
-          />
-        </>
-      );
-  }
-},
-(prev, next) => {
-  if (
-    prev.item !== next.item ||
-    prev.ctx !== next.ctx ||
-    prev.last !== next.last ||
-    prev.switchedTo !== next.switchedTo ||
-    prev.images !== next.images
-  ) {
-    return false;
-  }
-  const it = next.item;
-  // StreamModel mutates active/unfolding items in place: never memo-skip those.
-  if (it.kind === "assistant_text") return !it.streaming;
-  if (it.kind === "thinking") return !it.streaming && !it.elided && !it.bodyLoad;
-  if (it.kind === "tool_call") {
-    return (
-      !it.callStreaming &&
-      !it.outputStreaming &&
-      it.outputComplete &&
-      !it.elidedCall &&
-      !it.elidedOutput &&
-      !it.bodyLoad
-    );
-  }
-  if (it.kind === "subagent" || it.kind === "reconnect" || it.kind === "compaction") return false;
-  return true;
-});
+          </>
+        );
+    }
+  },
+  (prev, next) =>
+    prev.item === next.item &&
+    prev.state === next.state &&
+    prev.ctx === next.ctx &&
+    prev.last === next.last &&
+    prev.stopped === next.stopped &&
+    prev.switchedTo === next.switchedTo &&
+    sameList(prev.images, next.images),
+);

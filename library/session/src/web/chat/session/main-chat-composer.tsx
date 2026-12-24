@@ -170,26 +170,29 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     [selected, noteRecalled],
   );
 
+  // By the functions and not by `stream`, which is a new object on every render: the messages take
+  // this with their context, and a new one draws them all again.
+  const { markLocalDecision, resolveApproval, forgetLocalDecision } = stream;
   const onApprove = useCallback(
     async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
       const key = approvalKey(origin, toolCallId);
       // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
-      stream.markLocalDecision(toolCallId);
+      markLocalDecision(toolCallId);
       try {
         await api.postApproval(selected.sessionId, toolCallId, {
           decision,
           ...(id !== undefined ? { id } : {}),
         });
-        stream.resolveApproval(key, id);
+        resolveApproval(key, id);
       } catch (e) {
         // Somebody else answered first, or the answer never arrived: it is not this person's.
-        stream.forgetLocalDecision(origin, toolCallId);
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
+        forgetLocalDecision(origin, toolCallId);
+        if (e instanceof ApiError && e.status === 404) resolveApproval(key, id);
         else toastApiError(e);
       }
     },
-    [selected, stream],
+    [selected, markLocalDecision, resolveApproval, forgetLocalDecision],
   );
 
   // "Move to background" on an executing tool call: the call returns a background handle and

@@ -33,6 +33,7 @@
  * A contributed page uses the same frame contract (web-app/frame-page.tsx).
  */
 import { INITIAL_THEME_ID, TOKEN_NAMES, isThemeId, resolveAccent } from "@prismshadow/penguin-ui";
+import { OWN_FONTS_ATTR } from "@prismshadow/penguin-ui/boot";
 import { THEME_PACK_ATTR } from "./theme-pack-links";
 
 /**
@@ -171,8 +172,8 @@ function quietOverWallpaper(vars: Record<string, string>): Record<string, string
  * `data-theme-base` is copied as the app's root carries it (`modern` for a pack built on Frost,
  * absent for one on the foundation alone), so the shared components' stylesheet in a page
  * compiled from TSX draws the same recipes as the app; `data-accent` names the preset actually
- * painted and is absent when the theme's own accent shows; `data-font-latin` / `data-font-cjk`
- * are absent when the theme's own faces apply.
+ * painted and is absent when the theme's own accent shows; `data-font-latin`, `data-font-cjk`
+ * and `data-font-mono` are absent when the theme's own faces apply.
  */
 export const WORKBENCH_THEME_ATTRS = [
   "data-theme",
@@ -180,6 +181,7 @@ export const WORKBENCH_THEME_ATTRS = [
   "data-accent",
   "data-font-latin",
   "data-font-cjk",
+  "data-font-mono",
 ] as const;
 export type WorkbenchThemeAttr = (typeof WORKBENCH_THEME_ATTRS)[number];
 
@@ -199,7 +201,7 @@ export interface WorkbenchTheme {
 
 interface AppRoot {
   classList: { contains(token: string): boolean };
-  style: { fontSize: string };
+  style: ArrayLike<string> & { fontSize: string; getPropertyValue(name: string): string };
   getAttribute(name: string): string | null;
 }
 
@@ -234,7 +236,12 @@ export function readAppTheme(
   const chosen = root.getAttribute("data-accent");
   const accent = pack !== null ? chosen : resolveAccent(builtin ?? INITIAL_THEME_ID, chosen);
   if (accent !== null && accent !== "") attrs["data-accent"] = accent;
-  for (const name of ["data-theme-base", "data-font-latin", "data-font-cjk"] as const) {
+  for (const name of [
+    "data-theme-base",
+    "data-font-latin",
+    "data-font-cjk",
+    "data-font-mono",
+  ] as const) {
     const value = root.getAttribute(name);
     if (value !== null && value !== "") attrs[name] = value;
   }
@@ -268,6 +275,11 @@ function appearanceKey(root: AppRoot): string {
     root.classList.contains("dark") ? "dark" : "light",
     ...WORKBENCH_THEME_ATTRS.map((name) => root.getAttribute(name) ?? ""),
     root.style.fontSize,
+    // A theme of the reader's own is values on the root.
+    Array.from(root.style)
+      .filter((name) => name.startsWith("--ui-"))
+      .map((name) => root.style.getPropertyValue(name))
+      .join(),
   ].join("|");
 }
 
@@ -336,9 +348,9 @@ export function collectFontFaces(sheets: Iterable<SheetLike>, documentBase: stri
 }
 
 /**
- * The app's font faces never change while it runs (they are declared in its main stylesheet),
- * so they are collected once per document. An empty result is not kept: the stylesheet may not
- * have been parsed yet.
+ * The faces the app bundles never change while it runs (they are declared in its main stylesheet),
+ * so they are collected once per document; the reader's own fonts, in a sheet of their own, do and
+ * are read each time. An empty result is not kept: the stylesheet may not have been parsed yet.
  */
 const fontFacesByDocument = new WeakMap<Document, string>();
 
@@ -346,7 +358,9 @@ function documentFontFaces(doc: Document): string {
   const cached = fontFacesByDocument.get(doc);
   if (cached !== undefined) return cached;
   const faces = collectFontFaces(
-    Array.from(doc.styleSheets) as unknown as SheetLike[],
+    Array.from(doc.styleSheets).filter(
+      (sheet) => !(sheet.ownerNode as Element | null)?.hasAttribute?.(OWN_FONTS_ATTR),
+    ) as unknown as SheetLike[],
     doc.baseURI,
   );
   if (faces !== "") fontFacesByDocument.set(doc, faces);
@@ -364,20 +378,36 @@ export function readDocumentTheme(doc: Document, overWallpaper = false): Workben
   const root = doc.documentElement;
   const packHref = packHrefOf(doc);
   // A replaced pack keeps its id and changes its address: its tokens may have changed too.
-  const key = `${appearanceKey(root)}|${packHref ?? ""}|${overWallpaper}`;
+  const ownFonts = doc.head?.querySelectorAll(`style[${OWN_FONTS_ATTR}]`)[0]?.textContent ?? "";
+  const key = `${appearanceKey(root)}|${packHref ?? ""}|${overWallpaper}|${ownFonts}`;
   const cached = themeByDocument.get(doc);
   if (cached?.key === key) return cached.theme;
   const style = doc.defaultView?.getComputedStyle(root);
   const theme = readAppTheme(
     root,
     (property) => style?.getPropertyValue(property) ?? "",
-    documentFontFaces(doc),
+    documentFontFaces(doc) + absoluteCssUrls(ownFonts, doc.baseURI),
     packHref,
     overWallpaper,
   );
   // A read before the theme's stylesheet applies resolves nothing; it is not worth keeping.
   if (Object.keys(theme.vars).length > 0) themeByDocument.set(doc, { key, theme });
   return theme;
+}
+
+/**
+ * Calls `stamp` in the moment the app's document takes another look, so that the page in `frame`
+ * changes with the window and not after it. Light and dark land some frames after the switch was
+ * made, inside its cross-fade (theme-cross-fade.ts). A page that comes back into sight, which took
+ * no part meanwhile, is stamped before it is seen.
+ */
+export function followAppearance(frame: HTMLIFrameElement | null, stamp: () => void): () => void {
+  if (frame?.contentDocument?.documentElement?.hasAttribute(WORKBENCH_FRAME_ATTR)) stamp();
+  const looks = new MutationObserver(stamp);
+  looks.observe(document.documentElement, {
+    attributeFilter: ["class", ...WORKBENCH_THEME_ATTRS],
+  });
+  return () => looks.disconnect();
 }
 
 /** The theme each frame document was last stamped with, so a repeat stamps nothing. */

@@ -62,7 +62,16 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "@prismshadow/penguin-kit";
-import { S, TEXT_ONLY_BOX, refusePastedFiles } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  TEXT_ONLY_BOX,
+  currentPlatform,
+  isSendShortcut,
+  refusePastedFiles,
+  useOutsideWords,
+  useSendShortcut,
+  type OutsideWords,
+} from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
 import {
@@ -109,15 +118,30 @@ function kindTitle(kind: MentionKind): string {
   return S.company.channels.mentionAll;
 }
 
+/** What the empty box says, longest first: with the whole name, then with ever less of it. */
+export function channelHints(channel: string): string[] {
+  const name = [...channel];
+  const lengths = name.map((_, cut) =>
+    name
+      .slice(0, name.length - cut)
+      .join("")
+      .trimEnd(),
+  );
+  return [...new Set(lengths)].map((part, i) =>
+    S.company.channels.placeholder(i === 0 ? channel : `${part}…`),
+  );
+}
+
 export function ChannelComposer({
   channel,
   candidates,
   names,
   initialText = "",
   onTextChange,
+  outsideWords,
   onSend,
 }: {
-  /** The channel's name, which the box's placeholder addresses. */
+  /** The channel's name, which the box's hint addresses. */
   channel: string;
   candidates: readonly MentionCandidate[];
   names: ReadonlyMap<string, string>;
@@ -125,6 +149,8 @@ export function ChannelComposer({
   initialText?: string;
   /** Every change of the box's text, the clearing after a send included. */
   onTextChange?: (text: string) => void;
+  /** What other devices and windows write into the same draft. */
+  outsideWords?: OutsideWords;
   /** Sends the draft; resolves true once it is in the stream (the draft is then cleared). */
   onSend: (text: string) => Promise<boolean>;
 }) {
@@ -142,11 +168,13 @@ export function ChannelComposer({
   /** The `start:query` token Escape dismissed the panel for; typing on changes the token and reopens it. */
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const sendShortcut = useSendShortcut();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   /** The composer's text frame: what the mention list is anchored to. */
   const anchorRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const hints = useMemo(() => channelHints(channel), [channel]);
   const segments = useMemo(() => draftSegments(draft), [draft]);
   /** The rendered draft, for the native beforeinput listener. */
   const draftRef = useRef(draft);
@@ -218,6 +246,17 @@ export function ChannelComposer({
       inputRef.current?.setSelectionRange(at, at);
     }
   }, [draft]);
+
+  const outside = useOutsideWords(outsideWords, inputRef, {
+    leaving: sending,
+    show: (next) => {
+      setDraftState({ text: next, mentions: [] });
+      setCaret(next.length);
+    },
+    // A picked mention reads another way here than in the stored text, whose places don't fit
+    // then. The words stay stored, and stand in the box when the channel is opened again.
+    canShow: (next) => next === "" || draft.mentions.length === 0,
+  });
 
   /** Takes an edit's result; a text that differs from what the box shows is written back, caret included. */
   const takeEdit = (result: { draft: MentionDraft; caret: number }, shown: string) => {
@@ -313,14 +352,13 @@ export function ChannelComposer({
         setHighlight((h) => (h - 1 + suggestions.length) % suggestions.length);
         return;
       }
-      if (e.key === "Enter" || e.key === "Tab") {
+      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
         e.preventDefault();
         if (active) pick(active);
         return;
       }
     }
-    // Enter otherwise sends through the PromptInput's own submit (Shift+Enter breaks the
-    // line, an IME's accepting Enter does neither).
+    // The Enter that sends (`sends`, below) does so through the PromptInput's own submit.
   };
 
   // A copy or a cut of text that holds mentions writes the clipboard itself: the browser keeps
@@ -398,7 +436,7 @@ export function ChannelComposer({
           <PromptInputTextarea
             ref={inputRef}
             value={text}
-            placeholder={S.company.channels.placeholder(channel)}
+            hints={hints}
             aria-label={S.company.channels.placeholder(channel)}
             // The kit has no mention autocomplete for PromptInput. The box stays a textbox (a
             // textarea may not take role=combobox) and names the list below while it is open.
@@ -437,10 +475,12 @@ export function ChannelComposer({
             }}
             onCompositionStart={() => {
               composingFrom.current = draft;
+              outside.composition.onCompositionStart();
             }}
             onCompositionEnd={(e) => {
               const base = composingFrom.current;
               composingFrom.current = null;
+              outside.composition.onCompositionEnd();
               if (base === null) return;
               const el = e.currentTarget;
               takeEdit(draftApplyEdit(base, el.value, el.selectionEnd), el.value);
@@ -470,6 +510,7 @@ export function ChannelComposer({
             onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
             onScroll={syncLayer}
             onKeyDown={onKeyDown}
+            sends={(e) => isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform())}
             onBlur={() => {
               if (panelOpen) setDismissed(tokenKey);
             }}

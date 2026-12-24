@@ -91,6 +91,7 @@ describe("reading the stored appearance", () => {
       textSize: "m",
       fontLatin: "theme",
       fontCjk: "theme",
+      fontMono: "theme",
     });
   });
 

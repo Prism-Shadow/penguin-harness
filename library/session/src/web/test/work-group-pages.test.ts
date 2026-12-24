@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-/** The public Session stream drives all three display modes, including live updates and history. */
+/**
+ * The public Session stream drives all three display modes, including live updates and history.
+ * - Without a saved display mode, running work shows its latest step in a closed group.
+ * - With Standard selected, running work opens the group and keeps each step closed, and its
+ *   line says when the work waits for an answer.
+ */
 import { act, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import {
@@ -28,6 +33,7 @@ import {
   MessageStream,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { WayToEndContext } from "@prismshadow/penguin-library-session/web/chat/way-to-end";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import {
   button,
@@ -126,6 +132,7 @@ describe("work display modes", () => {
   });
 
   it("says that it waits, and holds still, while a step or its subagent asks for an approval", async () => {
+    mode("standard");
     const asked = { ...call(2), callStartedAtMs: Date.now(), output: "", outputComplete: false };
     const line = () => header().querySelector("[data-slot=trace-line]")!;
     const title = () => header().querySelector("[data-slot=trace-title]")!.textContent;
@@ -172,6 +179,7 @@ describe("work display modes", () => {
   }
 
   it("goes on saying that it waits when one answer is followed by the next question", async () => {
+    mode("standard");
     const asked = [call(1), call(2)].map((item) => ({
       ...item,
       output: "",
@@ -236,6 +244,7 @@ describe("work display modes", () => {
   });
 
   it("goes from waiting to stopped without running in between", async () => {
+    mode("standard");
     const asked = { ...call(2), output: "", outputComplete: false };
     const view = await mount(
       group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
@@ -257,6 +266,7 @@ describe("work display modes", () => {
   ] as const)(
     "names how a run was cut short with the line that ends it, not when it is idle",
     async (end, how) => {
+      mode("standard");
       const model = createStreamModel();
       let version = 0;
       const stream = (ctx: StreamRenderContext, ...records: AmspRecord[]) => {
@@ -321,7 +331,17 @@ describe("work display modes", () => {
     expect(elapsed()).toBe("400ms");
   });
 
-  it("defaults to running groups whose closed tool rows keep their description", async () => {
+  it("shows the latest tool in a closed group by default", async () => {
+    await mount(group([think(1, "First decision"), call(2)]));
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    expect(header().textContent).toContain("Details for command 2");
+    expect(rows()).toHaveLength(0);
+    await click(header());
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("opens running groups with closed tool rows when Standard is saved", async () => {
+    mode("standard");
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");
     expect(rows()).toHaveLength(2);
@@ -348,6 +368,7 @@ describe("work display modes", () => {
     let landings: (Element | null)[];
     // What jsdom lacks: a body with a height, and a closing that ends when the test says so.
     beforeEach(() => {
+      mode("standard");
       landings = [];
       style = document.head.appendChild(document.createElement("style"));
       style.textContent = "[data-slot=body] { transition-duration: 0.2s }";
@@ -578,6 +599,7 @@ describe("work display modes", () => {
     expect(onRetryNow).toHaveBeenCalledOnce();
   });
   it("lists each tool row of an opened compact group with the description and path Standard shows", async () => {
+    mode("standard");
     const file = call(3);
     file.name = "read_file";
     file.argumentsText = JSON.stringify({ file_path: "notes/weekly/plan.md" });
@@ -595,5 +617,113 @@ describe("work display modes", () => {
     await mount(group(items, settled));
     await click(header());
     expect(rowHeads()).toEqual(standard);
+  });
+
+  describe("a long run", { timeout: 60_000 }, () => {
+    const settled = { ...context, taskRunning: false };
+    const steps = Array.from({ length: 34 }, (_, i) => call(i + 1));
+    const drawn = () => rows().filter((row) => row.childElementCount > 0).length;
+    let frames: FrameRequestCallback[] = [];
+    /** One frame of the browser. */
+    const frame = () =>
+      act(async () => {
+        const due = frames;
+        frames = [];
+        for (const run of due) run(0);
+      });
+    beforeEach(() => {
+      frames = [];
+      vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+    });
+    afterEach(async () => {
+      await unmountAll();
+      await frame();
+      vi.unstubAllGlobals();
+    });
+
+    it("opens with the steps that have room in the window, and draws the others after it", async () => {
+      await mount(group(steps, settled));
+      await click(header());
+      const first = drawn();
+      // jsdom's window is 768 px high: every step has its line, those in it their words.
+      expect(rows()).toHaveLength(34);
+      expect(first).toBe(Math.ceil(768 / 28) + 2);
+      await frame();
+      expect(drawn()).toBeGreaterThan(first);
+      expect(drawn()).toBeLessThan(first + 5);
+      for (let i = 0; i < 20; i++) await frame();
+      expect(drawn()).toBe(34);
+      expect(rows().at(-1)!.textContent).toContain("Details for command 34");
+    });
+
+    describe("as it opens", () => {
+      /** Steps of 28 px in a window of 300, the first of them at `top`. */
+      const stand = (top: () => number) =>
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+          this: Element,
+        ) {
+          const n = rows().indexOf(this as HTMLElement);
+          return { top: top() + 28 * n, bottom: top() + 28 * n + 20 } as DOMRect;
+        });
+      const opening = "--duration-spring-spatial-default";
+      beforeEach(() => {
+        vi.stubGlobal("innerHeight", 300);
+        document.documentElement.style.setProperty(opening, "60s");
+      });
+      afterEach(() => {
+        vi.restoreAllMocks();
+        document.documentElement.style.removeProperty(opening);
+      });
+
+      it("draws the steps a transcript goes past on the way to its end", async () => {
+        // The reader stands 40 px above the end, near enough for the transcript to follow it.
+        let toEnd = 40;
+        stand(() => 0);
+        await mount(h(WayToEndContext.Provider, { value: () => toEnd }, group(steps, settled)));
+        await click(header());
+        expect(drawn()).toBeLessThan(20);
+        toEnd += 2000;
+        await frame();
+        expect(drawn()).toBe(34);
+      });
+
+      it.each([250, 60])(
+        "draws the steps that come up through %i px of free space above the run",
+        async (free) => {
+          // A conversation shorter than its view, which goes nowhere: the run's line travels up.
+          let top = free;
+          stand(() => top);
+          await mount(group(steps, settled));
+          await click(header());
+          for (; top >= 0; top -= 30) {
+            await frame();
+            const seen = rows().slice(0, Math.floor((300 - top) / 28));
+            expect(seen.filter((row) => row.childElementCount === 0)).toEqual([]);
+          }
+          expect(drawn()).toBeLessThan(20);
+        },
+      );
+    });
+
+    it("draws every step at once for a search, and keeps them after it", async () => {
+      const view = await mount(group(steps, settled));
+      await click(header());
+      expect(drawn()).toBeLessThan(34);
+      await view.rerender(group(steps, settled, true));
+      expect(drawn()).toBe(34);
+      await view.rerender(group(steps, settled));
+      expect(drawn()).toBe(34);
+    });
+
+    it("draws a step that waits for an answer at once, wherever it stands", async () => {
+      const view = await mount(group(steps, settled));
+      await click(header());
+      expect(rows().at(-1)!.childElementCount).toBe(0);
+      const last = { ...call(34), output: "", outputComplete: false };
+      const ctx = { ...settled, pendingApprovals: waitingOn([last]) };
+      await view.rerender(group([...steps.slice(0, -1), last], ctx));
+      expect(drawn()).toBeLessThan(34);
+      expect(hasButton(S.chat.approve)).toBe(true);
+    });
   });
 });

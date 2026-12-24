@@ -115,7 +115,6 @@ import {
   useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
-  AnvilIcon,
   AppWindowIcon,
   BookOpenIcon,
   FileXIcon,
@@ -148,6 +147,7 @@ import {
   failureOf,
   failureWords,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon, type TileIconSource } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
 import { PluginCover, PluginTile, coverSource } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
@@ -478,7 +478,7 @@ export function PluginDetailSections({
               : "items-center",
           )}
         >
-          <PluginTile row={row} art={art ?? null} size={40} />
+          <PluginTile row={row} art={art} size={40} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {selected && (
               <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>
@@ -562,15 +562,19 @@ function PluginOverview({
   const title = rowTitle(row, locale);
   // The README's reader: its outline and find buttons sit in About's title row.
   const readmeReader = useReader(readme.kind === "text" ? readme.text : null);
-  const shots: Shot[] = (art?.screenshots ?? []).map((shot) => {
-    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-    return {
-      src: shot.url,
-      thumb: shot.thumbUrl ?? shot.url,
-      alt: caption || title,
-      caption: caption !== "" ? caption : undefined,
-    };
-  });
+  // The one the cover shows in full stands there, not a second time among the thumbnails.
+  const shown = coverSource(art)?.src;
+  const shots: Shot[] = (art?.screenshots ?? [])
+    .filter((shot) => shot.url !== shown)
+    .map((shot) => {
+      const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+      return {
+        src: shot.url,
+        thumb: shot.thumbUrl ?? shot.url,
+        alt: caption || title,
+        caption: caption !== "" ? caption : undefined,
+      };
+    });
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
@@ -640,9 +644,17 @@ function PluginOverview({
           <ItemGroup>
             {parts.map((part) => (
               <Item key={part.key} variant="outline" size="sm">
-                <ItemMedia variant="icon">
-                  <part.mark />
-                </ItemMedia>
+                {part.mark !== undefined && (
+                  <ItemMedia variant="icon">
+                    <part.mark />
+                  </ItemMedia>
+                )}
+                {part.app !== undefined && (
+                  // A size larger than the line icons, in the middle of their column.
+                  <ItemMedia className="-mx-px">
+                    <TileIcon shortcut={part.app} size={20} />
+                  </ItemMedia>
+                )}
                 <ItemContent>
                   <ItemTitle>
                     {part.name}
@@ -724,7 +736,9 @@ function Gallery({ shots, label }: { shots: readonly Shot[]; label: string }) {
 /** One thing a plugin installs, as its row in What it installs. */
 interface Part {
   key: string;
-  mark: LucideIcon;
+  /** Its kind's icon; an app has its own. */
+  mark?: LucideIcon;
+  app?: TileIconSource;
   name: string;
   /** What kind of part it is, in a word ("Skill", "Workbench"). */
   kind: string;
@@ -780,7 +794,7 @@ function includedParts(
     const openIt = openWorkbench?.get(workbench.name);
     parts.push({
       key: `workbench:${workbench.name}`,
-      mark: AnvilIcon,
+      app: { workbenchId: workbench.name, plugin: row.name },
       name: workbench.name,
       kind: S.plugins.partKind.workbench,
       ...(openIt !== undefined
@@ -1101,7 +1115,12 @@ function LinkedText({ text }: { text: string }) {
  * library route of the server `machineId` names (null: this one), where a 404 means it ships none.
  */
 function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState {
-  const part = row.module;
+  // The index lists packages of Agent content too. Once downloaded, their README is the library's,
+  // though no server module was ever turned on.
+  const part =
+    row.library !== undefined && row.module?.state === "none" && !row.module.shipped
+      ? undefined
+      : row.module;
   const here = part === undefined || moduleOnThisServer(part);
   const [state, setState] = useState<ReadmeState>(
     here ? { kind: "loading" } : { kind: "after-install" },
@@ -1197,7 +1216,7 @@ export function PluginDetailModal({
           {...extras}
         />
         {footer !== null && (
-          <SheetFooter className="flex-row flex-wrap justify-end border-t">{footer}</SheetFooter>
+          <SheetFooter className="flex-row flex-wrap justify-end">{footer}</SheetFooter>
         )}
       </SheetContent>
     </Sheet>

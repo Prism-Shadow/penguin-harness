@@ -25,9 +25,9 @@
  * it identically): an effect would decide only after the flip already painted, which for
  * a close means the transition would start a frame late.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readToken } from "../lib/motion-token";
-import { type DockView, instantVersion } from "./dock-state";
+import { type DockView, dockVersion, instantVersion, subscribeDock } from "./dock-state";
 
 /**
  * The one duration of the dock choreography: the kit dock's expand and collapse transitions
@@ -42,6 +42,24 @@ export function dockTransitionMs(): number {
   const number = parseFloat(value);
   if (!Number.isFinite(number)) return 0;
   return value.endsWith("ms") ? number : number * 1000;
+}
+
+/**
+ * Hears of a change made before it listened. A page kept hidden (`<Activity>`) doesn't listen, and
+ * on its return the docks are pointed at its conversation in a layout effect, before it listens
+ * again. React looks for a missed change only when a component mounts, not when it is shown again.
+ * Telling the listener works only with a snapshot that never comes back to an earlier value, as
+ * `dockVersion`: React compares it with the one from before the page was hidden.
+ */
+const followDock = (listener: () => void) => {
+  const stop = subscribeDock(listener);
+  listener();
+  return stop;
+};
+
+/** Renders a page's docks again on every dock change, those of its own return included. */
+export function useDockChanges(): void {
+  useSyncExternalStore(followDock, dockVersion);
 }
 
 const NOTHING: DockMount = { view: null, open: false, animateEntrance: false };

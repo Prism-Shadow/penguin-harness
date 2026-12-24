@@ -30,7 +30,7 @@ import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";
 
 const appRoot = (classes: string[], fontSize: string, attrs: Record<string, string> = {}) => ({
   classList: { contains: (t: string) => classes.includes(t) },
-  style: { fontSize },
+  style: Object.assign([] as string[], { fontSize, getPropertyValue: () => "" }),
   getAttribute: (name: string) => attrs[name] ?? null,
 });
 
@@ -316,6 +316,25 @@ describe("workbench theme", () => {
     expect(readDocumentTheme(doc)).toBe(first);
     link.href = "/api/themes/paper/files/index.css?v=9a7b3c4d";
     expect(readDocumentTheme(doc).packHref).toBe(link.href);
+  });
+
+  it("brings the reader's own fonts along, and reads them again when they name another", () => {
+    const own = { textContent: '@font-face{font-family:"Mine";src:url("/api/me/fonts/one")}' };
+    const attrs: Record<string, string> = { "data-font-mono": "own" };
+    const doc = {
+      documentElement: appRoot([], "16px", attrs),
+      head: {
+        querySelectorAll: (selector: string) => (selector.startsWith("style") ? [own] : []),
+      },
+      defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "" }) },
+      styleSheets: [],
+      baseURI: "http://app.test/",
+    } as unknown as Document;
+    const first = readDocumentTheme(doc);
+    expect(first.attrs["data-font-mono"]).toBe("own");
+    expect(first.fontFaces).toContain("http://app.test/api/me/fonts/one");
+    own.textContent = own.textContent.replace("one", "two");
+    expect(readDocumentTheme(doc).fontFaces).toContain("http://app.test/api/me/fonts/two");
   });
 
   it("collects the app's font faces with absolute URLs", () => {

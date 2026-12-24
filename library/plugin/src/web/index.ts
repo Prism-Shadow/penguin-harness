@@ -10,7 +10,13 @@ export {
 } from "./plugin-status";
 export type { AgentInstalls, AgentModuleMark } from "./plugin-status";
 
-export { agentInstalls, installsKey, installsOf, useInstalledOn } from "./agent-installs";
+export {
+  agentInstalls,
+  installsKey,
+  installsOf,
+  useInstalledOn,
+  useInstallsAsked,
+} from "./agent-installs";
 
 export {
   askModuleOnAgent,
@@ -33,6 +39,7 @@ export {
 export { artOf, isSelected } from "./plugin-market";
 
 export { PluginDetailModal } from "./plugin-detail";
+export { PluginTile } from "./plugin-cover";
 
 export {
   ModuleStatusMark,
@@ -40,8 +47,6 @@ export {
   PluginTag,
   pluginTags,
   rowBuiltin,
-  rowColorIcon,
-  rowIcon,
   rowInstalledOnServer,
   rowShortDescription,
   rowTitle,

@@ -30,7 +30,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose, type Failure } from "@prismshadow/penguin-ui";
-import { S, failureWords } from "@prismshadow/penguin-web/internal";
+import { S, failureWords, focusFirstInvalid } from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog } from "./kit-parts";
 
 /** Vault key naming rule (consistent with core/server): shell environment variable name. */
@@ -99,11 +99,7 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
     if (busy) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     // An already-configured key is overwritten, which cannot be undone: ask first.

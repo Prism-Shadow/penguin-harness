@@ -74,6 +74,7 @@ import {
   sameModelRef,
   useAgentLocation,
   useProject,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import { itemModelRef } from "./schedule-upsert";
@@ -439,11 +440,7 @@ function ScheduleFormDialog({
     setSubmitted(true);
     if (blocked) {
       // The fields mark themselves invalid on this render; put the caret in the first.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setFormError(null);

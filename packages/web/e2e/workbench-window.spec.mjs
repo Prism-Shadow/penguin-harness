@@ -1,6 +1,7 @@
 /** The real window host, Apps rows, and workbench subpages in the conversation workspace. */
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { zip } from "./workbench-zip.mjs";
 
@@ -21,8 +22,8 @@ const MANIFEST = {
     modules: [
       {
         name: "Workbench",
-        requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-        provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+        requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+        provides: { main: "penguin#WorkbenchMain" },
         contributes: {
           "WebModule.sessionTabs": [
             {
@@ -198,7 +199,11 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   await expect(appWindow(page).locator("iframe[title='Clear']")).toBeVisible();
   await page.waitForTimeout(300);
   expect(await coveredPoints(page)).toEqual([]);
-  await expect(row(page)).toHaveAttribute("aria-current", "page");
+  // One row is lit: the conversation's, whose panel the app is in.
+  await expect(row(page)).not.toHaveAttribute("aria-current");
+  await expect(
+    page.locator(`[data-slot=sidebar] [data-session-id="${sessionId}"]`).first(),
+  ).toHaveAttribute("aria-current", "page");
   // Tag the frame's document, to tell the same frame from a new one.
   await appWindow(page)
     .locator("iframe[title='Clear']")
@@ -262,6 +267,31 @@ test("the page is see-through unless it paints its own background, and the bar s
   await expect(appWindow(page).locator("iframe[title='Solid']")).toBeVisible();
   await expect.poll(() => frameSurface(page).then((s) => s.body)).toBe("rgb(1, 2, 3)");
   await action(page, "关闭");
+});
+
+test("a page wears the reader's own theme, and drops it with the default look", async ({
+  page,
+}) => {
+  const own = { id: "moss0001", name: "Moss", base: "modern", light: { accent: "#1f7a4d" } };
+  await provisionAndLogin(page.request, U, P);
+  await setAccountPrefs(page.request, {
+    themeId: "modern",
+    themeMode: "light",
+    ownThemes: [{ ...own, dark: {} }],
+    ownTheme: own.id,
+  });
+  try {
+    await openChat(page);
+    await launchFromChat(page);
+    const root = page.frameLocator("iframe[title='Clear']").locator("html");
+    const accent = () =>
+      root.evaluate((e) => getComputedStyle(e).getPropertyValue("--ui-accent").trim());
+    await expect.poll(accent).toBe("#1f7a4d");
+    await page.keyboard.press("Alt+Shift+Digit0");
+    await expect.poll(accent).not.toBe("#1f7a4d");
+  } finally {
+    await setAccountPrefs(page.request, { themeMode: null, ownThemes: null, ownTheme: null });
+  }
 });
 
 test("the toolbar's details card opens on top of a dock lifted to fullscreen", async ({ page }) => {

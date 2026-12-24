@@ -242,7 +242,7 @@ function createLayout(parts: () => Parts | null) {
   }
 
   /** The page takes the room its foot left it, and stands where it was drawn last. */
-  const settle = ({ dock, room: around }: Parts) => {
+  const land = ({ dock }: Parts) => {
     const way = ride
     ride = null
     lie(dock, 0)
@@ -251,7 +251,11 @@ function createLayout(parts: () => Parts | null) {
     way?.animation?.cancel()
     for (const { part, animation } of glides) if (part === "page") animation.cancel()
     glides = glides.filter(({ part }) => part !== "page")
-    note(pageOver(around))
+  }
+
+  const settle = (p: Parts) => {
+    land(p)
+    note(pageOver(p.room))
   }
 
   /**
@@ -497,7 +501,9 @@ function createLayout(parts: () => Parts | null) {
       release()
       observer?.disconnect()
       low?.disconnect()
-      settle(p)
+      // Where the page stands is not asked any more. To read it would style and lay out once more
+      // what is about to be taken off the screen.
+      land(p)
       stop()
       if (!p.dock || !p.room) return
       p.room.style.paddingBottom = ""
@@ -559,6 +565,11 @@ type Step = { need: number; least: string[] }
 
 const rows = new WeakMap<Element, () => void>()
 
+/** What Base UI puts beside an open popup's trigger: empty, out of the flow, so no word changed. */
+const GUARDS = "[data-base-ui-focus-guard], [aria-owns]:empty"
+const onlyGuards = ({ type, addedNodes, removedNodes }: MutationRecord) =>
+  type === "childList" && [...addedNodes, ...removedNodes].every((node) => node instanceof Element && node.matches(GUARDS))
+
 /** Fits the details rows in `within` to the width they have now, for who moves a page before the frame is drawn. */
 export function fitPromptInputDetails(within: ParentNode): void {
   for (const row of within.querySelectorAll('[data-slot="prompt-input-details"]')) rows.get(row)?.()
@@ -571,6 +582,7 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
     let steps: Step[] = []
     let shown = -1
     let last = 0
+    let floor = 0
     let height = 0
     const names = () => [...row.querySelectorAll<HTMLElement>(":scope > [data-shorten]")]
     const show = (n: number) => {
@@ -582,23 +594,12 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       const least = steps[n]?.least
       if (least) names().forEach((el, i) => (el.style.minWidth = least[i]!))
     }
-    const fit = () => {
-      const width = row.offsetWidth
-      if (!width) return
-      const n = steps.findIndex((step) => step.need <= width)
-      show(n < 0 ? steps.length - 1 : n)
-    }
-    const measure = () => {
-      height = row.offsetHeight
-      steps = []
-      shown = -1
-      if (!height) return
-      const floor = SHORTEST_REM * px(getComputedStyle(document.documentElement).fontSize)
-      last = Math.max(0, ...[...row.querySelectorAll<HTMLElement>("[data-leave]")].map((el) => Number(el.dataset.leave)))
+    // Measures the steps up to `to` that are not measured yet: the browser lays the row out for each.
+    const read = (to: number) => {
       const items = names()
       for (const el of items) el.style.minWidth = "max-content"
       row.style.width = "max-content"
-      for (let n = 0; n <= last + 1; n++) {
+      for (let n = steps.length; n <= to; n++) {
         show(n)
         const natural = items.map((el) => el.getBoundingClientRect().width)
         const least = natural.map((width, i) => (n < Number(items[i]!.dataset.shorten) ? width : Math.min(width, floor)))
@@ -607,9 +608,26 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       }
       row.style.width = ""
       shown = -1
+    }
+    const fit = () => {
+      const width = row.offsetWidth
+      if (!width) return
+      // Most rows have room for everything: the steps are measured once one does not.
+      if (steps[0]!.need > width && steps.length === 1) read(last + 1)
+      const n = steps.findIndex((step) => step.need <= width)
+      show(n < 0 ? steps.length - 1 : n)
+    }
+    const measure = () => {
+      height = row.offsetHeight
+      steps = []
+      shown = -1
+      if (!height) return
+      floor = SHORTEST_REM * px(getComputedStyle(document.documentElement).fontSize)
+      last = Math.max(0, ...[...row.querySelectorAll<HTMLElement>("[data-leave]")].map((el) => Number(el.dataset.leave)))
+      read(0)
       fit()
     }
-    const words = new MutationObserver(measure)
+    const words = new MutationObserver((records) => records.every(onlyGuards) || measure())
     words.observe(row, { childList: true, characterData: true, subtree: true })
     const sized = () => (row.offsetHeight === height && steps.length ? fit() : measure())
     rows.set(row, sized)

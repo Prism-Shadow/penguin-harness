@@ -88,6 +88,7 @@ const PREFERENCES: Record<string, string> = {
   "penguin.sidebarGroupMode": "agent",
   "penguin.sidebarSortMode": "manual",
   "penguin.steerMode": "followup",
+  "penguin.sendShortcut": "mod-enter",
   "penguin.dock.launcherY": "0.25",
   "penguin.dock.launcherHidden": "1",
   "penguin.files.treeVisible": "0",
@@ -134,6 +135,8 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
   "penguin.installId": "the marker itself — it is what the comparison reads, never swept",
   "penguin.chatRouteApplied.":
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
+  "penguin.listedVisit":
+    "sessionStorage: the conversation a tab is on, forgotten as soon as it is left",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
   "penguin.settingsVisit":

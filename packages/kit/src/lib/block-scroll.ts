@@ -1,11 +1,9 @@
 import * as React from "react"
 
-/**
- * Marks a dialog or alert whose content itself scrolls (it has no DialogBody and is taller than its
- * cap) with `data-scrolling`, so its header, footer and close button stay on screen while the rest
- * scrolls between them. An overflow of a pixel or less (rounding) does not count, and the CSS
- * draws no content-level hint over a footer, so the two never disagree.
- */
+// Marks a dialog or alert whose content itself scrolls (it has no DialogBody and is taller than its
+// cap) with `data-scrolling`, so its header, footer and close button stay on screen while the rest
+// scrolls between them. An overflow of a pixel or less (rounding) does not count, and the CSS
+// draws no content-level hint over a footer, so the two never disagree.
 export function useBlockScroll(): (node: HTMLDivElement | null) => void {
   const cleanupRef = React.useRef<(() => void) | null>(null)
   const nodeRef = React.useRef<HTMLDivElement | null>(null)

@@ -26,7 +26,8 @@
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *    that conversation; with "without an end" until it is stopped (scroll-follow-bounce.spec
+ *    wheels up while each reply streams)
  *  - "still at rest test <n>" -> a finished reply whose kind goes round with <n>: prose, a table, a
  *    code block, a file the card under it lists, a picture without a size, a diagram
  *    (still-at-rest.spec parks a reader in a long conversation of them, diagram-rest.spec asks for
@@ -54,8 +55,14 @@ const PORT = Number(process.env.MOCK_PORT || 8931);
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
 
-/** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
-let quotaTurns = 0;
+/** Count of requests seen in the "overload retry" conversation: the first 2 are answered 503, the 3rd streams normally. */
+let overloadTurns = 0;
+
+/** A provider with too much to do: every request is worth sending again. */
+function overloaded(res) {
+  res.writeHead(503, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: { type: "overloaded_error", message: "too busy right now" } }));
+}
 
 function sse(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -188,36 +195,17 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // "Quota give-up" test case: EVERY request is rejected 403 with the quota code — the
-    // spec clicks the reconnect countdown's give-up button mid-wait, so the conversation
-    // must never recover on its own (the abort ends it instead).
-    if (flat.includes("quota giveup test") && !isTitle) {
-      res.writeHead(403, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          error: { code: "insufficient_user_quota", message: "no active subscription" },
-        }),
-      );
-      return;
-    }
+    // "Overload give-up" test case: EVERY request is answered 503, so the conversation never
+    // recovers on its own: the spec gives up during a wait.
+    if (flat.includes("overload giveup test") && !isTitle) return overloaded(res);
 
-    // "Quota retry" test case: the first 5 requests of the conversation are rejected 403
-    // with the provider's quota-exhaustion code (as OpenAI-compatible gateways do).
-    // GenerativeModel classifies them retryable (timeout) and the engine reconnects with
-    // exponential backoff (250/500/1000/2000/4000ms) — the 4s wait before retry #5 is the
-    // window the spec uses to observe the live countdown and click "retry now"; the 6th
-    // attempt streams a normal final answer.
-    if (flat.includes("quota retry test") && !isTitle) {
-      quotaTurns += 1;
-      if (quotaTurns <= 5) {
-        res.writeHead(403, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            error: { code: "insufficient_user_quota", message: "no active subscription" },
-          }),
-        );
-        return;
-      }
+    // "Overload retry" test case: the first 2 requests of the conversation are answered 503. The
+    // wait before the 3rd is the ladder's 4 s, the window in which the spec sees the countdown and
+    // clicks "retry now"; the 3rd attempt streams a normal final answer.
+    if (flat.includes("overload retry test") && !isTitle) {
+      overloadTurns += 1;
+      if (overloadTurns <= 2) return overloaded(res);
+      overloadTurns = 0;
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
@@ -225,7 +213,7 @@ const server = http.createServer((req, res) => {
       });
       messageStart(res, msgCount);
       block(res, 0, { type: "text", text: "" }, [
-        { type: "text_delta", text: "Quota recovered; the answer is 42." },
+        { type: "text_delta", text: "Service is back; the answer is 42." },
       ]);
       messageStop(res, "end_turn", 10);
       return;
@@ -293,6 +281,21 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "A second paragraph also says findmarker.\n" },
       ]);
       messageStop(res, "end_turn", 30);
+      return;
+    }
+
+    // Formula fixture (formula-fits.spec): formulas in running text that fit, one that is wider than a
+    // phone, and the same one on a line of its own.
+    if (flat.includes("formula test") && !isTitle) {
+      const long = Array.from({ length: 24 }, (_, i) => `a_{${i}}`).join("+");
+      const reply = [
+        "The tide $f(x)$ rises at noon.",
+        "The buoy $a_n$ is lit, then $x_i^2$, $\\sqrt{x_j}$, $\\hat{y}_j$ and $\\frac{a_n}{b_g}$.",
+        `The harbour $\\left(${long}\\right)$ is long.`,
+        `$$\n${long}\n$$`,
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
       return;
     }
 
@@ -883,7 +886,9 @@ const server = http.createServer((req, res) => {
     // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
     // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
     // from the bottom while the transcript is still following new text. Every request of that
-    // conversation answers this way, so the spec can stream one reply per gesture.
+    // conversation answers this way, so the spec can stream one reply per gesture. "Without an end"
+    // it goes on until it is stopped, for two minutes at most: on a slow machine a gesture takes
+    // longer than any fixed reply.
     if (flat.includes("scroll bounce test")) {
       sse(res, "content_block_start", {
         type: "content_block_start",
@@ -894,6 +899,7 @@ const server = http.createServer((req, res) => {
         "The transcript keeps following this reply while it grows, and a reader who scrolls " +
         "up from the bottom must stay exactly where the gesture left them, however much text " +
         "arrives below, until they scroll back down or press the button that returns them.";
+      const last = flat.includes("without an end") ? 2400 : 80;
       let n = 0;
       const tick = () => {
         n += 1;
@@ -902,7 +908,8 @@ const server = http.createServer((req, res) => {
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (res.destroyed) return;
+        if (n < last) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

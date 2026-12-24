@@ -342,12 +342,16 @@ While a head is pinned the viewport sets `data-stuck` on it, and it takes a fill
 
 A head stays stuck from the moment it reaches its line until it has fully left it, also while the end of its row pushes it up, so it keeps covering what slides under it. Only the lowest stuck head draws the hairline.
 
+A row closed from its pinned head folds up under it, and the head stays where it was pressed.
+
 Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar. Pass `sticky={false}` to a row to keep its head from sticking.
 
 <ComponentPreview
   name="message-scroller-sticky"
   previewClassName="h-auto"
 />
+
+A row that opens lights up when the pointer moves onto it. While the list slides under a resting pointer, the rows on the way don't; the row the pointer ends on does once the list is still.
 
 ## Performance
 

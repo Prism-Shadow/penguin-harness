@@ -117,6 +117,21 @@ describe("a key pressed in the App around the page", () => {
     expect(pressedAround(from(button), frame(false), host)).toBe(false);
   });
 
+  it("counts from the App's top row, and from no element, while the page's title stands there", () => {
+    const body = new EventTarget();
+    const around = Object.assign(host, { document: { body } });
+    const row = Object.assign(new EventTarget(), { closest: () => row });
+    const elsewhere = Object.assign(new EventTarget(), { closest: () => null });
+    for (const [target, counts] of [
+      [row, true],
+      [body, true],
+      [elsewhere, false],
+    ] as const) {
+      expect(pressedAround(from(target), frame(), around, true)).toBe(counts);
+      expect(pressedAround(from(target), frame(), around, false)).toBe(false);
+    }
+  });
+
   it("is let pass when it is the copy of one pressed in an app's page", () => {
     expect(pressedAround(from(host), frame(), host)).toBe(false);
   });

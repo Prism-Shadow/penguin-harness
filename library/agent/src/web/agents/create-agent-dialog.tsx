@@ -43,6 +43,7 @@ import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/peng
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -62,10 +63,15 @@ import {
   Spinner,
   Textarea,
 } from "@prismshadow/penguin-kit";
-import { PuzzleIcon, SquareTerminalIcon } from "lucide-react";
+import { SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  SEMANTIC_ID_PATTERN,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 import {
   SkillPickList,
   addSkillNames,
@@ -83,15 +89,6 @@ import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialo
 /** A library plugin as a picker row, keeping what the create confirmation reads: its title and its MCP servers. */
 export type PluginPickItem = PickableItem &
   Pick<PluginItem, "title" | "titleZh" | "mcpServers" | "defaultInstall">;
-
-/**
- * The library's plugins as picker rows. A row is a Skill's metadata, which a plugin's manifest
- * already carries (name, descriptions, icon, version); a plugin without an icon draws the puzzle
- * piece rather than the book.
- */
-export function pluginPickItems(plugins: readonly PluginItem[]): PluginPickItem[] {
-  return plugins.map((plugin) => ({ ...plugin, fallbackIcon: PuzzleIcon }));
-}
 
 /** The location picker's value for this server: a machine id is never empty. */
 const HERE = "";
@@ -238,7 +235,7 @@ function CreateAgentForm({
     api.getPluginLibrary(location).then(
       (res) => {
         if (cancelled) return;
-        const items = pluginPickItems(res.groups.flatMap((g) => g.plugins));
+        const items = res.groups.flatMap((g) => g.plugins);
         setMachineLibrary({ machineId: location, items, error: null });
       },
       (e: unknown) => {
@@ -344,11 +341,7 @@ function CreateAgentForm({
     setSubmitted(true);
     if (!idValid) {
       // The id field marks itself invalid on this render; put the caret in it.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     // A seed plugin with a stdio server runs a command on this server whenever a session of the
@@ -415,12 +408,7 @@ function CreateAgentForm({
           </DialogHeader>
           {/* The fields scroll between the fixed header and footer, so Create stays on screen when
               an error or a picked directory makes the form taller than the window. */}
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label={S.agent.createTitle}
-            className="scroll-fade-y -mx-4 min-h-0 flex-1 overflow-y-auto px-4 py-1 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-          >
+          <DialogBody>
             <FieldGroup className="gap-4">
               {/* Where the Agent is created, first: everything below is read from that server. Only
                   once there is a machine to pick. */}
@@ -621,7 +609,7 @@ function CreateAgentForm({
                 )}
               </Field>
             </FieldGroup>
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}

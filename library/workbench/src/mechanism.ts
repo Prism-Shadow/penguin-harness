@@ -19,9 +19,7 @@
  * the member whose request it serves: that version is authored by them
  * (the library-workbench git-identity module); without it, by the server's Git identity.
  *
- * The three interface keys are pinned to the server package (`@Interface("pkg#Name")`):
- * already-installed workbenches' manifests and their checked-in `.harness/` interface slices
- * name these keys, so a declaration moving between packages must not move the key.
+ * All three declarations live in the first-party library tree and carry stable `penguin#...` keys.
  */
 import type { IconImage } from "@prismshadow/penguin-core";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
@@ -30,6 +28,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   IconRef,
+  KnownWorkbench,
   WorkbenchApprovalMode,
   WorkbenchDataLevel,
   WorkbenchDataPaths,
@@ -58,14 +57,14 @@ import type { VersionAuthor } from "./git-identity.js";
  */
 export type { WorkbenchApprovalMode, WorkbenchDataLevel, WorkbenchDataPaths } from "./workbench.js";
 
-/** What a workbench provides (its manifest: `provides: { main: "@prismshadow/penguin-server#WorkbenchMain" }`). */
-@Interface("@prismshadow/penguin-server#WorkbenchMain")
+/** What a workbench provides (its manifest: `provides: { main: "penguin#WorkbenchMain" }`). */
+@Interface()
 export abstract class WorkbenchMain {
   abstract handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
 }
 
 /** What the server publishes into a workbench tree as module `Host`. */
-@Interface("@prismshadow/penguin-server#WorkbenchHost")
+@Interface()
 export abstract class WorkbenchHost {
   /**
    * This workbench's page id (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`), which its Sessions record as
@@ -148,10 +147,16 @@ export abstract class WorkbenchHost {
  * Agent-wide one is off — with 409 `workbench_disabled`: its pages, the page runtime, its API,
  * a reload. Listing, history, rollback (source only), export and removal still work.
  */
-@Interface("@prismshadow/penguin-server#Workbenches")
+@Interface()
 export abstract class Workbenches {
   /** Every workbench of the Agent, disabled ones included; the ones that run are loaded when stale. */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
+  /**
+   * The Agent's workbenches this server process has given a page id, from memory: nothing is read,
+   * loaded or compiled. One that is missing here has opened no Session in this process, so this
+   * is enough to name the workbench a Session's `source` stands for.
+   */
+  abstract known(projectId: string, agentId: string): KnownWorkbench[];
   /**
    * One workbench as {@link list} gives it, loaded when it runs and is stale; null when the
    * Agent has no such workbench. The Agent's other workbenches are neither read nor loaded, so
@@ -350,4 +355,16 @@ export abstract class Workbenches {
    * instead of watching or loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Serializes a single workbench's source replacement (`write`) against its in-flight loads and
+   * pending debounced reloads, then reloads it if enabled — leaving the Agent's watcher and all
+   * other workbenches undisturbed.
+   */
+  abstract replaceSource(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    write: () => Promise<void>,
+    by?: VersionAuthor,
+  ): Promise<WorkbenchInfo>;
 }

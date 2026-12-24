@@ -53,6 +53,8 @@ export function createMainChatView(
     folder,
     onMoveFolder,
     onDraftTextChange,
+    boxText,
+    outsideWords,
     alreadySent,
     sendWaiting,
     sendChecking,
@@ -153,6 +155,7 @@ export function createMainChatView(
   const contextWindow = modelInfo?.contextWindow;
   // Assumed supported by default: only models explicitly marked vision=false show a blocking hint when adding images.
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
   const emptyChat =
     selected !== null && !stream.loading && !stream.error && stream.model.items.length === 0;
   // A refusal hand-off raises the composer's notice; its 「[详情]」 opens the refused request's
@@ -216,6 +219,7 @@ export function createMainChatView(
       sessionId={selected.sessionId}
       onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
+      audio={audio}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.
       approvalModes={approvalModeChoices(selected.client, selected.approvalMode)}
@@ -237,7 +241,8 @@ export function createMainChatView(
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
-      initialText={sessionDraft.text ?? ""}
+      initialText={boxText()}
+      outsideWords={outsideWords}
       onTextChange={onDraftTextChange}
       alreadySent={alreadySent}
       sendWaiting={sendWaiting}
@@ -315,6 +320,7 @@ export function createMainChatView(
     modelInfo,
     contextWindow,
     vision,
+    audio,
     emptyChat,
     input,
     folderNotice,

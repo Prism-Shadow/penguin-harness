@@ -21,6 +21,7 @@ import {
   api,
   createStreamModel,
   forgetSentFiles,
+  joinText,
   keepFiles,
   pushMessages,
   randomHex,
@@ -36,7 +37,12 @@ import {
   type DraftStorage,
   type SendingMark,
 } from "./draft-cache";
-import { findDraftSession, removeDraftSession, saveDraftSession } from "./draft-sessions";
+import {
+  emptySlot,
+  findDraftSession,
+  removeDraftSession,
+  saveDraftSession,
+} from "./draft-sessions";
 import { ensureSessionUiSnapshot } from "./session-ui-state";
 import { holdTyping } from "./type-ahead";
 import { parseUserMessageBody } from "./user-message-body";
@@ -73,11 +79,64 @@ export interface DraftRest {
 }
 
 /**
- * `text` without the message sent from it: what was written after it, or all of it when the sent
- * part itself has been edited since, for nobody can say then which words are new.
+ * The messages whose words were changed in their box while they were on their way, by `sentAt`. From
+ * the first change what stands there is the next message, also when it begins with the same words.
  */
-export function textAfterSend(text: string, sent: string): string {
-  return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
+const rewritten = new Set<string>();
+
+/** Where `sent` stands in `text`: words from another device can have come in on lines before it. */
+const placeOf = (text: string, sent: string): number | null => {
+  if (text.startsWith(sent)) return 0;
+  const line = text.indexOf(`\n${sent}`);
+  return line < 0 ? null : line + 1;
+};
+
+/**
+ * A draft that `sent` is leaving reads `text` now. `editedAt` is where an edit by hand began: words
+ * pasted over the message can begin like it, and only the place tells.
+ */
+export function noteEdit(
+  sent: Pick<SendingMark, "sentAt" | "text">,
+  text: string,
+  editedAt = Infinity,
+): void {
+  const at = placeOf(text, sent.text);
+  if (at === null || editedAt < at + sent.text.length) rewritten.add(sent.sentAt);
+}
+
+/** The message `first` goes out once more, as `again`: words changed since then stay changed. */
+export function noteResent(
+  first: Pick<SendingMark, "sentAt">,
+  again: Pick<SendingMark, "sentAt">,
+): void {
+  if (rewritten.has(first.sentAt)) rewritten.add(again.sentAt);
+}
+
+/** The mark of a message after such an edit: it names no words once they were changed. */
+export function markAfterEdit(
+  mark: SendingMark | null,
+  text: string,
+  editedAt?: number,
+): SendingMark | null {
+  if (mark === null) return null;
+  noteEdit(mark, text, editedAt);
+  return rewritten.has(mark.sentAt) ? { ...mark, text: "" } : mark;
+}
+
+/**
+ * `text` without the message sent from it: what was typed after it, else the words that the
+ * message did not have, for another device or window can have written before it, and in it. All of
+ * it when the sent part was edited here since: nobody can say then which words are new.
+ */
+export function textAfterSend(
+  text: string,
+  { sentAt, text: sent }: Pick<SendingMark, "sentAt" | "text">,
+): string {
+  if (rewritten.has(sentAt) || sent.trim() === "") return text;
+  const at = placeOf(text, sent);
+  if (at === null) return joinText(sent, text, "").text.trim();
+  const since = text.slice(at + sent.length).trimStart();
+  return since === "" ? text.slice(0, at).trimEnd() : text.slice(0, at) + since;
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */
@@ -89,7 +148,7 @@ export function sentFromStored(
   { sentAt, text, skills = [], attachments = [] }: Sent,
 ): SentDraft {
   let rest: DraftRest = {
-    text: textAfterSend(draft.text ?? "", text),
+    text: textAfterSend(draft.text ?? "", { sentAt, text }),
     references: [],
     skills: draft.skills?.filter((name) => !skills.includes(name)) ?? [],
   };
@@ -136,7 +195,7 @@ export const sendingMark = (
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
 ): SendingMark => ({
   sentAt,
-  text,
+  text: rewritten.has(sentAt) ? "" : text,
   ...(skills.length > 0 ? { skills: [...skills] } : {}),
   ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
   ...(goal ? { goal } : {}),
@@ -214,7 +273,10 @@ export function whereUnsent(
 const posted = new Map<string, SendingMark>();
 
 /** `mark` with what this page has learned about its message since. */
-export const latestMark = (mark: SendingMark): SendingMark => posted.get(mark.sentAt) ?? mark;
+export function latestMark(mark: SendingMark): SendingMark {
+  const latest = posted.get(mark.sentAt) ?? mark;
+  return rewritten.has(mark.sentAt) ? { ...latest, text: "" } : latest;
+}
 
 /** Tells every page of this window what is known of a message by now. */
 export const noteMark = (mark: SendingMark): void => void posted.set(mark.sentAt, mark);
@@ -236,30 +298,41 @@ export function notePosted(
 }
 
 /**
- * Takes a sent message out of the stored draft it was written in (storedSent). What was written
- * after it stays, unless it went along (`all`); an entry with nothing left goes, and the slot
- * keeps its model alone. False when no stored draft holds it.
+ * Takes a sent message out of the stored draft it was written in (storedSent), and only that: the
+ * words of another device or window stay. `box`: what the box it was sent from held when it was last
+ * stored, so that words are told from the other's by what stands there, and what stays here of
+ * all it holds by now, for the rest can have gone along. An entry with nothing left goes, and the
+ * slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
   sent: Sent,
-  { all = false, storage }: { all?: boolean; storage?: DraftStorage } = {},
+  { box, storage }: { box?: { held: string; rest: string }; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
-  const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
-  const text = all ? "" : textAfterSend(draft.text ?? "", sent.text);
+  const { id: _id, sending, skills, goal, ...draft } = stored.draft;
+  const text =
+    box === undefined
+      ? textAfterSend(draft.text ?? "", sent)
+      : joinText(box.held, draft.text ?? "", box.rest).text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
-    const rest = { ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
+    const rest = {
+      ...draft,
+      text,
+      ...(more.length > 0 ? { skills: more } : {}),
+      // A goal that has gone ended goal mode.
+      ...(goal && !sending?.goal ? { goal } : {}),
+    };
     if (stored.id === null) saveDraft(key, rest, storage);
     else saveDraftSession(userId, projectId, stored.id, rest, storage);
   } else if (stored.id !== null) removeDraftSession(userId, projectId, stored.id, storage);
-  else if (draft.modelRef) saveDraft(key, { modelRef: draft.modelRef }, storage);
+  else if (draft.modelRef) saveDraft(key, emptySlot(draft), storage);
   else clearDraft(key, storage);
   return true;
 }

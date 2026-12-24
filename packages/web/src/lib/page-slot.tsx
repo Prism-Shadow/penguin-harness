@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
+import { PageBar, PageOverlays, PageOverlaysProvider, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 import {
   DockAppEdge,
@@ -21,8 +21,10 @@ import {
 } from "./session-app-dock";
 import { holdWhatIsTyped, usePageLeft } from "./page-asked";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
+import { followPage, placeOf, settleOverlays } from "./page-overlays";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
+import { TitleRowContext } from "./title-row";
 
 const narrowQuery = "(max-width: 767px)";
 let narrowMatchMedia: typeof window.matchMedia | null = null;
@@ -104,10 +106,13 @@ const TAKES_NOTHING = {
  */
 export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
   const phone = useIsMobile();
+  const inPage = off || phone;
   return (
-    <PageBar disabled={off || phone} data-beside-sidebar="">
-      {children}
-    </PageBar>
+    <TitleRowContext value={!inPage}>
+      <PageBar disabled={inPage} data-beside-sidebar="">
+        {children}
+      </PageBar>
+    </TitleRowContext>
   );
 }
 
@@ -155,11 +160,25 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
   // Still drawn, but left: the page that was pressed is on its way.
-  const left = usePageLeft(page) && shown;
+  const left = usePageLeft(page, shown);
   useLayoutEffect(() => {
     const holder = document.activeElement;
     if (left && holder instanceof HTMLElement && slotRef.current?.contains(holder)) holder.blur();
   }, [left]);
+  // What the page opens over the window (a dialog, a menu) hangs outside this box, in a layer of the
+  // page's own, which comes and goes with it.
+  const [overlays] = useState(() => new PageOverlays());
+  const now = useRef({ shown, left, focused });
+  now.current = { shown, left, focused };
+  useLayoutEffect(
+    () =>
+      followPage(overlays, {
+        place: () => placeOf(slotRef.current, now.current),
+        focused: () => now.current.focused,
+      }),
+    [overlays],
+  );
+  useLayoutEffect(settleOverlays, [shown, left]);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
   // fades out where it stood rather than vanishing, except when the page changes with it.
   useLayoutEffect(() => {
@@ -267,11 +286,13 @@ export function PageSlot({
         <PageIdentity.Provider value={page}>
           <PaneFocus.Provider value={focused}>
             <PageArrival.Provider value={arrival}>
-              {keepRunning ? (
-                content
-              ) : (
-                <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
-              )}
+              <PageOverlaysProvider value={overlays}>
+                {keepRunning ? (
+                  content
+                ) : (
+                  <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
+                )}
+              </PageOverlaysProvider>
             </PageArrival.Provider>
           </PaneFocus.Provider>
         </PageIdentity.Provider>

@@ -34,6 +34,7 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -102,6 +103,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   OrganizationCreateRequest,
   OrganizationDeleteResponse,
   OrganizationDetail,
@@ -227,6 +230,8 @@ import type {
   ThemePackDto,
   ThemePackImportResponse,
   ThemePacksResponse,
+  UserFontResponse,
+  UserFontsResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportRequest,
@@ -330,11 +335,15 @@ export const putPrefs = (prefs: UiPrefs) =>
   apiFetch<PrefsResponse>("/api/me/prefs", { method: "PUT", body: prefs });
 
 /** Every unsent draft the account keeps (lib/account-sync caches them in the browser). */
-export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
+export const getDrafts = (key?: string) =>
+  apiFetch<DraftsResponse>("/api/me/drafts", { query: { key } });
 
-/** Writes drafts by key; `null` removes one. */
+/**
+ * Writes drafts by key; `null` removes one. A server from before `known` writes them all and says
+ * nothing.
+ */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<DraftsPatchResponse | undefined>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>
@@ -659,6 +668,13 @@ export const listEndpointModels = (projectId: string, body: EndpointModelListReq
 export const detectVision = (projectId: string, body: ModelVisionDetectRequest) =>
   apiFetch<ModelVisionDetectResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/models/detect-vision`,
+    { method: "POST", body },
+  );
+
+/** Manual audio probe. Sends a short WAV in one billed completion on the draft credential. */
+export const detectAudio = (projectId: string, body: ModelAudioDetectRequest) =>
+  apiFetch<ModelAudioDetectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/models/detect-audio`,
     { method: "POST", body },
   );
 
@@ -1588,6 +1604,14 @@ export interface ChildSessionEntry {
   spawnedAt: string;
   turnKey: string;
   title: string | null;
+  /** The exact `subagent_id` the parent's model was handed for this child; absent when it was never handed one (or from a server that predates it). */
+  subagentId?: string;
+  /** The child's last Task is open in its own Trace (amsp taskRunState); absent from a server that predates it, read as not running. */
+  running?: boolean;
+  /** When the child's last Task began. */
+  taskBeganAt?: string;
+  /** When the child's last Task closed; absent while it is open. */
+  lastTaskEnd?: string;
 }
 
 export const getChildSessions = (sessionId: string, before?: string, machineId?: string | null) =>
@@ -2393,6 +2417,20 @@ export const themePackFileUrl = (id: string, file: string, v: string): string =>
     .split("/")
     .map(encodeURIComponent)
     .join("/")}?v=${encodeURIComponent(v)}`;
+
+/** The font files this account keeps, the oldest first. The server's own, never a machine's. */
+export const listUserFonts = () => apiFetch<UserFontsResponse>("/api/me/fonts", { server: null });
+
+/**
+ * Keeps a font file in the account. 400: not a font; 403 `font_restricted`: its maker does not
+ * allow the file to be passed on; 413: too large, or no room left. The same file again is the
+ * font already kept.
+ */
+export const uploadUserFont = (file: Blob, name: string) =>
+  apiUpload<UserFontResponse>(`/api/me/fonts?name=${encodeURIComponent(name)}`, file, null);
+
+export const deleteUserFont = (id: string) =>
+  apiFetch<void>(`/api/me/fonts/${encodeURIComponent(id)}`, { method: "DELETE", server: null });
 
 /** An index entry's README.md, read from the package on this server (or on `machineId`); `readme` is null when the package is not there or has none. */
 export const getPluginReadme = (name: string, machineId: string | null = null) =>

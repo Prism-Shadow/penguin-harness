@@ -14,7 +14,8 @@
  * - What the onboarding opens on its own when a Project is opened shows over the chat pages only
  *   — where the app opens, and where a model is needed — never over a terminal or a settings
  *   page; it waits until the reader is on one. The dialog a request opens, and the one that
- *   follows a key landing while the reader is on the Models page, show where the reader is.
+ *   follows a key landing while the reader is on the Models page, show where the reader is, and
+ *   belong to that page: they go with it, and are there again at its return.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -35,6 +36,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
+  PageOverlaysProvider,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -45,6 +47,7 @@ import {
   onboardingStep,
   usableChatModel,
   S,
+  useAskingPage,
   useAuth,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -75,15 +78,17 @@ export function DefaultModelsLayer() {
   const [fromOnboarding, setFromOnboarding] = useState(false);
   /** What is open shows on any page, not only over the chat pages (see the header). */
   const [anywhere, setAnywhere] = useState(false);
+  const reset = () => {
+    setPhase("idle");
+    setFromOnboarding(false);
+    setAnywhere(false);
+  };
+  const [page, ask] = useAskingPage(reset);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
   // A Project switch starts over: the next Project asks its own question.
-  useEffect(() => {
-    setPhase("idle");
-    setFromOnboarding(false);
-    setAnywhere(false);
-  }, [projectId]);
+  useEffect(reset, [projectId]);
 
   /** Reads the Project's models and moves the onboarding on: the first question, or a key landing. */
   const check = useCallback(
@@ -106,6 +111,7 @@ export function DefaultModelsLayer() {
         if (step === "none") return;
         setFromOnboarding(true);
         setAnywhere(false);
+        ask(false);
         setPhase(step);
       } else if (
         (now === "guide" || now === "waiting") &&
@@ -114,10 +120,12 @@ export function DefaultModelsLayer() {
       ) {
         setFromOnboarding(true);
         setAnywhere(now === "waiting");
+        if (now === "waiting") ask();
+        else ask(false);
         setPhase("dialog");
       }
     },
-    [projectId, owner],
+    [projectId, owner, ask],
   );
 
   useEffect(() => {
@@ -143,18 +151,17 @@ export function DefaultModelsLayer() {
       onDefaultModelsRequest(() => {
         setFromOnboarding(phaseRef.current === "waiting");
         setAnywhere(true);
+        ask();
         setPhase("dialog");
       }),
-    [],
+    [ask],
   );
 
   if (!projectId) return null;
   const close = () => {
     // The onboarding asked once: from now on the composer's reminder is the only prompt.
     if (fromOnboarding) dismissOnboarding(projectId);
-    setFromOnboarding(false);
-    setAnywhere(false);
-    setPhase("idle");
+    reset();
   };
   const toModels = (path: string) => {
     setPhase("waiting");
@@ -162,7 +169,7 @@ export function DefaultModelsLayer() {
   };
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
-    <>
+    <PageOverlaysProvider value={page}>
       {/* The guide: a Dialog whose body is an ItemGroup, one Item per provider that hands the
           Project a key (its mark, its name and what connecting brings, its Connect), then the
           other way out — a key typed on the Models page. "Later" closes it. */}
@@ -228,6 +235,6 @@ export function DefaultModelsLayer() {
           void navigate("/models");
         }}
       />
-    </>
+    </PageOverlaysProvider>
   );
 }

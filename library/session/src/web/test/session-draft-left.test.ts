@@ -7,6 +7,8 @@
  * - Given the page is still there, the message leaves the draft and what was written after it stays.
  * - Given the page is gone, and more was written in another one since, the message leaves and all of
  *   that stays; a refusal takes away the mark and nothing else.
+ * - Given the box emptied meanwhile and written in anew, that text stays whole, also when it begins
+ *   with the words that were sent; the stored mark names none any more, for after a reload.
  * - Given a newer message is on its way from the draft by then, the older one's answer changes
  *   nothing.
  * - Given the draft took in a message the server handed back and still offers, it stays named there
@@ -63,7 +65,7 @@ const message = (sentAt: string, box: string): SentDraft => ({
   skills: [],
   box: null,
   attachments: [],
-  left: () => ({ text: textAfterSend(box, "fix"), references: [], skills: [] }),
+  left: () => ({ text: textAfterSend(box, { sentAt, text: "fix" }), references: [], skills: [] }),
   handOver: () => ({ text: "", references: [], skills: [] }),
 });
 const sent = message("2026-12-23T10:00:00.000Z", "fix and more");
@@ -80,7 +82,11 @@ describe("a message on its way out of a conversation's draft", () => {
     expect(stored()).toMatchObject({ text: "fix", sending: { sentAt: sent.sentAt, body: "fix" } });
     draft().onTextChange("fix and more");
     draft().discard(sent);
-    expect(stored()).toEqual({ id: expect.any(String), text: "and more" });
+    expect(stored()).toEqual({
+      id: expect.any(String),
+      text: "and more",
+      v: expect.any(Object),
+    });
   });
 
   it.each<[string, (draft: Draft) => void, DraftCache]>([
@@ -94,6 +100,20 @@ describe("a message on its way out of a conversation's draft", () => {
     saveDraft(KEY, { ...stored(), text: "fix and more, from the next page" });
     answer(draft());
     expect(stored()).toMatchObject(left);
+    expect(stored().sending).toBeUndefined();
+  });
+
+  it.each(["there", "gone"])("leaves words written anew whole, its page %s", async (where) => {
+    const draft = await page("fix");
+    const again = message("2026-12-23T10:01:00.000Z", "fixtures come first");
+    draft().markSending(sendingMark(again, { body: "fix" }));
+    for (const text of ["", "fix", "fixtures come first"]) draft().onTextChange(text);
+    if (where === "gone") {
+      await unmountAll();
+      expect(stored().sending).toMatchObject({ sentAt: again.sentAt, text: "", body: "fix" });
+    }
+    draft().discard(again);
+    expect(stored().text).toBe("fixtures come first");
     expect(stored().sending).toBeUndefined();
   });
 
@@ -163,7 +183,7 @@ describe("a message another window sent out of the same draft", () => {
     expect(draft().unanswered).toEqual(mark);
     draft().discard(message(sent.sentAt, "fix"));
     await waitFor(() => draft().unanswered === null);
-    expect(stored()).toEqual({ id: "two", text: "next" });
+    expect(stored()).toMatchObject({ id: "two", text: "next" });
   });
 
   it("is nothing to this page when it was refused, or another draft is written here", async () => {

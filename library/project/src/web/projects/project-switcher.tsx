@@ -7,7 +7,7 @@
  * Both dialogs open by URL (the create layer, `?newProject=1`, and the Project settings layer),
  * mounted beside every page, so they outlive the menu that closes as they open.
  */
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import {
   Badge,
   DropdownMenu,
@@ -43,7 +43,8 @@ import {
   useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 
-export function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
+/** `memo`: the column around it renders with every change of the conversations, which it never shows. */
+export const ProjectSwitcher = memo(function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
   const folded = useSidebarFolded();
   const { projects, noProjects, currentProject, setCurrentProjectId } = useProject();
   const openCreate = useOpenCreateProject();
@@ -129,4 +130,4 @@ export function ProjectSwitcher({ modes }: { modes?: ReactNode }) {
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});

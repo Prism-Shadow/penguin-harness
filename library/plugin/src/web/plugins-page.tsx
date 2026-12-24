@@ -75,7 +75,6 @@ import {
   DownloadIcon,
   LayoutGridIcon,
   ListIcon,
-  PuzzleIcon,
   SearchXIcon,
   ServerIcon,
   SettingsIcon,
@@ -144,13 +143,12 @@ import {
   loadDraft,
   saveDraft,
   prepareNewChatDraft,
-  pluginPickItems,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
 import { useMarketLayout } from "./market-layout";
 import {
   S,
+  PluginIcon,
   isConversationAgent,
   apiErrorText,
   useDocumentTitle,
@@ -205,15 +203,8 @@ import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
 import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
-import {
-  ALL_TAB,
-  artOf,
-  isSelected,
-  marketIcons,
-  rowPackage,
-  sortRows,
-  tabRows,
-} from "./plugin-market";
+import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
+import { PluginTile } from "./plugin-cover";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -272,6 +263,17 @@ export { INDEX_RECHECK_MS } from "./plugin-reads";
 
 /** This server's reads are read again on every visit, however recent the last answer. */
 const EVERY_VISIT = { minAgeMs: 0 };
+
+const readLibrary = () => api.getPluginLibrary(null);
+
+/**
+ * Another write can land while the library is already stale: a read starts after this write even
+ * then, in place of the older request. A poll joins the read that is under way.
+ */
+function reloadLibrary() {
+  pluginLibrary.invalidate(LIBRARY_KEY);
+  void pluginLibrary.read(LIBRARY_KEY, readLibrary);
+}
 
 /** The picker's value for this server until its id is read: no machine id is empty. */
 const SELF_PENDING = "";
@@ -391,17 +393,12 @@ export function PluginsPage() {
   const [bulkRunning, setBulkRunning] = useState(false);
 
   /** The library, as last answered; a failed read shows only while there is no answer at all. */
-  const library = useRead(
-    pluginLibrary,
-    LIBRARY_KEY,
-    () => api.getPluginLibrary(null),
-    EVERY_VISIT,
-  );
+  const library = useRead(pluginLibrary, LIBRARY_KEY, readLibrary, EVERY_VISIT);
   const groups = library.value?.groups ?? null;
   const error = groups === null ? library.failure : null;
   /** The same library as the Create agent dialog's picker rows, for 「新建空白 Agent」. */
   const pickLibrary = useMemo(
-    () => (groups === null ? null : pluginPickItems(groups.flatMap((g) => g.plugins))),
+    () => (groups === null ? null : groups.flatMap((g) => g.plugins)),
     [groups],
   );
   // A return to the same Project is a new visit, not permission for an old reply: a write that
@@ -570,7 +567,8 @@ export function PluginsPage() {
     setWriting((m) => (m.size === 0 ? m : new Map()));
     setBatchSelected([]);
     setBatchMode(false);
-    setBatchModal((prev) => (batchRunningRef.current ? prev : null));
+    // This runs too as the page comes back to the screen: what its own download came to stays.
+    setBatchModal((prev) => (batchRunningRef.current || prev?.visit === visit ? prev : null));
   }, [visit]);
   const selfId = deployment?.machineId;
   /** Each machine's library, index and running modules, read on that machine (machine-markets.ts). */
@@ -784,7 +782,7 @@ export function PluginsPage() {
       // What landed may carry Agent content: the library (and the registry's rows) are read
       // again, so the card's install flow moves on to the Agents without a reload.
       if (install && target.machineId === selfId) {
-        pluginLibrary.invalidate(LIBRARY_KEY);
+        reloadLibrary();
         pluginIndex.invalidate(INDEX_KEY);
         void reloadAgents().catch(() => undefined);
       }
@@ -1032,7 +1030,7 @@ export function PluginsPage() {
    */
   const reloadServerPlugins = () => {
     if (projectId) notifyPluginsChanged(projectId);
-    pluginLibrary.invalidate(LIBRARY_KEY);
+    reloadLibrary();
     pluginIndex.invalidate(INDEX_KEY);
     if (deploymentKey !== null) installedPlugins.invalidate(deploymentKey);
   };
@@ -1677,7 +1675,7 @@ export function PluginsPage() {
                 return api.apiErrorText(e);
               }
               if (projectId !== null) notifyPluginsChanged(projectId);
-              pluginLibrary.invalidate(LIBRARY_KEY);
+              reloadLibrary();
               pluginIndex.invalidate(INDEX_KEY);
               if (projectId !== null)
                 installedPlugins.invalidate(installedPluginsKey(projectId, null));
@@ -1692,7 +1690,7 @@ export function PluginsPage() {
             ? machineMarkets.find((m) => m.machineId === rowMachine)
             : undefined;
         if (market !== undefined) market.refresh();
-        else pluginLibrary.invalidate(LIBRARY_KEY);
+        else void pluginLibrary.read(LIBRARY_KEY, readLibrary);
       },
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
@@ -2170,7 +2168,7 @@ export function PluginsPage() {
             })()}
           {sections.length > 0 && (
             <Tabs value={activeTab} onValueChange={(key) => selectTab(String(key))}>
-              <TabsList variant="line" className="w-full justify-start overflow-x-auto">
+              <TabsList variant="line" overflow="menu" className="w-full justify-start">
                 {tabs.map((t) => (
                   <TabsTrigger key={t.key} value={t.key} className="flex-none">
                     {t.label}
@@ -2293,24 +2291,14 @@ export function PluginsPage() {
             <ConfirmDialog
               {...presence}
               title={
-                pendingApply.shipped
-                  ? pendingApply.install
-                    ? S.plugins.installModel.enableTitle(pendingApply.name)
-                    : S.plugins.installModel.disableTitle(pendingApply.name)
-                  : pendingApply.install
-                    ? S.plugins.applyConfirmInstall(pendingApply.name)
-                    : S.plugins.applyConfirmRemove(pendingApply.name)
+                pendingApply.install
+                  ? S.plugins.applyConfirmInstall(pendingApply.name)
+                  : S.plugins.applyConfirmRemove(pendingApply.name)
               }
               tone={pendingApply.install ? "primary" : "danger"}
               {...(pendingApply.install ? { glyph: <ServerIcon /> } : {})}
               confirmLabel={
-                pendingApply.shipped
-                  ? pendingApply.install
-                    ? S.plugins.installModel.enableModule
-                    : S.plugins.installModel.disableModule
-                  : pendingApply.install
-                    ? S.plugins.installModel.installServer
-                    : S.plugins.uninstall
+                pendingApply.install ? S.skills.install : S.plugins.uninstallRun.fromProject
               }
               busy={pendingSpecifier !== null}
               onClose={() => setPendingApply(null)}
@@ -2343,16 +2331,14 @@ export function PluginsPage() {
               // The plugin as its card names it, when the confirm was asked from a card.
               title={pending.row !== null ? rowTitle(pending.row, locale) : pending.name}
               icon={
-                <SkillTile
-                  {...(pending.row && marketIcons(pending.row, artOf(market, pending.row)))}
-                  name={(pending.row && rowPackage(pending.row)) ?? pending.name}
-                  fallback={PuzzleIcon}
-                  size={44}
-                  glyph={24}
-                />
+                pending.row !== null ? (
+                  <PluginTile row={pending.row} art={artOf(market, pending.row)} size={44} />
+                ) : (
+                  <PluginIcon plugin={{ package: pending.name }} size={44} />
+                )
               }
               iconSize={44}
-              confirmLabel={S.plugins.installModel.uninstallServer}
+              scope="server"
               confirmDisabled={
                 pending.holders === null ||
                 pending.holders.shipped ||
@@ -2424,7 +2410,7 @@ export function PluginsPage() {
               if (isCurrentVisit() && projectId === jobProjectId) {
                 installedPlugins.accept(installedPluginsKey(jobProjectId, null), next);
                 if (targetMachine === selfId) {
-                  pluginLibrary.invalidate(LIBRARY_KEY);
+                  reloadLibrary();
                   pluginIndex.invalidate(INDEX_KEY);
                   void reloadAgents().catch(() => undefined);
                 }

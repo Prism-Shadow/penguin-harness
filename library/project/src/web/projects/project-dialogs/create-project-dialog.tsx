@@ -23,6 +23,7 @@ import {
   useProject,
   useAuth,
   failureNode,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import { SemanticIdField } from "@prismshadow/penguin-web/internal-hub";
 export function CreateProjectDialog({
@@ -84,11 +85,7 @@ export function CreateProjectForm({
     setSubmitted(true);
     if (!valid) {
       // The id field marks itself invalid on this render; put the caret in it.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -162,17 +159,11 @@ export function CreateProjectForm({
               }}
             />
           </FieldGroup>
-          <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={requestClose}
-            >
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>

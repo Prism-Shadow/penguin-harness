@@ -192,12 +192,17 @@ describe("formatBytes", () => {
     expect(formatBytes(2 * 1024 * 1024)).toBe("2MB");
   });
 
-  it("a value that rounds up to 1024 carries into the next unit", () => {
-    // Picking the unit from the raw value would print 1024KB / 1024MB.
+  it("a figure that would reach 1,000 goes on in the next unit", () => {
+    expect(formatBytes(1000)).toBe("1KB");
+    expect(formatBytes(1000.5 * 1024)).toBe("1MB");
+    expect(formatBytes(1000.5 * 1024 * 1024)).toBe("1GB");
+    expect(formatBytes(1_500 * 1024 ** 3)).toBe("1500GB");
     expect(formatBytes(1024 * 1024 - 6)).toBe("1MB");
     expect(formatBytes(1024 * 1024 * 1024 - 800)).toBe("1GB");
     // Just below the carry the unit is unchanged.
-    expect(formatBytes(1024 * 1024 - 60)).toBe("1023.9KB");
+    expect(formatBytes(999)).toBe("999B");
+    expect(formatBytes(999.9 * 1024)).toBe("999.9KB");
+    expect(formatBytes(999.96 * 1024)).toBe("1MB");
   });
 });
 
