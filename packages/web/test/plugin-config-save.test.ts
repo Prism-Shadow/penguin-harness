@@ -15,7 +15,8 @@
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
  * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
  *   edited and are for that card alone; what is typed in another stays typed.
- * - A field the server refuses is named under that field, and the card keeps its draft.
+ * - A field the server refuses is named under that field, which has the focus, and the card keeps
+ *   its draft; of a list, the line the server names has it.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
@@ -205,7 +206,20 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(field("Note").value).toBe("far too long");
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
+  });
+
+  it("puts the focus on the refused line of a list", async () => {
+    stubFetch(() => apiError(400, "plugin_config_invalid", '"index" must be a URL: not a url'));
+    const properties = { index: { type: "list" as const, title: "Index" } };
+    const values = { index: ["https://one.example", "https://two.example"] };
+    await mount(
+      h(Page, { entries: [{ name: "plugin-index", configuration: { properties }, values }] }),
+    );
+    await type(field("Index 2"), "not a url");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
   });
 
   it("follows a reload while clean, and keeps the typing while dirty", async () => {
