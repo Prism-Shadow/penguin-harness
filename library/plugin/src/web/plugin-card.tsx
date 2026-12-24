@@ -609,9 +609,8 @@ export function PluginCard(props: PluginCardProps) {
     (props.pending !== true && (usage?.usedBy.length ?? 0) > 0);
   /** Made for another operating system than this machine's: said in place of its line. */
   const elsewhere = installedAnywhere ? undefined : rowElsewhere(row);
-  const incompatibleHeld =
-    (status === "incompatible" && !installedAnywhere) || elsewhere !== undefined;
-  const incompatibleHint = elsewhere ?? rowNote(row) ?? hint;
+  const incompatibleHeld = status === "incompatible" && !installedAnywhere;
+  const incompatibleHint = rowNote(row) ?? hint;
   const version = rowVersion(row);
   const description = rowShortDescription(row, locale);
   // What the dialogs below call the plugin: what its card does.
@@ -947,6 +946,8 @@ export function PluginCard(props: PluginCardProps) {
    * beside it; everything else is in its menu (`moreItems`).
    */
   const heroActions = (): ReactNode[] => {
+    // Nothing to do with it on this machine; the line under the name's row says where it runs.
+    if (elsewhere !== undefined) return [];
     const out: ReactNode[] = [];
     // The one install control: the flow, on the server's step while the plugin is not there; while
     // it installs, its step, and a press brings the guide back. A member's, for a plugin of server

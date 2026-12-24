@@ -60,6 +60,13 @@ test("what a slow source brings, and what a failed one says, moves no row of the
   await expect(away).toHaveAttribute("data-plugin", "alpha-away");
   await expect(away).toContainText(/Runs only on/);
   await expect(away.locator("[data-market-action]")).toHaveCount(0);
+  // Nor in its details.
+  await away.locator("[data-store-open]").click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toContainText(/Runs only on/);
+  await expect(detail.getByRole("button", { name: /^Install/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
 
   const places = () =>
     page
