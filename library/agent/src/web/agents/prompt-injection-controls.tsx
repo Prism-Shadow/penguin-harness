@@ -237,10 +237,10 @@ export function PromptActions({
 }) {
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" disabled={!dirty || saving} onClick={onReset}>
+      <Button variant="outline" unchanged={!dirty} disabled={saving} onClick={onReset}>
         {S.common.reset}
       </Button>
-      <Button disabled={saveDisabled || !dirty || saving} onClick={onSave}>
+      <Button unchanged={!dirty} disabled={saveDisabled || saving} onClick={onSave}>
         {saving && <Spinner />}
         {S.common.save}
       </Button>

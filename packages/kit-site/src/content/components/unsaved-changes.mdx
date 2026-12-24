@@ -88,7 +88,7 @@ While a save runs, closing would offer to discard edits that are about to be sto
 
 ### useFormDraft
 
-`useFormDraft(initial, options)`. When `initial` changes, compared by value, a form without edits follows it, and one with edits keeps the person's text.
+`useFormDraft(initial, options)`. When `initial` changes, compared by value, a form without edits follows it, and one with edits keeps the person's text. A value that is no plain object, list, date, set or map (a `URL`, a `File`) equals only itself, so don't build such an `initial` anew in every render.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

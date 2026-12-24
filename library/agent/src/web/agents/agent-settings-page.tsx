@@ -647,10 +647,10 @@ function SaveRow({
   return (
     // Reset, then the primary Save at the trailing edge: the order every form in the app uses.
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button variant="outline" disabled={!dirty || busy} onClick={onReset}>
+      <Button variant="outline" unchanged={!dirty} disabled={busy} onClick={onReset}>
         {S.common.reset}
       </Button>
-      <Button disabled={!dirty || busy} onClick={onSave}>
+      <Button unchanged={!dirty} disabled={busy} onClick={onSave}>
         {busy && <Spinner />}
         {S.common.save}
       </Button>
