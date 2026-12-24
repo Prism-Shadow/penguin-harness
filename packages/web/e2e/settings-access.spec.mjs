@@ -1,5 +1,5 @@
 /**
- * Settings › Agent permissions, against the real server.
+ * Settings › Agent access, against the real server.
  *
  * - Given the list, the arrow keys and a click anywhere in a column choose the default, and the
  *   server's new conversations start with it.

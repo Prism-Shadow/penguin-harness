@@ -1,5 +1,5 @@
 /**
- * Settings › Agent permissions: what an Agent may touch in a new conversation, and the browser it
+ * Settings › Agent access: what an Agent may touch in a new conversation, and the browser it
  * uses. An administrator decides the default and has what is for experts folded at the end;
  * everyone else reads what holds for them, and keeps what is theirs (their browser, their paired
  * Chromes). A sandbox backend's options are a sub-page (`access/<package>`).

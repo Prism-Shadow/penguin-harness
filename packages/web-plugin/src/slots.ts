@@ -126,7 +126,7 @@ export interface SettingsSectionData {
   order: number;
   /**
    * The Settings page it joins, drawn after that page's own cards: `appearance`, `chat`,
-   * `keyboard`, `account`, `access` (Agent permissions), `storage`, `server` or `general`. The
+   * `keyboard`, `account`, `access` (Agent access), `storage`, `server` or `general`. The
    * names of the pages before those still work and mean the page that has their settings now
    * (`conversations` and `backup` are `storage`, `sandbox` is `access`). Without one, a `personal`
    * or `server` part is a page of its own, which a row of General & updates opens, and a `plugin`

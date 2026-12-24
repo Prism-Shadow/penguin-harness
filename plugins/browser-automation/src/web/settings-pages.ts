@@ -72,7 +72,7 @@ export const browserBackendSettingsPage: SettingsSectionCode = {
 };
 
 /**
- * Settings › Agent permissions: the parts above a person has for themselves, together. The search
+ * Settings › Agent access: the parts above a person has for themselves, together. The search
  * finds them by their own entries, which lead to this page once it is the one drawn.
  */
 export const browserAccessSettingsPage: SettingsSectionCode = {

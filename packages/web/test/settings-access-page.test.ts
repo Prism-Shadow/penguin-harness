@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The card on Settings › Agent permissions (library/setting/src/web/pages/access/start-card.tsx).
+ * The card on Settings › Agent access (library/setting/src/web/pages/access/start-card.tsx).
  *
  * - Given a default that lets more through than the one in use, it is stored only after a yes, and
  *   the question says what it adds.

@@ -377,7 +377,7 @@ export const zh = {
     ownTitle: "让 Agent 使用你的 Chrome？",
     ownBody: "Agent 能以你的身份使用你在 Chrome 里已登录的网站。只影响你自己的 Agent。",
     ownYes: "使用我的 Chrome",
-    /** Settings › Agent permissions: each browser, and what choosing it means. */
+    /** Settings › Agent access: each browser, and what choosing it means. */
     choice: {
       builtin: "内置浏览器",
       builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",

@@ -48,7 +48,7 @@ import { invalidateSlotClips } from "./slot-registry";
     "DockModule.scopeListeners": [{ id: "builtin-browser.scope", order: 10 }],
     "DockModule.layoutListeners": [{ id: "builtin-browser.layout", order: 10 }],
     "SettingsModule.sections": [
-      // Drawn by Settings › Agent permissions: this part and the Chrome extension's, below.
+      // Drawn by Settings › Agent access: this part and the Chrome extension's, below.
       {
         id: "builtin-browser.settings",
         key: "browser",
@@ -58,7 +58,7 @@ import { invalidateSlotClips } from "./slot-registry";
         icon: "appWindow",
         order: 10,
       },
-      // Which browser the Agents drive: Settings › Agent permissions, which has what belonged to This device.
+      // Which browser the Agents drive: Settings › Agent access, which has what belonged to This device.
       {
         id: "builtin-browser.backend",
         key: "browserBackend",

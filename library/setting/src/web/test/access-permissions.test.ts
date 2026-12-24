@@ -1,5 +1,5 @@
 /**
- * What the page Agent permissions says an Agent may do in a new conversation
+ * What the page Agent access says an Agent may do in a new conversation
  * (pages/access/permissions.ts, start.ts), from what the server reports.
  *
  * - Given each preset the server ships, every permission has the answer the server enforces.
