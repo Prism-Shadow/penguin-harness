@@ -7959,6 +7959,9 @@ export const zh = {
       /** The page's own button: a hire for the company, whoever it reports to. */
       hireEmployee: "招募员工",
       hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
       /** A person's details: the tickets in progress. */
       workingOn: "正在处理",
       /** On a person's box, from the warning ratio on: how much of the budget is spent. */

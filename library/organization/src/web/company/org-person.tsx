@@ -24,6 +24,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
+  CopyButton,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
@@ -98,6 +99,7 @@ export function OrgPerson({
     employee.budget === undefined
       ? spent
       : S.company.spendOfBudget(spent, formatOrgMoney(employee.budget, currency));
+  const workspace = employee.resolvedWorkspace ?? employee.workspace;
   const missing = employee.agentMissing === true;
   // The server's sentence is English and names the id; a deleted Agent is said in the reader's
   // language instead.
@@ -211,9 +213,12 @@ export function OrgPerson({
           <DescriptionListItem>
             <DescriptionListTerm>{chart.workspace}</DescriptionListTerm>
             <DescriptionListDetails>
-              <Truncate position="middle">
-                {employee.resolvedWorkspace ?? employee.workspace ?? ""}
-              </Truncate>
+              <span className="flex min-w-0 items-center gap-1">
+                <Truncate position="middle" className="min-w-0">
+                  {workspace}
+                </Truncate>
+                <CopyButton value={workspace} size="icon-xs" aria-label={S.chat.copyWorkspacePath} />
+              </span>
             </DescriptionListDetails>
           </DescriptionListItem>
         </DescriptionList>

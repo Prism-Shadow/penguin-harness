@@ -26,6 +26,7 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
@@ -296,6 +297,15 @@ export function OrgChartPage() {
         <Alert variant="warning" role="status" className="mb-3">
           <TriangleAlertIcon />
           <AlertDescription>{S.company.chart.detachedNotice(detached.length)}</AlertDescription>
+          <AlertAction>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditFor(byId.get(detached[0]!) ?? null)}
+            >
+              {S.company.chart.editTitle(byId.get(detached[0]!)?.name ?? "")}
+            </Button>
+          </AlertAction>
         </Alert>
       )}
       {chart.employees.length === 0 ? (
@@ -308,6 +318,18 @@ export function OrgChartPage() {
         <OrgChart aria-label={S.nav.org.chart} nodes={chartNodes(nodes)}>
           {(node) => person(node.id)}
         </OrgChart>
+      )}
+      {chart.employees.length === 1 && ceo !== undefined && (
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          {S.company.chart.onlyCeo}{" "}
+          <Button
+            variant="link"
+            className="h-auto px-0"
+            onClick={() => setHireFor({ manager: ceo, choose: false })}
+          >
+            {S.company.chart.hireFirst}
+          </Button>
+        </p>
       )}
       {detached.length > 0 && (
         <Section className="mt-8">

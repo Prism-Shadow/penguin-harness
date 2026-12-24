@@ -7595,6 +7595,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The page's own button: a hire for the company, whoever it reports to. */
       hireEmployee: "Hire an employee",
       hireAction: "Hire",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "Only the CEO so far.",
+      hireFirst: "Hire the first employee",
       /** A person's details: the tickets in progress. */
       workingOn: "Working on",
       /** On a person's box, from the warning ratio on: how much of the budget is spent. */
