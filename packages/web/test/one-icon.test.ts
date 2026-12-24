@@ -38,7 +38,6 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Puzzle: {
     "library/agent/src/web/agents/agent-plugins-page.tsx": "an empty plugin list",
     "library/agent/src/web/agents/agents-page.tsx": "how many plugins an Agent has",
-    "library/agent/src/web/agents/system-agent-settings.tsx": "the registry names of glyphs",
     "library/setting/src/web/settings-kit.tsx": "the Plugins category and contributed pages",
     "library/workbench/src/web/app-center/app-icon-of.tsx": "the registry names of glyphs",
     "packages/web/src/components/ui/group-list.tsx": "the registry names of glyphs",

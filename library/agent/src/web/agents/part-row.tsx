@@ -145,7 +145,8 @@ export function PartRow({
       }
     >
       {shown(leading) && <ItemMedia variant={leadingVariant}>{leading}</ItemMedia>}
-      <ItemContent className="basis-48">
+      {/* A name alone needs less room: on a phone its action then stays beside it. */}
+      <ItemContent className={hasDescription || shown(meta) ? "basis-48" : "basis-32"}>
         <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
           {onClick !== undefined ? (
             <Button
