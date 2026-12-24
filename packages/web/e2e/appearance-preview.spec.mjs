@@ -279,12 +279,15 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   const codeFont = page.getByRole("radiogroup", { name: "Code font" });
   await expect(codeFont).toBeInViewport();
   await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
+  // A reload finds it open, at the place it was left.
+  await page.reload();
+  await expect(codeFont).toBeInViewport();
   // Closed again by hand, the same row asked for a second time opens it again.
   const fonts = page.locator("[data-settings-anchor=fonts]").getByRole("button");
   await fonts.click();
   await expect(codeFont).toBeHidden();
-  await page.goto(`${BASE}/settings/appearance#theme`);
-  await page.goto(`${BASE}/settings/appearance#code-font`);
+  await page.locator('[data-sidebar] input').first().fill("Code font");
+  await page.locator('a[href$="#code-font"]').first().click();
   await expect(codeFont).toBeInViewport();
   await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
   await page.goto(`${BASE}/settings/account`);

@@ -606,6 +606,7 @@ function FontsRow({
   ].flatMap((font) => font?.name ?? []);
   return (
     <SettingsOpenRow
+      id="appearance-fonts"
       anchor="fonts"
       icon={TypeIcon}
       label={S.settings.fonts}

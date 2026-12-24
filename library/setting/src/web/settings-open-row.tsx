@@ -2,10 +2,11 @@
  * A setting in one line that opens its choices in place, inside the same card: what it is now, how
  * that looks, and the button that opens the rest under it. The choices stay in the page while they
  * are closed, so a search result or a link to one of them opens the row (settings-anchor.ts), and
- * the browser's own find does too.
+ * the browser's own find does too. Left open, it is open again when the reader comes back.
  */
 import type { ReactNode } from "react";
 import { Fold, FoldContent, FoldTrigger, InsetGroupContent } from "@prismshadow/penguin-kit";
+import { useKeptFold } from "./lib/kept-fold";
 import { SettingsRow, type RowIcon } from "./settings-kit";
 
 /** Its one short button stays at the row's end in a narrow card too, where a wide control goes below. */
@@ -15,6 +16,7 @@ const BUTTON_BESIDE = [
 ].join(" ");
 
 export function SettingsOpenRow({
+  id,
   anchor,
   icon,
   label,
@@ -25,6 +27,8 @@ export function SettingsOpenRow({
   openLabel,
   children,
 }: {
+  /** Unique among all pages: `<page>-<row>`. */
+  id: string;
   anchor?: string;
   icon: RowIcon;
   label: string;
@@ -42,7 +46,7 @@ export function SettingsOpenRow({
   children: ReactNode;
 }) {
   return (
-    <Fold>
+    <Fold {...useKeptFold(id)}>
       <SettingsRow
         anchor={anchor}
         icon={icon}
