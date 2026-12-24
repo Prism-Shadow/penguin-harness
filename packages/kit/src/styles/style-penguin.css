@@ -4408,7 +4408,14 @@
      ink, so the level is a figure and not only a colour: half the hue for the warning, whose
      yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
-    @apply font-normal tabular-nums;
+    @apply font-normal tabular-nums inline-grid text-start;
+
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
+    &::after {
+      content: "00%";
+      height: 0;
+      visibility: hidden;
+    }
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
