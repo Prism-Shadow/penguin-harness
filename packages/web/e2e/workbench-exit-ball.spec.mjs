@@ -4,15 +4,15 @@
  * The drag is a real mouse travelling over the workbench's iframe, which is what the ball's
  * shield exists for.
  *
- * - The exit and its tucked handle stay opaque and legible against a white workbench.
+ * - The exit stays opaque and legible against a white workbench.
  * - The ball rests in the bottom-right corner. Dragged across the page to its left half, it does
  *   not exit and comes to rest against the left edge; a reload keeps it there.
- * - Hovering the ball shows its tuck button; a click puts the ball away into a handle on the left
- *   edge, and a reload keeps it tucked. Tucked, the command palette still offers the exit.
+ * - It is always in sight: no button beside it puts it away, dropped past an edge it stands whole
+ *   beside that edge, and a browser that remembers it as put away shows it all the same.
  * - At the largest text size the ball, which grows with it, still rests whole inside the page, at
  *   either edge and in every corner of a narrow one.
- * - The handle brings the ball back, and Enter on the ball leaves the full page for the app's
- *   window.
+ * - The command palette offers the exit too, and Enter on the ball leaves the full page for the
+ *   app's window.
  */
 import { test, expect } from "@playwright/test";
 import { WHITE, contrastRatio, parseColor } from "../../ui/src/testing/color.ts";
@@ -41,16 +41,13 @@ async function expectReadableExit(control) {
   expect(paint.boxShadow, "ring and shadow").not.toBe("none");
 }
 
-test("the exit ball drags to the other edge, tucks away and comes back, and still exits", async ({
-  page,
-}) => {
+test("the exit ball drags to the other edge, is always in sight, and exits", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(FULL_PAGE);
   await openFullPage(page);
   const { width, height } = page.viewportSize();
   const ball = page.getByRole("button", { name: "Exit full screen", exact: true });
-  const handle = page.getByRole("button", { name: "Show the exit button", exact: true });
 
   await expectReadableExit(ball);
   const resting = await ball.boundingBox();
@@ -71,19 +68,25 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await openFullPage(page);
   await expect.poll(async () => (await ball.boundingBox())?.x).toBeLessThan(40);
 
+  // Nothing else to press beside it, and past the edge it comes back whole.
   await ball.hover();
-  const tuck = page.getByRole("button", { name: "Hide to edge", exact: true });
-  await expect(tuck).toHaveCSS("opacity", "1");
-  await tuck.click();
-  await expect(ball).toHaveCount(0);
-  await expect(handle).toBeVisible();
-  expect((await handle.boundingBox()).x).toBe(0);
+  await expect(page.getByTestId("workbench-exit-ball").getByRole("button")).toHaveCount(1);
+  await page.mouse.down();
+  await page.mouse.move(2, height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await ball.boundingBox())?.x)).toBe(16);
 
+  // Put away once, in an earlier version.
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "penguin.workbench.exitBall",
+      JSON.stringify({ side: "left", ratio: 0.5, tucked: true }),
+    ),
+  );
   await page.reload();
   await openFullPage(page);
-  await expect(handle).toBeVisible();
-  await expect(ball).toHaveCount(0);
-  await expectReadableExit(handle);
+  await expect(ball).toBeVisible();
+  expect(Math.round((await ball.boundingBox()).x)).toBe(16);
 
   await page.keyboard.press("ControlOrMeta+Shift+KeyP");
   await expect(page.getByRole("combobox", { name: "Search and commands" })).toBeFocused();
@@ -92,8 +95,6 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await handle.click();
-  await expect(handle).toHaveCount(0);
   await ball.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
