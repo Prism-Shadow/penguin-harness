@@ -27,7 +27,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  AlertDescription,
+  AlertTitle,
   Badge,
   Input,
   Select,
@@ -359,7 +359,7 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
                   ended.failure !== undefined || ended.failed > 0 ? "destructive" : "default"
                 }
               >
-                <AlertDescription className="tabular-nums">{resultText(ended)}</AlertDescription>
+                <AlertTitle className="tabular-nums">{resultText(ended)}</AlertTitle>
               </Alert>
             )}
             {state.error !== null && (
