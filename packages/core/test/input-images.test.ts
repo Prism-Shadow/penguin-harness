@@ -372,7 +372,8 @@ describe("Session input-image wiring", () => {
 
     const [saved] = await readdir(dir);
     expect(saved).toMatch(/^upload-[0-9a-f]{8}\.png$/);
-    expect(await readFile(path.join(dir, saved!))).toEqual(big);
+    // Use native byte equality so Vitest doesn't build and compare an entry per byte.
+    expect((await readFile(path.join(dir, saved!))).equals(big)).toBe(true);
     const [text, image] = inputs[0]!;
     expect((text!.payload as TextPayload).text).toBe(
       `what is this?\n\n[attached image: ${modelVisiblePath(path.join(dir, saved!))}]`,
@@ -384,7 +385,5 @@ describe("Session input-image wiring", () => {
     const recorded = lines.find((line) => line.includes('"image_url"'));
     expect(recorded).toContain(`penguin-file:${saved}`);
     expect(Buffer.byteLength(recorded!)).toBeLessThan(10 * 1024);
-    // A megabyte of base64 through the Session, the scratchpad and the Trace takes 4–7 s on a
-    // CI runner under coverage, past vitest's 5 s default.
-  }, 20_000);
+  });
 });
