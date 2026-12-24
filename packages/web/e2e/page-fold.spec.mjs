@@ -216,10 +216,26 @@ function partsOfPage(STILL) {
     for (const run of document.getAnimations())
       if (run.effect.target?.closest(".motion-fit")) run.finish();
   };
+  /** Waits until no app on the page is being built. Its mark fades and goes by itself then: one that is
+   * nearly gone at the press would be missed after it. */
+  const appsBuilt = async () => {
+    const mark = '[data-slot="page-bar"] [data-tile-badge="building"]';
+    while ([...document.querySelectorAll(mark)].some((el) => el.checkVisibility())) {
+      // A fold that is held halfway holds the fade of the mark too.
+      for (const run of document.getAnimations())
+        if (
+          run.effect.target?.closest(mark) &&
+          Number.isFinite(run.effect.getComputedTiming().endTime)
+        )
+          run.finish();
+      await frame();
+    }
+  };
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
+      await appsBuilt();
       fitted();
       if (!document.querySelector(".ui-shell").hasAttribute("data-folding")) {
         layers = new Map();
@@ -227,6 +243,8 @@ function partsOfPage(STILL) {
           layers.set(one, (layers.get(one) ?? new Set()).add(other));
       }
       const before = places();
+      // As its copy says it: an app's name on its card changes with its state, also while it folds.
+      const names = new Map([...before.keys()].map((el) => [el, nameOf(el)]));
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
       const wasCut = cutShort();
@@ -254,7 +272,7 @@ function partsOfPage(STILL) {
             other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
             Math.abs(is.left - was.left) <= STILL &&
             Math.abs(is.top - was.top) <= STILL &&
-            nameOf(other) === nameOf(el),
+            [names.get(el), nameOf(el)].includes(nameOf(other)),
         );
       for (const [el, was] of before) {
         const is = now.get(el);

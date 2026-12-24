@@ -1,6 +1,6 @@
 import { SearchIcon } from "lucide-react"
 
-import { InputGroup, InputGroupAddon, InputGroupInput, Kbd } from "@prismshadow/penguin-kit"
+import { InputGroup, InputGroupAddon, InputGroupInput, Kbd, KbdGroup } from "@prismshadow/penguin-kit"
 
 export function InputGroupKbd() {
   return (
@@ -10,7 +10,7 @@ export function InputGroupKbd() {
         <SearchIcon className="text-muted-foreground" />
       </InputGroupAddon>
       <InputGroupAddon align="inline-end">
-        <Kbd>⌘K</Kbd>
+        <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
       </InputGroupAddon>
     </InputGroup>
   )
