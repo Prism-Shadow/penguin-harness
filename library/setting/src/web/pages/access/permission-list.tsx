@@ -257,7 +257,7 @@ export function PermissionList({
               <span className="min-w-0">
                 {column.name}
                 {column.note !== undefined && (
-                  <span className="block text-xs text-muted-foreground">{column.note}</span>
+                  <span className="block text-xs text-balance text-muted-foreground">{column.note}</span>
                 )}
               </span>
             </FieldLabel>
