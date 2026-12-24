@@ -33,6 +33,8 @@ import type {
 import {
   Badge,
   Button,
+  CodeBlock,
+  CodeBlockContent,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -44,10 +46,10 @@ import {
   ItemTitle,
   Progress,
   StatusDot,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
@@ -88,11 +90,11 @@ const VERSION_STATUS: Readonly<Record<string, RunStatus>> = {
  * A check's mark by its state, each its own shape so the states part without colour (the kit's
  * system-check block); anything else draws as unknown.
  */
-const CHECK_MARK: Readonly<Record<string, { icon: typeof CheckIcon; className: string }>> = {
-  ok: { icon: CheckIcon, className: "text-success" },
-  action: { icon: TriangleAlertIcon, className: "text-warning" },
-  unknown: { icon: CircleHelpIcon, className: "text-muted-foreground" },
-  na: { icon: MinusIcon, className: "text-muted-foreground" },
+const CHECK_MARK: Readonly<Record<string, { status: RunStatus; glyph: typeof CheckIcon }>> = {
+  ok: { status: "success", glyph: CheckIcon },
+  action: { status: "warning", glyph: TriangleAlertIcon },
+  unknown: { status: "idle", glyph: CircleHelpIcon },
+  na: { status: "idle", glyph: MinusIcon },
 };
 
 /**
@@ -191,9 +193,11 @@ function DetailsTrigger({ label, name }: { label: string; name?: string }) {
 function DetailsPanel({ children }: { children: ReactNode }) {
   return (
     <CollapsibleContent keepMounted>
-      <pre className="mx-4 mb-3 overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
-        {children}
-      </pre>
+      <CodeBlock className="mx-4 mb-3">
+        <CodeBlockContent wrap className="text-muted-foreground">
+          {children}
+        </CodeBlockContent>
+      </CodeBlock>
     </CollapsibleContent>
   );
 }
@@ -230,17 +234,7 @@ function CheckRow({
       <Item size="sm">
         <ItemMedia variant="icon">
           <Tooltip>
-            <TooltipTrigger
-              render={
-                <span
-                  role="img"
-                  aria-label={stateLabel}
-                  className={cn("flex [&_svg]:size-4", mark.className)}
-                />
-              }
-            >
-              <mark.icon />
-            </TooltipTrigger>
+            <TooltipTrigger render={<StatusIcon aria-label={stateLabel} {...mark} />} />
             <TooltipContent>{stateLabel}</TooltipContent>
           </Tooltip>
         </ItemMedia>
@@ -415,11 +409,7 @@ export function PluginGroupPage({
         <SettingsCard title={S.settingsPage.sections.status}>
           {summary !== undefined && (
             <SettingsRow
-              media={
-                <span className="flex size-8 items-center justify-center rounded-md bg-muted">
-                  <StatusDot status={SUMMARY_DOT[summary.state] ?? "idle"} />
-                </span>
-              }
+              tile={<StatusDot status={SUMMARY_DOT[summary.state] ?? "idle"} />}
               label={<SummaryText text={say(summary.text, summary.textZh)} />}
               description={
                 summary.hint !== undefined ? say(summary.hint, summary.hintZh) : undefined

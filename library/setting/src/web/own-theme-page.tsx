@@ -227,7 +227,7 @@ function RadiusRow({
           />
         </span>
         <Slider
-          className="min-w-0 flex-1 @max-[17rem]/corners:order-first @max-[17rem]/corners:basis-full"
+          className="min-w-0 flex-1 @max-3xs/corners:order-first @max-3xs/corners:basis-full"
           min={0}
           max={OWN_RADIUS_MAX}
           step={1}
@@ -245,6 +245,7 @@ function RadiusRow({
           }}
         />
         {/* The corner itself, as round as the app draws it: the preview is out of view by here. */}
+        {/* ui-allow hand-size: shows a radius in px, so its box is in px */}
         <span
           aria-hidden
           data-slot="corner-sample"
@@ -504,7 +505,7 @@ export function OwnThemePage() {
           >
             <Undo2Icon />
             {/* In a narrow bar the way back up needs the room. */}
-            <span className="@max-[28rem]/bar:hidden">
+            <span className="@max-md/bar:hidden">
               {before === null ? words.resetAll : words.bringBack}
             </span>
           </Button>

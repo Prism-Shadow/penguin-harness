@@ -5,7 +5,16 @@
  * (lib/account-sync).
  */
 import { memo, startTransition, useOptimistic, useSyncExternalStore } from "react";
-import { InsetGroupLabel, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
+import {
+  InsetGroupLabel,
+  PictureChoice,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoiceNote,
+  PictureChoices,
+  Segmented,
+  SegmentedItem,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   sendShortcutLabel,
@@ -21,7 +30,6 @@ import {
   writeLauncherHidden,
 } from "@prismshadow/penguin-web/internal-hub";
 import { CircleDotIcon, SendIcon, WrenchIcon } from "kubai-icons-react/line";
-import { PictureChoice, PictureChoices } from "../../picture-choice";
 import { SettingsBlock, SettingsCard, SettingsRow, SettingsSwitchRow } from "../../settings-kit";
 import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
@@ -78,24 +86,24 @@ const ProcessCard = memo(function ProcessCard() {
       <SettingsBlock anchor="activity-display" className="py-4">
         <PictureChoices
           value={shown}
-          onChange={(next) =>
+          onValueChange={(next) =>
             startTransition(() => {
               show(next);
               setActivityDisplayMode(next);
             })
           }
-          labelledBy="chat-process"
+          aria-labelledby="chat-process"
           className="grid-cols-3"
         >
           {PROCESS.map((value) => (
-            <PictureChoice
-              key={value}
-              value={value}
-              name={processName(value)}
-              note={T.processNote[value]}
-              className="h-24 bg-background"
-            >
-              <ProcessPicture value={value} />
+            <PictureChoice key={value} value={value}>
+              <PictureChoiceMedia className="h-24">
+                <ProcessPicture value={value} />
+              </PictureChoiceMedia>
+              <PictureChoiceLabel>
+                {processName(value)}
+                <PictureChoiceNote>{T.processNote[value]}</PictureChoiceNote>
+              </PictureChoiceLabel>
             </PictureChoice>
           ))}
         </PictureChoices>

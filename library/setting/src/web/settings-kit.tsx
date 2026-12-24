@@ -75,6 +75,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  KeepRoom,
   Progress,
   ProgressLabel,
   Section,
@@ -87,6 +88,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SidebarMenuButton,
   Spinner,
   Switch,
   Tooltip,
@@ -444,8 +446,8 @@ export function SettingRow({
           "flex max-w-full min-w-0 items-center gap-2",
           inline
             ? "ms-auto justify-end"
-            : // Stacked: from the start edge, a select across the row. Side by side: at the end edge.
-              "flex-wrap justify-start @max-md/field-group:[&>[data-slot=select-trigger]]:w-full @md/field-group:ms-auto @md/field-group:justify-end",
+            : // Stacked: from the start edge. Side by side: at the end edge.
+              "flex-wrap justify-start @md/field-group:ms-auto @md/field-group:justify-end",
         )}
       >
         {children}
@@ -630,17 +632,19 @@ export function ConfirmDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {/* The count takes the sentence's place at its height: the buttons stay where they were. */}
-          {sentence && children !== "" && (
-            <div className="grid *:[grid-area:1/1]">
-              <AlertDialogDescription className={cn(run !== undefined && "invisible")}>
-                {children}
-              </AlertDialogDescription>
-              {run !== undefined && (
-                <Progress value={run.done} max={run.total} className="content-center">
-                  <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
-                </Progress>
-              )}
-            </div>
+          {sentence && children !== "" && run === undefined && (
+            <AlertDialogDescription>{children}</AlertDialogDescription>
+          )}
+          {sentence && children !== "" && run !== undefined && (
+            <KeepRoom
+              render={<div />}
+              className="items-center"
+              room={<AlertDialogDescription>{children}</AlertDialogDescription>}
+            >
+              <Progress value={run.done} max={run.total}>
+                <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
+              </Progress>
+            </KeepRoom>
           )}
         </AlertDialogHeader>
         {!sentence && children !== undefined && children !== null && (
@@ -1006,7 +1010,7 @@ export function PagedDialog<K extends string>({
         // not on its own section list (Shift+Tab reaches the list); a page with no control yet
         // (still loading) starts on the page's scroll region.
         initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
-        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--dialog-top:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+        className="flex h-svh flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--dialog-top:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-176 sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {/* The rail's box: at phone width it ends short of the dialog's ×, so the strip inside it
@@ -1170,25 +1174,18 @@ const RailEntry = memo(function RailEntry<K extends string>({
       item.icon
     );
   return (
-    <Button
-      variant="ghost"
-      size="sm"
+    <SidebarMenuButton
+      size="compact"
+      isActive={active}
       aria-current={active ? "page" : undefined}
       {...(item.ariaLabel !== undefined ? { "aria-label": item.ariaLabel } : {})}
       onClick={() => onSelectKey(item.key)}
-      className={cn(
-        "shrink-0 justify-start gap-2 px-2 font-normal",
-        // The sidebar's rule: the selected row is filled with a part of the ink, without an edge;
-        // hover is a weak step the same way and leaves the text muted, so it never reads as a second one.
-        active
-          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent active:bg-sidebar-accent"
-          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground active:bg-sidebar-accent/75",
-      )}
+      className="shrink-0 max-md:w-auto"
     >
       {icon}
       <span className="min-w-0 flex-1 text-start whitespace-nowrap md:truncate">{item.label}</span>
       {item.badge}
-    </Button>
+    </SidebarMenuButton>
   );
 }) as <K extends string>(props: {
   item: PagedDialogItem<K>;
@@ -1330,13 +1327,6 @@ export function IconAction({
 // lands (`/settings/<category>#<anchor>`): it scrolls into view and is lit for a moment
 // (settings-anchor.ts).
 
-/** What a landed-on row or card draws while it is lit: the focus ring's colour, inset. */
-const LIT = "data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
-
-/** The same for the rows of a contributed page, which knows its anchors but not this mark. */
-export const LIT_ROWS =
-  "[&_.pk-item[data-highlight]]:ring-2 [&_.pk-item[data-highlight]]:ring-ring [&_.pk-item[data-highlight]]:ring-inset";
-
 const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
 
 /**
@@ -1351,6 +1341,7 @@ export function SettingsCard({
   footnote,
   footer,
   className,
+  contentClassName,
   children,
 }: {
   anchor?: string;
@@ -1359,13 +1350,15 @@ export function SettingsCard({
   footnote?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** The card's own, around its rows. */
+  contentClassName?: string;
   children: ReactNode;
 }) {
   return (
     <InsetGroup className={cn("scroll-mt-6", className)}>
       {shown(title) && <InsetGroupLabel>{title}</InsetGroupLabel>}
       {shown(description) && <InsetGroupDescription>{description}</InsetGroupDescription>}
-      <InsetGroupContent data-settings-anchor={anchor} className={LIT}>
+      <InsetGroupContent data-settings-anchor={anchor} className={contentClassName}>
         {children}
         {footer}
       </InsetGroupContent>
@@ -1381,20 +1374,24 @@ export type RowIcon = KubaiIconComponent;
  * The row's mark: its line icon in a soft tile, or the caller's own (a plugin's icon, an avatar),
  * which has its own shape and stands on the card itself.
  */
-export function RowMedia({ icon, media }: { icon?: RowIcon | undefined; media?: ReactNode }) {
+export function RowMedia({
+  icon,
+  tile,
+  media,
+}: {
+  icon?: RowIcon | undefined;
+  /** What stands in the soft tile where it is no line icon: the dot of a state. */
+  tile?: ReactNode;
+  media?: ReactNode;
+}) {
   if (shown(media))
     return (
       <ItemMedia variant="icon" className="bg-transparent">
         {media}
       </ItemMedia>
     );
-  return (
-    icon && (
-      <ItemMedia variant="icon">
-        <ControlIcon icon={icon} />
-      </ItemMedia>
-    )
-  );
+  if (icon === undefined && !shown(tile)) return null;
+  return <ItemMedia variant="icon">{icon ? <ControlIcon icon={icon} /> : tile}</ItemMedia>;
 }
 
 /**
@@ -1443,8 +1440,12 @@ export function SettingsRow({
   error,
   anchor,
   disabled,
+  tile,
   media,
+  beside,
   className,
+  descriptionClassName,
+  actionsClassName,
   children,
 }: {
   /**
@@ -1463,9 +1464,15 @@ export function SettingsRow({
   error?: ReactNode;
   anchor?: string;
   disabled?: boolean | undefined;
+  /** What stands in the icon's tile where it is no line icon: the dot of a state. */
+  tile?: ReactNode;
   /** A mark of the row's own in place of the line icon (an avatar, a plugin's icon). */
   media?: ReactNode;
+  /** Its control is one short button: it stays at the row's end in a narrow card too. */
+  beside?: boolean;
   className?: string;
+  descriptionClassName?: string;
+  actionsClassName?: string;
   /** The control; a function receives the `aria-describedby` that names the row's lines. */
   children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
 }) {
@@ -1491,32 +1498,25 @@ export function SettingsRow({
       size="sm"
       data-settings-anchor={anchor}
       data-disabled={disabled || undefined}
-      className={cn(
-        "scroll-mt-6",
-        LIT,
-        disabled && "*:data-[slot=item-content]:opacity-50",
-        className,
-      )}
+      className={cn("scroll-mt-6", className)}
     >
-      <RowMedia icon={icon} media={media} />
+      <RowMedia icon={icon} tile={tile} media={media} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
         {shown(description) && (
-          <ItemDescription id={ids.description}>{description}</ItemDescription>
+          <ItemDescription id={ids.description} className={descriptionClassName}>
+            {description}
+          </ItemDescription>
         )}
         {shown(status) && <ItemDescription id={ids.status}>{status}</ItemDescription>}
-        {shown(error) && (
-          <p
-            id={ids.error}
-            role="alert"
-            className="text-xs text-balance text-destructive break-keep"
-          >
-            {error}
-          </p>
-        )}
+        <FieldError id={ids.error} className="text-xs text-balance break-keep">
+          {error}
+        </FieldError>
       </ItemContent>
       {control !== undefined && control !== null && (
-        <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
+        <ItemActions beside={beside} className={cn(BESIDE_TEXT, actionsClassName)}>
+          {control}
+        </ItemActions>
       )}
     </Item>
   );
@@ -1678,7 +1678,7 @@ export function SettingsLinkRow({
       size="sm"
       render={render}
       data-settings-anchor={anchor}
-      className={cn("group/link scroll-mt-6 text-start", LIT)}
+      className="group/link scroll-mt-6 text-start"
     >
       <RowMedia icon={icon} media={media} />
       <ItemContent>
@@ -1708,7 +1708,7 @@ export function SettingsBlock({
   children: ReactNode;
 }) {
   return (
-    <div data-settings-anchor={anchor} className={cn("scroll-mt-6 px-4 py-3", LIT, className)}>
+    <div data-settings-anchor={anchor} className={cn("scroll-mt-6 px-4 py-3", className)}>
       {children}
     </div>
   );

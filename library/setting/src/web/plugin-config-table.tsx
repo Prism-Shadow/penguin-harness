@@ -58,12 +58,12 @@ const NAME_COLUMN = "name";
  * crushing names.
  */
 const WIDTH = {
-  enum: "w-[6.25rem]",
+  enum: "w-25",
   icon: "w-7",
-  boolean: "w-[3.25rem]",
+  boolean: "w-13",
 } as const;
 /** Name floor (7.75rem) + three choice columns + three icon columns. */
-const TABLE_MIN = "min-w-[31.75rem]";
+const TABLE_MIN = "min-w-127";
 
 const TH =
   "h-auto px-1 py-2 text-start text-xs font-medium whitespace-normal text-muted-foreground";
@@ -306,7 +306,7 @@ export function ConfigTable({
             <col key={slotKey(slot)} className={widthOf(slot)} />
           ))}
         </colgroup>
-        <TableHeader className="bg-muted/50">
+        <TableHeader>
           <TableRow className="hover:bg-transparent">
             {slots.map((slot, i) => {
               if (grouped(slot, i)) {
@@ -347,6 +347,7 @@ export function ConfigTable({
             const lineBelow = dropAfterLast && row.id === others[others.length - 1];
             const chosen = choice === row.id;
             return (
+              // ui-allow hand-frame: the row in the hand stands above the others
               <TableRow
                 key={row.id}
                 ref={(el) => {
@@ -367,9 +368,8 @@ export function ConfigTable({
                   // The lift fades in and out; the row's travel follows the pointer untimed.
                   "transition-[background-color,box-shadow]",
                   dragging ? "bg-popover shadow-lg hover:bg-popover" : "hover:bg-muted/50",
-                  lineAbove && "[&>td]:border-t-2 [&>td]:border-t-primary",
-                  lineBelow && "[&>td]:border-b-2 [&>td]:border-b-primary",
                 )}
+                drop={lineAbove ? "before" : lineBelow ? "after" : undefined}
               >
                 {slots.map((slot) => {
                   if (slot.kind === "move") {

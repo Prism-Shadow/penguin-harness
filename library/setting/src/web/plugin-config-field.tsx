@@ -163,7 +163,7 @@ export function ConfigField({
     </SettingsRow>
   );
   /** Over an editor as wide as the card, a list's or a table's text runs as wide too. */
-  const OVER_EDITOR = "[&_[data-slot=item-description]]:text-pretty";
+  const OVER_EDITOR = "text-pretty";
   /** A list's or a table's name. The card puts the focus on it when the line edited is gone. */
   const blockName = (markOptional: boolean) => (
     <span className="inline-flex items-center gap-1">
@@ -182,7 +182,7 @@ export function ConfigField({
         label={blockName(markOptional)}
         description={description}
         error={errorLine === undefined ? error : undefined}
-        className={OVER_EDITOR}
+        descriptionClassName={OVER_EDITOR}
       />
       <SettingsBlock className="pt-0">{editor}</SettingsBlock>
     </div>
@@ -201,7 +201,7 @@ export function ConfigField({
             icon={own ?? TableIcon}
             label={blockName(false)}
             description={description}
-            className={OVER_EDITOR}
+            descriptionClassName={OVER_EDITOR}
           />
           <SettingsBlock className="overflow-x-auto pt-0">
             <ConfigTable

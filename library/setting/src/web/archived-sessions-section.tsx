@@ -463,9 +463,11 @@ function ArchiveGroup({
     // workspace (what tells two heads apart) is cut only when it alone is wider than the head.
     // The whole name is the tooltip's.
     <h3 className="@container/archived-head flex min-w-0 flex-1 items-baseline text-sm font-medium whitespace-nowrap">
+      {/* ui-allow hand-width: two names fit down to this; at the next step a phone would lose one */}
       <span className="min-w-0 truncate @max-[13rem]/archived-head:hidden">
         {group.projectName}
       </span>
+      {/* ui-allow hand-width: goes with the name before it */}
       <span className="shrink-0 px-1.5 text-muted-foreground @max-[13rem]/archived-head:hidden">
         ›
       </span>
@@ -479,13 +481,12 @@ function ArchiveGroup({
   );
   return (
     <section>
-      {/* The head stays at the top of the list while its rows scroll: the Settings page's own colour
-          (settings-route.tsx paints it as 40% surface over the background) made solid, over the
+      {/* The head stays at the top of the list while its rows scroll: the page's own colour, over the
           list's side insets, with the rule the rows pass under. Over a wallpaper it
           is clear like the page, so it goes with its rows rather than over them. */}
       <div
         data-slot="archived-group-head"
-        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-[color-mix(in_srgb,var(--surface)_40%,var(--background))] px-1 py-1.5"
+        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-background px-1 py-1.5"
       >
         <span className="flex w-4 shrink-0 justify-center">
           <FolderIcon aria-hidden className="size-4 text-muted-foreground" />
