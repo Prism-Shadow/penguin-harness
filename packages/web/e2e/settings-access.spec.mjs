@@ -8,6 +8,7 @@
  * - Given a member, the list has the one column that holds for them and nothing to choose.
  */
 import { test, expect, request } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionUser } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -47,6 +48,7 @@ test.afterAll(async () => {
 
 async function open(page, as = ADMIN_ID, password = ADMIN_PASSWORD) {
   await login(page.request, as, password);
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/settings/access`);
   await expect(page.locator("h1").first()).toBeVisible();
 }
