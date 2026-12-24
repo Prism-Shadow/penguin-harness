@@ -52,6 +52,8 @@ const SPACER = "[data-reply-spacer]";
 const OPENING = 1.25;
 /** Characters a step ahead of the reader may have: about 2 ms to parse and build. */
 const STEP_CHARS = 400;
+/** How long after a move of more than half a screen nothing is drawn ahead. */
+const RUSH_MS = 100;
 /** How long a finished reply waits before the rest of it is drawn unasked. */
 const REST_MS = 2000;
 
@@ -207,8 +209,8 @@ export function useReplyParts({
   };
 
   /**
-   * Draws what is missing on the screen, or a step of what is within a screen of it. Answers
-   * whether there may be more to draw.
+   * Draws what is missing on the screen, or a step of what is within `reach` px of it. Answers
+   * whether it drew anything.
    */
   const draw = useCallback(
     (reach: number) => {
@@ -229,7 +231,7 @@ export function useReplyParts({
         let { from, to } = gap;
         if (inView) {
           // The screen, and a little on both sides.
-          const margin = screen.height / 4;
+          const margin = screen.height / 8;
           let y = box.top;
           while (from < gap.to - 1 && y + roomOf(from) < screen.top - margin) y += roomOf(from++);
           to = from;
@@ -271,7 +273,7 @@ export function useReplyParts({
             : null;
         gapsRef.current = next;
         flushSync(() => setGaps(next));
-        return next.length > 0;
+        return true;
       }
       return false;
     },
@@ -284,14 +286,21 @@ export function useReplyParts({
     const scroller = host.current?.closest(VIEWPORT);
     if (!partly || !scroller) return;
     let frame = 0;
-    const ahead = () => {
+    let top = scroller.scrollTop;
+    let rushed = 0;
+    const ahead = (now: number) => {
       frame = 0;
-      if (following?.() !== true && draw(scroller.clientHeight))
+      // On a drag through the length what is ahead is not where it will stop.
+      if (now - rushed < RUSH_MS) frame = requestAnimationFrame(ahead);
+      else if (following?.() !== true && draw(scroller.clientHeight))
         frame = requestAnimationFrame(ahead);
     };
     const onScroll = () => {
       // Scroll events come before the frame is painted: the screen is never empty.
-      draw(0);
+      for (let i = 0; i < 3 && draw(0); i += 1);
+      if (Math.abs(scroller.scrollTop - top) > scroller.clientHeight / 2)
+        rushed = performance.now();
+      top = scroller.scrollTop;
       if (frame === 0) frame = requestAnimationFrame(ahead);
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
