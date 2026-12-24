@@ -4,11 +4,13 @@
  * - Given the storage page opened before its numbers are there, the rows that make room stand where
  *   they will stand: when the usage and the amounts arrive, nothing on the page has moved. The old
  *   chats' review opens from there with nothing selected.
+ * - Given any width and text size, the legend of the bar shows each name whole, one under another.
  * - Given a backup of two parts, the file that lands holds those two; restoring it offers them, a
  *   part left out is not restored, and the card says what was done.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -66,6 +68,34 @@ test("the numbers arrive without moving the page, and the old chats open unselec
   await expect(page.locator('[data-slot="storage-review"]').last()).toBeVisible();
   await expect(page.locator('[data-slot="storage-review"] [aria-checked="true"]')).toHaveCount(0);
 });
+
+for (const [width, textSize] of [
+  [320, "xl"],
+  [390, "xl"],
+  [390, "m"],
+  [768, "xl"],
+  [1280, "xl"],
+  [1280, "m"],
+])
+  test(`the bar's legend shows whole names in columns (${width}, ${textSize})`, async ({
+    page,
+  }) => {
+    await setAccountPrefs(page.request, { lang: "en", textSize });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${BASE}/settings/storage`);
+    const legend = page.locator('[data-slot="usage-bar-legend"]');
+    await expect(legend).toBeVisible();
+    const { cut, starts, columns } = await legend.evaluate((list) => {
+      const names = [...list.querySelectorAll("li > span:nth-child(2)")];
+      return {
+        cut: names.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent),
+        starts: new Set(names.map((n) => Math.round(n.getBoundingClientRect().left))).size,
+        columns: getComputedStyle(list).gridTemplateColumns.split(" ").length,
+      };
+    });
+    expect(cut).toEqual([]);
+    expect(starts).toBe(columns);
+  });
 
 test("a backup holds the parts chosen, and a restore only those still ticked", async ({
   page,

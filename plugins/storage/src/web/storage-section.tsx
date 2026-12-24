@@ -339,10 +339,10 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      {/* Two columns, or four: a name stands under a name, and takes two lines rather than be cut. */}
+      {/* A column on a phone, up to three beside each other: a name stands under a name. */}
       <UsageBarLegend
         showEmpty
-        className="grid grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(4,auto)] [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:whitespace-normal"
+        className="grid grid-cols-1 @sm:grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(3,auto)] [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:whitespace-normal"
       />
     </UsageBar>
   );
