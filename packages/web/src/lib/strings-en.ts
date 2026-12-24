@@ -1149,6 +1149,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar's transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it on another browser and in the desktop app.",
@@ -1160,7 +1167,7 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      transparency: "Transparency",
+      transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
       position: "Alignment",

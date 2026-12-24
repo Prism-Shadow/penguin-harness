@@ -125,6 +125,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.sidebarClarity",
+    scope: "browser",
+    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-ui/boot); pure appearance, not kept in the account.",
+  },
+  {
+    kind: "exact",
     key: "penguin.takesBackAs",
     scope: "browser",
     why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",

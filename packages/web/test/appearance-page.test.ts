@@ -7,6 +7,8 @@
  * - The size's slider has the five sizes for steps and says them by name.
  * - Undo is off until something changes, puts back everything changed since the page was opened and
  *   nothing else, and is off again after.
+ * - The sidebar's transparency has its row only while the macOS material is there; it is this
+ *   device's, and Undo puts it back too.
  */
 import { createElement as h, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +24,7 @@ import { BackgroundProvider } from "../src/state/background";
 import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider, useTheme } from "../src/state/theme";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
 
@@ -157,6 +159,33 @@ describe("the Appearance page", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(stored("fontCjk")).toBe("system");
     expect(undo().getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("sets the sidebar's transparency on this device, only over the macOS material", async () => {
+    const root = document.documentElement;
+    const range = () =>
+      document.querySelector<HTMLInputElement>(
+        `[data-settings-anchor=sidebar-transparency] input[type=range]`,
+      );
+    await open();
+    expect(range()).toBeNull();
+    await run(() => root.setAttribute("data-vibrancy", ""));
+    expect(range()!.getAttribute("aria-label")).toBe(T.sidebarClarity.title);
+    expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
+    expect(root.style.getPropertyValue("--sidebar-clarity")).toBe("");
+    await run(() =>
+      range()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
+    );
+    expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.opaque);
+    expect(root.style.getPropertyValue("--sidebar-clarity")).toBe("-1");
+    expect(localStorage.getItem("penguin.sidebarClarity")).toBe("0");
+    await click(undo());
+    expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
+    expect(root.style.getPropertyValue("--sidebar-clarity")).toBe("");
+    expect(localStorage.getItem("penguin.sidebarClarity")).toBeNull();
+    // Under a picture, or in a theme that keeps the sidebar opaque, the mark goes, and the row.
+    await run(() => root.removeAttribute("data-vibrancy"));
+    expect(range()).toBeNull();
   });
 
   it("is off again once a choice is changed back by hand", async () => {

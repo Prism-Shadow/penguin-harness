@@ -98,6 +98,7 @@ import {
   type RowIcon,
 } from "./settings-kit";
 import { OwnThemeRows } from "./own-theme-rows";
+import { SidebarClarityRow } from "./sidebar-clarity-row";
 import { SettingsActions } from "./settings-trail";
 import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 
@@ -645,6 +646,16 @@ export function AppearancePage() {
     },
     [owns, set],
   );
+  const setClarity = useCallback(
+    (next: number) => {
+      try {
+        set.sidebarClarity(next);
+      } catch {
+        toastError(S.settings.sidebarClarity.saveFailed);
+      }
+    },
+    [set],
+  );
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
     themePackFailed === null ? undefined : (
@@ -719,6 +730,7 @@ export function AppearancePage() {
           own={worn?.paint?.[dark ? "dark" : "light"]["--ui-accent"]}
           onChange={set.accent}
         />
+        <SidebarClarityRow value={look.sidebarClarity} onChange={setClarity} />
         <OwnThemeRows
           themes={ownThemes}
           own={worn?.own ?? null}

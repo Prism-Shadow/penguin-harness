@@ -1,0 +1,16 @@
+# Settings has a slider for the sidebar's transparency on macOS
+
+- **Date:** 2026-12-24
+- **Type:** feature
+- **Scope:** `web`, `ui`, `kit`
+
+[中文版](2026-12-24-sidebar-transparency.zh.md)
+
+In the desktop app on macOS, Settings › Appearance has a new row, Sidebar transparency. It sets how much of the desktop shows through the sidebar and the title bar, from opaque to clearer than before. The sidebar follows the slider while you drag it, and Undo changes puts it back. The middle is the default and looks as it did.
+
+## Details
+
+- The value belongs to this Mac: it isn't saved to your account, and it is there from the first frame after a start.
+- Toward the clear end, secondary text moves closer to the main text's color, so it stays readable over a bright and a dark desktop. A sidebar color of your own keeps its hue over the whole range.
+- The row is there only while the desktop can show through: not in a browser, on Windows or Linux, under "Reduce transparency", over a background picture, or in Primer, Console and Doodle.
+- The background picture's own slider is now called Picture transparency in English, so the two can't be confused.

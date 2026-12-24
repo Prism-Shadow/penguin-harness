@@ -1279,6 +1279,14 @@ export const zh = {
       noProject: "请先打开一个项目：后端会安装到当前项目。",
     },
     theme: "主题",
+    /** Appearance, on a Mac: the desktop seen through the sidebar. Not the background picture's. */
+    sidebarClarity: {
+      title: "侧边栏透明度",
+      info: "桌面透出多少。只对这台 Mac 生效。",
+      opaque: "不透明",
+      default: "默认",
+      saveFailed: "无法保存侧边栏透明度，请检查这台 Mac 的剩余空间。",
+    },
     background: {
       title: "背景图片",
       info: "保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。",
