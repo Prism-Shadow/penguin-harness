@@ -31,7 +31,7 @@ export { modelLabel };
  * Three trigger variants, one list:
  * - "pill" (default): the composer's toolbar trigger (the kit's ghost one), opening upward;
  * - "plain": the conversation composer's quiet label in the row under its box (`ModelWords`) — the
- *   model's name and `suffix` (its thinking level, muted) as text, no mark and no chevron — whose
+ *   model's mark, its name and `suffix` (its thinking level, muted), no chevron — whose
  *   popup may end in `foot` (the level's own control), so one popup holds both;
  * - "form": a form field (the kit's outline trigger, full width), opening downward. A form may be
  *   half filled in, so the picker offers no way out of it but where it has nothing to choose.
@@ -43,8 +43,8 @@ export { modelLabel };
  */
 /**
  * How the reply is made, in the row under the message box (the kit's `PromptInputDetails`): the
- * model's name and its thinking level, muted. As the row narrows the level goes, then the family
- * before the name, then the name is cut short; at the last its maker's mark stands for it.
+ * model's mark, its name and its thinking level, muted. As the row narrows the level goes, then
+ * the family before the name, then the name is cut short; at the last the mark stands alone.
  */
 export function ModelWords({
   provider,
@@ -60,9 +60,7 @@ export function ModelWords({
   const [family, name] = splitFamily(label);
   return (
     <>
-      <span data-come="7" hidden>
-        <ModelMark provider={provider} modelId={modelId} name={label} />
-      </span>
+      <ModelMark ink provider={provider} modelId={modelId} name={label} />
       <span data-leave="7" className="min-w-0 truncate">
         {family !== "" && <span data-leave="5">{family}</span>}
         {name}
@@ -165,7 +163,9 @@ export function ModelCatalogSelect({
         />
       ) : (
         <>
-          {!unset && <ModelMark provider={provider} modelId={value?.modelId ?? ""} name={label} />}
+          {!unset && (
+            <ModelMark ink provider={provider} modelId={value?.modelId ?? ""} name={label} />
+          )}
           <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
             {label}
           </ModelSelectorName>
