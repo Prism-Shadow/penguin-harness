@@ -8,6 +8,7 @@
  * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
  * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
  * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
+ * - Given a conversation's messages are answered with an error before they begin, then it says so.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
@@ -146,4 +147,19 @@ test("without the employees the ticket board and the calendar still stand", asyn
   await page.goto(path.replace("tickets", "calendar"));
   await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-cal-week]").first()).toBeVisible();
+});
+
+test("a conversation whose messages can't be read says so, and Retry brings it", async ({
+  page,
+}) => {
+  const { socket, path } = await start(page, { of: "conversation" });
+  const works = socket.answer("GET", /\/history\?/, REFUSED);
+  await page.goto(path);
+  const said = page.getByText("历史消息加载失败", { exact: true });
+  await expect(said).toBeVisible({ timeout: 30_000 });
+  await expect(grey(page)).toHaveCount(0);
+  works();
+  await retryIn(page.locator("main")).click();
+  await expect(said).toHaveCount(0);
+  await expect(page.locator("main textarea")).toBeVisible();
 });
