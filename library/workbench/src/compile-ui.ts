@@ -54,6 +54,8 @@ export interface PageLinks {
   kit: boolean;
   /** Whether they import the UI package too: then its sheet is linked as well. */
   ui: boolean;
+  /** The files of the kit they import, for the browser to fetch at once. */
+  files: string[];
 }
 
 /** Whether a load compiles the folder's pages: its `ui/` holds at least one `.tsx`. */
@@ -247,7 +249,11 @@ export async function compileWorkbenchUi(
   }
   if (narrow !== null) {
     try {
-      const links: PageLinks = { kit, ui: imported.has("@prismshadow/penguin-ui") };
+      const links: PageLinks = {
+        kit,
+        ui: imported.has("@prismshadow/penguin-ui"),
+        files: narrow.files(),
+      };
       const classes = await compilePageClasses(
         runtime,
         folder.files.filter((f) => f.startsWith(`${UI_DIR}/`) && CLASSES.test(f)).map(text),

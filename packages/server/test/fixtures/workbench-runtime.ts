@@ -65,6 +65,11 @@ const KIT_MANIFEST = {
     "react-dom/client": "page-root.js",
   },
   parts: { Card: "kit-parts/core.js", Chart: "kit-parts/chart.js" },
+  needs: {
+    "kit-parts/core.js": ["kit-chunks/chunk-ABCD1234.js"],
+    "kit-parts/chart.js": ["kit-chunks/chunk-ABCD1234.js", "kit-chunks/chunk-FFFF0000.js"],
+    "page-root.js": ["kit-chunks/chunk-ABCD1234.js"],
+  },
   icons: "kit-parts/make-icon.js",
   stylesheet: "penguin-kit.css",
   types: "kit-types",

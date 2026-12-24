@@ -323,6 +323,18 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     });
   });
 
+  it("names every module it will load, after the map and each once", async () => {
+    const { text } = await get("ui/index.html");
+    const named = [...text.matchAll(/<link rel="modulepreload" href="..\/sdk\/ui\/([^"]+)">/g)];
+    expect(named.map((link) => link[1]).sort()).toEqual([
+      "kit-chunks/chunk-ABCD1234.js",
+      "kit-parts/core.js",
+      "kit-parts/make-icon.js",
+      "page-root.js",
+    ]);
+    expect(text.indexOf("importmap")).toBeLessThan(text.indexOf("modulepreload"));
+  });
+
   it("loads the parts and the icons it names, and no more", async () => {
     const app = (await get("ui/app.js")).text;
     expect(app).toContain('import { Card } from "penguin-runtime/kit-parts/core.js"');

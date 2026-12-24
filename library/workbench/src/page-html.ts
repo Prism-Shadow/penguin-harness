@@ -33,7 +33,12 @@ export function withUiRuntime(html: string, depth: number, runtime: WorkbenchUiR
   const tags =
     sheets
       .map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" ${PENGUIN_UI_ATTR}>`)
-      .join("") + `<script type="importmap">${map}</script>`;
+      .join("") +
+    `<script type="importmap">${map}</script>` +
+    // After the map: a module asked for before it would keep it from being read.
+    runtime.preload
+      .map((file) => `<link rel="modulepreload" href="${escapeAttr(base + file)}">`)
+      .join("");
   for (const opening of OPENINGS) {
     const found = opening.exec(html);
     if (found === null) continue;
