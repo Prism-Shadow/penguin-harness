@@ -9,6 +9,7 @@ import {
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { questionVisit } from "../open-at-question";
 import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -72,6 +73,7 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference,
   outline,
   railFit,
+  question,
 }: {
   showCopy: boolean;
   copy: MainChatView["allItems"] | null;
@@ -83,6 +85,7 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference: MainChatView["addComposerReference"];
   outline: MainChatView["outline"];
   railFit: MainChatView["railFit"];
+  question: string | null;
 }) {
   const onLoadOlder = offline === null ? stream.loadOlder : NO_LOAD;
   const older = useMemo(
@@ -136,6 +139,7 @@ const MainChatStream = memo(function MainChatStream({
         onAddExcerpt={addComposerReference}
         older={older}
         outline={outlineNode}
+        questionVisit={question}
       />
     </RunningSubagentsProvider>
   );
@@ -376,6 +380,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   addComposerReference={addComposerReference}
                                   outline={outline}
                                   railFit={railFit}
+                                  question={questionVisit(location)}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
