@@ -23,6 +23,9 @@
  * - Given Select all on a group, every Session of it is chosen, loaded or not, and the action
  *   names the group through a filter carrying the current query and the time its count was read
  *   at — the time of the Select all, even when the page has read itself again since.
+ * - Given an action on a whole group, the page waits for its answer far longer than for any other
+ *   call: the server goes through the group one by one, and giving up would report a failure while
+ *   it goes on.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -60,6 +63,7 @@ import {
   type ArchiveFilters,
 } from "@prismshadow/penguin-library-setting/web/archived-sessions-state";
 import { pageCountOf } from "@prismshadow/penguin-library-setting/web/archived-sessions-paging";
+import { apiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 import {
   apiError,
   json,
@@ -500,6 +504,20 @@ describe("the archive page", () => {
     });
     expect(rows.map((s) => s.sessionId)).toEqual(["b-00", "b-01"]);
     expect(selectedCount(store.getState())).toBe(0);
+  });
+
+  it("waits for the answer to an action on a whole group, however many it holds", async () => {
+    const call = vi.spyOn(apiSocket, "call");
+    for (const act of ["remove", "unarchive"] as const) {
+      rows = run("a", "/a", 13, 100);
+      const store = createArchiveStore();
+      await store.getState().load(ALL);
+      store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+      call.mockClear();
+      expect(await store.getState()[act]({ kind: "selection" })).toBe(true);
+      expect(call.mock.calls[0]![2]).toMatchObject({ answerTimeoutMs: 30 * 60_000 });
+    }
+    call.mockRestore();
   });
 
   it("carries the current query when a group is chosen whole", async () => {
