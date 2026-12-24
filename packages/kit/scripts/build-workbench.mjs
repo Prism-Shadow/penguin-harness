@@ -8,7 +8,8 @@
  *   penguin-kit.js       the kit; lucide-react.js and recharts.js are the packages a kit page draws
  *                        its icons and charts with, sharing the kit's chunks, so there is one copy
  *   page-root.js         react-dom/client for these pages (src/workbench/page-root.tsx)
- *   penguin-kit.css      the kit's sheet (src/workbench/page.css) and assets/, KaTeX's
+ *   penguin-kit.css      the kit's sheet (src/workbench/page.css); assets/ has KaTeX's and the
+ *                        app icons
  *   kit-classes/         what the server compiles a page's own classes with: Tailwind's theme, the
  *                        kit's tokens and variants, and the classes penguin-kit.css has already
  *   kit-types/node_modules/  the kit's declarations in one file, and those they reach
@@ -61,6 +62,8 @@ const IMPORTS = {
 const TYPES_DIR = "kit-types";
 const CLASSES = "kit-classes";
 
+const ICONS = "src/assets/app-icons";
+
 const isBare = (spec) => !spec.startsWith(".") && !path.isAbsolute(spec) && !spec.startsWith("\0");
 const read = (file) => readFileSync(file, "utf8");
 const packageDir = (name) => {
@@ -82,7 +85,7 @@ const stylesheetAsLink = {
       contents: `
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = new URL(${JSON.stringify(`../assets/${args.path}`)}, import.meta.url).href;
+        link.href = new URL(${JSON.stringify(`assets/${args.path}`)}, ${RUNTIME}).href;
         await new Promise((done, fail) => {
           link.onload = done;
           link.onerror = () => fail(new Error("no style sheet at " + link.href));
@@ -90,6 +93,38 @@ const stylesheetAsLink = {
         });`,
       loader: "js",
     }));
+  },
+};
+
+/** Where the runtime's files lie, seen from a module of it: beside an entry, above a chunk. */
+const RUNTIME = 'new URL(import.meta.url.includes("/kit-chunks/") ? "../" : "./", import.meta.url)';
+
+/** The two places where the kit asks Vite for a file, answered with one of the runtime. */
+const filesOfTheRuntime = {
+  name: "files-of-the-runtime",
+  setup(build) {
+    const rewrite = (filter, from, to) =>
+      build.onLoad({ filter }, (args) => {
+        const code = read(args.path);
+        const contents = code.replace(from, () => to);
+        if (contents === code) throw new Error(`${args.path} no longer has ${from}`);
+        return { contents, loader: "tsx" };
+      });
+    const icons = readdirSync(path.join(KIT, ICONS)).filter((file) => file.endsWith(".svg"));
+    const drawings = icons.map((file) => {
+      const url = `new URL(${JSON.stringify(`assets/app-icons/${encodeURIComponent(file)}`)}, ${RUNTIME})`;
+      return `${JSON.stringify(`../assets/app-icons/${file}`)}: ${url}.href`;
+    });
+    rewrite(
+      /[\\/]components[\\/]app-icon\.tsx$/,
+      /\(import\.meta as [^)]*\)\.glob\([^)]*\)/,
+      `({ ${drawings.join(", ")} })`,
+    );
+    rewrite(
+      /[\\/]lib[\\/]highlighter\.tsx$/,
+      'new URL("./highlight.worker.ts", import.meta.url)',
+      `new URL("kit-highlight-worker.js", ${RUNTIME})`,
+    );
   },
 };
 
@@ -116,7 +151,7 @@ async function buildModules() {
     },
     splitting: true,
     chunkNames: "kit-chunks/[name]-[hash]",
-    plugins: [reactFromImportMap, stylesheetAsLink],
+    plugins: [reactFromImportMap, stylesheetAsLink, filesOfTheRuntime],
   });
   await esbuild({
     ...BROWSER,
@@ -138,6 +173,11 @@ async function buildModules() {
       },
     ],
   });
+  await esbuild({
+    ...BROWSER,
+    entryPoints: { "kit-highlight-worker": "src/lib/highlight.worker.ts" },
+  });
+  cpSync(path.join(KIT, ICONS), path.join(OUT, "assets/app-icons"), { recursive: true });
   const katex = path.join(packageDir("katex"), "dist");
   mkdirSync(path.join(OUT, "assets/fonts"), { recursive: true });
   writeFileSync(
