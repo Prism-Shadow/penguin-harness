@@ -138,7 +138,10 @@ jobs:
       - name: Changed plugins carry a new version
         if: ${{ !cancelled() && env.SUITE != 'none' && matrix.suite == 'Kit and docs' }}
         run: |
-          git fetch -q --unshallow --filter=blob:none origin "$GITHUB_SHA"
+          # A complete checkout has nothing to deepen, and git ends such a fetch as an error.
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch -q --unshallow --filter=blob:none origin "$GITHUB_SHA"
+          fi
           git fetch -q --filter=blob:none https://github.com/Prism-Shadow/penguin-harness.git main
           node scripts/check-plugin-versions.mjs FETCH_HEAD
 
