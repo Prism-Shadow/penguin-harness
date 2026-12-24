@@ -270,3 +270,15 @@ export function ModelMark({
     </ModelSelectorLogo>
   );
 }
+
+/** A model named in a line of facts: its mark in the ink of the text, then its name. */
+export function ModelName(model: { provider: string; modelId: string; name: string }) {
+  return (
+    <>
+      <span className="me-1.5 inline-flex align-[-0.15em]">
+        <ModelMark ink {...model} />
+      </span>
+      {model.name}
+    </>
+  );
+}
