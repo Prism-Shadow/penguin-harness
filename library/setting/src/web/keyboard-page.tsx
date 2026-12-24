@@ -195,7 +195,7 @@ function KeyRow({
     <Item
       size="sm"
       data-settings-anchor={anchor}
-      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+      className="relative scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
       <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
@@ -236,7 +236,7 @@ function ShortcutRow({
           {overridden ? (
             <IconAction
               // Under the text the keys stay at the start, and it follows them.
-              className="order-last @xs:order-none"
+              className="relative z-1 order-last @xs:order-none"
               label={`${S.shortcuts.resetRow}: ${name}`}
               onClick={() => {
                 resetBinding(cmd.id);
@@ -281,7 +281,7 @@ function ShortcutRow({
                       role="img"
                       aria-label={hint.text}
                       tabIndex={0}
-                      className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="relative z-1 inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   }
                 >

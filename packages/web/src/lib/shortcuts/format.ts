@@ -93,23 +93,29 @@ export function keyLabel(
   return named ?? code;
 }
 
+/** The chord's keys one by one, in the order the platform writes them; without a code, the held ones. */
+export function chordKeys(
+  chord: Chord,
+  platform: Platform,
+  layout?: ReadonlyMap<string, string>,
+): string[] {
+  const mac = platform === "mac";
+  const keys = [
+    mac ? chord.ctrl && "⌃" : (chord.mod || chord.ctrl) && "Ctrl",
+    chord.alt && (mac ? "⌥" : "Alt"),
+    chord.shift && (mac ? "⇧" : "Shift"),
+    mac && chord.mod && "⌘",
+    keyLabel(chord.code, platform, layout),
+  ];
+  return keys.filter((key) => key !== false && key !== "") as string[];
+}
+
 export function formatChord(
   chord: Chord,
   platform: Platform,
   layout?: ReadonlyMap<string, string>,
 ): string {
-  const key = keyLabel(chord.code, platform, layout);
-  if (platform === "mac") {
-    return `${chord.ctrl ? "⌃" : ""}${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${
-      chord.mod ? "⌘" : ""
-    }${key}`;
-  }
-  const parts: string[] = [];
-  if (chord.mod || chord.ctrl) parts.push("Ctrl");
-  if (chord.alt) parts.push("Alt");
-  if (chord.shift) parts.push("Shift");
-  parts.push(key);
-  return parts.join("+");
+  return chordKeys(chord, platform, layout).join(platform === "mac" ? "" : "+");
 }
 
 /** The chord as `aria-keyshortcuts` writes it: `Control+Meta+Y`. */

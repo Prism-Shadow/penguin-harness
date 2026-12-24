@@ -108,14 +108,6 @@ const broke = (read: PromiseSettledResult<unknown>): boolean => {
   return status < 400 || status >= 500;
 };
 
-/** A row's chord, as the platform writes it; null while unbound or unreachable on this host. */
-function chordOf(id: CommandId): string | null {
-  const chord = displayedBinding(id);
-  return chord === null
-    ? null
-    : formatChord(chord, currentPlatform(), keyboardLayout() ?? undefined);
-}
-
 /** Whether a row on `machine` (null: this computer) is inside the place searched. */
 function inPlace(place: PalettePlace, machine: string | null): boolean {
   return place.machine === "all" || place.machine === machine;
@@ -872,7 +864,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         title: S.commandPalette.newChat,
         keywords: ["new chat", "conversation", "新对话"],
         icon: glyph(COMMAND_ICONS["chat.new"]),
-        shortcut: chordOf("chat.new"),
+        shortcut: displayedBinding("chat.new"),
         run: () => {
           if (!runCommand("chat.new")) actions.go(`/chat/${DRAFT_SESSION_ID}`);
         },
@@ -882,7 +874,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         title: S.commandPalette.openSettings,
         keywords: ["settings", "preferences", "设置", "偏好"],
         icon: glyph(COMMAND_ICONS["settings.open"]),
-        shortcut: chordOf("settings.open"),
+        shortcut: displayedBinding("settings.open"),
         run: () => requestSettings(),
       },
       ...offered.map((t): PaletteItem => ({
@@ -890,7 +882,7 @@ function useShellCommands(actions: ShellActions): PaletteItem[] {
         title: S.shortcuts.commands[t.id],
         keywords: t.words,
         icon: glyph(COMMAND_ICONS[t.id]),
-        shortcut: chordOf(t.id),
+        shortcut: displayedBinding(t.id),
         run: () => void runCommand(t.id),
       })),
       ...standing,

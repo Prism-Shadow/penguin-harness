@@ -3,6 +3,7 @@ import { createStore, useStore } from "zustand";
 import { subscribeAccountApplied, writeCached } from "./account-sync/cache";
 import { SEND_SHORTCUT_KEY } from "./account-sync/prefs";
 import { currentPlatform } from "./shortcuts/platform";
+import type { Chord } from "./shortcuts/types";
 
 export type SendShortcut = "enter" | "mod-enter";
 
@@ -28,6 +29,11 @@ export function setSendShortcut(next: SendShortcut): void {
   } catch {
     // Blocked storage still lets this tab keep Enter from submitting a draft.
   }
+}
+
+/** The same as a chord, for its keys to be drawn. */
+export function sendShortcutChord(value: SendShortcut): Chord {
+  return { code: "Enter", mod: value === "mod-enter", ctrl: false, alt: false, shift: false };
 }
 
 export function sendShortcutLabel(value: SendShortcut): string {
