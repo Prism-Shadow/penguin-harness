@@ -8,9 +8,9 @@
  *   text size; the keys are in the tooltip, and answer.
  * - What a warning speaks of is never folded away: a box with a marked character below its fold is
  *   open from the start, and can be folded.
- * - Two questions of one size wait one under the other. When the first is answered, the second
- *   comes up under the hand, and neither the second click of a double click nor the next one answers
- *   it; a press once it has stood does.
+ * - Two questions of one size come one after the other, the second with its button where the first
+ *   one's was, under the hand. Neither the second click of a double click nor any other in the time a
+ *   card has to stand answers it; a press after that does.
  */
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
@@ -43,7 +43,8 @@ async function ask(page, userId, text) {
 
 test("an edit is asked about as one change, under the steps, at every width", async ({ page }) => {
   await ask(page, "approvalcard", "ten-step work history");
-  const card = page.locator('[data-pane] [data-slot="confirmation"][data-requested]');
+  // An answered card closes up while the next one is there already: the newest one asks.
+  const card = page.locator('[data-pane] [data-slot="confirmation"][data-requested]').last();
   const title = card.locator('[data-slot="confirmation-title"]');
   const allow = card.getByRole("button", { name: "仅本次允许", exact: true });
   const deny = card.getByRole("button", { name: "拒绝", exact: true });
@@ -86,12 +87,13 @@ test("a marked character is never folded away, and one press answers one of two 
   page,
 }) => {
   await ask(page, "approvalcards", "approval card test");
-  const cards = page.locator('[data-pane] [data-slot="confirmation"][data-requested]');
-  const allow = cards.getByRole("button", { name: "仅本次允许", exact: true });
+  const all = page.locator('[data-pane] [data-slot="confirmation"][data-requested]');
+  const card = all.last();
+  const allow = card.getByRole("button", { name: "仅本次允许", exact: true });
 
-  await expect(cards).toContainText("这里有 1 个看不见的字符");
-  const mark = cards.locator("[data-exact-mark]");
-  const box = cards.locator('[data-slot="diff-content"]');
+  await expect(card).toContainText("这里有 1 个看不见的字符");
+  const mark = card.locator("[data-exact-mark]");
+  const box = card.locator('[data-slot="diff-content"]');
   const inBox = () =>
     mark.evaluate((el) => {
       const at = el.closest('[data-slot="diff-content"]').getBoundingClientRect();
@@ -99,29 +101,53 @@ test("a marked character is never folded away, and one press answers one of two 
     });
   await expect.poll(inBox, "the mark stands in what is shown").toBe(true);
   const whole = (await box.boundingBox()).height;
-  await cards.getByRole("button", { name: "折叠", exact: true }).click();
+  await card.getByRole("button", { name: "折叠", exact: true }).click();
   await expect.poll(async () => (await box.boundingBox()).height).toBeLessThan(whole / 2);
-  await expect(cards).toContainText(/下面还有 \d+ 行/);
+  await expect(card).toContainText(/下面还有 \d+ 行/);
   await answer(allow);
 
-  // Each of the two calls has its own card; both have stood long enough to be answered.
-  await expect(cards).toHaveCount(2);
-  const [first, second] = await Promise.all([
-    cards.nth(0).boundingBox(),
-    cards.nth(1).boundingBox(),
-  ]);
-  expect(second.height, "the two are of one size").toBeCloseTo(first.height, 0);
+  // Clicks go on from the first question into the second, whose button comes to the same place. Only
+  // those within the time a card has to stand may reach it here: a late one, on a slow computer, is
+  // an answer and is held back.
+  await expect(card).toContainText("printf card-1");
   await page.waitForTimeout(1200);
-  const at = await allow.first().boundingBox();
+  await page.evaluate(() => {
+    const seen = (window.__presses = { early: 0, late: 0 });
+    let since = 0;
+    const second = () =>
+      [...document.querySelectorAll('[data-slot="confirmation"][data-requested]')].find((card) =>
+        card.textContent.includes("printf card-2"),
+      );
+    new MutationObserver(() => {
+      if (since === 0 && second()) since = performance.now();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.addEventListener(
+      "click",
+      (event) => {
+        if (since === 0) return;
+        const late = performance.now() - since > 600;
+        if (late) event.stopImmediatePropagation();
+        if (late) seen.late++;
+        else if (event.target.closest("[data-decision=allow]") && second().contains(event.target))
+          seen.early++;
+      },
+      true,
+    );
+  });
+  const at = await allow.boundingBox();
   const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
   await page.mouse.dblclick(x, y);
-  // The next presses come as the second card moves up and right after it has come to rest.
-  for (let i = 0; i < 6; i++) {
-    await page.waitForTimeout(80);
-    await page.mouse.click(x, y);
-  }
-  await expect(cards).toHaveCount(1);
-  await expect(cards).toContainText("printf card-2");
+  const presses = () => page.evaluate(() => window.__presses);
+  while ((await presses()).late === 0) await page.mouse.click(x, y);
+  expect((await presses()).early, "some of them met the second question's button").toBeGreaterThan(
+    0,
+  );
+  await expect(all).toHaveCount(1);
+  await expect(card).toContainText("printf card-2");
+  const next = await allow.boundingBox();
+  expect(next.y, "it stands where the first one stood").toBeCloseTo(at.y, 0);
+
+  await page.reload();
   await answer(allow);
   await expect(page.getByText("Cards done.", { exact: true })).toBeVisible();
 });
