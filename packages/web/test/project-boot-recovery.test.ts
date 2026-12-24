@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 /**
- * Bounded boot recovery for ProjectProvider: retries transient failures for Projects and Agents,
- * stops on auth/identity errors or after the retry cap, ignores stale responses, and cancels on unmount.
+ * Boot recovery for ProjectProvider: a list of Projects or Agents that could not be read is read again
+ * at a growing distance for as long as it is missing, stops on auth/identity errors, ignores stale
+ * responses, and cancels on unmount.
+ *
+ * - Given a read that fails, the list is `loading` until it has been missing for 2 s; then the failure
+ *   is said and stands through the reads that follow, until one of them brings the list.
+ * - Given a refusal (403), it is said at once and nothing is asked again.
+ * - Given the server away and back, a missing list is read at once.
+ * - Given lists that are there, a later read that fails changes nothing.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +95,7 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it("stops retrying on 401 and caps transient retries", async () => {
+  it("stops retrying on 401 and goes on at a growing distance for the rest", async () => {
     let calls = 0;
     stubFetch(({ path }) => {
       if (path === "/api/projects") {
@@ -112,7 +119,113 @@ describe("ProjectProvider boot recovery", () => {
     });
     await mountProject();
     await flush(60_000);
-    expect(calls).toBe(4); // initial attempt + 3 bounded retries
+    // At 0, 1, 3, 7, 12, 22 and 52 s, and then once a minute.
+    expect(calls).toBe(7);
+    await flush(120_000);
+    expect(calls).toBe(9);
+  });
+
+  it("says a list that stays missing, through the reads after it, until it is there", async () => {
+    let fails = true;
+    const agents = "/api/projects/default_project/agents";
+    let failing = "/api/projects";
+    stubFetch(({ path }) => {
+      if (fails && path === failing) return apiError(500, "internal");
+      if (path === "/api/projects") return json({ projects: [DEFAULT_PROJECT] });
+      if (path === agents) return json({ agents: [DEFAULT_AGENT] });
+      return json({});
+    });
+    const { view } = await mountProject();
+    await flush();
+    await flush(1_000);
+    expect(view().projectsLoading).toBe(true);
+    expect(view().projectsFailure).toBeNull();
+    await flush(2_000);
+    for (const ms of [0, 4_000, 5_000]) {
+      await flush(ms);
+      expect(view().projectsLoading).toBe(false);
+      expect(view().projectsFailure?.cause).toMatchObject({ status: 500 });
+      expect(view().noProjects).toBe(false);
+    }
+    failing = agents;
+    await flush(10_000);
+    expect(view().projectsFailure).toBeNull();
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
+    expect(view().agentsLoading).toBe(true);
+    await flush(3_000);
+    expect(view().agentsLoading).toBe(false);
+    expect(view().agentsFailure?.cause).toMatchObject({ status: 500 });
+
+    fails = false;
+    await act(async () => view().reloadAgents());
+    expect(view().agentsFailure).toBeNull();
+    expect(view().agents).toHaveLength(1);
+  });
+
+  it("says a refusal at once and asks no more", async () => {
+    let calls = 0;
+    stubFetch(({ path }) => {
+      if (path !== "/api/projects") return json({});
+      calls += 1;
+      return apiError(403, "forbidden");
+    });
+    const { view } = await mountProject();
+    await flush();
+    expect(view().projectsFailure?.cause).toMatchObject({ status: 403 });
+    await flush(60_000);
+    expect(calls).toBe(1);
+  });
+
+  it("reads a missing list at once when the server is back", async () => {
+    let tell: () => void = () => undefined;
+    const onAway = vi.spyOn(apiSocket, "onAway").mockImplementation((listener) => {
+      tell = listener;
+      return () => undefined;
+    });
+    let fails = true;
+    stubFetch(({ path }) => {
+      if (path !== "/api/projects") return json({ agents: [DEFAULT_AGENT] });
+      return fails ? apiError(500, "internal") : json({ projects: [DEFAULT_PROJECT] });
+    });
+    const { view } = await mountProject();
+    await flush(12_500);
+    expect(view().projectsFailure).not.toBeNull();
+    fails = false;
+    tell();
+    await flush(0);
+    expect(view().projectsFailure).toBeNull();
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
+    onAway.mockRestore();
+  });
+
+  it("keeps lists that are there when a later read fails", async () => {
+    let fails = false;
+    stubFetch(({ path }) => {
+      if (fails) return apiError(500, "internal");
+      return path === "/api/projects"
+        ? json({ projects: [DEFAULT_PROJECT] })
+        : json({ agents: [DEFAULT_AGENT] });
+    });
+    const { view } = await mountProject();
+    await flush();
+    fails = true;
+    await act(async () => {
+      await view()
+        .reloadProjects()
+        .catch(() => undefined);
+      await view()
+        .reloadAgents()
+        .catch(() => undefined);
+    });
+    await flush(60_000);
+    expect(view().projects).toHaveLength(1);
+    expect(view().agents).toHaveLength(1);
+    expect(view()).toMatchObject({
+      projectsLoading: false,
+      projectsFailure: null,
+      agentsLoading: false,
+      agentsFailure: null,
+    });
   });
 
   it("keeps the list from a newer reloadProjects when a stale boot retry resolves late", async () => {

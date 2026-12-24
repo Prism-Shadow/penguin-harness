@@ -829,13 +829,15 @@ export const zh = {
     stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
     /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
     cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
       `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
     /** After a delete that left some: used since they were picked, or not deletable. */
     stayed: (kept: number, failed: number): string =>
       [
-        kept > 0 ? `${kept} 个对话在勾选之后又用过或正在使用，已保留` : "",
+        kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
         failed > 0 ? `${failed} 个对话没能删除，还在` : "",
       ]
         .filter((part) => part !== "")
@@ -8495,6 +8497,12 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

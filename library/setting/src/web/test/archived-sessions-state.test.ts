@@ -62,6 +62,7 @@ import {
   DELETE_BATCH,
   createArchiveStore,
   groupKey,
+  rowTime,
   isChosen,
   selectedCount,
   shownGroups,
@@ -699,6 +700,31 @@ describe("the archive page", () => {
     expect(store.getState().run).toBeNull();
   });
 
+  it("counts a chat its group's delete kept once, and leaves it on the page unticked", async () => {
+    rows = run("a", "/a", 45);
+    const left: unknown[] = [];
+    const store = createArchiveStore(undefined, (what) => left.push(what));
+    await store.getState().load(ALL);
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    const until = asOf;
+    // Every answer names the kept one again.
+    fetch = stubFetch(async (request) => {
+      if (!request.path.endsWith("/delete")) return serve(request);
+      const spared = rows.find((s) => s.sessionId === "a-01")!;
+      rows = rows.filter((s) => s !== spared);
+      const answer = (await (await serve(request)).json()) as object;
+      rows = [spared, ...rows];
+      return json({ ...answer, kept: ["a-01"] });
+    });
+    expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+    const sent = fetch.requests.filter((r) => r.path.endsWith("/delete"));
+    expect(sent).toHaveLength(5);
+    for (const { body } of sent) expect(body).toMatchObject({ filter: { until } });
+    expect(left).toEqual([{ kept: 1, failed: 0 }]);
+    expect(shownIds(store, "/a")).toEqual(["a-01"]);
+    expect(selectedCount(store.getState())).toBe(0);
+  });
+
   describe("a chat used after it was picked", () => {
     /** `a-00` and `a-01` picked; then a run in `a-01`. */
     async function pickedThenUsed(...hooks: Parameters<typeof createArchiveStore>) {
@@ -766,6 +792,54 @@ describe("the archive page", () => {
       ]);
       expect(sent[0]!.sessionIds).toEqual(["a-00", "a-01", "a-02"]);
     });
+
+    it("stays when its row's own Delete was pressed on the row as it was", async () => {
+      const { store, until } = await pickedThenUsed();
+      const rowsHeld = store.getState().rows.get(groupKey({ projectId: "p", workspace: "/a" }))!;
+      const shown = rowsHeld.sessions.find((s) => s.sessionId === "a-01")!;
+      expect(rowTime(rowsHeld, shown)).toBe(until);
+      // The page reads itself again while the question stands open.
+      await store.getState().refresh();
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "ids", ids: ["a-01"], until });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-01"], until });
+      expect(ids(rows)).toContain("a-01");
+      // One shown running goes with its time too, and says that it may be stopped.
+      const running = { kind: "ids", ids: ["a-02"], until, evenInUse: true } as const;
+      fetch.requests.length = 0;
+      await store.getState().remove({ ...running, ids: ["a-02"] });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-02"], until, evenInUse: true });
+      // Unarchiving loses nothing, and takes no time.
+      await store.getState().unarchive({ kind: "ids", ids: ["a-01"], until });
+      expect(ids(rows)).not.toContain("a-01");
+    });
+
+    // The counts are read before the rows: until those land, or when they fail, the rows shown are old.
+    for (const [name, rowsAnswer] of [
+      ["were not read again", () => apiError(503, "unavailable")],
+      ["are still on their way", () => new Promise<Response>(() => {})],
+    ] as const) {
+      it(`stays when it was picked, or its group chosen, from rows that ${name}`, async () => {
+        for (const whole of [false, true]) {
+          asOf = "2026-10-11T10:00:00.000Z";
+          fetch = stubFetch(serve);
+          const { store, until } = await pickedThenUsed();
+          store.getState().clearSelection();
+          fetch = stubFetch((request) =>
+            request.path === "/api/me/archived-sessions" ? rowsAnswer() : serve(request),
+          );
+          void store.getState().refresh();
+          await vi.waitFor(() => expect(store.getState().asOf).toBe(asOf));
+          const key = groupKey({ projectId: "p", workspace: "/a" });
+          if (whole) store.getState().toggleGroup(key);
+          else store.getState().toggle(key, "a-01");
+          void store.getState().remove({ kind: "selection" });
+          const sent = () => fetch.requests.find((r) => r.path.endsWith("/delete"));
+          await vi.waitFor(() => expect(sent()).toBeDefined());
+          expect(sent()!.body).toMatchObject(whole ? { filter: { until } } : { until });
+        }
+      });
+    }
 
     it("says that a delete without an answer may go on, and not so of one that was refused", async () => {
       const said: Array<boolean | undefined> = [];

@@ -31,7 +31,8 @@
  *   group's delete never aborts (deleting it by id still does); a row it excludes — unticked
  *   after Select all — stays where it is. One used or unarchived while the batch goes on is left
  *   alone too.
- * - Given a running archived Session, delete aborts its run before the files go.
+ * - Given a running archived Session, delete aborts its run before the files go. Named as running
+ *   (`evenInUse`) with the time it was read, it goes too, unless it was unarchived since.
  * - Given a subagent or company Session, archiving or unarchiving it is a 409 that changes
  *   nothing.
  * - Given a change, the Project's owner and members hear `session_archived` /
@@ -495,7 +496,12 @@ describe("the archive page", () => {
     );
 
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 2, missing: [] });
+    // The count saw the running one too: it is named as kept.
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      kept: [running],
+    });
     for (const gone of [counted, byHand]) expect(t.deps.sessionsRepo.findById(gone)).toBeNull();
     expect(t.deps.manager.statusOf(running)).toBe("running");
     for (const kept of [running, arrived, laterByHand]) {
@@ -538,9 +544,11 @@ describe("the archive page", () => {
       sessionsRepo.setListing([restored!], "kept", now);
     });
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
+    const answer = await batch(w.owner, "delete", { filter });
     const left = [one, two, three].filter((id) => sessionsRepo.findById(id) !== null);
     expect(left).toEqual([one, two, three].filter((id) => id !== gone));
+    expect(answer).toMatchObject({ done: 1, missing: [] });
+    expect(answer.kept?.sort()).toEqual(left.sort());
   });
 
   it("leaves out the rows a group's batch excludes: the ones unticked after Select all", async () => {
@@ -571,6 +579,28 @@ describe("the archive page", () => {
     expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
   });
 
+  it("does not count towards the limit what the group's delete leaves alone", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-limit-kept";
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const all: string[] = [];
+    for (let i = 0; i < 4; i += 1) all.push(await seed(w.p1, { source: "cli", workspace: ws, at }));
+    const { asOf } = await groups(w.owner, `?projectId=${w.p1}`);
+    const used = all[3]!;
+    t.deps.sessionsRepo.touchLastActive(used, new Date(Date.now() + 1000).toISOString());
+    const filter = { projectId: w.p1, workspace: ws, until: asOf, limit: 2 };
+    const kept = [used];
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      more: true,
+      kept,
+    });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [], kept });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 0, missing: [], kept });
+    expect(t.deps.sessionsRepo.findById(used)).not.toBeNull();
+  });
+
   it("aborts a running Session's run before deleting it", async () => {
     const w = await world();
     const running = await seed(w.p1, { source: "cli" });
@@ -593,6 +623,42 @@ describe("the archive page", () => {
     });
     expect(aborted).toBe(true);
     expect(t.deps.sessionsRepo.findById(running)).toBeNull();
+  });
+
+  it("stops and deletes one named as running, but not once it was unarchived", async () => {
+    const w = await world();
+    const [stopped, restored] = [
+      await seed(w.p1, { source: "cli" }),
+      await seed(w.p1, { source: "cli" }),
+    ];
+    for (const id of [stopped, restored]) {
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(id)!,
+        fakeSession(id, {
+          async *run(_input, { signal }) {
+            yield requestBegin();
+            await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+          },
+        }),
+      );
+      await t.deps.manager.startTask(id, [userText("long job")]);
+      await waitFor(() => t.deps.manager.statusOf(id) === "running");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const until = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await w.owner.patch(`/api/sessions/${restored}`, { archived: false })).status).toBe(
+      200,
+    );
+    const named = { sessionIds: [stopped, restored], until };
+    expect(await batch(w.owner, "delete", { ...named, evenInUse: true })).toEqual({
+      done: 1,
+      missing: [],
+      kept: [restored],
+    });
+    expect(t.deps.sessionsRepo.findById(stopped)).toBeNull();
+    expect(t.deps.manager.statusOf(restored)).toBe("running");
+    t.deps.manager.abortTask(restored);
   });
 
   it("refuses to archive or unarchive a subagent or company Session, changing nothing", async () => {

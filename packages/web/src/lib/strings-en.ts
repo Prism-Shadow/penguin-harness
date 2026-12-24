@@ -710,12 +710,13 @@ export const en: Strings = {
     deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
     stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
     cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
+    deleteStopsRun: " It is running and will be stopped first.",
     deleteUnanswered: (reason: string): string =>
-      `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
+      `No answer: some chats may be gone, or still going. ${reason}`,
     stayed: (kept: number, failed: number): string =>
       [
         kept > 0
-          ? `${kept} ${kept === 1 ? "chat is" : "chats are"} in use or were used after you ticked them, and stayed`
+          ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
           : "",
         failed > 0
           ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
@@ -8133,6 +8134,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

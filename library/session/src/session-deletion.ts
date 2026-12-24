@@ -146,6 +146,56 @@ function writesNow(write: () => void, written: () => void): boolean {
   return false;
 }
 
+/** The subagent child a pointer in `parent`'s Trace names, as its deletion takes it; null for one it leaves. */
+function deletedChild(
+  deps: Pick<SessionDeletionDeps, "sessions">,
+  parent: DeletedSession,
+  child: Awaited<ReturnType<Traces["subagentChildren"]>>[number],
+): DeletedSession | null {
+  // A pointer older than this Session came in with a fork's copy of its source's
+  // history: the child is the source's. An unreadable time proves nothing either way,
+  // and a child left behind costs less than one deleted from under another Session.
+  if (!(Date.parse(child.spawnedAt) >= Date.parse(parent.createdAt))) return null;
+  // The index row is the better witness of where the child lives; a child that never
+  // got one (a Trace another process wrote) is found through the Trace index instead.
+  const row = deps.sessions.findById(child.sessionId);
+  if (row !== null && row.projectId !== parent.projectId) return null;
+  const agentId = row?.agentId ?? child.agentId;
+  if (agentId === null) return null;
+  return {
+    sessionId: child.sessionId,
+    projectId: parent.projectId,
+    agentId,
+    // A child with no row was created when its pointer was recorded.
+    createdAt: row?.createdAt ?? child.spawnedAt,
+  };
+}
+
+/** The subagents that deleting `row` takes with it, at every depth. */
+export async function subagentsBelow(
+  deps: Pick<SessionDeletionDeps, "traces" | "sessions">,
+  row: DeletedSession,
+): Promise<string[]> {
+  const found = new Set([row.sessionId]);
+  const walk = async (parent: DeletedSession, depth: number): Promise<void> => {
+    if (depth >= MAX_CHILD_DEPTH) return;
+    for (const child of await deps.traces.subagentChildren(
+      parent.projectId,
+      parent.agentId,
+      parent.sessionId,
+    )) {
+      if (found.has(child.sessionId)) continue;
+      const next = deletedChild(deps, parent, child);
+      if (next === null) continue;
+      found.add(child.sessionId);
+      await walk(next, depth + 1);
+    }
+  };
+  await walk(row, 0);
+  found.delete(row.sessionId);
+  return [...found];
+}
+
 function deleteOne(...args: Parameters<typeof deleteNow>): Promise<void> {
   const { sessionId } = args[1];
   const done = deleteNow(...args).finally(() => underWay.delete(sessionId));
@@ -187,31 +237,10 @@ async function deleteNow(
         // One already on its way out needs no second deletion; waiting for it could be waiting for
         // one that waits for this.
         if (visited.has(child.sessionId) || underWay.has(child.sessionId)) continue;
-        // A pointer older than this Session came in with a fork's copy of its source's
-        // history: the child is the source's. An unreadable time proves nothing either way,
-        // and a child left behind costs less than one deleted from under another Session.
-        if (!(Date.parse(child.spawnedAt) >= Date.parse(row.createdAt))) continue;
+        const next = deletedChild(deps, row, child);
+        if (next === null) continue;
         visited.add(child.sessionId);
-        // The index row is the better witness of where the child lives; a child that never
-        // got one (a Trace another process wrote) is found through the Trace index instead.
-        const childRow = deps.sessions.findById(child.sessionId);
-        if (childRow !== null && childRow.projectId !== row.projectId) continue;
-        const agentId = childRow?.agentId ?? child.agentId;
-        if (agentId === null) continue;
-        await deleteOne(
-          deps,
-          {
-            sessionId: child.sessionId,
-            projectId: row.projectId,
-            agentId,
-            // A child with no row was created when its pointer was recorded.
-            createdAt: childRow?.createdAt ?? child.spawnedAt,
-          },
-          onDeleted,
-          visited,
-          depth + 1,
-          skipped,
-        );
+        await deleteOne(deps, next, onDeleted, visited, depth + 1, skipped);
       }
     }
     // The session-level scratchpad (model temp files, attachments, whatever its commands wrote)
