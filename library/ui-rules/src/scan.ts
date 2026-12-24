@@ -89,7 +89,7 @@ const tagAt = (source: Source, at: number) =>
 /** What a page computes shows as a dot run, not as the character that stands for it. */
 const shown = (text: string) => text.replaceAll(/\u0000+/g, "…");
 
-interface Allowance {
+export interface Allowance {
   readonly rules: readonly string[];
   readonly reason: string;
   readonly line: number;
@@ -102,7 +102,7 @@ interface Allowance {
 const TABLE = /^\s*(?:export\s+)?const\s+[\w$]+[^=]*=\s*(?:Object\.freeze\()?[[{]\s*$/;
 const STYLE_RULE = /^[^{}]*\{\s*$/;
 
-function allowances(source: Source): Allowance[] {
+export function allowances(source: Source): Allowance[] {
   const lines = source.text.split("\n");
   return source.comments.flatMap((comment, index) => {
     const from = source.line(comment.at);
@@ -156,7 +156,7 @@ function allowances(source: Source): Allowance[] {
 }
 
 /** Letters enough to be a reason rather than a mark: `ok`, `todo` and `x` are not. */
-const isReason = (text: string) =>
+export const isReason = (text: string) =>
   (text.match(/[\p{L}\p{N}]/gu) ?? []).length >= (/\p{Script=Han}/u.test(text) ? 4 : 10);
 
 /** What `read` gives, or null where the file is nested deeper than this program can follow. */
@@ -296,7 +296,12 @@ export function scan(files: readonly ScanFile[], options: ScanOptions): ScanResu
     }
     for (const { rules: named, reason, line } of allowed)
       for (const id of named)
-        if ((options.rules?.includes(id) ?? true) && !met.has(`${line} ${id}`))
+        // What is excused from the count of what is made by hand (./kit-use) is that count's business.
+        if (
+          !id.startsWith("hand-") &&
+          (options.rules?.includes(id) ?? true) &&
+          !met.has(`${line} ${id}`)
+        )
           unused.push({ rule: id, path: source.path, line, reason });
   }
   findings.sort(worstFirst);
