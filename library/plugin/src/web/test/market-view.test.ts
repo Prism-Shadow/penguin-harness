@@ -110,7 +110,7 @@ const marketShown = () =>
 const marketHeader = () =>
   [...document.querySelectorAll<HTMLElement>('[data-slot="page-header"]')].find(
     (el) => el.closest("[data-market-view]") === null,
-  )!;
+  );
 const menuButton = (name: string) =>
   row(name)!.querySelector<HTMLElement>('[aria-haspopup="menu"]');
 const entry = (label: string) =>
@@ -171,10 +171,11 @@ describe("the market's sub-pages", () => {
     );
     expect(whereIs(router)).toBe("/plugins?view=sources");
     expect(marketShown()).toBe(false);
-    expect(marketHeader().hidden).toBe(true);
+    expect(marketHeader()?.hidden ?? true).toBe(true);
+    await waitFor(() => document.querySelector(".pk-page-header-menu") === null, 40);
     await click(button(en.plugins.backToMarket));
     await waitFor(marketShown, 40);
-    expect(marketHeader().hidden).toBe(false);
+    expect(marketHeader()!.hidden).toBe(false);
     expect(whereIs(router)).toBe("/plugins");
     expect((field(en.plugins.searchPlaceholder) as HTMLInputElement).value).toBe("char");
     expect(row("tidy")).toBeNull();

@@ -378,7 +378,7 @@ export function PluginsPage() {
     <>
       {seen && (
         <Activity mode={view === null ? "visible" : "hidden"}>
-          <Market />
+          <Market shown={view === null} />
         </Activity>
       )}
       {view !== null && <MarketViewPage key={view} view={view} machine={machine} />}
@@ -389,7 +389,8 @@ export function PluginsPage() {
 /**
  * The market's header goes with the market: it hangs in the window's top bar, which the
  * `<Activity>` around the market does not hide. A ref is let go as an Activity hides its content
- * and set again as it shows it, in the same frame.
+ * and set again as it shows it, in the same frame. The hidden market then drops the header, and
+ * with it the "…" menu that was closing.
  */
 function goesWithMarket(header: HTMLElement | null) {
   if (header === null) return;
@@ -400,7 +401,7 @@ function goesWithMarket(header: HTMLElement | null) {
 }
 
 /** The market: tabs, filter bar, plugin list/grid, dialogs. */
-function Market() {
+function Market({ shown }: { shown: boolean }) {
   useDocumentTitle(S.nav.plugins);
   const openView = useOpenMarketView();
   const navigate = useNavigate();
@@ -1910,45 +1911,47 @@ function Market() {
   return (
     <PageFrame>
       <>
-        <PageHeader ref={goesWithMarket} hidden>
-          <PageHeaderContent>
-            <PageHeaderTitle>
-              {S.plugins.pageTitle}
-              <InfoPopover subject={S.plugins.pageTitle}>{S.plugins.pageDesc}</InfoPopover>
-            </PageHeaderTitle>
-          </PageHeaderContent>
-          <PluginsHeaderActions
-            isAdmin={isAdmin}
-            batch={
-              isAdmin && projectId !== null && (batchMode || rows.some(isBatchEligible))
-                ? {
-                    on: batchMode,
-                    onToggle: () =>
-                      setBatchMode((was) => {
-                        if (was) setBatchSelected([]);
-                        return !was;
-                      }),
-                  }
-                : null
-            }
-            machinePicker={
-              otherMachines.length > 0 ? (
-                <MachinePicker
-                  aria-label={S.plugins.viewMachine}
-                  choices={machineChoices}
-                  value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
-                  onChange={(id) => {
-                    if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
-                  }}
-                />
-              ) : null
-            }
-            waiting={waitingRequests}
-            onOpenSources={() => openView("sources")}
-            onOpenRequests={() => openView("requests")}
-            onImport={() => setImportOpen(true)}
-          />
-        </PageHeader>
+        {shown && (
+          <PageHeader ref={goesWithMarket} hidden>
+            <PageHeaderContent>
+              <PageHeaderTitle>
+                {S.plugins.pageTitle}
+                <InfoPopover subject={S.plugins.pageTitle}>{S.plugins.pageDesc}</InfoPopover>
+              </PageHeaderTitle>
+            </PageHeaderContent>
+            <PluginsHeaderActions
+              isAdmin={isAdmin}
+              batch={
+                isAdmin && projectId !== null && (batchMode || rows.some(isBatchEligible))
+                  ? {
+                      on: batchMode,
+                      onToggle: () =>
+                        setBatchMode((was) => {
+                          if (was) setBatchSelected([]);
+                          return !was;
+                        }),
+                    }
+                  : null
+              }
+              machinePicker={
+                otherMachines.length > 0 ? (
+                  <MachinePicker
+                    aria-label={S.plugins.viewMachine}
+                    choices={machineChoices}
+                    value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
+                    onChange={(id) => {
+                      if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
+                    }}
+                  />
+                ) : null
+              }
+              waiting={waitingRequests}
+              onOpenSources={() => openView("sources")}
+              onOpenRequests={() => openView("requests")}
+              onImport={() => setImportOpen(true)}
+            />
+          </PageHeader>
+        )}
         {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
         <div className="flex flex-col gap-3 empty:hidden">
           {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
