@@ -6,7 +6,8 @@
  *   icon, a provider's logo, a theme's swatches, a picture with paint of its own), then the list is
  *   named with its rows.
  * - Given a list of one kind, then nothing is named: a status dot in a grey tile is a line icon's
- *   equal, and a person's picture, a checkbox and a row on its way are no icons.
+ *   equal, a mask's white and black are no paint, and a person's picture, a checkbox and a row on
+ *   its way are no icons.
  * - Given two lists of different kinds, or one inside the other, then each is judged by itself.
  */
 import { afterEach, describe, expect, it } from "vitest";
@@ -45,6 +46,13 @@ describe("a settings list", () => {
     expect(found(list(row("A", LINE), row("B", LINE)))).toEqual([]);
     expect(found(list(row("A", app), row("B", app)))).toEqual([]);
     expect(found(list(row("A", LINE), row("In use", '<span class="size-2"></span>')))).toEqual([]);
+  });
+
+  it("has a line icon where a stroke is cut by a mask, whose white and black are no paint", () => {
+    const cut =
+      '<svg fill="none"><defs><mask id="m"><rect fill="#fff" /><path fill="#000" stroke="#000" />' +
+      '</mask></defs><g mask="url(#m)"><path stroke="currentColor" /></g></svg>';
+    expect(found(list(row("Currency", cut), row("Cost Center", LINE)))).toEqual([]);
   });
 
   it("may have a person's picture, checkboxes and rows on their way", () => {

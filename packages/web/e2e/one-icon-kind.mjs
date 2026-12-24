@@ -28,8 +28,9 @@ export function mixedIconLists() {
     if (media.querySelector('[data-slot="avatar"], [data-slot="skeleton"], [role="checkbox"]')) {
       return null;
     }
-    if (media.matches(DRAWING) || media.querySelector(DRAWING) !== null) return "drawing";
-    return "line";
+    // A mask's white and black say what it cuts away; nobody sees them.
+    const painted = [...media.querySelectorAll(DRAWING)].some((el) => !el.closest("mask"));
+    return painted || media.matches(DRAWING) ? "drawing" : "line";
   };
   return [...document.querySelectorAll(LIST)].flatMap((list) => {
     const rows = [...list.querySelectorAll('[data-slot="item-media"]')]
