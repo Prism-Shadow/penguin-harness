@@ -33,6 +33,8 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
   };
   const day = (name) => form.getByRole("button", { name, exact: true });
   // Another repeat has other fields: the form's top edge stays, and only the lower one moves.
+  // It opens growing, so it is measured once that has ended.
+  await form.evaluate((popup) => Promise.all(popup.getAnimations().map((a) => a.finished)));
   const daily = await form.boundingBox();
   await repeat("工作日");
   await repeat("每周");
