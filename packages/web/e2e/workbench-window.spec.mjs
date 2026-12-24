@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 import { zip } from "./workbench-zip.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -47,7 +48,6 @@ const MANIFEST = {
 const INDEX = `/// <reference no-default-lib="true" />
 /// <reference lib="es2022" />
 import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
-import { moveDock } from "./move-dock.mjs";
 export default {
   modules: { Workbench: { create() { return { api: { main: { async handle() { return { body: null }; } } } }; } } },
 } satisfies WorkbenchPackage;
