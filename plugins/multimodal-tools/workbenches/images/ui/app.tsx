@@ -27,8 +27,8 @@ import { Past } from "./past.js";
 import { Stage } from "./stage.js";
 import { S, lang } from "./strings.js";
 
-/** Narrower than this the history has no room beside the picture and takes its place. */
-const NARROW = 720;
+/** Narrower than this (`md`) the history has no room beside the picture and takes its place. */
+const NARROW = 768;
 /** From here on the history stands beside the picture from the start. */
 const WIDE = 900;
 
@@ -74,7 +74,7 @@ function App() {
   const choose = useCallback((next: Job | null) => {
     setCurrent(next?.id ?? null);
     setOpen(({ turn }) => (next ? reopened(turn + 1, next) : blank(turn + 1)));
-    if (window.innerWidth <= NARROW) setPast(false);
+    if (window.innerWidth < NARROW) setPast(false);
   }, []);
 
   const refreshSetup = useCallback(async () => {
@@ -138,7 +138,8 @@ function App() {
   const send = async ({ prompt, ratio, files }: Sent) => {
     if ((await refreshSetup()).state !== "ready") throw new api.Told(S.noModel);
     const references = await Promise.all(files.map(api.encode));
-    const brief = JSON.stringify([prompt, ratio, files.map((f) => [f.name, f.size])]);
+    const sent = files.map((file) => [file.name, file.size, file.lastModified]);
+    const brief = JSON.stringify([prompt, ratio, sent]);
     if (resend.current?.brief !== brief) resend.current = { brief, id: crypto.randomUUID() };
     const started = await api.startJob({
       id: resend.current.id,
