@@ -115,6 +115,41 @@ describe("a password in the address", () => {
   });
 });
 
+describe("Save", () => {
+  it("sends nothing, and says so, when a password would become another part of the address", async () => {
+    const server = await openPage();
+    await type(field("Proxy address"), "socks5://me:#Other1@10.0.0.2:1080");
+    await click(button("Save"));
+    await settle();
+    expect(server.puts()).toEqual([]);
+    expect(field("Proxy address").getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain("The password goes between");
+    expect(document.documentElement.outerHTML).not.toContain("Other1");
+  });
+
+  it("takes the saved password for a mask that comes back into an emptied box", async () => {
+    const server = await openPage();
+    const box = field("Proxy address");
+    await type(box, "");
+    await type(box, `http://me:${PASSWORD_MASK}@10.0.0.4:3128`);
+    await click(button("Save"));
+    await settle();
+    expect(server.puts()).toEqual([{ proxyUrl: "http://me:secret@10.0.0.4:3128" }]);
+  });
+
+  it("holds the box while it is on its way", async () => {
+    const server = await openPage();
+    const box = field("Proxy address");
+    await type(box, "http://10.0.0.5:3128");
+    server.hold();
+    await click(button("Save"));
+    expect(box.readOnly).toBe(true);
+    await run(() => server.release());
+    await settle();
+    expect(box.readOnly).toBe(false);
+  });
+});
+
 describe("the test", () => {
   it("asks nobody before it is pressed, then says each result at its provider", async () => {
     const server = await openPage();

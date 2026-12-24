@@ -119,7 +119,9 @@ export function useProxySettings() {
     if (settings === null || busy || !address.dirty) return;
     const proxyUrl = wholeAddress(address.draft);
     if (proxyUrl === null || !proxyAddressShape(proxyUrl)) {
-      setAddressError(S.errors.byCode.invalid_proxy_url);
+      setAddressError(
+        proxyUrl === null ? S.settings.proxyLoginMisplaced : S.errors.byCode.invalid_proxy_url,
+      );
       document.getElementById(addressId)?.focus();
       return;
     }
@@ -192,7 +194,8 @@ export function useProxySettings() {
       busy,
       error: addressError ?? undefined,
       type: (text: string) => {
-        address.setDraft((held) => typedAddress(text, held.password));
+        // A mask that comes back into an emptied box (undo, paste) is the saved password's.
+        address.setDraft((held) => typedAddress(text, held.password || address.baseline.password));
         if (addressError !== null) setAddressError(null);
       },
       reset: () => {

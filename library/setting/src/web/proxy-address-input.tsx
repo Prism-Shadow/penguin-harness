@@ -44,6 +44,8 @@ export function ProxyAddressInput({
       value={address.text}
       placeholder={S.settings.proxyAddressPlaceholder}
       disabled={!hydrated}
+      // What Save has sent is what the box holds once it is saved.
+      readOnly={address.busy}
       autoComplete="off"
       spellCheck={false}
       aria-invalid={address.error !== undefined || undefined}

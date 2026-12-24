@@ -27,7 +27,7 @@ describe("a proxy address with a password", () => {
   for (const [address, shown] of [
     ["http://me:secret@10.0.0.2:3128", `http://me:${M}@10.0.0.2:3128`],
     ["me:s@10.0.0.2", `me:${M}@10.0.0.2`],
-    ["socks5://me:p%40ss:w/rd@host:1080", `socks5://me:${M}@host:1080`],
+    ["socks5://me:p%40ss:w%2Frd@host:1080", `socks5://me:${M}@host:1080`],
     ["http://me:p@ss@host", `http://me:${M}@host`],
     ["http://:token@host:80", `http://:${M}@host:80`],
     ["me@corp:$&secret@host", `me@corp:${M}@host`],
@@ -71,8 +71,27 @@ describe("a proxy address with a password", () => {
 
   it("is not saved from where no password can stand", () => {
     const saved = "http://me:secret@host";
-    for (const text of [`http://me${M}@host`, `http://me:${M}`, `://me:${M}@host`, `m e:${M}@host`])
+    for (const text of [
+      `http://me${M}:n@host`,
+      `http://me:${M}@ho••••••st`,
+      `http://me${M}@host`,
+      `http://me:${M}`,
+      `://me:${M}@host`,
+      `m e:${M}@host`,
+    ])
       expect(wholeAddress(typing(saved, text)), text).toBeNull();
+  });
+
+  it("is not saved with a character that ends its part of the address", () => {
+    for (const end of ["#", "/", "?", "\\"]) {
+      for (const scheme of ["socks5://", "http://", ""]) {
+        const typed = typing(`${scheme}me:20${end}secret@host:1080`);
+        expect(wholeAddress(typed), typed.text).toBeNull();
+        const saved = `${scheme}me:secret@host:1080`;
+        expect(wholeAddress(typing(saved, `${scheme}me:${end}${M}@host:1080`)), end).toBeNull();
+        expect(wholeAddress(typing(saved, `${scheme}me${end}:${M}@host:1080`)), end).toBeNull();
+      }
+    }
   });
 
   it("drops a password whose mask was cut into, and takes one typed over it", () => {

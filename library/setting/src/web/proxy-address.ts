@@ -39,14 +39,21 @@ export function typedAddress(text: string, password = ""): TypedAddress {
   return { text: shown, password: shown.includes(PASSWORD_MASK) ? password : "" };
 }
 
+/** What ends the part of an address a name and a password stand in, where it is not written "%23". */
+const ENDS_LOGIN = /[/?#\\]/;
+
 /**
- * The address to save, with its password. Null when the mask stands where no password can: then
- * nothing is sent, rather than a password as part of a name.
+ * The address to save, with its password. Null, so that nothing is sent, when the password would
+ * end up as something else: the mask stands where no password can, or the name or the password has
+ * a character that ends their part of an address (a "#" makes the rest a fragment, which the
+ * server would show in clear).
  */
 export function wholeAddress({ text, password }: TypedAddress): string | null {
-  if (!text.includes("•")) return text;
   const [, before, masked, after] = WITH_PASSWORD.exec(text) ?? [];
-  return masked === PASSWORD_MASK ? [before, password, after].join("") : null;
+  if (before === undefined || after === undefined) return text.includes("•") ? null : text;
+  const name = before.replace(/^\s*[a-z][a-z0-9+.-]*:\/\//i, "");
+  const misplaced = masked !== PASSWORD_MASK || [name, after].some((part) => part.includes("•"));
+  return misplaced || ENDS_LOGIN.test(name + password) ? null : [before, password, after].join("");
 }
 
 function parsed(address: string): URL | null {
