@@ -393,13 +393,12 @@ export class ManagedSession {
     return !this.exited;
   }
   /**
-   * Whether a stop was asked of this session (`kill`/`killHard`) — the host's stop button, a
-   * capacity eviction, an idle reap. The exit that follows is a deliberate stop, never a
-   * crash, and the background completion report says so instead of calling it a failure.
+   * Whether a stop was asked of this session (`kill`/`killHard`) while its command ran — the
+   * host's stop button, a capacity eviction, an idle reap; not the release of one that has
+   * exited. The exit that follows is a deliberate stop, never a crash, and the background
+   * completion report says so instead of calling it a failure.
    */
-  get stopRequested(): boolean {
-    return this.killed;
-  }
+  stopRequested = false;
   /** OS pid of the shell leading the process group; null when the spawn itself failed. */
   get pid(): number | null {
     return typeof this.child.pid === "number" ? this.child.pid : null;
@@ -427,18 +426,21 @@ export class ManagedSession {
       while (!this.exited) {
         const chunk = this.buffer.drain();
         if (chunk) yield chunk;
-        if (signal?.aborted) return;
+        if (signal?.aborted) break;
         const remaining = yieldMs - (Date.now() - start);
         if (remaining <= 0) {
           const tail = this.buffer.drain();
           if (tail) yield tail;
-          return; // Still running -> yield
+          break;
         }
         // Re-check the predicate before sleeping: data that arrives while `yield` is suspended
         // wakes at a point before this wait begins, and would otherwise be missed.
         if (!this.buffer.isEmpty) continue;
         await this.wakeSignal.wait(remaining);
       }
+      // Still running -> yield. Asked last: the process can exit while a chunk is handed over, and
+      // what it printed by then is still to come.
+      if (!this.exited) return;
       // Phase two: already exited (or spawn failed) -> drain the trailing output, with a cap.
       const head = this.buffer.drain();
       if (head) yield head;
@@ -479,6 +481,7 @@ export class ManagedSession {
   kill(): void {
     if (this.killed) return;
     this.killed = true;
+    this.stopRequested = !this.exited;
     this.signalGroup("SIGTERM");
     // Unconditionally escalates to SIGKILL: the foreground has exited but background child
     // processes may still be around; killpg on an already-vanished group is ESRCH (harmless).
@@ -489,6 +492,7 @@ export class ManagedSession {
   /** Synchronous hard kill (process 'exit' fallback: the event loop has already stopped at this point, so timers aren't available). */
   killHard(): void {
     this.killed = true;
+    this.stopRequested ||= !this.exited;
     if (this.killTimer) {
       clearTimeout(this.killTimer);
       this.killTimer = null;

@@ -30,7 +30,11 @@
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { DETACHED_TOOL_NOTE_PREFIX } from "../../interfaces/index.js";
-import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
+import type {
+  BackgroundTaskDoneEvent,
+  EnvironmentServices,
+  ToolDefinitionConfig,
+} from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import {
   DEFAULT_EMPTY_POLL_YIELD_MS,
@@ -40,7 +44,7 @@ import {
 } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil } from "./background/index.js";
-import { armCommandDoneReport } from "./exec-command.js";
+import { armCommandDoneReport, endOfCommand } from "./exec-command.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
 /** Tool name constant. */
@@ -89,7 +93,7 @@ export function createInputCommandTool(
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
-        const pending = withdrawnOutput(session, services) + session.drainPending();
+        const pending = (withdrawReport(session, services)?.output ?? "") + session.drainPending();
         if (pending) yield delta(pending);
         const wasRunning = session.running;
         const exit = session.exit;
@@ -141,17 +145,29 @@ export function createInputCommandTool(
       // launch armed is held while it waits, and dropped when the call returns the exit.
       // Either an interruption or a detach ends the wait; which one fired is read below.
       const release = session.holdExitWatchers();
+      // Of a process that ended before this call, a report may hold what it printed first: what a
+      // child it left behind has printed since is handed over behind that.
+      const over = !session.running;
+      let late = "";
       let sawExit = false;
+      // Whether the model was promised a completion report that this call takes the place of.
+      // Read before the wait as well: another poll that sees the exit drops the report.
+      let owed = session.hasExitReport;
       try {
         for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
-          yield delta(chunk);
+          if (over) late += chunk;
+          else yield delta(chunk);
         }
         sawExit = !signal?.aborted && !session.running;
+        owed ||= session.hasExitReport;
       } finally {
         release(sawExit);
       }
 
-      if (signal?.aborted) return { status: "aborted" };
+      if (signal?.aborted) {
+        if (late) yield delta(late);
+        return { status: "aborted" };
+      }
       if (session.running && detachSignal?.aborted) {
         // Moved to the background by the user mid-poll: nobody is going to poll again, so the
         // exit has to report itself. A process that already carries a report keeps it — a
@@ -173,22 +189,41 @@ export function createInputCommandTool(
         };
       }
       // Already exited: clean up the registry and report the exit status.
-      const reported = withdrawnOutput(session, services);
-      if (reported) yield delta(reported);
+      const withdrawn = withdrawReport(session, services);
+      const rest = (withdrawn?.output ?? "") + late;
+      if (rest) yield delta(rest);
       manager.remove(processId);
       if (session.error) {
         return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
       }
-      return resultForExit(session.exit);
+      const result = resultForExit(session.exit);
+      if (owed || session.report !== null) {
+        // What only the promised report would have said: that somebody stopped the process,
+        // unless it was this call's own interrupt, and that it ended at all when it exited cleanly.
+        const { status, detail } = endOfCommand(session);
+        const interrupted =
+          chars === INTERRUPT &&
+          !over &&
+          !session.stopRequested &&
+          session.exit?.signal === "SIGINT";
+        if (status === "stopped" && !interrupted)
+          result.note = `[process ${processId} was stopped on purpose (${detail}); do not restart it unless you are asked to]`;
+        else if (result.note === undefined)
+          result.note = `[process ${processId} exited (exit code 0)]`;
+      }
+      return result;
     },
   };
 }
 
 /**
- * The output a process's completion report took with it, when the process ended just before this
- * call and the report still waits to be delivered: the call returns the outcome in its place.
- * Empty when no report was sent, or when it has reached the model.
+ * Takes back a process's completion report, when the process ended just before this call and the
+ * report still waits to be delivered: the call returns the outcome in its place, the output the
+ * report took with it included. Null when no report was sent, or when it has reached the model.
  */
-function withdrawnOutput(session: ManagedSession, services?: EnvironmentServices): string {
-  return session.report && services?.withdrawReport?.(session.report) ? session.report.output : "";
+function withdrawReport(
+  session: ManagedSession,
+  services?: EnvironmentServices,
+): BackgroundTaskDoneEvent | null {
+  return session.report && services?.withdrawReport?.(session.report) ? session.report : null;
 }

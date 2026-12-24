@@ -6,6 +6,7 @@
  * texts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1681,7 +1682,9 @@ describe("moving an input_subagent wait to the background", () => {
  * result carries the outcome, and no completion report follows it.
  *
  * - Given a background command that exits while input_command waits on it, the call returns
- *   the exit status and no report arrives.
+ *   the exit status, a clean one spelled out too, and no report arrives. Given one that somebody
+ *   stops meanwhile, the call says what the report would have: stopped on purpose, not to be
+ *   restarted. The model's own Ctrl-C reads as the signal it is, when that is what ended it.
  * - Given a background command still running when the poll's window closes, the report
  *   arrives when it exits later.
  * - Given a background subagent whose round settles while input_subagent waits on it, the
@@ -1689,7 +1692,8 @@ describe("moving an input_subagent wait to the background", () => {
  * - Given a background subagent still running when the poll's window closes, the report
  *   arrives when the round settles later.
  * - Given two polls of the same work at once, one with a short window and one that waits until
- *   the end, the longer call returns the outcome and no report arrives.
+ *   the end, the longer call returns the outcome and no report arrives. Given two that both see
+ *   a clean exit, both name it.
  * - Given a caller that stops waiting after the end happened inside its wait (an interrupted
  *   poll), the report is delivered once, when the caller lets go. Given several such callers,
  *   it is delivered when the last one lets go, and not at all if one of them saw the end.
@@ -1701,8 +1705,9 @@ describe("moving an input_subagent wait to the background", () => {
  *   over the first one's answer, the poll returns the first round and the second is reported.
  * - Given a next round that starts the moment the round a poll waits on has ended, the poll
  *   returns the round it waited on, and the next one is reported.
- * - Given a round still running when the window closes, which ends while the call hands over what
- *   there was so far, it is reported.
+ * - Given work still running when the window closes, which ends while the call hands over what
+ *   there was so far, a subagent's round is reported, and a command's last output and exit are
+ *   in the call's result.
  * - Given a round that ends without an answer, its report carries none of an earlier round's, and
  *   a poll that shows the earlier answer says so.
  * - Given a round that ends while the message that started it, or steered it, hands over its
@@ -1728,10 +1733,49 @@ describe("a poll that sees the end is the only delivery", () => {
       yield_time_ms: 5000,
     });
     expect(polled.status).toBe("completed");
-    expect(polled.output).toContain("finished");
-    expect(polled.output).not.toContain("still running");
+    // Said outright: a clean exit has no note of its own, and the promised message will not come.
+    expect(polled.output).toBe(`finished\n[process ${id} exited (exit code 0)]`);
+    // Nothing was promised for a command that merely outlived its window: a clean exit adds no note.
+    const outlived = await runTool(env, "exec_command", {
+      cmd: "sleep 0.5; printf finished",
+      yield_time_ms: 250,
+    });
+    const last = await runTool(env, "input_command", {
+      process_id: extractProcessId(outlived.output),
+      yield_time_ms: 5000,
+    });
+    expect(last.output).toBe("finished");
     await new Promise((r) => setTimeout(r, 300));
     expect(events).toHaveLength(0);
+  });
+
+  it("a poll of a background command that somebody stops says it was on purpose", async () => {
+    const { env, dir } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const launch = async (cmd = "sleep 30") =>
+      extractProcessId(
+        (await runTool(env, "exec_command", { cmd, run_in_background: true })).output,
+      );
+    const id = await launch();
+    const polling = runTool(env, "input_command", { process_id: id, yield_time_ms: 5000 });
+    await new Promise((r) => setTimeout(r, 50));
+    env.killBackgroundCommand(id);
+    expect((await polling).output).toBe(
+      `[process ${id} was stopped on purpose (stopped by SIGTERM); do not restart it unless you are asked to]`,
+    );
+    const interrupt = (process_id: string) =>
+      runTool(env, "input_command", { process_id, chars: "\u0003", yield_time_ms: 5000 });
+    expect((await interrupt(await launch())).output).toBe("[terminated by signal SIGINT]");
+    // An interrupt that the command ignores is not what stopped it.
+    const deaf = await launch("trap '' INT; touch deaf; while :; do sleep 0.02; done");
+    await waitFor(() => existsSync(path.join(dir, "deaf")));
+    const interrupting = interrupt(deaf);
+    await new Promise((r) => setTimeout(r, 50));
+    env.killBackgroundCommand(deaf);
+    expect((await interrupting).output).toContain("was stopped on purpose");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toEqual([]);
   });
 
   it("a background command still running after a poll reports when it exits", async () => {
@@ -1818,6 +1862,12 @@ describe("a poll that sees the end is the only delivery", () => {
     ]);
     expect(short.output).toContain(`still running with process_id ${id}`);
     expect(long.output).toContain("finished");
+    const next = extractProcessId(
+      (await runTool(env, "exec_command", { cmd: "sleep 0.3", run_in_background: true })).output,
+    );
+    const poll = () => runTool(env, "input_command", { process_id: next, yield_time_ms: 5000 });
+    for (const { output } of await Promise.all([poll(), poll()]))
+      expect(output).toBe(`[process ${next} exited (exit code 0)]`);
     await new Promise((r) => setTimeout(r, 50));
     expect(events).toHaveLength(0);
   });
@@ -1927,26 +1977,43 @@ describe("a poll that sees the end is the only delivery", () => {
   }
 
   it("a poll of a command that has just ended returns its output and withdraws the waiting report", async () => {
-    const { env } = await makeEnv();
+    const { env, dir } = await makeEnv();
     const { queue, backgroundDone, withdrawReport } = reportQueue();
     env.setBackgroundTaskListener(backgroundDone, withdrawReport);
-    const poll = async (deliver: boolean) => {
+    const poll = async (deliver: boolean, code: number) => {
+      const [go, late] = [`go${code}`, `late${code}`];
       const launched = await runTool(env, "exec_command", {
-        cmd: "printf finished; exit 3",
+        cmd:
+          `(until [ -e ${go} ]; do sleep 0.02; done; printf ', then this'; touch ${late}) & ` +
+          `printf finished; exit ${code}`,
         run_in_background: true,
       });
       await waitFor(() => queue.length === 1);
+      // The child it left behind prints after the report has gone out.
+      await writeFile(path.join(dir, go), "");
+      await waitFor(() => existsSync(path.join(dir, late)));
+      await new Promise((r) => setTimeout(r, 50));
       if (deliver) queue.splice(0);
       return runTool(env, "input_command", { process_id: extractProcessId(launched.output) });
     };
-    const polled = await poll(false);
-    expect(polled.output).toContain("finished");
-    expect(polled.output).toContain("[exit code: 3]");
+    const polled = await poll(false, 0);
+    expect(polled.output).toContain("finished, then this");
+    expect(polled.output).toContain("exited (exit code 0)]");
     expect(queue).toEqual([]);
     // Delivered already: the poll says how it ended, and nothing is repeated.
-    const later = await poll(true);
+    const later = await poll(true, 3);
     expect(later.output).not.toContain("finished");
     expect(later.output).toContain("[exit code: 3]");
+    // Two polls of one that has ended: the first has the output, and both name the exit.
+    const { output } = await runTool(env, "exec_command", {
+      cmd: "printf finished",
+      run_in_background: true,
+    });
+    await waitFor(() => queue.length === 1);
+    const both = () => runTool(env, "input_command", { process_id: extractProcessId(output) });
+    const said = (await Promise.all([both(), both()])).map((r) => r.output);
+    expect(said[0]).toMatch(/^finished\n\[process .* exited \(exit code 0\)\]$/);
+    expect(said[1]).toMatch(/^\[process .* exited \(exit code 0\)\]$/);
   });
 
   it("a poll of a subagent that has just ended withdraws the report of the round it returns, and no other", async () => {
@@ -2153,6 +2220,45 @@ describe("a poll that sees the end is the only delivery", () => {
     const { note } = await drive(input, call, { ...CTX, detachSignal });
     expect(note).toBe(`[abort issued; the current run of subagent_id ${id} is still stopping]`);
     await end("first");
+    expect(queue).toEqual([]);
+  });
+
+  it("a command that ends while a poll hands over its last chunk still gives the poll everything it printed", async () => {
+    const { env, dir } = await makeEnv();
+    const { queue, backgroundDone, withdrawReport } = reportQueue();
+    env.setBackgroundTaskListener(backgroundDone, withdrawReport);
+    const [file, once] = [(name: string) => path.join(dir, name), "do sleep 0.02; done"];
+    const launched = await runTool(env, "exec_command", {
+      cmd:
+        `echo one; touch one; until [ -e go2 ]; ${once}; echo two; touch two; ` +
+        `until [ -e go3 ]; ${once}; echo verdict; exit 3`,
+      run_in_background: true,
+    });
+    const id = extractProcessId(launched.output);
+    await waitFor(() => existsSync(file("one")));
+    const began = Date.now();
+    let output = "";
+    for await (const msg of env.executeTool({
+      toolCall: toolCall({
+        name: "input_command",
+        arguments: JSON.stringify({ process_id: id, yield_time_ms: 250 }),
+        toolCallId: "call_held",
+      }),
+    })) {
+      const p = msg.payload as { type?: string; output?: string };
+      if (p.type === "tool_call_output") output = p.output ?? "";
+      else if (p.output?.endsWith("one\n")) {
+        // Held past the end of the window, with more printed meanwhile: that is the last chunk.
+        await writeFile(file("go2"), "");
+        await waitFor(() => existsSync(file("two")) && Date.now() - began > 300);
+      } else if (p.output === "two\n") {
+        // The command ends while that one is handed over.
+        await writeFile(file("go3"), "");
+        await waitFor(() => env.listBackgroundCommands().every((c) => !c.running));
+      }
+    }
+    expect(output).toContain("one\ntwo\nverdict\n");
+    expect(output).toContain("[exit code: 3]");
     expect(queue).toEqual([]);
   });
 });

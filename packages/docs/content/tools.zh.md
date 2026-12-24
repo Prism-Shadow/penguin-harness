@@ -155,7 +155,7 @@ exec_command(cmd)
      input_command(process_id, kill: true) ──► SIGTERM the process group (SIGKILL after a grace period)
 ```
 
-正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
+正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。如果一次轮询代替了[完成回报](#后台完成回报)，它还会写明原本只有回报才会说的事：进程已正常退出（`exited (exit code 0)`），免得模型继续等一条不会再来的消息；或者进程是被主动停掉的（`was stopped on purpose`；这次轮询自己发送的 Ctrl-C 除外），免得模型又把它启动起来。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
 
 工具参数（显式键）：
 
