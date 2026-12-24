@@ -63,7 +63,7 @@ export function SystemAgentOverview({
         <SettingsLinkRow
           icon={AppWindowIcon}
           label={S.agentPlugins.subPages.workbenches}
-          value={S.agent.systemAppCount(apps)}
+          value={T.appsHint(apps)}
           to={partPath("workbenches")}
           chevron
         />

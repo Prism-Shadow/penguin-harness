@@ -2971,6 +2971,7 @@ export const en: Strings = {
         ]
           .filter(Boolean)
           .join(", "),
+      appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
       /** The two rows in a card too narrow for the whole of it. */
       pluginsShort: (p: number, u: number): string =>
         `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,

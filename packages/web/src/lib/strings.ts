@@ -3192,6 +3192,7 @@ export const zh = {
         ]
           .filter(Boolean)
           .join("、"),
+      appsHint: (n: number): string => `${n} 个系统应用`,
       /** The two rows in a card too narrow for the whole of it. */
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
