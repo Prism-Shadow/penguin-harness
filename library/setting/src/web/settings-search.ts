@@ -781,13 +781,41 @@ export function searchSettings(
       .filter((hit) => hit.score > 0);
     if (found.length > 0) break;
   }
-  return found
+  return withoutOldNames(found)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map(({ row }) => {
       const label = namesOf(row)[lang];
       const where = whereOf(row, lang, context.viewer.isAdmin);
       return { row, label, to: addressOf(row, returnPath), ...(where === label ? {} : { where }) };
     });
+}
+
+/**
+ * An old page's name is for who still looks for it: where the page that has its settings now is
+ * found too, that one says it all.
+ */
+function withoutOldNames<T extends { row: SearchRow }>(found: T[]): T[] {
+  if (!NEW_SETTINGS) return found;
+  const pages = new Set(
+    found
+      .filter(({ row }) => isPageRow(row) && isSettingsPage(row.category))
+      .map((hit) => hit.row.category),
+  );
+  return found.filter(({ row }) => {
+    if (!isPageRow(row) || isSettingsPage(row.category)) return true;
+    const place = placeOf(row);
+    return "outside" in place || !pages.has(place.category);
+  });
+}
+
+/** Whether a row is a page of Settings itself, by its present or its old name. */
+const isPageRow = (row: SearchRow): boolean => row.id.startsWith("category-");
+
+/** The icon of the page a row is on, by its registry name (settings-kit.tsx). */
+export function iconOf(row: SearchRow): string {
+  if (row.outside !== undefined) return "appWindow";
+  const place = placeOf(row);
+  return row.icon ?? ("outside" in place ? row.category : place.category);
 }
 
 /** Whether this viewer has the page a row is on. */

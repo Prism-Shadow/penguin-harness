@@ -292,6 +292,7 @@ export function useDefaultModelRows({
       onClear?: () => void;
       /** What the picker reads while nothing is chosen (the default: 「未指定」). */
       emptyLabel?: string;
+      emptyModel?: ModelInfo;
       clearLabel?: string;
       /** Something serves the row while nothing is chosen: the picker shows even with no candidate. */
       covered?: boolean;
@@ -311,6 +312,7 @@ export function useDefaultModelRows({
               models={choices}
               value={value ?? null}
               emptyLabel={options.emptyLabel ?? S.voice.unbound}
+              {...(options.emptyModel !== undefined ? { emptyModel: options.emptyModel } : {})}
               disabled={busy}
               onChange={onPick}
               onOpenModels={onOpenModels}
@@ -341,6 +343,7 @@ export function useDefaultModelRows({
         ...(follows && defaultChat
           ? {
               emptyLabel: S.defaultModels.followsDefault(modelLabel(defaultChat)),
+              emptyModel: defaultChat,
               clearLabel: S.defaultModels.followDefault,
               covered: true,
             }

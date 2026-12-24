@@ -5369,7 +5369,7 @@ export const en: Strings = {
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
-      greeting: "What's next?",
+      tagline: "Create your first self-evolving Harness OS.",
       thisMachine: "This machine",
       machine: "Machine",
       machinePill: (machine: string) => `${machine}, choose machine`,
@@ -6201,7 +6201,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
-    emptyGreeting: "Start a new conversation",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP connect",
     mcpServerList: (servers: string[]): string => servers.join(", "),

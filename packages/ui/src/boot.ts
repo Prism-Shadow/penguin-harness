@@ -208,8 +208,8 @@ export interface ThemePaint {
   fonts: OwnFonts;
 }
 const PAINT_NAME = /^--ui-[a-z0-9-]{1,40}$/;
-/** A colour or a length and nothing else: no function, no address. */
-const PAINT_VALUE = /^(?:#[0-9a-f]{6}|\d{1,3}(?:\.\d{1,4})?rem)$/;
+/** A colour, see-through or not, or a length and nothing else: no function, no address. */
+const PAINT_VALUE = /^(?:#[0-9a-f]{6}(?:[0-9a-f]{2})?|\d{1,3}(?:\.\d{1,4})?rem)$/;
 
 /** Sets one mode's values on the root, and takes away those of the mode or the theme before. */
 export function applyThemePaint(root: HTMLElement, values: Readonly<Record<string, string>>): void {
