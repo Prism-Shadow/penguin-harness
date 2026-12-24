@@ -85,9 +85,13 @@ function Servers() {
                 <ItemDescription>
                   {strings.pairedBy(server.user.displayName ?? server.user.userId)}
                 </ItemDescription>
-                {isUpdateAvailable(extensionVersion, server.serverVersion) && (
-                  <ItemDescription>{strings.updateAvailable(server.serverVersion)}</ItemDescription>
-                )}
+                {/* A connection that ended over the versions says so itself. */}
+                {paired.status[server.origin]?.status !== "protocol_mismatch" &&
+                  isUpdateAvailable(extensionVersion, server.serverVersion) && (
+                    <ItemDescription>
+                      {strings.updateAvailable(server.serverVersion)}
+                    </ItemDescription>
+                  )}
               </>
             }
             actions={
