@@ -194,16 +194,25 @@ export function PageArea({
     wasWhole.current = wholePage;
     const slot = left && document.getElementById(slotDomId(left));
     if (!slot) return;
-    // The page was alone on screen: a message box that has the keyboard by now took it on arriving.
-    const holder = document.activeElement;
-    if (slot.contains(holder) || holder?.closest('[role="dialog"]')) return;
     const before = heldBefore.current;
     heldBefore.current = null;
-    if (before instanceof HTMLElement && slot.contains(before))
-      before.focus({ preventScroll: true });
-    if (slot.contains(document.activeElement)) return;
-    slot.tabIndex = -1;
-    slot.focus({ preventScroll: true });
+    let frame = 0;
+    /** `tries` frames for a panel that is laid out only after the shell is back: its page takes no
+     * focus until then. */
+    const giveBack = (tries: number) => {
+      // The page was alone on screen: a message box that has the keyboard by now took it on arriving.
+      const holder = document.activeElement;
+      if (slot.contains(holder) || holder?.closest('[role="dialog"]')) return;
+      if (before instanceof HTMLElement && slot.contains(before))
+        before.focus({ preventScroll: true });
+      if (slot.contains(document.activeElement)) return;
+      slot.tabIndex = -1;
+      slot.focus({ preventScroll: true });
+      if (document.activeElement !== slot && tries > 0)
+        frame = requestAnimationFrame(() => giveBack(tries - 1));
+    };
+    giveBack(10);
+    return () => cancelAnimationFrame(frame);
   }, [wholePage]);
   // An app's window offers its own way out in the palette (app-center-window.tsx).
   usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));
