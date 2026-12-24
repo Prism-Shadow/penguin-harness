@@ -17,6 +17,7 @@
  *   taken out: the next message can begin with the same ones.
  * - Given a page whose first read of the account comes late, it does not go back behind what
  *   another window of the browser has seen since.
+ * - Given an older copy of the account was put back, the words here reach it with the next edit.
  * - Given an account out of reach, a message waits for it only so long, and names its save.
  *
  * And a box on screen (box-draft.ts):
@@ -52,6 +53,7 @@ const CACHE = "penguin.chatDraft.session.ann.s1";
 describe("the drafts of a browser and the account's", () => {
   let store: MemoryStorage;
   let account: ReturnType<typeof accountDrafts>;
+  let rows: Rows;
   let isAway: boolean;
   /** Messages the server took, by their keys. */
   let taken: Set<string>;
@@ -84,7 +86,7 @@ describe("the drafts of a browser and the account's", () => {
     isAway = false;
     taken = new Set();
     before = () => undefined;
-    const rows = new Rows();
+    rows = new Rows();
     const change = (_user: string, work: (rows: DraftRows) => unknown) => work(rows);
     account = accountDrafts({ change } as unknown as UserDraftsStore, () => {});
     store = stubLocalStorage(memoryStorage({ [draftsImportedKey("ann")]: "1" }));
@@ -219,6 +221,22 @@ describe("the drafts of a browser and the account's", () => {
     await reload();
     expect(cached()).toMatchObject({ text: "w1 w2" });
     expect(held()).toMatchObject({ [KEY]: { text: "w1 w2" } });
+  });
+
+  it("joins an account that went back to an earlier day, instead of waiting for it for ever", async () => {
+    await reload();
+    type("w1");
+    await flushAccountSync();
+    const putBack = rows.copy();
+    for (const text of ["w1 w2", "w1 w2 w3"]) {
+      type(text);
+      await flushAccountSync();
+    }
+    putBack();
+    type("w1 w2 w3 w4");
+    await flushAccountSync();
+    await vi.advanceTimersByTimeAsync(5 * DRAFT_FLUSH_MS);
+    expect(held()).toMatchObject({ [KEY]: { text: "w1 w2 w3 w4" } });
   });
 
   it("lets a message go when the account can't be reached", async () => {

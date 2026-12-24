@@ -23,4 +23,14 @@ export class Rows implements DraftRows {
   states = () => [...this.known].map(([key, state]) => ({ key, ...state }));
   putState = (key: string, state: DraftStateRow) => void this.known.set(key, state);
   removeState = (key: string) => void this.known.delete(key);
+  /** Remembers everything as it is now; what it returns puts that back. */
+  copy(): () => void {
+    const all: Map<string, unknown>[] = [this.tables.drafts, this.tables.parked, this.known];
+    const kept = all.map((map) => [...map]);
+    return () =>
+      all.forEach((map, i) => {
+        map.clear();
+        for (const [key, value] of kept[i]!) map.set(key, value);
+      });
+  }
 }

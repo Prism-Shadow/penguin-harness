@@ -421,11 +421,17 @@ export class DraftSync {
     };
     const { saved } = await api.patchDrafts({ browser, saves }).catch(refuse);
     if (this.isStopped) return;
-    for (const { key, draft, try: name } of saves) {
+    for (const { key, draft, at, try: name } of saves) {
       const answer = saved[key];
       const last = this.seen(key)?.try;
       const isAwaited = [last, ...(last?.earlier ?? [])].some((one) => one?.name === name);
       if (answer === undefined || !isAwaited) continue;
+      // An account behind the state this save began at is an older copy put back: nobody can say
+      // where its words and those here began.
+      if (at?.chain === answer.state.chain && answer.state.number < at.number) {
+        const { was: _was, ...seen } = this.seen(key)!;
+        this.see(key, { ...seen, at: null });
+      }
       this.take(key, answer.isTaken ? draft : (answer.draft ?? null), answer.state, name);
       const refusals = answer.isTaken ? 0 : (this.refusals.get(key) ?? 0) + 1;
       this.refusals.set(key, refusals);
