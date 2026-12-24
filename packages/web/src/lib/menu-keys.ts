@@ -51,6 +51,8 @@ export const MENU_KEY = {
   download: "d",
   usage: "u",
   history: "h",
+  /** Hands the making of it to an AI, in the menu of the ways to make a thing. */
+  withAi: "a",
   /** Asks an AI to repair it. */
   fix: "f",
   /** Reports its error. */

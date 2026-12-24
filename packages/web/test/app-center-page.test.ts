@@ -9,7 +9,7 @@
  *   on its hue; the default drawing for the app's id when it names none, names an id Lucide lacks,
  *   or names an image (the earlier form), which no tile draws.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
- *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
+ *   "Open full screen" in the tile's menu opens the full page with the way back to the app's window.
  * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
  *   reach, and its tile says it is running; a click on that tile brings back the
  *   same frame rather than a new one. Close ends the app: its frame is gone and its tile plain,
@@ -65,6 +65,7 @@ import {
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, menuItem, run, settle, type, unmountAll } from "./helpers/dom";
+import { carry, layRow, letGo, take } from "./helpers/drag";
 import { hint } from "./helpers/kit-dom";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
@@ -267,32 +268,13 @@ async function pressEscape(): Promise<void> {
   await settle();
 }
 
-/** A drag event: jsdom has no DragEvent, and React reads only the type, the point and the data. */
-function dragEvent(kind: string, clientX = 0): Event {
-  const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      setData() {},
-      types: ["application/x-penguin-app-center-tile"],
-      effectAllowed: "",
-      dropEffect: "",
-    },
-  });
-  return event;
-}
-
-/** Drags `from` over `to` and drops it at `x`, on a tile 100 px wide starting at 0. */
+/** Drags `from` over `to` and drops it at `x` of it, on tiles 100 px wide in one row. */
 async function drag(from: Element, to: HTMLElement, x: number): Promise<void> {
-  to.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 100 }) as DOMRect;
-  await act(async () => {
-    from.dispatchEvent(dragEvent("dragstart"));
-  });
-  await act(async () => {
-    to.dispatchEvent(dragEvent("dragover", x));
-    to.dispatchEvent(dragEvent("drop", x));
-    from.dispatchEvent(dragEvent("dragend"));
-  });
-  await settle();
+  const tiles = [...from.parentElement!.children];
+  layRow(tiles);
+  await take(from);
+  await carry(to, tiles.indexOf(to) * 112 + x);
+  await letGo();
 }
 
 /** The new-folder dialog's checkbox for the app titled `title`. */
@@ -308,15 +290,9 @@ const checkedApps = () =>
 
 /** Drags an app of the open folder out onto the home grid. */
 async function dragOut(id: string): Promise<void> {
-  const home = grid()!;
-  await act(async () => {
-    item(id).dispatchEvent(dragEvent("dragstart"));
-  });
-  await act(async () => {
-    home.dispatchEvent(dragEvent("dragover", 5));
-    home.dispatchEvent(dragEvent("drop", 5));
-  });
-  await settle();
+  await take(item(id));
+  await carry(grid()!, 60);
+  await letGo();
 }
 
 const news = (event: string) =>
@@ -525,12 +501,14 @@ it("ends the apps of a Project when the viewer switches to another", async () =>
   expect(frame.isConnected).toBe(false);
 });
 
-it("opens an app full screen from its menu, carrying the way back to the App Center", async () => {
+it("opens an app full screen from its menu, carrying the way back to its window", async () => {
   const { router } = await open([workbench("board", { appCenter: { show: true, tab: "main" } })]);
   await rightClick(tileButton(key("board")));
   await click(menuItem(en.appCenter.menu.openFullScreen));
   expect(whereIs(router)).toBe(`/app/${PROJECT_ID}/${AGENT_ID}/board/main`);
-  expect(router.state.location.state).toEqual({ returnTo: "/apps" });
+  expect(router.state.location.state).toEqual({
+    returnTo: `/apps?app=${encodeURIComponent(key("board"))}`,
+  });
 });
 
 it("opens the Agent's Workbenches sub-page from a tile's View in agent settings", async () => {
