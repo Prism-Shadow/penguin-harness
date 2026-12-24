@@ -319,7 +319,7 @@ describe("the better result", () => {
     if (what === "stops the run") {
       upToHandover(chat);
       chat.send("Stop the evolution");
-      expect(chat.run("stop")).toContain("you are called with the report");
+      expect(chat.run("stop")).toContain("comes with the next message");
       chat.endTurn("");
     } else chat.evolve(TASK, { ...BETTER, act: ({ kind, lesson }) => kind === "work" && !!lesson });
     const report = chat.report();
@@ -863,14 +863,20 @@ describe("a result that can be run", () => {
     command: "node calc.mjs",
     stdin: [String(n)],
     expect: [{ what: "the result", value }],
+    hard: "limit",
     because: "from ten on four times it",
   });
-  /** What four authors write between them: small numbers and ones from ten on, some in every hand. */
+  /**
+   * What two authors of open trials and four of sealed ones write between them: small numbers and
+   * ones from ten on, some in every hand.
+   */
   const authors = (from = 0) => {
     const small = Array.from({ length: 38 }, (_, i) => (i + 1) / 4 + from / 1024);
-    const large = Array.from({ length: 50 }, (_, i) => i + 10 + from);
-    return [0, 1, 2, 3].map((a) =>
-      [...small, ...large].filter((_, i) => i % 4 === a).map((n) => trial(n)),
+    const large = Array.from({ length: 74 }, (_, i) => i + 10 + from);
+    return [0, 1, 2, 3, 4, 5].map((a) =>
+      [...small, ...large]
+        .filter((_, i) => i % 6 === a)
+        .map((n, i) => ({ ...trial(n), hard: ["several", "later", "limit"][i % 3] })),
     );
   };
   const program = (small: string) => ({
@@ -901,7 +907,7 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
     expect(prop(report, "outcome")).toBe("improved");
     expect(total(report)).toHaveLength(2);
     expect(above(report)).toMatch(
-      /on 60 tests kept back until the end it gets 3\d right that the first got wrong, and 0 wrong/,
+      /on 74 new test inputs it gets \d\d right that the first got wrong, and 0 wrong/,
     );
     // The start, the first result, its score, the better result, what became of the version.
     expect(chat.said).toHaveLength(5);
@@ -943,12 +949,63 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
       },
     });
     const sets = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
-    const sealed = json(sets, "held.json").trials.map((t: Trial) => t.stdin[0]);
-    expect(open).toHaveLength(28);
-    expect(sealed).toHaveLength(60);
+    const sealed = json(sets, "held-2.json").trials.map((t: Trial) => t.stdin[0]);
+    expect(open).toHaveLength(38);
+    expect(sealed).toHaveLength(74);
     expect(open.filter((n) => sealed.includes(n))).toEqual([]);
     expect(seen.length).toBeGreaterThan(10);
     expect(seen.join("\n")).not.toMatch(/from ten on four times it|"stdin"/);
+  });
+
+  /** The same task with the number in a sentence. */
+  const inWords: Partial<Script> = {
+    files: (kind) => ({
+      "calc.mjs": program(kind === "work" ? "true" : "n < 10")["calc.mjs"].replace(
+        'fs.readFileSync(0, "utf8")',
+        'fs.readFileSync(0, "utf8").match(/[\\d.]+/)[0]',
+      ),
+    }),
+    solve: ([line]) => right(Number(line!.match(/[\d.]+/)![0])),
+  };
+  const said = (line: string): Trial => ({
+    ...trial(Number(line.match(/\d+/)![0])),
+    stdin: [line],
+  });
+
+  it("is not confirmed on a test that nearly repeats one it was improved on", () => {
+    const sets = authors();
+    sets[0]!.push(said("We bought 12 chairs for the big room last week"));
+    sets[2]!.push(said("We bought 15 chairs for the big room last week"));
+    sets[3]!.push(said("How much would it be if my sister came along with 16"));
+    const { chat } = evolve({ ...inWords, trials: sets });
+    const run = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
+    const sealed = json(run, "held-2.json").trials.map((t: Trial) => t.stdin[0]);
+    expect(sealed).toContain("How much would it be if my sister came along with 16");
+    expect(sealed.join("\n")).not.toContain("big room");
+  });
+
+  it("is not tried on a set whose inputs are nearly one sentence: its author is asked once more, then another", () => {
+    const told: string[] = [];
+    const { chat, report } = evolve({
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "trials" || told.length > 0) return;
+        const trials = authors()[0]!.map(({ hard }, i) => ({
+          ...said(`We need ${i + 10} chairs for the big room`),
+          hard,
+        }));
+        fs.writeFileSync(path.join(dir, "trials.json"), JSON.stringify({ trials }));
+        told.push(cast.check(dir).text, cast.check(dir).text);
+        return true;
+      },
+    });
+    expect(told[0]).toContain("too much alike");
+    expect(told[1]).toMatch(/^OK/);
+    const steps = chat.current().jobs.map((j: { step: string }) => j.step);
+    expect(steps).toContain("trials-3");
+    expect(steps).not.toContain("trials-4");
+    const run = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
+    expect(JSON.stringify(json(run, "trials.json"))).not.toContain("big room");
+    expect(prop(report, "outcome")).toBe("improved");
   });
 
   it("goes back to its author when it gets something wrong that the first got right, and says what", () => {
@@ -994,9 +1051,9 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
     });
     const { confirmations } = chat.current().cases[0];
     expect(confirmations.map((c: { passed: boolean }) => c.passed)).toEqual([false, true]);
-    expect(confirmations[0].tally).toMatchObject({ won: 0, of: 60 });
-    expect(open[1]).toHaveLength(88);
-    expect(chat.heard).toMatch(/On 60 tests nobody had seen, the improved result got 0 right/);
+    expect(confirmations[0].tally).toMatchObject({ won: 0, of: 74 });
+    expect(open[1]).toHaveLength(112);
+    expect(chat.heard).toMatch(/On 74 new test inputs the improved result got 0 right/);
     expect(prop(report, "rejected")[0].reason).toContain("too few for a gain");
     expect(prop(report, "outcome")).toBe("improved");
   });
@@ -1006,7 +1063,6 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
   };
 
   it("is no gain where too few tests are agreed on to tell it from chance", () => {
-    // A third author's trials and a fourth's are doubtful to everybody else.
     const doubtful = (n: number) => n % 1 === 0 && n % 5 !== 0;
     const { chat, report } = evolve({
       solve: ([line]) => (doubtful(Number(line)) ? null : right(Number(line))),
@@ -1040,7 +1096,7 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
   it("is worth the share of tests it passes, whatever the judges think, and that is most of its points", () => {
     const { report } = evolve();
     const { passed, total: all } = prop(report, "trials");
-    expect(all).toBe(60);
+    expect(all).toBe(74);
     expect(row(report, "Amount")).toMatchObject({ max: 42, measured: true });
     expect(row(report, "Amount").values[0]).toBeCloseTo((42 * passed[0]) / all, 1);
     expect(marks(report)).toEqual({
@@ -1051,7 +1107,7 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
       "Next step": "judged",
       Risk: "judged",
     });
-    expect(details(report)).toMatch(/run with test inputs[^]*: Amount\./);
+    expect(details(report)).toMatch(/run on test inputs[^]*: Amount\./);
   });
 
   it("is handed over with what it passes when the user stops before the gain is confirmed", () => {
@@ -1063,7 +1119,7 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
     chat.stopAll();
     chat.endTurn("Stopped.");
     expect(chat.said.at(-1)).toMatch(
-      /improved[^]*it passes 28 of 28 tests, the first one \d+; the gain is not confirmed/,
+      /improved[^]*it passes 38 of 38 tests, the first one \d+; the gain is not confirmed/,
     );
   });
 
@@ -1178,6 +1234,19 @@ console.log("It is " + n * (${small} ? 3 : 4) + ".");
       },
     });
     expect(told).toContain(refusal);
+  });
+
+  it("is not tried on easy input alone", () => {
+    let told = "";
+    evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "trials" || told) return;
+        const trials = authors()[0]!.map(({ hard: _, ...easy }) => easy);
+        fs.writeFileSync(path.join(dir, "trials.json"), JSON.stringify({ trials }));
+        told = stage.check(dir).text;
+      },
+    });
+    expect(told).toContain("Replace easy trials by such ones");
   });
 });
 
@@ -1754,6 +1823,14 @@ describe("the figures of the report", () => {
     expect(chat.current().report_check).toBe("right");
   });
 
+  it("are not asked for again because of a word that came out differently", () => {
+    const { chat, nth } = evolve((text) =>
+      text.replace("worked out step by step", "calculated step by step"),
+    );
+    expect(nth).toBe(2);
+    expect(chat.current().handover.check).toBe("right");
+  });
+
   it("are asked for once more when it changed one, and the run is over with the right ones", () => {
     const { chat, nth } = evolve((text, n) =>
       n === 1 ? text.replace("[67,83]", "[67,99]") : text,
@@ -1896,10 +1973,12 @@ describe("stopping", () => {
   it("leaves nothing to say about the subagents that still end", () => {
     const chat = midway();
     chat.send("Stop the evolution");
-    chat.run("stop");
-    chat.endTurn("Stopped.");
+    expect(chat.run("stop")).toMatch(/one short sentence/);
+    chat.endTurn("I have stopped it.");
+    const told = chat.said.length;
+    expect(chat.said.slice(-2)[0]).toBe("I have stopped it.");
     chat.play(BETTER);
-    expect(chat.said.at(-1)).toBe("Stopped.");
+    expect(chat.said).toHaveLength(told);
   });
 
   it.each([
@@ -1908,7 +1987,7 @@ describe("stopping", () => {
   ])("on the user's word ends the run, with the mode %s", (_, send) => {
     const chat = midway();
     expect(send(chat)).toMatch(/`\S+\/evolve\/evolve stop`/);
-    expect(chat.run("stop")).toContain("not changed");
+    chat.run("stop");
     expect(chat.current().status).toBe("stopped");
   });
 

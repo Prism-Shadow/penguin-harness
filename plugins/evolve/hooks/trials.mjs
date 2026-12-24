@@ -9,17 +9,26 @@ import path from "node:path";
 import { randomId } from "./files.mjs";
 
 /**
- * Who writes the trials of a task. What a gain is confirmed on has to be wide, and one author's
- * trials resemble each other, so the user's own task has four; the task a lesson is tried on two.
+ * Who writes the trials of a task. One author's trials resemble each other, so whoever improves a
+ * result on the `open` ones must not be able to learn from them how the `sealed` ones are put:
+ * those have authors of their own, and more of them. A task a lesson is tried on has `other`.
  */
-export const AUTHORS = { own: { count: 4, asked: 28 }, other: { count: 2, asked: 16 } };
+export const AUTHORS = {
+  open: { count: 2, asked: 18 },
+  sealed: { count: 4, asked: 16 },
+  other: { count: 2, asked: 16 },
+};
 /** An author may hand in a quarter less or half as many again. */
 export const least = (asked) => Math.ceil(asked * 0.75);
 const most = (asked) => Math.round(asked * 1.5);
 /** The fewest agreed trials that say anything; below that the judges judge as they do elsewhere. */
 export const LEAST_AGREED = 12;
-/** How many are open to whoever improves the result; the others stay sealed. */
-const LEAST_OPEN = 20;
+/**
+ * What makes an ordinary input a hard one. Results differ by kind, one better at this and one at
+ * that, so what a set says depends on its mix: every kind has the same share of an author's trials.
+ */
+const HARD = ["several", "later", "limit"];
+const ONE_IN = 4;
 /** Only one trial in so many may have a statement, which somebody has to judge, in place of a value. */
 const ONE_STATEMENT_IN = 8;
 const TIMEOUT_MS = 10_000;
@@ -70,7 +79,7 @@ const inputOf = (t) => ({
 });
 
 /** Reads the `asked` trials of an author; `criteria` are the ones the trials may belong to. */
-export function readTrials(list, criteria, asked) {
+export function readTrials({ trials: list, without }, criteria, asked) {
   const errors = [];
   const runnable = criteria.flatMap((c, i) => (c.run ? [i + 1] : []));
   if (!Array.isArray(list)) return { errors: ["`trials` must be a list"] };
@@ -111,9 +120,18 @@ export function readTrials(list, criteria, asked) {
       ...(expect.length > 0
         ? { expect: expect.map((x) => ({ what: String(x?.what), value: String(x?.value) })) }
         : { statement: String(e.statement ?? "").trim() }),
+      ...(HARD.includes(e.hard) ? { hard: e.hard } : {}),
       because: String(e.because ?? "").trim(),
     };
   });
+  const share = Math.floor(list.length / ONE_IN);
+  const rare = HARD.filter(
+    (kind) => !isText(without?.[kind]) && trials.filter((t) => t.hard === kind).length < share,
+  );
+  if (rare.length > 0)
+    errors.push(
+      `at least ${share} trials each need the \`hard\` value ${rare.join(" and ")}, and there are fewer. Replace easy trials by such ones, and give a value only to a trial that really is of that kind`,
+    );
   const missing = runnable.filter((n) => !trials.some((t) => t.criterion === n - 1));
   if (missing.length > 0) errors.push(`no trial belongs to criterion ${missing.join(", ")}`);
   if (trials.filter((t) => t.statement).length > list.length / ONE_STATEMENT_IN)
@@ -200,9 +218,11 @@ export function settled({ trial, solved }, verdict) {
 export function numbered(trials, before = []) {
   const key = (t) => JSON.stringify([t.command, t.stdin]);
   const seen = new Set(before.map(key));
+  // Some of a set may have been left out, so their number does not say which ids are taken.
+  const last = Math.max(0, ...before.map((t) => Number(t.id.slice(1))));
   return trials
     .filter((t) => !seen.has(key(t)) && seen.add(key(t)))
-    .map((t, i) => ({ id: `t${before.length + i + 1}`, ...t }));
+    .map((t, i) => ({ id: `t${last + i + 1}`, ...t }));
 }
 
 /** The frozen trials of a set, kept with the run and out of every job's folder. */
@@ -210,21 +230,6 @@ export const trialsFile = (runDir, name) => path.join(runDir, "trials", `${name}
 
 /** The trials with a fixed value: a script alone says how they end. */
 export const valued = (trials) => trials.filter((t) => t.expect);
-
-/**
- * A set as the ones that are open and the ones that stay sealed, every criterion and author in
- * both. Sealed are as many as a gain is confirmed on, and only ones with a value.
- */
-export function divide(trials, sealed) {
-  const list = valued(trials).sort((a, b) => a.criterion - b.criterion);
-  const open = Math.min(list.length, Math.max(LEAST_OPEN, list.length - sealed));
-  const isOpen = (i) =>
-    Math.floor(((i + 1) * open) / list.length) > Math.floor((i * open) / list.length);
-  return [
-    [...list.filter((_, i) => isOpen(i)), ...trials.filter((t) => !t.expect)],
-    list.filter((_, i) => !isOpen(i)),
-  ];
-}
 
 /** The criteria with the ids of their trials; one that ends up with none is judged by its checks. */
 export const withTrials = (criteria, trials) =>

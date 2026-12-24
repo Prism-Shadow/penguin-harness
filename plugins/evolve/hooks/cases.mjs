@@ -10,11 +10,10 @@ import { holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
 import { withTop } from "./score.mjs";
 import { hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
-import { SEALED } from "./tally.mjs";
+import { LEAST_SEALED } from "./tally.mjs";
 import {
   agrees,
   AUTHORS,
-  divide,
   LEAST_AGREED,
   numbered,
   settled,
@@ -22,6 +21,7 @@ import {
   valued,
   withTrials,
 } from "./trials.mjs";
+import { balanced, distinct } from "./variety.mjs";
 
 /** The user's task as the first case of a run. */
 export const ownCase = (run) => ({
@@ -183,15 +183,19 @@ function wantSolve(run, step, c, work) {
 
 /**
  * What some authors have written, or null while that goes on. Each writes alone, another works
- * every trial out again, and somebody else settles what is in dispute.
+ * every trial out again, and somebody else settles what is in dispute. For an author whose trials
+ * stay too much alike a further one is asked, as long as the batch has room.
  */
-function batch(run, c, nth, authors, asked) {
+function batch(run, c, nth, { count, asked }) {
   const { criteria } = c;
   const step = (name) => `${c.at}${name}`;
+  const authors = authorsOf(nth, count);
   for (const n of authors) {
     want(run, step(`trials-${n}`), "trials", { criteria, asked }, (dir, check) =>
       trialsBrief({ dir, check, criteria, author: n, asked, ...briefOf(run, c) }),
     );
+    if (resultOf(run, step(`trials-${n}`))?.alike && authors.length < IN_BATCH)
+      authors.push(authors.at(-1) + 1);
   }
   // Each author's trials go on as soon as they are there.
   const written = authors.map((n) => resultOf(run, step(`trials-${n}`))?.trials ?? []);
@@ -217,62 +221,61 @@ function batch(run, c, nth, authors, asked) {
     ],
   };
 }
-/** The numbers of the authors of a batch; four of them share one, however many there are. */
-const authorsOf = (nth, count) => Array.from({ length: count }, (_, i) => (nth - 1) * 4 + i + 1);
+/** The numbers of the authors of a batch; there is room for so many in each. */
+const IN_BATCH = 4;
+export const authorsOf = (nth, count = IN_BATCH) =>
+  Array.from({ length: count }, (_, i) => (nth - 1) * IN_BATCH + i + 1);
 /** Which batch the steps of an author belong to. */
-export const batchOf = (author) => Math.ceil(author / 4);
+export const batchOf = (author) => Math.ceil(author / IN_BATCH);
+/** How many batches may be written for one set of sealed trials before it counts as too small. */
+const BATCHES = 2;
 
 /**
- * The trials of a case; true once `tested`, its standard with them, is there. On the user's own
- * task a part of the set is open to whoever improves the result, and the rest stays sealed.
+ * The trials of a case; true once `tested`, its standard with them, is there. They are open to
+ * whoever improves the result; what a gain is confirmed on comes from other authors (`sealed`).
  */
 function tested(run, c) {
   const { criteria } = c;
   const done = (value) => Boolean((c.tested = value));
   if (!criteria.some((k) => k.run)) return done(criteria);
-  const own = c === run.cases[0];
-  const { count, asked } = AUTHORS[own ? "own" : "other"];
-  const made = batch(run, c, 1, authorsOf(1, count), asked);
+  const made = batch(run, c, 1, AUTHORS[c === run.cases[0] ? "open" : "other"]);
   if (!made) return false;
-  const trials = numbered(made.trials);
+  const trials = numbered(distinct(made.trials));
   const enough = trials.length >= LEAST_AGREED;
   c.trials = { written: made.written, kept: enough ? trials.length : 0 };
   if (!enough) return done(criteria);
-  const [open, held] = own ? divide(trials, SEALED.asked) : [trials, []];
-  freeze(run, `${c.at}trials`, { trials: open });
+  freeze(run, `${c.at}trials`, { trials });
   c.opened = ["trials"];
-  seal(run, c, "held", held);
-  return done(withTrials(criteria, open));
-}
-
-/** Keeps a set back until a gain is to be confirmed. */
-function seal(run, c, set, trials) {
-  freeze(run, `${c.at}${set}`, { trials });
-  c.held = { set, trials: trials.map(({ id, criterion }) => ({ id, criterion })) };
+  c.held = { trials: [], until: c.batches + BATCHES };
+  return done(withTrials(criteria, trials));
 }
 
 /**
- * Whether there are enough sealed trials to confirm a gain on; null while more are written, which
- * happens beside the work on the result. A set that was used is open from then on.
+ * Whether there are enough sealed trials to confirm a gain on; null while they are written, which
+ * happens beside the work on the result. Their authors know nothing of the open ones, and a trial
+ * that nearly repeats an open one is left out. A set that was used is open from then on.
  */
 export function sealed(run, c) {
-  if (c.held.trials.length >= SEALED.least) return true;
-  const nth = c.batches + 1;
-  const { count, asked } = AUTHORS.own;
-  const made = batch(run, c, nth, authorsOf(nth, count), asked);
-  if (!made) return null;
-  const rest = trialsNamed(run, `${c.at}${c.held.set}`).filter((t) =>
-    c.held.trials.some(({ id }) => id === t.id),
-  );
-  const all = [...openTrials(run, c), ...rest];
-  seal(run, c, `held-${nth}`, [...rest, ...numbered(valued(made.trials), all)]);
-  return c.held.trials.length >= SEALED.least;
+  while (c.held.trials.length < LEAST_SEALED) {
+    const nth = c.batches + 1;
+    if (nth > c.held.until) return false;
+    const made = batch(run, c, nth, AUTHORS.sealed);
+    if (!made) return null;
+    const open = openTrials(run, c);
+    const rest = c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : [];
+    const fresh = numbered(valued(made.trials), [...open, ...rest]);
+    const trials = balanced(distinct([...rest, ...fresh], open));
+    const set = `held-${nth}`;
+    freeze(run, `${c.at}${set}`, { trials });
+    c.held = { ...c.held, set, trials: trials.map(({ id, criterion }) => ({ id, criterion })) };
+  }
+  return true;
 }
 
 /** What was sealed has been used to look into a gain, so whoever goes on may read it. */
 export function unseal(c) {
   c.opened.push(c.held.set);
-  c.held = { set: c.held.set, trials: [] };
+  c.held = { trials: [], until: c.batches + BATCHES };
 }
 
 /** The sets whoever improves a result may read, by name, and the trials in them. */

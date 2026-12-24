@@ -20,6 +20,7 @@ import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { checkList, readCriteria } from "./score.mjs";
+import { alikeIn } from "./variety.mjs";
 import {
   disputeSheet,
   leaked,
@@ -35,6 +36,8 @@ import {
 const PASSED = "passed.json";
 /** Whether the sentence for the user was asked for once more. */
 const ASKED = "asked-says.json";
+/** Whether a set of trials that are too much alike was sent back; that happens once. */
+const ALIKE = "alike.json";
 /** Written once the first part of a job in two parts is in: what waited is in the folder now. */
 const OPENED = "opened.json";
 /** Lies beside a job whose subagent has something to do after it: how it hears of that. */
@@ -44,6 +47,7 @@ const OWN_FILES = new Set([
   PASSED,
   OPENED,
   ASKED,
+  ALIKE,
   READBACK,
   FAILING,
   "job.json",
@@ -603,8 +607,10 @@ const readers = {
     const value = readJson(path.join(dir, "trials.json"));
     if (!value) return { errors: ["trials.json is missing or is not valid JSON"] };
     if (isText(value.none)) return { result: { none: value.none.trim() } };
-    const { trials, errors } = readTrials(value.trials, job.criteria, job.asked);
-    return errors ? { errors } : { result: { trials } };
+    const { trials, errors } = readTrials(value, job.criteria, job.asked);
+    if (errors) return { errors };
+    // They count for nothing, and another author is asked in his place.
+    return { result: alikeIn(trials) ? { trials: [], alike: true, written: trials } : { trials } };
   },
   solve(dir, job) {
     const { solved, errors } = readSolved(readJson(path.join(dir, "solved.json")), job.sheet);
@@ -775,7 +781,18 @@ export async function checkJob(dir) {
     return pass(dir) && next;
   }
   if (job.open) await tryOpen(dir, inRun(dir), job);
-  return pass(dir);
+  return (job.kind === "trials" && sendBack(dir)) || pass(dir);
+}
+
+/** What the author of trials that are too much alike hears, once. */
+function sendBack(dir) {
+  const { result } = readResult(dir);
+  if (!result?.alike || fs.existsSync(path.join(dir, ALIKE))) return null;
+  writeJson(path.join(dir, ALIKE), { at: new Date().toISOString() });
+  const { alike } = alikeIn(result.written);
+  return [
+    `these inputs are put too much alike; with their figures taken out they are nearly the same sentence. Whoever knows one of them knows them all. Keep what each one tries, but put most of them in another way: another occasion, another order of what is said, other words, one message or several. This is asked only once; a set that is still alike is not used.\n${alike.map((text) => `   - ${text}`).join("\n")}`,
+  ];
 }
 
 /**

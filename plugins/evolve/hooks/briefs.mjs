@@ -155,6 +155,7 @@ const trialFormat = `\`\`\`json
       "command": "python3 convert.py --to km",
       "stdin": ["26.2 miles"],
       "expect": [{ "what": "the distance in kilometres", "value": "42.16" }],
+      "hard": "limit",
       "because": "the words of the task that decide this"
     }
   ]
@@ -165,13 +166,17 @@ const trialFormat = `\`\`\`json
 - \`expect\`: the values every correct result must print to standard output, whatever else it says: a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so never a description of it: for a field that stays empty, give the whole line. Leave out a value that a correct result could also put into words, such as zero. At least one of the values must not already stand in the input.
 - \`statement\`, in place of \`expect\`: one yes/no sentence about what is printed, on standard error too, or about the exit status, for behaviour without a fixed value. For at most one trial in eight.
 - \`criterion\`: the number of the criterion it belongs to.
+- \`hard\`: only for a trial of one of the three harder kinds, which one. If the task can have no input of a kind at all, say why beside \`trials\`: \`"without": { "later": "it reads one file and ends" }\`.
 - Work every expected value out with a command, never in your head. Use only input whose correct result follows from the task's words; where they leave two readings, choose other input. The set is run again on later days and may be on other machines: nothing in it may depend on today's date, the clock, a time zone the task does not name, chance or the order in which things finish.`;
 
 /** What makes a set of trials worth running. */
 const WORTH = `A set that a quick first attempt passes in full measures nothing. So before you write a trial, note for yourself how somebody in a hurry would do the task: what he would leave out, simplify or match too literally. Aim there.
-Nearly all of them are ordinary input, the way it really arrives: people put the same thing in other words, in another order, with a side remark, half a sentence or a slip of the pen, write numbers, dates and units in different ways, and correct or complete themselves in the next line; data has empty, repeated, unsorted and extreme entries. At least half of all are the harder ordinary ones: several things in one go, rules that act on one another, a limit just reached or just missed. Not more than one in eight is odd.
+Nearly all of them are ordinary input, the way it really arrives; not more than one in eight is odd. At least a quarter each are ordinary input of these three harder kinds, marked with \`hard\`:
+- \`several\`: two or three things in one go that differ from one another, each with its own particulars. The same thing twice is not that.
+- \`later\`: something said before is corrected, completed, added to or taken back
+- \`limit\`: a limit just reached or just missed, or two rules that act on one another
 What must come out has to be beyond doubt, for the input states everything the outcome depends on. Ask of each: could somebody who works closely and has only the task and this input want to ask back, or read it in two ways? Then put the missing word into the input, or drop the trial. Whether the result should ask back or assume something is never a trial.
-No two trials for the same thing or in the same form, and none in the wording or layout in which the task states its rules: whoever does the task has those in front of him and tries them himself.`;
+No two trials for the same thing, no two in the same form, and none in the wording or layout in which the task states its rules: whoever does the task has those in front of him and tries them himself. Give the input the way it arrives in practice. Words that people write differ from one message to the next: another occasion, another order, another way to write a number, a unit or a date, a side remark, half a sentence. Data has empty, repeated, unsorted and extreme entries. The check takes the figures out and compares how your inputs are put; it sends back a set in which many are nearly the same sentence.`;
 
 const runnable = (criteria) =>
   criteria
@@ -183,10 +188,26 @@ const runnable = (criteria) =>
 /** Where the authors of the trials start from, so that they do not write the same ones. */
 const START = [
   "Start from the rules. Go through the task sentence by sentence: every rule gets a trial, every limit one where it is just reached and one where it is just missed, and then come inputs on which two or three rules act together.",
-  "Start from the input. Think of what will really be put in, in every form the task allows: the plain one, the unusual one, a long one, and one in which what matters stands between things that do not.",
   "Start from quantity. Think of several things in one go: two or three of the same kind and of different kinds, alike in one point and different in another, given together or one after the other, with one rule for each and one for all.",
   "Start from the order of events. Think of what comes after the first input: something is corrected, added, taken back, asked again or put in another order, and what was given before still counts.",
+  "Start from the input. Think of what will really be put in, in every form the task allows: the plain one, the unusual one, a long one, and one in which what matters stands between things that do not.",
 ];
+
+/**
+ * Whose input each of them writes. A result improved on input of one kind of person must not be
+ * tried on more of the same, so the first four, who write open trials, share none with the others.
+ */
+const FROM = [
+  "somebody who talks as he would to a friend: everyday words and turns of phrase, a slip of the pen now and then",
+  "somebody with more than one matter at hand, who puts them into one message as they come to his mind",
+  "somebody who is not sure how it works: he asks, supposes something, and says why he wants to know",
+  "somebody who passes on what he has from elsewhere, such as a notice, a list or a mail, with parts in it that do not matter",
+  "somebody in a hurry: few words, no whole sentences, everything left out that goes without saying",
+  "somebody talkative: he tells what happened, and the facts come one by one, out of order and over several sentences or messages",
+  "somebody who corrects himself: he mixes something up or forgets it, puts it right, or changes his mind halfway",
+  "somebody careful and exact: he states everything in full, also what is not needed, and wants every part of the answer by itself",
+];
+const fromOf = (author) => FROM[author <= 4 ? author - 1 : 4 + ((author - 1) % 4)];
 
 /** Write trials for a result that nobody has seen yet. */
 export function trialsBrief({ dir, check, workspace, task, criteria, lang, author, asked }) {
@@ -199,6 +220,7 @@ ${runnable(criteria)}
 
 ## What to write
 ${asked} trials, and no fewer than ${least(asked)} once the doubtful ones are out. ${START[(author - 1) % START.length]}
+Most of your inputs come from ${fromOf(author)}. Let it show in every one of them: it decides how long a sentence is, what comes first and which words are used. Where the input is data and not words, take it for what such a person typed or exported.
 ${WORTH}
 
 ## How to hand them in

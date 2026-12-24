@@ -136,6 +136,7 @@ export interface Trial {
   stdin: string[];
   expect?: { what: string; value: string }[];
   statement?: string;
+  hard?: string;
   because: string;
 }
 
@@ -847,6 +848,8 @@ export class Chat {
       if (!goesOn || answer?.decision !== "continue") return first;
       this.event_({ type: "task_begin" });
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      // What nothing keeps back any more joins the turn that begins.
+      if (this.holds.length === 0) this.notify(this.settled.splice(0));
       goesOn = this.ask(answer.input!);
       answer = this.consult();
     }
@@ -878,13 +881,7 @@ export class Chat {
     this.holds = [];
   }
 
-  /**
-   * Reports subagents as over, in a turn of its own. Where the stop hook had asked to wait for
-   * them it is consulted first, and its input goes to the main Agent behind the notices.
-   */
-  deliver(ids: string[], status = "completed") {
-    const kept = this.holds.some((h) => ids.every((id) => heldBy(h).includes(id)));
-    this.event_({ type: "task_begin" });
+  private notify(ids: string[], status = "completed") {
     for (const id of ids) {
       this.working.delete(id);
       this.message({
@@ -894,6 +891,16 @@ export class Chat {
         text: `[background_task_done]\nkind: subagent\nid: ${id}\nstatus: ${status}\n[/background_task_done]`,
       });
     }
+  }
+
+  /**
+   * Reports subagents as over, in a turn of its own. Where the stop hook had asked to wait for
+   * them it is consulted first, and its input goes to the main Agent behind the notices.
+   */
+  deliver(ids: string[], status = "completed") {
+    const kept = this.holds.some((h) => ids.every((id) => heldBy(h).includes(id)));
+    this.event_({ type: "task_begin" });
+    this.notify(ids, status);
     const answer = kept ? this.consult(true) : null;
     if (answer?.decision === "continue")
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });

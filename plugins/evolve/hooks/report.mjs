@@ -33,12 +33,12 @@ const TEXT = {
     refuted: () =>
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
     refutedByTests: (n) =>
-      `On ${n.of} tests nobody had seen, the improved result got ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right. That is not enough for a gain, so the search goes on.`,
+      `On ${n.of} new test inputs the improved result got ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right. That is not enough for a gain, so the search goes on.`,
     /** What the sealed trials say, for a sentence that goes on after it. */
     counted: (n) =>
-      `; on ${n.of} tests kept back until the end it gets ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right`,
+      `; on ${n.of} new test inputs it gets ${n.won} right that the first got wrong, and ${n.lost} wrong that the first got right`,
     unproven: (n) =>
-      `On ${n.of} tests kept back until then it got ${n.won} right that the first got wrong, and ${n.lost} the other way round, too few for a gain`,
+      `On ${n.of} new test inputs it got ${n.won} right that the first got wrong, and ${n.lost} the other way round, too few for a gain`,
     confirmed: ({ from, to }) =>
       `Two fresh judges confirmed the gain: ${from} → ${to} points. Whether what worked here helps on other tasks, too, is being tried now.`,
     title: "Total",
@@ -102,7 +102,7 @@ const TEXT = {
     chosen: (r) =>
       `The task was done ${r.passed.length} times at once, each on its own. Of ${r.of} tests the first result passed ${r.passed[0]}, the others ${r.passed.slice(1).join(", ")}; the improvement began with ${r.first ? "the first" : "the best of them"}.`,
     measured: (names) =>
-      `The result was run with test inputs kept back until the end. These points are the share of them it got right: ${names.join(", ")}.`,
+      `The result was run on test inputs written for this run, by others than those it was improved on. These points are the share of them it got right, no promise for every other input: ${names.join(", ")}.`,
     others: (some) =>
       `${some ? "All other points" : "The points"} are the opinion of judges who did not know which version they were reading.`,
     effect: () =>
@@ -155,11 +155,11 @@ const TEXT = {
       `第 ${n} 轮没有提高，${refused ? `目前分数最高的一版（${best} 分）没有得到新评委确认` : `目前最好的一版仍是 ${best} 分`}，下一轮换一种做法。`,
     refuted: () => "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
     refutedByTests: (n) =>
-      `在 ${n.of} 道谁都没见过的测试上，改进后的结果做对了 ${n.won} 道第一版做错的，也做错了 ${n.lost} 道第一版做对的，还不足以算提高，继续改进。`,
+      `在 ${n.of} 道新的测试输入上，改进后的结果做对了 ${n.won} 道第一版做错的，也做错了 ${n.lost} 道第一版做对的，还不足以算提高，继续改进。`,
     counted: (n) =>
-      `；在 ${n.of} 道留到最后的测试上，它做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的`,
+      `；在 ${n.of} 道新的测试输入上，它做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的`,
     unproven: (n) =>
-      `在 ${n.of} 道此前没有用过的测试上，做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的，不足以算提高`,
+      `在 ${n.of} 道新的测试输入上，做对了 ${n.won} 道初版做错的，做错了 ${n.lost} 道初版做对的，不足以算提高`,
     confirmed: ({ from, to }) =>
       `两名新评委确认了提高：${from} 分 → ${to} 分。正在把有效的做法写成经验，并拿另一道题检验。`,
     title: "总分",
@@ -210,7 +210,7 @@ const TEXT = {
     chosen: (r) =>
       `同一个任务同时独立做了 ${r.passed.length} 遍。${r.of} 道测试里，第一版通过 ${r.passed[0]} 道，其他几版通过 ${r.passed.slice(1).join("、")} 道；改进从${r.first ? "第一版" : "其中最好的一版"}开始。`,
     measured: (names) =>
-      `结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：${names.join("、")}。`,
+      `结果在为这次运行新写的测试输入上实际运行过，出题的人与改进时所用测试的不同。以下得分只是这些测试里答对的比例，不保证其他输入：${names.join("、")}。`,
     others: (some) => `${some ? "其余的" : ""}得分是评委的看法，他们不知道自己读的是哪一版。`,
     effect: () => "新对话现在就使用新版本，这个对话在下一次压缩上下文之后使用。",
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
@@ -490,12 +490,13 @@ export function evolutionOf(run, part = "whole") {
 const PHASES = { baseline: "baseline", review: "review", harder: "review", try: "verify" };
 
 /** The `<Evolution>` block. */
-export function evolutionBlock(run, part = lastPart(run)) {
-  const props = Object.entries(evolutionOf(run, part)).flatMap(([name, value]) =>
-    attr(name, value),
-  );
-  return ["<Evolution", ...props, "/>"].join("\n");
+export function evolutionBlock(run, part) {
+  return ["<Evolution", ...evolutionProps(run, part).map(({ prop }) => prop), "/>"].join("\n");
 }
+export const evolutionProps = (run, part = lastPart(run)) =>
+  Object.entries(evolutionOf(run, part)).flatMap(([name, value]) =>
+    attr(name, value).map((prop) => ({ name, prop })),
+  );
 
 /** A button is labelled in the reader's own language; what it sends is in the run's. */
 const button = (label, send, more = "") =>

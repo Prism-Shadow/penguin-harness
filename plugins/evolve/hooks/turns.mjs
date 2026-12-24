@@ -7,6 +7,7 @@ import { visiblePath } from "./files.mjs";
 import {
   answerText,
   evolutionBlock,
+  evolutionProps,
   newsOf,
   reportText,
   standardText,
@@ -264,8 +265,6 @@ function endText(run) {
   if (run.status === "stopped") {
     return `Self-evolution run: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
   }
-  if (run.status === "done")
-    return `Self-evolution run: it is over (${run.cut?.reason ?? run.outcome}). End your turn now and write nothing: you are called with the report for the user.`;
   if (run.status !== "failed") {
     return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
   }
@@ -293,6 +292,22 @@ export const lastTurn = (run) =>
   }`;
 
 const flat = (text) => text.replace(/\s+/g, "");
+/** What of the block is sentences. A word that came out differently is no reason for a second card. */
+const PROSE = ["better", "causes", "rejected"];
+/** Whether a message has the block: every state, name and score as it is, of the sentences the figures. */
+function saysBlock(run, said, part) {
+  const text = flat(said);
+  const told = figures(said);
+  return (
+    text.includes("<Evolution") &&
+    text.includes("/>") &&
+    evolutionProps(run, part).every(({ name, prop }) =>
+      PROSE.includes(name)
+        ? text.includes(`${name}={`) && [...figures(prop)].every((f) => told.has(f))
+        : text.includes(flat(prop)),
+    )
+  );
+}
 
 /**
  * What is wrong with the figures the user was given, or null: the score block (scores, version
@@ -300,7 +315,7 @@ const flat = (text) => text.replace(/\s+/g, "");
  */
 export function faultIn(run, said, part) {
   const block = evolutionBlock(run, part);
-  if (!flat(said).includes(flat(block)))
+  if (!saysBlock(run, said, part))
     return `the block <Evolution … /> was changed or left out. Send it once more, exactly like this, with one sentence that says it replaces the one above:\n\n${block}`;
   if (!part && run.handover?.shown) return null;
   const told = figures(said);

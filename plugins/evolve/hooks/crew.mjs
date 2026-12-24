@@ -4,12 +4,12 @@
 // the job; one that is done may be handed another, as long as nothing it has seen can sway it.
 import fs from "node:fs";
 import path from "node:path";
-import { batchOf, isMeasured, needsKey } from "./cases.mjs";
+import { authorsOf, batchOf, isMeasured, needsKey } from "./cases.mjs";
 import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
 import { newsOf } from "./report.mjs";
 import { doneJob, givenUp } from "./steps.mjs";
-import { SEALED } from "./tally.mjs";
+import { LEAST_SEALED } from "./tally.mjs";
 import {
   doneNotices,
   nothingRuns,
@@ -35,10 +35,15 @@ const alive = (run) => crewOf(run).filter((w) => !w.over);
 export const atWork = (run) => crewOf(run).filter((w) => w.subagent && !w.told);
 /** What the main Agent has to do about those who still work on a run that was cut off. */
 export function leaveOff(run) {
+  // The notices nobody waits for any more join the turn, behind what it is asked for.
+  const aside =
+    atWork(run).length > 0
+      ? "Notices of the run's subagents may stand below; there is nothing to do or to say about them. "
+      : "";
   const left = atWork(run).filter((w) => !w.over);
   return left.length === 0
-    ? ""
-    : `First stop the run's subagents that still work: call input_subagent once for each of these, with \`abort: true\` and no prompt, all in one go: ${left.map((w) => w.subagent).join(", ")}. `;
+    ? aside
+    : `${aside}First stop the run's subagents that still work: call input_subagent once for each of these, with \`abort: true\` and no prompt, all in one go: ${left.map((w) => w.subagent).join(", ")}. `;
 }
 /** Whether nobody the next message waits for is still at work. */
 export const allHome = (run) => !atWork(run).some((w) => w.main && !w.over);
@@ -144,11 +149,7 @@ function wanted(run) {
     if (k === 0) main.push(steps("base"));
     else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
     for (const n of [1, 2]) main.push([...both(p, n), [`${p}review-${n}`]]);
-    if (runs && k === 0)
-      main.push(
-        ...[3, 4].map((n) => steps(...author(p, n))),
-        ...[1, 2, 3].map((n) => steps(`more-${n}`)),
-      );
+    if (runs && k === 0) main.push(...[1, 2, 3].map((n) => steps(`more-${n}`)));
     main.push([...settles(p), [`${p}settle`]]);
   } else {
     const newest = c.rounds?.at(-1);
@@ -156,20 +157,28 @@ function wanted(run) {
     const m = (c.confirmations?.length ?? 0) + 1;
     const measured = isMeasured(c);
     // A program's round goes straight to the judges who confirm its gain.
+    const sealing = measured && !c.gain && c.held.trials.length < LEAST_SEALED;
     const confirming = measured || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
-    if (!c.gain) main.push(steps(`${p}round-${n}`));
+    // While sealed trials are written there is no room for an author of the lesson beside the rest.
+    if (!c.gain) main.push(steps(`${p}round-${n}`, ...(sealing ? [`${p}lesson`] : [])));
     if (!c.gain && !measured) main.push(steps(`${p}score-${n}-1`));
     if (confirming)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
         steps(`${p}confirm-${m}-1`, ...(k > 0 ? ["*try-1"] : [])),
-        steps(`${p}confirm-${m}-2`, ...(k > 0 && !measured ? ["*try-2"] : [])),
+        steps(
+          ...(sealing ? [`${p}dispute-${c.batches + 1}`] : []),
+          `${p}confirm-${m}-2`,
+          ...(k > 0 && !measured ? ["*try-2"] : []),
+        ),
       );
-    if (confirming || c.gain) main.push(steps(`${p}lesson`));
-    if (measured && !c.gain && c.held.trials.length < SEALED.least) {
-      for (const i of [1, 2, 3, 4]) main.push(steps(...author(p, c.batches * 4 + i)));
-      main.push(steps(`${p}dispute-${c.batches + 1}`));
+    // For the same reason whoever writes sealed trials then does a like part for the next task.
+    if (sealing) {
+      const then = alone ? [] : [both(q, 1), both(q, 2), settles(q)];
+      for (const [i, n] of authorsOf(c.batches + 1).entries())
+        side.push([...steps(...author(p, n)), ...(then[i] ?? [])]);
     }
+    if (confirming || c.gain) main.push(steps(`${p}lesson`));
     if (measured ? c.gain : confirming || c.gain) {
       const tries = [steps("*with-1"), steps("*with-2")];
       const checks = measured ? [steps("*try-1")] : [steps("*try-1"), steps("*try-2")];
@@ -178,7 +187,7 @@ function wanted(run) {
     }
   }
   // A job nobody above would do: one that has to be done over.
-  const known = [...main, ...late].flat(2);
+  const known = [...main, ...side, ...late].flat(2);
   const left = run.jobs.filter(
     (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
   );

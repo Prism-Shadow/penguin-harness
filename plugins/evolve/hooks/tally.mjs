@@ -4,8 +4,8 @@
 // Measured on 26 programs for one task and 134 trials: on 60 sealed ones the rule takes 5 of 100
 // pairs that are not better for a gain, and finds 67 of 100 that are 10 points better or more.
 
-/** How many sealed trials a gain is confirmed on, and the fewest that will do. */
-export const SEALED = { asked: 60, least: 50 };
+/** The fewest sealed trials a gain is confirmed on. */
+export const LEAST_SEALED = 50;
 const AHEAD = 3;
 const TIMES = 2;
 
@@ -17,4 +17,4 @@ export function tally(ids, was, is) {
 
 /** Whether that is a gain, and not the difference there is between any two. */
 export const proven = ({ won, lost, of }) =>
-  of >= SEALED.least && won - lost >= AHEAD && won >= TIMES * lost;
+  of >= LEAST_SEALED && won - lost >= AHEAD && won >= TIMES * lost;

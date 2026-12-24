@@ -38,14 +38,17 @@ const before = input.notices === true;
 const records = readSession(run.agent_dir, run.session);
 const task = lastTask(current);
 
-/** Ends the hook with an answer. */
-function answer(result = {}) {
+/**
+ * Ends the hook with an answer. `last` opens the last turn: nothing is kept back any more, so what
+ * is still to be told of the subagents joins that turn and opens none behind it.
+ */
+function answer(result = {}, last = false) {
   saveRun(run);
-  const full = { ...result, ...holdOf(run) };
+  const full = { ...result, ...(last ? {} : holdOf(run)) };
   if (Object.keys(full).length > 0) process.stdout.write(`${JSON.stringify(full)}\n`);
   process.exit(0);
 }
-const goOn = (text, reason) => answer({ decision: "continue", input: text, reason });
+const goOn = (text, reason, last) => answer({ decision: "continue", input: text, reason }, last);
 
 /** The one event of a finished run. */
 function conclude() {
@@ -102,7 +105,7 @@ if (run.status === "running") {
 if (run.status === "done") {
   if (!run.asked_report) {
     run.asked_report = true;
-    goOn(lastTurn(run), run.outcome);
+    goOn(lastTurn(run), run.outcome, true);
   }
   // A correction is a turn of its own; it only completes what the user was given before it.
   run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
@@ -121,6 +124,6 @@ if (run.status === "done") {
   }
 } else if (!run.explained) {
   run.explained = true;
-  goOn(overText(run), run.status);
+  goOn(overText(run), run.status, true);
 }
 conclude();

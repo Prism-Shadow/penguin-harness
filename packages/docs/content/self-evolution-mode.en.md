@@ -39,7 +39,11 @@ A script, not a model, decides which step is next, does the arithmetic and write
 
 ### Results that can be run
 
-A program, a function or a query is measured, not judged. Two subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used. One half of them scores the rounds. The other half is kept back for the confirmation, so no round can be chosen for passing it. The points are the share of trials passed, and the report gives the number, for example 14 of 16. The judges who confirm a gain see how many trials each answer passed and what kind of input failed. An answer that passes fewer trials is never put first, however well it reads. The commands run through the agent's normal command tool, under your permission and sandbox settings.
+A program, a function or a query is measured, not judged. Subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used.
+
+The task is done four times at once. About 35 open trials choose the best of the four, and it is improved with them in hand. About 60 further trials decide whether that is a gain: they come from other authors, and whoever improves the result never sees them. The better result has to get at least three more right that the first got wrong than the other way round, and at least twice as many. A script checks that the trials of a set are not all put in the same way. The points are the share of trials passed, and the report gives the numbers. They hold for these new test inputs, not for every input there may be.
+
+The judges who confirm a gain see how many trials each answer passed. They can refuse a gain, but not grant one the trials do not show. The commands run through the agent's normal command tool, under your permission and sandbox settings.
 
 ## The report
 

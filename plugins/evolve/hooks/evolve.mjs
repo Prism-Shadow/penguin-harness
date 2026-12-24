@@ -17,7 +17,7 @@ import { readJson } from "./files.mjs";
 import { checkJob, THEN } from "./jobs.mjs";
 import { enter } from "./lock.mjs";
 import { waitForNext } from "./wait.mjs";
-import { phaseOf } from "./report.mjs";
+import { phaseOf, stoppedByUser } from "./report.mjs";
 import { beginRun, goOn, loadOffer, loadRun, RunError, saveRun, stopRun, tick } from "./run.mjs";
 import { overText, turnOf } from "./turns.mjs";
 
@@ -41,8 +41,14 @@ function undoText(agentDir, run) {
   } Tell the user this in one or two sentences.`;
 }
 
-/** Tells the main Agent how a run ended; the stop hook then need not. */
+/**
+ * Tells the main Agent how a run ended; the stop hook then need not. What the user gets after a stop
+ * is a message of its own, for the subagents have to be stopped first: here the main Agent only
+ * answers him. Asked to write nothing, a model writes that it writes nothing.
+ */
 function explain(run) {
+  if (run.status === "done" || stoppedByUser(run))
+    return "Self-evolution run: it is over, as the user wished. Tell him in one short sentence that you have stopped, and end your turn; call nothing. What he has got from it comes with the next message, which you are asked for right away.";
   run.explained = true;
   saveRun(run);
   return overText(run);
@@ -76,6 +82,8 @@ function runCommand(scratchpad, command, id) {
     return run.status === "done" ? `The last run is over: ${run.outcome}.` : overText(run);
   }
   if (command === "stop") {
+    if (run.reported)
+      return "Nothing is running any more, and the user has the report. Answer him.";
     if (run.status === "running") stopRun(run, "the user asked for it");
     return explain(run);
   }
