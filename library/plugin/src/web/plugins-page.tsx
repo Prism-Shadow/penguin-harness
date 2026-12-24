@@ -386,6 +386,19 @@ export function PluginsPage() {
   );
 }
 
+/**
+ * The market's header goes with the market: it hangs in the window's top bar, which the
+ * `<Activity>` around the market does not hide. A ref is let go as an Activity hides its content
+ * and set again as it shows it, in the same frame.
+ */
+function goesWithMarket(header: HTMLElement | null) {
+  if (header === null) return;
+  header.hidden = false;
+  return () => {
+    header.hidden = true;
+  };
+}
+
 /** The market: tabs, filter bar, plugin list/grid, dialogs. */
 function Market() {
   useDocumentTitle(S.nav.plugins);
@@ -1897,7 +1910,7 @@ function Market() {
   return (
     <PageFrame>
       <>
-        <PageHeader>
+        <PageHeader ref={goesWithMarket} hidden>
           <PageHeaderContent>
             <PageHeaderTitle>
               {S.plugins.pageTitle}

@@ -3,8 +3,8 @@
  *
  * - Given `/usage#currency`, the currency in the Cost Center has the focus; choosing another from
  *   the keyboard changes the total's sign at once, and the choice is there after a reload.
- * - Given the Task Manager and an administrator, one switch turns the collection of CPU and memory on
- *   and off, and the server's answer keeps it after a reload.
+ * - Given the Task Manager and an administrator, a card's switch turns the collection of CPU and memory
+ *   on, also after a reload, and the header's "…" menu turns it off; the focus goes along.
  * - Given the plugin market with a search, its More menu opens the plugin sources; Back returns to
  *   the search as it was.
  * - Given a plugin with options of its own, its card's menu opens them, and the page's trail leads
@@ -35,24 +35,26 @@ test("the currency is chosen in the Cost Center, and its address lands on it", a
   await expect(currency).toContainText("跟随语言 ¥");
 });
 
-test("one switch in the Task Manager turns CPU and memory on and off", async ({ page }) => {
-  await page.goto("/tasks");
+test("the Task Manager turns CPU and memory on from its card and off from its menu", async ({
+  page,
+}) => {
+  await page.goto("/tasks#collect");
   const collect = page.getByRole("switch", { name: "采集 CPU 与内存" });
+  await expect(collect).toBeFocused();
   await expect(collect).not.toBeChecked();
-  const saved = () =>
-    page.waitForResponse(
-      (r) => r.url().endsWith("/api/admin/plugin-config") && r.request().method() === "PUT",
-    );
-  let write = saved();
-  await collect.click();
-  await expect(collect).toBeChecked();
-  expect((await write).ok()).toBe(true);
+  await page.keyboard.press("Space");
+  await expect(collect).toHaveCount(0);
+  const more = page
+    .locator('[data-slot="page-header-actions"]')
+    .getByRole("button", { name: "更多操作" });
+  await expect(more).toBeFocused();
   await page.reload();
-  await expect(collect).toBeChecked();
-  write = saved();
-  await collect.click();
+  await expect(more).toBeFocused();
+  await expect(collect).toHaveCount(0);
+  await more.click();
+  await page.getByRole("button", { name: "停止采集 CPU 与内存" }).click();
   await expect(collect).not.toBeChecked();
-  expect((await write).ok()).toBe(true);
+  await expect(collect).toBeFocused();
 });
 
 test("the plugin sources open from the market and lead back to it as it was", async ({ page }) => {
@@ -75,7 +77,7 @@ test("a plugin's options open from its card and lead back to the market", async 
   await card.getByRole("button", { name: /的操作$/ }).click();
   await page.getByRole("menuitem", { name: "选项" }).click();
   await expect(page).toHaveURL(/\/settings\/plugins\/@penguinharness\/task-manager$/);
-  await page.getByRole("navigation", { name: "breadcrumb" }).getByRole("link").first().click();
+  await page.getByRole("navigation", { name: "面包屑" }).getByRole("link").first().click();
   await expect(page).toHaveURL(/\/plugins$/);
   await expect(card).toBeVisible();
 });
