@@ -54,6 +54,14 @@ describe("the hints about a page", () => {
     expect(told(`<Card>${body}</Card>`)[0]).toMatch(new RegExp(`has: \`${part}\`[ ,]`));
   });
 
+  it("name the part of a role once, in marks", () => {
+    const line = (role: string, part: string, page: string) =>
+      `1. ui/app.tsx:3: role="${role}" made by hand. Write what @prismshadow/penguin-kit has: ${part} (kit/${page}.md). [hand-role]`;
+    const first = (role: string) => told(`<Card><div role="${role}" /></Card>`)[0];
+    expect(first("dialog")).toBe(line("dialog", "`Dialog`", "dialog"));
+    expect(first("progressbar")).toBe(line("progressbar", "`Progress`", "progress"));
+  });
+
   it("are ten at most, controls first", () => {
     const roles = ["option", "combobox", "menu", "dialog", "tab", "switch", "checkbox", "radio"];
     const many = roles.map((role) => `<div role="${role}" />`).join("\n");

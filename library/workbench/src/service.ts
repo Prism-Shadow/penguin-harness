@@ -119,7 +119,6 @@ import {
 } from "./data-dirs.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
-import { keepHints, keptHints } from "./page-hints.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
 import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
 import { partSpecifiers } from "./page-imports.js";
@@ -1655,7 +1654,7 @@ export class WorkbenchService implements Workbenches {
         loadedAt,
         error: null,
         uiBuild: build.pages ? folder.revision : null,
-        pageHints: build.hints ? null : build.pages ? await keptHints(folder) : undefined,
+        pageHints: build.hints ? null : build.pageHints,
         appCenter,
       };
     } catch (err) {
@@ -1737,9 +1736,8 @@ export class WorkbenchService implements Workbenches {
     void build
       ?.hints?.()
       .then(
-        async (hints) => {
+        (hints) => {
           next.pageHints = hints;
-          await keepHints(folder, hints);
         },
         (err: unknown) => {
           next.pageHints = undefined;

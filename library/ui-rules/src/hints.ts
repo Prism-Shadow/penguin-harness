@@ -51,7 +51,8 @@ function line(hands: readonly Hand[], from: string): string {
   const { kind, found, beside } = hands[0]!;
   // "<Tabs>, or <SidebarMenuButton isActive> in a side list": the first is the one meant.
   const [first = ""] = /[A-Z]\w*/.exec(beside!) ?? [];
-  const parts = beside!.replace(/<([^>]+)>/g, "`$1`");
+  // A part alone may come without its brackets.
+  const parts = beside!.includes("<") ? beside!.replace(/<([^>]+)>/g, "`$1`") : `\`${beside!}\``;
   const byFile = grouped(hands.slice(0, PLACES), (hand) => hand.path);
   const places = [...byFile].map(([path, on]) => `${path}:${on.map((h) => h.line).join(",")}`);
   const more = hands.length > PLACES ? ` and ${hands.length - PLACES} more` : "";
@@ -59,7 +60,7 @@ function line(hands: readonly Hand[], from: string): string {
   const write =
     kind === "box"
       ? `The kit has parts for this, for example \`${first}\``
-      : `Write what ${from} has: ${kind === "raw-control" ? parts : `\`${parts}\``}`;
+      : `Write what ${from} has: ${parts}`;
   const guide = kind === "before" ? "each has its page in kit/" : guideOf(first);
   return `${places.join(", ")}${more}: ${what}. ${write} (${guide}). [hand-${kind}]`;
 }

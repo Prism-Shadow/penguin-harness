@@ -384,7 +384,7 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     const read = async (rel: string) =>
       JSON.parse(await fs.readFile(path.join(byHand, ".build", rel), "utf8")) as unknown;
     await expect.poll(() => read("status.json")).toMatchObject({ error: null, pageHints });
-    expect(await read(`${revision}/ui/__hints__.json`)).toEqual(pageHints);
+    expect(await read(`${revision}/ui/__hints__.json`)).toMatchObject({ hints: pageHints });
   });
 
   it("refuses a prop the kit does not have, by file and line", async () => {

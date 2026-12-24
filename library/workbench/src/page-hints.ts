@@ -37,16 +37,30 @@ export const findHints = ({ pages, components }: HintsJob): string[] =>
 const fileOf = (folder: WorkbenchFolder) =>
   path.join(folder.dir, BUILD_DIR, folder.revision, UI_DIR, HINTS_FILE);
 
-/** Kept with the build; a folder that has gone meanwhile stays gone. */
-export async function keepHints(folder: WorkbenchFolder, hints: string[]): Promise<void> {
-  await fs.writeFile(fileOf(folder), JSON.stringify(hints)).catch(() => undefined);
+/** What the file holds. `by` is the server's code that found them: other code may find others. */
+interface Kept {
+  by: string | null;
+  hints: string[];
 }
 
-/** Those found when this revision was built; undefined where nobody looked. */
-export async function keptHints(folder: WorkbenchFolder): Promise<string[] | undefined> {
+/** Kept with the build; a folder that has gone meanwhile stays gone. */
+export async function keepHints(
+  folder: WorkbenchFolder,
+  by: string | null,
+  hints: string[],
+): Promise<void> {
+  const kept: Kept = { by, hints };
+  await fs.writeFile(fileOf(folder), JSON.stringify(kept)).catch(() => undefined);
+}
+
+/** Those this very code found for the revision; undefined where it has yet to look. */
+export async function keptHints(
+  folder: WorkbenchFolder,
+  by: string | null,
+): Promise<string[] | undefined> {
   try {
-    const hints: unknown = JSON.parse(await fs.readFile(fileOf(folder), "utf8"));
-    return Array.isArray(hints) ? hints.filter((hint) => typeof hint === "string") : undefined;
+    const kept = JSON.parse(await fs.readFile(fileOf(folder), "utf8")) as Partial<Kept>;
+    return kept.by === by && Array.isArray(kept.hints) ? kept.hints.map(String) : undefined;
   } catch {
     return undefined;
   }

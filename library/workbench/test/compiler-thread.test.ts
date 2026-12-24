@@ -375,6 +375,24 @@ else process.send(up);
     expect(order).toEqual(["hangs", "b", "c"]);
   });
 
+  it("gives up looking for hints in words of its own", async () => {
+    const file = path.join(dir, "silent.mjs");
+    await fs.writeFile(
+      file,
+      `import { parentPort } from "node:worker_threads";
+const up = { ready: true };
+if (parentPort) parentPort.postMessage(up);
+else process.send(up);
+(parentPort ?? process).on("message", () => undefined);
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart, limitMs: 3_000 });
+    threads.push(thread);
+    await expect(thread.hints({ pages: [], components: [] })).rejects.toThrow(
+      "looking for them took longer than 3 seconds",
+    );
+  });
+
   it("is got ready ahead, and ends when nothing comes", async () => {
     const { run, thread } = compiler({ idleMs: 3_000 });
     const starts = () => fs.readFile(path.join(dir, "starts"), "utf8").catch(() => "");

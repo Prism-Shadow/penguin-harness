@@ -50,6 +50,8 @@ const IDLE_MS = 60_000;
  * busy machine, so that only one that never ends reaches it.
  */
 const LIMIT_MS = 5 * 60_000;
+/** Looking for hints, which nobody waits for, may keep the next compile waiting no longer. */
+const HINTS_LIMIT_MS = 20_000;
 /** The limit is counted in steps, so that a machine that slept in between does not use it up. */
 const LIMIT_STEPS = 60;
 
@@ -112,6 +114,9 @@ interface Waiting {
   taken: boolean;
   /** How many threads it was given to. */
   given: number;
+  limitMs: number;
+  /** What is said when it took longer. */
+  late: string;
   /** What it is sent, asked for when its turn comes. */
   order(): { job: ThreadJob } | { hints: HintsJob };
   resolve(output: BuildOutput | string[]): void;
@@ -149,21 +154,34 @@ export class CompilerThread {
   }
 
   run(job: ThreadJob): Promise<BuildOutput> {
-    return this.ask(() => ({ job: { ...job, web: pageRuntimeOf(job.web) } }));
+    return this.ask(
+      this.limitMs,
+      `compiling took longer than ${Math.round(this.limitMs / 60_000)} minutes and was stopped; reload to try again`,
+      () => ({ job: { ...job, web: pageRuntimeOf(job.web) } }),
+    );
   }
 
   /** What a page just built makes by hand that the kit has (./page-hints.ts). */
   hints(hints: HintsJob): Promise<string[]> {
-    return this.ask(() => ({ hints }));
+    const limitMs = Math.min(this.limitMs, HINTS_LIMIT_MS);
+    return this.ask(limitMs, `looking for them took longer than ${limitMs / 1000} seconds`, () => ({
+      hints,
+    }));
   }
 
-  private ask<T extends BuildOutput | string[]>(order: Waiting["order"]): Promise<T> {
+  private ask<T extends BuildOutput | string[]>(
+    limitMs: number,
+    late: string,
+    order: Waiting["order"],
+  ): Promise<T> {
     if (this.closed) return Promise.reject(new Error("the server is stopping"));
     return new Promise<T>((resolve, reject) => {
       this.jobs.push({
         id: this.next++,
         taken: false,
         given: 0,
+        limitMs,
+        late,
         order,
         resolve: resolve as Waiting["resolve"],
         reject,
@@ -202,7 +220,7 @@ export class CompilerThread {
       this.idle.unref();
       return;
     }
-    const { id, order } = first;
+    const { id, order, limitMs, late } = first;
     first.given++;
     try {
       this.worker ??= this.start();
@@ -216,12 +234,8 @@ export class CompilerThread {
     this.limit = setInterval(() => {
       if (++steps < LIMIT_STEPS) return;
       this.stop();
-      this.finish()?.reject(
-        new Error(
-          `compiling took longer than ${Math.round(this.limitMs / 60_000)} minutes and was stopped; reload to try again`,
-        ),
-      );
-    }, this.limitMs / LIMIT_STEPS);
+      this.finish()?.reject(new Error(late));
+    }, limitMs / LIMIT_STEPS);
     this.limit.unref();
   }
 
