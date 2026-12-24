@@ -209,7 +209,7 @@ export default function SettingsPage() {
       <SidebarInset>
         <AppShellHeader className="md:hidden">
           <SidebarTrigger aria-label={t.open}>
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
         </AppShellHeader>
         <PageFrame className="flex flex-col gap-6">

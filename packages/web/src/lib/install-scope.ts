@@ -489,7 +489,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sandboxBackendPromptDismissed",
     scope: "install",
-    why: "The machines whose Sandbox card no longer offers to install a backend — machine ids of this root.",
+    why: "The machines whose sandbox settings no longer offer to install a backend — machine ids of this root.",
   },
   {
     kind: "family",
@@ -568,6 +568,24 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.draftsImported.",
     scope: "install",
     why: "That this browser handed one user's drafts to their account on this root; keyed by user id, and a new root's account holds none.",
+  },
+  {
+    kind: "family",
+    key: "penguin.draftSeen.",
+    scope: "install",
+    why: "What the account on this root held of each of one user's drafts, and the save without an answer.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.sentDraft",
+    scope: "install",
+    why: "Tells the other windows which message has just left a draft: a Session id and its words, for a moment.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.browser",
+    scope: "browser",
+    why: "This browser's name for the saves of its drafts; it names nothing on the server.",
   },
   {
     kind: "family",

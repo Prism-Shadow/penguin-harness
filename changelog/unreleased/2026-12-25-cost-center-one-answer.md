@@ -2,11 +2,11 @@
 
 - **Date:** 2026-12-25
 - **Type:** feature
-- **Scope:** `observability`, `setting`
+- **Scope:** `observability`
 
 [中文版](2026-12-25-cost-center-one-answer.zh.md)
 
-The Cost Center opens with one figure, what the chosen time cost, over one chart of it and a list of what cost most. Settings › Usage & costs shows the same.
+The Cost Center opens with one figure, what the chosen time cost, over one chart of it and a list of what cost most.
 
 ## Details
 

@@ -51,7 +51,8 @@ const en = {
   pairedTitle: "Paired servers",
   pairedBy: (user: string) => `Paired by ${user}`,
   remove: "Remove",
-  removeHint: "Forgets the server here. Revoke it in the Web App too, under Settings › Browser.",
+  removeHint:
+    "Forgets the server here. Revoke it in the Web App too, under Settings › Agent access.",
   addTitle: "Add a server",
   serverUrlLabel: "Server address",
   serverUrlPlaceholder: "https://penguin.example.com",
@@ -150,7 +151,7 @@ const zh: Strings = {
   pairedTitle: "已配对的服务器",
   pairedBy: (user) => `由 ${user} 配对`,
   remove: "移除",
-  removeHint: "只在这里忘记该服务器。请同时在 Web App 的「设置 › 浏览器」中撤销。",
+  removeHint: "只在这里忘记该服务器。请同时在 Web App 的「设置 › Agent 权限」中撤销。",
   addTitle: "添加服务器",
   serverUrlLabel: "服务器地址",
   serverUrlPlaceholder: "https://penguin.example.com",

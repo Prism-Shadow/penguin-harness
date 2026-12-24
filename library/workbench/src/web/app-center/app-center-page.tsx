@@ -207,8 +207,8 @@ import { useAppCenter } from "./use-app-center";
 import { useHides } from "./use-hides";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
-/** The Skills a "Create with AI" conversation opens with: the visual language, then the workbench's own. */
-const APP_SKILLS = ["web-design", "penguin-plugin"];
+/** The Skill a "Create with AI" conversation opens with. web-design is for pages outside the app. */
+const APP_SKILLS = ["penguin-plugin"];
 
 /** The query that names the open folder. */
 const FOLDER_PARAM = "folder";

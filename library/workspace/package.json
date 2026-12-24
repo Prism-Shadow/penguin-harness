@@ -52,6 +52,14 @@
       "types": "./dist/drafts.d.ts",
       "import": "./dist/drafts.js"
     },
+    "./account-drafts": {
+      "types": "./dist/account-drafts.d.ts",
+      "import": "./dist/account-drafts.js"
+    },
+    "./join-text": {
+      "types": "./dist/join-text.d.ts",
+      "import": "./dist/join-text.js"
+    },
     "./user-drafts": {
       "types": "./dist/user-drafts.d.ts",
       "import": "./dist/user-drafts.js"
