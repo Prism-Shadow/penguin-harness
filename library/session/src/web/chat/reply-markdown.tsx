@@ -85,6 +85,7 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   );
   const { leftOut, blockRoots } = useReplyParts({
     host,
+    text: revealed,
     opening,
     streaming,
     following: useContext(TranscriptFollowingContext),

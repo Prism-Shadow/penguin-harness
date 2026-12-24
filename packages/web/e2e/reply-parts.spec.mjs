@@ -9,7 +9,9 @@
  * - Home, End and a pull of the scrollbar through the whole length: no two frames in a row leave a
  *   part of the screen without its text, and where it comes to rest the text is all there.
  * - What is drawn later changes the height of the transcript by no more than a line.
- * - Select all takes the whole reply. Find counts every hit in it.
+ * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
+ *   at once after it has the whole text. Find counts every hit in it.
+ * - The browser's own find has the text that is left out, unseen, and a hit in it draws the rest.
  * - A button in the gap draws the rest, and the keyboard goes on where the gap began.
  */
 import { test, expect } from "@playwright/test";
@@ -189,8 +191,12 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
   }
 });
 
-test("select all, find and the button in the gap reach the whole reply", async ({ page }) => {
+test("select all, find and the button in the gap reach the whole reply", async ({
+  page,
+  context,
+}) => {
   test.setTimeout(240_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, other } = await setUp(page);
   const back = async () => {
     await leave(page, other);
@@ -204,6 +210,22 @@ test("select all, find and the button in the gap reach the whole reply", async (
   const picked = await page.evaluate(() => document.getSelection().toString());
   for (const part of ["Part 4\n", "part 150", "Part 300"]) expect(picked).toContain(part);
   await page.evaluate(() => document.getSelection().removeAllRanges());
+
+  await back();
+  await page.locator(VIEW).focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+c");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  for (const part of ["Part 4\n", "part 150", "Part 300"]) expect(copied).toContain(part);
+  expect(copied, "as it reads, not as it was written").not.toContain("## Part");
+  await page.evaluate(() => document.getSelection().removeAllRanges());
+
+  await back();
+  const leftOut = page.locator(`${SPACER} [data-reply-left-out]`);
+  expect(await leftOut.evaluate((el) => el.hidden)).toBe("until-found");
+  expect(await leftOut.evaluate((el) => el.textContent)).toContain("part 150");
+  await leftOut.evaluate((el) => el.dispatchEvent(new Event("beforematch", { bubbles: true })));
+  await expect(page.locator(SPACER)).toHaveCount(0);
 
   await back();
   await page.locator(VIEW).focus();
