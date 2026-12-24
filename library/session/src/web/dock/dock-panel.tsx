@@ -169,6 +169,7 @@ import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./sessi
 import {
   dockWidthCss,
   maxWidthFor,
+  panelMinWidth,
   persistPanelWidth,
   resetPanelWidth,
   setPanelWidth,
@@ -1027,7 +1028,7 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottom?.[0] ?? 320}
+      min={bottom?.[0] ?? panelMinWidth()}
       max={bottom?.[1] ?? rightMax}
       {...props}
     />

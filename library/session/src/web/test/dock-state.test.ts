@@ -70,6 +70,9 @@
  *   toggle, a panel asked for or a window with room brings it. So is a panel the app opens by
  *   itself, unless the dock is on screen already. The page the app came up with, a dock with room
  *   and a draft's hand-over keep nothing back.
+ * - Where there is no room for both, a sidebar opened by hand takes the right dock's place, also
+ *   after a reload; the dock keeps its tabs and comes back with its toggle, with a window that has
+ *   room, or as the sidebar is put away by hand.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
@@ -1371,47 +1374,83 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(dock.isDockKeptBack()).toBe(true);
   });
 
-  it("is held open beside the sidebar for the conversation it was held in", () => {
-    const owner = `held-${scopeSeq}`;
+  it("goes for a sidebar opened by hand, with its tabs, and comes back as that one goes", () => {
+    const owner = `sidebar-first-${scopeSeq}`;
     dock.setDockScope(owner);
     dock.openPanel("memory", "right");
-    dock.holdBoth(true);
-    dock.setDockScope(`held-elsewhere-${scopeSeq}`);
-    expect(dock.areBothHeld()).toBe(false);
-    dock.setDockScope(owner);
-    expect(dock.areBothHeld()).toBe(true);
+    dock.openPanel("workspace", "right");
+    dock.giveSidebarRoom();
+    const seen = () => [dock.isDockVisible("right"), dock.isDockKeptBack(), stored(owner)];
+    expect(seen()).toEqual([false, true, true]);
+    dock.sidebarPutAway();
+    expect(seen()).toEqual([true, false, true]);
+    expect(dock.dockActiveKey("right")).toBe("workspace");
+
+    // Its own press brings it too, and the sidebar going after that is nothing to it.
+    dock.giveSidebarRoom();
+    dock.toggleDock("right");
+    expect(seen()).toEqual([true, false, true]);
+    dock.toggleDock("right");
+    dock.sidebarPutAway();
+    expect(seen()).toEqual([false, false, false]);
   });
 
-  it("is held open over a reload, and until the dock closes", async () => {
-    const owner = `held-reload-${scopeSeq}`;
+  it("comes as the sidebar goes by hand too when it was kept back on the way to its conversation", () => {
+    const owner = `kept-for-sidebar-${scopeSeq}`;
+    const room = { folds: true, fits: false };
+    const end = dock.keepDockBack(() => room);
+    try {
+      dock.setDockScope(owner);
+      dock.openPanel("memory", "right");
+      dock.setDockScope(`${owner}-other`);
+      dock.leaveStart();
+      dock.setDockScope(owner);
+      expect(dock.isDockKeptBack()).toBe(true);
+      dock.sidebarPutAway();
+      expect(dock.isDockVisible("right")).toBe(true);
+    } finally {
+      end();
+    }
+  });
+
+  it("stays away for that sidebar over a reload, until the window has room or the sidebar is gone", async () => {
+    const owner = `sidebar-first-reload-${scopeSeq}`;
     dock.setDockScope(owner);
     dock.openPanel("memory", "right");
-    dock.holdBoth(true);
+    dock.revealDockPage(app);
+    dock.attachDockPage(app, null, true);
+    dock.giveSidebarRoom();
+    /** A reload; `folds`: the sidebar is there, and the window has no room for both. */
+    const reload = async (folds: boolean) => {
+      vi.resetModules();
+      const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+      fresh.setDockScope(owner);
+      expect(fresh.isDockKeptBack(), "in the first frame").toBe(true);
+      expect(fresh.attachDockPage(app, null, true), "an app that comes back in it").toBe(false);
+      const endFresh = fresh.keepDockBack(() => ({ folds, fits: false }));
+      endFresh();
+      return fresh.isDockVisible("right");
+    };
+    expect(await reload(true)).toBe(false);
+    expect(await reload(false)).toBe(true);
+  });
+
+  it("reads a sidebar held beside it by an earlier version as one opened by hand", async () => {
+    const owner = `held-before-${scopeSeq}`;
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    const layouts = JSON.parse(localStorage.getItem("penguin.dock.layout")!);
+    layouts.scopes[owner].bothHeld = true;
+    localStorage.setItem("penguin.dock.layout", JSON.stringify(layouts));
     vi.resetModules();
     const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     fresh.setDockScope(owner);
-    expect(fresh.areBothHeld()).toBe(true);
+    expect([fresh.isDockKeptBack(), fresh.dockActiveKey("right")]).toEqual([true, "memory"]);
     fresh.toggleDock("right");
-    fresh.toggleDock("right");
-    expect([fresh.isDockVisible("right"), fresh.areBothHeld()]).toEqual([true, false]);
-  });
-
-  it("is held open in a second window too, and let go there for both", async () => {
-    const [owner, elsewhere] = [`held-two-${scopeSeq}`, `held-two-away-${scopeSeq}`];
-    dock.setDockScope(owner);
-    dock.openPanel("memory", "right");
-    vi.resetModules();
-    const other = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
-    dock.holdBoth(true);
-    other.setDockScope(elsewhere);
-    other.openPanel("trace", "right"); // writes its own conversation, and nothing of the other
-    other.setDockScope(owner);
-    expect(other.areBothHeld()).toBe(true);
-    other.toggleDock("right");
-    other.toggleDock("right");
-    dock.setDockScope(elsewhere);
-    dock.setDockScope(owner);
-    expect([dock.isDockKeptBack(), dock.areBothHeld()], "as any open panel").toEqual([true, false]);
+    expect(fresh.isDockVisible("right")).toBe(true);
+    const kept = JSON.parse(localStorage.getItem("penguin.dock.layout")!).scopes[owner];
+    expect(kept).not.toHaveProperty("bothHeld");
+    expect(kept).not.toHaveProperty("sidebarFirst");
   });
 
   it("goes with a draft to the conversation its first message makes, as it stands", () => {

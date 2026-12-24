@@ -68,7 +68,13 @@ export { isPanelOpen } from "./dock-state";
 
 export { instantVersion, subscribeDock } from "./dock-state";
 
-export { areBothHeld, holdBoth, isDockKeptBack, isDockVisible, keepDockBack } from "./dock-state";
+export {
+  giveSidebarRoom,
+  isDockKeptBack,
+  isDockVisible,
+  keepDockBack,
+  sidebarPutAway,
+} from "./dock-state";
 
 export { isNarrow } from "./dock-state";
 
@@ -77,6 +83,7 @@ export { toggleDock } from "./dock-state";
 export { mergedDockOpen, toggleMergedView } from "./dock-state";
 
 export { rightDockCrowdsChat } from "./use-panel-width";
+export { rootFontPx } from "./root-font";
 
 export type { DockPosition } from "./dock-state";
 

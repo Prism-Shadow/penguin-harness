@@ -17,6 +17,8 @@ import {
   S,
   ChordKbd,
   isModifierCode,
+  keptFor,
+  keyboardLayout,
   formatChord,
   currentPlatform,
 } from "@prismshadow/penguin-web/internal";
@@ -60,7 +62,9 @@ export function ShortcutRecorder({
     const onKeyDown = (e: KeyboardEvent): void => {
       e.preventDefault();
       e.stopPropagation();
-      const step = recorderStep(stateRef.current, e, platform);
+      const step = recorderStep(stateRef.current, e, platform, (keys, typed) =>
+        keptFor(keys, platform, keyboardLayout(), typed),
+      );
       update(step.state);
       if (step.commit !== undefined) onCommit(step.commit);
     };
@@ -81,14 +85,18 @@ export function ShortcutRecorder({
   }, [recording, onCommit, update, buttonRef]);
 
   const platform = currentPlatform();
+  const layout = keyboardLayout() ?? undefined;
   let content: ReactNode;
   /** The same in words: what the button's name says after its command. */
   let said: string;
   if (state.phase === "recording") {
-    said = state.preview !== null ? `${formatChord(state.preview, platform)}…` : S.shortcuts.record;
+    said =
+      state.preview !== null
+        ? `${formatChord(state.preview, platform, layout)}…`
+        : S.shortcuts.record;
     content = state.preview !== null ? <ChordKbd chord={state.preview} /> : said;
   } else if (chord !== null) {
-    said = formatChord(chord, platform);
+    said = formatChord(chord, platform, layout);
     content = <ChordKbd chord={chord} />;
   } else {
     said = S.shortcuts.unbound;
@@ -98,9 +106,11 @@ export function ShortcutRecorder({
   const recordingHint =
     state.phase !== "recording"
       ? null
-      : state.notice === "needsModifier"
-        ? S.shortcuts.needsModifier
-        : S.shortcuts.recordHint;
+      : state.notice === null
+        ? S.shortcuts.recordHint
+        : state.notice === "needsModifier"
+          ? S.shortcuts.needsModifier
+          : S.shortcuts.kept(S.shortcuts.keptNames[state.notice.kept]);
 
   return (
     <>

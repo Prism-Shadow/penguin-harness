@@ -33,6 +33,8 @@ class Fold {
   private late = false;
   /** Where everything on the page stood when the press was answered. */
   private before: Snapshot | null = null;
+  /** How wide the window was then. */
+  private beforeWidth = 0;
   private frame = 0;
   private task = 0;
   /** What had the focus in the sidebar before it was hidden. */
@@ -86,14 +88,19 @@ class Fold {
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => this.follow(turn));
       if (this.carried === null && edge !== null)
-        this.task = window.setTimeout(() => (this.before = snapshot(this.shell)));
+        this.task = window.setTimeout(() => {
+          this.before = snapshot(this.shell);
+          this.beforeWidth = window.innerWidth;
+        });
     });
   }
 
   /** The page's turn: its final width, and what it shows on its way there. */
   private follow(turn: number): void {
     clearTimeout(this.task);
-    // Nothing is read here before the page is turned, so its style is worked out once.
+    // Nothing is read here before the page is turned, so its style is worked out once. But for a
+    // window that was dragged on since: what that step moved is not the fold's to carry.
+    if (this.beforeWidth !== window.innerWidth) this.before = null;
     const edge = this.edge;
     if (edge === null) {
       this.rest();
