@@ -278,7 +278,7 @@ async function holdStill(page, { expected, title = true }) {
     if (frame.fold > 0 && frame.fold < 0.9) expect(frame.surface.over).toBe(true);
   }
   expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
-  // The card begins under the row.
+  // The page's surface has the bar over it as well.
   expect(rest.card.top).toBe(0);
   return Math.max(...Object.values(moved));
 }
@@ -680,7 +680,9 @@ test("Trace's own header stays at the bar's edge as its panel scrolls, beside th
   }
 });
 
-test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
+test("the panels' lines run to the window's edges, beside the sidebar and without it", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "fold_lines", P);
   await prepare(page, {});
   const chat = await conversation(page);
@@ -697,11 +699,15 @@ test("with the sidebar hidden the panels' lines run to the window's edges", asyn
     return a !== b;
   };
   const [, bottom] = await at("bottom");
-  const sides = async () => [
-    await drawn([1, bottom + 0.5], [1, bottom - 6]),
-    await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
-  ];
-  expect(await sides(), "open").toEqual([false, false]);
+  /** At the page's start and at the window's end. */
+  const sides = async () => {
+    const [start] = await at("bottom");
+    return [
+      await drawn([start + 4, bottom + 0.5], [start + 4, bottom - 6]),
+      await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
+    ];
+  };
+  expect(await sides(), "open").toEqual([true, true]);
   await page.evaluate(() => window.__fold.record(null));
   expect(await sides(), "hidden").toEqual([true, true]);
   expect((await at("bottom"))[1]).toBe(bottom);
@@ -712,7 +718,7 @@ test("with the sidebar hidden the panels' lines run to the window's edges", asyn
   expect(await foot(), "hidden").toBe(true);
   await page.evaluate(() => window.__fold.record(null));
   const [beside] = await at("right");
-  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(false);
+  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(true);
 });
 
 test("a notice stands under the row, and the page's title and actions stay on it", async ({
