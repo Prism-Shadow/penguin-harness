@@ -105,6 +105,19 @@ it("waits no longer for a 503", async () => {
   expect(failures).toMatchObject([{ status: 503 }]);
 });
 
+it("says an answer the page has no words for in its own, not in the server's English", async () => {
+  const { S } = await import("../src/lib/strings");
+  for (const [status, words] of [
+    [409, S.chat.historyRefused],
+    [429, S.chat.historyTooOften],
+    [502, S.errors.byCode.internal],
+  ] as const) {
+    const { failures } = await read();
+    for (const waitMs of [1_000, 2_000, 0]) refuse(waitMs, status, "of_a_newer_server");
+    expect(failures).toEqual([{ message: words, status }]);
+  }
+});
+
 it("fails at once at a refusal that stays one, and says its status", async () => {
   const { failures } = await read();
   refuse(60_000, 404, "session_not_found");
