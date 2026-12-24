@@ -100,7 +100,7 @@ export class DraftSync {
   private readonly behind = new Map<string, DraftAt | null>();
   private isReading = false;
   /** Drafts a message is on its way out of, with their ids. */
-  private readonly leaving = new Map<string, string>();
+  private readonly leaving = new Map<string, unknown>();
   private isStopped = false;
 
   constructor(
@@ -156,9 +156,10 @@ export class DraftSync {
   }
 
   private isLeaving(key: string): boolean {
-    if (this.leaving.has(key)) return true;
+    // Only the draft the message goes with: what stands in its place by now is another one.
+    if (this.leaving.has(key) && this.leaving.get(key) === idIn(key, this.cached(key))) return true;
     const { of } = this.seen(key) ?? {};
-    return of !== undefined && this.leaving.get(of.key) === String(of.id);
+    return of !== undefined && this.leaving.get(of.key) === of.id;
   }
 
   /** The drafts under a cached key, and those that were there. */
@@ -445,6 +446,13 @@ export class DraftSync {
     return entryId === undefined ? key : `${key}:${entryId}`;
   }
 
+  private change(key: string, name: string, now: Partial<Message>): void {
+    const { messages, ...seen }: Seen = this.seen(key) ?? { at: null };
+    if (messages === undefined) return;
+    const next = messages.map((one) => (one.name === name ? { ...one, ...now } : one));
+    this.see(key, { ...seen, messages: next });
+  }
+
   /** sync.ts, `messageOut`. */
   messageOut(cacheKey: string, id: string, entryId?: string): string | undefined {
     const { messages = [], of } = this.seen(this.keyOf(cacheKey, entryId)) ?? {};
@@ -457,8 +465,8 @@ export class DraftSync {
    */
   leave(cacheKey: string, message: string, entryId?: string): Leaving {
     const key = this.keyOf(cacheKey, entryId);
-    const { id } = fieldsOf(boxOf(key, this.cached(key)));
-    this.leaving.set(key, String(id));
+    let id = idIn(key, this.cached(key));
+    this.leaving.set(key, id);
     // Named at once, for what comes between: a parked copy, a reload.
     const name = randomHex(16);
     this.begin(key, name, message);
@@ -476,6 +484,10 @@ export class DraftSync {
         const answer = saved[key];
         if (answer === undefined || answer.isTaken || isLate || this.isStopped) return;
         this.take(key, answer.draft ?? null, answer.state, name);
+        // Joined with what was there, the draft can have another id: the message goes with that.
+        id = idIn(key, this.cached(key));
+        this.leaving.set(key, id);
+        this.change(key, name, { id });
         noteAccountApplied();
       }
       if (!isLate) this.begin(key, name, message);
@@ -488,14 +500,18 @@ export class DraftSync {
     return {
       saved,
       postedTo: (to) => {
-        const { messages, ...seen }: Seen = this.seen(key) ?? { at: null };
-        if (messages === undefined) return;
-        const next = messages.map((one) => (one.name === name ? { ...one, to } : one));
-        this.see(key, { ...seen, messages: next });
+        this.change(key, name, { to });
       },
-      end: () => {
+      end: ({ isMissing = false } = {}) => {
         // The same save again, whose answer says whether the message went.
         this.leaving.delete(key);
+        const cached = this.cached(key);
+        if (isMissing && idIn(key, cached) === id) {
+          // The account may have it as sent: the words are another draft now, and stay.
+          const box = { ...fieldsOf(boxOf(key, cached)), id: randomHex(16) };
+          this.cache(key, isParked(key) ? { ...fieldsOf(cached), draft: box } : box);
+          noteAccountApplied();
+        }
         this.edited.add(key);
         this.saveSoon(0);
       },
@@ -510,10 +526,11 @@ const isTooLarge = (draft: unknown): boolean =>
 const isParked = (key: string): boolean => key.startsWith("parked:");
 const boxOf = (key: string, draft: unknown): unknown =>
   isParked(key) ? fieldsOf(draft).draft : draft;
+const idIn = (key: string, draft: unknown): unknown => fieldsOf(boxOf(key, draft)).id;
 
 /** `draft` without the message, when it is the one that was written in. */
 function withoutMessage(key: string, draft: unknown, { id, text }: Message): unknown {
-  if (fieldsOf(boxOf(key, draft)).id !== id) return draft;
+  if (idIn(key, draft) !== id) return draft;
   return joinDraft(key, isParked(key) ? { draft: { text } } : { text }, null, draft);
 }
 
@@ -522,8 +539,11 @@ export interface Leaving {
   /** The query its request names the draft by. */
   saved: Promise<string>;
   postedTo: (to: PostedTo) => void;
-  /** Its answer is in, or will not come. */
-  end: () => void;
+  /**
+   * Its answer is in, or will not come. `isMissing`: the server accepted it, and ended before it
+   * wrote it down.
+   */
+  end: (found?: { isMissing?: boolean }) => void;
 }
 
 /** Whether a refusal says the request itself is wrong, so sending it again cannot help. */

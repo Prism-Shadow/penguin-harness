@@ -420,6 +420,13 @@ export interface Landed {
 /** The messages being sent from here, by their mark's time. */
 const underWay = new Map<string, { ended: Promise<Landed | null>; followers: number }>();
 
+/**
+ * Messages whose answer was lost, by their mark's time. Their words stay as they are until
+ * `whereArrived` knows more, whatever the account says: it counts a message as sent that its
+ * server accepted and then lost.
+ */
+const lost = new Map<string, Leaving>();
+
 /** Announces a message on its way out of the draft stored under `cacheKey` (of a list: `entryId`). */
 export function sendUnderWay(
   { sentAt, text }: Pick<SentDraft, "sentAt" | "text">,
@@ -435,8 +442,8 @@ export function sendUnderWay(
    * the one on screen (followSend) then goes on to a Session it began, not the one that sent it.
    */
   followed: () => boolean;
-  /** What became of it: null when it did not go. */
-  end: (landed: Landed | null) => void;
+  /** What became of it: null when it did not go. `isLost`: the answer did not come. */
+  end: (landed: Landed | null, isLost?: boolean) => void;
 } {
   let settle = (_landed: Landed | null): void => {};
   const sending = {
@@ -449,9 +456,10 @@ export function sendUnderWay(
     draft: leaving?.saved ?? Promise.resolve(""),
     postedTo: (to) => leaving?.postedTo(to),
     followed: () => sending.followers > 0,
-    end: (landed) => {
+    end: (landed, isLost = false) => {
       underWay.delete(sentAt);
-      leaving?.end();
+      if (isLost && leaving !== null) lost.set(sentAt, leaving);
+      else leaving?.end();
       settle(landed);
     },
   };
@@ -514,10 +522,25 @@ export async function whereArrived(
 ): Promise<Fate> {
   const landed = await underWay.get(mark.sentAt)?.ended;
   if (landed) return landed;
+  const { fate, isMissing = false } = await lookFor(mark, here, still);
+  // Whoever has left the page stopped asking, and does so again on return.
+  if (fate !== "unknown" || still()) {
+    lost.get(mark.sentAt)?.end({ isMissing });
+    lost.delete(mark.sentAt);
+  }
+  return fate;
+}
+
+/** `isMissing`: the transcript was read, back to when the message was sent, and does not have it. */
+async function lookFor(
+  mark: SendingMark,
+  here: string | null,
+  still: () => boolean,
+): Promise<{ fate: Fate; isMissing?: boolean }> {
   const { to, machineId = null, key, body, sentAt, attachments = [] } = latestMark(mark);
   const began = body === undefined;
   const sessionId = began ? to : here;
-  if (sessionId == null) return "not-taken";
+  if (sessionId == null) return { fate: "not-taken" };
   // A Session it began can be missing from the lists that say which machine one is on.
   const on = began ? machineId : undefined;
   if (key !== undefined) {
@@ -528,21 +551,23 @@ export async function whereArrived(
       await pause(OVERTAKEN_MS);
       answer = await ask();
     }
-    if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
-    if (answer && kept(answer.keptMs)) return "not-taken";
+    if (answer?.taken) return { fate: { sessionId: answer.taken.sessionId, attachments } };
+    if (answer && kept(answer.keptMs)) return { fate: "not-taken" };
   }
   const last = await untilAnswered(
     () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }, on),
     still,
   );
-  if (last === null) return "unknown";
+  if (last === null) return { fate: "unknown" };
   const model = createStreamModel();
   pushMessages(model, last.messages, Date.now(), last.serverNowMs);
   // The end of a long run can begin at one of its steps: then the message it began with is above.
   const found = began
     ? last.page?.before !== undefined || model.items.some(isSent)
     : arrivedHere(mark, model.items, []);
-  return found ? { sessionId, attachments } : "unknown";
+  if (found) return { fate: { sessionId, attachments } };
+  const isWhole = last.page?.before === undefined || reachesBack(mark, model.items);
+  return { fate: "unknown", isMissing: isWhole };
 }
 
 /** Where it is by that; null when it is nowhere, or nobody can say. */

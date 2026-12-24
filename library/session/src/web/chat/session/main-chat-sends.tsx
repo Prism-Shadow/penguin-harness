@@ -107,7 +107,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         if (isDraftOpen()) askedAfter.current = sent.sentAt;
         loseDraftAnswer();
       } else refuseDraft(sent);
-      sending.end(null);
+      sending.end(null, answerLost(e));
     },
     [refuseDraft, loseDraftAnswer, isDraftOpen],
   );

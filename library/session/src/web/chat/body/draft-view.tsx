@@ -1179,7 +1179,7 @@ export function DraftView({
             deleteSession: api.deleteSession,
           });
         }
-        sending.end(null);
+        sending.end(null, lost);
         if (lost && openRef.current) void askAfterLost();
         else {
           toastApiError(e, modelRef ?? {});

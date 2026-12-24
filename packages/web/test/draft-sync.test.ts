@@ -17,6 +17,8 @@
  *   taken out: the next message can begin with the same ones.
  * - Given a page whose first read of the account comes late, it does not go back behind what
  *   another window of the browser has seen since.
+ * - Given a server that accepted a message and ended before it wrote it down, its words stay in the
+ *   box once its page knows, and are on the account again.
  * - Given an older copy of the account was put back, the words here reach it with the next edit.
  * - Given an account out of reach, a message waits for it only so long, and names its save.
  *
@@ -24,7 +26,8 @@
  *
  * - Words from elsewhere come in beside its own. While it can't show them, what is typed is stored
  *   with them, and they come in later, once.
- * - What is written in the place of a draft that went is not compared with it.
+ * - What is written in the place of a draft that went is not compared with it, also when the answer
+ *   about that one comes late: words are never stored without an id.
  * - A draft that was sent elsewhere leaves the box; one the browser has no room for costs it nothing.
  */
 import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-drafts";
@@ -32,6 +35,7 @@ import type { DraftRows, UserDraftsStore } from "@prismshadow/penguin-library-au
 import type { DraftsPatchRequest } from "@prismshadow/penguin-server/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxDraft } from "../src/lib/account-sync/box-draft";
+import { joinDraft } from "../src/lib/account-sync/join-drafts";
 import { syncedStorage } from "../src/lib/account-sync/cache";
 import {
   DRAFT_FLUSH_MS,
@@ -223,6 +227,19 @@ describe("the drafts of a browser and the account's", () => {
     expect(held()).toMatchObject({ [KEY]: { text: "w1 w2" } });
   });
 
+  it.each([true, false])("keeps the words of a message its server lost: %j", async (isMissing) => {
+    await reload();
+    syncedStorage.setItem(CACHE, JSON.stringify({ id: "one", text: "hello" }));
+    const leaving = leaveDraft(CACHE, "hello");
+    const query = new URLSearchParams(await leaving.saved);
+    account.sent("ann", { key: KEY, browser: query.get("browser")!, try: query.get("try")! });
+    leaving.end({ isMissing });
+    await vi.advanceTimersByTimeAsync(2 * DRAFT_FLUSH_MS);
+    if (!isMissing) return void expect([cached(), held()]).toEqual([null, {}]);
+    expect(cached()).toMatchObject({ text: "hello" });
+    expect(held()).toMatchObject({ [KEY]: { text: "hello" } });
+  });
+
   it("joins an account that went back to an earlier day, instead of waiting for it for ever", async () => {
     await reload();
     type("w1");
@@ -308,6 +325,25 @@ describe("a box and the draft stored for it", () => {
     stored = '{"id":"a","text":"fix the bug\\nfrom elsewhere"}';
     const both = two.save({ id: "b", text: "fix the tests" }, show)?.text;
     expect(both?.split("\n").sort()).toEqual(["fix the tests", "from elsewhere"]);
+  });
+
+  it.each(["fix the bug", "fix the tests"])("keeps %j, written at once after a message", (next) => {
+    const sent = { id: "a", text: "fix the bug" };
+    const one = box(sent.text);
+    one.save({ id: "b", text: "" }, show);
+    // A conversation's emptied box leaves nothing.
+    stored = null;
+    one.save({ id: "b", text: next }, show);
+    expect(JSON.parse(stored!)).toEqual({ id: "b", text: next });
+    expect(joinDraft(KEY, sent, null, JSON.parse(stored!))).toMatchObject({ text: next });
+  });
+
+  it("names what is left in a box whose message another window sent", () => {
+    const one = box("fix the bug");
+    stored = null;
+    const left = one.save({ id: "a", text: "fix the bug and more" }, show);
+    expect(left).toMatchObject({ id: expect.any(String), text: "and more" });
+    expect(left!.id).not.toBe("a");
   });
 
   it("does not put the words back into the mark of a message once they are out", () => {
