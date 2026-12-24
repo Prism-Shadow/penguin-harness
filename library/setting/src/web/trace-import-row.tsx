@@ -207,6 +207,7 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
               <FieldLabel htmlFor={`${id}-project`}>{S.settings.importTraceProject}</FieldLabel>
               <ChoiceSelect
                 id={`${id}-project`}
+                aria-label={S.settings.importTraceProject}
                 className="w-full"
                 value={projectId}
                 disabled={importing}
@@ -226,6 +227,7 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
               <FieldLabel htmlFor={`${id}-agent`}>{S.settings.importTraceAgent}</FieldLabel>
               <ChoiceSelect
                 id={`${id}-agent`}
+                aria-label={S.settings.importTraceAgent}
                 className="w-full"
                 value={agentId}
                 disabled={importing || agentId === ""}
