@@ -106,6 +106,7 @@ import {
   type RangePreset,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
+import { ModelMark, ModelName } from "@prismshadow/penguin-web/internal-hub";
 import {
   catalogEntryFor,
   providerInfo,
@@ -431,8 +432,8 @@ export function UsagePage() {
     ...agentIds.map((a) => ({ value: a, label: agentName(a) })),
   ];
   const modelItems = [
-    { value: ALL, label: S.usage.filterAllModels },
-    ...modelOptions.map((m, i) => ({ value: String(i), label: modelLabel(m) })),
+    { value: ALL, label: S.usage.filterAllModels, model: null },
+    ...modelOptions.map((m, i) => ({ value: String(i), label: modelLabel(m), model: m })),
   ];
 
   const rangeSelect = (
@@ -532,11 +533,22 @@ export function UsagePage() {
             className="w-44 max-sm:flex-1"
             aria-label={S.usage.filterAllModels}
           >
-            <SelectValue />
+            <SelectValue>
+              {selectedModelIndex >= 0 && modelFilter ? (
+                <ModelName {...modelFilter} name={modelName(modelFilter)}>
+                  {modelLabel(modelFilter)}
+                </ModelName>
+              ) : (
+                S.usage.filterAllModels
+              )}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {modelItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
+                {item.model && (
+                  <ModelMark {...item.model} name={modelName(item.model)} className="self-center" />
+                )}
                 {item.label}
               </SelectItem>
             ))}
