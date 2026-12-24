@@ -2,7 +2,7 @@
  * The product's drawings on the site (src/lib/app-drawings.ts).
  *
  * - Every plugin the shared registry draws has a drawing here too, so none falls back to a puzzle
- *   piece; so do the apps the home page shows.
+ *   piece; so do the apps the home page shows. No two of them have the same one.
  * - A plugin of another scope has none, even when its name is one of ours.
  */
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ describe("the product's drawings", () => {
     const names = [...pluginArtNames()];
     expect(names.length).toBeGreaterThan(20);
     expect(names.filter((name) => pluginDrawing(name) === undefined)).toEqual([]);
+    expect(new Set(names.map(pluginDrawing)).size).toBe(names.length);
     expect(pluginDrawing("@penguinharness/goal")).toBe(pluginDrawing("goal"));
   });
 

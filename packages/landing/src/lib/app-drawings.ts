@@ -15,13 +15,11 @@ const DRAWINGS = new Map(
 
 /** A plugin that is one app wears that app's drawing, as in the product (the kit's AppIcon). */
 const SAME: Record<string, string> = {
-  "browser-automation": "builtin-browser",
   "task-manager": "tasks",
   storage: "storage",
   "use-bento-slides": "use-bento-slides--slides",
   "penguin-support": "penguin-support--support",
   "rsi-workbench": "rsi-workbench--benchmark",
-  "agent-state-gitcl": "@penguinharness--agent-state-gix",
 };
 
 /** An app's drawing by its id: `models`, `rsi-workbench/benchmark`. */
