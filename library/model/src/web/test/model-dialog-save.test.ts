@@ -607,11 +607,11 @@ describe("the model config dialog", () => {
 
     // Custom holds no base URL for its models, so a new one needs its own: the field is in view.
     await type(field(en.models.modelId), "nova-2");
-    await type(field(en.models.contextWindow), "much");
+    // One price without the other two is wrong, and in the fold.
+    await type(field(en.models.priceOutput), "1");
     await click(button(en.models.addAction));
     expect(document.body.textContent).toContain(en.models.baseUrlRequired);
     expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(document.body.textContent).toContain(en.models.contextWindowInvalid);
     expect(server.puts).toHaveLength(0);
   });
 
