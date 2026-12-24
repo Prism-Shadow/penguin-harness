@@ -364,27 +364,38 @@ test("the panel leaves the chosen one in sight, at every width", async ({ page }
   }
 });
 
-test("the panel hides no entry that is made for the chosen feature", async ({ page }) => {
-  await open(page, "/map/capabilities/agent/", { width: 1920, height: 1080 });
-  await expect(title(page)).toHaveText("Agent");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const cover = document.querySelector("aside").getBoundingClientRect();
-        return [...document.querySelectorAll('.wt-row[data-state="near"] [data-name]')]
-          .filter((one) => {
-            const box = one.getBoundingClientRect();
-            return (
-              box.right > cover.left &&
-              box.left < cover.right &&
-              box.bottom > cover.top &&
-              box.top < cover.bottom
-            );
-          })
-          .map((one) => one.textContent);
-      }),
-    )
-    .toEqual([]);
+test("the panel hides nothing that belongs to the choice while there is room beside it", async ({
+  page,
+}) => {
+  const covered = () =>
+    page.evaluate(() => {
+      const cover = document.querySelector("aside").getBoundingClientRect();
+      const marked = '.wt-row:is([data-state="near"], [data-state="on"]) [data-name]';
+      return [...document.querySelectorAll(marked)]
+        .filter((one) => {
+          const box = one.getBoundingClientRect();
+          return (
+            box.right > cover.left &&
+            box.left < cover.right &&
+            box.bottom > cover.top &&
+            box.top < cover.bottom
+          );
+        })
+        .map((one) => one.textContent);
+    });
+  for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
+  ]) {
+    for (const path of ["/map/capabilities/agent/", "/map/libraries/session/"]) {
+      await open(page, path, { width, height });
+      await expect(title(page)).toBeVisible();
+      await expect.poll(covered, { message: `${path} at ${width}` }).toEqual([]);
+    }
+    // A step of an example scrolls to what it is about first.
+    await page.locator(".map-foot").getByRole("button").first().click();
+    await expect.poll(covered, { message: `an example at ${width}` }).toEqual([]);
+  }
 });
 
 test("copies the setup prompt, and the one of a repository", async ({ page, context }) => {

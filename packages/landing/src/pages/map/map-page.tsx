@@ -56,6 +56,10 @@ function Part({ name, children }: { name: keyof typeof S.map.parts; children: Re
   );
 }
 
+/** The panel's width: as wide as the column it lies over where it can, so no names are cut. */
+const NARROW = 352;
+const WIDE = 456;
+
 /** Lays the panel where it hides nothing that belongs to the choice, below the title line. */
 function placePanel(root: HTMLElement, panel: HTMLElement) {
   const marked = [
@@ -77,9 +81,12 @@ function placePanel(root: HTMLElement, panel: HTMLElement) {
       top: Math.max(origin + 8, title),
       bottom: window.innerHeight - 16,
     },
-    panel.offsetWidth + 24,
+    WIDE,
   );
+  const columns = [...root.querySelectorAll(".wt-column")];
+  const column = columns.at(side === "left" ? 0 : -1)!.getBoundingClientRect().width + 8;
   root.dataset.panel = side;
+  panel.style.setProperty("--panel-width", `${Math.min(WIDE, Math.max(NARROW, column))}px`);
   panel.style.setProperty("--panel-top", `${top - origin}px`);
   panel.style.setProperty("--panel-room", `${height}px`);
 }

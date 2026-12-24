@@ -172,7 +172,7 @@
   position: absolute;
   top: var(--panel-top, 0.5rem);
   right: 0;
-  width: 22rem;
+  width: var(--panel-width, 22rem);
   max-height: var(--panel-room, 70dvh);
   overflow-y: auto;
   border: 1px solid var(--map-line-strong);
