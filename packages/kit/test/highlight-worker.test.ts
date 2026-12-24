@@ -85,3 +85,12 @@ it("colours a growing Markdown anew when a language in its fences is learned mea
   await colour("p { top: 0 }", "css")
   expect(await grow(code)).toEqual(await inOneGo(code, "markdown"))
 }, 60_000)
+
+it("colours two codes that grow in turns, each as if it grew alone", async () => {
+  const codes = ["one", "two"].map((name) => `# Notes\n\n\`\`\`js\nlet ${name} = \`a\nb\`\nlet end = 1\n\`\`\`\n\n**${name}**`)
+  const grow = codes.map(() => growing("markdown"))
+  const lines: Token[][][] = []
+  for (let end = 3; end < codes[0]!.length + 5; end += 5)
+    for (const [i, code] of codes.entries()) lines[i] = await grow[i]!(code.slice(0, end))
+  for (const [i, code] of codes.entries()) expect(lines[i]).toEqual(await inOneGo(code, "markdown"))
+}, 60_000)
