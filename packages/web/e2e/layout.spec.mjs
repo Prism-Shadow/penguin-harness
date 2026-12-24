@@ -9,6 +9,8 @@
  *   left edge at every width, in both languages, and is one line wherever the counts sit beside
  *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
  *   after "Last updated");
+ * - a press beside the goal's open budget field, which saves the field, reaches the x it is on: the
+ *   goal's own and the one of a skill after it, though the budget's text changes its width;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -44,6 +46,7 @@
  *   an endpoint with its parent line), the language / theme controls work, and English sits
  *   left of 中文.
  */
+import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
@@ -61,8 +64,8 @@ const docWidths = (page) =>
     clientWidth: document.documentElement.clientWidth,
   }));
 
-/** Count of pairwise rectangle intersections among visible leaf text elements (2px tolerance; ancestor-descendant pairs excluded). */
-const textOverlapCount = (page) =>
+/** The pairs of visible leaf text elements whose rectangles intersect, by their words (2px tolerance; ancestor-descendant pairs excluded). */
+const textOverlaps = (page) =>
   page.evaluate(() => {
     const isVisible = (el) => {
       const s = getComputedStyle(el);
@@ -93,7 +96,11 @@ const textOverlapCount = (page) =>
       leaves.push({ el, r });
     }
     const TOL = 2;
-    let count = 0;
+    const words = ({ el, r }) => {
+      const slot = el.closest("[data-slot]")?.dataset.slot ?? el.tagName;
+      return `${slot} "${el.textContent.trim().slice(0, 30)}" at ${Math.round(r.left)},${Math.round(r.top)}`;
+    };
+    const pairs = [];
     for (let i = 0; i < leaves.length; i += 1) {
       for (let j = i + 1; j < leaves.length; j += 1) {
         const a = leaves[i];
@@ -101,10 +108,10 @@ const textOverlapCount = (page) =>
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
         const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > TOL && h > TOL) count += 1;
+        if (w > TOL && h > TOL) pairs.push(`${words(a)} / ${words(b)}`);
       }
     }
-    return count;
+    return pairs;
   });
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
@@ -251,7 +258,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(model).toBeVisible();
   d = await docWidths(page);
   expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlapCount(page), "models @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
@@ -375,7 +382,7 @@ test("models: a group's header keeps its name and its actions at every width", a
       last = box.x;
     }
     await expect(group.getByText("TokenDance"), `the name @${width} is whole`).toBeVisible();
-    expect(await textOverlapCount(page), `no overlapping text @${width}`).toBe(0);
+    expect(await textOverlaps(page), `no overlapping text @${width}`).toEqual([]);
     const d = await docWidths(page);
     expect(d.scrollWidth, `no sideways scroll @${width}`).toBeLessThanOrEqual(d.clientWidth);
     await more.click();
@@ -721,7 +728,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // The words themselves are rendered — not a glyph with an aria-label.
   await expect(allow).toHaveText(/^Allow once/, { useInnerText: true });
   await expect(deny).toHaveText(/^Deny/, { useInnerText: true });
-  expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
   // before deciding, so it stands in a box of its own that wraps and never clips sideways.
@@ -804,7 +811,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-call row stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
   // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
@@ -950,4 +957,56 @@ test("layout: login — one form, and the language and appearance beside it", as
   await page.getByRole("combobox", { name: "Language" }).click();
   await page.getByRole("option", { name: "中文" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+});
+
+test("a press beside the open budget field reaches the x it is on", async ({ page }) => {
+  const user = `layoutgoal${randomUUID().slice(0, 8)}`;
+  await provisionAndLogin(page.request, user, P);
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  // Without a model, a dialog stands over New chat.
+  const project = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0];
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${project.projectId}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/chat/new`);
+  const box = page.locator('[data-slot="composer"]').filter({ visible: true });
+  const goalX = box.getByRole("button", { name: "Exit goal mode" });
+  const skillX = box.getByRole("button", { name: "Remove skill agent-initialization" });
+  const budget = page.getByRole("textbox", { name: "Token budget" });
+
+  /**
+   * Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. The
+   * menu, and the field Enter closed, are gone before the field opens: each hands the caret back to
+   * the message as it goes, and a press saves the field as it goes down only if the field has it.
+   */
+  const pressWith = async (words, x) => {
+    await box.getByRole("button", { name: "More input options" }).click();
+    await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget unlimited" }).click();
+    await budget.fill("500k");
+    await budget.press("Enter");
+    await expect(budget).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget 500k" }).click();
+    await budget.fill(words);
+    await x.hover();
+    await page.mouse.down();
+    await expect(budget).toHaveCount(0);
+    await page.mouse.up();
+  };
+  for (const words of ["", "5"]) {
+    await pressWith(words, goalX);
+    await expect(goalX, `"${words}" in the field`).toHaveCount(0);
+  }
+
+  await box.locator("textarea").fill("/agent-initialization");
+  await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
+  await pressWith("", skillX);
+  await expect(skillX).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Budget unlimited" })).toHaveText(
+    "Budget unlimited",
+  );
 });

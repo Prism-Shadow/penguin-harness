@@ -48,7 +48,6 @@ import {
   ItemDescription,
   InsetGroup,
   InsetGroupContent,
-  ItemMedia,
   ItemTitle,
   Spinner,
   Tooltip,
@@ -70,7 +69,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import { StateMark } from "./plugin-config-parts";
-import { ConfirmDialog, SettingsRowSkeleton } from "./settings-kit";
+import { ConfirmDialog, RowMedia, SettingsRowSkeleton } from "./settings-kit";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {
@@ -283,12 +282,14 @@ export function PluginModuleRequests({
                 const actions = actionsOf(row);
                 return (
                   <Item key={row.package} role="listitem" size="sm">
-                    <ItemMedia variant="icon">
-                      <PluginIcon
-                        plugin={{ ...displayOf(row), package: row.package }}
-                        size="fill"
-                      />
-                    </ItemMedia>
+                    <RowMedia
+                      media={
+                        <PluginIcon
+                          plugin={{ ...displayOf(row), package: row.package }}
+                          size="fill"
+                        />
+                      }
+                    />
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap font-normal">
                         {titleOf(row)}

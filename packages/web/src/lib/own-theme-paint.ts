@@ -152,7 +152,9 @@ export function readBaseLook(doc: Document, themeId: string): BaseLook | null {
     // `--ui-radius-md` is what `ownThemeValues` sets to the chosen corner.
     const corner = style.getPropertyValue("--ui-radius-md");
     const radius = Number.parseFloat(corner) * (corner.trim().endsWith("rem") ? 16 : 1) || 0;
-    return { light, dark, spacing, radius, pill: round > 100 };
+    const tint = style.getPropertyValue("--ui-shell-nav-vibrant").trim();
+    const material = tint !== "" && tint !== "none";
+    return { light, dark, spacing, radius, pill: round > 100, material };
   } finally {
     probe.remove();
     rules.remove();

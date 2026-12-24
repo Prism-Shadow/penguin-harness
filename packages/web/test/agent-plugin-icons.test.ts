@@ -3,7 +3,7 @@
  * An Agent's Plugins tab draws plugins and apps by their one icon (one-icon.test.ts has the rule).
  *
  * - Given a plugin of ours in the list, its row wears the market's drawing; given a plugin with no
- *   picture, its row wears the default app icon. Neither is a puzzle piece.
+ *   picture, its row wears the default app icon. Neither is the line-drawn puzzle.
  * - Given a Skill that came with a plugin, the chip naming the plugin wears the plugin's icon.
  * - Given a workbench on the Workbenches sub-page, its row wears the icon the App Center gives it.
  */
@@ -43,8 +43,8 @@ afterEach(async () => {
 
 it("draws a plugin as the market does, and one with no picture by the one fallback", async () => {
   await openAgentPlugins({ library: [THEIRS, GOAL] });
-  expect(iconOf(pluginRow("Goal mode"))).toMatch(/@penguinharness--goal\.\w+\.svg/);
-  expect(iconOf(pluginRow("Charts"))).toMatch(/default\.white\.svg/);
+  expect(iconOf(pluginRow("Goal mode"))).toMatch(/@penguinharness--goal\.svg/);
+  expect(iconOf(pluginRow("Charts"))).toMatch(/default\.svg/);
   expect(document.querySelector(".lucide-puzzle")).toBeNull();
 });
 
@@ -54,7 +54,7 @@ it("draws the plugin a Skill came with on its chip, and an app as the App Center
   const chip = () =>
     document.querySelector(`button[aria-label="${en.agentPlugins.partSource("Charts")}"]`);
   await waitFor(() => chip() !== null);
-  expect(iconOf(chip()!)).toMatch(/default\.white\.flat\.svg/);
+  expect(iconOf(chip()!)).toMatch(/default\.svg/);
   expect(document.querySelector(".lucide-puzzle")).toBeNull();
 
   await click(subPageButton(en.agentPlugins.subPages.workbenches));
@@ -63,5 +63,5 @@ it("draws the plugin a Skill came with on its chip, and an app as the App Center
     /Board|Todo/.test(row.textContent ?? ""),
   );
   expect(rows.length).toBeGreaterThan(0);
-  for (const row of rows) expect(iconOf(row)).toMatch(/default\.white\.svg/);
+  for (const row of rows) expect(iconOf(row)).toMatch(/default\.svg/);
 });
