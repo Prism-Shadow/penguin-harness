@@ -7,6 +7,8 @@
  *   focus; when it succeeds, then the alert goes, the content comes and the focus stays in the page.
  * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
  * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
+ * - Given the calendar can't be read, then no employee is said to have nothing planned.
+ * - Given a schedule is switched and the list can't be read again, then its row shows the server's answer.
  * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
  * - Given a conversation's messages can't be read, when Retry is pressed from the keyboard, then it
  *   keeps the focus and its width until the next refusal, the page's own tries don't show on it, and
@@ -138,6 +140,41 @@ test("a group of memories that can't be read isn't called empty", async ({ page 
       .getByText(/还没有.*记忆/)
       .first(),
   ).toBeVisible();
+});
+
+test("a calendar that can't be read says of no employee that nothing is planned", async ({
+  page,
+}) => {
+  const { socket, path } = await start(page, { of: "company calendar" });
+  const works = socket.answer("GET", new RegExp(`${ORG}/calendar`), REFUSED);
+  await page.goto(path);
+  const alert = failed(page, "无法加载日历");
+  await expect(alert).toBeVisible({ timeout: 30_000 });
+  const employee = page.locator("main").getByRole("button", { name: /Folding CEO/ });
+  await expect(employee).toBeVisible();
+  await expect(employee).not.toContainText("还没有日程");
+  works();
+  await retryIn(alert).click();
+  await expect(employee).toContainText("还没有日程");
+});
+
+test("a switched schedule shows the server's answer when the list can't be read after it", async ({
+  page,
+}) => {
+  const { socket } = await start(page, {});
+  const { projects } = await (await page.request.get("/api/projects")).json();
+  const name = `nightly${Date.now()}`;
+  const made = await page.request.post(`/api/projects/${projects[0].projectId}${AGENT}/schedules`, {
+    data: { name, prompt: "Say hello", enabled: true, startAt: "2099-01-01T09:00:00.000Z" },
+  });
+  expect(made.ok(), await made.text()).toBe(true);
+  await page.goto(`${AGENT}?tab=schedules`);
+  const toggle = page.getByRole("switch", { name: new RegExp(name) });
+  await expect(toggle).toBeChecked({ timeout: 30_000 });
+  socket.answer("GET", /default_agent\/schedules/, REFUSED);
+  await toggle.click();
+  await expect(failed(page, "刷新失败，显示的是上次读取的数据")).toBeVisible();
+  await expect(toggle).not.toBeChecked();
 });
 
 test("without the employees the ticket board and the calendar still stand", async ({ page }) => {
