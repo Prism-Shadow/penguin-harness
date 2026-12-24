@@ -7220,8 +7220,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     legendHitRate: "Cache hit rate",
     empty: "No usage records",
     emptyRangeTitle: "No usage in this range",
-    emptyRangeBody:
-      "No requests match this range and these filters. Pick another range, or clear the agent and model filters.",
+    emptyRangeBody: "Try a longer time range.",
+    emptyFilteredTitle: "No usage with these filters",
+    clearFilters: "Clear filters",
+    emptyEverTitle: "No usage yet",
+    emptyEverBody: "Once you chat with an Agent, this shows what it cost and what it went to.",
     errors: "Errors",
     errorsTotal: "Total",
     errorsUnexpected: "Unexpected",

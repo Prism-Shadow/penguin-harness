@@ -2,8 +2,9 @@
  * The list under the Cost Center's chart: what the range went to, most first, each row in the hue
  * its part has in the chart. Its bars share one scale, the first row's.
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
+  ChartSwatch,
   Section,
   SectionContent,
   SectionHeader,
@@ -26,6 +27,8 @@ export interface RankedRow {
   mark?: ReactNode;
   /** The hue its part has in the chart. */
   color: string;
+  /** It is one of those the chart draws together. */
+  rest?: boolean;
   /** What the rows are ranked by; its bar's length. */
   value: number;
   /** One figure for each of the list's columns, in their order. */
@@ -33,19 +36,22 @@ export interface RankedRow {
 }
 
 /** Columns past the first figure from the end step under the name where the page is narrow. */
-const NARROW_HIDDEN = "@max-2xl/main:hidden";
+const NARROW_HIDDEN = "@max-4xl/main:hidden";
 
 export function CostRanking({
   title,
   head,
   columns,
   rows,
+  restLabel,
 }: {
   title: string;
   /** The first column's name. */
   head: string;
   columns: readonly string[];
   rows: readonly RankedRow[];
+  /** What the chart calls those it draws together: a line of its own stands before their rows. */
+  restLabel?: string;
 }) {
   const largest = Math.max(0, ...rows.map((row) => row.value));
   const last = columns.length - 1;
@@ -73,50 +79,62 @@ export function CostRanking({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.key}>
-                <TableCell>
-                  <span className="flex min-w-0 items-center gap-2">
-                    {row.mark}
-                    <Truncate className="min-w-0">{row.name}</Truncate>
-                  </span>
-                  <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @2xl/main:hidden">
-                    {columns.slice(0, last).map((column, i) => (
-                      <span key={column}>
-                        {column} {row.figures[i]}
+            {rows.map((row, at) => (
+              <Fragment key={row.key}>
+                {row.rest && !rows[at - 1]?.rest && (
+                  <TableRow>
+                    <TableCell colSpan={columns.length + 2} className="text-muted-foreground">
+                      <span className="flex items-center gap-2">
+                        <ChartSwatch color={row.color} />
+                        {restLabel}
                       </span>
-                    ))}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <UsageBar
-                    size="sm"
-                    label={row.name}
-                    max={largest}
-                    items={[
-                      {
-                        key: row.key,
-                        label: S.usage.share,
-                        value: row.value,
-                        display: row.figures[last],
-                        color: row.color,
-                      },
-                    ]}
-                  />
-                </TableCell>
-                {row.figures.map((figure, i) => (
-                  <TableCell
-                    key={columns[i]}
-                    className={
-                      i === last
-                        ? "text-end tabular-nums"
-                        : `text-end text-muted-foreground tabular-nums ${NARROW_HIDDEN}`
-                    }
-                  >
-                    {figure}
+                    </TableCell>
+                  </TableRow>
+                )}
+                <TableRow>
+                  <TableCell>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {row.mark}
+                      <Truncate className="min-w-0">{row.name}</Truncate>
+                    </span>
+                    <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
+                      {columns.slice(0, last).map((column, i) => (
+                        <span key={column}>
+                          {column} {row.figures[i]}
+                        </span>
+                      ))}
+                    </span>
                   </TableCell>
-                ))}
-              </TableRow>
+                  <TableCell>
+                    <UsageBar
+                      size="sm"
+                      label={row.name}
+                      max={largest}
+                      items={[
+                        {
+                          key: row.key,
+                          label: S.usage.share,
+                          value: row.value,
+                          display: row.figures[last],
+                          color: row.color,
+                        },
+                      ]}
+                    />
+                  </TableCell>
+                  {row.figures.map((figure, i) => (
+                    <TableCell
+                      key={columns[i]}
+                      className={
+                        i === last
+                          ? "text-end tabular-nums"
+                          : `text-end text-muted-foreground tabular-nums ${NARROW_HIDDEN}`
+                      }
+                    >
+                      {figure}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              </Fragment>
             ))}
           </TableBody>
         </Table>
