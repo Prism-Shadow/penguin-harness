@@ -86,6 +86,24 @@ function installSignalShutdown(server: BoundServer, progress: StartProgress): Sh
   };
 }
 
+/**
+ * Ends this server, in order, once nobody reads its output: whoever started it and held the
+ * other end of the pipe is gone, so nobody is left to stop it, and it would hold the data root
+ * for good. A server meant to outlive its starter writes to a file, which never closes this way.
+ *
+ * Without a listener the second line written raises the error as an uncaught exception; the
+ * handler for those (boot.ts) logs it, which raises the next one, and nothing else runs again.
+ * Any other failed write, such as a full disk, costs only the line.
+ */
+function shutDownWithoutReader(signals: ShutdownBridge): void {
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (err: NodeJS.ErrnoException) => {
+      // Windows also reports a closed pipe as EOF.
+      if (err.code === "EPIPE" || err.code === "EOF") signals.requestShutdown("closed output", 1);
+    });
+  }
+}
+
 async function cleanupStartupFailure(
   server: BoundServer,
   progress: StartProgress,
@@ -110,6 +128,7 @@ async function main(): Promise<void> {
   const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
   const server = await bindOrExit(listen, progress);
   const signals = installSignalShutdown(server, progress);
+  shutDownWithoutReader(signals);
 
   try {
     // Single lazy boundary: load the product graph only after root ownership and listener bind.
