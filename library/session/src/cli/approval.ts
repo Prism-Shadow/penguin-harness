@@ -129,6 +129,12 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
+  if (!input.readable) {
+    // An already-ended or closed stream never emits `end`/`close` again; attaching readline
+    // to it would hang instead of denying.
+    terminal?.release();
+    return Promise.resolve("deny");
+  }
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
   const rl = createInterface({ input, output });
@@ -140,6 +146,7 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
+      input.off("close", deny);
       rl.close();
       terminal?.release();
       resolve(decision);
@@ -149,7 +156,8 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
-    rl.on("close", () => finish("deny"));
+    rl.on("close", deny);
+    input.once("close", deny);
     rl.question(t.approvePrompt(), (answer) => {
       // Tool approval defaults to allow: a bare Enter (empty input) counts as allow.
       finish(parseApprovalAnswer(answer, "allow"));
