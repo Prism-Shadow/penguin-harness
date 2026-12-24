@@ -7,6 +7,7 @@ import { createDeps } from "../../lib/module-deps";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
 import { joinedNote, type NavNote } from "../../lib/nav-note";
 import type { ModeState } from "../../lib/sidebar-contributions";
+import { useArchivedWaiting } from "../../state/sessions";
 import type { SidebarColumnState } from "./iface";
 import { type BadgeEntry, type ModeEntry, type SectionEntry, currentModeIndex } from "./modes";
 
@@ -21,6 +22,12 @@ export interface SidebarDeps {
   drafts: ChatDrafts;
 }
 
+/** What the button to the archived chats says while `waiting` of them wait for the person. */
+export const archivedLabel = (waiting: number): string =>
+  waiting === 0
+    ? S.nav.archivedChats
+    : `${S.nav.archivedChats}: ${S.chat.start.waitingCount(waiting)}`;
+
 export const sidebarDeps = createDeps<SidebarDeps>();
 
 /** The column's state for the layout around it (a hook over the deps' hooks). */
@@ -28,10 +35,14 @@ export function useColumnStateOf(deps: SidebarDeps): SidebarColumnState {
   const states = deps.useModes();
   const notes = deps.useNotes();
   const at = currentModeIndex(states);
+  const archived = useArchivedWaiting();
+  const hidden = ["sidebar", "menu"].flatMap((anchor) => notes.get(anchor) ?? []);
+  // Archived conversations that wait are a count on the foot's button, which is hidden too.
+  if (archived > 0) hidden.push({ text: archivedLabel(archived), count: archived, updates: false });
   return {
     inDefaultMode: at < 0,
     listName: at < 0 ? S.chat.sessionList : deps.modes[at]!.mode.listName(),
     menuNote: notes.get("menu") ?? null,
-    hiddenNote: joinedNote(["sidebar", "menu"].flatMap((anchor) => notes.get(anchor) ?? [])),
+    hiddenNote: joinedNote(hidden),
   };
 }
