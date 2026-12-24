@@ -4,12 +4,14 @@
  * - Given any width from 1440 down to 390 px, in Chinese and English, nothing on the page runs past
  *   it, the page does not scroll sideways, and neither the answer, the switches nor two figures of
  *   one row lie over each other.
+ * - Given a window narrowed until the legend needs a second line, it stays clear of the dates.
  * - Given a range in which two days had use, the axis still runs over the whole range.
  * - Given the page and Settings › Usage & costs, both show the same answer, switches and list.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const AGENTS = ["general", "customer-correspondence-and-sales-assistant", "night"];
@@ -80,9 +82,11 @@ test.use({ contextOptions: { reducedMotion: "reduce" } });
 
 test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-  await page.route(/\/api\/projects\/[^/]+\/usage\?/, (route) =>
-    route.fulfill({ json: usage(new URL(route.request().url()).searchParams) }),
-  );
+  const socket = await watchSocket(page);
+  socket.answer("GET", /^\/api\/projects\/[^/]+\/usage\?/, ({ path }) => ({
+    status: 200,
+    body: usage(new URL(path, BASE).searchParams),
+  }));
 });
 
 const answer = (page) => page.locator('[data-slot="stat-value"]:visible');
@@ -143,6 +147,22 @@ for (const lang of ["zh", "en"]) {
     }
   });
 }
+
+test("the legend keeps clear of the dates when the window is narrowed", async ({ page }) => {
+  await setAccountPrefs(page.request, { lang: "zh" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${BASE}/usage`);
+  const key = page.locator('[data-slot="chart-key"]:visible');
+  await expect(key).toBeVisible();
+  const oneLine = (await key.boundingBox()).height;
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(async () => (await key.boundingBox()).height).toBeGreaterThan(oneLine);
+  const ends = await page
+    .locator(".recharts-xAxis .recharts-cartesian-axis-tick")
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().bottom));
+  expect(ends.length).toBeGreaterThan(0);
+  expect((await key.boundingBox()).y).toBeGreaterThan(Math.max(...ends));
+});
 
 test("draws the whole range, not only the days with use", async ({ page }) => {
   await setAccountPrefs(page.request, { lang: "en" });

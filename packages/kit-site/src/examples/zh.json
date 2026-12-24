@@ -2650,7 +2650,7 @@
  "Release calendar": "发布日历",
  "Citation check": "引用核对",
  "Tab pill, thumb": "标签页胶囊、滑块",
- "Interactive card": "可操作的卡片",
+ "Small floating control": "浮动的小控件",
  "Tooltip, toast": "工具提示、Toast",
  "Dialog": "对话框",
  "Review the open pull request": "审阅待合并的拉取请求",
@@ -2702,5 +2702,7 @@
  "{0}, update available": "{0}，有可用更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "2,212 requests, 99% succeeded": "2,212 次请求，99% 成功",
+ "20% more than the 7 days before": "比前 7 天多 20%"
 }

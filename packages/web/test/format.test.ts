@@ -20,6 +20,7 @@ import {
   formatYearMonthDay,
   humanizeDuration,
   humanizeTokens,
+  moneyTicks,
 } from "../src/lib/format";
 
 describe("humanizeTokens", () => {
@@ -470,5 +471,28 @@ describe("formatYearMonthDay (a release's date in the release notes)", () => {
     expect(formatYearMonthDay("2026-09-15", "zh")).toBe("2026年9月15日");
     expect(formatYearMonthDay("not-a-date", "en")).toBe("not-a-date");
     expect(formatYearMonthDay("2026-13-01", "zh")).toBe("2026-13-01");
+  });
+});
+
+describe("moneyTicks", () => {
+  const labels = (peak: number, currency: "USD" | "CNY") => {
+    const { ticks, label } = moneyTicks(peak, currency);
+    return ticks.map(label);
+  };
+  it("steps in round amounts of the currency that is shown", () => {
+    // 14.6 USD are 102.2 CNY.
+    expect(labels(14.6, "CNY")).toEqual(["¥0", "¥25", "¥50", "¥75", "¥100", "¥125"]);
+    expect(labels(14.6, "USD")).toEqual(["$0", "$5", "$10", "$15"]);
+    expect(labels(0.0042, "USD")).toEqual(["$0", "$0.001", "$0.002", "$0.003", "$0.004", "$0.005"]);
+    expect(labels(12, "USD")).toEqual(["$0", "$2.5", "$5.0", "$7.5", "$10.0", "$12.5"]);
+    expect(labels(0, "CNY")).toEqual(["¥0"]);
+  });
+  it("reaches the peak with at most five steps", () => {
+    for (let peak = 0.0001; peak < 1e6; peak *= 1.7) {
+      const { ticks, label } = moneyTicks(peak, "CNY");
+      expect(ticks.at(-1)!).toBeGreaterThanOrEqual(peak * (1 - 1e-6));
+      expect(ticks.length).toBeLessThanOrEqual(6);
+      expect(new Set(ticks.map(label)).size).toBe(ticks.length);
+    }
   });
 });

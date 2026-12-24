@@ -5,7 +5,7 @@ import { Button, Input } from "@prismshadow/penguin-kit"
 const levels = [
   { className: "bg-card ring-1 ring-foreground/10", spec: "ring", use: "Card" },
   { className: "bg-card shadow-2", spec: "shadow-2", use: "Tab pill, thumb" },
-  { className: "bg-card shadow-4 ring-1 ring-foreground/10", spec: "shadow-4", use: "Interactive card" },
+  { className: "bg-card shadow-4 ring-1 ring-foreground/10", spec: "shadow-4", use: "Small floating control" },
   { className: "bg-popover shadow-8 ring-1 ring-foreground/10", spec: "shadow-8", use: "Tooltip, toast" },
   { className: "bg-popover shadow-16 ring-1 ring-foreground/10", spec: "shadow-16", use: "Popover, menu" },
   { className: "bg-popover shadow-28 ring-1 ring-foreground/10", spec: "shadow-28", use: "Sheet, drawer" },

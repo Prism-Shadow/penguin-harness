@@ -302,7 +302,7 @@ function ChartSwatch({
       data-shape={shape}
       className={cn(
         "inline-flex shrink-0",
-        shape === "dash" ? "items-center gap-1" : "size-2 rounded-[2px] bg-current",
+        shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[2px] bg-current",
         className
       )}
       style={{ color, ...style }}
