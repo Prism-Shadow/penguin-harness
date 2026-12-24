@@ -11,10 +11,12 @@
  *   on the page with that row on screen.
  * - Given a storage cleanup, it has an address of its own: a link opens it, back returns to the
  *   Storage part where it was scrolled, and forward to the choice as it was made.
+ * - Given any page, no list has a coloured drawing beside line icons in grey tiles.
  * - Given Settings reloaded, Esc still returns to the page it was opened from.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { mixedIconLists } from "./one-icon-kind.mjs";
 
 const BASE = process.env.BASE_URL;
 const BROWSER = "@penguinharness/browser-automation";
@@ -223,4 +225,18 @@ test("Esc returns to where Settings was opened from, also after a reload", async
   await titleOf(page).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/models$/);
+});
+
+test("every list has one kind of icon", async ({ page }) => {
+  test.setTimeout(180_000);
+  // To come: the providers under the proxy test's own row, and the import row under the themes.
+  const WAITING = ["network", "appearance/theme-packs"];
+  await page.goto(`${BASE}/settings/account`);
+  for (const path of PAGES.filter((p) => !WAITING.includes(p))) {
+    await go(page, `/settings/${path}`);
+    await expect(frameOf(page).locator('[data-slot="item"]').first()).toBeVisible();
+    // Lists read from the server come after the page.
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(mixedIconLists), path).toEqual([]);
+  }
 });

@@ -13,11 +13,11 @@
  * - A number box holding no finite number is named, and holds Save (the browser's own number
  *   box never hands one over, so the rule is checked on the draft directly).
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
+ * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
+ *   edited and are for that card alone; what is typed in another stays typed.
  * - A field the server refuses is named under that field, and the card keeps its draft.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
- * - Each entry drawn as a card has its own Reset and Save: saving one keeps what is typed in
- *   another, refused fields stay named under their own card, and leaving still asks.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,8 +83,14 @@ const puts = (fetch: FakeFetch) =>
 /** The page around one card: its entries and busy flag, and a way to hand it a reload. */
 const page: { reload: (entries: PluginConfigEntry[]) => void } = { reload: () => {} };
 
-function Page({ onSwitchedOn = () => {} }: { onSwitchedOn?: (e: PluginConfigEntry) => void }) {
-  const [entries, setEntries] = useState<PluginConfigEntry[]>([ENTRY]);
+function Page({
+  onSwitchedOn = () => {},
+  entries: first = [ENTRY],
+}: {
+  onSwitchedOn?: (e: PluginConfigEntry) => void;
+  entries?: PluginConfigEntry[];
+}) {
+  const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
   page.reload = setEntries;
   return h(PluginCard, {
@@ -199,7 +205,6 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(field("Note").value).toBe("far too long");
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
   });
 
@@ -216,6 +221,53 @@ describe("a plugin settings card", () => {
     await run(() => page.reload(reloaded("again from the server")));
     expect(field("Note").value).toBe("mine");
     expect(button("Save").disabled).toBe(false);
+  });
+
+  it("offers Save and Reset in the card that was edited, for that card alone", async () => {
+    const group = (name: string, title: string, parent?: string): PluginConfigEntry => ({
+      name,
+      ...(parent !== undefined ? { parent } : {}),
+      configuration: { properties: { [name]: { type: "string", title } } },
+      values: { [name]: "first" },
+    });
+    let stored = [
+      group("registry", "Registry"),
+      group("index", "Index", "registry"),
+      group("mirrors", "Mirrors", "registry"),
+    ];
+    const fetch = stubFetch((request) => {
+      if (request.method !== "PUT") return apiError(404, "not_found");
+      const { name, values } = request.body as { name: string; values: Record<string, unknown> };
+      stored = stored.map((e) => (e.name === name ? { ...e, values } : e));
+      return json({ plugins: stored });
+    });
+    await mount(h(Page, { entries: stored }));
+    const cardOf = (name: string) => field(name).closest('[data-slot="inset-group-content"]')!;
+    const offered = (label: string) =>
+      ["Registry", "Index", "Mirrors"].filter((name) =>
+        [...cardOf(name).querySelectorAll("button")].some(
+          (b) => b.textContent?.trim() === label && !b.disabled,
+        ),
+      );
+    const press = (label: string, name: string) =>
+      click([...cardOf(name).querySelectorAll("button")].find((b) => b.textContent === label)!);
+    expect(offered("Save")).toEqual([]);
+    await type(field("Mirrors"), "second");
+    expect(offered("Save")).toEqual(["Mirrors"]);
+    await type(field("Registry"), "other");
+    expect(offered("Save")).toEqual(["Registry", "Mirrors"]);
+
+    await press("Save", "Mirrors");
+    expect(puts(fetch)).toEqual([{ name: "mirrors", values: { mirrors: "second" } }]);
+    expect(offered("Save")).toEqual(["Registry"]);
+    expect((field("Registry") as HTMLInputElement).value).toBe("other");
+    expect(hasUnsaved()).toBe(true);
+
+    await press("Reset", "Registry");
+    expect((field("Registry") as HTMLInputElement).value).toBe("first");
+    expect((field("Mirrors") as HTMLInputElement).value).toBe("second");
+    expect(offered("Reset")).toEqual([]);
+    expect(hasUnsaved()).toBe(false);
   });
 
   it("draws untitled child entries flat inside the card and adds rows to an empty list", async () => {
@@ -246,7 +298,7 @@ describe("a plugin settings card", () => {
             },
           },
         },
-        values: { sources: ["https://one.example/index.json", "https://two.example/index.json"] },
+        values: { sources: ["https://one.example/index.json"] },
       },
       {
         name: "plugin-mirrors",
@@ -272,13 +324,6 @@ describe("a plugin settings card", () => {
     const fetch = stubFetch((request) => {
       if (request.path === "/api/admin/plugin-config" && request.method === "PUT") {
         const body = request.body as { name: string; values: Record<string, unknown> };
-        if (JSON.stringify(body).includes("not a url")) {
-          return apiError(
-            400,
-            "plugin_config_invalid",
-            '"sources" must be an http(s) URL: not a url',
-          );
-        }
         const updated = members.map((m) =>
           m.name === body.name ? { ...m, values: { ...m.values, ...body.values } } : m,
         );
@@ -312,55 +357,18 @@ describe("a plugin settings card", () => {
       (b) => b.textContent?.trim() === "Add",
     );
     expect(addButtons).toHaveLength(2);
-    const own = (entry: string, name: string) => {
-      const all = root.container.querySelectorAll<HTMLButtonElement>(
-        `[data-plugin-config="${entry}"] [data-slot="inset-group-footer"]:not([hidden]) button`,
-      );
-      const found = [...all].filter(
-        (b) => b.closest("[data-plugin-config]")!.getAttribute("data-plugin-config") === entry,
-      );
-      return found.find((b) => b.textContent === name);
-    };
-    const NAMES = ["plugin-sources", "plugin-index", "plugin-mirrors"];
-    const offered = () => NAMES.filter((entry) => own(entry, "Save") !== undefined);
-    expect(offered()).toEqual([]);
-
-    // Adding to the empty mirrors list picks the first available option; Save shows in its card.
+    // Adding to the empty mirrors list picks the first available option and enables its Save.
     await click(addButtons[1]!);
-    expect(offered()).toEqual(["plugin-mirrors"]);
-    const address = root.container.querySelectorAll<HTMLInputElement>(
-      '[data-plugin-config="plugin-index"] input',
-    )[1]!;
-    await type(address, "not a url");
-    expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
-
-    // Refused: named in its own card, its line has the focus, and the mirrors wait untouched.
-    await click(own("plugin-index", "Save")!);
-    const alerts = () =>
-      [...root.container.querySelectorAll('[role="alert"]')].map((a) =>
-        a.closest("[data-plugin-config]")!.getAttribute("data-plugin-config"),
-      );
-    expect(alerts()).toEqual(["plugin-index"]);
-    expect(document.activeElement).toBe(address);
-    expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
-
-    // The mirrors are saved alone; the address stays typed and named, and leaving would ask.
-    await click(own("plugin-mirrors", "Save")!);
-    expect(puts(fetch).at(-1)).toEqual({
-      name: "plugin-mirrors",
-      values: { mirrors: ["npm-registry"] },
-    });
-    expect(offered()).toEqual(["plugin-index"]);
-    expect(address.value).toBe("not a url");
-    expect(alerts()).toEqual(["plugin-index"]);
-    expect(hasUnsaved()).toBe(true);
-
-    await click(own("plugin-index", "Reset")!);
-    expect(address.value).toBe("https://two.example/index.json");
-    expect(alerts()).toEqual([]);
-    expect(offered()).toEqual([]);
-    expect(hasUnsaved()).toBe(false);
-    expect(puts(fetch)).toHaveLength(2);
+    const save = [
+      ...root.container.querySelectorAll<HTMLButtonElement>(
+        '[data-plugin-config="plugin-mirrors"] button',
+      ),
+    ].find((b) => b.textContent?.trim() === "Save")!;
+    expect(save.disabled).toBe(false);
+    await click(save);
+    expect(puts(fetch)).toEqual([
+      { name: "plugin-mirrors", values: { mirrors: ["npm-registry"] } },
+    ]);
   });
 });
 
