@@ -3149,6 +3149,11 @@
     @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-muted-hover;
   }
 
+  /* A chip of code is muted everywhere else; on a muted bubble only its padding would show. */
+  .pk-bubble-variant-muted :not(pre) > code:not([data-slot]) {
+    @apply bg-foreground/10;
+  }
+
   .pk-bubble-variant-tinted {
     @apply *:data-[slot=bubble-content]:bg-primary-tint *:data-[slot=bubble-content]:text-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-primary-tint-hover;
   }

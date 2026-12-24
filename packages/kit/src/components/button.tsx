@@ -44,12 +44,21 @@ function Button({
   variant = "default",
   size = "default",
   shape,
+  unchanged = false,
+  disabled,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> & {
+    /** For Save and Reset: the form has no edits, so the button is off, whatever `disabled` says. */
+    unchanged?: boolean
+  }) {
   return (
     <ButtonPrimitive
       data-slot="button"
+      // Off for want of an edit needs no reason beside it; the lint tells it from the others by this.
+      data-unchanged={unchanged ? "" : undefined}
       className={cn(buttonVariants({ variant, size, shape, className }))}
+      disabled={unchanged || disabled}
       {...props}
     />
   )

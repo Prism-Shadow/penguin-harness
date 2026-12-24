@@ -137,7 +137,7 @@ export function TitleButton({
   return hint !== undefined ? (
     <Tooltip>
       <TooltipTrigger render={button} />
-      <TooltipContent className="max-w-[min(20rem,calc(100vw-1rem))] wrap-anywhere">{hint}</TooltipContent>
+      <TooltipContent className="wrap-anywhere">{hint}</TooltipContent>
     </Tooltip>
   ) : (
     button
@@ -310,16 +310,16 @@ export function MoneyPerMonthInput({
             group's trailing addon. */}
         <InputGroup className="min-w-0 flex-1">
           <InputGroupInput
-          id={controlId}
-          inputMode="decimal"
-          autoComplete="off"
-          value={value}
-          disabled={disabled}
-          autoFocus={autoFocus}
-          aria-invalid={error !== undefined || undefined}
-          {...(placeholder !== undefined ? { placeholder } : {})}
-          {...(error !== undefined ? { "aria-describedby": errorId } : {})}
-          onChange={(e) => onChange(e.target.value)}
+            id={controlId}
+            inputMode="decimal"
+            autoComplete="off"
+            value={value}
+            disabled={disabled}
+            autoFocus={autoFocus}
+            aria-invalid={error !== undefined || undefined}
+            {...(placeholder !== undefined ? { placeholder } : {})}
+            {...(error !== undefined ? { "aria-describedby": errorId } : {})}
+            onChange={(e) => onChange(e.target.value)}
           />
           <InputGroupAddon align="inline-end">
             <InputGroupText>{unitLabel(currency, S)}</InputGroupText>

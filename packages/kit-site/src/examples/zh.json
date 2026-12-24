@@ -1499,6 +1499,7 @@
  "Removed {0}": "已移除 {0}",
  "Rename": "重命名",
  "Rename machine": "重命名机器",
+ "Rename agent": "重命名 Agent",
  "Rename chat…": "重命名对话…",
  "Rename the settings route to preferences.": "把 settings 路由重命名为 preferences。",
  "Rendering": "渲染",

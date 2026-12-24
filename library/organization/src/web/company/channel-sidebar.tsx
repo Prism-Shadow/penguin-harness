@@ -50,9 +50,7 @@ import type { KubaiIconComponent } from "kubai-icons-react";
 import {
   CornerDot,
   OpenOnly,
-  RowFill,
   S,
-  SIDEBAR_ROW,
   api,
   orgChannelPath,
   shownCount,
@@ -192,6 +190,14 @@ function ChannelRow({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        icon={
+          <>
+            <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
+            <span data-only="rail" className="absolute inset-0">
+              <RailUnread show={unread} mention={channel.mentionsMe > 0} />
+            </span>
+          </>
+        }
         size="compact"
         isActive={active}
         render={<NavLink to={orgChannelPath(projectId, orgId, channel.channelId)} />}
@@ -203,21 +209,10 @@ function ChannelRow({
             ? { hidden: false, children: `${name} · ${channel.purpose}` }
             : name
         }
-        className={`${SIDEBAR_ROW} ${unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}
+        className={unread ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}
       >
-        <RowFill
-          icon={
-            <>
-              <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
-              <span data-only="rail" className="absolute inset-0">
-                <RailUnread show={unread} mention={channel.mentionsMe > 0} />
-              </span>
-            </>
-          }
-        >
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          <MentionBadge show={channel.mentionsMe > 0} />
-        </RowFill>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <MentionBadge show={channel.mentionsMe > 0} />
       </SidebarMenuButton>
       <OpenOnly>
         <UnreadBadge show={unread && join === undefined} count={channel.unread} />
