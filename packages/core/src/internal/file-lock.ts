@@ -142,11 +142,8 @@ export async function withFileLock<T>(
   };
   try {
     await waitForTurn(ahead, signal);
-  } catch (err) {
-    leave();
-    throw err;
-  }
-  try {
+    // Abort can arrive after the wait settles but before this continuation runs.
+    if (signal?.aborted) throw abortError();
     return await fn();
   } finally {
     leave();
