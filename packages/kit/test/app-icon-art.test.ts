@@ -2,38 +2,56 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
-// The app icons' files (scripts/gen-app-icons.mjs), read as the page loads them.
+// The app icons' files, read as the page loads them: the owner's drawings, one per app, plugin and
+// idea to start from.
 //
-// - No drawing holds an SVG filter: an icon is painted again whenever the card behind it changes
-//   colour, and a live blur costs the graphics process more than the rest of the icon together.
-// - A drawing in the tile form still stands off its tile: its shadow is drawn, in the tile's own
-//   shade, and falls straight down, as the light comes from above.
-// - The flat and the disc form have no shadow.
-// - An idea's drawing (a suggested schedule, an AI example: `idea/<name>`) is a card's tile only.
+// - Every file is a square drawing on a clear ground, made of plain shapes: no script, no filter,
+//   no picture and nothing fetched from elsewhere. An icon is painted again whenever the card
+//   behind it changes colour, and a live blur costs more than the rest of the icon together.
+// - A drawing keeps inside its canvas and stays small, so a page of them loads at once.
+// - Two things never wear one drawing (owner 2026-12-24). The one exception is a plugin that is
+//   one app, named in `SAME` of app-icon.tsx.
 
 const dir = join(import.meta.dirname, "../src/assets/app-icons")
-const files = readdirSync(dir).filter((file) => file.endsWith(".svg"))
+const files = readdirSync(dir)
 const read = (file: string) => readFileSync(join(dir, file), "utf8")
-const isTile = (file: string) => !/\.(flat|disc)\.svg$/.test(file)
 
 describe("the app icons' files", () => {
-  it("hold no filter, which would blur again on every repaint", () => {
-    expect(files.length).toBeGreaterThan(100)
-    expect(files.filter((file) => /<filter|filter=|feDropShadow/.test(read(file)))).toEqual([])
-  })
-
-  it("draw the tile form's shadow straight down, and none in the small forms", () => {
-    const shadow = /<g id="shadow"[^>]*>/
-    expect(files.filter((file) => isTile(file) !== shadow.test(read(file)))).toEqual([])
-    for (const file of files.filter(isTile)) {
-      const moved = /id="shadow"[^>]*transform="translate\(([^)]*)\)"/.exec(read(file))
-      expect(moved?.[1], file).toBe("0 1.1")
+  it("are plain square drawings on a clear ground", () => {
+    expect(files.length).toBeGreaterThanOrEqual(69)
+    for (const file of files) {
+      expect(file).toMatch(/^[@\w-]+\.svg$/)
+      const svg = read(file)
+      expect(svg, file).toMatch(/^<svg[^>]* viewBox="0 0 240 240"/)
+      expect([...svg.matchAll(/<(\w+)/g)].filter(([, tag]) => tag !== "svg" && tag !== "path"), file).toEqual([])
+      expect(svg, file).not.toMatch(/\son\w+=|href|url\(|filter=|style=/)
+      expect(svg.length, file).toBeLessThan(2048)
     }
   })
 
-  it("give the ideas a tile, and only a tile", () => {
-    const ideas = files.filter((file) => file.startsWith("idea--"))
-    expect(ideas.length).toBeGreaterThanOrEqual(15)
-    expect(ideas.filter((file) => !isTile(file))).toEqual([])
+  it("have one for the default, and one for each idea", () => {
+    expect(files).toContain("default.svg")
+    expect(files.filter((file) => file.startsWith("idea--"))).toHaveLength(15)
+  })
+  it("are each their own: no two files hold one drawing", () => {
+    const seen = new Map<string, string>()
+    for (const file of files) {
+      const svg = read(file).trim()
+      expect(seen.get(svg), `${file} is the same drawing as`).toBeUndefined()
+      seen.set(svg, file)
+    }
+  })
+
+  it("are shared only by a plugin and the one app it is", () => {
+    const source = readFileSync(join(import.meta.dirname, "../src/components/app-icon.tsx"), "utf8")
+    const table = /const SAME[^{]*\{([^}]*)\}/.exec(source)![1]!
+    const pairs = [...table.matchAll(/^\s*"?([\w-]+)"?: "([^"]+)",$/gm)].map(([, plugin, app]) => [plugin!, app!])
+    expect(pairs.length).toBe(table.trim().split("\n").length)
+    for (const [plugin, app] of pairs) {
+      expect(files, `${plugin} wears an app's drawing`).toContain(`${app}.svg`)
+      expect(app, `${plugin} wears an app's drawing, not a plugin's or an idea's`).not.toMatch(/^(@|idea--|default$)/)
+      expect(files, `${plugin} has no drawing of its own`).not.toContain(`@penguinharness--${plugin}.svg`)
+    }
+    expect(new Set(pairs.map(([, app]) => app)).size).toBe(pairs.length)
   })
 })

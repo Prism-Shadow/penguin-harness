@@ -11,9 +11,7 @@ import {
   CommandList,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
-  PENGUIN_LOGO_URL,
   S,
   useLocale,
   useProject,
@@ -27,6 +25,7 @@ import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
 import { ComposerFooter } from "./body/composer-footer";
+import { StartBrand } from "./start-brand";
 
 export interface StartDashboardProps {
   /** The message box and its row: pinned at the page's foot, where a conversation has it. */
@@ -58,35 +57,22 @@ export function StartDashboard({
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
     // `ui-start`: the whole start page, the composer included (the theme hook).
-    <div data-prompt-input-room="" className="group/start ui-start relative flex min-h-0 flex-1 flex-col">
+    <div
+      data-prompt-input-room=""
+      className="group/start ui-start relative flex min-h-0 flex-1 flex-col"
+    >
       {/* The conversation's transcript before its first message: the region a conversation
-          scrolls in, holding the mark, the one line and the quick starts, centred in the room
+          scrolls in, holding the brand and the quick starts, centred in the room
           above the composer. They leave with the page once the first message is sent. */}
       <div
         data-slot="start"
         data-fold-scroller=""
         data-prompt-input-page=""
-        className="isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+        className="@container-[size]/start isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
-        <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
-          {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
-              edge), the same in both modes, and the question the composer answers. */}
-          <div data-slot="brand" className="flex flex-col items-center gap-4 text-center">
-            <div
-              data-slot="brand-mark"
-              role="img"
-              aria-label={S.appName}
-              className="size-12 shrink-0 overflow-hidden rounded-[24%] bg-card shadow-4 ring-1 ring-edge-soft"
-            >
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full" />
-            </div>
-            <h1
-              data-slot="title"
-              className="max-w-full text-2xl leading-tight font-medium tracking-tight text-balance wrap-anywhere"
-            >
-              {S.chat.start.greeting}
-            </h1>
-          </div>
+        <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8 [@container_start_(height<22rem)]:py-4">
+          {/* The examples keep the last of a low room: the brand leaves first. */}
+          <StartBrand className="[@container_start_(height<11rem)]:hidden" />
           <ExamplesSection
             ready={skillsLoaded}
             fill={fill}
@@ -231,8 +217,8 @@ function AppPickList({
                 aria-checked={on}
                 onSelect={() => onPick(app)}
               >
-                {/* One drawing for every row: the app's own icon on its tile, or the seeded
-                    default tile (D2), as the sidebar and the App Center draw it. */}
+                {/* One drawing for every row: the app's own icon, or the
+                    default one, as the sidebar and the App Center draw it. */}
                 <span aria-hidden className="flex size-4 shrink-0">
                   <TileIcon shortcut={app} size={16} />
                 </span>

@@ -123,17 +123,13 @@ it('a tool wears one icon on its card, its "+" row and its tab: its drawing, els
   const picker = document.querySelector('[data-testid="dock-picker"]')!;
   const icon = (key: string) => picker.querySelector(`[data-launch-key="${key}"] .pk-app-icon`)!;
   expect(tileKeys()).toContain("terminal");
-  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(
-    /\/terminal\.\w+\.svg/,
-  );
+  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
   expect(icon("terminal").querySelector("svg")).toBeNull();
   const cards = Object.fromEntries(tileKeys().map((key) => [key!, icon(key!)]));
   await click(document.querySelector('[data-testid="dock-add"]')!);
   const rowIcon = (key: string) =>
     document.querySelector<HTMLElement>(`[data-testid="dock-add-${key}"] .pk-app-icon`)!;
-  expect(rowIcon("terminal").querySelector("img")!.getAttribute("src")).toMatch(
-    /\/terminal\.\w+\.flat\.svg/,
-  );
+  expect(rowIcon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
   const same = (small: HTMLElement, key: string) => {
     expect(small.style.background).toBe((cards[key] as HTMLElement).style.background);
     expect(small.querySelector("svg")?.innerHTML).toBe(cards[key]!.querySelector("svg")?.innerHTML);
@@ -150,9 +146,7 @@ it('a tool wears one icon on its card, its "+" row and its tab: its drawing, els
       .find((tab) => tab.textContent?.includes(label))!
       .querySelector<HTMLElement>(".pk-app-icon")!;
   await waitFor(() => document.querySelectorAll('[role="tab"]').length === 2);
-  expect(tabIcon("Terminal").querySelector("img")!.getAttribute("src")).toMatch(
-    /\/terminal\.\w+\.flat\.svg/,
-  );
+  expect(tabIcon("Terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
   same(tabIcon("test-log"), "test-log");
 });
 

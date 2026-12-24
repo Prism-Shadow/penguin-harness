@@ -5562,8 +5562,8 @@ export const zh = {
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
       appsNoMatch: "没有匹配的应用",
-      /** The start page's heading under the mark. */
-      greeting: "今天要做什么？",
+      /** The line under the product's name, on the start page and in an empty conversation. */
+      tagline: "创建你的第一个自进化 Harness OS",
       /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
@@ -5763,6 +5763,8 @@ export const zh = {
     openFolderFiles: "打开这个文件夹的文件",
     inputPlaceholder: "输入消息，/ 使用命令",
     inputPlaceholderShort: "输入消息",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -6475,7 +6477,6 @@ export const zh = {
       if (status === "stopped") return `${what}已停止`;
       return status === "completed" ? `${what}完成` : `${what}失败`;
     },
-    emptyGreeting: "开始一段新对话",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP 连接",
     mcpServerList: (servers: string[]): string => servers.join("、"),

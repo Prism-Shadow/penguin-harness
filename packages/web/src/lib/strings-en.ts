@@ -5305,7 +5305,7 @@ export const en: Strings = {
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
-      greeting: "What's next?",
+      tagline: "Create your first self-evolving Harness OS.",
       thisMachine: "This machine",
       machine: "Machine",
       machinePill: (machine: string) => `${machine}, choose machine`,
@@ -5510,6 +5510,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     openFolderFiles: "Open this folder's files",
     inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "Message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -6137,7 +6139,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
-    emptyGreeting: "Start a new conversation",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP connect",
     mcpServerList: (servers: string[]): string => servers.join(", "),

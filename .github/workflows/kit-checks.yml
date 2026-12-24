@@ -69,7 +69,6 @@ jobs:
       - name: Verify the kit and docs
         if: matrix.suite == 'Kit and docs'
         run: |
-          pnpm --filter @prismshadow/penguin-kit typecheck
           pnpm --filter @prismshadow/penguin-kit test
           pnpm --filter @prismshadow/penguin-kit-site typecheck
           pnpm --filter @prismshadow/penguin-kit-site test
@@ -87,9 +86,12 @@ jobs:
         if: matrix.shard == '1/2'
         run: pnpm --filter @prismshadow/penguin-web exec vitest run -c vitest.patches.config.ts
 
-      - name: Check Web and Gallery types
+      # The kit first: its declarations are written unchecked, and a wrong type in it becomes `any`
+      # for the Web App.
+      - name: Check Kit, Web and Gallery types
         if: matrix.suite == 'Types and app'
         run: |
+          pnpm --filter @prismshadow/penguin-kit typecheck
           pnpm --filter @prismshadow/penguin-web typecheck
           pnpm --filter @prismshadow/penguin-ui-gallery typecheck
 

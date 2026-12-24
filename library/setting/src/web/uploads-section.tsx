@@ -57,7 +57,6 @@ function LimitField({
   error,
   invalid,
   onChange,
-  onLeave,
 }: {
   id: string;
   /** Where its search result lands. */
@@ -73,8 +72,6 @@ function LimitField({
   error?: string | undefined;
   invalid?: boolean;
   onChange: (value: string) => void;
-  /** The reader has left the box: what is wrong with it is said from now on. */
-  onLeave: () => void;
 }) {
   const bad = invalid === true || error !== undefined;
   return (
@@ -104,7 +101,6 @@ function LimitField({
             <NumberInputInput
               id={id}
               aria-invalid={bad || undefined}
-              onBlur={onLeave}
               {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
             />
             <NumberInputIncrement />
@@ -194,11 +190,10 @@ export function UploadsSection() {
     };
   }, []);
 
-  // A box is checked once it has been left, and both once Save is pressed; from then on as they
-  // change. Save itself is never held back. The server's own refusal marks both boxes: it is a
-  // statement about the pair.
+  // Both boxes are checked once Save is pressed, and from then on as they change. Not as one is left:
+  // the error's line would push Reset and Save from under the press that leaves it. The server's own
+  // refusal marks both boxes: it is a statement about the pair.
   const [submitted, setSubmitted] = useState(false);
-  const [left, setLeft] = useState<{ max?: true; total?: true }>({});
   const baseId = useId();
   const maxId = `${baseId}-max`;
   const totalId = `${baseId}-total`;
@@ -208,8 +203,7 @@ export function UploadsSection() {
     uploadLimits.attachmentLimitMinMb,
     uploadLimits.attachmentLimitMaxMb,
   );
-  const due = (box: "max" | "total") =>
-    form.dirty && (submitted || left[box] === true) ? errors[box] : undefined;
+  const due = (box: "max" | "total") => (form.dirty && submitted ? errors[box] : undefined);
   const shown: { max?: string | undefined; total?: string | undefined; totalMarked?: boolean } =
     due("max") === undefined && due("total") === undefined && rangeError !== null
       ? { max: rangeError, totalMarked: true }
@@ -232,7 +226,6 @@ export function UploadsSection() {
       });
       adopt(res.settings);
       setSubmitted(false);
-      setLeft({});
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.
       await refresh().catch(() => {});
@@ -266,7 +259,6 @@ export function UploadsSection() {
             form.reset();
             setRangeError(null);
             setSubmitted(false);
-            setLeft({});
           }}
           onSave={() => void save()}
           saveLabel={S.common.save}
@@ -279,7 +271,6 @@ export function UploadsSection() {
         anchor="upload-max"
         min={uploadLimits.attachmentLimitMinMb}
         max={uploadLimits.attachmentLimitMaxMb}
-        onLeave={() => setLeft((now) => ({ ...now, max: true }))}
         icon={PaperclipIcon}
         label={S.settings.attachmentMaxMb}
         hint={S.settings.attachmentMaxMbHint(
@@ -299,7 +290,6 @@ export function UploadsSection() {
         anchor="upload-total"
         min={uploadLimits.attachmentLimitMinMb}
         max={uploadLimits.attachmentLimitMaxMb}
-        onLeave={() => setLeft((now) => ({ ...now, total: true }))}
         icon={MessageSquareIcon}
         label={S.settings.attachmentTotalMb}
         hint={S.settings.attachmentTotalMbHint(
