@@ -50,6 +50,9 @@ if (!fresh) {
       tsc,
       "-p",
       path.join(kit, "tsconfig.json"),
+      // Said, since a source that names the kit itself (src/workbench/) leaves it open.
+      "--rootDir",
+      kit,
       "--noEmit",
       "false",
       "--emitDeclarationOnly",

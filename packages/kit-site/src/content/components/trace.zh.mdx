@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:99cb133c6471 */}
+{/* en: sha256:0a17dd06da67 */}
 
 
 <ComponentPreview
@@ -205,20 +205,6 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
-<a href="https://base-ui.com/react/components/field" target="_blank" rel="noreferrer">
-  <TraceLine>
-    <TraceTitle>
-      Field | base-ui.com
-      <span className="sr-only"> (opens in a new tab)</span>
-    </TraceTitle>
-    <TraceIcon>
-      <ArrowUpRightIcon />
-    </TraceIcon>
-  </TraceLine>
-</a>
-```
-
 ## 对话框 \{#dialog\}
 
 用对话框的触发器包住 `TraceLine`。打开状态、Esc 和焦点归还都由对话框负责。
@@ -227,20 +213,6 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
   name="trace-dialog"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers
-<Dialog>
-  <DialogTrigger>
-    <TraceLine>
-      <TraceTitle>Searched the web for prompt caching</TraceTitle>
-      <TraceIcon>
-        <ChevronRightIcon />
-      </TraceIcon>
-    </TraceLine>
-  </DialogTrigger>
-  <DialogContent>…</DialogContent>
-</Dialog>
-```
 
 ## 侧边面板 \{#sheet\}
 

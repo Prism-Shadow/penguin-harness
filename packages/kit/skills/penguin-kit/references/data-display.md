@@ -376,13 +376,56 @@ import {
 
 #### Typography
 
-`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+
+```tsx title="typography-prose.tsx"
+import { Typography } from "@prismshadow/penguin-kit"
+
+export function TypographyProse() {
+  return (
+    <Typography className="w-full max-w-xl">
+      <h2>Getting started</h2>
+      <p>
+        Install the CLI, then run <code>penguin init</code> in your project. It writes{" "}
+        <a href="#config">
+          <code>.penguin/settings.json</code>
+        </a>{" "}
+        and asks which tools the agent may use without asking.
+      </p>
+      <ul>
+        <li>Reading files is allowed by default.</li>
+        <li>Running commands asks once per session; pushing to main always asks.</li>
+      </ul>
+      <blockquote>Sessions that are already running keep their old policy.</blockquote>
+    </Typography>
+  )
+}
+```
 
 Use `size="sm"` for a chat message.
 
 #### Heading and Text
 
 `Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
+
+```tsx title="typography-heading-text.tsx"
+import { Heading, InlineCode, Text } from "@prismshadow/penguin-kit"
+
+export function TypographyHeadingText() {
+  return (
+    <div className="flex w-full max-w-xl flex-col gap-3">
+      <Heading level={3}>Machines</Heading>
+      <Text variant="lead">1 of 3 offline</Text>
+      <Text>
+        Each machine runs its own agent host. Connect one with{" "}
+        <InlineCode>penguin connect</InlineCode> and it appears here.
+      </Text>
+      <Text variant="muted">gpu-runner was last seen 2 days ago.</Text>
+      <Text variant="caption">A session can’t start on a machine that is offline.</Text>
+    </div>
+  )
+}
+```
 
 ## Empty
 
@@ -452,7 +495,7 @@ import { Skeleton } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<Skeleton className="h-[20px] w-[100px] rounded-full" />
+<Skeleton className="h-5 w-24" />
 ```
 
 ## Chart

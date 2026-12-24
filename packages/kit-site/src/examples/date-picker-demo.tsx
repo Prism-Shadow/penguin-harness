@@ -29,7 +29,7 @@ export function DatePickerDemo() {
           <Button
             variant={"outline"}
             data-empty={!date}
-            className="w-[212px] justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
+            className="w-53 justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
           />
         }
       >
