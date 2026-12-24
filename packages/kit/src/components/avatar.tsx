@@ -88,19 +88,21 @@ function AgentAvatar({
 }: {
   id: string
   src?: string | undefined
-  size?: "sm" | "default" | "lg" | number
+  /** A number is in pixels; `"1rem"` follows the reader's text size. */
+  size?: "sm" | "default" | "lg" | number | `${number}rem`
   className?: string
   children?: React.ReactNode
 }) {
   const [failed, setFailed] = React.useState<string>()
-  const px = typeof size === "number" ? size : AGENT_AVATAR_PX[size]
+  const named = size === "sm" || size === "default" || size === "lg"
+  const px = named ? AGENT_AVATAR_PX[size] : typeof size === "number" ? size : parseFloat(size) * 16
   return (
     <Avatar
       aria-hidden
       data-agent-avatar=""
-      size={typeof size === "number" ? "default" : size}
+      size={named ? size : "default"}
       className={cn("pk-agent-avatar", className)}
-      style={typeof size === "number" ? { width: size, height: size } : undefined}
+      style={named ? undefined : { width: size, height: size }}
     >
       {src && src !== failed ? (
         <img
