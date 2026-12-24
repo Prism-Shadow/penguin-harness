@@ -39,10 +39,12 @@ const zh = {
     nothingRuns: "现在没有任务在运行。",
     /** Stops what a session does now and keeps the conversation. */
     stop: "停止",
-    /** Between two replies: what Stop ends is the commands and subagents still at work. */
-    stopCommands: (count: number): string => (count > 1 ? `停止 ${count} 个命令` : "停止命令"),
-    stopSubagents: (count: number): string =>
-      count > 1 ? `停止 ${count} 个子 Agent` : "停止子 Agent",
+    /**
+     * Between two replies: what Stop ends is the commands and subagents still at work. How many
+     * stands under the title; in the button a number would not fit its column in English.
+     */
+    stopCommands: (_count: number): string => "停止命令",
+    stopSubagents: (_count: number): string => "停止子 Agent",
     stopAll: "全部停止",
     stopNamed: (word: string, title: string): string => `${word}：${title}`,
     stopFailed: (reason: string): string => `没能停止：${reason}`,
@@ -167,10 +169,8 @@ const en: typeof zh = {
     idleCount: (n: number): string => `${n} idle`,
     nothingRuns: "Nothing is running right now.",
     stop: "Stop",
-    stopCommands: (count: number): string =>
-      count > 1 ? `Stop ${count} commands` : "Stop command",
-    stopSubagents: (count: number): string =>
-      count > 1 ? `Stop ${count} subagents` : "Stop subagent",
+    stopCommands: (count: number): string => (count > 1 ? "Stop commands" : "Stop command"),
+    stopSubagents: (count: number): string => (count > 1 ? "Stop subagents" : "Stop subagent"),
     stopAll: "Stop all",
     stopNamed: (word: string, title: string): string => `${word}: ${title}`,
     stopFailed: (reason: string): string => `Couldn't stop it: ${reason}`,
