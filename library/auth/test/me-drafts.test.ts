@@ -21,7 +21,9 @@
  * - Given a page that has seen the stored state, its save is taken; one that has not is handed what is
  *   stored, and nothing changes. The same save again, for want of an answer, counts once.
  * - Given a message that was accepted, its words leave the draft, once: also when others wrote in it
- *   meanwhile, when its save comes late, and when it is sent again. What stays has a new id.
+ *   meanwhile, when its save comes late, when another window of its browser saves, and when it is
+ *   sent again. What stays has a new id, and a second message out of it goes with that. Another
+ *   draft in its place is not touched.
  * - Given two parked drafts, each is saved, sent and deleted by itself.
  * - Given a page of an earlier version, its save wins and begins a new chain; its list of parked
  *   drafts adds and changes, and removes none. Given a server of an earlier version, it finds the
@@ -246,6 +248,37 @@ describe("who may write over what", () => {
     expect(drafts["session:s"]).toMatchObject({ text: "and more" });
     // The same words, sent once more, are another message.
     expect((drafts["session:s"] as { id: string }).id).not.toBe("one");
+  });
+
+  it("knows a message behind a later save, and leaves the next draft alone", async () => {
+    const mine = await save(CHAT, box("fix the bug"), null, { name: "m1", message: "fix the bug" });
+    const window = await save(CHAT, box("fix the bug now"), mine.state, { name: "w" });
+    sent({ key: CHAT, browser: "laptop", try: "m1" });
+    expect((await read()).drafts[CHAT]).toMatchObject({ text: "now" });
+    expect(window.state.mine).toMatchObject({ try: "w" });
+
+    const { states } = await read();
+    const again = await save(CHAT, box("fix the bug"), states[CHAT]!, {
+      name: "m2",
+      message: "fix the bug",
+    });
+    const next = { ...box("fix the tests"), id: "next" };
+    await save(CHAT, next, again.state, { name: "w2" });
+    sent({ key: CHAT, browser: "laptop", try: "m2" });
+    expect((await read()).drafts[CHAT]).toEqual(next);
+  });
+
+  it("takes out two messages that were on their way at once", async () => {
+    const one = await save("session:s", box("hello"), null, { name: "m1", message: "hello" });
+    await save("session:s", box("hello world"), one.state, {
+      browser: "phone",
+      name: "m2",
+      message: "hello world",
+    });
+    sent({ key: "session:s", browser: "laptop", try: "m1" });
+    expect((await read()).drafts["session:s"]).toMatchObject({ text: "world" });
+    sent({ key: "session:s", browser: "phone", try: "m2" });
+    expect((await read()).drafts).toEqual({});
   });
 
   it("does not take the words of a message in that come after it", async () => {

@@ -127,12 +127,24 @@ interface Act {
   browser: string;
   name?: string;
   message?: Message;
+  /** What is left of the draft `from` is `to` now. */
+  renamed?: { from: unknown; to: unknown };
 }
 
 function withAct(row: DraftStateRow | null, number: number, act?: Act): Tries {
-  const tries = row === null ? {} : triesOf(row);
+  let tries = row === null ? {} : triesOf(row);
   if (act === undefined) return tries;
-  const { browser, name, message } = act;
+  const { browser, name, message, renamed } = act;
+  if (renamed !== undefined) {
+    // Other messages on their way out of it go with what is left.
+    const follow = (one: Message) => (one.id === renamed.from ? { ...one, id: renamed.to } : one);
+    tries = Object.fromEntries(
+      Object.entries(tries).map(([who, { messages, ...last }]) => [
+        who,
+        { ...last, ...(messages === undefined ? {} : { messages: messages.map(follow) }) },
+      ]),
+    );
+  }
   const { [browser]: before = { name: "", number: 0 }, ...others } = tries;
   const { messages = [], ...last } = before;
   const all = message
@@ -245,7 +257,9 @@ class AccountDrafts {
       : now.value;
     // The state counts up in any case. Is the save not here yet, the page takes the words out, and
     // what it saved before must not bring them back.
-    this.put(key, value, now, { browser, message: { name } });
+    const { id: to } = boxOf(key, value);
+    const renamed = isThere && to !== undefined ? { renamed: { from: message.id, to } } : {};
+    this.put(key, value, now, { browser, message: { name }, ...renamed });
   }
 
   /** What a page of an earlier version sends: it has not looked, and the last save wins. */
