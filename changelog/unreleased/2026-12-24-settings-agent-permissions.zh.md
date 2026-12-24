@@ -1,0 +1,15 @@
+# 设置：一页看清 Agent 可以做什么
+
+- **Date:** 2026-12-24
+- **Type:** feature
+- **Scope:** `library/setting`, `library/sandbox`, `library/session`, `plugins/browser-automation`, `web`
+
+[English](2026-12-24-settings-agent-permissions.md)
+
+- 下一版设置新增「Agent 权限」页（仍在 `VITE_NEW_SETTINGS` 后面）。一张列表写明 Agent 在新对话里可以做什么：读取和修改工作区里、工作区外的文件，上网，运行命令。每种默认权限占一列，用勾、叉或「先问」回答。
+- 管理员点一列就能选默认权限。放得更宽的选择会先确认，并写明多放开了什么；关闭沙箱也同样先确认。
+- 其他人看到对自己生效的那一列，以及一句由谁决定的说明。
+- 默认权限需要沙箱、却没有可用的后端时，页面最上方会提示所有命令都会被拒绝，并提供安装后端或重新检查的按钮。
+- Agent 使用哪个浏览器、它操作时你能不能点、已配对的 Chrome，都放到了同一页。预设表、临时目录、屏蔽路径和沙箱后端收在「高级」里。
+- `GET /api/projects/:projectId/chat-defaults` 现在还会返回 `sandbox.refusesCommands` 和 `sandbox.closedTemp`。
+- 沙箱相关的中文文案统一写作「沙箱」，不再混用「沙盒」。
