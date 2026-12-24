@@ -185,7 +185,8 @@ function commitCalls(body: ts.Node): string[] {
   visit(body, (node) => {
     if (!ts.isCallExpression(node)) return;
     const callee = node.expression.getText();
-    if (callee.startsWith("api.") || COMMITS.test(callee)) calls.push(callee);
+    if (callee.startsWith("api.") || COMMITS.test(callee.slice(callee.lastIndexOf(".") + 1)))
+      calls.push(callee);
   });
   return calls;
 }
