@@ -711,6 +711,26 @@ test("a whole dock moves to the other edge; a single tab moves by drag, onto the
   await expect(landing).toHaveCount(0);
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
   await expect(picture).toHaveCount(0);
+  // By its header the whole dock goes. The place at the right lies over that header's own end: a press
+  // that slips along it moves nothing, and out of the header the place is there.
+  const header = await bottom.getByTestId("dock-header").boundingBox();
+  const at = { x: place.x + place.width / 2, y: header.y + header.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 12, at.y, { steps: 4 });
+  await expect(picture).toBeVisible();
+  await expect(landing).toHaveCount(0);
+  await page.mouse.up();
+  await expect(picture).toHaveCount(0);
+  await expect(dockAt(page, "right")).toHaveCount(0);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x, at.y - 80, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(landing).toHaveCount(0);
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
   // The place's name stands still, in full ink, while the hand goes into it, over the name and out.
   const strip = await wsTab.boundingBox();
   await lift();

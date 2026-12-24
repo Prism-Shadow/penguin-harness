@@ -381,8 +381,9 @@ export function DockPanel({
       const host = dockHost();
       if (!strip || !host) return;
       const { top, bottom } = strip.getBoundingClientRect();
-      // Out of the strip, with a little slack. Not while fullscreen: the drag stays a reorder.
-      if (!fullscreen && (key === null || y < top - 20 || y > bottom + 20)) {
+      // Out of the strip, with a little slack: the place at the right lies over a bottom dock's own
+      // header, and a press that slips there moves nothing. Not while fullscreen: a reorder only.
+      if (!fullscreen && (y < top - 20 || y > bottom + 20)) {
         const now = landingRef.current;
         // Measured once: nothing moves until it is let go.
         const box = now?.box ?? dockLanding(host, other, key === null || tabs.length === 1);
