@@ -1,8 +1,8 @@
 # 「外观」设置更短了
 
-- **Date:** 2026-12-24
-- **Type:** feature
-- **Scope:** `web`
+- **日期：** 2026-12-24
+- **类型：** feature
+- **范围：** `web`
 
 [English](2026-12-24-shorter-appearance.md)
 
