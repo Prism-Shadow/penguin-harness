@@ -12,8 +12,8 @@
  *
  * The rows are kit `Field`s, each a `Checkbox` and its label, inside their own capped, bordered
  * box that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
- * where they are. A row is one line, its maker's mark before the id: an id too long for it is cut,
- * and shows whole on hover.
+ * where they are. A row is one line, its maker's mark before the id: an id too long for it is cut
+ * in the middle, and shows whole on hover.
  */
 import { useId, useState } from "react";
 import {
@@ -24,6 +24,7 @@ import {
   FieldLegend,
   FieldSet,
   SearchInput,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ModelMark } from "../brand-mark";
@@ -122,13 +123,12 @@ export function ImportPickList({
                 disabled={disabled}
                 onCheckedChange={(on) => setOne(id, on)}
               />
-              <FieldLabel
-                htmlFor={`${rowId}-${i}`}
-                title={id}
-                className="min-w-0 font-mono font-normal"
-              >
+              <FieldLabel htmlFor={`${rowId}-${i}`} className="min-w-0 font-mono font-normal">
                 <ModelMark provider="" modelId={id} name={id} />
-                <span className="truncate">{id}</span>
+                {/* The end holds the family and the version: "opus-5-5", "sonnet-5-5". */}
+                <Truncate position="middle" tail={10} className="flex-1">
+                  {id}
+                </Truncate>
               </FieldLabel>
             </Field>
           ))}

@@ -106,6 +106,7 @@ describe("the provider mark shared by chat and the model picker", () => {
     );
     const [, known, unknown] = html.split("data-pick-row=");
     expect(known).toContain(`d="${siQwen.path}"`);
+    expect(known!.indexOf(siQwen.path)).toBeLessThan(known!.indexOf('data-slot="truncate"'));
     expect(unknown).toContain('data-slot="model-selector-logo"');
     expect(unknown).not.toContain(siQwen.path);
   });
