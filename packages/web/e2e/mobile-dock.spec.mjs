@@ -184,7 +184,7 @@ test("an empty conversation keeps to its own room in a low window", async ({ pag
   const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
   await page.getByTestId("dock-toggle-bottom").tap();
   await expect(dock).toBeVisible();
-  const words = page.getByText("Start a new conversation", { exact: true });
+  const words = page.getByText("Create your first self-evolving Harness OS.", { exact: true });
   await expect(words).toBeVisible();
   for (const height of [667, 420, 360, 320]) {
     await page.setViewportSize({ width: 375, height });
@@ -398,7 +398,7 @@ test("an empty conversation's words stand whole over the message box, or not at 
     viewport: { width: 320, height: 568 },
   });
   await openSessionWithNotes(page, `emptywords${Date.now()}`);
-  const words = page.getByText("Start a new conversation");
+  const words = page.getByText("Create your first self-evolving Harness OS.");
   await expect(words).toBeVisible();
   await page.getByTestId("dock-toggle-bottom").tap();
   await page.getByTestId("dock-pick-workspace").tap();
