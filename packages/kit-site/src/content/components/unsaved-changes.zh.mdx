@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:108b4d3f4a2e */}
+{/* en: sha256:0e8933169257 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -22,18 +22,21 @@ component: true
 ## 用法 \{#usage\}
 
 ```tsx showLineNumbers
-import { UnsavedChangesPrompt, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
-```
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
 
-```tsx showLineNumbers
-const { draft, patch, dirty, adopt, scope } = useFormDraft(settings)
-const close = useGuardedClose(() => setOpen(false), scope)
-
-return (
-  <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-    <Input value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
-  </Dialog>
-)
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
 ```
 
 「取消」按钮也用 `close`。保存成功后，用服务器返回的值调用 `adopt`，再直接关闭对话框。

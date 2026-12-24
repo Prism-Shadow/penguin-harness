@@ -920,18 +920,21 @@ A form’s draft beside its stored value, and one question before the edits are 
 ### Usage
 
 ```tsx
-import { UnsavedChangesPrompt, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
-```
+import { useState } from "react"
+import { Dialog, DialogContent, Input, useFormDraft, useGuardedClose } from "@prismshadow/penguin-kit"
 
-```tsx
-const { draft, patch, dirty, adopt, scope } = useFormDraft(settings)
-const close = useGuardedClose(() => setOpen(false), scope)
-
-return (
-  <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-    <Input value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
-  </Dialog>
-)
+export function AgentDialog({ agent }: { agent: { name: string } }) {
+  const [open, setOpen] = useState(false)
+  const { draft, patch, scope } = useFormDraft(agent)
+  const close = useGuardedClose(() => setOpen(false), scope)
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+      <DialogContent>
+        <Input aria-label="Name" value={draft.name} onChange={(event) => patch({ name: event.target.value })} />
+      </DialogContent>
+    </Dialog>
+  )
+}
 ```
 
 Give `close` to Cancel too. After a successful save call `adopt` with the server’s answer, then close the dialog directly.
