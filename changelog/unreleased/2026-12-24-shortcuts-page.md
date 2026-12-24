@@ -14,5 +14,4 @@ The Keyboard page now opens with the general shortcuts, and those for panels, te
 - A search result or a link to a folded shortcut opens its group. A folded group says so when some of its keys are taken twice.
 - Undo changes puts back every shortcut you changed since you opened the page.
 - More keys that the system takes for itself are marked, such as those for screenshots, and the marks follow your keyboard's layout where the browser tells it.
-- On a phone the rows are no higher than their text.
 - The ß key is written ß and no longer SS.
