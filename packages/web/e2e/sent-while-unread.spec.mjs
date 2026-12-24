@@ -47,7 +47,9 @@ async function conversation(page, name, approvalMode) {
     await expect(line(page)).toBeVisible();
     return async () => {
       works();
-      await line(page).getByRole("button", { name: "重试" }).click();
+      // The page also reads again by itself, and may be first: then there is no button to press.
+      const retry = line(page).getByRole("button", { name: "重试" });
+      await retry.click({ timeout: 5_000 }).catch(() => undefined);
       await expect(line(page)).toHaveCount(0);
     };
   };
