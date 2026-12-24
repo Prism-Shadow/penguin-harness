@@ -177,15 +177,26 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
 });
 
 describe.skipIf(browser === undefined)("the look at a served page", { timeout: 240_000 }, () => {
-  const serve = async (answer: (method: string, url: string) => [number, string]) => {
-    const server: Server = createServer((req, res) => {
-      const [status, body] = answer(req.method ?? "", req.url ?? "");
+  const serve = async (answer: (method: string, url: string, sent: string) => [number, string]) => {
+    let sockets = 0;
+    const server: Server = createServer(async (req, res) => {
+      let sent = "";
+      for await (const part of req) sent += part;
+      const [status, body] = answer(req.method ?? "", req.url ?? "", sent);
       res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
       res.end(body);
     });
+    server.on("upgrade", (_, socket) => {
+      sockets++;
+      socket.end();
+    });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const { port } = server.address() as AddressInfo;
-    return { url: `http://127.0.0.1:${port}/`, stop: () => server.close() };
+    return {
+      url: `http://127.0.0.1:${port}/`,
+      stop: () => server.close(),
+      sockets: () => sockets,
+    };
   };
 
   it("doesn't take a page that isn't there for a sound one", async () => {
@@ -213,6 +224,115 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     page.stop();
     expect(writes).toEqual([]);
     expect(out).toMatch(/with Tab.*<input#n>.*same with and without/);
+  });
+
+  it("types into a page inside the app, whose frame has to get the keys first", async () => {
+    const app = await serve((_, url) => [
+      200,
+      url.startsWith("/api/")
+        ? JSON.stringify({ workbenches: [{ id: "quotes", tabs: [{}] }] })
+        : url.startsWith("/app/")
+          ? `<!doctype html><button>Exit</button><iframe src="/page" style="border:0;width:100%;height:95vh"></iframe>`
+          : `<!doctype html><style>:focus-visible{outline:2px solid #06c}</style><div id="root"><h1>Quote</h1>
+           <label>To <input id="to" value="Li"></label><label>Note <textarea id="note">13% VAT</textarea></label></div>
+           <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
+    ]);
+    const { out, err } = await look(["an-agent", "quotes"], {
+      PENGUIN_API_URL: app.url,
+      PENGUIN_API_TOKEN: "made-up",
+      PENGUIN_PROJECT_ID: "made-up",
+    });
+    app.stop();
+    expect(err).toBe("");
+    expect(out).toMatch(/\[typing\] <textarea#note>.*empties the whole page.*value of null/);
+  });
+
+  it("names a page that one typed character empties, and lets nothing typed out of its trial", async () => {
+    const writes: string[] = [];
+    const parts: Record<string, string> = {
+      // What an Agent's page did: an event read too late.
+      emptied: `<div id="root"><h1>Quote</h1><label>Note <textarea id="note">13% VAT</textarea></label></div>
+        <script>note.oninput = () => { root.remove(); throw new TypeError("value of null"); };</script>`,
+      // A moment later, and with another field that has had its character by then.
+      late: `<div id="root"><h1>Quote</h1><label>One <input id="one" value="Li"></label><label>Two <input id="two" value="Li"></label></div>
+        <script>one.oninput = () => setTimeout(() => { root.remove(); throw new TypeError("late one"); }, 500);</script>`,
+      many: `<h1>Quote</h1><div id="root"></div><script>
+        for (let i = 0; i < 300; i++) root.insertAdjacentHTML("beforeend", "<label>Field " + i + " <input value='Li'></label>");</script>`,
+      // A field that sends its form leads elsewhere; what was found before is kept.
+      leaves: `<h1>Find</h1><form action="/found"><label>Find <input name="q" id="q"></label></form><p style="color:#ddd">Pale</p>
+        <script>q.oninput = () => q.form.submit();</script>`,
+      // Pages that write or open a socket only to load.
+      posts: `<div id="root"></div><script>fetch("/list", { method: "POST", body: "list Li" }).then((r) => { if (r.ok)
+          root.innerHTML = '<h1>Boats</h1><label>Name <input id="q" type="number"></label>'; q.oninput = () => { if (!(q.value < 0)) q.value = 5; }; });</script>`,
+      onSocket: `<div id="root"></div><script>const w = new WebSocket(location.href.replace("http", "ws"));
+          w.onclose = () => { root.innerHTML = '<h1>Live</h1><label>Name <input id="q"></label>'; q.oninput = () => new WebSocket(w.url); };</script>`,
+      // Everything a page may save with, while it is open and when it is left.
+      saves: `<h1>Quote</h1><label>To <input id="to" value="Li"></label><button id="add">Add</button>
+        <dialog id="d"><h2>Line</h2><label>Amount <input id="amount"></label></dialog><script>
+        const send = (how) => { const body = how + " " + to.value;
+          if (how === "beacon") navigator.sendBeacon("/save", body);
+          else fetch("/save", { method: "POST", body, keepalive: how === "kept" }).catch(() => {}); };
+        const old = localStorage.getItem("draft"); if (old) fetch("/save", { method: "POST", body: "stored " + old });
+        const socket = new WebSocket(location.href.replace("http", "ws")); 
+        const worker = new Worker(URL.createObjectURL(new Blob(["onmessage = (e) => fetch(e.data[0], { method: 'POST', body: 'worker ' + e.data[1] })"])));
+        to.oninput = () => { localStorage.setItem("draft", to.value); send("now"); send("kept"); send("beacon");
+          worker.postMessage([new URL("/save", location.href).href, to.value]);
+          setTimeout(() => send("later"), 400); };
+        addEventListener("pagehide", () => { send("beacon"); send("kept"); });
+        addEventListener("storage", () => send("other tab"));
+        add.onclick = () => { d.showModal(); send("opened"); };</script>`,
+      // The field is built anew with every character, and saved when the form opens.
+      rebuilt: `<div id="root"></div><button id="add">Add</button><dialog id="d"><h2>Line</h2><label>Amount <input></label></dialog>
+        <script>let title = "Li"; const draw = () => { root.innerHTML = '<h1>Quote</h1><label>To <input id="to"></label>';
+          to.value = title; to.oninput = () => { title = to.value; draw(); }; }; draw();
+          add.onclick = () => { d.showModal(); fetch("/save", { method: "POST", body: "opened " + title }); };</script>`,
+      // Sound against its server, which answers a save with the record.
+      autosave: `<div id="root"></div><script>let rec = { title: "Quote", items: [1, 2] };
+        const draw = () => { if (!root.firstChild) { root.innerHTML = '<h1>Quote</h1><label>Title <input id="t"></label><p id="n"></p>'; t.value = rec.title;
+          t.oninput = async () => { rec.title = t.value; const answer = await fetch("/save", { method: "POST", body: JSON.stringify(rec) });
+            rec = await answer.json(); try { draw(); } catch (e) { root.remove(); throw e; } }; }
+          n.textContent = rec.items.length + " rows"; }; draw();</script>`,
+      digits: `<h1>Contact</h1><label>Phone, digits only <input id="p" type="tel" maxlength="11"></label>
+        <script>p.oninput = () => { p.value = p.value.replace(/\\D/g, ""); };</script>`,
+      spinner: `<div id="root"></div><script>let v = ""; const draw = () => {
+          root.innerHTML = '<h1>Search</h1><label>City <input id="q"></label>'; q.value = v;
+          q.oninput = () => { v = q.value; root.innerHTML = '<svg width="24" height="24" aria-label="Loading"></svg>'; setTimeout(draw, 700); }; }; draw();</script>`,
+      search: `<input id="q" aria-label="Search"><ul id="l"><li>Tea<li>Milk</ul>
+        <script>q.oninput = () => { for (const x of l.children) x.hidden = !!q.value && !x.textContent.startsWith(q.value); };</script>`,
+    };
+    const page = await serve((method, url, body) => {
+      if (method !== "GET") writes.push(body);
+      const part = parts[new URL(url, "http://x").searchParams.get("p") ?? ""];
+      return [200, `<!doctype html><style>:focus-visible{outline:2px solid #06c}</style>${part}`];
+    });
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    const opener = path.join(dir, "open.js");
+    await writeFile(opener, `document.querySelector("#add").click()`);
+    const seen = await Promise.all(
+      Object.keys(parts).map(async (part) => {
+        const dialog = parts[part]!.includes("<dialog") ? ["--dialog", opener] : [];
+        return [part, await look(["--url", `${page.url}?p=${part}`, ...dialog])] as const;
+      }),
+    );
+    page.stop();
+    await rm(dir, { recursive: true, force: true });
+    const said = Object.fromEntries(seen.map(([part, { out }]) => [part, out]));
+    expect(said.emptied).toMatch(
+      /\[typing\] <textarea#note>.*empties the whole page.*value of null/,
+    );
+    expect(said.late).toMatch(/\[typing\] <input#one> or <input#two>.*late one/);
+    for (const part of Object.keys(parts).filter((name) => name !== "emptied" && name !== "late"))
+      expect(`${part}: ${said[part]}`).not.toContain("[typing]");
+    expect(said.leaves).toMatch(/<p> “Pale” is hard to read[^]*went to another address.*<input#q>/);
+    expect(said.many).toMatch(/not every field was tried[^]*Typed into \d+ of 300 fields/);
+    expect(said.many).not.toContain("Nothing wrong found");
+    for (const part of ["saves", "posts", "onSocket", "leaves"])
+      expect(said[part]).not.toMatch(/Typed into|Typing ended|showed nothing/);
+    // The forms were opened to be looked at, with what stood there; the trial's letter went nowhere.
+    expect(writes.filter((sent) => sent === "opened Li")).toHaveLength(2);
+    expect(writes.filter((sent) => !sent.endsWith(" Li"))).toEqual([]);
+    // Each of the two pages opens one in each load, and none after a key.
+    expect(page.sockets()).toBe(5);
   });
 });
 
