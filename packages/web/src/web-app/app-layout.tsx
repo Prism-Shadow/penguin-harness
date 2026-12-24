@@ -10,6 +10,7 @@ import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/backgr
  *           ├── ShellCard        the content card's surface, and the fold (shell-fold.tsx)
  *           ├── Sidebar + SidebarResizeHandle
  *           │     one column, shown or hidden; on a phone, the kit's sheet
+ *           ├── ShellGround      the window's surface while the sidebar is hidden
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
  *               ├── the notices                (the initial password, the host's suggestion)
@@ -17,8 +18,8 @@ import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/backgr
  *               └── the page, its title and actions in the top bar
  *
  * One thin bar runs over the whole window, and the content card always lies under it. Hiding the
- * sidebar slides the card's start edge to the window's edge; nothing in the bar moves but a title
- * (window-chrome.css has the rules). The app's keymap owns the shortcut.
+ * sidebar slides the card's start edge to the window's edge, and the page's surface comes up over
+ * the window; nothing in the bar moves but a title (window-chrome.css has the rules). The app's keymap owns the shortcut.
  */
 import {
   useCallback,
@@ -85,7 +86,8 @@ import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
-import { ShellCard } from "./shell-fold";
+import { ShellCard, ShellGround } from "./shell-fold";
+import { useUnderBar } from "./under-bar";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
@@ -269,6 +271,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   useCodeFontEarly();
+  useUnderBar();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
@@ -420,6 +423,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             />
           </KitSidebar>
         )}
+        <ShellGround recessed={recessed} />
         {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
         <SidebarInset
