@@ -19,40 +19,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides how much runs (scripts/ci-how-much.mjs): everything for the line and for a commit that asks
+  # for it, `Final: yes` or `Check: yes` on a line of its message, or by hand; for any other push the
+  # rules and the limits, which this job then checks itself, on the one machine it has.
+  #
   # A commit of the line often stands on another branch too, pushed at the same moment or checked
   # there before. Then its result counts here as well. A topic branch never asks: it starts at once.
-  same-hash:
-    if: >-
-      github.repository == 'mizorewww/penguin-harness' && github.event_name == 'push' &&
-      github.run_attempt == 1 && (github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
-    name: Checked already?
+  first:
+    if: github.repository == 'mizorewww/penguin-harness'
+    name: What to check
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-same-hash
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-first
       cancel-in-progress: true
     permissions:
       contents: read
       actions: read
     outputs:
+      everything: ${{ steps.much.outputs.everything }}
       green: ${{ steps.ask.outputs.green }}
       pictures: ${{ steps.ask.outputs.pictures }}
     steps:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: scripts
+      - id: much
+        run: node scripts/ci-how-much.mjs
       - id: ask
+        if: >-
+          github.event_name == 'push' && github.run_attempt == 1 &&
+          (github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
         env:
           GH_TOKEN: ${{ github.token }}
         # Without an answer everything runs.
         run: node scripts/ci-same-hash.mjs || true
 
+      - uses: actions/checkout@v5
+        if: steps.much.outputs.everything != 'true'
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        if: steps.much.outputs.everything != 'true'
+      - if: steps.much.outputs.everything != 'true'
+        uses: ./.github/actions/kit-rules
+
   verify:
-    needs: same-hash
-    if: >-
-      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
-      (github.event_name == 'push' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') &&
-      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.green != 'true'
+    needs: first
+    if: needs.first.outputs.everything == 'true' && needs.first.outputs.green != 'true'
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
     permissions:
@@ -60,7 +74,7 @@ jobs:
       # To take the packages' build from an earlier run (scripts/ci-built.mjs), as in the next two jobs.
       actions: read
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.suite }}
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ matrix.suite }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
@@ -85,20 +99,13 @@ jobs:
         with:
           # The UI rules look for who raised a limit since the branch began.
           fetch-depth: ${{ matrix.suite == 'Kit and docs' && '0' || '1' }}
-      # The names of these two steps are read by scripts/ci-same-hash.mjs.
-      - name: "Left out: What the owner sees, Gallery and pictures"
-        if: >-
-          matrix.suite == 'Types and app' &&
-          !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' || contains(github.event.head_commit.message, 'Final: yes'))
-        run: |
-          echo "::notice title=Not everything ran::What the owner sees, Gallery and pictures: not run, hash not named final"
-          echo "**What the owner sees, Gallery and pictures: not run, hash not named final.** \`Final: yes\` in the message of the last commit runs them, or Run workflow on this branch." >> "$GITHUB_STEP_SUMMARY"
       - name: Has the branch changed browser specs only?
         if: ${{ !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') }}
         env:
           GH_TOKEN: ${{ github.token }}
         # Without an answer everything runs.
         run: node scripts/ci-specs-only.mjs || true
+      # The names of the steps "Left out: …" are read by scripts/ci-same-hash.mjs.
       - name: "Left out: this suite"
         if: env.SPECS_ONLY != '' && matrix.suite != 'Types and app'
         run: |
@@ -112,22 +119,8 @@ jobs:
           reuse: ${{ github.token }}
           keep: ${{ matrix.keep }}
 
-      - name: Verify styles, public imports and Kit budgets
-        if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
-        run: |
-          pnpm --filter @prismshadow/penguin-kit check:css
-          pnpm --filter @prismshadow/penguin-kit lint:styles
-          pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web
-          node packages/web/scripts/check-kit-native.mjs --all
-          pnpm --filter @prismshadow/penguin-kit check:limits
-
-      - name: Verify the UI rules
-        if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
-        run: node scripts/check-ui-rules.mjs
-
-      - name: Test what a run may leave out or take from another
-        if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
-        run: node --test scripts/test/ci-same-hash.test.mjs scripts/test/ci-specs-only.test.mjs scripts/test/ci-built.test.mjs
+      - if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
+        uses: ./.github/actions/kit-rules
 
       - name: Verify the kit and docs
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
@@ -170,17 +163,10 @@ jobs:
           pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @penguinharness/task-manager test
           pnpm --filter @prismshadow/penguin-server exec vitest run test/themes.test.ts
 
-  # Half of a run's minutes. A topic branch has it, and Gallery and pictures below, for the commit its
-  # author names final: `Final: yes` in that commit's message, or started by hand (Run workflow),
-  # which runs only these two there. Any other push says in its summary that nobody has looked. The
-  # line always has them, and by hand everything.
+  # Half of a run's minutes.
   sees:
-    needs: same-hash
-    if: >-
-      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
-      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.green != 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' ||
-      contains(github.event.head_commit.message, 'Final: yes'))
+    needs: first
+    if: needs.first.outputs.everything == 'true' && needs.first.outputs.green != 'true'
     name: What the owner sees ${{ matrix.machine }}
     runs-on: ubuntu-latest
     permissions:
@@ -222,10 +208,6 @@ jobs:
         if: env.SPECS_ONLY != ''
         run: |
           echo "What the owner sees ${{ matrix.machine }}: the branch changes only browser specs, so it runs ${SPECS:-none of them here}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: "Left out: every other job"
-        if: github.event_name == 'workflow_dispatch' && !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
-        run: |
-          echo "**Started by hand: only What the owner sees and Gallery and pictures ran.** Types, Web and kit did not: look for them in the run of the push." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup
         if: env.SPECS != ''
         with:
@@ -283,12 +265,8 @@ jobs:
   # set of the commit before. On the line it also keeps its own set, for the branches that join that
   # commit.
   pictures:
-    needs: same-hash
-    if: >-
-      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
-      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.pictures != 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' ||
-      contains(github.event.head_commit.message, 'Final: yes'))
+    needs: first
+    if: needs.first.outputs.everything == 'true' && needs.first.outputs.pictures != 'true'
     name: Gallery and pictures
     # Named, since another system draws text a little differently.
     runs-on: ubuntu-24.04
@@ -332,7 +310,7 @@ jobs:
       # Not where only the set is missing: another run has checked this commit. A folder of its own,
       # since Playwright empties the one it writes to.
       - name: Test interactions and themes
-        if: steps.gallery.outcome == 'success' && needs.same-hash.outputs.green != 'true'
+        if: steps.gallery.outcome == 'success' && needs.first.outputs.green != 'true'
         run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
 
       - name: Preserve failures and traces
