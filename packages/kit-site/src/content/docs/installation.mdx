@@ -107,7 +107,7 @@ The host declares the layers in this order, from lowest to highest priority for 
 
 The host’s theme bridge reads the active pack, including the user’s accent and font choices. Use semantic tokens such as `--background` and `--primary` and target a documented `data-slot` when styling a part. Leave Base UI imports and the kit’s internal paths to the kit.
 
-A Workbench page, or a plugin installed at run time, can’t import the kit yet.
+A Workbench page imports the kit without any of these steps: the server sets up the styles and the providers. A plugin installed at run time can’t import it yet.
 
 ### Put `style-penguin` on an ancestor
 
