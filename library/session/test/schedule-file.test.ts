@@ -75,6 +75,10 @@ describe("parseScheduleFile", () => {
       // (model_id alone is what a file written before this rule looks like).
       [`${BASE}model_id = "m1"\n`, "given together"],
       [`${BASE}provider = "custom"\n`, "given together"],
+      [`${BASE}days = ["mon"]\n`, "1d"],
+      [`${BASE}period = "7d"\ndays = ["mon"]\n`, "1d"],
+      [`${BASE}period = "1d"\ndays = []\n`, "list"],
+      [`${BASE}period = "1d"\ndays = ["monday"]\n`, "days may only hold"],
     ];
     for (const [raw, hint] of cases) {
       const r = parseScheduleFile("x", raw);
@@ -108,6 +112,33 @@ describe("latestSlotAt / slotInWindow", () => {
     expect(nextSlotAfter(periodic, start)).toBe(start + 30 * 60_000);
     expect(nextSlotAfter(periodic, start + 45 * 60_000)).toBe(start + 60 * 60_000);
     expect(nextSlotAfter(periodic, start + 60 * 60_000)).toBeNull(); // next slot passes end_at
+  });
+
+  // 16 July 2026 is a Thursday. At 07:00 in Shanghai it is still the day before in UTC.
+  const DAILY = `prompt = "p"\nenabled = true\nperiod = "1d"\nstart_at = "2026-07-16T07:00:00+08:00"\n`;
+  const at = (day: number) => Date.parse(`2026-07-${day}T07:00:00+08:00`);
+
+  it("keeps a daily task to its days, counted where its start is written", () => {
+    const def = defOf(`${DAILY}days = ["fri", "mon"]\n`);
+    expect(def.days).toEqual(["mon", "fri"]);
+    expect(nextSlotAfter(def, at(16) - 1)).toBe(at(17));
+    expect(nextSlotAfter(def, at(17))).toBe(at(20));
+    expect(latestSlotAt(def, at(19))).toBe(at(17));
+    expect(latestSlotAt(def, at(20))).toBe(at(20));
+  });
+
+  it("has nothing due before the first of its days, and none past end_at", () => {
+    const def = defOf(`${DAILY}days = ["mon"]\nend_at = "2026-07-21T00:00:00+08:00"\n`);
+    expect(latestSlotAt(def, at(18))).toBeNull();
+    expect(nextSlotAfter(def, at(18))).toBe(at(20));
+    expect(nextSlotAfter(def, at(20))).toBeNull();
+  });
+
+  it("reads the offset of a start written as a TOML date", () => {
+    const def = defOf(
+      `prompt = "p"\nperiod = "1d"\nstart_at = 2026-07-16T07:00:00+08:00\ndays = ["fri"]\n`,
+    );
+    expect(nextSlotAfter(def, at(16))).toBe(at(17));
   });
 
   it("end_at window check", () => {

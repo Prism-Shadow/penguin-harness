@@ -1323,6 +1323,7 @@ export class OrganizationService {
         enabled: def.enabled,
         startAt: def.startAt,
         ...(def.period !== undefined ? { period: def.period } : {}),
+        ...(def.days !== undefined ? { days: def.days } : {}),
         ...(def.endAt !== undefined ? { endAt: def.endAt } : {}),
         status: calendarStatus(def, state, nowMs),
         ...(state?.invalidReason ? { invalidReason: state.invalidReason } : {}),
@@ -1375,6 +1376,7 @@ export class OrganizationService {
         enabled: fields.enabled,
         startAt: fields.startAt,
         ...(fields.period !== undefined ? { period: fields.period } : {}),
+        ...(fields.days !== undefined ? { days: fields.days } : {}),
         ...(fields.endAt !== undefined ? { endAt: fields.endAt } : {}),
       });
       const parsed = parseCalendarEvent(name, raw);

@@ -191,6 +191,33 @@ describe("schedules api", () => {
     ).toBe(404);
   });
 
+  it("keeps the days of a daily task: on disk, in the answer, and at the next run", async () => {
+    // 5 January 2099 is a Monday; the first of January a Thursday.
+    const body = {
+      prompt: "Write the report",
+      enabled: true,
+      startAt: "2099-01-01T07:00:00+08:00",
+      period: "1d",
+      days: ["fri", "mon"],
+    };
+    const made = await owner.post(base, { name: "workdays", ...body });
+    expect(made.status).toBe(201);
+    expect(await made.json()).toMatchObject({
+      startAt: body.startAt,
+      days: ["mon", "fri"],
+      nextFireAt: "2099-01-01T23:00:00.000Z",
+    });
+    const raw = await fs.readFile(
+      path.join(scheduleDir(t.root, projectId, "default_agent"), "workdays.toml"),
+      "utf8",
+    );
+    expect(raw).toContain('days = [ "fri", "mon" ]');
+    const list = (await (await member.get(base)).json()) as SchedulesResponse;
+    expect(list.knowsDays).toBe(true);
+    for (const days of ["mon", ["monday"], [], [1]])
+      expect((await owner.put(`${base}/workdays`, { ...body, days })).status).toBe(400);
+  });
+
   it("validation 400: period below the minimum, invalid instant, pick-one target, half a model reference, invalid task name", async () => {
     const ok = { prompt: "p", enabled: false, startAt: FUTURE };
     const cases = [

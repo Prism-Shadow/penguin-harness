@@ -30,6 +30,7 @@ export function toggleBody(item: ScheduleItem, enabled: boolean): ScheduleUpsert
     enabled,
     startAt: item.startAt,
     ...(item.period !== undefined ? { period: item.period } : {}),
+    ...(item.days !== undefined ? { days: item.days } : {}),
     ...(item.endAt !== undefined ? { endAt: item.endAt } : {}),
     ...(item.sessionId !== undefined ? { sessionId: item.sessionId } : {}),
     ...(item.workspace !== undefined ? { workspace: item.workspace } : {}),

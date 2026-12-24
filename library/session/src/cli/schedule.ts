@@ -2,11 +2,11 @@
  * `penguin schedule` — list and manage the project's scheduled tasks.
  *
  *   penguin schedule ls [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
- *   penguin schedule add <name> --prompt <s> --start-at <ISO|now> [--period <dur>]
+ *   penguin schedule add <name> --prompt <s> --start-at <ISO|now> [--period <dur>] [--days <list>]
  *                    [--end-at <ISO>] [--session-id <id> | --workspace <path>
  *                    [--model-id <id> --provider <p>]] [--disabled]
  *                    [--project-id] [--agent-id] [--json] [--server]
- *   penguin schedule update <name> [--prompt] [--start-at] [--period] [--end-at]
+ *   penguin schedule update <name> [--prompt] [--start-at] [--period] [--days] [--end-at]
  *                    [--session-id | --workspace [--model-id --provider]]
  *                    [--enable|--disable] [--project-id] [--agent-id] [--json] [--server]
  *   penguin schedule rm <name> [--project-id] [--agent-id] [--json] [--server]
@@ -124,7 +124,7 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
             s.name,
             s.enabled ? t.schedule.enabled() : t.schedule.disabled(),
             s.startAt,
-            s.period ?? t.schedule.oneShot(),
+            [s.period ?? t.schedule.oneShot(), ...(s.days ?? [])].join(" "),
             s.sessionId !== undefined ? shortSessionId(s.sessionId) : t.schedule.newSession(),
             s.lastFiredAt ?? "-",
             s.status === "active" ? "" : s.status,
@@ -161,6 +161,7 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
     .requiredOption("--prompt <text>", t.schedule.prompt)
     .requiredOption("--start-at <when>", t.schedule.startAt)
     .option("--period <duration>", t.schedule.period)
+    .option("--days <list>", t.schedule.days)
     .option("--end-at <iso>", t.schedule.endAt)
     .option("--session-id <id>", t.schedule.sessionId)
     .option("--workspace <path>", t.schedule.workspace)
@@ -187,6 +188,7 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
           prompt: String(opts.prompt),
           startAt: resolveStartAt(String(opts.startAt)),
           ...(opts.period !== undefined ? { period: String(opts.period) } : {}),
+          ...(opts.days !== undefined ? { days: dayList(opts.days) } : {}),
           ...(opts.endAt !== undefined ? { endAt: String(opts.endAt) } : {}),
           ...(opts.sessionId !== undefined ? { sessionId: String(opts.sessionId) } : {}),
           ...(opts.workspace !== undefined ? { workspace: String(opts.workspace) } : {}),
@@ -205,6 +207,7 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
     .option("--prompt <text>", t.schedule.prompt)
     .option("--start-at <when>", t.schedule.startAt)
     .option("--period <duration>", t.schedule.period)
+    .option("--days <list>", t.schedule.days)
     .option("--end-at <iso>", t.schedule.endAt)
     .option("--session-id <id>", t.schedule.sessionId)
     .option("--workspace <path>", t.schedule.workspace)
@@ -240,6 +243,8 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
       };
       const period = opts.period !== undefined ? String(opts.period) : stored.period;
       if (period !== undefined) body.period = period;
+      const days = nextDays(opts, stored);
+      if (days !== undefined) body.days = days;
       const endAt = opts.endAt !== undefined ? String(opts.endAt) : stored.endAt;
       if (endAt !== undefined) body.endAt = endAt;
       if (switchToSession) {
@@ -284,6 +289,24 @@ export function registerScheduleCommand(schedule: Command, t: ScheduleMessages):
       if (opts.json === true) process.stdout.write(`${JSON.stringify({ name })}\n`);
       else process.stdout.write(`${t.schedule.removed(name)}\n`);
     });
+}
+
+/** `--days mon,fri` as the server takes them. */
+export const dayList = (written: unknown): string[] =>
+  String(written)
+    .toLowerCase()
+    .split(",")
+    .map((day) => day.trim())
+    .filter((day) => day !== "");
+
+/** The days an update leaves a task with: those named, else the stored ones, which go with another period. */
+export function nextDays(
+  opts: { period?: unknown; days?: unknown },
+  stored: { period?: string; days?: string[] },
+): string[] | undefined {
+  if (opts.days !== undefined) return dayList(opts.days);
+  if (opts.period !== undefined && String(opts.period) !== stored.period) return undefined;
+  return stored.days;
 }
 
 /**
