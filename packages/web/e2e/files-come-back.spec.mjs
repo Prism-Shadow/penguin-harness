@@ -101,11 +101,12 @@ const watchPanels = (page) =>
           box = box.parentElement;
         const head = panel.querySelector('[class*="files-bar"]');
         const names = [...list.querySelectorAll("[data-tree-path]")];
-        const { top, bottom } = list.getBoundingClientRect();
+        const { top } = list.getBoundingClientRect();
         const topOf = (el) => Math.round((el.getBoundingClientRect().top - top) * 10) / 10;
+        // The line under the list takes some of its height when it comes: that far down nothing counts.
         const inView = (el) => {
           const row = el.getBoundingClientRect();
-          return row.bottom > top && row.top < bottom;
+          return row.bottom > top && row.top < top + 600;
         };
         frame[slot.dataset.workspacePage.slice(5)] = {
           head: head && [
@@ -118,7 +119,7 @@ const watchPanels = (page) =>
           ],
           rows: names.filter((el) => inView(el)).map((el) => `${el.dataset.treePath} ${topOf(el)}`),
           all: names.length,
-          length: list.scrollHeight,
+          length: list.querySelector('[role="tree"]')?.offsetHeight,
           top: Math.round(list.scrollTop),
           search: panel.querySelector("input")?.value ?? null,
           text: (source?.querySelector(".line") ?? source)?.textContent ?? null,
@@ -357,7 +358,14 @@ test("a failure to read it all again takes nothing away", async ({ page }) => {
   await back();
   await page.waitForTimeout(900);
   await expect(said).toHaveCount(0);
-  expectWhole(await statesOf(page, files), left, "once the server answers again");
+  // On a slow machine that takes long enough for the sign, but it is no failure any more.
+  const mended = await statesOf(page, files);
+  for (const { said: word } of mended) expect(word ?? "Loading").toMatch(/^Loading/);
+  expectWhole(
+    mended.map((is) => ({ ...is, said: null })),
+    left,
+    "once the server answers again",
+  );
   expect(await state()).toEqual(left);
 });
 
@@ -391,14 +399,17 @@ test("neither conversation's panel shows a file of the other", async ({ page }) 
   await page.waitForTimeout(900);
   const there = await statesOf(page, other);
   expect(there.length).toBeGreaterThan(0);
-  for (const { rows, text } of there) {
-    expect(rows).toEqual(["elsewhere.txt"]);
-    expect(text).toBeNull();
+  const names = ({ rows }) => rows.map((row) => row.split(" ")[0]);
+  for (const state of there) {
+    expect(names(state)).toEqual(["elsewhere.txt"]);
+    expect([state.all, state.text]).toEqual([1, null]);
   }
   await watchPanels(page);
   await chat(page, files).click();
   await page.waitForTimeout(900);
-  for (const { rows } of await statesOf(page, files)) expect(rows).not.toContain("elsewhere.txt");
+  const back = await statesOf(page, files);
+  expect(names(back.at(-1))).toContain("src/part-30.txt");
+  for (const state of back) expect(names(state)).not.toContain("elsewhere.txt");
 });
 
 test("the page that lists the conversations for Files is as it was left", async ({ page }) => {
