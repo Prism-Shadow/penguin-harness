@@ -39,6 +39,7 @@ import {
   Spinner,
   cn,
 } from "@prismshadow/penguin-kit";
+import { toastInfo } from "@prismshadow/penguin-ui";
 import {
   PageIdentity,
   S,
@@ -69,6 +70,7 @@ import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
 import { useSessionWorkbenchPanels } from "./panel-registry";
 import { useFadePresence } from "./dock-motion";
+import { QUIET_MS } from "../quiet-time";
 
 const PAGE_SIZE = 32;
 /** A part that comes into the page fades in on the kit's effects.default spring. */
@@ -316,8 +318,10 @@ function SessionPicker({
   const [busy, setBusy] = useState(false);
   const directory = useRef<HTMLElement>(null);
   const refreshResources = useRef<() => void>(() => {});
+  /** What stood here is being asked for again, and the answer takes its time. */
+  const [rereading, setRereading] = useState(false);
   /**
-   * What was asked for the rows on screen: the same again, on Back or Forward, says no "Loading…".
+   * What was asked for the rows on screen: the same again, on Back or Forward, leaves them there.
    * Null for rows that were there before this page: they answer what it asks first.
    */
   const answered = useRef<unknown[] | null>(was === null || was.loading ? [] : null);
@@ -354,6 +358,9 @@ function SessionPicker({
     let timer: ReturnType<typeof setTimeout>;
     let hasLaterSessions = false;
     const asked = [sources, resource, project, needle, pages, refresh];
+    const before = (answered.current ??= asked);
+    const again = asked.every((part, i) => part === before[i]);
+    const quiet = again ? setTimeout(() => setRereading(true), QUIET_MS) : undefined;
     const listErrors: string[] = [];
     const hosts = new Map<string | null, string>([[null, S.dock.here]]);
     for (const source of sources)
@@ -488,6 +495,8 @@ function SessionPicker({
       setErrors(problems);
       setMore(hasMore);
       setLoading(false);
+      clearTimeout(quiet);
+      setRereading(false);
       answered.current = asked;
       if (requested) {
         requested = false;
@@ -505,8 +514,7 @@ function SessionPicker({
     }
     timer = setTimeout(
       async () => {
-        const before = (answered.current ??= asked);
-        if (asked.some((part, i) => part !== before[i])) setLoading(true);
+        if (!again) setLoading(true);
         if (!resource) await listHistory();
         if (!current) return;
         refreshResources.current = () => {
@@ -524,6 +532,8 @@ function SessionPicker({
       current = false;
       refreshResources.current = () => {};
       clearTimeout(timer);
+      clearTimeout(quiet);
+      setRereading(false);
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("focus", onFocus);
     };
@@ -555,6 +565,21 @@ function SessionPicker({
       { projectId: project, machineId: row.machineId, session: row.session },
       { from: self?.id },
     );
+  }
+  /** A row may be older than what it names: one whose terminals or pages are gone says so. */
+  function openRow(row: Row) {
+    // Asked first: the panel that opens starts a new one where there is none.
+    if (resource !== null)
+      void listSessionResourceCounts(resource, project, row.machineId).then(
+        (counts) => {
+          if (!counts[row.session.sessionId])
+            toastInfo(
+              S.dock.nothingOpen[resource].gone(row.session.title || row.session.sessionId),
+            );
+        },
+        () => {},
+      );
+    open(row);
   }
   async function close() {
     if (!resource || !confirm || busy) return;
@@ -694,7 +719,7 @@ function SessionPicker({
                 <Item
                   size="sm"
                   className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
-                  render={<button type="button" onClick={() => open(row)} />}
+                  render={<button type="button" onClick={() => openRow(row)} />}
                 >
                   <ItemContent className="min-w-0">
                     <ItemTitle className="wrap-anywhere">{name}</ItemTitle>
@@ -730,15 +755,6 @@ function SessionPicker({
           })}
         </MotionList>
       </ul>
-      {(loading || (nothing && !empty)) && (
-        <p
-          role="status"
-          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
-        >
-          <Spinner aria-hidden />
-          {S.common.loading}
-        </p>
-      )}
       {empty &&
         (resource !== null && !needle ? (
           <NothingOpen
@@ -762,6 +778,16 @@ function SessionPicker({
         >
           {S.dock.moreSessions}
         </Button>
+      )}
+      {/* Last, so that nothing on the page moves when it comes or goes. */}
+      {(loading || rereading || (nothing && !empty)) && (
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
+        >
+          <Spinner aria-hidden />
+          {S.common.loading}
+        </p>
       )}
       <AlertDialog
         open={confirm !== null}

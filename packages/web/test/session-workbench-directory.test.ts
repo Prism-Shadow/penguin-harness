@@ -6,9 +6,11 @@
  *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
  *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
- * - A directory kept off screen and shown again keeps what it showed while it reads anew.
  * - The directory of a tool whose page is built anew takes up its search and its rows, for the same
  *   person alone; what is gone meanwhile leaves with the answer.
+ * - A directory kept off screen and shown again keeps what it showed while it reads anew: without a
+ *   word when the answer is quick, with "Loading…" under it when it takes its time.
+ * - A row whose terminals or pages were closed since it was read still opens, and says so.
  * - Terminal and Browser with nothing open have the button that opens one: beside the last
  *   conversation, or a new chat when there is none.
  */
@@ -61,8 +63,13 @@ const fixture = vi.hoisted(() => {
     open: vi.fn(),
     get: vi.fn(),
     list: vi.fn(),
+    told: vi.fn(),
   };
 });
+vi.mock("@prismshadow/penguin-ui", async (original) => ({
+  ...(await original<object>()),
+  toastInfo: fixture.told,
+}));
 vi.mock("../src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
 }));
@@ -317,18 +324,57 @@ it("keeps what it showed when the reader comes back to it", async () => {
   await back();
   expect(text()).toContain("No open terminals");
   expect(text()).not.toContain("Loading");
+  // An answer that takes its time: the page says that it is still asking, under what stood there.
+  await waitForMotion(() => text().includes("Loading"));
+  expect(text()).toMatch(/No open terminals.*Loading/s);
   open = { shared: 2 };
   await run(() => answer.resolve());
   await waitFor(() => text().includes("Notes"));
+  expect(text()).not.toContain("Loading");
 
   // The list too, and it takes what changed meanwhile.
   answer = Promise.withResolvers<void>();
   await back();
   expect(text()).toContain("Notes");
   expect(text()).not.toContain("Loading");
+  await waitForMotion(() => text().includes("Loading"));
+  expect(text()).toMatch(/Notes.*2 open terminals.*Loading/s);
   open = {};
   await run(() => answer.resolve());
   await waitFor(() => text().includes("No open terminals"));
+  expect(text()).not.toContain("Loading");
+
+  // A quick answer: the word never comes, also not after its time.
+  const said: string[] = [];
+  const watch = new MutationObserver(() => said.push(text()));
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  answer = Promise.withResolvers<void>();
+  await back();
+  await run(() => answer.resolve());
+  await new Promise((done) => setTimeout(done, 400));
+  watch.disconnect();
+  expect(said.filter((words) => words.includes("Loading"))).toEqual([]);
+});
+
+it.each([
+  ["terminal", "The terminals of “Notes” were closed in the meantime"],
+  ["builtin-browser", "The browser pages of “Notes” were closed in the meantime"],
+] as const)("opens a row of %s whose resources are gone, and says so", async (kind, words) => {
+  setActiveStrings(en);
+  fixture.get.mockResolvedValue({ session: fixture.row });
+  let open: Record<string, number> = { shared: 2 };
+  fixture.counts.mockImplementation(async (_kind, _project, machine: string | null) =>
+    machine === null ? open : {},
+  );
+  await directory(kind);
+  await waitFor(() => document.body.textContent!.includes("Notes"));
+  const row = () => [...document.querySelectorAll("li button")].at(-1) as HTMLElement;
+  await click(row());
+  expect(fixture.told).not.toHaveBeenCalled();
+  open = {};
+  await click(row());
+  await waitFor(() => fixture.told.mock.calls.length > 0);
+  expect(fixture.told).toHaveBeenCalledWith(words);
 });
 
 it("takes up the search and the rows of the page that was left", async () => {
