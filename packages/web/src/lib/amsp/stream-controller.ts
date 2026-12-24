@@ -847,15 +847,20 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
 
   /**
    * Feeds a record to the model on screen. `told`: an earlier transcript had it already, so the
-   * queued rows have given way to it.
+   * queued rows have given way to it. `earlier`: it lies in an older window, which the page reads on
+   * its own (see load).
    */
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null, told = false): void => {
+  const feedRecord = (
+    msg: AmspRecord,
+    dedup: Set<string> | null,
+    { told = false, earlier = false } = {},
+  ): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
     const replacing = !told && steering.record(isDeliveredSteering(msg));
     const started = !told && isConversation(msg) && followUps.record();
     adoptEarlierChild(msg.origin);
-    if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
+    if (earlier || (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg))) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
       return;
@@ -965,7 +970,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       const told = e.into !== undefined;
       if (e.kind === "server") {
         if (e.ev.type !== "resync_required") handleServer(e.ev, told);
-      } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg), told);
+      } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg), { told });
       e.into = takerOf(e);
     }
     deps.onModelChange();
@@ -1247,7 +1252,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         prependCount = Math.max(prependCount, Math.ceil(-lowest / PREPEND_ID_SPAN));
         older.rereads += 1;
       }
-      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
+      // With as many more as wait in the buffer, which are hundreds when no read worked for a while:
+      // they can lie in any window that was read just now, not in the newest alone.
+      const dedup = buildDedupIndex(
+        [...(again ?? bridged ?? []).flatMap((w) => w.messages), ...messages],
+        OVERLAP_RECORDS + buffer.length,
+      );
       overlap = {
         index: dedup,
         until: messages
@@ -1258,12 +1268,26 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
       buffer = [];
+      // What waited since before the oldest window read here begins lies in the ones before it: they
+      // are on screen, or the page reads them next.
+      const oldestRead = (again ?? bridged)?.[0] ?? res;
+      const head = oldestRead.page?.before === undefined ? undefined : oldestRead.messages[0];
+      const headIndex = head === undefined ? null : buildDedupIndex([head]);
+      const begins = replay.findIndex(
+        (e) =>
+          e.kind === "record" &&
+          e.msg.timestamp === head?.timestamp &&
+          headIndex !== null &&
+          isDuplicate(headIndex, e.msg),
+      );
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
         // A subagent of an earlier window that stayed has taken it already.
         if (e.into !== undefined && e.into === takerOf(e)) continue;
         const told = e.into !== undefined;
-        if (e.kind === "record") feedRecord(e.msg, dedup, told);
+        // Another subagent's records are sorted out with the window that holds it (takeOverLiveChildren).
+        const earlier = i < begins && e.kind === "record" && !e.msg.origin?.length;
+        if (e.kind === "record") feedRecord(e.msg, dedup, { told, earlier });
         else handleServer(e.ev, told);
         if (disposed) return;
         if (currentEpoch !== epoch) {
