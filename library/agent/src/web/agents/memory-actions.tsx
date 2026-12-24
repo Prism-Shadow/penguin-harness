@@ -22,7 +22,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { S, api, toastApiError } from "@prismshadow/penguin-web/internal";
 import type { MemoryFileInfo } from "../../types";
-import { useAiBridge } from "../ai-create/ai-bridge";
+import { useAiBridge } from "../ai-create";
 import { ConfirmDialog } from "./kit-parts";
 import { buildMemoryEditPrompt } from "./memory-chat-prompts";
 import { memorySentence } from "./memory-text";
