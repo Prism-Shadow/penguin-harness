@@ -11,5 +11,6 @@ Ended a link in the terminal at the full-width punctuation around it.
 
 ## Details
 
-- Opened `http://localhost:5173` from output such as `服务已启动：http://localhost:5173，按 Ctrl+C 退出`. The comma and the words after it used to be part of the address.
+- Opened `http://localhost:5173/` from output such as `服务已启动：http://localhost:5173/，按 Ctrl+C 退出`. The comma and the word after it used to be part of the address.
+- Made `http://localhost:5173，按 Ctrl+C 退出` a link too. An address that ended at its port was not clickable before such a mark.
 - Kept Chinese and other letters inside an address, such as `https://a.co/wiki/中文`.
