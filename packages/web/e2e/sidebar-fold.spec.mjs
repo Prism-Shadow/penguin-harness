@@ -107,6 +107,8 @@ function installRecorder() {
         /** The page's surface under everything: how much of it shows, and what it leaves uncovered. */
         surface: {
           shown: Number.parseFloat(getComputedStyle(ground).opacity),
+          /** The sidebar is under it: its headings' fills would stand out of it as bands. */
+          over: getComputedStyle(document.querySelector('[data-slot="sidebar"]')).zIndex === "0",
           short: Math.max(
             box(ground).left,
             box(ground).top,
@@ -267,6 +269,7 @@ async function holdStill(page, { expected, title = true }) {
     // As much of the page's surface as the edge has come of its way, over the whole window.
     expect(Math.abs(frame.surface.shown - (1 - frame.fold))).toBeLessThan(0.02);
     expect(frame.surface.short).toBeLessThanOrEqual(0);
+    if (frame.fold > 0 && frame.fold < 1) expect(frame.surface.over).toBe(true);
   }
   expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
   // The card begins under the row.

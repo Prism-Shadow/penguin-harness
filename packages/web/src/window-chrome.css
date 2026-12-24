@@ -277,9 +277,10 @@ body {
   }
 
   /* With the sidebar hidden the whole window is the page's surface: no card, no frame. The surface
-     is one box over the card, as large as the window, and only how much of it shows changes, with
-     the card's edge and on its clock (web-app/fold-parts.ts), so the compositor blends it and
-     nothing is painted on the way. It hides the card's line, corners and shadow with the chrome. */
+     is one box as large as the window, over the card and the sidebar and under the page. Only how
+     much of it shows changes, with the card's edge and on its clock (web-app/fold-parts.ts), so the
+     compositor blends it and nothing is painted on the way. It hides the card's line, corners and
+     shadow with the chrome. */
   .shell-ground {
     display: block;
     position: absolute;
@@ -343,8 +344,8 @@ body {
       inset-block-start: calc(var(--shell-row) - 1px);
       inset-inline: calc(var(--card-gap) * -1);
       height: 1px;
-      background:
-        linear-gradient(var(--shell-line, var(--border)) 0 0), var(--line-ground, var(--background));
+      background-color: var(--line-ground, var(--background));
+      box-shadow: inset 0 0 0 1px var(--shell-line, var(--border));
       opacity: 0;
       scale: 1 0;
     }
@@ -382,6 +383,11 @@ body {
      nothing; under it, its rows could not be pressed. */
   .ui-shell [data-slot="sidebar"] {
     z-index: var(--layer-sticky);
+  }
+  /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
+     bands. */
+  .ui-shell:is([data-sidebar="collapsed"], [data-folding]) [data-slot="sidebar"] {
+    z-index: 0;
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
