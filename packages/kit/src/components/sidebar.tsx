@@ -362,7 +362,8 @@ function Sidebar(
 }
 
 /** Toggles the sidebar. Its children replace the default panel icon, for an app whose sidebar draws
- * its icons from another set (DESIGN.md §Iconography: one component, one icon set). */
+ * its icons from another set (DESIGN.md §Iconography: one component, one icon set). Right to left,
+ * the icon is mirrored, yours too. */
 function SidebarTrigger({
   className,
   onClick,
@@ -388,7 +389,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      {children ?? <PanelLeftIcon className="pk-rtl-flip" />}
+      {children ?? <PanelLeftIcon />}
       <span className="sr-only">{t.toggleSidebar}</span>
     </Button>
   )

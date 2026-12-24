@@ -77,6 +77,15 @@ Add `wrap` for output people read rather than scan, such as an error with a long
   previewClassName="h-auto"
 />
 
+### Behind a toggle
+
+Use `LogFold` where something else already says what matters, such as a list of steps or an error: the log is one press away, and copying all of it is beside the toggle while it is open. Set `defaultOpen` and `running` while the job runs.
+
+<ComponentPreview
+  name="log-view-fold"
+  previewClassName="h-auto"
+/>
+
 ## Accessibility
 
 - Screen readers announce new lines. Name the log with `aria-label`.
@@ -105,3 +114,15 @@ The row above the log, its title, and buttons at the end of the row.
 | `highlightLast` | `boolean`  | `false` | Emphasize the last line.                                        |
 | `aria-label`    | `string`   | -       | Names the log.                                                  |
 | `className`     | `string`   | -       | Sets the height. Default `max-h-72`.                            |
+
+### LogFold
+
+Also takes the props of a [Fold](/docs/components/fold): `defaultOpen`, `open`, `onOpenChange`.
+
+| Prop         | Type        | Default  | Description                              |
+| ------------ | ----------- | -------- | ---------------------------------------- |
+| `children`   | `ReactNode` | -        | Required. The words of the toggle.       |
+| `lines`      | `string[]`  | -        | Required. The output, one string per line. |
+| `running`    | `boolean`   | `false`  | Emphasize the last line.                 |
+| `copyLabel`  | `string`    | `"Copy"` | Names the copy button.                   |
+| `aria-label` | `string`    | -        | Names the log.                           |
