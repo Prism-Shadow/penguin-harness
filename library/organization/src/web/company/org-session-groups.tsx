@@ -265,7 +265,7 @@ function DeskRow({
       <span className="flex min-w-0 flex-1 items-baseline gap-1">
         <span className="min-w-0 truncate">{shown.primary}</span>
         {shown.note !== "" && (
-          <span className="max-w-[45%] shrink-[9999] truncate text-xs text-muted-foreground">
+          <span className="max-w-2/5 shrink-[9999] truncate text-xs text-muted-foreground">
             {shown.note}
           </span>
         )}

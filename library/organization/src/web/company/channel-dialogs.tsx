@@ -1,12 +1,10 @@
 /**
- * The dialogs a channel needs: creating one (display name, then the id derived from it by
- * the field's own button, then the purpose) from the channel list's header, and the two
- * one-field edits its header menu opens — rename and purpose. Failures stay inside the
- * dialog: a rejected id lands under the id field, anything else in a strip above the footer,
- * so the fields never sit disabled behind a toast that has already gone. Create and Save are
- * live once there is something valid to write (an id that breaks the rule is said under it as
- * it is typed); closing a dialog with what was typed asks first, and nothing closes one while
- * its write is in flight.
+ * The dialogs a channel needs: creating one (its name, then the purpose; the id is made from the
+ * name on Create and stands folded for whoever wants their own) from the channel list's header, and
+ * the two one-field edits its header menu opens — rename and purpose. Failures stay inside the
+ * dialog: a rejected id opens the fold and lands under its field, anything else in a strip above
+ * the footer, so the fields never sit disabled behind a toast that has already gone. Closing a
+ * dialog with what was typed asks first, and nothing closes one while its write is in flight.
  *
  * Plus the join prompt, which both entry points into joining raise — the channel view's
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
@@ -38,6 +36,9 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   Input,
   Spinner,
   Textarea,
@@ -180,7 +181,6 @@ const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
 
 /** What the id field says about what was typed, in the reader's language. */
 function idProblemText(problem: ChannelIdProblem): string {
-  if (problem === "required") return S.company.channels.idRequired;
   if (problem === "reserved") return S.company.channels.idReserved;
   if (problem === "taken") return S.company.channels.idTaken;
   return S.company.channels.idHint;
@@ -222,24 +222,37 @@ function NewChannelForm({
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const id = channelId.trim();
   const problem = channelIdProblem(id, taken);
-  // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
+  // Checked on Create (the kit's Forms pattern); after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
+  const nameError = submitted && name.trim() === "" ? S.company.channels.nameRequired : undefined;
   const idError = refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
+  const [idShown, setIdShown] = useState(false);
 
   const submit = async () => {
     if (busy) return;
     setSubmitted(true);
-    if (problem !== null) {
-      // The id field marks itself invalid on this render; put the caret in it.
+    if (name.trim() === "" || problem !== null) {
+      if (problem !== null) setIdShown(true);
+      // The field marks itself invalid on this render; put the caret in it.
       focusFirstInvalid();
       return;
     }
     setBusy(true);
     setFormError(null);
     try {
+      const made =
+        id !== ""
+          ? id
+          : (
+              await api.suggestSemanticId(projectId, {
+                name: name.trim(),
+                kind: "channel",
+                taken: [...taken],
+              })
+            ).id;
       const created = await api.createOrgChannel(projectId, orgId, {
-        channelId: id,
-        ...(name.trim() !== "" ? { name: name.trim() } : {}),
+        channelId: made,
+        name: name.trim(),
         ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
       });
       // Saved: forget the form now, not at unmount. The sidebar opens the new channel next, and the
@@ -247,8 +260,10 @@ function NewChannelForm({
       discardUnsaved(form.scope);
       onCreated(created);
     } catch (e) {
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) setRefusedId(apiErrorText(e));
-      else setFormError(failureNode(e, { what: "a channel could not be created" }));
+      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) {
+        setIdShown(true);
+        setRefusedId(apiErrorText(e));
+      } else setFormError(failureNode(e, { what: "a channel could not be created" }));
     } finally {
       setBusy(false);
     }
@@ -271,31 +286,14 @@ function NewChannelForm({
       }
     >
       <FieldGroup className="gap-4">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the channel is where anyone starts anyway. */}
         <TextField
           label={S.company.channels.nameField}
-          optional
+          required
           value={name}
-          info={S.company.channels.nameHint}
+          error={nameError}
           autoFocus
           disabled={busy}
           onChange={(next) => form.patch({ name: next })}
-        />
-        <SemanticIdField
-          projectId={projectId}
-          kind="channel"
-          label={S.company.channels.idField}
-          hint={S.company.channels.idHint}
-          value={channelId}
-          source={name}
-          taken={taken}
-          error={idError}
-          disabled={busy}
-          onChange={(next) => {
-            form.patch({ channelId: next });
-            setRefusedId(undefined);
-          }}
         />
         <TextField
           label={S.company.channels.purpose}
@@ -306,6 +304,26 @@ function NewChannelForm({
           disabled={busy}
           onChange={(next) => form.patch({ purpose: next })}
         />
+        <Fold open={idShown} onOpenChange={setIdShown}>
+          <FoldTrigger>{S.company.channels.ownId}</FoldTrigger>
+          <FoldContent className="pt-2">
+            <SemanticIdField
+              projectId={projectId}
+              kind="channel"
+              label={S.company.channels.idField}
+              hint={S.company.channels.idHint}
+              value={channelId}
+              source={name}
+              taken={taken}
+              error={idError}
+              disabled={busy}
+              onChange={(next) => {
+                form.patch({ channelId: next });
+                setRefusedId(undefined);
+              }}
+            />
+          </FoldContent>
+        </Fold>
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
       </FieldGroup>
     </FormDialog>

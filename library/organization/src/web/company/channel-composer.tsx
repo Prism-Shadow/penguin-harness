@@ -61,6 +61,7 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  Mention,
 } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -387,9 +388,7 @@ export function ChannelComposer({
     <PromptInput
       // The raised card, as the chat composer (one composer across the app).
       variant="raised"
-      // The group is as tall as its text (one line at rest), not an input's fixed height: the
-      // kit's own `has-[>textarea]:h-auto` cannot see the box through the layer's frame.
-      className="shrink-0 *:data-[slot=prompt-input-group]:h-auto"
+      className="shrink-0"
       {...TEXT_ONLY_BOX}
       onSubmit={() => send()}
     >
@@ -403,13 +402,9 @@ export function ChannelComposer({
           >
             {segments.map((seg, i) =>
               seg.mention ? (
-                <span
-                  key={i}
-                  data-mention=""
-                  className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10"
-                >
+                <Mention key={i} variant="backdrop" data-mention="">
                   {seg.text}
-                </span>
+                </Mention>
               ) : (
                 <span key={i}>{seg.text}</span>
               ),
