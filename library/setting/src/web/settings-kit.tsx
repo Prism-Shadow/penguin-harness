@@ -75,6 +75,8 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  Progress,
+  ProgressLabel,
   Section,
   SectionAction,
   SectionContent,
@@ -555,6 +557,18 @@ export function SettingsSection({
 // ---------------------------------------------------------------------------------------------
 // Confirmation
 
+/** An action long enough to be counted, and stopped. */
+export interface ConfirmProgress {
+  done: number;
+  total: number;
+  /** Stop was pressed; the last request is still on its way. */
+  stopping: boolean;
+  /** How far it is, in words. */
+  label: string;
+  stopLabel: string;
+  onStop: () => void;
+}
+
 /**
  * Asks before a consequential action, and runs it only from its confirm button (`onConfirm`).
  * Cancel, Esc and a press outside all go to `onClose`; while `busy`, the confirm waits with a
@@ -570,6 +584,7 @@ export function ConfirmDialog({
   confirmDisabled = false,
   tone = "danger",
   busy = false,
+  progress,
   className,
   children,
 }: {
@@ -583,6 +598,8 @@ export function ConfirmDialog({
   /** `danger` for what cannot be undone, `default` for a consequential but reversible step. */
   tone?: "danger" | "default";
   busy?: boolean;
+  /** While it runs in parts: how far it is, and Stop in Cancel's place. */
+  progress?: ConfirmProgress | undefined;
   className?: string;
   /** The body: a sentence (the description), or the lines and controls the answer depends on. */
   children?: ReactNode;
@@ -592,9 +609,13 @@ export function ConfirmDialog({
   const [mounted, setMounted] = useState(open);
   const openRef = useRef(open);
   openRef.current = open;
+  const [heldProgress, setHeldProgress] = useState(progress);
+  if (open && heldProgress !== progress) setHeldProgress(progress);
   if (open && !mounted) setMounted(true);
   if (!mounted) return null;
   const sentence = typeof children === "string";
+  // It closes on the count it had.
+  const run = open ? progress : heldProgress;
   return (
     <AlertDialog
       open={open}
@@ -617,8 +638,24 @@ export function ConfirmDialog({
             {children}
           </div>
         )}
+        {run !== undefined && (
+          <Progress value={run.done} max={run.total}>
+            <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
+          </Progress>
+        )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
+          {run === undefined ? (
+            <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
+          ) : (
+            <Button
+              variant="outline"
+              disabled={run.stopping}
+              focusableWhenDisabled
+              onClick={run.onStop}
+            >
+              {run.stopLabel}
+            </Button>
+          )}
           <Button
             variant={tone === "danger" ? "destructive" : "default"}
             disabled={confirmDisabled || busy}

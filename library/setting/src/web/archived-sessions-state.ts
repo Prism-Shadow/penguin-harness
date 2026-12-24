@@ -149,6 +149,14 @@ export interface ArchiveSelection {
 
 const NO_SELECTION: ArchiveSelection = { picked: new Map(), wholes: new Map() };
 
+export interface DeleteRun {
+  /** Answered for by the server: deleted, kept or failed. */
+  done: number;
+  total: number;
+  /** It ends with the request now on its way. */
+  stopping: boolean;
+}
+
 export interface ArchiveState {
   filters: ArchiveFilters;
   /** The groups, newest first; null until the first answer. */
@@ -165,6 +173,8 @@ export interface ArchiveState {
   selection: ArchiveSelection;
   /** An action is running: its buttons stay disabled until it settles. */
   busy: boolean;
+  /** A delete that takes more than one request: how far it is; null when none runs. */
+  run: DeleteRun | null;
   /** Why the last read failed — its words and, for a failure, its report; null when it did not. */
   error: Failure | null;
   /** Machines whose archive could not be read this time, by alias. */
@@ -263,6 +273,8 @@ export interface ArchiveStoreState extends ArchiveState {
   clearSelection: () => void;
   unarchive: (target: ArchiveTarget) => Promise<boolean>;
   remove: (target: ArchiveTarget) => Promise<boolean>;
+  /** Ends the delete under way once the request on its way is answered; the rest stays chosen. */
+  stop: () => void;
   /**
    * Hears the user channel: a change to what the archive lists refreshes the page soon; a run
    * state redraws its row where it stands.
@@ -290,6 +302,14 @@ export function touchesArchive(ev: ServerEvent): boolean {
   );
 }
 
+/** What a delete that ended without a failure left. */
+export interface ActionLeft {
+  kept: number;
+  failed: number;
+  /** When it was stopped: how many went, and how many were not reached. */
+  stopped?: { done: number; left: number };
+}
+
 /** How far an action came that did not finish. */
 export interface ActionBroke {
   /** A delete whose answer never came: it may still be under way. */
@@ -301,8 +321,8 @@ export interface ActionBroke {
 
 export function createArchiveStore(
   onError: (message: string, error: unknown, how?: ActionBroke) => void = () => undefined,
-  /** Hears how many Sessions a delete left: used since they were picked, or not deletable. */
-  onStayed: (counts: { kept: number; failed: number }) => void = () => undefined,
+  /** Hears what a delete left: used since they were picked, not deletable, or not reached (stopped). */
+  onStayed: (counts: ActionLeft) => void = () => undefined,
 ) {
   /** Invalidates the answers of a read (a load or a refresh) that a newer one replaced. */
   let gen = 0;
@@ -623,24 +643,30 @@ export function createArchiveStore(
       call: (batch: ArchivedSessionsBatch) => Promise<ArchivedSessionsBatchResponse>,
       action: "unarchive" | "delete",
     ): Promise<boolean> => {
-      set({ busy: true });
       const asked = targetCount(get(), target);
+      const counts = action === "delete" && asked > DELETE_BATCH;
+      set({ busy: true, run: counts ? { done: 0, total: asked, stopping: false } : null });
+      const stopping = () => get().run?.stopping === true;
       let done = 0;
       let kept = 0;
       let failed = 0;
       try {
         for (const batch of batchesOf(target, action)) {
           let more = true;
-          while (more) {
+          while (more && !stopping()) {
             const answer = await call(batch);
             done += answer.done;
             kept += answer.kept?.length ?? 0;
             failed += answer.failed?.length ?? 0;
             more = answer.more === true && answer.done > 0;
             settle(batch, answer, more);
+            const { run } = get();
+            if (run) set({ run: { ...run, done: Math.min(asked, done + kept + failed) } });
           }
         }
-        if (kept + failed > 0) onStayed({ kept, failed });
+        const left = Math.max(0, asked - done - kept - failed);
+        const stopped = stopping() && left > 0 ? { done, left } : undefined;
+        if (kept + failed > 0 || stopped) onStayed({ kept, failed, ...(stopped && { stopped }) });
         return true;
       } catch (err) {
         // Without the server's own refusal nobody knows how far a delete came, or whether it goes on.
@@ -653,7 +679,7 @@ export function createArchiveStore(
         });
         return false;
       } finally {
-        set({ busy: false });
+        set({ busy: false, run: null });
         await get().refresh();
       }
     };
@@ -667,6 +693,7 @@ export function createArchiveStore(
       rows: new Map(),
       selection: NO_SELECTION,
       busy: false,
+      run: null,
       error: null,
       unreachable: [],
 
@@ -811,6 +838,11 @@ export function createArchiveStore(
           },
           "delete",
         ),
+
+      stop: () => {
+        const { run } = get();
+        if (run !== null) set({ run: { ...run, stopping: true } });
+      },
 
       noteEvent: (ev) => {
         // A machine's own run state arrives wrapped, and redraws its row the same way.

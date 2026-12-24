@@ -695,6 +695,9 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    stop: "Stop",
+    deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
+    stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
     cameTo: (done: number, left: number): string =>
       `${done} ${done === 1 ? "chat is" : "chats are"} done, ${left} ${left === 1 ? "is" : "are"} left. `,
     deleteUnanswered: (reason: string): string =>

@@ -810,6 +810,10 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** In the confirm while a long delete runs, and once Stop is pressed. */
+    stop: "停止",
+    deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+    stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
     /** Before the reason, when an action stopped on the way: how far it came. */
     cameTo: (done: number, left: number): string => `已处理 ${done} 个对话，还剩 ${left} 个。`,
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */

@@ -679,6 +679,26 @@ describe("the archive page", () => {
     expect(rows).toEqual([]);
   });
 
+  it("counts a long delete, and stops it after the request on its way", async () => {
+    rows = run("a", "/a", 45);
+    const left: unknown[] = [];
+    const store = createArchiveStore(undefined, (what) => left.push(what));
+    await store.getState().load(ALL);
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    const counted: number[] = [];
+    store.subscribe(({ run: now }) => {
+      if (now === null || counted.at(-1) === now.done) return;
+      counted.push(now.done);
+      if (now.done === 20) store.getState().stop();
+    });
+    expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+    expect(counted).toEqual([0, 10, 20]);
+    expect(left).toEqual([{ kept: 0, failed: 0, stopped: { done: 20, left: 25 } }]);
+    expect(rows).toHaveLength(25);
+    expect(selectedCount(store.getState())).toBe(25);
+    expect(store.getState().run).toBeNull();
+  });
+
   describe("a chat used after it was picked", () => {
     /** `a-00` and `a-01` picked; then a run in `a-01`. */
     async function pickedThenUsed(...hooks: Parameters<typeof createArchiveStore>) {

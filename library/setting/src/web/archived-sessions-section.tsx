@@ -22,7 +22,8 @@
  *   machine that could not be read is named in one muted line above the list.
  * - While one of this Project's archived chats waits for an approval, a row above the list opens
  *   it: a group may hold hundreds, and the sidebar's count on this page's button leads here.
- * - Every delete asks first, with the count — the only red on the page; unarchive does not ask.
+ * - Every delete asks first, with the count — the only red on the page; unarchive does not ask. A
+ *   delete that takes more than one request counts in the same dialog and can be stopped there.
  *
  * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
  * kit's parts.
@@ -141,8 +142,10 @@ export function ArchivedSessionsSection() {
         const before = how !== undefined && how.done > 0 ? words.cameTo(how.done, how.left) : "";
         toastApiError(err, { text: `${before}${why}` });
       },
-      ({ kept, failed }) => {
-        const said = S.archivedSessions.stayed(kept, failed);
+      ({ kept, failed, stopped }) => {
+        const words = S.archivedSessions;
+        const before = stopped !== undefined ? words.cameTo(stopped.done, stopped.left) : "";
+        const said = `${before}${words.stayed(kept, failed)}`.trim();
         if (failed > 0) toastError(said);
         else toastInfo(said);
       },
@@ -152,7 +155,11 @@ export function ArchivedSessionsSection() {
   const [q, setQ] = useState("");
   const [source, setSource] = useState<ArchiveFilters["source"]>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  // What was asked about last stays, so the dialog closes on the words it had.
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [asking, setAsking] = useState(false);
+  /** The delete asked about is under way: it holds the dialog until the server has answered. */
+  const [deleting, setDeleting] = useState(false);
   // Focus the search on open where a keyboard is the likely way in; on a phone a focused box
   // would put the keyboard over the list the user came to read.
   const [autoFocus] = useState(() => window.matchMedia("(pointer: fine)").matches);
@@ -188,20 +195,24 @@ export function ArchivedSessionsSection() {
     state.groups === null ? "waiting" : state.groups.length === 0 ? "empty" : "groups",
   );
 
-  const askDelete = (target: ArchiveTarget, title?: string) =>
+  const askDelete = (target: ArchiveTarget, title?: string) => {
     setPendingDelete({
       target,
       count: targetCount(state, target),
       ...(title !== undefined ? { title } : {}),
     });
+    setAsking(true);
+  };
 
   /** The delete the confirm asked about: reached only from its confirm button. */
   const deletePending = () => {
     if (pendingDelete === null) return;
+    setAsking(false);
+    setDeleting(true);
     void store
       .getState()
       .remove(pendingDelete.target)
-      .then(() => setPendingDelete(null));
+      .then(() => setDeleting(false));
   };
 
   return (
@@ -352,7 +363,7 @@ export function ArchivedSessionsSection() {
       </div>
 
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={asking || (deleting && state.busy)}
         title={
           pendingDelete?.title !== undefined
             ? S.chat.deleteSession
@@ -361,7 +372,19 @@ export function ArchivedSessionsSection() {
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
         busy={state.busy}
-        onClose={() => (state.busy ? undefined : setPendingDelete(null))}
+        progress={
+          state.run === null
+            ? undefined
+            : {
+                ...state.run,
+                label: state.run.stopping
+                  ? S.archivedSessions.stopping(state.run.done, state.run.total)
+                  : S.archivedSessions.deleting(state.run.done, state.run.total),
+                stopLabel: S.archivedSessions.stop,
+                onStop: () => store.getState().stop(),
+              }
+        }
+        onClose={() => (state.busy ? undefined : setAsking(false))}
         onConfirm={deletePending}
       >
         {pendingDelete === null
