@@ -123,10 +123,6 @@ function installRecorder() {
             ),
           ),
         },
-        /** How far the page reaches below the card on the way, where the chrome still shows. */
-        past: [...document.querySelectorAll("[data-folding] .pk-page-frame")]
-          .filter(seen)
-          .map((el) => box(el).bottom - box(document.querySelector(".shell-card")).bottom),
         bar: top === undefined ? null : box(top),
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
@@ -243,6 +239,8 @@ async function holdStill(page, { expected, title = true }) {
   const moved = mostMoved(shared, rest, frames);
   for (const [name, by] of Object.entries(moved)) expect(by, name).toBeLessThanOrEqual(STILL);
 
+  // The edge's spring goes a five hundredth of its way past the end before it rests.
+  const past = STILL + (rest.card.left - folded.card.left) / 500;
   for (const frame of frames) {
     // One row: the page's title and actions are on the window's buttons' line, and the page starts
     // right under that row, at one height.
@@ -260,8 +258,8 @@ async function holdStill(page, { expected, title = true }) {
       expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
     }
     // The card: between its two places, its bottom and its end where they always are.
-    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
-    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + past);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - past);
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
