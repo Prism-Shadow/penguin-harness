@@ -162,7 +162,7 @@ export function PermissionList({
           <Table aria-labelledby={labelledBy} className="table-fixed">
             <TableHeader>
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-[36%] ps-0 align-bottom">
+                <TableHead scope="col" className="w-[32%] ps-0 align-bottom @[42rem]:w-2/5">
                   <span className="sr-only">{T.permission}</span>
                 </TableHead>
                 {columns.map((column) => (
