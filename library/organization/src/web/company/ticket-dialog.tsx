@@ -59,9 +59,6 @@ import {
   AlertTitle,
   Badge,
   Button,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
   Combobox,
   ComboboxChip,
   ComboboxChips,
@@ -79,6 +76,9 @@ import {
   DescriptionListTerm,
   EscapeStep,
   Field,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   FieldDescription,
   FieldError,
   FieldGroup,
@@ -127,13 +127,7 @@ import {
   toast,
   useComboboxAnchor,
 } from "@prismshadow/penguin-kit";
-import {
-  ArrowLeftIcon,
-  ChevronDownIcon,
-  CircleAlertIcon,
-  OctagonPauseIcon,
-  PencilIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, CircleAlertIcon, OctagonPauseIcon, PencilIcon } from "lucide-react";
 import { guardLeave, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -822,9 +816,9 @@ function TicketDialog({
                     <QuietLine>{S.company.tickets.progressEmpty}</QuietLine>
                   ) : (
                     // The Markdown body's own list metrics (indent, marker, item inset): one list style.
-                    <ul className="ms-6 flex list-disc flex-col gap-1 marker:text-muted-foreground *:ps-1">
+                    <ul className="ms-6 flex list-disc flex-col gap-1 marker:text-muted-foreground">
                       {detail.progress.map((p, i) => (
-                        <li key={`${i}-${p}`}>
+                        <li key={`${i}-${p}`} className="ps-1">
                           <PathMarkdown text={p} scope={{ projectId }} />
                         </li>
                       ))}
@@ -860,166 +854,187 @@ function TicketDialog({
                   much is inside, so a reader decides from the closed row whether to open it. */}
               <>
                 {children.length > 0 && (
-                  <TicketFold
-                    title={S.company.tickets.children}
-                    summary={`${children.length}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
-                  >
-                    <ItemGroup>
-                      {children.map((c) => (
-                        <Item key={c.ticketId} size="sm">
-                          <ItemContent>
-                            <ItemTitle>
-                              <TitleButton
-                                hint={titledHint(c.title, c.ticketId)}
-                                className="truncate"
-                                onClick={() => openTicket(c.ticketId)}
-                              >
-                                {c.title}
-                              </TitleButton>
-                            </ItemTitle>
-                            {"owner" in c && (
-                              <ItemDescription>
-                                <PrincipalChip principal={c.owner} names={names} />
-                              </ItemDescription>
-                            )}
-                          </ItemContent>
-                          <ItemActions>
-                            {"status" in c && <TicketStatusBadge status={c.status} />}
-                            {"cost" in c && (
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                                      {formatOrgMoney(c.cost, currency)}
-                                    </span>
-                                  }
-                                />
-                                <TooltipContent>{S.company.tickets.cost}</TooltipContent>
-                              </Tooltip>
-                            )}
-                          </ItemActions>
-                        </Item>
-                      ))}
-                    </ItemGroup>
-                  </TicketFold>
+                  <Fold render={<Section />}>
+                    <FoldHead
+                      title={S.company.tickets.children}
+                      summary={`${children.length}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
+                    />
+                    <FoldContent>
+                      <SectionContent>
+                        <ItemGroup>
+                          {children.map((c) => (
+                            <Item key={c.ticketId} size="sm">
+                              <ItemContent>
+                                <ItemTitle>
+                                  <TitleButton
+                                    hint={titledHint(c.title, c.ticketId)}
+                                    className="truncate"
+                                    onClick={() => openTicket(c.ticketId)}
+                                  >
+                                    {c.title}
+                                  </TitleButton>
+                                </ItemTitle>
+                                {"owner" in c && (
+                                  <ItemDescription>
+                                    <PrincipalChip principal={c.owner} names={names} />
+                                  </ItemDescription>
+                                )}
+                              </ItemContent>
+                              <ItemActions>
+                                {"status" in c && <TicketStatusBadge status={c.status} />}
+                                {"cost" in c && (
+                                  <Tooltip>
+                                    <TooltipTrigger
+                                      render={
+                                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                          {formatOrgMoney(c.cost, currency)}
+                                        </span>
+                                      }
+                                    />
+                                    <TooltipContent>{S.company.tickets.cost}</TooltipContent>
+                                  </Tooltip>
+                                )}
+                              </ItemActions>
+                            </Item>
+                          ))}
+                        </ItemGroup>
+                      </SectionContent>
+                    </FoldContent>
+                  </Fold>
                 )}
 
                 {/* The sessions this ticket was worked in, each opened by clicking its title.
                     They are opened from here and nowhere else: starting one and attaching one
                     belong to the owner's desk and to the CLI, not to a reader of the board. */}
                 {detail.sessionItems.length > 0 && (
-                  <TicketFold
-                    title={S.company.tickets.sessions}
-                    summary={S.company.tickets.sessionsCount(detail.sessionItems.length)}
-                  >
-                    <ItemGroup>
-                      {detail.sessionItems.map((s) => (
-                        <Item key={s.sessionId} size="sm">
-                          <ItemMedia>
-                            <EmployeeAvatar id={s.agentId} size={24} className="rounded-md" />
-                          </ItemMedia>
-                          <ItemContent>
-                            <ItemTitle>
-                              {s.agentId === "" ? (
-                                // The ticket still names a session whose row is gone (its Agent
-                                // was deleted, say): the server answers it with no Agent, and
-                                // there is nothing to open, so it is plain text and never
-                                // becomes a Temporary entry.
-                                <Tooltip>
-                                  <TooltipTrigger
-                                    render={
-                                      <span className="truncate text-muted-foreground">
-                                        {s.title ?? s.sessionId}
-                                      </span>
-                                    }
-                                  />
-                                  <TooltipContent>
-                                    {titledHint(s.title, s.sessionId)}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : (
-                                <TitleButton
-                                  hint={titledHint(s.title, s.sessionId)}
-                                  className="truncate"
-                                  onClick={() => leaveForm(() => openSession(s))}
-                                >
-                                  {s.title ?? s.sessionId}
-                                </TitleButton>
+                  <Fold render={<Section />}>
+                    <FoldHead
+                      title={S.company.tickets.sessions}
+                      summary={S.company.tickets.sessionsCount(detail.sessionItems.length)}
+                    />
+                    <FoldContent>
+                      <SectionContent>
+                        <ItemGroup>
+                          {detail.sessionItems.map((s) => (
+                            <Item key={s.sessionId} size="sm">
+                              <ItemMedia>
+                                <EmployeeAvatar id={s.agentId} size={24} className="rounded-md" />
+                              </ItemMedia>
+                              <ItemContent>
+                                <ItemTitle>
+                                  {s.agentId === "" ? (
+                                    // The ticket still names a session whose row is gone (its Agent
+                                    // was deleted, say): the server answers it with no Agent, and
+                                    // there is nothing to open, so it is plain text and never
+                                    // becomes a Temporary entry.
+                                    <Tooltip>
+                                      <TooltipTrigger
+                                        render={
+                                          <span className="truncate text-muted-foreground">
+                                            {s.title ?? s.sessionId}
+                                          </span>
+                                        }
+                                      />
+                                      <TooltipContent>
+                                        {titledHint(s.title, s.sessionId)}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  ) : (
+                                    <TitleButton
+                                      hint={titledHint(s.title, s.sessionId)}
+                                      className="truncate"
+                                      onClick={() => leaveForm(() => openSession(s))}
+                                    >
+                                      {s.title ?? s.sessionId}
+                                    </TitleButton>
+                                  )}
+                                </ItemTitle>
+                                <ItemDescription>
+                                  {principalLabel(agentPrincipal(s.agentId), names)}
+                                </ItemDescription>
+                              </ItemContent>
+                              {s.lastActiveAt !== undefined && (
+                                <ItemActions>
+                                  <time
+                                    dateTime={s.lastActiveAt}
+                                    className="font-mono text-xs text-muted-foreground tabular-nums"
+                                  >
+                                    {formatDateTime(s.lastActiveAt)}
+                                  </time>
+                                </ItemActions>
                               )}
-                            </ItemTitle>
-                            <ItemDescription>
-                              {principalLabel(agentPrincipal(s.agentId), names)}
-                            </ItemDescription>
-                          </ItemContent>
-                          {s.lastActiveAt !== undefined && (
-                            <ItemActions>
-                              <time
-                                dateTime={s.lastActiveAt}
-                                className="font-mono text-xs text-muted-foreground tabular-nums"
-                              >
-                                {formatDateTime(s.lastActiveAt)}
-                              </time>
-                            </ItemActions>
-                          )}
-                        </Item>
-                      ))}
-                    </ItemGroup>
-                  </TicketFold>
+                            </Item>
+                          ))}
+                        </ItemGroup>
+                      </SectionContent>
+                    </FoldContent>
+                  </Fold>
                 )}
 
                 {/* Every write the ticket file recorded, newest first. */}
-                <TicketFold
-                  title={S.company.tickets.history}
-                  summary={history.length === 0 ? S.company.tickets.noneValue : `${history.length}`}
-                >
-                  {history.length === 0 ? (
-                    <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
-                  ) : (
-                    <Timeline>
-                      {history.map((h) => (
-                        <TimelineItem key={h.key}>
-                          <TimelineIndicator />
-                          <TimelineContent>
-                            <TimelineHeader>
-                              <TimelineTitle>
-                                <span className="font-medium">{historyPrincipal(h.by)}</span>{" "}
-                                {/* A move names the column it went to and an assignment its
+                <Fold render={<Section />}>
+                  <FoldHead
+                    title={S.company.tickets.history}
+                    summary={
+                      history.length === 0 ? S.company.tickets.noneValue : `${history.length}`
+                    }
+                  />
+                  <FoldContent>
+                    <SectionContent>
+                      {history.length === 0 ? (
+                        <QuietLine>{S.company.tickets.historyEmpty}</QuietLine>
+                      ) : (
+                        <Timeline>
+                          {history.map((h) => (
+                            <TimelineItem key={h.key}>
+                              <TimelineIndicator />
+                              <TimelineContent>
+                                <TimelineHeader>
+                                  <TimelineTitle>
+                                    <span className="font-medium">{historyPrincipal(h.by)}</span>{" "}
+                                    {/* A move names the column it went to and an assignment its
                                     owner; an entry without that object takes the verb form
                                     that needs none, so no line ends on "moved to". */}
-                                {h.action === "moved" && h.to !== null ? (
-                                  <>
-                                    <span className="text-muted-foreground">
-                                      {S.company.tickets.historyActions.moved}
-                                    </span>{" "}
-                                    <TicketStatusBadge status={h.to} />
-                                  </>
-                                ) : h.action === "assigned" && h.owner !== null ? (
-                                  <>
-                                    <span className="text-muted-foreground">
-                                      {S.company.tickets.historyActions.assigned}
-                                    </span>{" "}
-                                    <span className="font-medium">{historyPrincipal(h.owner)}</span>
-                                  </>
-                                ) : (
-                                  <span className="text-muted-foreground">
-                                    {(h.action === "moved" || h.action === "assigned"
-                                      ? S.company.tickets.historyActionsBare[h.action]
-                                      : S.company.tickets.historyActions[h.action]) ?? h.action}
-                                  </span>
-                                )}
-                              </TimelineTitle>
-                              {/* A ticket converted from the format that predates the history
+                                    {h.action === "moved" && h.to !== null ? (
+                                      <>
+                                        <span className="text-muted-foreground">
+                                          {S.company.tickets.historyActions.moved}
+                                        </span>{" "}
+                                        <TicketStatusBadge status={h.to} />
+                                      </>
+                                    ) : h.action === "assigned" && h.owner !== null ? (
+                                      <>
+                                        <span className="text-muted-foreground">
+                                          {S.company.tickets.historyActions.assigned}
+                                        </span>{" "}
+                                        <span className="font-medium">
+                                          {historyPrincipal(h.owner)}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="text-muted-foreground">
+                                        {(h.action === "moved" || h.action === "assigned"
+                                          ? S.company.tickets.historyActionsBare[h.action]
+                                          : S.company.tickets.historyActions[h.action]) ?? h.action}
+                                      </span>
+                                    )}
+                                  </TimelineTitle>
+                                  {/* A ticket converted from the format that predates the history
                                   has no time on its first entry. */}
-                              {h.at !== "" && (
-                                <TimelineTime dateTime={h.at}>{formatDateTime(h.at)}</TimelineTime>
-                              )}
-                            </TimelineHeader>
-                          </TimelineContent>
-                        </TimelineItem>
-                      ))}
-                    </Timeline>
-                  )}
-                </TicketFold>
+                                  {h.at !== "" && (
+                                    <TimelineTime dateTime={h.at}>
+                                      {formatDateTime(h.at)}
+                                    </TimelineTime>
+                                  )}
+                                </TimelineHeader>
+                              </TimelineContent>
+                            </TimelineItem>
+                          ))}
+                        </Timeline>
+                      )}
+                    </SectionContent>
+                  </FoldContent>
+                </Fold>
               </>
             </>
           )}
@@ -1434,40 +1449,16 @@ export function RejectTicketDialog({
   );
 }
 
-/**
- * What hangs off the ticket, folded on every visit: a section like the ones above it (the same
- * title style, rule and left edge) whose title is the fold's button, carrying how much is
- * inside. Nothing is persisted: what hangs off a ticket is looked up, not tracked.
- */
-function TicketFold({
-  title,
-  summary,
-  children,
-}: {
-  title: string;
-  /** What the closed row reports: the counts, or "none" when there is nothing inside. */
-  summary: string;
-  children: ReactNode;
-}) {
+/** The head of what hangs off the ticket: its name, and how much is inside while it is folded. */
+function FoldHead({ title, summary }: { title: string; summary: string }) {
   return (
-    <Collapsible render={<Section />} className="group/fold not-data-open:gap-0">
-      <SectionHeader>
-        <SectionTitle render={<h3 />} className={SECTION_TITLE}>
-          <CollapsibleTrigger className="-mx-1 flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {title}
-            <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">
-              {summary}
-            </span>
-            <ChevronDownIcon
-              aria-hidden
-              className="ms-auto size-4 shrink-0 text-muted-foreground motion-chevron group-data-open/fold:rotate-180"
-            />
-          </CollapsibleTrigger>
-        </SectionTitle>
-      </SectionHeader>
-      <CollapsibleContent>
-        <SectionContent>{children}</SectionContent>
-      </CollapsibleContent>
-    </Collapsible>
+    <SectionHeader>
+      <SectionTitle render={<h3 />}>
+        <FoldTrigger>
+          {title}
+          <span className="truncate font-normal text-muted-foreground">{summary}</span>
+        </FoldTrigger>
+      </SectionTitle>
+    </SectionHeader>
   );
 }
