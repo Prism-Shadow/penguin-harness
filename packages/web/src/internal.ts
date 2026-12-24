@@ -51,7 +51,6 @@ export { downloadsStore, startDownload } from "./lib/downloads";
 export { useKeepCornerClear } from "./lib/corner-clearance";
 export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
-export { rootFontPx } from "./lib/root-font";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";

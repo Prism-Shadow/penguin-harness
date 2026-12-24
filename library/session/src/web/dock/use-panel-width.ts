@@ -19,8 +19,8 @@
  */
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
-import { rootFontPx } from "@prismshadow/penguin-web/internal";
 
+import { rootFontPx } from "./root-font";
 import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow } from "./dock-state";
 
 /**

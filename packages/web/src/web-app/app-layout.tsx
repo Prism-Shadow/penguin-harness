@@ -63,7 +63,6 @@ import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useCodeFontEarly } from "../lib/code-font";
 import { useSidebarWidth } from "../lib/sidebar-width";
-import { rootFontPx } from "../lib/root-font";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
@@ -128,7 +127,7 @@ function useSidebarMinWidth(): number {
 
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
 function expandedSidebarPx(dragged: number | null, min: number): number {
-  return Math.max(min, dragged ?? 20 * rootFontPx());
+  return Math.max(min, dragged ?? 20 * dock.rootFontPx());
 }
 
 /** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */

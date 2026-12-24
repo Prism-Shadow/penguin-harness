@@ -81,6 +81,7 @@ export { toggleDock } from "./dock-state";
 export { mergedDockOpen, toggleMergedView } from "./dock-state";
 
 export { rightDockCrowdsChat } from "./use-panel-width";
+export { rootFontPx } from "./root-font";
 
 export type { DockPosition } from "./dock-state";
 

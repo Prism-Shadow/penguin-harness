@@ -108,6 +108,7 @@ export {
   readLauncherHidden,
   revealDockPage,
   rightDockCrowdsChat,
+  rootFontPx,
   selectTerminal,
   setCloseGuard,
   showDockPage,
