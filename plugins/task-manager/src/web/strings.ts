@@ -131,11 +131,13 @@ const zh = {
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     /** A pid's own line, when the process has one. */
     pid: (pid: number): string => `pid ${pid}`,
-    /** System-usage collection is off (the plugin setting): the admin's offer and the member's note. */
-    usageOffAdmin: "未采集 CPU 与内存。开启后每次打开本页读取一次，无需更高权限。",
-    usageOffMember: "未采集 CPU 与内存。管理员可在「设置 › 插件 › 任务管理器」中开启。",
-    turnOnUsage: "开启采集",
-    turnOnUsageFailed: (reason: string): string => `无法开启采集：${reason}`,
+    /** The switch of system-usage collection (the plugin's setting), an administrator's, while it is off; its entry in the header's menu while it is on; the member's note while it is off. */
+    usage: "采集 CPU 与内存",
+    usageStop: "停止采集 CPU 与内存",
+    usageInfo: "对本服务端上的所有人生效。只在本页打开时读取，无需更高权限。",
+    usageOffMember: "未采集 CPU 与内存。管理员可以在本页开启。",
+    usageFailed: (on: boolean, reason: string): string =>
+      `无法${on ? "开启" : "关闭"}采集：${reason}`,
   },
 };
 
@@ -242,12 +244,13 @@ const en: typeof zh = {
     figureTokens: (total: string): string => `${total} tokens`,
     figureCpu: (cpu: string): string => `${cpu} CPU`,
     pid: (pid: number): string => `pid ${pid}`,
-    usageOffAdmin:
-      "CPU and memory are not collected. Turned on, they are read each time this page opens, with no extra permissions.",
-    usageOffMember:
-      "CPU and memory are not collected. An administrator can turn this on in Settings › Plugins › Task Manager.",
-    turnOnUsage: "Turn on",
-    turnOnUsageFailed: (reason: string): string => `Could not turn on collection: ${reason}`,
+    usage: "Collect CPU and memory",
+    usageStop: "Stop collecting CPU and memory",
+    usageInfo:
+      "For everyone on this server. Read only while this page is open, with no extra permissions.",
+    usageOffMember: "CPU and memory are not collected. An administrator can turn this on here.",
+    usageFailed: (on: boolean, reason: string): string =>
+      `Could not turn collection ${on ? "on" : "off"}: ${reason}`,
   },
 };
 

@@ -211,6 +211,11 @@
   }
 }
 
+/* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
+.dark [data-wallpaper] {
+  --tile: oklch(from var(--card) calc(l + 0.17) c h);
+}
+
 /* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets
    almost a fifth of it through: the sidebar, a message, a notice, an approval. The picture can be any
    colour, so the fills are that dense, and secondary text that much closer to the ink, for text to

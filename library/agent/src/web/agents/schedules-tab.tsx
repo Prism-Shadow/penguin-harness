@@ -18,7 +18,7 @@
  * Memory tab — owner-only, like the list edits. The prompt teaches the model to manage
  * task files itself; the toggle never stops the server from firing configured tasks.
  */
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type {
   ScheduleItem,
   SchedulesResponse,
@@ -59,7 +59,7 @@ import {
   useAgentLocation,
   useAgentsOn,
   toastApiError,
-  failureNode,
+  ReadFailed,
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
@@ -117,7 +117,7 @@ export function SchedulesTab({
 
   const [data, setData] = useState<SchedulesResponse | null>(null);
   // Tab-level error is only the initial list load failure; row/edit actions report via toast.
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
   // Form dialog: non-null means open (editing that row, or null for a new task).
   const [form, setForm] = useState<{ editing: ScheduleItem | null } | null>(null);
@@ -130,7 +130,6 @@ export function SchedulesTab({
   // replaces it, so a toggle or a delete never drops the tab back to its wait.
   const load = useCallback(async () => {
     if (!projectId || !agentId) return;
-    setError(null);
     try {
       // The injection controls' state loads in parallel with the tab's own table.
       const [schedules, configView] = await Promise.all([
@@ -139,12 +138,14 @@ export function SchedulesTab({
       ]);
       setData(schedules);
       applyConfig(configView.config);
+      setFailed(null);
     } catch (e) {
-      setError(failureNode(e, { what: "an Agent's schedules could not be loaded" }));
+      setFailed({ cause: e });
     }
   }, [projectId, agentId, machineId, applyConfig]);
 
   useEffect(() => {
+    setFailed(null);
     void load();
   }, [load]);
 
@@ -189,12 +190,20 @@ export function SchedulesTab({
     if (!projectId) return;
     setBusy(true);
     try {
-      await api.updateSchedule(
+      const saved = await api.updateSchedule(
         projectId,
         agentId,
         item.name,
         toggleBody(item, !item.enabled),
         machineId,
+      );
+      // The answer is the row's: the read after it may fail and leave the table as it stands.
+      setData(
+        (now) =>
+          now && {
+            ...now,
+            schedules: now.schedules.map((one) => (one.name === saved.name ? saved : one)),
+          },
       );
       toastSuccess(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await load();
@@ -211,6 +220,9 @@ export function SchedulesTab({
     setBusy(true);
     try {
       await api.deleteSchedule(projectId, agentId, deleting, machineId);
+      setData(
+        (now) => now && { ...now, schedules: now.schedules.filter((one) => one.name !== deleting) },
+      );
       if (form?.editing?.name === deleting) setForm(null);
       changed();
     } catch (e) {
@@ -235,8 +247,16 @@ export function SchedulesTab({
         {!isOwner && <span className="mt-1.5 block">{S.schedule.readOnlyHint}</span>}
       </HelpFold>
 
+      {failed !== null && (
+        <ReadFailed
+          title={data === null ? S.readFailed.schedules : S.readFailed.stale}
+          cause={failed.cause}
+          context={{ what: "an Agent's schedules could not be loaded" }}
+          onRetry={load}
+        />
+      )}
       {data === null ? (
-        error === null && <Loading rows={4} />
+        failed === null && <Loading rows={4} />
       ) : (
         <>
           {toggleCard}
@@ -418,13 +438,6 @@ export function SchedulesTab({
       >
         {deleting !== null ? S.schedule.deleteConfirm(deleting) : ""}
       </ConfirmDialog>
-
-      {error && (
-        <Alert variant="destructive">
-          <TriangleAlertIcon aria-hidden />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
     </div>
   );
 }

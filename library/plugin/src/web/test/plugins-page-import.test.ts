@@ -66,7 +66,7 @@ const menuRows = async () => {
   const rows = [...document.querySelectorAll(".pk-page-header-menu button")].map(
     (row) => row.textContent?.trim() ?? "",
   );
-  expect(rows).toContain(en.plugins.openSettings);
+  expect(rows).toContain(en.settings.pluginsTitle);
   await click(button("More actions"));
   return rows;
 };

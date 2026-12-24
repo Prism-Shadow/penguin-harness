@@ -154,10 +154,24 @@ function fadeIn(el: Element, spring = "effects-default") {
 // loses its place there, before the glide has given the height back.
 function heldHeight(el: HTMLElement, before: number) {
   const margin = el.style.marginBottom
-  el.style.marginBottom = `calc(${before}px + 4rem)`
-  const { height } = el.getBoundingClientRect()
+  const hold = before + 64
+  el.style.marginBottom = `${hold}px`
+  const { height, bottom } = el.getBoundingClientRect()
+  const squeezed = givesWay(el, bottom + hold)
   el.style.marginBottom = margin
-  return height
+  return squeezed ? el.getBoundingClientRect().height : height
+}
+
+// Whether the element stands in a flex or grid box too short for what is held open down to `end`. Such
+// a box is as tall as something else makes it, so the hold takes its room from an element that fills
+// it (a panel in a dock), down to nothing. Nor can that element make the page shorter: its height is
+// read plainly. In a box that scrolls it can, and there it is held as everywhere else.
+function givesWay(el: HTMLElement, end: number) {
+  const box = el.parentElement
+  if (!box) return false
+  const { display, overflowY } = getComputedStyle(box)
+  if (!/flex|grid/.test(display) || /auto|scroll/.test(overflowY)) return false
+  return end > box.getBoundingClientRect().bottom + 1 || box.scrollHeight > box.clientHeight + 1
 }
 
 function useSwapAnimation(

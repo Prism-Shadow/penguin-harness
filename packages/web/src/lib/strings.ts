@@ -823,6 +823,19 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+    /** After a delete that left some: used since they were picked, or not deletable. */
+    stayed: (kept: number, failed: number): string =>
+      [
+        kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
+        failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+      ]
+        .filter((part) => part !== "")
+        .join("。"),
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>
@@ -911,8 +924,6 @@ export const zh = {
       taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
-      text: "文字",
-      terminal: "终端",
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
@@ -1145,6 +1156,9 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -1379,8 +1393,8 @@ export const zh = {
     customize: {
       title: "自定义主题",
       info: "只存你改过的，其余跟随原主题。",
-      start: "自定义",
-      startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
+      tile: "自定义或导入",
+      start: "自定义这个主题",
       mine: (base: string) => `我的，基于${base}`,
       row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
       edit: "编辑",
@@ -1390,8 +1404,7 @@ export const zh = {
       removeTitle: (name: string) => `删除“${name}”？`,
       removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
       exportTheme: "导出",
-      importTheme: "导入主题",
-      importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
+      importTheme: "导入主题文件…",
       imported: (name: string) => `已导入“${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
@@ -1451,9 +1464,6 @@ export const zh = {
     },
     themePacks: {
       title: "主题包",
-      /** The row that opens the packs' own page, as an admin and as a member may use it. */
-      manage: "导入、导出与移除",
-      view: "查看与导出",
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
@@ -1512,6 +1522,7 @@ export const zh = {
     ownFont: {
       choose: "其他字体",
       missing: "此设备上没有",
+      lacking: (names: string) => `此设备上没有${names}。`,
       title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
       search: "搜索字体",
       searchOrName: "搜索，或输入字体名",
@@ -4724,8 +4735,12 @@ export const zh = {
     machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
+    /** A sub-page's way back (plugin sources, module requests). */
+    backToMarket: "回到插件市场",
+    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
+    cardMenu: (title: string) => cjk`${title} 的操作`,
+    details: "详情",
+    options: "选项",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7456,6 +7471,9 @@ export const zh = {
 
   usage: {
     title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
@@ -7858,7 +7876,6 @@ export const zh = {
       employeesCount: (n: number): string => `${n} 位员工`,
       period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      refreshFailed: "刷新失败，显示的是上次读取的数据",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "使命",
       expand: "展开",
@@ -7998,7 +8015,6 @@ export const zh = {
       legend: "运行态图例",
       employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
-      refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
@@ -8089,7 +8105,6 @@ export const zh = {
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
-      loadFailed: (error: string): string => `日历加载失败：${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -8219,7 +8234,6 @@ export const zh = {
       move: "移动",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
-      loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -8287,7 +8301,6 @@ export const zh = {
       warnedAt: (at: string): string => `${at} 达到预警比例`,
       pausedAt: (at: string): string => `${at} 达到暂停比例`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode
@@ -8346,7 +8359,6 @@ export const zh = {
       unarchived: "已取消归档",
       archivedNotice: "这个频道已归档，只读。取消归档后才能继续发言。",
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
-      channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
@@ -8488,6 +8500,28 @@ export const zh = {
     projects: "无法加载 Project 列表",
     agents: "无法加载 Agent 列表",
     chats: "无法加载对话列表",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "刷新失败，显示的是上次读取的数据",
+    usage: "无法加载成本数据",
+    machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥保险柜",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
+    agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
+    orgFinance: "无法加载财务数据",
+    orgChart: "无法加载组织图",
+    orgBoard: "无法加载工单看板",
+    orgCalendar: "无法加载日历",
+    orgEmployees: "无法加载员工列表",
+    orgTicket: "无法加载这个工单",
+    channelMessages: "无法加载这个频道的消息",
+    channel: "无法加载这个频道的信息",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

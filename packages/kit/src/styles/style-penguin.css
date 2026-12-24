@@ -312,7 +312,6 @@
   }
 
   .pk-app-icon:not([data-form=drawing]) {
-    overflow: hidden;
     border-radius: 22%;
     box-shadow: 0 0 0 1px var(--edge-soft);
   }
@@ -333,6 +332,7 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
+    border-radius: inherit;
     pointer-events: none;
   }
 
@@ -377,15 +377,14 @@
     inset-inline: auto --spacing(-1.75);
   }
 
-  /* A soft raised fill and no edge: muted, a little of the way to the ink, further under the pointer
-     and further still pressed. The fill changes at once and is written out in each state: a fade
-     paints every card a scroll moves under the pointer again and again, and a custom property would
-     restyle the whole drawing in it. The card stretches to its row (its item is a one-cell grid) and
-     keeps two lines for its name, so every icon in a grid sits on one line; 3:2 is its least
-     height, and a narrow card grows to its content. The name and the badge share the first row, so
-     a name never runs under a badge, whatever its width. */
+  /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
+     the page. It stretches to its row (its item is a one-cell grid) and keeps two lines for its name,
+     so every icon in a grid sits on one line; 3:2 is its least height, and a narrow card grows to its
+     content. The name and the badge share the first row, so a name never runs under a badge, whatever
+     its width. The clear outline is its edge in forced colours, where no shadow is drawn. */
   .pk-destination-card {
     position: relative;
+    isolation: isolate;
     display: grid;
     grid-template: auto 1fr / minmax(0, 1fr) auto;
     row-gap: --spacing(3);
@@ -393,28 +392,21 @@
     align-self: stretch;
     aspect-ratio: 3 / 2;
     padding: --spacing(4);
+    overflow: clip;
     border-radius: var(--radius-3xl);
-    background: color-mix(in oklab, var(--muted), var(--foreground) 3%);
+    background: var(--tile);
+    box-shadow: 0 0 0 1px var(--edge-soft), 0 14px 36px -14px var(--shadow-key-soft);
     text-align: start;
-    outline: none;
+    outline: 1px solid transparent;
     transition: scale var(--duration-press) var(--ease-out);
   }
 
-  /* A folder's card keeps the look while its panel is open. */
-  .pk-destination-card[data-popup-open],
-  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:hover {
-    background: color-mix(in oklab, var(--muted), var(--foreground) 7%);
-  }
-
   :not([data-lifted], [data-lifted] > *) > .pk-destination-card:active:not(:focus-visible) {
-    background: color-mix(in oklab, var(--muted), var(--foreground) 12%);
+    background: oklch(from var(--tile) calc(l - 0.04) c h);
     scale: 0.98;
   }
 
-  .pk-destination-card:focus-visible {
-    box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
-  }
-
+  .pk-destination-card:focus-visible,
   [data-drop=into] > .pk-destination-card {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -435,9 +427,39 @@
   }
 
   .pk-destination-card-icon {
+    z-index: -1;
     display: flex;
     grid-area: 2 / 1;
     align-self: end;
+    transform-origin: 0 100%;
+    transition: scale var(--duration-spring-effects-default) var(--ease-spring-effects-default), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+  }
+
+  /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in the
+     icon's own colour (`--icon-light`, app-icon.tsx) comes up behind it, under the name, and the icon
+     comes a little nearer. The card holds still. Hover changes the light's opacity and the icon's
+     scale, over the same time, and nothing else: each transition more per card cost frames when the
+     pointer crossed a whole grid, and a layer kept for the light (`will-change`) saved none. */
+  .pk-destination-card .pk-app-icon::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 520%;
+    height: 520%;
+    opacity: 0;
+    background: radial-gradient(closest-side, oklch(from var(--icon-light) 0.82 c h / calc(alpha * 0.26)), transparent);
+    transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+  }
+
+  .pk-destination-card:is([data-popup-open], :focus-visible),
+  :not([data-lifted], [data-lifted] > *) > .pk-destination-card:is(:hover, :active) {
+    & .pk-app-icon::before {
+      opacity: 1;
+    }
+
+    & > .pk-destination-card-icon {
+      scale: 1.1;
+    }
   }
 
   /* On the name's first line. */

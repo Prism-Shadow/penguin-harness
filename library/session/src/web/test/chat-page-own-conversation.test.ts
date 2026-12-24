@@ -7,7 +7,8 @@
  *   nothing to do in it. Its own title it follows.
  * - An address that names no conversation goes on to the last one, and so does one that names a
  *   conversation of another Project, which a switch of the Project leaves behind, and the page of
- *   an archived one that is deleted there.
+ *   an archived one that is deleted there. On the way it never says that there are no conversations,
+ *   on the first visit or a later one, nor on the way to a new one where there is none.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Profiler, createElement as h } from "react";
@@ -155,6 +156,27 @@ it("goes on to the last conversation where its address names none", async () => 
   await open("/chat");
   await waitFor(() => /session-\d$/.test(address()!));
   expect(address()).toBe("/chat/session-2");
+});
+
+it("never says on the way that there are no conversations", async () => {
+  // Every commit, also one that stands for a single frame.
+  let said = 0;
+  const watch = new MutationObserver(() => {
+    if (document.body.textContent!.includes(S.chat.noSessions)) said += 1;
+  });
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  await open("/chat");
+  await waitFor(() => address() === "/chat/session-2");
+  await run(() => navigate("/chat/new"));
+  await run(() => navigate("/chat"));
+  await waitFor(() => address() === "/chat/session-2");
+  await unmountAll();
+
+  draftWorld();
+  await open("/chat");
+  await waitFor(() => address() === "/chat/new");
+  watch.disconnect();
+  expect(said).toBe(0);
 });
 
 it("goes on to the last conversation from one of another Project", async () => {

@@ -6,8 +6,10 @@
    is laid on it, always under one thin bar that runs over the whole window: the traffic lights, the
    sidebar's button, back, forward and search, then the page's title and its actions, and at the end
    the panels' tabs and their two switches. Hiding the sidebar slides the card's start edge over it
-   to the window's edge. Nothing else of the card moves, nothing goes up or down, and what stands in
-   the bar stays, but for a title, which follows the edge as far as the buttons before it. */
+   to the window's edge, and the page's surface comes up under everything (`.shell-ground`): then
+   the window is that one surface, with no card on it. Nothing else of the card moves, nothing goes
+   up or down, and what stands in the bar stays, but for a title, which follows the edge as far as
+   the buttons before it. */
 
 /* The fold as one number: 1 open, 0 hidden. The content card carries it on a transition, and that
    is the fold's clock. The rules here say where every other part rests, open and hidden; the way
@@ -27,6 +29,19 @@
 }
 /* The card's start edge, in the window. */
 @property --fold-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The gap round the card. A length, worked out: `overflow-clip-margin` takes no `calc()`. */
+@property --card-gap {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* The room at the end of a page that scrolls to the window's edge. Not inherited, so the sidebar's
+   state styles the page's last part and not all it holds. */
+@property --page-foot {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
@@ -197,6 +212,7 @@ body {
 }
 
 .shell-card,
+.shell-ground,
 .shell-nav {
   display: none;
 }
@@ -208,6 +224,17 @@ body {
     --bar-rule: 0px;
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
+  }
+  /* They stand on the chrome, beside the sidebar: quiet words take the sidebar's quiet ink, which
+     follows how clear it is set (state/sidebar-clarity.ts). Over a wallpaper the page's own ink is
+     nearer to the text already, and with the sidebar hidden they stand on the page's surface. */
+  .ui-shell:not([data-wallpaper], [data-sidebar="collapsed"])
+    :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    --muted-foreground: color-mix(
+      in srgb,
+      var(--sidebar-muted-foreground),
+      var(--ui-fg) calc(max(0, var(--sidebar-clarity, 0)) * var(--clear-ink, 0%))
+    );
   }
 
   /* The clock, and a right dock's header, which has more than one thing to follow. */
@@ -258,6 +285,83 @@ body {
     inset: var(--card-gap);
   }
 
+  /* With the sidebar hidden the whole window is the page's surface: no card, no frame. The surface
+     is one box as large as the window, over the card and the sidebar and under the page. Only how
+     much of it shows changes, with the card's edge and on its clock (web-app/fold-parts.ts), so the
+     compositor blends it and nothing is painted on the way. It hides the card's line, corners and
+     shadow with the chrome. */
+  .shell-ground {
+    display: block;
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-color: var(--background);
+    opacity: 0;
+  }
+  .shell-ground[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
+  }
+  .ui-shell[data-sidebar="collapsed"] .shell-ground {
+    opacity: 1;
+  }
+  /* Over a wallpaper the image is that surface: there the card goes, which is the chrome round it. */
+  .ui-shell[data-variant="flat"] .shell-ground {
+    background-color: transparent;
+  }
+  .ui-shell[data-variant="flat"] .shell-ground[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
+  }
+  .ui-shell[data-variant="flat"][data-sidebar="collapsed"] .shell-card {
+    opacity: 0;
+  }
+
+  /* Without the card's edge something else has to say where the page ends under the bar: a hairline
+     across the window, there only while something is scrolled under the bar (web-app/under-bar.ts
+     marks it). The page draws one and what stands beside it the other, in one place; it is opaque,
+     so two are not darker. */
+  .ui-shell {
+    & :is(.pk-page-bar:not([data-disabled], :has([data-find-open])), [data-page-viewport])::after {
+      content: "";
+      position: absolute;
+      z-index: var(--layer-sticky);
+      pointer-events: none;
+      inset-block-start: calc(var(--shell-row) - 1px);
+      inset-inline: calc(var(--card-gap) * -1);
+      height: 1px;
+      background-color: var(--line-ground, var(--background));
+      box-shadow: inset 0 0 0 1px var(--shell-line, var(--border));
+      opacity: 0;
+      scale: 1 0;
+      transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    }
+    /* A dock grown over the page covers what the page has scrolled, and a tab, a page or a dock that
+       is not shown keeps its mark. What isn't shown is named by its own box: `[inert] *` would look at
+       a whole sidebar's rows again as it is hidden. */
+    &
+      .pk-page-bar:has([data-under-bar]:not(.pk-dock *)):not(
+        :has(.pk-dock[data-fullscreen])
+      )::after,
+    &
+      [data-page-viewport]:has(
+        :is(
+            .pk-dock[data-side="right"][data-state="open"]
+              :not([data-covered])
+              > div
+              > [data-dock-panel]:not([hidden], [data-hidden]),
+            [data-pane="right"]
+          )
+          [data-under-bar]
+      )::after {
+      opacity: 1;
+    }
+    &[data-sidebar="collapsed"] :is(.pk-page-bar, [data-page-viewport])::after {
+      scale: 1 1;
+    }
+    &[data-wallpaper] :is(.pk-page-bar, [data-page-viewport])::after {
+      --line-ground: transparent;
+    }
+  }
+
   /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
      is always the hidden one's, so the page's box has one start edge in both states. */
   .ui-shell [data-slot="sidebar-gap"] {
@@ -268,6 +372,18 @@ body {
      nothing; under it, its rows could not be pressed. */
   .ui-shell [data-slot="sidebar"] {
     z-index: var(--layer-sticky);
+  }
+  /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
+     bands. Opening, it is back on top while the last twentieth of the surface goes, so a press on a
+     row that has come into place reaches it. */
+  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
+    > .pk-app-shell-body
+    > [data-collapsible] {
+    z-index: auto;
+    isolation: isolate;
+  }
+  .ui-shell[data-sidebar="expanded"][data-folding] > .pk-app-shell-body > [data-collapsible] {
+    animation: sidebar-on-top var(--duration-spring-spatial-default) step-end forwards;
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
@@ -302,6 +418,12 @@ body {
   .ui-shell[data-sidebar="none"] > .pk-app-shell-body > .pk-sidebar-inset {
     margin-inline-start: var(--card-gap);
   }
+  /* What reaches past the page to the window's edges is drawn in the card's gap. */
+  .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"],
+  .ui-shell [data-page-viewport] {
+    overflow: clip;
+    overflow-clip-margin: var(--card-gap);
+  }
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
     background-color: transparent;
   }
@@ -322,6 +444,109 @@ body {
     inset-inline-start: 0;
     width: 1px;
     background-color: var(--border);
+  }
+  /* With no card the docks' lines run on through its gap, to the window's edges. The tails come and
+     go with the page's surface (web-app/fold-parts.ts). The box is cut by a path: a clip on one axis
+     has no margin, and one on both shows what the box has not opened to yet. The 3px are the resize
+     handle's. */
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    overflow: visible;
+    clip-path: inset(0 -3px calc(var(--card-gap) * -1));
+
+    &[data-side="bottom"] {
+      clip-path: inset(-3px calc(var(--card-gap) * -1) 0);
+    }
+    &[data-side="right"]::after,
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      position: absolute;
+      pointer-events: none;
+      border: 0 solid var(--shell-line, var(--border));
+      opacity: 0;
+    }
+    &[data-side="right"]::after {
+      content: "";
+      inset-block-start: 100%;
+      inset-inline-start: 0;
+      height: var(--card-gap);
+      border-inline-start-width: 1px;
+    }
+    /* Its own edge and the rule under its header, which is 9 units high. */
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      box-sizing: border-box;
+      inset-block-start: -1px;
+      width: var(--card-gap);
+      height: calc(var(--spacing) * 9 + 1px);
+      border-block-width: 1px;
+    }
+    &[data-side="bottom"]::before {
+      content: "";
+      inset-inline-end: 100%;
+    }
+    &[data-side="bottom"]::after {
+      inset-inline-start: 100%;
+    }
+  }
+  /* Beside an open right dock the bottom one's line ends at that dock's. */
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"][data-state="open"]:not([data-fullscreen])::after {
+    content: "";
+  }
+  /* So does the rule under a panel's own bar, through the boxes that cut the panel. Those also cut
+     its content to the card's round corners, so they open only once the fold is over, and the
+     rule's last bit fades in then. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    &[data-side="right"] {
+      clip-path: inset(0 calc(var(--card-gap) * -1) calc(var(--card-gap) * -1) -3px);
+    }
+    & :is([data-dock-content], [data-dock-body], [data-dock-panel]) {
+      overflow: clip;
+      overflow-clip-margin: var(--card-gap);
+    }
+    & .pk-dock-sub-bar::before,
+    & .pk-dock-sub-bar::after {
+      opacity: 1;
+    }
+  }
+  .ui-shell .pk-dock .pk-dock-sub-bar:not(.sticky) {
+    position: relative;
+  }
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) .pk-dock-sub-bar {
+    &::before,
+    &::after {
+      position: absolute;
+      pointer-events: none;
+      inset-block-end: -1px;
+      width: var(--card-gap);
+      height: 1px;
+      background-color: var(--shell-line, var(--border));
+      opacity: 0;
+      transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    }
+    &::before {
+      inset-inline-end: 100%;
+    }
+    &::after {
+      inset-inline-start: 100%;
+    }
+  }
+  .ui-shell .pk-dock[data-side="bottom"] .pk-dock-sub-bar::before,
+  .ui-shell .pk-dock[data-side="right"] .pk-dock-sub-bar::after,
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"]
+    .pk-dock-sub-bar::after {
+    content: "";
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    &[data-side="right"]::after,
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      opacity: 1;
+    }
   }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
      its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
@@ -451,6 +676,64 @@ body {
   .ui-shell .pk-dock[data-side="right"] [data-dock-body] {
     border-start-end-radius: var(--card-radius);
     overflow: clip;
+  }
+  /* The page's own box is open to the window's edges, so what stands in the card's lower corners cuts
+     itself. */
+  .ui-shell .pk-dock[data-side="bottom"] [data-dock-content] {
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-dock-content],
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"]
+    [data-dock-content],
+  .ui-shell
+    [data-page-viewport]:not(:has(> [data-pane="right"]))
+    [data-slot="page-bar"]:not([data-disabled])
+    > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])) {
+    border-end-end-radius: var(--card-radius);
+  }
+  /* The tucked launcher's tab hangs on the window's edge then, as wide again as the gap: its other
+     edge and its chevron stay where they are. */
+  .ui-shell[data-sidebar="collapsed"]
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-floating-ball {
+    overflow: visible;
+
+    & > .pk-floating-ball-handle[data-side="right"] {
+      width: calc(max(var(--spacing) * 5, 24px) + var(--card-gap));
+      margin-inline-end: calc(var(--card-gap) * -1);
+      padding-inline-end: var(--card-gap);
+    }
+  }
+  .ui-shell [data-pane-scroller] > :last-child {
+    --page-foot: inherit;
+    margin-block-end: var(--page-foot);
+  }
+  /* With no card a page scrolls down to the window's edge, not to a line above it. The room it gains
+     is empty room at its end, so nothing in it stands elsewhere. It gets that room once the fold is
+     over: before, the chrome still shows there. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding], [data-page-folding]) {
+    & [data-page-viewport] > [data-pane="right"] {
+      overflow-clip-margin: var(--card-gap);
+    }
+    &
+      :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
+      > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
+      border-radius: 0;
+      overflow-clip-margin: var(--card-gap);
+
+      & :is(.pk-page-frame, [data-pane-scroller]):not(.pk-dock *) {
+        height: calc(100% + var(--card-gap));
+        margin-block-end: calc(var(--card-gap) * -1);
+      }
+      & .pk-page-frame:not(.pk-dock *) {
+        padding-block-end: var(--card-gap);
+      }
+      & [data-pane-scroller]:not(.pk-dock *) {
+        --page-foot: var(--card-gap);
+      }
+    }
   }
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
@@ -849,6 +1132,8 @@ body {
         .pk-button,
         .pk-toggle,
         .pk-select-trigger,
+        .pk-native-select,
+        .pk-combobox-trigger,
         .pk-input-group,
         .pk-input,
         .pk-segmented
@@ -856,6 +1141,12 @@ body {
       height: var(--row-field);
       min-height: 0;
       padding-block: 0;
+    }
+    /* What a plugin draws itself is no taller than the row's own either, whatever it says of itself. */
+    & :is(button, select, input, [role="button"]):not([class*="pk-"]) {
+      min-height: 0 !important;
+      max-height: var(--row-control) !important;
+      padding-block: 0 !important;
     }
     & [class*="pk-button-size-icon"] {
       width: var(--row-control) !important;
@@ -1192,6 +1483,16 @@ body {
     & [data-head-cut="head"] > div {
       clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));
     }
+  }
+}
+/* The fold's spring has come 0.95 of its way at 48 % of its time. */
+@keyframes sidebar-on-top {
+  from {
+    z-index: auto;
+  }
+  48%,
+  to {
+    z-index: var(--layer-sticky);
   }
 }
 @keyframes head-cut {

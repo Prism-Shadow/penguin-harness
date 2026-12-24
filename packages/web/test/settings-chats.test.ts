@@ -212,6 +212,49 @@ describe("trying a notification", () => {
     expect(button.textContent).toBe("Try it");
   });
 
+  it("hears an answer that comes after the reader left the page and came back", async () => {
+    system("granted");
+    const answers: ((took: boolean) => void)[] = [];
+    const tryNotice = vi.fn(() => new Promise<boolean>((resolve) => answers.push(resolve)));
+    vi.stubGlobal("penguinNotices", { finished() {}, onOpen: () => () => {}, tryNotice });
+    const refused = () => row("notifications").textContent!.includes("didn’t show it");
+    await open();
+    await click(tryIt());
+    await unmountAll();
+    await open();
+    // Still the same try: a second press starts no other, whose answer the first could overrule.
+    await click(row("notifications").querySelector("button")!);
+    expect(tryNotice).toHaveBeenCalledOnce();
+    await run(() => answers[0]!(false));
+    await waitFor(refused);
+    // One that comes while the reader is away is there on the next visit.
+    await click(tryIt());
+    await run(() => answers[1]!(true));
+    await waitFor(() => !refused());
+    await click(tryIt());
+    await unmountAll();
+    await run(() => answers[2]!(false));
+    await open();
+    expect(refused()).toBe(true);
+    await click(tryIt());
+    await run(() => answers[3]!(true));
+    await waitFor(() => !refused());
+  });
+
+  it("says that a prompt got no answer only while one was shown", async () => {
+    system("granted");
+    const said = () => row("notifications").textContent!.includes("got no answer");
+    const toggle = () => row("notifications").querySelector<HTMLElement>('[role="switch"]')!;
+    await open();
+    await click(toggle());
+    // Taken back in the browser's settings: no prompt of ours is open.
+    system("default");
+    await run(() => window.dispatchEvent(new Event("focus")));
+    expect(said()).toBe(false);
+    await click(toggle());
+    await waitFor(said);
+  });
+
   it("keeps the last answer until the next one, and the keyboard's place when refused", async () => {
     system("granted");
     await open();

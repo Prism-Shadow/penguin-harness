@@ -283,6 +283,21 @@ function costOf(day: Pick<UsageDay, "cacheRead" | "cacheWrite" | "output" | "pro
   );
 }
 
+/**
+ * The usage of a conversation that is not among the thirty days: the requests of its own records,
+ * as a server has it. Without it the header's cost is only the page's own estimate, which is there
+ * or not by whether a frame is drawn before the page hears that the conversation is idle.
+ */
+function requestsOf(store: DemoStore, sessionId: string) {
+  const provider = store.session(sessionId)?.provider ?? "";
+  return (store.transcript(sessionId)?.history ?? []).flatMap((record) => {
+    const payload = payloadOf(record);
+    if (payload?.type !== "token_usage") return [];
+    const { cache_read: cacheRead, cache_write: cacheWrite, output } = payload.request;
+    return [{ provider, cacheRead, cacheWrite, output, requests: 1 }];
+  });
+}
+
 export const router = new Router();
 
 // The demo boots its own page table and has no server-side plugin contributions: no pages and
@@ -2277,7 +2292,8 @@ router
     "/api/projects/:projectId/usage/sessions/:sessionId",
     ({ store, params }): UsageSessionResponse => {
       const sessionId = params.sessionId ?? "";
-      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const recorded = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const days = recorded.length > 0 ? recorded : requestsOf(store, sessionId);
       if (days.length === 0) return { usage: null };
       const usage: NonNullable<UsageSessionResponse["usage"]> = {
         key: sessionId,

@@ -7,8 +7,8 @@
  * collapsed by default (advanced-fold.tsx). A group with a `switch` draws that field alone while
  * it is off, and one that reports a `backend` it lacks offers to install it when the switch is
  * turned on (sandbox-backend-prompt.tsx). An entry naming a
- * `parent` is drawn inside that card (the plugin index's sources inside plugin sources) and
- * saved with it; notices the entry reports sit under its title. How a card commits — switches
+ * `parent` is drawn inside that card (the plugin index's sources inside plugin sources) with a
+ * Save of its own; notices the entry reports sit under its title. How a card commits — switches
  * when flipped, everything typed on the card's own Save — is plugin-config-card.tsx. A secret
  * field always starts empty and shows the stored value's mask under it: blank keeps what is
  * stored, typing replaces it, and the clear checkbox drops it. The server validates against the
@@ -578,6 +578,7 @@ export function PluginsSection({
               key={card.name}
               layout="page"
               titled={cards.length > 1}
+              headed={!sourcesPage || cards.length > 1}
               members={[card, ...entries.filter((e) => e.parent === card.name)]}
               machine={machine}
               busy={busy}

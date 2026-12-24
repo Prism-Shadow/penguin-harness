@@ -135,6 +135,8 @@ export function ConfigField({
       {field ? <div className="w-64 max-w-full @max-md:w-full">{control}</div> : control}
     </SettingsRow>
   );
+  /** Over an editor as wide as the card, a list's or a table's text runs as wide too. */
+  const OVER_EDITOR = "[&_[data-slot=item-description]]:text-pretty";
   /** A list's or a table's row naming it, with its editor across the card under it. */
   const block = (kind: RowIcon, editor: ReactNode, markOptional = false) => (
     <div key={name} data-plugin-field={name}>
@@ -144,6 +146,7 @@ export function ConfigField({
         label={<Named label={label} optional={markOptional} />}
         description={description}
         error={error}
+        className={OVER_EDITOR}
       />
       <SettingsBlock className="pt-0">{editor}</SettingsBlock>
     </div>
@@ -162,6 +165,7 @@ export function ConfigField({
             icon={own ?? TableIcon}
             label={label}
             description={description}
+            className={OVER_EDITOR}
           />
           <SettingsBlock className="overflow-x-auto pt-0">
             <ConfigTable

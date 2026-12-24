@@ -70,6 +70,8 @@ export interface MachinesAccount {
   settled: boolean;
   /** The last read's failure, in words and with its report for a failure; null when it answered. */
   error: ReactNode;
+  /** What that read threw; undefined while `error` is null. */
+  cause?: unknown;
   /** Reads the list again now. */
   refresh: () => Promise<void>;
   /** Takes an answer a request already brought: every machines POST answers with the list. */
@@ -109,7 +111,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   const scope = admin && projectId !== null ? catalogScope(projectId, user.userId) : null;
   const [state, setState] = useState<MachinesResponse | null>(null);
   const [settled, setSettled] = useState(false);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown; error: ReactNode } | null>(null);
   /** The scope the current answers are about: a late one about another is dropped. */
   const current = useRef<string | null>(null);
   /** The read in flight and the scope it asks about, and whether another is owed after it. */
@@ -146,13 +148,15 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
           const next = await api.getMachines(projectId);
           if (current.current !== scope) return;
           adopt(next);
-          setError(null);
+          setFailed(null);
         } catch (err) {
           if (current.current !== scope) return;
           if (catalogAccessDenied(err)) adopt(null);
-          setError(
-            failureNode(err, { what: "the machines could not be read", mask: { hosts: true } }),
-          );
+          const error = failureNode(err, {
+            what: "the machines could not be read",
+            mask: { hosts: true },
+          });
+          setFailed({ cause: err, error });
         } finally {
           if (current.current === scope) setSettled(true);
         }
@@ -168,7 +172,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     current.current = scope;
     setState(null);
-    setError(null);
+    setFailed(null);
     // No Project yet is still waiting; a user who reads no machines has an account already.
     setSettled(projectId !== null && !admin);
     if (projectId === null || !admin) return;
@@ -180,7 +184,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     (next: MachinesResponse) => {
       if (!scope || current.current !== scope) return;
       adopt(next);
-      setError(null);
+      setFailed(null);
       setSettled(true);
     },
     [scope, adopt],
@@ -194,11 +198,12 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     () => ({
       state: visible ? state : null,
       settled: visible ? settled : projectId !== null && !admin,
-      error: visible ? error : null,
+      error: (visible && failed?.error) || null,
+      cause: visible ? failed?.cause : undefined,
       refresh,
       accept,
     }),
-    [visible, projectId, admin, state, settled, error, refresh, accept],
+    [visible, projectId, admin, state, settled, failed, refresh, accept],
   );
   return <MachinesContext.Provider value={value}>{children}</MachinesContext.Provider>;
 }

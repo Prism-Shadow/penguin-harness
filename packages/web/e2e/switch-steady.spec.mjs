@@ -142,6 +142,7 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
+          exact: r.bottom,
           // A row can stand still while the text in it moves. The labels of a diagram are its own.
           texts: [...el.querySelectorAll("p:not(svg p)")]
             .map((text) => text.getBoundingClientRect())
@@ -402,7 +403,8 @@ test("a conversation left in the middle with words in its box comes back as it w
 }) => {
   test.setTimeout(600_000);
   const projectId = await setUp(page);
-  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const turns = 8;
+  const middle = await conversation(page, projectId, "Middle", turns, 150);
   const other = await conversation(page, projectId, "Aside", 1, 5);
   await page.goto(`${BASE}/chat/${middle}`);
   const words = page.locator('[data-pane] [data-slot="composer"] textarea');
@@ -411,14 +413,47 @@ test("a conversation left in the middle with words in its box comes back as it w
   await words.fill("half a thought");
   await watch(page, middle);
   const left = (await frames(page)).at(-1);
-  for (const visit of ["first", "second"]) {
+  // On a slow machine the rows above come in long after they were asked for.
+  const cdp = await page.context().newCDPSession(page);
+  const slowed = (rate) => cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  for (const [visit, rate] of [
+    ["first", 1],
+    ["second", 1],
+    ["slow", 4],
+    ["slowest", 12],
+  ]) {
     await open(page, other);
+    await slowed(rate);
     const back = await open(page, middle);
     const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
     expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
+    // Rounded, a row that is a fraction off passes on most screens and is drawn a pixel off on some.
+    for (const [key, { exact }] of Object.entries(left.rows)) {
+      const off = Math.abs(back.last.rows[key].exact - exact);
+      expect(off, `${key} to the fraction, ${visit} return`).toBeLessThan(1 / 16);
+    }
     expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");
+  }
+
+  // Held for the rows that come in, not against the reader: who scrolls meanwhile gets there.
+  const region = page.locator("[data-pane] [data-find-region=conversation]");
+  const line = region.locator('[data-stream-block="turn-17"]');
+  const drawn = region.locator("[data-stream-block]");
+  const bottom = async () => (await line.boundingBox()).y + (await line.boundingBox()).height;
+  for (const by of [-60, 60]) {
+    await slowed(1);
+    await open(page, other);
+    await slowed(12);
+    await row(page, middle).click();
+    await expect(line).toBeVisible();
+    const from = await bottom();
+    await region.hover();
+    await page.mouse.wheel(0, by);
+    // Every turn is a question and its answer.
+    await expect(drawn).toHaveCount(2 * turns);
+    await expect.poll(async () => Math.abs(from - by - (await bottom()))).toBeLessThanOrEqual(1);
   }
 });
 

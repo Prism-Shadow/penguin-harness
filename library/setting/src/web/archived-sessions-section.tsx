@@ -60,6 +60,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
@@ -88,6 +89,7 @@ import {
   createArchiveStore,
   groupKey,
   isChosen,
+  rowTime,
   selectedCount,
   shownGroups,
   shownRows,
@@ -130,11 +132,25 @@ function WaitingRows({ rows }: { rows: number }) {
   );
 }
 
+/** Whether a delete stops a run: a row's own, of a row shown running. */
+const stopsRun = (target: ArchiveTarget): boolean =>
+  target.kind === "ids" && target.evenInUse === true;
+
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err, mayGoOn) =>
+        toastApiError(err, {
+          text: mayGoOn
+            ? S.archivedSessions.deleteUnanswered(reason)
+            : S.archivedSessions.actionFailed(reason),
+        }),
+      ({ kept, failed }) => {
+        const said = S.archivedSessions.stayed(kept, failed);
+        if (failed > 0) toastError(said);
+        else toastInfo(said);
+      },
     ),
   );
   const state = useStore(store);
@@ -356,7 +372,8 @@ export function ArchivedSessionsSection() {
         {pendingDelete === null
           ? ""
           : pendingDelete.title !== undefined
-            ? S.chat.deleteSessionConfirm(pendingDelete.title)
+            ? S.chat.deleteSessionConfirm(pendingDelete.title) +
+              (stopsRun(pendingDelete.target) ? S.archivedSessions.deleteStopsRun : "")
             : S.archivedSessions.deleteConfirm(pendingDelete.count)}
       </ConfirmDialog>
     </section>
@@ -395,11 +412,20 @@ function ArchiveGroup({
   const machine = group.machineAlias ?? null;
   const shown = shownRows(rows);
   /** One row's own action, on the server the group is on. */
-  const rowTarget = (sessionId: string): ArchiveTarget => ({
-    kind: "ids",
+  const rowTarget = (sessionId: string) => ({
+    kind: "ids" as const,
     ids: [sessionId],
     ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
   });
+  /** A row's own delete, of the row as it stands here; one shown running is stopped and deleted. */
+  const rowDelete = (s: SessionInfo): ArchiveTarget => {
+    const until = rows === undefined ? undefined : rowTime(rows, s);
+    return {
+      ...rowTarget(s.sessionId),
+      ...(until !== undefined ? { until } : {}),
+      ...(s.status !== "idle" ? { evenInUse: true } : {}),
+    };
+  };
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
@@ -477,9 +503,7 @@ function ArchiveGroup({
                   busy={busy}
                   onToggle={() => onToggle(s.sessionId)}
                   onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-                  onDelete={() =>
-                    onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-                  }
+                  onDelete={() => onDelete(rowDelete(s), s.title ?? S.chat.defaultSessionTitle)}
                 />
               </Fragment>
             ))}

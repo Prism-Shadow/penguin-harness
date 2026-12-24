@@ -1,9 +1,9 @@
 /** Sub-pages the host has itself, each with its top; the pages of Settings place them. */
-import { S } from "@prismshadow/penguin-web/internal";
+import { Navigate } from "react-router";
+import { S, settingsPath } from "@prismshadow/penguin-web/internal";
 import { ArchivedSessionsSection } from "../archived-sessions-section";
 import { OwnThemePage } from "../own-theme-page";
 import { SubPageHero } from "../settings-heroes";
-import { ThemePacksSection } from "../theme-packs-section";
 
 export function ArchivedSubPage() {
   return (
@@ -18,17 +18,9 @@ export function ArchivedSubPage() {
   );
 }
 
+/** The packs' old address: they are on the Appearance page now. */
 export function ThemePacksSubPage() {
-  return (
-    <>
-      <SubPageHero
-        icon="theme-packs"
-        title={S.settings.themePacks.title}
-        description={S.settingsPage.scopeServer}
-      />
-      <ThemePacksSection />
-    </>
-  );
+  return <Navigate replace to={settingsPath({ category: "appearance", anchor: "theme-packs" })} />;
 }
 
 export function CustomizeSubPage() {

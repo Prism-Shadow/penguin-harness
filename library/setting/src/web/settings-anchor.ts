@@ -132,8 +132,9 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
     childList: true,
     subtree: true,
     attributes: true,
-    // `class`: a picker is invisible while its choices are on their way.
-    attributeFilter: ["disabled", "inert", "hidden", "class"],
+    // `class`: a picker is invisible while its choices are on their way. `style`: a slider's
+    // handle is, until the slider is measured.
+    attributeFilter: ["disabled", "inert", "hidden", "class", "style"],
   });
   // In a fold that is only now opening, it is the fold's content that stops being hidden.
   for (let up = target.closest("[hidden]"); up; up = up.parentElement?.closest("[hidden]") ?? null)

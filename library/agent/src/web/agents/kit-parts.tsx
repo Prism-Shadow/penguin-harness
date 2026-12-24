@@ -233,7 +233,7 @@ export function PageColumn({
   children: ReactNode;
 }) {
   return (
-    <div className={cn("relative h-full overflow-y-auto p-4 md:p-6", className)}>
+    <div data-pane-scroller className={cn("relative h-full overflow-y-auto p-4 md:p-6", className)}>
       <div
         className={cn("mx-auto flex flex-col gap-6", width === "sm" ? "max-w-3xl" : "max-w-5xl")}
       >
