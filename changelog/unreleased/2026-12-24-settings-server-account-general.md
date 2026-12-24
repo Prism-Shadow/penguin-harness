@@ -1,4 +1,4 @@
-# The Server, Account and General pages of the next Settings
+# The Server, Account and General pages of Settings
 
 - **Date:** 2026-12-24
 - **Type:** feat
