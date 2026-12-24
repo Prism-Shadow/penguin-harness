@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1abbe8535f01 */}
+{/* en: sha256:41db8bb9be6b */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -585,34 +585,30 @@ export function AppSidebar() {
 
 ### 折叠时不重排 \{#folding-without-reflow\}
 
-套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，在收起的侧边栏里仍保持展开布局。
+在收起为图标的侧边栏里，套件自带的部件通过 `sidebar-icon` 变体取得图标布局。标了 `data-sidebar-layout="icon"` 的容器，在任何地方都有这种布局。
 
-两种状态下都用同一列，让图标位于图标栏宽度的正中，由页面的边缘滑过去盖住文字。这样侧边栏收起时，每个图标都停在原位。不要另排一列淡入的图标：它们会落在原来那些图标的旁边。
+想让侧边栏收起时每个图标都停在原位，就在两种状态下用同一列：在设了 `layout="expanded"` 的 `Sidebar` 里放 `SidebarColumn`。它按展开时的宽度只排一次版，侧边栏变窄时被裁切。这样无论列表有多长，收起时里面的内容都不用重算样式。
 
-给每一行加上收起时用的工具提示，并让被边缘盖住的内容不能用键盘聚焦。
-
-给 `Sidebar` 设置 `layout="expanded"` 后，侧边栏自己的标记（`data-state`、`data-collapsible`）也始终为展开。这样折叠时，侧边栏里的内容都不用重算样式，无论内容多少，折叠都从下一帧开始。折叠的样子由你读取 `useSidebar().state`，画在自己的元素上。
-
-```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">
-    <SidebarMenu compact>
-      <SidebarMenuItem>
-        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="收件箱">
-          <span>收件箱</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  </div>
+  <SidebarColumn>
+    <SidebarContent keepRows>
+      <SidebarMenu compact>
+        <SidebarMenuItem>
+          <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="收件箱">
+            <span>收件箱</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <SidebarOpenOnly>{/* 图标栏放不下的内容 */}</SidebarOpenOnly>
+    </SidebarContent>
+  </SidebarColumn>
 </Sidebar>
 ```
 
-行的图标用 `icon` 传入，不要写成子元素：这样收起前后图标都在同一位置，标签在行尾截断。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
+- **`SidebarContent keepRows`：** 带 `icon` 的行在收起后仍然留着。
+- **`SidebarOpenOnly`：** 只在展开时显示，收起后键盘也到不了。列表有几千行时加上 `list`。
+- **`SidebarRailOnly`：** 只在收起时显示，例如移到图标角上的计数。
 
-侧边栏收起时，标签不该重新换行。把展开时一行的长度告诉这一列：
+行的图标用 `icon` 传入，不要写成子元素，并给每一行加上收起时用的工具提示。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
 
-```css
-[data-sidebar-layout="expanded"] {
-  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-```
+如果收起的动画由你自己来做，就在动画期间给这一列加上 `data-folding`：两种部件此时都会画出来，你可以让它们淡入淡出。

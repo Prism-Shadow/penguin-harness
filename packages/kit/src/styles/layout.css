@@ -111,6 +111,10 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[[data-fold=folded]_[data-keep-rows]_&]:w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]");
+@source inline("[[data-keep-rows]_&]:duration-(--duration-spring-effects-fast)");
+@source inline("[[data-keep-rows]_&]:ease-(--ease-spring-effects-fast)");
+@source inline("[[data-keep-rows]_&]:transition-[color,background-color]");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -124,6 +128,7 @@
 @source inline("[[data-slot=code-block]>&]:z-10");
 @source inline("[button,a]:transition-colors");
 @source inline("[button]:text-left");
+@source inline("[clip-path:inset(0_1px)]");
 @source inline("[contain-intrinsic-size:auto_10rem]");
 @source inline("[content-visibility:auto]");
 @source inline("[grid-area:1/1]");
