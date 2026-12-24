@@ -110,7 +110,10 @@ interface NodeBase {
   title: Text;
   /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
   line: Text;
-  /** What a tree writes behind the name: zh at most 18 characters, en at most 44. Default: `line`. */
+  /**
+   * What a tree writes behind the name, a Chinese character taking two columns: at most 36 for a
+   * command, a file or a folder of the data folder, 24 for the rest. Default: `line`.
+   */
   note?: Text;
   status: Status;
   /** 1 is visible from the parent's level, 2 one zoom deeper, 3 only in the detail panel. */
@@ -203,7 +206,10 @@ export interface TreeEntry {
   /** A few words behind the name. A subcommand has none: its name says it. */
   note?: Text;
   children?: TreeEntry[];
-  /** Lines of source, for code. */
+  /**
+   * `cli`: how many commands can be typed below it. `repo` and `skills`: lines of source, tests left
+   * out; a plugin that is only text has none. `data`: never.
+   */
   size?: number;
   /** Shared by every capability: it has no wire, and that is right. */
   base?: true;

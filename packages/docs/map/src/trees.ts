@@ -30,6 +30,9 @@ const entryOf = (node: MapNode, name: string): TreeEntry => ({
 
 const argumentOf = (node: MapNode) => node.source!.slice(node.source!.indexOf(":") + 1);
 
+const leaves = (entry: TreeEntry): number =>
+  entry.children?.reduce((all, child) => all + leaves(child), 0) ?? 1;
+
 /** `config`, with `config model add` typed under it, holds `model`, which holds `add`. */
 function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
   const word = argumentOf(node);
@@ -47,6 +50,7 @@ function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
       at = child;
     }
   }
+  if (root.children !== undefined) root.size = leaves(root);
   return root;
 }
 
@@ -108,11 +112,19 @@ export function buildTrees(
   const plugins = nodes.filter((node) => node.kind === "plugin");
   const cli = of("command").map((node) => commandEntry(node, commands));
   const data = fileEntries(of("file"));
+  // A plugin with one Skill is that Skill: one line for both.
   const skills = plugins.map((node): TreeEntry => {
+    const { size, ...entry } = entryOf(
+      node,
+      node.source ? argumentOf(node) : node.id.split("/").at(-1)!,
+    );
     const children = skillsIn(node.id);
+    const files = found.get(node.source ?? "")?.workspace?.files ?? 0;
     return {
-      ...entryOf(node, node.source ? argumentOf(node) : node.id.split("/").at(-1)!),
-      ...(children.length > 0 && { children }),
+      ...entry,
+      // One source file is the plugin's list of contents, not code.
+      ...(files > 1 && size !== undefined && { size }),
+      ...(children.length > 1 && { children }),
     };
   });
   const ownPlugins = plugins.filter((node) => node.source);
@@ -137,13 +149,16 @@ export function buildTrees(
   const all = new Map(
     [...walk([...cli, ...repo, ...data, ...skills])].map((entry) => [entry.id, entry]),
   );
+  /** A plugin's only Skill is on the plugin's line. */
+  const entryAt = (node: MapNode, below = ""): string | undefined =>
+    [node.id + below, ...(node.kind === "skill" ? [node.parent!] : [])].find((id) => all.has(id));
   const idOf = (source: string): string | undefined => {
     const typed = /^command:(\S+) (.+)$/.exec(source);
     const [key, rest] = typed
       ? [`command:${typed[1]}`, `/${typed[2]!.replaceAll(" ", "/")}`]
       : [source, ""];
     const node = nodes.find((item) => item.source === key || (!item.source && item.id === key));
-    return node && all.has(node.id + rest) ? node.id + rest : undefined;
+    return node && entryAt(node, rest);
   };
 
   const features = new Map<string, Set<string>>();
@@ -181,8 +196,9 @@ export function buildTrees(
               : kind === "skill"
                 ? file.startsWith(place.code[0]!.path.replace(/SKILL\.md$/, ""))
                 : place.workspace !== undefined && `${file}/`.startsWith(`${place.workspace.dir}/`);
-        const entry = nodeOf.get(place.source);
-        if (made && entry !== undefined && all.has(entry.id)) wire(feature.id, entry.id);
+        const node = made ? nodeOf.get(place.source) : undefined;
+        const entry = node && entryAt(node);
+        if (entry !== undefined) wire(feature.id, entry);
       }
   }
 
