@@ -31,7 +31,10 @@ export function FindBarClose() {
           Find
         </Button>
       )}
-      <Typography ref={content} size="sm">
+      <Typography ref={content} size="sm" tabIndex={0}
+        aria-label="Notes"
+        className="rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <p>
           The agent host keeps one process per machine. It restarts on its own after a crash and
           reports the crash in the session that was running.
