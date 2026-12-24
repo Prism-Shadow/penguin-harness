@@ -59,6 +59,17 @@ const settings = (inner: string) =>
     )
     .join("")}</section></main>`;
 
+const sheet = (outer: string) =>
+  `${style}<main><h1>新建报价</h1><section class="${outer}"><h3>选择产品</h3><ul class="grid">${names(
+    24,
+    "产品",
+  )
+    .map(
+      (name, i) =>
+        `<li class="card"><h3>${name}</h3><p>说明第 ${i + 1} 项</p><div style="height:90px"></div><b>¥${900 + i}</b></li>`,
+    )
+    .join("")}</ul></section></main>`;
+
 const plugins = (fact: (i: number) => string) =>
   `${style}<main><h1>插件</h1><ul class="grid">${[
     "幻灯片",
@@ -97,6 +108,12 @@ export const REFUSED: { rule: string; page: string; bad: string; good: string }[
     good: models(""),
   },
   { rule: "box-in-box", page: "cards within a card", bad: settings("card"), good: settings("") },
+  {
+    rule: "box-in-box",
+    page: "cards within a sheet taller than the window",
+    bad: sheet("card"),
+    good: sheet(""),
+  },
   {
     rule: "same-on-every-card",
     page: "the same state on every plugin",

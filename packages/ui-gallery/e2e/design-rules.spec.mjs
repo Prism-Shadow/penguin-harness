@@ -32,7 +32,7 @@ const writes = process.env.DESIGN_RULES === "write";
  */
 async function read(page) {
   const found = new Map();
-  const looked = { filled: 0, boxes: 0, lists: 0 };
+  const looked = [];
   const waits = [];
   for (const frame of page.frames()) {
     const own = frame === page.mainFrame() ? null : await frame.frameElement();
@@ -40,7 +40,7 @@ async function read(page) {
     const seen = await frame.evaluate(`(${inPage})(), (${design})()`);
     for (const { key, text, more } of seen.found)
       found.set(key, more > 0 ? `${text} The same for ${more} more.` : text);
-    for (const kind of Object.keys(looked)) looked[kind] += seen.looked[kind];
+    looked.push(seen.looked);
     if (!seen.waiting) continue;
     waits.push(seen.waiting);
     found.set("not-judged", `This page was not judged: ${seen.waiting}.`);
@@ -55,7 +55,7 @@ for (const surface of SURFACES)
     await openSurface(page, new URL("app.html", baseURL), surface, { mode: "light", lang: "zh" });
     const { found, looked, waits } = await read(page);
     console.log(
-      `${surface.id}: ${waits.length ? `NOT JUDGED, ${waits.join("; ")}` : `${looked.filled} filled buttons, ${looked.boxes} boxes, ${looked.lists} lists, ${found.size} found`}`,
+      `${surface.id}: ${waits.length ? `NOT JUDGED, ${waits.join("; ")}` : `as it opens: ${found.size || "nothing"} found in this state: ${looked.join("; ")}`}`,
     );
     await page.close();
     if (writes) {

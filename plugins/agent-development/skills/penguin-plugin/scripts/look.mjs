@@ -376,7 +376,7 @@ const judged = [];
 const designed = async (state, inFrame) => {
   if (!designToo) return;
   const { found, looked, waiting } = await inFrame(`(${design})()`);
-  judged.push({ state, looked, waiting });
+  judged.push({ state, looked, waiting, count: found.length });
   for (const { key, text, more } of found) add(state, key, text, more);
 };
 /** One line per problem, however many sizes and elements of one kind show it. */
@@ -609,7 +609,12 @@ async function look() {
         document.documentElement.classList.toggle("light", ${!on}), 0`);
   };
 
-  if (script) await run(script);
+  // Filled, a page may no longer show what it opened with: an Add on every card, say.
+  if (script) {
+    await inFrame("__look.still()");
+    await designed("as it opens", inFrame);
+    await run(script);
+  }
 
   await inFrame("__look.atOnce()");
 
@@ -856,7 +861,7 @@ try {
       found.length === 0
         ? missed
           ? "No problem so far, but not every field was tried."
-          : "Nothing wrong found."
+          : "Nothing found in the states it was seen in."
         : `${found.length} to repair:`
     }`,
   );
@@ -867,11 +872,11 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${others > 0 ? ` The same for ${others} more like it.` : ""} [${IDS[id] ?? id}]`,
     );
   });
-  for (const { state, looked, waiting } of judged)
+  for (const { state, looked, waiting, count } of judged)
     console.log(
       waiting
         ? `Design not judged [${state}]: ${waiting}.`
-        : `Design [${state}]: ${looked.filled} filled buttons, ${looked.boxes} boxes with a line, ${looked.lists} lists.`,
+        : `Design [${state}]: ${count || "nothing"} found in this state: ${looked}.`,
     );
   if (note) console.log(note);
   for (const said of typing.notes) console.log(said);

@@ -1,8 +1,9 @@
 // The rules about how a page is designed, measured in the drawn page: library/ui-rules/rules has one
 // file for each id, with its reason, its exceptions and an example of both kinds. Runs in the page,
 // after look-in-page.mjs, whose helpers it takes; it reads the page and changes nothing.
-// It answers { found, looked, waiting }: `looked` counts what each rule had before it, so that
-// silence can be told from blindness, and `waiting` says why a page can't be judged yet.
+// It answers { found, looked, waiting }: `looked` says what stood on the page in this state, since
+// a rule that is silent about one state says nothing of the next, and `waiting` says why a page
+// can't be judged yet.
 export function design() {
   const { style, shown, rgba, name, words, behind, top, forReaders } = window.__look.tools;
   const found = [];
@@ -31,11 +32,11 @@ export function design() {
   const own = (el) =>
     [...el.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.data));
   /** Lies over the page rather than on it. */
-  const floats = (el) => {
+  const floats = (el, how = /fixed|sticky/) => {
     for (let e = el; e && e !== document.body && e !== top(); e = e.parentElement) {
       if (e.matches("[popover], [role=tooltip], [role=menu], [role=listbox], [role=dialog]"))
         return true;
-      if (/fixed|sticky/.test(style(e).position)) return true;
+      if (how.test(style(e).position)) return true;
       if (style(e).position === "absolute" && +style(e).zIndex > 0) return true;
     }
     return false;
@@ -74,8 +75,9 @@ export function design() {
     el.matches(
       "[aria-pressed], [aria-selected], [aria-checked], [aria-current], [role=tab], [role=option]",
     ) || !!el.closest("[role=tablist], [role=radiogroup], [role=listbox], [role=grid]");
+  // What sticks to an edge, a rail or a bar, is part of the page: its main button often stands there.
   const buttons = all.filter(
-    (el) => el.matches(BUTTON) && !chosen(el) && !floats(el) && words(el) && strong(el),
+    (el) => el.matches(BUTTON) && !chosen(el) && !floats(el, /fixed/) && words(el) && strong(el),
   );
   /** The words one sees: for a reader each of “Add” may name its product, for the eye all are one. */
   const drawn = (el) => (el.innerText || el.value || "").replace(/\s+/g, " ").trim();
@@ -180,7 +182,8 @@ export function design() {
     return (
       b.width >= 120 &&
       b.height >= 44 &&
-      b.width * b.height < innerWidth * innerHeight * 0.6 &&
+      // A sheet taller than the window scrolls with the page: it is a box, not the window's frame.
+      (b.height > innerHeight || b.width * b.height < innerWidth * innerHeight * 0.6) &&
       !el.matches(
         `${CONTROL}, label, table, pre, code, kbd, img, video, canvas, iframe, fieldset`,
       ) &&
@@ -271,6 +274,23 @@ export function design() {
       );
     }
   }
-  const looked = { filled: buttons.length, boxes: cards.length, lists: long };
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  // The buttons that repeat name the state best: “Add” eight times, or “Quantity +1”.
+  const repeated = [
+    ...Map.groupBy(
+      all.filter((el) => el.matches(BUTTON) && drawn(el)),
+      drawn,
+    ),
+  ]
+    .filter(([, same]) => same.length > 1)
+    .toSorted(([, a], [, b]) => b.length - a.length)
+    .slice(0, 3)
+    .map(([said, same]) => `${same.length} times “${said.slice(0, 24)}”`);
+  const looked = [
+    plural(buttons.length, "filled button"),
+    ...repeated,
+    plural(cards.length, "box with a line", "boxes with a line"),
+    plural(long, "long list"),
+  ].join(", ");
   return { found, looked, waiting };
 }
