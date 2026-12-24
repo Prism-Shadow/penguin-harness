@@ -1,0 +1,515 @@
+#!/usr/bin/env node
+// Draws an app's page as the user sees it (the app's own frame and theme; wide, narrow, low, light,
+// dark, under the pointer, with Tab) and prints what is wrong as text: where, how much, what to do.
+// It drives an installed browser over its own pipe, so nothing is installed and no port is opened.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { inflateSync } from "node:zlib";
+import { inPage } from "./look-in-page.mjs";
+
+const USAGE =
+  "Usage: node look.mjs <agent_id> <workbench_id> [--do <file.js>] [--picture wide|narrow|low|dark <file.png>], inside a PenguinHarness Session. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or open a dialog. It may use await.";
+const argv = process.argv.slice(2);
+const option = (name, count = 1) => {
+  const i = argv.indexOf(name);
+  return i < 0 ? undefined : argv.splice(i, count + 1).slice(1);
+};
+const script = option("--do")?.[0];
+const picture = option("--picture", 2);
+// For a page the app doesn't frame: a screen of this repository, a page of its own.
+const plainUrl = option("--url")?.[0];
+const {
+  PENGUIN_API_URL: base,
+  PENGUIN_API_TOKEN: token,
+  PENGUIN_PROJECT_ID: project,
+} = process.env;
+const [agentId, workbenchId] = argv;
+if (!plainUrl && (!base || !token || !project || !agentId || !workbenchId)) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** An installed browser that understands the pipe: the user's own, else one a tool downloaded. */
+function findBrowser() {
+  const home = os.homedir();
+  const mac = ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"].flatMap((name) =>
+    ["/Applications", path.join(home, "Applications")].map(
+      (dir) => `${dir}/${name}.app/Contents/MacOS/${name}`,
+    ),
+  );
+  const linux = (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .flatMap((dir) =>
+      [
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium",
+        "chromium-browser",
+        "microsoft-edge",
+      ].map((name) => path.join(dir, name)),
+    );
+  const windows = [
+    process.env.PROGRAMFILES,
+    process.env["PROGRAMFILES(X86)"],
+    process.env.LOCALAPPDATA,
+  ]
+    .filter(Boolean)
+    .flatMap((dir) => [
+      path.join(dir, "Google/Chrome/Application/chrome.exe"),
+      path.join(dir, "Microsoft/Edge/Application/msedge.exe"),
+    ]);
+  const known = { darwin: mac, win32: windows }[process.platform] ?? linux;
+  return [process.env.PENGUIN_LOOK_BROWSER, ...known].find((file) => file && fs.existsSync(file));
+}
+
+/** The browser, spoken to over file descriptors 3 and 4. */
+function openBrowser(file, options = []) {
+  // A browser refuses a profile whose socket path is over about 100 characters.
+  const tmp = os.tmpdir().length > 60 && process.platform !== "win32" ? "/tmp" : os.tmpdir();
+  const profile = fs.mkdtempSync(path.join(tmp, "look-"));
+  const child = spawn(
+    file,
+    [
+      "--headless=new",
+      "--remote-debugging-pipe",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--hide-scrollbars=false",
+      "--mute-audio",
+      ...options,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: tmp } },
+  );
+  const waiting = new Map();
+  const listeners = new Set();
+  let id = 0;
+  let rest = "";
+  let gone = false;
+  const end = (why) => {
+    gone = true;
+    for (const { reject } of waiting.values()) reject(new Error(why));
+    waiting.clear();
+  };
+  child.on("error", (e) => end(`The browser did not start: ${e.message}`));
+  child.on("exit", () => end("The browser ended before the look was done"));
+  child.stdio[3].on("error", () => {});
+  child.stdio[4].setEncoding("utf8");
+  child.stdio[4].on("data", (chunk) => {
+    const parts = (rest + chunk).split("\0");
+    rest = parts.pop();
+    for (const part of parts) {
+      const message = JSON.parse(part);
+      const call = waiting.get(message.id);
+      if (!call) {
+        for (const listener of listeners) listener(message);
+        continue;
+      }
+      waiting.delete(message.id);
+      if (message.error) call.reject(new Error(message.error.message));
+      else call.resolve(message.result);
+    }
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve, reject) => {
+      if (gone) return reject(new Error("The browser is gone"));
+      waiting.set(++id, { resolve, reject });
+      child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    });
+  const close = async () => {
+    await Promise.race([send("Browser.close").catch(() => {}), wait(3000)]);
+    if (!gone) child.kill("SIGKILL");
+    await wait(100);
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  };
+  return { send, listen: (listener) => listeners.add(listener), close };
+}
+
+/** Reads the browser's own PNG: 8 bits a channel, not interlaced. */
+function readPng(buffer) {
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 4;
+  const parts = [];
+  while (at < buffer.length) {
+    const length = buffer.readUInt32BE(at);
+    const type = buffer.toString("latin1", at + 4, at + 8);
+    const data = buffer.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      channels = data[9] === 2 ? 3 : 4;
+    } else if (type === "IDAT") parts.push(data);
+    at += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(parts));
+  const stride = width * channels;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const left = x >= channels ? pixels[y * stride + x - channels] : 0;
+      const up = y > 0 ? pixels[(y - 1) * stride + x] : 0;
+      const corner = x >= channels && y > 0 ? pixels[(y - 1) * stride + x - channels] : 0;
+      let guess = 0;
+      if (filter === 1) guess = left;
+      else if (filter === 2) guess = up;
+      else if (filter === 3) guess = (left + up) >> 1;
+      else if (filter === 4) {
+        const p = left + up - corner;
+        const [a, b, c] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
+        guess = a <= b && a <= c ? left : b <= c ? up : corner;
+      }
+      pixels[y * stride + x] = raw[y * (stride + 1) + 1 + x] + guess;
+    }
+  }
+  return { width, height, channels, pixels };
+}
+
+const luminance = (color) => {
+  const [r, g, b] = color.map((v) =>
+    v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+/** The ground a text stands on: the commonest colour behind its letters, if most of it is one. */
+function ground(png, [left, top, right, bottom]) {
+  const counts = new Map();
+  const [x0, x1] = [Math.max(0, Math.ceil(left)), Math.min(png.width, Math.floor(right))];
+  const [y0, y1] = [Math.max(0, Math.ceil(top)), Math.min(png.height, Math.floor(bottom))];
+  const [dx, dy] = [
+    Math.max(1, Math.floor((x1 - x0) / 40)),
+    Math.max(1, Math.floor((y1 - y0) / 8)),
+  ];
+  let all = 0;
+  let most = 0;
+  let best = 0;
+  for (let y = y0; y < y1; y += dy)
+    for (let x = x0; x < x1; x += dx) {
+      const color = png.pixels.readUIntBE((y * png.width + x) * png.channels, 3);
+      const count = (counts.get(color) ?? 0) + 1;
+      counts.set(color, count);
+      all++;
+      if (count > most) [most, best] = [count, color];
+    }
+  return most > all * 0.6 ? [best >> 16, (best >> 8) & 255, best & 255] : undefined;
+}
+
+const file = findBrowser();
+if (!file) {
+  console.error(
+    "Not looked at: no Chrome, Edge or Chromium on this machine. Say in your reply that nobody has seen the page drawn yet; don't install a browser for it.",
+  );
+  process.exit(2);
+}
+/** True when this browser can draw at all: it answers a question put to a page. */
+async function draws(candidate) {
+  const ask = async () => {
+    const { targetId } = await candidate.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await candidate.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    });
+    await candidate.send("Runtime.evaluate", { expression: "1" }, sessionId);
+    await candidate.send("Target.closeTarget", { targetId });
+    return true;
+  };
+  return Promise.race([ask().catch(() => false), wait(8_000).then(() => false)]);
+}
+let browser = openBrowser(file);
+if (!(await draws(browser))) {
+  // In a Session's sandbox the browser can't build its own inside it; the Session's holds it then.
+  await browser.close();
+  browser = openBrowser(file, ["--no-sandbox"]);
+}
+const problems = new Map();
+/** One line per problem, however many sizes and elements of one kind show it. */
+const add = (state, key, text) => {
+  const kind = key.replace(/ “[^]*$/, "");
+  const known = problems.get(kind) ?? { text, states: new Set(), all: new Set() };
+  known.states.add(state);
+  known.all.add(key);
+  problems.set(kind, known);
+};
+
+async function look() {
+  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+  const page = (method, params) => browser.send(method, params, sessionId);
+  const errors = [];
+  browser.listen((message) => {
+    if (message.sessionId !== sessionId) return;
+    if (message.method === "Runtime.exceptionThrown") {
+      const thrown = message.params.exceptionDetails;
+      errors.push((thrown.exception?.description ?? thrown.text).split("\n")[0]);
+    } else if (message.method === "Fetch.requestPaused") {
+      const { requestId, request } = message.params;
+      // Only this server gets the token, and looking changes no setting of the user's.
+      const settings = /^\/api\/me\b/.test(new URL(request.url).pathname);
+      const step =
+        settings && request.method !== "GET"
+          ? page("Fetch.fulfillRequest", { requestId, responseCode: 204 })
+          : page("Fetch.continueRequest", {
+              requestId,
+              headers: [
+                ...Object.entries(request.headers).map(([name, value]) => ({ name, value })),
+                { name: "authorization", value: `Bearer ${token}` },
+              ],
+            });
+      step.catch(() => {});
+    }
+  });
+  await page("Page.enable");
+  await page("Runtime.enable");
+  // The app's socket signs in with a cookie, which a Session doesn't have. In a browser without
+  // sockets the app reads over HTTP instead; the framed page keeps its own.
+  if (!plainUrl)
+    await page("Page.addScriptToEvaluateOnNewDocument", {
+      source: "if (window === top) delete window.WebSocket;",
+    });
+  if (!plainUrl)
+    await page("Fetch.enable", { patterns: [{ urlPattern: `${new URL(base).origin}/*` }] });
+  const size = (width, height) =>
+    page("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await page("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (exceptionDetails)
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  };
+  /** The page's own document: the app's frame, or the page itself. */
+  const frame = plainUrl ? "window" : 'document.querySelector("iframe").contentWindow';
+  const inFrame = (expression) =>
+    evaluate(`${frame}.eval(${JSON.stringify(`(async () => (${expression}))()`)})`);
+  const capture = async () => {
+    const { data } = await page("Page.captureScreenshot", { format: "png" });
+    return Buffer.from(data, "base64");
+  };
+  const dark = async (on) => {
+    await page("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }],
+    });
+    // The app gives its look to the page it frames, as it does when the user switches.
+    if (!plainUrl)
+      await evaluate(`document.documentElement.classList.toggle("dark", ${on}),
+        document.documentElement.classList.toggle("light", ${!on}), 0`);
+  };
+
+  await size(1440, 900);
+  await page("Page.navigate", {
+    url:
+      plainUrl ??
+      new URL(`/app/${[project, agentId, workbenchId].map(encodeURIComponent).join("/")}`, base)
+        .href,
+  });
+  const ready = `(() => { try { const w = ${frame}; return w.document.readyState === "complete" && w.location.href !== "about:blank" && w.document.body.innerText.trim().length > 0; } catch { return false; } })()`;
+  const loaded = `(() => { try { const w = ${frame}; return w.document.readyState === "complete" && w.location.href !== "about:blank"; } catch { return false; } })()`;
+  const until = async (question, seconds) => {
+    for (let i = 0; i < seconds * 2; i++) {
+      if (await evaluate(question).catch(() => false)) return true;
+      await wait(500);
+    }
+    return false;
+  };
+  // A page in TSX is compiled when it is first asked for, which can take a while.
+  if (!(await until(loaded, 90))) throw new Error("the page did not open within 90 seconds");
+  if (!(await until(ready, 15))) {
+    add(
+      "wide",
+      "empty",
+      `The page shows nothing 15 seconds after it loaded.${errors[0] ? ` ${errors[0]}` : ""}`,
+    );
+    return;
+  }
+  // The app's own button over the page isn't part of the page.
+  if (!plainUrl)
+    await evaluate(
+      `document.head.append(Object.assign(document.createElement("style"), { textContent: "button{visibility:hidden!important}" })), 0`,
+    );
+  await wait(800);
+  await inFrame(`(${inPage})(), 0`);
+  if (script) {
+    await evaluate(
+      `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(script, "utf8")}\n})()`)}).then(() => 0)`,
+    );
+    await wait(800);
+  }
+
+  /** Text against the colour really painted under it, the letters taken out of the picture. */
+  const paint = async (state, only) => {
+    await inFrame("__look.still()");
+    const texts = await inFrame(`__look.texts(${only ?? ""})`);
+    await inFrame("__look.hideLetters(true)");
+    await wait(60);
+    const png = readPng(await capture());
+    await inFrame("__look.hideLetters(false)");
+    for (const text of texts) {
+      if (text.off) continue;
+      const box = text.seen;
+      if (box[2] - box[0] < 3 || box[3] - box[1] < 3) continue;
+      const under = ground(png, box);
+      if (!under) continue;
+      const alpha = text.color[3] * text.opacity;
+      const ink = text.color.slice(0, 3).map((v, i) => v * alpha + under[i] * (1 - alpha));
+      const ratio = contrast(ink, under);
+      const need = text.large ? 3 : 4.5;
+      if (ratio < need - 0.3)
+        add(
+          state,
+          `ink ${text.who}`,
+          `${text.who} is hard to read: ${ratio.toFixed(1)}:1 against the colour painted under it, ${need}:1 is needed.${
+            ratio < 1.6
+              ? " The words are as good as gone: a rule sets this colour or its ground without the other."
+              : ""
+          } Use a stronger ink, such as the page's own text colour.`,
+        );
+    }
+  };
+  const states = [
+    ["wide", 1440, 900, false],
+    ["narrow", 390, 844, false],
+    ["low", 1200, 560, false],
+    ["dark", 1440, 900, true],
+  ];
+  for (const [state, width, height, night] of states) {
+    await dark(night);
+    await size(width, height);
+    await wait(500);
+    await inFrame("__look.still()");
+    if (picture?.[0] === state) fs.writeFileSync(picture[1], await capture());
+    for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(state)})`))
+      add(state, key, text);
+    if (state === "narrow") {
+      // The app's largest text size, set on the root as the app sets it.
+      const root = "document.documentElement.style.fontSize";
+      const usual = await inFrame(`[${root}, ${root} = "20px"][0]`);
+      await wait(300);
+      const large = "narrow, largest text";
+      for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(large)})`))
+        add(large, key, text);
+      await inFrame(`${root} = ${JSON.stringify(usual)}`);
+      await wait(300);
+    }
+    await paint(state);
+    if (state !== "wide" && state !== "dark") continue;
+    // Each kind of button once under the pointer.
+    for (const spot of await inFrame("__look.buttons()")) {
+      await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: spot.x, y: spot.y });
+      await wait(260);
+      await paint(`${state}, under the pointer`, JSON.stringify(spot.box));
+    }
+    await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  }
+  await dark(false);
+  await size(1440, 900);
+  await wait(400);
+  // With Tab: the picture must change when a control gets the focus. All of it is compared, since
+  // the ring may stand round what holds the control, such as a card with a radio button in it.
+  await inFrame("__look.focusStart()");
+  const met = new Set();
+  for (let i = 0; i < 16; i++) {
+    await page("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await page("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await wait(220);
+    const spot = await inFrame("__look.focused()");
+    if (!spot || met.has(spot.kind)) continue;
+    met.add(spot.kind);
+    let changed = 0;
+    // A ring may still be on its way on a busy machine: it is missing only when seen so twice.
+    for (const patience of [0, 600]) {
+      await wait(patience);
+      const on = readPng(await capture());
+      await inFrame("__look.blur()");
+      await wait(220 + patience);
+      const off = readPng(await capture());
+      await inFrame("__look.refocus()");
+      for (let k = 0; k < on.pixels.length; k += on.channels)
+        if (
+          Math.abs(on.pixels[k] - off.pixels[k]) +
+            Math.abs(on.pixels[k + 1] - off.pixels[k + 1]) +
+            Math.abs(on.pixels[k + 2] - off.pixels[k + 2]) >
+          40
+        )
+          changed++;
+      if (changed >= 12) break;
+      await wait(220);
+    }
+    if (changed < 12)
+      add(
+        "with Tab",
+        `ring ${spot.who}`,
+        `${spot.who} looks the same with and without the keyboard's focus. Give it a visible ring: \`:focus-visible { outline: 2px solid; outline-offset: 2px }\`.`,
+      );
+  }
+  // What is typed must stay as typed, or the page must say why not.
+  for (let i = 0; i < 12; i++) {
+    const typed = await inFrame(`__look.typeInto(${i})`);
+    if (typed === null) break;
+    if (!typed) continue;
+    await page("Input.insertText", { text: typed });
+    await wait(200);
+    const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
+    if (problem) add("typing", problem.key, problem.text);
+  }
+  if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
+}
+
+let code = 2;
+try {
+  await look();
+  const found = [...problems.values()];
+  const name = plainUrl ?? workbenchId;
+  console.log(
+    `Looked at ${name}: 1440, 390 and 1200×560, largest text, light and dark, under the pointer, with Tab. ${
+      found.length === 0 ? "Nothing wrong found." : `${found.length} to repair:`
+    }`,
+  );
+  found.forEach(({ text, states, all }, i) =>
+    console.log(
+      `${i + 1}. [${[...states].join("; ")}] ${text}${all.size > 1 ? ` The same for ${all.size - 1} more like it.` : ""}`,
+    ),
+  );
+  if (!script)
+    console.log(
+      "Seen only as it opens. With --do <file.js> it is filled or a dialog opened first: most faults show with real records.",
+    );
+  code = found.length === 0 ? 0 : 1;
+} catch (e) {
+  const said = e instanceof Error ? e.message : String(e);
+  console.error(`Not looked at: ${token ? said.replaceAll(token, "[redacted]") : said}`);
+} finally {
+  await browser.close();
+}
+process.exitCode = code;

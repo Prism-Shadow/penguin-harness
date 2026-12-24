@@ -1,0 +1,492 @@
+// What look.mjs measures inside the drawn page. Runs in the page, so it uses nothing from outside.
+//
+// Every check here was tried on sound screens first, because an Agent repairs what it is told: a
+// false alarm costs more than a miss. Two checks were tried and taken out again, so don't add them:
+// - A target smaller than 24 px. Half of the kit's sound screens have one: a switch 18 px high, a
+//   link in a line of text, a small button whose hit area is larger than what is drawn.
+// - A control without a name. It called charts and other drawings that only take the focus, while no
+//   judged page had the fault.
+export function inPage() {
+  const CONTROL =
+    'button, a[href], input:not([type=hidden]), textarea, select, summary, [role=button], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=combobox], [tabindex="0"]';
+  const FIELD =
+    "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]), textarea";
+  const style = (el) => getComputedStyle(el);
+  const shown = (el) => {
+    const box = el.getBoundingClientRect();
+    return (
+      box.width > 1.5 &&
+      box.height > 1.5 &&
+      el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    );
+  };
+  // Kept for screen readers and hidden from the eye: a clipped box of a pixel around the words.
+  const forReaders = (el) => {
+    for (let e = el, n = 0; e && n < 4; e = e.parentElement, n++) {
+      const s = style(e);
+      const box = e.getBoundingClientRect();
+      if (s.position === "absolute" && (box.width <= 1.5 || box.height <= 1.5)) return true;
+      if (s.clipPath === "inset(50%)" || /^rect\(0/.test(s.clip)) return true;
+    }
+    return false;
+  };
+  const canvas = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (color) => {
+    canvas.clearRect(0, 0, 1, 1);
+    canvas.fillStyle = "#000";
+    canvas.fillStyle = color;
+    canvas.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const words = (el) =>
+    (el.getAttribute("aria-label") || el.innerText || el.placeholder || el.textContent || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const name = (el) => {
+    const id = el.id ? `#${el.id}` : "";
+    const cls = el.classList.length ? `.${[...el.classList].slice(0, 2).join(".")}` : "";
+    const text = words(el).slice(0, 30);
+    return `<${el.tagName.toLowerCase()}${id}${id ? "" : cls}>${text ? ` “${text}”` : ""}`;
+  };
+  // Only a dialog that covers the page: an open <dialog> may also stand in the page as a panel.
+  const dialog = () =>
+    [...document.querySelectorAll("dialog:modal, [aria-modal=true], [role=alertdialog]")]
+      .filter(shown)
+      .at(-1);
+  const top = () => dialog() ?? document.body;
+  const opacity = (el) => {
+    let o = 1;
+    for (let e = el; e; e = e.parentElement) o *= parseFloat(style(e).opacity);
+    return o;
+  };
+  const shortened = (el) => {
+    for (let e = el, n = 0; e && n < 5; e = e.parentElement, n++) {
+      const s = style(e);
+      const clamped = s.webkitLineClamp && s.webkitLineClamp !== "none";
+      if (s.overflowX !== "visible" && (s.textOverflow !== "clip" || clamped)) return true;
+    }
+    return false;
+  };
+  /** What clipping ancestors leave of a box, and whether a scroll brings the rest. */
+  const left = (el, box) => {
+    const r = {
+      l: box.left,
+      t: box.top,
+      r: box.right,
+      b: box.bottom,
+      scrollX: false,
+      scrollY: false,
+    };
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const s = style(e);
+      if (s.position === "fixed") break;
+      if (e === document.body && s.overflowX === "visible") break;
+      const q = e.getBoundingClientRect();
+      if (/auto|scroll/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) r.scrollX = true;
+      if (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) r.scrollY = true;
+      if (s.overflowX !== "visible") {
+        r.l = Math.max(r.l, q.left);
+        r.r = Math.min(r.r, q.right);
+      }
+      if (s.overflowY !== "visible") {
+        r.t = Math.max(r.t, q.top);
+        r.b = Math.min(r.b, q.bottom);
+      }
+    }
+    return r;
+  };
+  const inView = (l) => [
+    Math.max(0, l.l),
+    Math.max(0, l.t),
+    Math.min(innerWidth, l.r),
+    Math.min(innerHeight, l.b),
+  ];
+  const lines = function* () {
+    const walk = document.createTreeWalker(top(), NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const el = walk.currentNode.parentElement;
+      if (
+        !/\S/.test(walk.currentNode.data) ||
+        !el ||
+        /^(script|style|noscript|option)$/i.test(el.tagName)
+      )
+        continue;
+      if (!shown(el) || forReaders(el)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      for (const box of range.getClientRects())
+        if (box.width >= 2 && box.height >= 2)
+          yield { el, box, text: walk.currentNode.data.trim() };
+    }
+  };
+  /** The colour an element stands on, the app's own page behind the frame included. */
+  const behind = (el) => {
+    for (let e = el.parentElement; ; e = e.parentElement) {
+      if (!e) {
+        const frame = document.defaultView.frameElement;
+        for (let f = frame; f; f = f.parentElement) {
+          const c = rgba(f.ownerDocument.defaultView.getComputedStyle(f).backgroundColor);
+          if (c[3] > 0.5) return c;
+        }
+        return [255, 255, 255, 1];
+      }
+      const c = rgba(style(e).backgroundColor);
+      if (c[3] > 0.5) return c;
+    }
+  };
+  /** Has a side one can see: a line, a picture, or a fill that differs from the ground. */
+  const wall = (el) => {
+    const s = style(el);
+    if (/^(img|svg|canvas|video)$/i.test(el.tagName)) return true;
+    if (
+      parseFloat(s.borderLeftWidth) > 0 &&
+      s.borderLeftStyle !== "none" &&
+      rgba(s.borderLeftColor)[3] > 0.05
+    )
+      return true;
+    const fill = rgba(s.backgroundColor);
+    if (fill[3] < 0.02) return false;
+    const ground = behind(el);
+    return [0, 1, 2].some((i) => Math.abs(fill[i] - ground[i]) * fill[3] > 3);
+  };
+  /** The left edges a reader sees in an element: the sides of drawn boxes and the starts of its lines. */
+  const edges = (el, found = []) => {
+    if (!shown(el) || forReaders(el) || el.getBoundingClientRect().top > innerHeight) return found;
+    if (wall(el) && el.getBoundingClientRect().width < innerWidth - 2)
+      found.push(el.getBoundingClientRect().left);
+    for (const n of el.childNodes)
+      if (n.nodeType === 3 && /\S/.test(n.data)) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) found.push(r.left);
+      } else if (n.nodeType === 1) edges(n, found);
+    return found;
+  };
+  /** What stands under a page's head: the first thing after it, or after what holds it, further down. */
+  const under = (head) => {
+    const bottom = head.getBoundingClientRect().bottom;
+    for (let e = head; e && e !== document.body; e = e.parentElement) {
+      if (e !== head && wall(e) && e.getBoundingClientRect().width < innerWidth - 2) return [];
+      const next = [];
+      for (let n = e.nextElementSibling; n; n = n.nextElementSibling)
+        if (
+          shown(n) &&
+          style(n).position !== "fixed" &&
+          n.getBoundingClientRect().top >= bottom - 1
+        )
+          next.push(...edges(n));
+      if (next.length) return next;
+    }
+    return [];
+  };
+
+  let focused = null;
+  let field = null;
+  /** The words on screen, but for what stands in the field itself. */
+  const said = (el) =>
+    (dialog() ?? document.body).innerText +
+    (el.validationMessage && el.type !== "number" ? el.validationMessage : "");
+  window.__look = {
+    /** Waits for what moves to arrive, at most a second; what moves for ever isn't waited for. */
+    still: () =>
+      Promise.race([
+        Promise.allSettled(
+          document
+            .getAnimations()
+            .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+            .map((a) => a.finished),
+        ).then(() => 0),
+        new Promise((resolve) => setTimeout(() => resolve(0), 1000)),
+      ]),
+    hideLetters(on) {
+      document.getElementById("look-no-letters")?.remove();
+      if (!on) return;
+      const sheet = document.createElement("style");
+      sheet.id = "look-no-letters";
+      sheet.textContent =
+        "*,*::before,*::after,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;transition:none!important}svg text{fill:transparent!important}";
+      document.head.append(sheet);
+    },
+    texts(only) {
+      const out = [];
+      const put = (el, box, color, size, large) => {
+        const seen = inView(left(el, box));
+        if (
+          only &&
+          !(
+            box.left >= only[0] - 1 &&
+            box.right <= only[2] + 1 &&
+            box.top >= only[1] - 1 &&
+            box.bottom <= only[3] + 1
+          )
+        )
+          return;
+        out.push({
+          who: name(el),
+          seen,
+          color,
+          opacity: opacity(el),
+          size,
+          large,
+          off: !!el.closest(":disabled, [aria-disabled=true]"),
+        });
+      };
+      for (const { el, box, text } of lines()) {
+        // A mark between two words carries nothing to read.
+        if (!/[\p{L}\p{N}]/u.test(text)) continue;
+        const s = style(el);
+        const size = parseFloat(s.fontSize);
+        const ink = el instanceof SVGElement ? s.fill : s.webkitTextFillColor || s.color;
+        put(el, box, rgba(ink), size, size >= 24 || (+s.fontWeight >= 700 && size >= 18.66));
+      }
+      for (const el of top().querySelectorAll(`${FIELD}, select`)) {
+        if (!shown(el) || !el.value) continue;
+        const s = style(el);
+        const size = parseFloat(s.fontSize);
+        const box = el.getBoundingClientRect();
+        const middle = box.top + box.height / 2;
+        const start = box.left + parseFloat(s.paddingLeft);
+        put(
+          el,
+          new DOMRect(start, middle - size / 2, Math.min(40, box.width / 2), size),
+          rgba(s.color),
+          size,
+          false,
+        );
+      }
+      return out;
+    },
+    layout(state) {
+      const out = [];
+      const add = (kind, el, text) =>
+        out.push({ key: `${kind} ${name(el)}`, text: `${name(el)} ${text}` });
+      const root = document.scrollingElement;
+      const sideways = Math.max(root.scrollWidth, document.body.scrollWidth) - innerWidth;
+      const outside = new Set();
+      for (const el of top().querySelectorAll(CONTROL)) {
+        if (!shown(el) || forReaders(el)) continue;
+        const box = el.getBoundingClientRect();
+        const rest = left(el, box);
+        const over = box.right - innerWidth;
+        if (over > 2 && !rest.scrollX) {
+          outside.add(el);
+          add(
+            "outside",
+            el,
+            `ends ${Math.round(over)} px outside the page at ${innerWidth} px${sideways > 1 ? ", and the whole page scrolls sideways" : ""}. Let it shrink (\`min-width: 0; max-width: 100%\`) or its row wrap.`,
+          );
+        } else if (box.right - rest.r > 4 && !rest.scrollX && rest.r > rest.l)
+          add(
+            "cut",
+            el,
+            `is cut ${Math.round(box.right - rest.r)} px short by the box around it at ${innerWidth} px. Let the row wrap or scroll.`,
+          );
+      }
+      const drawn = new Set();
+      for (const { el, box, text } of lines()) {
+        if ([...outside].some((o) => o.contains(el)) || drawn.has(el) || shortened(el)) continue;
+        const rest = left(el, box);
+        if (rest.scrollX) continue;
+        if (box.right > innerWidth + 1.5) {
+          drawn.add(el);
+          add(
+            "outside",
+            el,
+            `runs ${Math.round(box.right - innerWidth)} px outside the page at ${innerWidth} px. Let it wrap: \`min-width: 0; overflow-wrap: anywhere\`.`,
+          );
+        } else if (box.right - rest.r > 2 && text.length > 1) {
+          drawn.add(el);
+          add(
+            "cut",
+            el,
+            `is cut ${Math.round(box.right - rest.r)} px short at ${innerWidth} px. Let it wrap, or shorten it with \`text-overflow: ellipsis\`.`,
+          );
+        }
+      }
+      if (sideways > 1 && !out.length)
+        out.push({
+          key: "sideways",
+          text: `The page scrolls sideways by ${Math.round(sideways)} px at ${innerWidth} px. Find what is wider than the window.`,
+        });
+      // A field that can't show its own example, or three characters of an answer.
+      const measure = document.createElement("canvas").getContext("2d");
+      for (const el of top().querySelectorAll(FIELD)) {
+        if (!shown(el) || el.tagName === "TEXTAREA" || /date|time|month|week/.test(el.type))
+          continue;
+        const s = style(el);
+        const room = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+        measure.font = s.font;
+        const need = measure.measureText(el.placeholder).width;
+        if (
+          state !== "narrow, largest text" &&
+          !el.value &&
+          el.placeholder &&
+          need > room + parseFloat(s.fontSize) / 2 &&
+          s.textOverflow === "clip"
+        )
+          add(
+            "example",
+            el,
+            `shows only ${Math.round((100 * room) / need)} % of its example text at ${innerWidth} px. Widen the field or shorten the example.`,
+          );
+        else if (room < 3 * parseFloat(s.fontSize))
+          add(
+            "narrow",
+            el,
+            `leaves ${Math.round(room)} px for what is typed at ${innerWidth} px, less than three characters. Give it a line of its own.`,
+          );
+      }
+      // Buttons of a dialog below its edge.
+      const box = dialog();
+      if (box)
+        for (const el of box.querySelectorAll("button, [type=submit]")) {
+          if (!shown(el)) continue;
+          const q = el.getBoundingClientRect();
+          const rest = left(el, q);
+          if (q.top >= Math.min(rest.b, innerHeight) - 4)
+            add(
+              "below",
+              el,
+              `lies below the edge of its dialog at ${innerWidth} × ${innerHeight}, and nothing shows that there is more. Keep the dialog's buttons outside the part that scrolls.`,
+            );
+        }
+      if (state === "wide" || state === "narrow") {
+        // The page's title and what stands under it share a left edge.
+        const title = [...document.querySelectorAll("h1, header h2, header strong")].find(shown);
+        const head = title?.closest("header") ?? title?.parentElement;
+        if (title && head && !box && !/center|right|end/.test(style(title).textAlign)) {
+          const own = Math.min(...edges(head));
+          const below = under(head);
+          const content = Math.min(...below);
+          const gap = Math.abs(own - content);
+          // In line with a card's side or with the text inside it: both are an edge. Far apart is
+          // a bar across the window over a column in the middle; a few pixels nobody sees.
+          const shared = below.some((e) => Math.abs(e - own) <= 4);
+          if (!shared && gap > 10 && gap < 60)
+            add(
+              "edge",
+              title,
+              `starts at ${Math.round(own)} px and the content under it at ${Math.round(content)} px (${innerWidth} px wide). Give both the same container, so that they share one left edge.`,
+            );
+        }
+        // Labels of one form keep one distance to their fields.
+        for (const form of document.querySelectorAll("form")) {
+          const gaps = [];
+          for (const label of form.querySelectorAll("label, legend, [class*=label]")) {
+            if (!shown(label) || label.querySelector(CONTROL) || label.children.length > 2)
+              continue;
+            const a = label.getBoundingClientRect();
+            const next = [...form.querySelectorAll(CONTROL)].find((c) => {
+              const b = c.getBoundingClientRect();
+              return (
+                shown(c) &&
+                b.top >= a.bottom - 2 &&
+                b.top - a.bottom < 24 &&
+                b.left < a.right &&
+                b.right > a.left
+              );
+            });
+            if (next) gaps.push({ label, gap: next.getBoundingClientRect().top - a.bottom });
+          }
+          const usual = gaps.map((g) => g.gap).sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
+          for (const { label, gap } of gaps)
+            if (gaps.length > 2 && gap < 2 && usual - gap >= 4)
+              add(
+                "label",
+                label,
+                `stands ${Math.max(0, Math.round(gap))} px over its field, the form's other labels ${Math.round(usual)} px. Give all the same distance.`,
+              );
+        }
+      }
+      return out;
+    },
+    buttons() {
+      const kinds = new Map();
+      for (const el of top().querySelectorAll(
+        "button:not(:disabled), a[href], [role=button], [role=tab], summary",
+      )) {
+        if (!shown(el)) continue;
+        const r = el.getBoundingClientRect();
+        const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+        if (
+          r.top < 0 ||
+          r.bottom > innerHeight ||
+          !words(el) ||
+          !el.contains(document.elementFromPoint(x, y))
+        )
+          continue;
+        const s = style(el);
+        const kind = `${el.className}|${s.backgroundColor}|${s.color}`;
+        if (!kinds.has(kind) && kinds.size < 12)
+          kinds.set(kind, { x, y, box: [r.left, r.top, r.right, r.bottom] });
+      }
+      return [...kinds.values()];
+    },
+    focusStart() {
+      document.activeElement?.blur();
+      window.focus();
+      return 0;
+    },
+    focused() {
+      const el = document.activeElement;
+      if (!el || el === document.body || !shown(el)) return null;
+      focused = el;
+      return { who: name(el), kind: `${el.tagName}|${el.type ?? ""}|${el.className}` };
+    },
+    blur: () => (focused?.blur(), 0),
+    refocus: () => (focused?.focus({ focusVisible: true }), 0),
+    /** Focuses the n-th empty field and gives what to type into it: null after the last, "" to skip. */
+    typeInto(n) {
+      const el = [...document.querySelectorAll(FIELD)].filter(shown)[n];
+      if (!el) return null;
+      if (
+        el.value ||
+        el.disabled ||
+        el.readOnly ||
+        !/^(text|search|textarea|number)$/.test(el.type)
+      )
+        return "";
+      const max = el.maxLength;
+      const number = el.type === "number" || /decimal|numeric/.test(el.inputMode);
+      if (!number && !(max > 0 && max <= 500)) return "";
+      el.focus();
+      if (document.activeElement !== el) return "";
+      field = { el, before: said(el) };
+      return number ? "-5" : "a".repeat(max + 10);
+    },
+    /** What the page made of it. A page that says so on screen, or named its limit, is in the right. */
+    typed(n, typed) {
+      const { el, before } = field;
+      const now = el.value;
+      const told = said(el) !== before || el.matches(":invalid, [aria-invalid=true]");
+      const hint = (el.getAttribute("aria-describedby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.innerText ?? "")
+        .join(" ");
+      const named = new RegExp(`(^|\\D)${el.maxLength}(\\D|$)`).test(
+        `${hint} ${el.placeholder} ${el.closest("label")?.innerText ?? ""}`,
+      );
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement;
+      Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, "");
+      el.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }),
+      );
+      el.blur();
+      if (told) return null;
+      if (typed === "-5")
+        return now === "" || Number(now.replace(/[−–]/g, "-").replace(/[^\d.-]/g, "")) === -5
+          ? null
+          : {
+              key: `typed ${name(el)}`,
+              text: `${name(el)} turns a typed “-5” into “${now}” without a word, so a wrong figure can be saved. Keep what is typed; if it isn't allowed, refuse it beside the field, with the reason.`,
+            };
+      return now.length >= typed.length || named
+        ? null
+        : {
+            key: `typed ${name(el)}`,
+            text: `${name(el)} drops everything after ${now.length} characters without a word (\`maxlength\`). Name the limit beside the field, or take the text and refuse it there on saving.`,
+          };
+    },
+  };
+}
