@@ -5,11 +5,11 @@
  *
  *   node scripts/prebuild-workbenches.mjs <server.js> <web dist>
  *
- * It starts that server on a new data root, has it load every app the default Agent comes with, and
- * puts what the server kept (library/workbench/src/builds.ts) into `workbench-builds/` beside
- * `<server.js>`, where the same server looks for it. The server's own code is part of what the
- * output is kept by, so run this last: after any change of the file everything is compiled again,
- * which is slower and never wrong.
+ * It starts that server on a new data root and has it load every app its Agents come with. The server
+ * writes what it compiled (library/workbench/src/builds.ts) into `workbench-builds/` beside
+ * `<server.js>`, where it looks for it when it runs from the installed app. Its code is part of the
+ * key, so this runs last: after any change of the file the output fits no more, and is not used.
+ * An app that does not load, or is not written, stops the packing.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -47,6 +47,7 @@ const server = spawn(process.execPath, [serverFile], {
     PENGUIN_SEED_ADMIN_PASSWORD: password,
     HOST: "127.0.0.1",
     PORT: String(port),
+    PENGUIN_PACK_WORKBENCHES_INTO: out,
   },
   stdio: ["ignore", "pipe", "pipe"],
 });
@@ -78,28 +79,32 @@ async function signIn() {
 
 try {
   await signIn();
-  const { projects } = await (await fetch(`${base}/api/projects`, { headers })).json();
-  const res = await fetch(
-    `${base}/api/projects/${projects[0].projectId}/agents/default_agent/workbenches`,
-    { headers },
+  const get = async (url) => {
+    const res = await fetch(`${base}/api/projects${url}`, { headers });
+    if (!res.ok) throw new Error(`${url}: ${res.status} ${await res.text()}`);
+    return res.json();
+  };
+  const [{ projectId }] = (await get("")).projects;
+  const apps = [];
+  for (const { agentId } of (await get(`/${projectId}/agents`)).agents) {
+    for (const app of (await get(`/${projectId}/agents/${agentId}/workbenches`)).workbenches) {
+      if (app.error !== null) throw new Error(`${app.id} does not load: ${app.error}`);
+      apps.push(app.id);
+    }
+  }
+  const files = fs.existsSync(out) ? fs.readdirSync(out) : [];
+  if (apps.length === 0 || files.length !== apps.length) {
+    throw new Error(`${files.length} of ${apps.length} apps were written (${apps.join(", ")})`);
+  }
+  const bytes = files.reduce((sum, name) => sum + fs.statSync(path.join(out, name)).size, 0);
+  const seconds = Math.round(performance.now() / 1000);
+  console.log(
+    `[prebuild-workbenches] ${apps.join(", ")}: ${Math.round(bytes / 1024)} KB in ${seconds} s`,
   );
-  if (!res.ok) throw new Error(`the apps were not listed: ${res.status} ${await res.text()}`);
-  const { workbenches } = await res.json();
-  const failed = workbenches.filter((app) => app.error !== null);
-  if (failed.length > 0) {
-    throw new Error(failed.map((app) => `${app.id}: ${app.error}`).join("\n"));
-  }
-  const kept = path.join(root, "workbench-builds");
-  const count = fs.existsSync(kept)
-    ? fs.readdirSync(kept, { recursive: true }).filter((name) => name.endsWith(".json")).length
-    : 0;
-  if (count === 0 || count < workbenches.length) {
-    throw new Error(`${workbenches.length} apps loaded, ${count} of them kept`);
-  }
-  fs.cpSync(kept, out, { recursive: true });
-  console.log(`[prebuild-workbenches] ${count} apps compiled into ${out}`);
 } catch (err) {
   console.error(`[prebuild-workbenches] ${err.message}\n${log.split("\n").slice(-30).join("\n")}`);
+  // Nothing half-made ships.
+  fs.rmSync(out, { recursive: true, force: true });
   process.exitCode = 1;
 } finally {
   if (server.exitCode === null) server.kill("SIGTERM");

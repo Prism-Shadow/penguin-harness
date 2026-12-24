@@ -412,7 +412,7 @@ export class WorkbenchService implements Workbenches {
     web: () => this.webFiles(),
     now: () => this.clock.now(),
     log: (line) => this.log.line(line),
-    shared: () => path.join(this.paths.root, "workbench-builds"),
+    packInto: process.env["PENGUIN_PACK_WORKBENCHES_INTO"],
   });
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
@@ -1586,7 +1586,6 @@ export class WorkbenchService implements Workbenches {
         source,
         ifaceQuestions(manifests),
         fresh,
-        (await installedPlugin(folder.dir).catch(() => null)) !== null,
       );
       const pageId = this.pageIdOf(projectId, agentId, folder);
       const root = await loadDefs(manifests, build, pageId);

@@ -9,19 +9,20 @@
  * - Given an edit after the folder was read, then the output is of the bytes that were read, and
  *   the edited folder is compiled under its own revision.
  * - Given files that were not among the bytes read, then what is compiled from them is not kept.
- * - Given an app a plugin brought, then one Agent's build serves the others, also when they open it
- *   at the same time; given one an Agent wrote or changed, then its output is its own; given shared
- *   output that does not read or is of another compiler, or an app that does not compile, then each
- *   Agent's load finds that out; given output that lies beside the server's code, as in the packed
- *   app, then nothing is compiled; given a folder with types of before an update, then it loads
- *   what was checked against the present ones, and what it compiles itself is not shared.
+ * - Given output the desktop app was packed with, then the same app loads it, pages and all, and
+ *   compiles nothing; given another source, page, page runtime, compiler or server, a reload asked
+ *   for, or a damaged file (which the log names), then it is compiled.
+ * - Given an Agent whose folder has types of before an update, then it loads the packed output of
+ *   the same source, and compiles once its Agent changed the app.
  * - Given a server file that an upgrade replaces before the first compile, then the upgraded
  *   server compiles again; given one that is gone, then the Workbench loads and is not kept.
  */
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkbenchBuilds } from "../src/builds.js";
+import { webDistWithUiRuntime } from "../../../packages/server/test/fixtures/workbench-runtime.js";
+import { WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
@@ -104,115 +105,149 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     expect(await start(at, "5.9")).toMatchObject({ said: "second", compiled: true });
   });
 
-  /** Opens the app in `at` on a server that keeps output for every Agent in `shared`. */
-  async function open(
-    builds: WorkbenchBuilds,
-    at: { root: string; dir: string },
-    shipped = true,
-    fresh = false,
-  ) {
-    const read = (await readFolderSource(at.dir, "desk"))!;
-    const build = await builds.build(at.root, read.folder, read.source, [], fresh, shipped);
-    const { said } = (await build.load()) as { said: string };
-    await build.commit();
-    return said;
-  }
-  function server(root: string, version = "5.9", codeFile?: string) {
-    const shared = path.join(root, "shared");
-    const builds = new WorkbenchBuilds(
-      hostFor(root, {
-        compiler: () => version,
-        shared: () => shared,
-        ...(codeFile === undefined ? {} : { codeFile }),
-      }),
-    );
-    const compiles = vi.spyOn(builds as unknown as { compile(): Promise<unknown> }, "compile").mock;
-    return { builds, shared, count: () => compiles.calls.length };
-  }
-
-  it("of a plugin's app is made once for all Agents, also when they open it together", async () => {
-    const [one, two, three] = [await agent("app"), await agent("app"), await agent("app")];
-    const { builds, count } = server(one.root);
-    expect(await Promise.all([open(builds, one), open(builds, two)])).toEqual(["app", "app"]);
-    expect(await open(builds, three)).toBe("app");
-    expect(count()).toBe(1);
-    // Each keeps its own copy, so nothing is asked of the shared one again.
-    await fs.rm(path.join(one.root, "shared"), { recursive: true });
-    expect(await open(builds, three)).toBe("app");
-    expect(count()).toBe(1);
-  });
-
-  it("of an app an Agent wrote or changed is its own", async () => {
-    const [one, two] = [await agent("own"), await agent("own")];
-    const { builds, shared, count } = server(one.root);
-    await open(builds, one, false);
-    await open(builds, two, false);
-    expect(count()).toBe(2);
-    await expect(fs.access(shared)).rejects.toThrow();
-    await open(builds, one, true, true);
-    await fs.writeFile(path.join(two.dir, "index.ts"), index("changed"));
-    expect(await open(builds, two)).toBe("changed");
-    expect(count()).toBe(4);
-  });
-
-  it("is made again when the shared copy is cut short, or by another compiler", async () => {
-    const [one, two, three] = [await agent("cut"), await agent("cut"), await agent("cut")];
-    const { builds, shared, count } = server(one.root);
-    await open(builds, one);
-    const [code] = await fs.readdir(shared);
-    const [file] = await fs.readdir(path.join(shared, code!));
-    await fs.writeFile(path.join(shared, code!, file!), "{");
-    expect(await open(builds, two)).toBe("cut");
-    expect(count()).toBe(2);
-    const other = server(one.root, "5.8");
-    expect(await open(other.builds, three)).toBe("cut");
-    expect(other.count()).toBe(1);
-  });
-
-  it("comes with the server for the apps it was packed with", async () => {
-    const [one, two] = [await agent("packed"), await agent("packed")];
-    const app = path.join(one.root, "app");
-    await fs.mkdir(app);
-    const codeFile = path.join(app, "server.js");
+  /**
+   * A desktop app: `packed` compiles while it is packed, into a folder beside its code; `opens`
+   * loads an app on a machine it is installed on, and says whether that compiled.
+   */
+  async function desktop() {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-desktop-"));
+    made.push(home);
+    const codeFile = path.join(home, "server.js");
     await fs.writeFile(codeFile, "v1");
-    const packing = server(one.root, "5.9", codeFile);
-    await open(packing.builds, one);
-    await fs.rename(packing.shared, path.join(app, "workbench-builds"));
-    const installed = server(two.root, "5.9", codeFile);
-    expect(await open(installed.builds, two)).toBe("packed");
-    expect(installed.count()).toBe(0);
+    const dir = path.join(home, "workbench-builds");
+    const web = { kind: "dir" as const, dir: await webDistWithUiRuntime(home) };
+    const log: string[] = [];
+    async function opens(
+      at: { root: string; dir: string },
+      over: Partial<BuildsHost> = {},
+      fresh = false,
+    ) {
+      const builds = new WorkbenchBuilds(
+        hostFor(at.root, {
+          compiler: () => "5.9",
+          codeFile,
+          web: () => web,
+          log: (line) => void log.push(line),
+          ...over,
+        }),
+      );
+      const { calls } = vi.spyOn(
+        builds as unknown as { compile(): Promise<unknown> },
+        "compile",
+      ).mock;
+      const read = (await readFolderSource(at.dir, "desk"))!;
+      const build = await builds.build(at.root, read.folder, read.source, [], fresh);
+      const { said } = (await build.load()) as { said: string };
+      await build.commit();
+      return { said, compiled: calls.length > 0, revision: read.folder.revision };
+    }
+    return {
+      dir,
+      web,
+      log,
+      codeFile,
+      opens,
+      packed: (at: { root: string; dir: string }) => opens(at, { packInto: dir }),
+    };
+  }
+  /** An app with a page in TSX. */
+  async function withPage(text: string, label = "Save") {
+    const at = await agent(text);
+    await fs.mkdir(path.join(at.dir, "ui"));
+    await fs.writeFile(path.join(at.dir, "ui", "index.html"), "<div id=root></div>");
+    await fs.writeFile(
+      path.join(at.dir, "ui", "app.tsx"),
+      `export const label: string = ${JSON.stringify(label)};\n`,
+    );
+    return at;
+  }
+
+  it("comes with the desktop app for the apps it was packed with, pages and all", async () => {
+    const [packing, installed] = [await withPage("packed"), await withPage("packed")];
+    const app = await desktop();
+    expect(await app.packed(packing)).toMatchObject({ compiled: true });
+    const { revision, ...first } = await app.opens(installed);
+    expect(first).toEqual({ said: "packed", compiled: false });
+    const page = (at: { dir: string }) =>
+      fs.readFile(path.join(at.dir, ".build", revision, "ui", "app.js"), "utf8");
+    expect(await page(installed)).toBe(await page(packing));
+    // Kept as its own from then on.
+    await fs.rm(app.dir, { recursive: true });
+    expect(await app.opens(installed)).toMatchObject({ said: "packed", compiled: false });
+    expect(app.log).toEqual([]);
   });
 
-  it("serves an Agent whose folder has types of before an update, and is never made of them", async () => {
-    const [old, one, two] = [await agent("types"), await agent("types"), await agent("types")];
-    const { builds, shared, count } = server(one.root);
-    await open(builds, old);
-    // As an earlier version of the server wrote them.
+  it("is compiled when the app is not the packed one: its code or its page changed", async () => {
+    const [packing, code, page] = [
+      await withPage("as packed"),
+      await withPage("as packed"),
+      await withPage("as packed"),
+    ];
+    const app = await desktop();
+    await app.packed(packing);
+    await fs.writeFile(path.join(code.dir, "index.ts"), index("changed"));
+    expect(await app.opens(code)).toMatchObject({ said: "changed", compiled: true });
+    await fs.writeFile(path.join(page.dir, "ui", "app.tsx"), 'export const label = "Send";\n');
+    const { revision, compiled } = await app.opens(page);
+    expect(compiled).toBe(true);
+    const js = path.join(page.dir, ".build", revision, "ui", "app.js");
+    expect(await fs.readFile(js, "utf8")).toContain("Send");
+  });
+
+  it("is compiled with another page runtime, compiler or server, and on request", async () => {
+    const apps = await Promise.all([1, 2, 3, 4, 5].map(() => withPage("other")));
+    const app = await desktop();
+    await app.packed(apps[0]!);
+    expect(await app.opens(apps[1]!, { compiler: () => "6.0" })).toMatchObject({ compiled: true });
+    expect(await app.opens(apps[2]!, {}, true)).toMatchObject({ compiled: true });
+    const types = (await fs.readdir(app.web.dir, { recursive: true })).find((f) =>
+      f.endsWith(".d.ts"),
+    )!;
+    await fs.appendFile(path.join(app.web.dir, types), "\n// newer\n");
+    expect(await app.opens(apps[3]!)).toMatchObject({ said: "other", compiled: true });
+    const updated = path.join(path.dirname(app.codeFile), "updated.js");
+    await fs.writeFile(updated, "v2");
+    expect(await app.opens(apps[4]!, { codeFile: updated })).toMatchObject({ compiled: true });
+  });
+
+  it("is compiled when the packed file is damaged, and the log says so", async () => {
+    const [packing, flipped, cut] = [
+      await withPage("whole"),
+      await withPage("whole"),
+      await withPage("whole"),
+    ];
+    const app = await desktop();
+    await app.packed(packing);
+    const [name] = await fs.readdir(app.dir);
+    const file = path.join(app.dir, name!);
+    const text = await fs.readFile(file, "utf8");
+    // Still JSON, and still code that would run.
+    await fs.writeFile(file, text.replaceAll("whole", "whale"));
+    expect(await app.opens(flipped)).toMatchObject({ said: "whole", compiled: true });
+    await fs.writeFile(file, text.slice(0, 100));
+    expect(await app.opens(cut)).toMatchObject({ said: "whole", compiled: true });
+    expect(app.log).toHaveLength(2);
+    expect(app.log[0]).toContain("is damaged");
+  });
+
+  it("serves an Agent with types of before an update, but not one that changed the app", async () => {
+    const [packing, old] = [await agent("types"), await agent("types")];
+    const app = await desktop();
+    await app.opens(old);
     const types = path.join(old.dir, ".harness", "plugin.d.ts");
     await fs.appendFile(types, "// earlier\n");
-    await fs.rm(shared, { recursive: true });
+    // What is checked against older types is not what an app is packed with.
     await fs.rm(path.join(old.root, "workbench-builds"), { recursive: true });
-    await open(builds, old);
-    expect(count()).toBe(2);
-    await expect(fs.access(shared)).rejects.toThrow();
+    expect(await app.packed(old)).toMatchObject({ compiled: true });
+    await expect(fs.access(app.dir)).rejects.toThrow();
 
-    await open(builds, one);
-    expect(count()).toBe(3);
+    await app.packed(packing);
     await fs.rm(path.join(old.root, "workbench-builds"), { recursive: true });
-    expect(await open(builds, old)).toBe("types");
-    expect(await open(builds, old)).toBe("types");
-    expect(await open(builds, two)).toBe("types");
-    expect(count()).toBe(3);
+    expect(await app.opens(old)).toMatchObject({ said: "types", compiled: false });
+    expect(await app.opens(old)).toMatchObject({ said: "types", compiled: false });
     expect(await fs.readFile(types, "utf8")).toContain("// earlier");
-  });
-
-  it("of an app that does not compile fails for each Agent, and keeps nothing", async () => {
-    const broken = 'export const said: number = "no";';
-    const [one, two] = [await agentWith(broken, made), await agentWith(broken, made)];
-    const { builds, shared } = server(one.root);
-    const both = await Promise.allSettled([open(builds, one), open(builds, two)]);
-    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
-    await expect(fs.access(shared)).rejects.toThrow();
+    await fs.writeFile(path.join(old.dir, "index.ts"), index("mine"));
+    expect(await app.opens(old)).toMatchObject({ said: "mine", compiled: true });
   });
 
   it("goes by the code this server started with, not by the file that replaced it", async () => {
