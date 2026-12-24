@@ -279,6 +279,7 @@
     "./web/dock/dock-scope": "./src/web/dock/dock-scope.tsx",
     "./web/dock/dock-state": "./src/web/dock/dock-state.ts",
     "./web/dock/dock-terminal": "./src/web/dock/dock-terminal.ts",
+    "./web/dock/launcher-tuck": "./src/web/dock/launcher-tuck.ts",
     "./web/dock/module": "./src/web/dock/module.ts",
     "./web/dock/panel-context": "./src/web/dock/panel-context.tsx",
     "./web/dock/panel-registry": "./src/web/dock/panel-registry.ts",
