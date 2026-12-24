@@ -197,6 +197,15 @@ body {
   }
 }
 
+@keyframes bar-rule {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .shell-card,
 .shell-ground,
 .shell-nav {
@@ -289,6 +298,67 @@ body {
     opacity: 0;
   }
 
+  /* Without the card's edge something else has to say where the page ends under the bar: a hairline
+     across the window, there only while something is scrolled under the bar. The page's scroller
+     draws one and a side panel's the other, in one place; it is opaque, so two are not darker. */
+  .ui-shell {
+    & .pk-page-bar:not([data-disabled]) {
+      timeline-scope: --page-scroll;
+    }
+    & [data-page-viewport] {
+      timeline-scope: --side-scroll;
+    }
+    & .pk-page-bar:not([data-disabled])
+      :is(
+        .pk-message-scroller-viewport,
+        .pk-page-frame,
+        [data-fold-scroller],
+        [data-pane-scroller]
+      ):not(.pk-dock *) {
+      scroll-timeline: --page-scroll block;
+    }
+    & :is(.pk-dock[data-side="right"], [data-pane="right"])
+      :is(
+        .pk-message-scroller-viewport,
+        .pk-page-frame,
+        [data-pane-scroller],
+        [data-dock-panel] > .overflow-y-auto
+      ) {
+      scroll-timeline: --side-scroll block;
+    }
+    & :is(.pk-page-bar:not([data-disabled], :has([data-find-open])), [data-page-viewport])::after {
+      content: "";
+      position: absolute;
+      z-index: var(--layer-sticky);
+      pointer-events: none;
+      inset-block-start: calc(var(--shell-row) - 1px);
+      inset-inline: calc(var(--card-gap) * -1);
+      height: 1px;
+      background:
+        linear-gradient(var(--shell-line, var(--border)) 0 0), var(--line-ground, var(--background));
+      opacity: 0;
+      scale: 1 0;
+      /* No shorthand: it would take the timelines below back. */
+      animation-name: bar-rule;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-range: 0 calc(var(--spacing) * 2);
+    }
+    & .pk-page-bar::after {
+      animation-timeline: --page-scroll;
+    }
+    & [data-page-viewport]::after {
+      animation-timeline: --side-scroll;
+    }
+    &[data-sidebar="collapsed"] :is(.pk-page-bar, [data-page-viewport])::after {
+      scale: 1 1;
+    }
+    &[data-wallpaper] :is(.pk-page-bar, [data-page-viewport])::after {
+      --line-ground: transparent;
+    }
+  }
+
   /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
      is always the hidden one's, so the page's box has one start edge in both states. */
   .ui-shell [data-slot="sidebar-gap"] {
@@ -333,6 +403,12 @@ body {
   .ui-shell[data-sidebar="none"] > .pk-app-shell-body > .pk-sidebar-inset {
     margin-inline-start: var(--card-gap);
   }
+  /* What reaches past the page to the window's edges is drawn in the card's gap. */
+  .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"],
+  .ui-shell [data-page-viewport] {
+    overflow: clip;
+    overflow-clip-margin: var(--card-gap);
+  }
   .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
     background-color: transparent;
   }
@@ -353,6 +429,62 @@ body {
     inset-inline-start: 0;
     width: 1px;
     background-color: var(--border);
+  }
+  /* With no card the docks' lines run on through its gap, to the window's edges. The tails come and
+     go with the page's surface (web-app/fold-parts.ts). */
+  .ui-shell .pk-dock[data-side="right"]:not([data-fullscreen]) {
+    overflow-y: visible;
+  }
+  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
+    .pk-dock[data-side="bottom"][data-state="open"]:not([data-fullscreen]) {
+    overflow-x: visible;
+
+    & [data-dock-content] {
+      border-end-start-radius: var(--card-radius);
+    }
+  }
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    &[data-side="right"]::after,
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      position: absolute;
+      pointer-events: none;
+      background-color: var(--shell-line, var(--border));
+      opacity: 0;
+    }
+    &[data-side="right"]::after {
+      content: "";
+      inset-block-start: 100%;
+      inset-inline-start: 0;
+      width: 1px;
+      height: var(--card-gap);
+    }
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      inset-block-start: -1px;
+      width: var(--card-gap);
+      height: 1px;
+    }
+    &[data-side="bottom"]::before {
+      content: "";
+      inset-inline-end: 100%;
+    }
+    &[data-side="bottom"]::after {
+      inset-inline-start: 100%;
+    }
+  }
+  /* Beside an open right dock the bottom one's line ends at that dock's. */
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"][data-state="open"]:not([data-fullscreen])::after {
+    content: "";
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    &[data-side="right"]::after,
+    &[data-side="bottom"]::before,
+    &[data-side="bottom"]::after {
+      opacity: 1;
+    }
   }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
      its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
