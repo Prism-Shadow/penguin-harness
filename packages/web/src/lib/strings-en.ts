@@ -1597,10 +1597,12 @@ export const en: Strings = {
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
     agentsConfirmTitle: (n: number): string => `Update the kernel of ${n} agent(s)`,
-    /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
-    pluginsConfirmTitle: (n: number): string => `Update ${n} plugin(s)`,
+    /** The review counts plugins once and names all affected agents. */
+    pluginsConfirmTitle: (plugins: number, agents: number): string =>
+      `Update ${plugins} ${plugins === 1 ? "plugin" : "plugins"} on ${agents} ${agents === 1 ? "agent" : "agents"}`,
     pluginsConfirmBody:
-      "Updating reinstalls the library copy over each agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.",
+      "The library versions will replace the copies on these agents. Export a backup first to keep any local edits.",
+    updateAllPlugins: "Update all",
     /** Confirmation of adding the new presets; the body reuses models.syncNewPresetsHint verbatim. */
     modelsConfirmTitle: (n: number): string =>
       n === 1 ? "Add 1 new preset model" : `Add ${n} new preset models`,
@@ -3397,13 +3399,14 @@ export const en: Strings = {
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
-      updatable: "update available",
+      updatable: "new version",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} can be updated`,
-      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
-      noticeUpgrade: "Update",
+      noticeUnsatisfied: (n: number) =>
+        n === 1
+          ? "1 plugin cannot run fully on this version"
+          : `${n} plugins cannot run fully on this version`,
+      noticeUpgrade: "Review updates",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,

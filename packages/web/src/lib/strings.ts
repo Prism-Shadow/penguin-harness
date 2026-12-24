@@ -1700,10 +1700,12 @@ export const zh = {
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
     agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的内核`,
-    /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
-    pluginsConfirmTitle: (n: number): string => `更新 ${n} 个插件`,
+    /** The review counts plugins once and names all affected agents. */
+    pluginsConfirmTitle: (plugins: number, agents: number): string =>
+      cjk`为 ${agents} 个 Agent 更新 ${plugins} 个插件`,
     pluginsConfirmBody:
-      "更新会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。",
+      "将用插件库中的版本覆盖下列 Agent 的副本。本地改动会丢失，如需保留，请先导出备份。",
+    updateAllPlugins: "全部更新",
     /** Confirmation of adding the new presets; the body reuses models.syncNewPresetsHint verbatim. */
     modelsConfirmTitle: (n: number): string => `补入 ${n} 个新预置模型`,
     /** Every target of the batch was written. Counted in Agents: both pages that use this
@@ -3615,10 +3617,8 @@ export const zh = {
       updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} 个可升级`,
-      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
-      noticeUpgrade: "升级",
+      noticeUnsatisfied: (n: number) => `${n} 个插件无法在当前版本完整运行`,
+      noticeUpgrade: "查看更新",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */

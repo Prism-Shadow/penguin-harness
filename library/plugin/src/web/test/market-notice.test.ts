@@ -3,7 +3,7 @@
  * The market's one notice line under its header:
  * - updates waiting and plugins this build cannot fully run share one sentence;
  * - Update opens the bulk confirmation and Dismiss clears the update count, as text actions;
- * - the actions are set at the sentence's own type size, named with the sentence they act on;
+ * - the text actions identify only the updates, even when the line also reports incompatibility;
  * - with nothing to update, the line only says what cannot run, with no action;
  * - with nothing waiting at all, there is no line.
  */
@@ -35,15 +35,19 @@ beforeEach(() => setActiveStrings(en));
 afterEach(unmountAll);
 
 describe("the market notice", () => {
-  it("says the updates and what cannot run in one line, with Update and Dismiss", async () => {
+  it("says the updates and what cannot run in one line, with Review updates and Dismiss", async () => {
     const onUpgrade = vi.fn();
     const onDismiss = vi.fn();
     await show({ upgradable: 1, unsatisfied: 1, onUpgrade, onDismiss });
     expect(document.querySelectorAll("[data-market-notice]")).toHaveLength(1);
     expect(line()!.textContent).toContain(
-      `${words.noticeUpgradable(1)} · ${words.noticeUnsatisfied(1)}`,
+      `${en.todo.pluginUpdates(1)} · ${words.noticeUnsatisfied(1)}`,
     );
     expect(buttons()).toEqual([words.noticeUpgrade, en.todo.dismiss]);
+    for (const action of actions()) {
+      expect(action.getAttribute("aria-label")).not.toContain(words.noticeUnsatisfied(1));
+      expect(action.getAttribute("aria-label")).toContain(en.todo.pluginUpdates(1));
+    }
     await click(button(words.noticeUpgrade));
     expect(onUpgrade).toHaveBeenCalledOnce();
     await click(button(en.todo.dismiss));
@@ -52,7 +56,7 @@ describe("the market notice", () => {
 
   it("sets Update and Dismiss as text actions at the sentence's own size", async () => {
     await show({ upgradable: 4, unsatisfied: 0, onUpgrade: vi.fn(), onDismiss: vi.fn() });
-    const sentence = words.noticeUpgradable(4);
+    const sentence = en.todo.pluginUpdates(4);
     for (const action of actions()) {
       // A text action, not a boxed or link button: it takes the size of the text around it.
       expect(action.hasAttribute("data-text-action")).toBe(true);
