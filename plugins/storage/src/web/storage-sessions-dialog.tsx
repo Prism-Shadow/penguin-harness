@@ -18,7 +18,10 @@
  *   are not yet those of the filters shown. It asks first (the count to type when it is more than
  *   ten), and what it asks is what goes, whatever the list does meanwhile. The archive page's batch
  *   delete (the one way a conversation is deleted) does it. A chat used since it was listed is kept.
- *   One message says how many went, and how many stayed and why; the list is read again. Deleting a chat does not move the measurement by itself, so a new one is asked for.
+ *   While many go, the dialog counts them and can stop; it is there again for a reader who left and
+ *   came back. One message says how many went, and how many stayed and why, wherever the reader is
+ *   by then; the list is read again. Deleting a chat does not move the measurement by itself, so a
+ *   new one is asked for.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -61,7 +64,7 @@ import {
   chosenSessions,
   createSessionsStore,
   sessionBytes,
-  type AskedDelete,
+  BATCH_MAX,
   type SessionFilters,
 } from "./storage-sessions-state";
 import { S } from "./strings";
@@ -186,8 +189,6 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
   const patch = (part: Partial<FilterForm>) => setForm({ ...form, ...part });
   const { agent, listing, days, sort } = form;
   const [confirming, setConfirming] = useState(false);
-  /** What the open question is about; it stays while the dialog closes. */
-  const [asked, setAsked] = useState<AskedDelete | null>(null);
 
   useEffect(() => () => store.getState().dispose(), [store]);
   useEffect(() => {
@@ -208,6 +209,7 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     return () => clearTimeout(timer);
   }, [store, agent, listing, days, sort]);
 
+  const { asked, run } = state;
   const chosen = chosenSessions(state);
   const count = chosen.length;
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
@@ -220,33 +222,28 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     olderThanDays !== undefined &&
     sameFilters(state.filters, { agent: agentOf(agent), listing, olderThanDays, sort });
   const ask = () => {
-    const next = store.getState().ask();
-    if (next === null) return;
-    setAsked(next);
-    setConfirming(true);
+    if (store.getState().ask() !== null) setConfirming(true);
   };
 
   const remove = async () => {
     if (asked === null) return;
-    const outcome = await store.getState().remove(asked);
+    const removing = store.getState().remove(asked);
+    // The run holds the dialog from here on.
     setConfirming(false);
-    const { deleted, kept: used, gone, failed, failure } = outcome;
-    const words = S.storage.chats;
-    const said = words.outcome(deleted, used, gone, failed);
-    /** How many of the ids the server has accounted for. */
-    const sorted = deleted + used + gone + failed;
-    if (failure === undefined) {
-      if (failed > 0) toastError(said);
-      else if (deleted > 0) toastSuccess(said);
-      else toastInfo(said);
-    } else if (sorted > 0 || failure.unsure) {
-      const done = sorted > 0 ? said : null;
-      const text = failure.unsure
-        ? words.brokeOff(done, failure.reason)
-        : words.stopped(said, failure.reason);
-      toastApiError(failure.error, { text });
-    } else reportFailure(failure.reason, failure.error);
-    if (deleted > 0 || failure?.unsure === true) void usage.getState().refresh();
+    const outcome = await removing;
+    const { deleted, failed, unsure, left, failure } = outcome;
+    const said = S.storage.chats.outcome(outcome);
+    if (failure !== undefined) {
+      // Refused before anything was done: the reason is all there is to say.
+      if (left === asked.ids.length) reportFailure(failure.reason, failure.error);
+      else {
+        const text = S.storage.chats.brokeOff(said, failure.reason);
+        toastApiError(failure.error, { text });
+      }
+    } else if (failed > 0) toastError(said);
+    else if (left > 0 || deleted === 0) toastInfo(said);
+    else toastSuccess(said);
+    if (deleted + unsure > 0) void usage.getState().refresh();
   };
 
   const list = state.list;
@@ -376,18 +373,32 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
                 : S.storage.chats.chosen(count, list?.sessions.length ?? 0)
             }
             label={S.storage.chats.deleteChosen(count, formatSize(bytes))}
-            busy={state.busy || !settled}
+            busy={run !== null || !settled}
             onDelete={ask}
           />
         ),
       )}
       <DeleteConfirm
-        open={confirming}
+        open={confirming || run !== null}
         title={S.storage.chats.confirmTitle(going)}
         body={S.storage.chats.confirmBody(going, formatSize(asked?.bytes ?? 0))}
         label={S.storage.chats.confirmDelete(going)}
         typed={going > TYPE_ABOVE ? String(going) : undefined}
-        busy={state.busy}
+        busy={run !== null}
+        progress={
+          run !== null && going > BATCH_MAX
+            ? {
+                ...run,
+                total: going,
+                title: S.storage.chats.deletingTitle(going),
+                body: S.storage.chats.deletingBody,
+                label: run.stopping
+                  ? S.storage.chats.stopping(run.done, going)
+                  : S.storage.chats.deleting(run.done, going),
+                onStop: () => store.getState().stop(),
+              }
+            : undefined
+        }
         onClose={() => setConfirming(false)}
         onConfirm={() => void remove()}
       />

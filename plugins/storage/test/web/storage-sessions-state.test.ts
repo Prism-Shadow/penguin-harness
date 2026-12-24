@@ -12,16 +12,22 @@
  * - What is asked about stays as it was when asked, whatever is chosen or listed after; there is
  *   nothing to ask while a list is on its way.
  * - Given a delete the server refuses, the rows stay and the outcome says why, with what an earlier
- *   batch did. Given one that broke off, the outcome says that nobody knows how far it came.
+ *   batch did. Given one that broke off, the outcome counts the ids nobody answered for; they are
+ *   no longer chosen, while those never sent are.
+ * - Many ids go a few at a time, one request after another; the run counts them, `stop` ends it
+ *   after the request on its way, and what was not sent stays chosen.
+ * - The outcome is there with the last answer, whatever the list read after it does.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StorageSessionRow } from "../../src/types";
 import {
   ALL_SESSIONS,
+  BATCH_MAX,
   OLD_SESSIONS,
   createSessionsStore,
+  type SessionsStore,
 } from "../../src/web/storage-sessions-state";
 import {
   apiError,
@@ -53,13 +59,17 @@ let refuse = false;
 let breaksAfter: number | null = null;
 /** How many batch deletes the fake server takes before it refuses. */
 let takes = Infinity;
+/** How many it answers before one goes without an answer. */
+let answers = Infinity;
+/** Runs before each batch delete is answered. */
+let onDelete: () => void | Promise<void> = () => {};
 /** Used since the list was read: the fake server keeps them. */
 let used: string[] = [];
 const AS_OF = "2026-10-05T12:00:00.000Z";
 let fetch: FakeFetch;
 
 function serve() {
-  fetch = stubFetch((request) => {
+  fetch = stubFetch(async (request) => {
     if (request.path === "/api/me/storage/sessions") {
       return json({
         sessions: rows,
@@ -70,6 +80,8 @@ function serve() {
       });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
+      await onDelete();
+      if (answers-- <= 0) throw new TypeError("Failed to fetch");
       if (refuse || takes-- <= 0) return apiError(403, "forbidden");
       const { sessionIds } = request.body as { sessionIds: string[] };
       if (breaksAfter !== null) {
@@ -91,8 +103,14 @@ afterEach(() => {
   refuse = false;
   breaksAfter = null;
   takes = Infinity;
+  answers = Infinity;
+  onDelete = () => {};
   used = [];
 });
+
+/** The list read after a delete has landed. */
+const settled = (store: SessionsStore) =>
+  vi.waitFor(() => expect(store.getState().loading).toBe(false));
 
 describe("the conversation list", () => {
   it("sends every filter that is set, and none that is not", async () => {
@@ -143,9 +161,12 @@ describe("the conversation list", () => {
       kept: 0,
       gone: 0,
       failed: 0,
+      unsure: 0,
+      left: 0,
     });
     const deletes = fetch.requests.filter((r) => r.path === "/api/me/archived-sessions/delete");
     expect(deletes.map((r) => r.body)).toEqual([{ sessionIds: ["go-1", "go-2"], until: AS_OF }]);
+    await settled(store);
     expect(store.getState().list?.sessions.map((r) => r.sessionId)).toEqual(["keep"]);
     expect(store.getState().selected.size).toBe(0);
     // Read again after the delete.
@@ -165,23 +186,97 @@ describe("the conversation list", () => {
       kept: 1,
       gone: 1,
       failed: 0,
+      unsure: 0,
+      left: 0,
     });
+    await settled(store);
     // The one kept is listed again, and no longer chosen.
     expect(store.getState().list?.sessions.map((r) => r.sessionId)).toEqual(["b"]);
     expect(store.getState().selected.size).toBe(0);
   });
 
-  it("says what an earlier batch deleted when a later one fails", async () => {
-    rows = Array.from({ length: 501 }, (_, i) => row(`s${i}`));
+  /** 500 chats listed and chosen. */
+  async function choose500() {
+    rows = Array.from({ length: 500 }, (_, i) => row(`s${i}`));
     serve();
     const store = createSessionsStore();
     await store.getState().load(ALL_SESSIONS);
     store.getState().setSelected(new Set(rows.map((r) => r.sessionId)));
-    takes = 1;
+    return store;
+  }
+  const deletes = () =>
+    fetch.requests
+      .filter((r) => r.path === "/api/me/archived-sessions/delete")
+      .map((r) => (r.body as { sessionIds: string[] }).sessionIds);
+
+  it("sends 500 chats a few at a time, and counts them on the way", async () => {
+    const store = await choose500();
+    const counted: number[] = [];
+    let under = 0;
+    onDelete = async () => {
+      expect(++under).toBe(1);
+      counted.push(store.getState().run!.done);
+      await Promise.resolve();
+      under -= 1;
+    };
     const outcome = await store.getState().remove(store.getState().ask()!);
-    expect(outcome).toMatchObject({ kept: 0, gone: 0, failure: { reason: expect.any(String) } });
-    expect(outcome!.deleted).toBeGreaterThan(0);
-    expect(outcome!.deleted).toBe(501 - rows.length);
+    expect(outcome).toMatchObject({ deleted: 500, unsure: 0, left: 0 });
+    expect(deletes()).toHaveLength(500 / BATCH_MAX);
+    expect(new Set(deletes().flat()).size).toBe(500);
+    expect(counted).toEqual(deletes().map((_, i) => i * BATCH_MAX));
+    expect(store.getState().run).toBeNull();
+  });
+
+  it("stops after the request on its way, and keeps the rest chosen", async () => {
+    const store = await choose500();
+    onDelete = () => {
+      if (deletes().length === 3) store.getState().stop();
+    };
+    const outcome = await store.getState().remove(store.getState().ask()!);
+    const went = 3 * BATCH_MAX;
+    expect(outcome).toMatchObject({ deleted: went, unsure: 0, left: 500 - went });
+    expect(outcome.failure).toBeUndefined();
+    expect(deletes()).toHaveLength(3);
+    expect(store.getState().selected.size).toBe(500 - went);
+    expect(rows).toHaveLength(500 - went);
+  });
+
+  it("ends at a request without an answer, and unticks what it named", async () => {
+    const store = await choose500();
+    answers = 1;
+    const outcome = await store.getState().remove(store.getState().ask()!);
+    expect(outcome).toMatchObject({
+      deleted: BATCH_MAX,
+      unsure: BATCH_MAX,
+      left: 500 - 2 * BATCH_MAX,
+      failure: { reason: expect.any(String) },
+    });
+    const { selected } = store.getState();
+    expect(selected.size).toBe(500 - 2 * BATCH_MAX);
+    expect(deletes()[1]!.some((id) => selected.has(id))).toBe(false);
+  });
+
+  it("says what an earlier batch deleted when a later one is refused", async () => {
+    const store = await choose500();
+    takes = 1;
+    expect(await store.getState().remove(store.getState().ask()!)).toMatchObject({
+      deleted: BATCH_MAX,
+      unsure: 0,
+      left: 500 - BATCH_MAX,
+      failure: { reason: expect.any(String) },
+    });
+    expect(store.getState().selected.size).toBe(500 - BATCH_MAX);
+  });
+
+  it("ends with the last answer, without waiting for the list", async () => {
+    const store = await choose500();
+    let ended = false;
+    const removing = store
+      .getState()
+      .remove({ ids: ["s0"], bytes: 1000, until: AS_OF })
+      .then(() => (ended = store.getState().loading));
+    await removing;
+    expect(ended).toBe(true);
   });
 
   it("keeps the rows and says why when the server refuses the delete", async () => {
@@ -193,8 +288,11 @@ describe("the conversation list", () => {
     store.getState().setSelected(new Set(["a"]));
     expect(await store.getState().remove(store.getState().ask()!)).toMatchObject({
       deleted: 0,
-      failure: { reason: expect.any(String), unsure: false },
+      unsure: 0,
+      left: 1,
+      failure: { reason: expect.any(String) },
     });
+    await settled(store);
     expect(store.getState().list?.sessions.map((r) => r.sessionId)).toEqual(["a", "b"]);
     expect([...store.getState().selected]).toEqual(["a"]);
   });
@@ -208,8 +306,10 @@ describe("the conversation list", () => {
     breaksAfter = 2;
     expect(await store.getState().remove(store.getState().ask()!)).toMatchObject({
       deleted: 0,
-      failure: { unsure: true },
+      unsure: 3,
+      left: 0,
     });
+    await settled(store);
     expect(store.getState().list?.sessions.map((r) => r.sessionId)).toEqual(["c"]);
   });
 

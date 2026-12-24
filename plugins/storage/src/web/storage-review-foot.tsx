@@ -1,8 +1,8 @@
 /**
  * What both Storage reviews share at the bottom: the foot — what is chosen, and the one destructive
- * button, off while nothing is chosen, the list is not settled or a delete runs — and the confirmation it opens. Their words
- * are each review's own, since each says what goes. The foot is a card under the page, outside what
- * scrolls (`SettingsPageProps.foot`).
+ * button, off while nothing is chosen, the list is not settled or a delete runs — and the
+ * confirmation it opens. Their words are each review's own, since each says what goes. The foot is a
+ * card under the page, outside what scrolls (`SettingsPageProps.foot`).
  */
 import { useId, useState } from "react";
 import {
@@ -18,6 +18,8 @@ import {
   FieldLabel,
   Input,
   InsetGroupContent,
+  Progress,
+  ProgressLabel,
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { S } from "./strings";
@@ -55,9 +57,24 @@ export function ReviewFoot({
   );
 }
 
+/** A delete long enough to be counted, and stopped. */
+export interface DeleteProgress {
+  done: number;
+  total: number;
+  /** Stop was pressed; the last request is still on its way. */
+  stopping: boolean;
+  /** The dialog's words while it runs. */
+  title: string;
+  body: string;
+  /** How far it is. */
+  label: string;
+  onStop: () => void;
+}
+
 /**
  * Asks before the delete, and runs it only from its own button. With `typed`, that button waits
- * until those words stand in the field. Nothing closes it while it runs.
+ * until those words stand in the field. Nothing closes it while it runs; with `progress` it counts,
+ * in the field's place, and Cancel's place holds Stop.
  */
 export function DeleteConfirm({
   open,
@@ -66,6 +83,7 @@ export function DeleteConfirm({
   label,
   typed,
   busy,
+  progress,
   onClose,
   onConfirm,
 }: {
@@ -77,6 +95,7 @@ export function DeleteConfirm({
   /** What has to be typed first, when much goes at once. */
   typed?: string | undefined;
   busy: boolean;
+  progress?: DeleteProgress | undefined;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -87,6 +106,10 @@ export function DeleteConfirm({
     setShown(open);
     if (open) setText("");
   }
+  // It closes on the words it had: the run is over by then.
+  const [held, setHeld] = useState(progress);
+  if (open && held !== progress) setHeld(progress);
+  const run = open ? progress : held;
   const field = useId();
   return (
     <AlertDialog
@@ -97,10 +120,15 @@ export function DeleteConfirm({
     >
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
+          <AlertDialogTitle>{run?.title ?? title}</AlertDialogTitle>
+          <AlertDialogDescription>{run?.body ?? body}</AlertDialogDescription>
         </AlertDialogHeader>
-        {typed !== undefined && (
+        {run !== undefined && (
+          <Progress value={run.done} max={run.total} className="min-h-15 content-center">
+            <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
+          </Progress>
+        )}
+        {run === undefined && typed !== undefined && (
           <Field>
             <FieldLabel htmlFor={field} className="font-normal">
               {S.storage.typeToConfirm(typed)}
@@ -115,9 +143,22 @@ export function DeleteConfirm({
           </Field>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.storage.cancel}</AlertDialogCancel>
+          {run === undefined ? (
+            <AlertDialogCancel disabled={busy}>{S.storage.cancel}</AlertDialogCancel>
+          ) : (
+            <Button
+              variant="outline"
+              disabled={run.stopping}
+              focusableWhenDisabled
+              onClick={run.onStop}
+            >
+              {S.storage.stop}
+            </Button>
+          )}
           <Button
             variant="destructive"
+            // The focus stays in the dialog when the press turns it off.
+            focusableWhenDisabled={busy}
             disabled={busy || (typed !== undefined && text.trim() !== typed)}
             onClick={onConfirm}
           >
