@@ -407,7 +407,7 @@ export {
 export type { SessionOrderStorage, SessionSortMode } from "./lib/session-order";
 export { closeSessionResources, listSessionResourceCounts } from "./lib/session-resource-counts";
 export * from "./lib/session-row-contributions";
-export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
+export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
