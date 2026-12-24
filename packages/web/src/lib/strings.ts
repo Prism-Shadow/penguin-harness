@@ -6052,7 +6052,7 @@ export const zh = {
     imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
     /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
-    imagesAsFileNote: "作为文件发送",
+    imagesAsFileNote: "模型看不了图，作为文件发送",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */

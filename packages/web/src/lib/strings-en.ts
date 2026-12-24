@@ -5753,7 +5753,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
     /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
-    imagesAsFileNote: "Sent as a file",
+    imagesAsFileNote: "Model can't see it, sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
