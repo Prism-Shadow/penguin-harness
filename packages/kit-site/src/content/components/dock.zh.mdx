@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2c832f32de87 */}
+{/* en: sha256:cdee8916940d */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -82,7 +82,7 @@ Dock
 
 ### 移到另一侧 \{#move-to-the-other-side\}
 
-把标签页拖出标签栏。`DockDropTarget` 按 Dock 移过去之后的大小用一圈轮廓画出落点，并写明松手后会怎样。下面的内容仍然可读，指针移到它上方时才会填色。拖在手里的标签页由 `useDrag` 绘制。标签页的菜单里也要提供同样的移动，供键盘和触屏使用。
+把标签页拖出标签栏，页面上会用轮廓标出 Dock 将停在哪里，指针移到上面时会填色。拖在手里的标签页由 `useDrag` 绘制。标签页的菜单里也要提供同样的移动，供键盘和触屏使用。
 
 <ComponentPreview name="dock-drop-target" />
 
@@ -190,4 +190,6 @@ export function Workbench() {
 | `box` | `{ left: number; top: number; width: number; height: number }` | - |
 | `over` | `boolean` | `false` |
 
-被拖动的标签页或整个 Dock 将要占据的位置，以窗口的 px 为单位。拖动期间在 portal 里渲染它，并且只用于面板当前不在的那一侧。子元素写明松手后会怎样，例如“移到下方”。它不接收指针事件：把指针位置和 `box` 比较，得出 `over`。
+Dock 将要占据的位置，以窗口的 px 为单位。拖动期间在 portal 里渲染它，并写明松手后会怎样。
+
+它不接收指针事件：把指针位置和 `box` 比较，得出 `over`。

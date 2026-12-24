@@ -80,7 +80,7 @@ Use `size="sm"` on `DockSubBar` when the bar has no pane header beside it to lin
 
 ### Move to the Other Side
 
-Drag a tab off its strip. `DockDropTarget` draws the place where the dock will stand, in its size, as an outline with a word that says what letting go does. The page stays readable under it, and it fills while the pointer is over it. `useDrag` draws the tab in the hand. Offer the same move in the tab's menu, for the keyboard and for touch.
+Drag a tab off its strip: an outline shows where the dock will stand, and it fills under the pointer. `useDrag` draws the tab in the hand. Offer the same move in the tab’s menu, for the keyboard and for touch.
 
 <ComponentPreview name="dock-drop-target" />
 
@@ -188,4 +188,6 @@ Drag it, or focus it and use the arrow keys, to resize the dock; Escape takes a 
 | `box`  | `{ left: number; top: number; width: number; height: number }` | -       |
 | `over` | `boolean`                                                      | `false` |
 
-The place a dragged tab, or a whole dock, will take, in px of the window. Render it in a portal while the drag lasts, and only for a side the panel isn't on already. Its children say what letting go does, such as “Move to the bottom”. It takes no pointer events: compare the pointer with `box` to set `over`.
+The place the dock will take, in px of the window. Render it in a portal while the drag lasts, with the words for what letting go does.
+
+It takes no pointer events: compare the pointer with `box` to set `over`.
