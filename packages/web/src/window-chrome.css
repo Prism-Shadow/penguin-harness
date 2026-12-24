@@ -858,6 +858,15 @@ body {
   }
 }
 
+/* The switches' place, out of what drags the window, which counts in the document's order (dock-panel-bodies.tsx). */
+.panel-switches-place {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: calc(var(--controls-room, 0px) + var(--switches));
+  height: var(--shell-row);
+  pointer-events: none;
+}
 /* The panels' switches: at the window's end, whatever the panels do. A dock grown over the page
    passes under them. */
 .panel-switches {
@@ -879,7 +888,7 @@ body {
   }
 }
 @media (width < 48rem) {
-  .panel-switches {
+  :is(.panel-switches, .panel-switches-place) {
     inset-inline-end: calc(var(--spacing) * 2);
   }
 }

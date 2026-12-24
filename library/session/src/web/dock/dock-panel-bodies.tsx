@@ -268,6 +268,7 @@ export function DockPanelArea({
       <DockOwnerProvider value={owner}>
         <Area.Provider value={size}>
           <DockRow row={area} size={size}>
+            {switches}
             <div ref={parking} hidden />
             <div
               data-session-column
@@ -280,8 +281,10 @@ export function DockPanelArea({
               {children}
             </div>
             {right}
-            {/* After the docks: a dock grown over the page, and what drags the window, are under it. */}
-            {switches}
+            {/* The switches stand first, so the Tab key goes from them to the bar beside them. What
+                the window leaves out of its drag regions counts only after those: their place, once
+                more, at the end. */}
+            {switches && <div data-no-drag="" aria-hidden className="panel-switches-place" />}
             {[...placements.values()].map((props) => {
               const node = pool.nodes.get(props.id);
               return node ? createPortal(<Body {...props} />, node, props.id) : null;
