@@ -322,7 +322,7 @@ test("an Agent whose settings can't be read keeps its header", async ({ page }) 
   await expect(page.getByText("无法打开这个 Agent")).toBeVisible();
   await expect(heading).toHaveText("Agent 设置");
   await expect(greyInPage(page)).toHaveCount(0);
-  const back = page.getByRole("navigation", { name: "面包屑" }).getByRole("link");
+  const back = page.getByRole("navigation", { name: "面包屑" }).locator("a");
   await expect(back).toHaveCount(1);
   await expect(idLine).toHaveText("default_agent");
   const stood = (await idLine.boundingBox()).y;
@@ -371,7 +371,7 @@ test("an Agent's Retry keeps the message and the focus until the answer comes", 
   await expect(failed).toHaveCount(0);
   const top = page.locator("[tabindex='-1']:focus");
   await expect(top).toHaveCount(1);
-  await expect(top).toContainText("General Agent");
+  await expect(top).toHaveAccessibleName("General Agent");
 });
 
 test("an Agent's Retry that finds the Agent gone leaves the focus in the header", async ({

@@ -383,7 +383,8 @@ export function AgentSettingsPage() {
   // focus, and one that came only then would push the page down.
   const frame = (title: ReactNode, content: ReactNode) => (
     <PageColumn width="sm" className="no-scrollbar">
-      <div ref={top} tabIndex={-1} className="outline-none">
+      {/* Named: at this width the trail stands in the top bar, and the focus may come here. */}
+      <div ref={top} tabIndex={-1} role="group" aria-label={part ?? name} className="outline-none">
         <PageHeader>
           <PageHeaderContent>
             {/* The trail; the page's heading is the title under it. */}

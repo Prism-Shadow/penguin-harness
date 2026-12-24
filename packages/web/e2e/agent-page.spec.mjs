@@ -7,13 +7,16 @@
  *   leads is one link as wide as its card, with its arrow at the same edge.
  * - Given another name in the profile dialog, Save changes the page's title and the Agents list.
  * - Given a tool's permission, choosing one writes it: it is there after a reload.
+ * - Given the system Agent, its page has two rows, its plugins and its apps, and no way to edit it.
  * - Given an edited instruction, leaving by the trail asks, and Save keeps the text.
  */
 import { test, expect } from "@playwright/test";
-import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
-const PROJECT = "/api/projects/default_project";
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+/** The signed-in person's own Project, by its address in the API. */
+let project;
 const AGENT = "page_tester";
 const PAGE = `/agents/${AGENT}`;
 
@@ -23,11 +26,23 @@ test.use({
 });
 
 test.beforeEach(async ({ page }) => {
-  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await provisionAndLogin(page.request, `agentpage${process.pid}`, "password123");
   await setAccountPrefs(page.request, { lang: "zh" });
-  await page.request.delete(`${PROJECT}/agents/${AGENT}`);
+  const { projects } = await (await page.request.get("/api/projects")).json();
+  project = `/api/projects/${projects[0].projectId}`;
   await expect(
-    await page.request.post(`${PROJECT}/agents`, { data: { agentId: AGENT, name: "页面测试" } }),
+    await page.request.put(`${project}/models`, {
+      data: {
+        defaultModel: MODEL,
+        models: [
+          { ...MODEL, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+        ],
+      },
+    }),
+  ).toBeOK();
+  await page.request.delete(`${project}/agents/${AGENT}`);
+  await expect(
+    await page.request.post(`${project}/agents`, { data: { agentId: AGENT, name: "页面测试" } }),
   ).toBeOK();
 });
 
@@ -38,7 +53,7 @@ const row = (page, tab) => page.locator(`main a[href$="tab=${tab}"]`);
 test("the page leads to every part, and the trail leads back", async ({ page }) => {
   // An Agent without a conversation has no list of them to open.
   await expect(
-    await page.request.post(`${PROJECT}/agents/${AGENT}/sessions`, { data: {} }),
+    await page.request.post(`${project}/agents/${AGENT}/sessions`, { data: {} }),
   ).toBeOK();
   await page.goto(PAGE);
   await expect(title(page)).toHaveText("页面测试");
@@ -117,7 +132,7 @@ test("a permission is written as it is chosen", async ({ page }) => {
   await page.getByRole("option", { name: "只读" }).click();
   await expect
     .poll(async () => {
-      const res = await page.request.get(`${PROJECT}/agents/${AGENT}/config`);
+      const res = await page.request.get(`${project}/agents/${AGENT}/config`);
       return (await res.json()).config.toolsBuiltin.find((t) => t.name === "exec_command")
         .permission;
     })
@@ -133,8 +148,10 @@ test("edited instructions are asked about, and Save keeps them", async ({ page }
   await trail(page).getByRole("link", { name: "页面测试" }).click();
   await page.getByRole("button", { name: "继续编辑" }).click();
   await expect(text).toHaveValue("你负责测试这一页。");
-  await page.locator("main").getByRole("button", { name: "保存" }).first().click();
-  await expect(page.locator("main").getByRole("button", { name: "保存" }).first()).toBeDisabled();
+  // Reset and Save stand under the form only while something is unsaved.
+  const save = page.locator("main").getByRole("button", { name: "保存" });
+  await save.click();
+  await expect(save).toHaveCount(0);
   await trail(page).getByRole("link", { name: "页面测试" }).click();
   await expect(title(page)).toHaveText("页面测试");
   await page.goBack();
