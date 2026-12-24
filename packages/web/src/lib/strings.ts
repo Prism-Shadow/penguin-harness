@@ -5828,6 +5828,7 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
+    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",

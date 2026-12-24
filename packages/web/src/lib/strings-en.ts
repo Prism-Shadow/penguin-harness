@@ -5526,6 +5526,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentHeic:
       "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentLost: "Gone; attach it again",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",
