@@ -8081,6 +8081,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
   },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
+  },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
     title: "Can’t reach PenguinHarness",
