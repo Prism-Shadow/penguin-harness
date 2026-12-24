@@ -333,21 +333,6 @@ function UsageOffNotice({ canChange, onChanged }: { canChange: boolean; onChange
   );
 }
 
-/**
- * Whether this browser last saw the usage notice, and whose: its place is kept while the page loads.
- * Collection is off until somebody turns it on, so a first visit keeps the place of the offer.
- */
-type UsageSeen = "on" | "admin" | "member";
-const USAGE_SEEN_KEY = "penguin_tasks_usage";
-function readUsageSeen(): UsageSeen {
-  try {
-    const seen = localStorage.getItem(USAGE_SEEN_KEY);
-    return seen === "on" || seen === "member" ? seen : "admin";
-  } catch {
-    return "admin";
-  }
-}
-
 /** What the page holds while it reads, and what it shows when the first read fails. */
 interface Loaded {
   /** The last answer; null until the first one lands. */
@@ -745,76 +730,88 @@ function TasksHeader({
   );
 }
 
-/** A usual answer: the tiles that stand in while the first one is on its way are as large as with it. */
-const SAMPLE_SESSION: TaskSessionInfo = {
-  sessionId: "",
-  agentId: "",
-  agentName: "",
-  title: "",
-  status: "idle",
-  source: "user",
-  createdAt: "",
-  lastActiveAt: "",
-  tokens: { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 10, cost: 1 },
-  cpu: null,
-  memory: null,
-  processes: [],
-};
-const SAMPLE: TaskTreeResponse = {
-  at: "",
-  machine: "0",
-  users: [
-    {
-      userId: "",
-      tokens: SAMPLE_SESSION.tokens,
-      apps: [],
-      sessions: Array(5).fill(SAMPLE_SESSION),
-    },
-  ],
-  tokens: SAMPLE_SESSION.tokens,
-  idleTotal: 10,
+/** The counts that decide how the page wraps, and whether the usage notice stands (0 none, 1 to a member, 2 to an administrator). */
+interface Counts {
+  users: number;
+  apps: number;
+  running: number;
+  shownIdle: number;
+  idle: number;
+  processes: number;
+  requests: number;
+  notice: number;
+}
+
+/** A first visit: collection is off until somebody turns it on. */
+const USUAL: Counts = {
+  users: 1,
+  apps: 0,
+  running: 0,
+  shownIdle: 5,
+  idle: 5,
+  processes: 0,
+  requests: 10,
+  notice: 2,
 };
 
-/** Counts of what a tree lists. */
-function countTree(tree: TaskTreeResponse) {
+function countTree(tree: TaskTreeResponse): Counts {
   const shown = tree.users.flatMap((u) => [...u.apps.flatMap((a) => a.sessions), ...u.sessions]);
   const running = shown.filter((s) => s.status !== "idle").length;
   const shownIdle = shown.length - running;
+  const usage = tree.systemUsage;
   return {
+    users: tree.users.length,
+    apps: tree.users.reduce((n, u) => n + u.apps.length, 0),
     running,
     shownIdle,
     idle: tree.idleTotal ?? shownIdle,
-    apps: tree.users.reduce((n, u) => n + u.apps.length, 0),
     processes: shown.reduce((n, s) => n + s.processes.length, 0),
+    requests: tree.tokens.requests,
+    notice: (usage?.collecting ?? true) ? 0 : usage?.canChange === true ? 2 : 1,
   };
 }
 
+/** This browser's last counts: the places kept while the page loads are as large as what stood there then. */
+const LAST_COUNTS_KEY = "penguin_tasks_counts";
+function lastCounts(): Counts {
+  const counts = { ...USUAL };
+  try {
+    const kept = JSON.parse(localStorage.getItem(LAST_COUNTS_KEY) ?? "{}") as Partial<Counts>;
+    for (const key of Object.keys(counts) as Array<keyof Counts>) {
+      const value = kept[key];
+      if (typeof value === "number" && Number.isFinite(value)) counts[key] = value;
+    }
+  } catch {
+    // Nothing readable was kept: the usual counts.
+  }
+  return counts;
+}
+
 /** The machine's readings, as the dashboard block's row of stats; before the first answer, their places. */
-function Readings({ tree }: { tree: TaskTreeResponse | null }) {
+function Readings({ tree, counts }: { tree: TaskTreeResponse | null; counts: Counts }) {
   const formatMoney = useFormatMoney();
   const words = S.tasks;
-  const { tokens, users, machine } = tree ?? SAMPLE;
-  const { running, shownIdle, idle, apps, processes } = countTree(tree ?? SAMPLE);
+  const { users, apps, running, shownIdle, idle, processes, requests } = counts;
   const tiles = [
     <Stat key="machine" variant="outline">
       <StatLabel>{words.machine}</StatLabel>
       {/* A name among figures: the UI face, cut with its whole text a hover away. */}
       <StatValue className="min-w-0">
-        <Truncate>{machine}</Truncate>
+        <Truncate>{tree?.machine ?? "0"}</Truncate>
       </StatValue>
       <StatDescription>
-        <Phrases parts={words.machineSummary(users.length, apps)} sep={words.listSep} />
+        <Phrases parts={words.machineSummary(users, apps)} sep={words.listSep} />
       </StatDescription>
     </Stat>,
     <Stat key="tokens" variant="outline">
       <StatLabel>{words.totalTokens}</StatLabel>
-      <StatValue className="tabular-nums">{formatTokens(tokens.total)}</StatValue>
-      <StatDescription>{words.requestCount(tokens.requests)}</StatDescription>
+      <StatValue className="tabular-nums">{formatTokens(tree?.tokens.total ?? 0)}</StatValue>
+      <StatDescription>{words.requestCount(requests)}</StatDescription>
     </Stat>,
     <Stat key="cost" variant="outline">
       <StatLabel>{words.totalCost}</StatLabel>
       <StatValue className="tabular-nums">
-        {formatCost(tokens.cost, formatMoney, words.unmeasured)}
+        {formatCost(tree?.tokens.cost ?? null, formatMoney, words.unmeasured)}
       </StatValue>
     </Stat>,
     <Stat key="sessions" variant="outline">
@@ -861,23 +858,15 @@ export function TaskManagerPage() {
     });
   }, [refresh]);
 
-  const [usageLastSeen] = useState(readUsageSeen);
-  const usageSeen: UsageSeen | null =
-    tree === null
-      ? null
-      : (tree.systemUsage?.collecting ?? true)
-        ? "on"
-        : tree.systemUsage?.canChange === true
-          ? "admin"
-          : "member";
+  const [before] = useState(lastCounts);
   useEffect(() => {
-    if (usageSeen === null) return;
+    if (tree === null) return;
     try {
-      localStorage.setItem(USAGE_SEEN_KEY, usageSeen);
+      localStorage.setItem(LAST_COUNTS_KEY, JSON.stringify(countTree(tree)));
     } catch {
-      // Storage is full or shut: the next visit keeps the usual place.
+      // Storage is full or shut: the next visit keeps the usual places.
     }
-  }, [usageSeen]);
+  }, [tree]);
 
   const retryFirst = () => {
     if (retrying) return;
@@ -959,10 +948,10 @@ export function TaskManagerPage() {
           <span role="status" className="sr-only">
             {words.loading}
           </span>
-          <Readings tree={null} />
-          {usageLastSeen !== "on" && (
+          <Readings tree={null} counts={before} />
+          {before.notice > 0 && (
             <Skeleton className="rounded-lg">
-              <UsageOffNotice canChange={usageLastSeen !== "member"} onChanged={retry} />
+              <UsageOffNotice canChange={before.notice === 2} onChanged={retry} />
             </Skeleton>
           )}
           <Skeleton className="h-64 rounded-xl" />
@@ -997,7 +986,7 @@ export function TaskManagerPage() {
 
   return page(
     <>
-      <Readings tree={tree} />
+      <Readings tree={tree} counts={countTree(tree)} />
       {!usageShown && (
         <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
       )}
