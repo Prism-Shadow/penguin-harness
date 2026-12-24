@@ -357,22 +357,48 @@ const add = (state, key, text) => {
   problems.set(kind, known);
 };
 
-/** In a trial load the page can't send anything: sockets and workers are deaf, and stay closed. */
-const DEAF = `(() => {
-  const deaf = () => class extends EventTarget {
-    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
-    readyState = 3; bufferedAmount = 0; port = new EventTarget();
+/**
+ * Put into every document of a trial load. Until it is sealed the page works as ever, since it may
+ * need a socket to load; from then on nothing leaves through a socket or a worker, old or new.
+ */
+const SEALABLE = `(() => {
+  let sealed = false;
+  Object.defineProperty(window, "__seal", {
+    value() {
+      sealed = true;
+      for (let i = 0; i < length; i++) try { window[i].__seal(); } catch {}
+    },
+  });
+  class Deaf extends EventTarget {
+    readyState = 3; bufferedAmount = 0; port = new MessageChannel().port1;
     send() {} postMessage() {} close() {} terminate() {}
+  }
+  const hush = (target, name) => {
+    const real = target?.[name];
+    if (real) target[name] = function (...args) { return sealed ? false : real.apply(this, args); };
   };
-  for (const name of ["WebSocket", "WebSocketStream", "WebTransport", "Worker", "SharedWorker"])
-    if (name in window) window[name] = deaf();
-  Navigator.prototype.sendBeacon = () => false;
+  for (const [name, says] of [["WebSocket", "send"], ["Worker", "postMessage"], ["SharedWorker"],
+    ["WebTransport"], ["WebSocketStream"], ["BroadcastChannel", "postMessage"]]) {
+    const Real = window[name];
+    if (!Real) continue;
+    if (says) hush(Real.prototype, says);
+    window[name] = new Proxy(Real, {
+      construct(target, args, self) {
+        if (sealed) return new Deaf();
+        const made = Reflect.construct(target, args, self);
+        if (name === "SharedWorker") hush(made.port, "postMessage");
+        return made;
+      },
+    });
+  }
+  hush(window.ServiceWorker?.prototype, "postMessage");
+  hush(Navigator.prototype, "sendBeacon");
 })()`;
 
 /**
  * Opens the page and waits until it stands. `trial` is a load to type in, thrown away afterwards:
- * it has a storage of its own, whatever isn't a plain read is refused in it, and once it is sealed,
- * before the first key, so is every other host.
+ * it has a storage of its own, and once it is sealed, before anything is filled in or typed, it
+ * can only read, and only from the page's own address. Until then it loads as the first one did.
  */
 async function open(trial = false) {
   const { browserContextId } = trial ? await browser.send("Target.createBrowserContext") : {};
@@ -400,7 +426,7 @@ async function open(trial = false) {
       const url = new URL(request.url);
       const writes = !/^(GET|HEAD|OPTIONS)$/.test(request.method);
       const ours = !plainUrl && url.origin === new URL(base).origin;
-      if (trial && (writes || (sealed && url.origin !== home))) {
+      if (sealed && (writes || url.origin !== home)) {
         heldBack++;
         page("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
         return;
@@ -439,7 +465,7 @@ async function open(trial = false) {
   if (trial) {
     // It opens behind the first page, and keys go only where the focus is.
     await page("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await page("Page.addScriptToEvaluateOnNewDocument", { source: DEAF });
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: SEALABLE });
     await page("Network.setBypassServiceWorker", { bypass: true });
   }
   await page("Fetch.enable", {
@@ -488,6 +514,7 @@ async function open(trial = false) {
     since.empty = seen === "empty" ? Math.min(since.empty, now) : Infinity;
     if (seen === "shown" || now - since.shown > 20_000) break;
     if (now - since.empty > 15_000) {
+      if (trial) return null;
       add(
         "wide",
         "empty",
@@ -515,17 +542,12 @@ async function open(trial = false) {
     if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
     await wait(800);
   };
-  return {
-    page,
-    size,
-    evaluate,
-    frame,
-    inFrame,
-    run,
-    errors,
-    heldBack: () => heldBack,
-    seal: () => (sealed = true),
+  const seal = async () => {
+    sealed = true;
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: "__seal()" });
+    await evaluate("__seal()");
   };
+  return { page, size, evaluate, inFrame, run, errors, heldBack: () => heldBack, seal };
 }
 
 async function look() {
@@ -676,6 +698,8 @@ async function look() {
       );
   }
   if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
+  const fields = await inFrame("__look.fields().length");
+  let inForm = 0;
   // The app's main form comes last: nothing has to close it again.
   if (dialogScript) {
     try {
@@ -688,12 +712,13 @@ async function look() {
       for (const { key, text } of await inFrame('__look.layout("dialog")'))
         add("dialog", key, text);
       await paint("dialog");
+      inForm = await inFrame("__look.fields().length");
     } catch (e) {
       noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
     }
   }
-  await tryTyping();
-  if (dialogScript && !noDialog) await tryTyping(dialogScript);
+  await tryTyping(fields);
+  if (dialogScript && !noDialog) await tryTyping(inForm, dialogScript);
 }
 
 /** How long the fields that are like one tried before may take. */
@@ -701,21 +726,26 @@ const REST_MS = 10_000;
 
 /**
  * What is typed must stay as typed, or the page must say why not; and the page must stand it.
- * `opener` opens the form to type into first.
+ * `known` fields were seen in the first load; `opener` opens the form to type into first.
  */
-async function tryTyping(opener) {
+async function tryTyping(known, opener) {
+  if (known === 0) return;
+  typing.fields += known;
   let trial;
   let who = "";
   try {
     trial = await open(true);
-    if (trial === null) return;
+    if (trial === null) {
+      typing.notes.push("The page showed nothing when it was opened once more to type into it.");
+      return;
+    }
+    await trial.seal();
     // Its own saves are refused here; what it leaves on the screen is enough to type into.
     if (script) await trial.run(script).catch(() => {});
     if (opener) await trial.run(opener);
     const { page, inFrame, errors } = trial;
     const fields = await inFrame("__look.fields()");
-    typing.fields += fields.length;
-    trial.seal();
+    typing.fields += Math.max(0, fields.length - known);
     let held = 0;
     let thrown = 0;
     /** The page is gone, and still so after a second; a save that only this trial refused excuses it. */
@@ -761,6 +791,7 @@ async function tryTyping(opener) {
   } catch (e) {
     const left =
       trial && !(await trial.inFrame("typeof __look").catch(() => null))?.match(/object/);
+    if (left && who) typing.tried++;
     typing.notes.push(
       left && who
         ? `The page went to another address after typing into ${who}.`

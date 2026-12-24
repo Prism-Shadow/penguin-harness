@@ -261,6 +261,11 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
       // A field that sends its form leads elsewhere; what was found before is kept.
       leaves: `<h1>Find</h1><form action="/found"><label>Find <input name="q" id="q"></label></form><p style="color:#ddd">Pale</p>
         <script>q.oninput = () => q.form.submit();</script>`,
+      // Pages that write or open a socket only to load.
+      posts: `<div id="root"></div><script>fetch("/list", { method: "POST", body: "list Li" }).then((r) => { if (r.ok)
+          root.innerHTML = '<h1>Boats</h1><label>Name <input id="q" type="number"></label>'; q.oninput = () => { if (!(q.value < 0)) q.value = 5; }; });</script>`,
+      onSocket: `<div id="root"></div><script>const w = new WebSocket(location.href.replace("http", "ws"));
+          w.onclose = () => { root.innerHTML = '<h1>Live</h1><label>Name <input id="q"></label>'; q.oninput = () => new WebSocket(w.url); };</script>`,
       // Everything a page may save with, while it is open and when it is left.
       saves: `<h1>Quote</h1><label>To <input id="to" value="Li"></label><button id="add">Add</button>
         <dialog id="d"><h2>Line</h2><label>Amount <input id="amount"></label></dialog><script>
@@ -321,11 +326,13 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     expect(said.leaves).toMatch(/<p> “Pale” is hard to read[^]*went to another address.*<input#q>/);
     expect(said.many).toMatch(/not every field was tried[^]*Typed into \d+ of 300 fields/);
     expect(said.many).not.toContain("Nothing wrong found");
-    expect(said.saves).not.toMatch(/Typed into|Typing ended/);
+    for (const part of ["saves", "posts", "onSocket", "leaves"])
+      expect(said[part]).not.toMatch(/Typed into|Typing ended|showed nothing/);
     // The forms were opened to be looked at, with what stood there; the trial's letter went nowhere.
     expect(writes.filter((sent) => sent === "opened Li")).toHaveLength(2);
     expect(writes.filter((sent) => !sent.endsWith(" Li"))).toEqual([]);
-    expect(page.sockets()).toBe(1);
+    // Each of the two pages opens one in each load, and none after a key.
+    expect(page.sockets()).toBe(5);
   });
 });
 
