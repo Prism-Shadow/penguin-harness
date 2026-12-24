@@ -48,8 +48,15 @@ function render() {
 
 const popup = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[data-slot="tooltip-content"]')].find((el) => el.textContent?.includes(text))
+// The pointer comes from elsewhere each time: over what is under one at rest no hint opens.
+let place = 0
 const hover = (id: string) =>
-  act(() => void document.getElementById(id)!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })))
+  act(
+    () =>
+      void document
+        .getElementById(id)!
+        .dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", clientX: ++place }))
+  )
 const focus = (id: string) =>
   act(async () => {
     const el = document.getElementById(id)!
