@@ -74,10 +74,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** The line under the pointer: the first look makes the hint's trigger, the second opens it. */
+/** The line under the pointer, which came to it in one move and rests there. */
 async function rest() {
   await mount(h(Line));
-  await hover();
   await hover();
 }
 
@@ -93,6 +92,15 @@ it("has the hint while the line is cut, and loses it when the room grows", async
   expect(hint()).toContain(LONG);
   await resize(100);
   expect(hint()).toBeNull();
+});
+
+it("is the same element before and after, so nothing new comes under the resting pointer", async () => {
+  room = 10;
+  await mount(h(Line));
+  const before = line();
+  await hover();
+  expect(hint()).toContain(LONG);
+  expect(line()).toBe(before);
 });
 
 it("loses the hint when the words get shorter", async () => {

@@ -32,8 +32,6 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
     [searchOpen, inCompany],
   );
   const [searchQuery, setSearchQuery] = useState("");
-  /** Header list-settings dropdown (grouping + sort radios). */
-  const [listSettingsOpen, setListSettingsOpen] = useState(false);
   return {
     ...scope,
     searchOpen,
@@ -45,7 +43,5 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
     collapseTitle,
     searchQuery,
     setSearchQuery,
-    listSettingsOpen,
-    setListSettingsOpen,
   };
 }

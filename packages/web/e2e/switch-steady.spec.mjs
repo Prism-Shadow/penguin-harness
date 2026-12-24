@@ -1350,6 +1350,30 @@ test("closing find near the end leaves the reader at the group they were in", as
     expect(head, "on a slow machine").toBeGreaterThan(-5);
     expect(head).toBeLessThan(60);
   }
+  // The window gets narrower while the group folds, past the width where the transcript's sides
+  // change: one line is held for both, and the reader's hand lets go of it for both.
+  const size = page.viewportSize();
+  for (const isScrolled of [false, true]) {
+    await page.setViewportSize({ width: 780, height: size.height });
+    await findAgain();
+    await field.press("Escape");
+    await page.setViewportSize({ width: 760, height: size.height });
+    if (isScrolled) {
+      await pane.hover();
+      await page.mouse.wheel(0, -40);
+    }
+    await expect(opened).toHaveCount(0);
+    await page.waitForTimeout(400);
+    const soon = await places();
+    await page.waitForTimeout(1500);
+    const { head, end } = await places();
+    const when = `narrower as it folds${isScrolled ? ", scrolled" : ""}`;
+    expect(end - head, `${when}: the group is folded`).toBeLessThan(100);
+    expect(head, when).toBeGreaterThan(isScrolled ? 20 : -5);
+    expect(head, when).toBeLessThan(isScrolled ? 140 : 60);
+    if (isScrolled) expect(Math.abs(head - soon.head), "nothing pulls it back").toBeLessThan(2);
+  }
+  await page.setViewportSize(size);
 });
 
 test("the files a reply names are listed from the first frame", async ({ page }) => {
