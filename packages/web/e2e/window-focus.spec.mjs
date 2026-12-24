@@ -149,7 +149,7 @@ test("the words go on in the message box after a window or list opened with the 
   const ways = [
     [workspace, escape],
     [workspace, () => popup.getByRole("button", { name: "Cancel" }).click()],
-    [sidebar(page).getByRole("button", { name: /^Search/ }), escape],
+    [page.locator('[data-slot="window-nav"]').getByRole("button", { name: /^Search/ }), escape],
     [page.locator("[data-pane]").getByRole("button", { name: /claude-4-8/ }), escape],
   ];
   await message.fill("Hello");

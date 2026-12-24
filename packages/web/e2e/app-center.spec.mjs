@@ -728,9 +728,12 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await newChat.click();
   await expect(rows).toHaveCount(2);
   const count = await rows.count();
-  // The heading has no search of its own: the sidebar's one Search row finds the apps too.
+  // The heading has no search of its own: the window's one Search finds the apps too.
   await expect(side.getByRole("button", { name: "Search apps", exact: true })).toHaveCount(0);
-  await side.getByRole("button", { name: /^Search/ }).click();
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: /^Search/ })
+    .click();
   const palette = page.getByRole("dialog").getByRole("combobox");
   await palette.fill("gamma");
   await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
