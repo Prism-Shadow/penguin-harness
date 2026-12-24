@@ -202,7 +202,14 @@ test("messages on screen stay when they can't be read again", async ({ page }) =
   const { socket, path } = await start(page, "lists_reread");
   await page.goto(path("conversation"));
   const transcript = page.getByRole("region", { name: "对话", exact: true });
-  await expect(transcript.locator("p").last()).toBeVisible();
+  const box = page.getByPlaceholder(/输入消息/);
+  await box.fill("find marker test");
+  await box.press("Enter");
+  await expect(transcript).toContainText("A second paragraph also says findmarker.");
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(transcript).toContainText("A second paragraph also says findmarker.");
+  await page.waitForTimeout(1_000);
   const place = async () => [
     await transcript.innerText(),
     await transcript.evaluate((el) => [el.scrollTop, el.scrollHeight]),
