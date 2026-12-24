@@ -1,5 +1,5 @@
 /**
- * Settings → Appearance → Theme packs, a page of its own: every theme pack this server offers, the
+ * Settings → Appearance → More → Theme packs: every theme pack this server offers, the
  * built-in ones first, one kit Item each (its colours in the current mode, its name, its version
  * and what it builds on), with Export on every row and Remove on an imported pack's. The last row
  * is Import (an admin's), and the whole list takes a dropped pack.
@@ -242,7 +242,12 @@ export function ThemePacksSection() {
   });
   // Every account picks from these; only an admin imports or removes one, for the whole server.
   const card = (
-    <SettingsCard footnote={admin ? undefined : T.adminOnly}>
+    <SettingsCard
+      anchor="theme-packs"
+      title={T.title}
+      description={S.settingsPage.scopeServer}
+      footnote={admin ? undefined : T.adminOnly}
+    >
       {rows}
       {admin && (
         <SettingsRow
