@@ -538,6 +538,8 @@ test("New chat says that its panel is kept back", async ({ page }) => {
   await expect(page).toHaveURL(/\/chat\/new/);
   const button = page.getByTestId("dock-toggle-right");
   const shown = button.filter({ visible: true });
+  // The conversation stands in until New chat is drawn, with a button of its own.
+  await expect(shown).toHaveCount(1);
   await expect(shown).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("ControlOrMeta+Alt+2");
   const dock = page.locator('[data-position="right"][data-open="true"]');
