@@ -412,6 +412,7 @@ Reference: [references/app-shell.md](references/app-shell.md)
 
 - **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
+- **App Title Row** ([app-title-row](references/app-shell.md#app-title-row)): The title and the buttons of an app’s page, on the window’s top row where there is one.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings section, its heading over one rounded card of rows divided by inset hairlines.
