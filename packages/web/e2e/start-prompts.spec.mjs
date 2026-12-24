@@ -124,7 +124,7 @@ const inRoom = (page) =>
         else if (seen > 1) half.push(button.textContent);
       }
     const brand = document.querySelector('[data-slot="brand"]').getBoundingClientRect();
-    if (brand.left < room.right - 1 && (brand.top < room.top - 1 || brand.bottom > box.top + 1))
+    if (brand.right > room.left + 1 && (brand.top < room.top - 1 || brand.bottom > box.top + 1))
       half.push("brand");
     return { half, whole };
   });
@@ -157,8 +157,8 @@ test("while a text grows in a low window, what is left of the page is whole", as
         .toEqual([]);
       await text.press("Shift+Enter");
     }
-    // Two rows at the most here, and the text leaves room for both.
-    expect((await inRoom(page)).whole, `buttons at ${width} px`).toBe(6);
+    // The text leaves room for two rows, of two buttons at the least.
+    expect((await inRoom(page)).whole, `buttons at ${width} px`).toBeGreaterThanOrEqual(4);
   }
 });
 

@@ -73,19 +73,18 @@ export function StartDashboard({
         {/* What there is no room for isn't there, never half of it, and nothing jumps as it goes. The
             brand and the examples stand in the middle of the room. Where both don't fit, the examples
             stand at its foot, where they had come to by then, and the brand wraps into a second
-            column, which is cut. The air grows evenly with the room: a step in it would move them. */}
-        <div className="flex h-full flex-col overflow-clip py-(--air) [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
-          <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap content-start gap-y-12">
-            <StartBrand className="order-1 w-full" />
-            <ExamplesSection
-              ready={skillsLoaded}
-              fill={fill}
-              exampleText={exampleText}
-              readComposerText={readComposerText}
-              projectId={activeProjectId}
-              machineId={machineId}
-            />
-          </div>
+            column, which is cut; it is on the left, where nothing scrolls to it. The air grows evenly
+            with the room: a step in it would move them. */}
+        <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap-reverse content-start gap-y-12 overflow-clip py-(--air) [overflow-clip-margin:--spacing(1)] [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
+          <StartBrand className="order-1 w-full" />
+          <ExamplesSection
+            ready={skillsLoaded}
+            fill={fill}
+            exampleText={exampleText}
+            readComposerText={readComposerText}
+            projectId={activeProjectId}
+            machineId={machineId}
+          />
         </div>
       </div>
       {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
