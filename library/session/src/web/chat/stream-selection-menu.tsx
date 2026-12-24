@@ -58,6 +58,7 @@ import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/inter
 
 import { useLinkActionRows } from "./link-actions";
 import type { StreamRenderContext } from "./message-stream";
+import { REPLY_READ } from "./reply-parts";
 import { replyOfBlock, streamMenu } from "./stream-menu";
 import type { StreamActs, StreamTarget } from "./stream-menu";
 
@@ -245,6 +246,8 @@ function partsOf(
 function shownWords(block: HTMLElement): string {
   const selection = window.getSelection();
   if (selection === null) return "";
+  // A long reply still being written may have been drawn in part.
+  for (const part of wordsOf(block)) part.dispatchEvent(new Event(REPLY_READ));
   const kept = selectedRange()?.cloneRange() ?? null;
   const words = wordsOf(block).map((part) => {
     selection.selectAllChildren(part);

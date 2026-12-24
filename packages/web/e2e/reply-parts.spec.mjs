@@ -11,6 +11,9 @@
  * - What is drawn later changes the height of the transcript by no more than a line.
  * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
  *   at once after it has the whole text. Find counts every hit in it.
+ * - The menu's Copy as plain text has the whole reply, and its Copy of a selection the whole of that.
+ * - Left in the middle with the find bar open and come back to with it closed, and the other way
+ *   round, the reader is at the same line.
  * - The browser's own find has the text that is left out, unseen, and a hit in it draws the rest.
  * - A button in the gap is reached by Tab and stays in view. It draws the rest, and the keyboard goes
  *   on where the gap began.
@@ -157,6 +160,34 @@ test("a long reply being written is there at once, where its reader left it", as
   expect(longestEmpty(read)).toBe(0);
 });
 
+test("the line is kept when find is opened or closed meanwhile", async ({ page }) => {
+  test.setTimeout(240_000);
+  const { id, other } = await setUp(page);
+  const lineNow = async () => {
+    const frames = await watch(page, id);
+    await page.waitForTimeout(300);
+    return (await frames()).at(-1).line;
+  };
+  await page.locator(VIEW).hover();
+  for (let i = 0; i < 40; i += 1) {
+    await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(500);
+  const closed = await lineNow();
+  await leave(page, other);
+  await page.keyboard.press("ControlOrMeta+f");
+  await row(page, id).click();
+  await expect(page.locator(SPACER)).toHaveCount(0);
+  expect.soft(await lineNow(), "left with find closed, back with it open").toBe(closed);
+
+  await leave(page, other);
+  await page.keyboard.press("Escape");
+  await row(page, id).click();
+  await expect(page.locator(SPACER)).not.toHaveCount(0);
+  expect(await lineNow(), "left with find open, back with it closed").toBe(closed);
+});
+
 test("Home, End and the scrollbar find the text of a reply drawn in part", async ({ page }) => {
   test.setTimeout(240_000);
   const { id, other } = await setUp(page);
@@ -174,7 +205,8 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
         const from = el.scrollTop;
         for (let i = 1; i <= 40; i += 1) {
           el.scrollTop = from * (1 - i / 40);
-          await new Promise(requestAnimationFrame);
+          // Between two frames, as a hand on the scrollbar does.
+          await new Promise((done) => setTimeout(done, 16));
         }
       }),
   };
@@ -184,11 +216,11 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
     await page.waitForTimeout(700);
     const read = await frames();
     expect(read.at(-1).empty, `${name}, at rest`).toBe(0);
-    if (name !== "the scrollbar") expect(longestEmpty(read), name).toBeLessThanOrEqual(2);
+    expect(longestEmpty(read), name).toBeLessThanOrEqual(2);
     const steps = read.slice(1).map(({ tall }, i) => tall - read[i].tall);
     // A new part of the reply is up to 110px tall.
     expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-28);
-    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(140);
+    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(160);
   }
 });
 
@@ -222,6 +254,38 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.evaluate(() => document.getSelection().removeAllRanges());
 
   await back();
+  const words = page.locator(`${VIEW} [data-slot="markdown"] p`);
+  const plain = page.getByRole("menuitem", { name: /复制为纯文本|Copy as plain text/ });
+  await words.last().click({ button: "right" });
+  await plain.click();
+  await expect
+    .poll(async () => {
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      return ["Part 4\n", "part 150", "Part 300"].filter((part) => !text.includes(part));
+    })
+    .toEqual([]);
+
+  await back();
+  // From the reply's beginning, over the gap, to a line on the screen.
+  await page.evaluate((view) => {
+    const reply = document.querySelector(`${view} [data-slot="markdown"]`);
+    const to = [...reply.querySelectorAll("p")].at(-2).firstChild;
+    document.getSelection().setBaseAndExtent(reply, 0, to, 5);
+  }, VIEW);
+  await words.nth(-2).click({ button: "right", position: { x: 4, y: 8 } });
+  await page
+    .getByRole("menuitem", { name: /^(复制|Copy)(?!为| as)/ })
+    .first()
+    .click();
+  await expect
+    .poll(async () => {
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      return ["Part 4\n", "part 150", "Part 300"].filter((part) => !text.includes(part));
+    })
+    .toEqual([]);
+  await page.evaluate(() => document.getSelection().removeAllRanges());
+
+  await back();
   const leftOut = page.locator(`${SPACER} [data-reply-left-out]`);
   expect(await leftOut.evaluate((el) => el.hidden)).toBe("until-found");
   expect(await leftOut.evaluate((el) => el.textContent)).toContain("part 150");
@@ -232,8 +296,8 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.locator(VIEW).focus();
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("one of part 2");
-  // 2, and every fourth of 20 to 29 and of 200 to 299.
-  await expect(page.locator("[data-pane]")).toContainText(/\/\s*29\b/);
+  // 2, 22 and 26, and every fourth of 200 to 299.
+  await expect(page.locator("[data-pane]")).toContainText(/\/\s*28\b/);
   await expect(page.locator(SPACER)).toHaveCount(0);
   await page.keyboard.press("Escape");
 

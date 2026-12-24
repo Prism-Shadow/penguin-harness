@@ -12,8 +12,8 @@
  * - What needs the whole text gets it: find, a jump to a prompt, print and a copy that reaches over a
  *   spacer before they go on; select all, whose rest joins the selection in steps. The steps begin
  *   as Ctrl or Command goes down. A finished reply is drawn whole as soon as the page rests.
- * - The browser's own find gets the left out text, unseen in the spacer, without the marks of bold
- *   and code, which are not there either once it is drawn. A hit in it draws the rest, and the
+ * - The browser's own find gets the left out text, unseen in the spacer, without the marks
+ *   of Markdown, which are not there either once it is drawn. A hit in it draws the rest, and the
  *   browser goes to the line.
  * - What is drawn takes its true room from the spacer it stood in for, before the frame is painted:
  *   the text after it stays where it is, and so does the scrollbar.
@@ -49,6 +49,8 @@ export interface ReplyRooms {
   look: string;
   /** By block: from its top to the next one's. None where it was not known. */
   rooms: (number | undefined)[];
+  /** By block: its elements at the top level. */
+  roots: number[];
   /** Where the top of the screen was, down from the reply's own (px). */
   top: number;
 }
@@ -58,11 +60,20 @@ const VIEWPORT = '[data-slot="message-scroller-viewport"]';
 const OPENING = 1.25;
 /** What a step may take, its style and layout included, and the characters it starts with. */
 const STEP_MS = 4;
-/** The same where somebody is waiting for the whole text. */
-const WAITED_STEP_MS = 8;
+/** The same where somebody is waiting for the whole text, and the fewest characters it draws then. */
+const WAITED_STEP_MS = 12;
+const WAITED_CHARS = 1200;
 const STEP_CHARS = 400;
 /** How long after a move of more than half a screen nothing is drawn ahead. */
 const RUSH_MS = 100;
+/** How long Ctrl or Command going down asks for the rest: it can be meant for something else. */
+const KEY_MS = 1000;
+/** What takes the text of a selection out of the page. */
+const READS = ["copy", "cut", "dragstart", "contextmenu"] as const;
+/** Raised on a reply by what is about to read its whole text from the page. */
+export const REPLY_READ = "penguin:reply-read";
+/** The marks of Markdown that are not in the text once it is drawn, a link's address among them. */
+const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
 /** How long a finished reply waits before the rest of it is drawn unasked. */
 const REST_MS = 2000;
 
@@ -88,7 +99,7 @@ function FoundText({ text, onFound }: { text: string; onFound: () => void }) {
   }, []);
   return (
     <div ref={ref} data-reply-left-out="" className="absolute inset-x-0 top-0">
-      {useMemo(() => text.replace(/[*`]+|~~/g, ""), [text])}
+      {useMemo(() => text.replace(MARKS, ""), [text])}
     </div>
   );
 }
@@ -113,7 +124,7 @@ export function useReplyParts({
 }): Pick<MarkdownOptions, "leftOut" | "blockRoots"> {
   const isRead = useAssistiveTechnology();
   const [opening] = useState(there && !isRead);
-  const blockRoots = useRef<number[]>([]);
+  const blockRoots = useRef<number[]>(left?.roots.slice() ?? []);
   const blocksRef = useRef<Blocks>([]);
   const rooms = useRef<(number | undefined)[]>(left?.rooms ?? []);
   /** Null until the blocks are known. */
@@ -188,7 +199,10 @@ export function useReplyParts({
         node: (
           <div
             key={`gap-${gap.from}`}
-            data-reply-spacer=""
+            // How many elements it stands for: reading-line.ts counts them.
+            data-reply-spacer={blocks
+              .slice(gap.from, gap.to)
+              .reduce((all, _, i) => all + (blockRoots.current[gap.from + i] ?? 1), 0)}
             className="relative bg-[repeating-linear-gradient(transparent_0_9px,var(--muted)_9px_17px,transparent_17px_28px)]"
             style={{ height: gap.px, overflowAnchor: "none" }}
           >
@@ -270,8 +284,13 @@ export function useReplyParts({
   };
 
   const charsRef = useRef(STEP_CHARS);
-  /** Somebody has asked for the whole text, or is about to. */
-  const isWaited = useRef(false);
+  /** Somebody has asked for the whole text: a selection over a gap, or until then a key or a menu. */
+  const isPicked = useRef(false);
+  const askedUntil = useRef(-Infinity);
+  const isWaited = useCallback(
+    () => isPicked.current || performance.now() < askedUntil.current,
+    [],
+  );
   /** Draws one step: what is missing on the screen, else within `reach` px of it. Whether it drew. */
   const draw = useCallback(
     (reach: number) => {
@@ -300,6 +319,8 @@ export function useReplyParts({
       if (index < 0) return false;
       const [gap, box] = [list[index]!, boxes[index]!];
       let chars = 0;
+      const waited = isWaited();
+      const most = waited ? Math.max(WAITED_CHARS, charsRef.current) : charsRef.current;
       let { from, to } = gap;
       if (isInView) {
         // All of the screen at once: half of it would leave the other half without its text.
@@ -309,7 +330,7 @@ export function useReplyParts({
       } else {
         const fits = (i: number) => {
           const [start, end] = blocksRef.current[i]!;
-          if (chars > 0 && chars + end - start > charsRef.current) return false;
+          if (chars > 0 && chars + end - start > most) return false;
           chars += end - start;
           return true;
         };
@@ -330,15 +351,34 @@ export function useReplyParts({
       if (isInView) return true;
       const took = performance.now() - began;
       charsRef.current = Math.min(
-        2000,
-        Math.max(100, (chars * (isWaited.current ? WAITED_STEP_MS : STEP_MS)) / Math.max(1, took)),
+        waited ? 6000 : 2000,
+        Math.max(100, (chars * (waited ? WAITED_STEP_MS : STEP_MS)) / Math.max(1, took)),
       );
       return true;
     },
-    [host, roomOf, drawBut],
+    [host, roomOf, drawBut, isWaited],
   );
 
   const partly = opening && (gaps === null || gaps.length > 0);
+  // The first frame: the rooms, or the height of the screen, may have been wrong, and the transcript
+  // is put in its place by an observer of its own. One made in the frame's callback runs after that.
+  useLayoutEffect(() => {
+    if (!opening) return;
+    let laidOut: ResizeObserver | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (host.current === null) return;
+      laidOut = new ResizeObserver(() => {
+        laidOut?.disconnect();
+        for (let i = 0; i < 4 && draw(0); i += 1);
+      });
+      laidOut.observe(host.current);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      laidOut?.disconnect();
+    };
+  }, [opening, host, draw]);
+
   // The reader comes towards what is missing.
   useEffect(() => {
     const scroller = host.current?.closest(VIEWPORT);
@@ -349,12 +389,15 @@ export function useReplyParts({
     const step = (now: number) => {
       frame = 0;
       const isRushing = now - rushed < RUSH_MS;
-      const reach = isWaited.current
+      const reach = isWaited()
         ? Infinity
         : isRushing || following?.isFollowing() === true
           ? 0
           : scroller.clientHeight;
-      if (draw(reach) || isRushing) look();
+      // Rooms that were taken for taller than they are leave a strip: it is filled in the same frame.
+      const isDrawn = draw(reach);
+      for (let i = 0; isDrawn && i < 3 && draw(0); i += 1);
+      if (isDrawn || isRushing) look();
     };
     // From a scroll or a resize this still runs before the frame is painted.
     const look = () => {
@@ -368,30 +411,35 @@ export function useReplyParts({
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("focusout", look);
-    const wait = () => {
-      isWaited.current = true;
-      look();
-    };
     const reachesOver = () => {
       const picked = document.getSelection();
       const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
       return picked !== null && [...spacers].some((spacer) => picked.containsNode(spacer, true));
     };
-    // Select all, find, copy and print begin with this key.
+    const ask = () => {
+      askedUntil.current = performance.now() + KEY_MS;
+      look();
+    };
+    // These take the selection's text as it stands when this returns, the menu's items included.
+    const onRead = () => {
+      if (reachesOver()) drawAll();
+      else ask();
+    };
+    // Select all, find, copy and print begin with the first two, the menu opens with the others.
     const onKey = ({ key }: KeyboardEvent) => {
-      if (key === "Meta" || key === "Control") wait();
+      if (key === "Meta" || key === "Control") ask();
+      else if (key === "ContextMenu" || key === "F10") onRead();
     };
     // The selection shows at once on what is drawn, and takes in the rest as it comes.
     const onPicked = () => {
-      if (reachesOver()) wait();
+      isPicked.current = reachesOver();
+      if (isPicked.current) look();
     };
-    // A copy takes the text as it stands when this returns.
-    const onCopy = () => {
-      if (reachesOver()) drawAll();
-    };
+    const reply = host.current;
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("selectionchange", onPicked);
-    document.addEventListener("copy", onCopy, true);
+    for (const type of READS) window.addEventListener(type, onRead, true);
+    reply?.addEventListener(REPLY_READ, drawAll);
     const sized = new ResizeObserver(look);
     sized.observe(scroller);
     return () => {
@@ -400,10 +448,11 @@ export function useReplyParts({
       sized.disconnect();
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("selectionchange", onPicked);
-      document.removeEventListener("copy", onCopy, true);
+      for (const type of READS) window.removeEventListener(type, onRead, true);
+      reply?.removeEventListener(REPLY_READ, drawAll);
       cancelAnimationFrame(frame);
     };
-  }, [partly, host, following, draw, drawAll]);
+  }, [partly, host, following, draw, drawAll, isWaited]);
 
   // What needs the whole text.
   const finding = useContext(FindRevealContext) || isRead;
@@ -471,6 +520,7 @@ export function useReplyParts({
       }
       leaveRef.current({
         look: now,
+        roots: blockRoots.current.slice(),
         rooms: known.map((room, i) => room ?? kept[i]),
         top: scroller.getBoundingClientRect().top - box.top,
       });
