@@ -14,7 +14,7 @@ export function CalendarWithPresets() {
   )
 
   return (
-    <Card className="mx-auto w-fit max-w-[300px]" size="sm">
+    <Card className="mx-auto w-fit max-w-xs" size="sm">
       <CardContent>
         <Calendar
           mode="single"

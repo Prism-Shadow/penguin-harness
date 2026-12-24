@@ -14,5 +14,5 @@ export default function ProgressDemo() {
     return () => clearTimeout(timer)
   }, [])
 
-  return <Progress value={progress} aria-label={`Downloading ${versions.update}`} className="w-[60%]" />
+  return <Progress value={progress} aria-label={`Downloading ${versions.update}`} className="w-full max-w-sm" />
 }
