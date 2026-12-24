@@ -269,6 +269,37 @@ function declared(source: Source): { name: string; at: number }[] {
   );
 }
 
+/**
+ * The classes that stand on a part of the library, in its `className` or in a constant named there
+ * (`className={cn(SIDEBAR_ROW, …)}`), with the part: a rule of ours on one of them restyles the part.
+ */
+function wornByParts(sources: readonly Source[], library: LibraryParts): Map<string, string> {
+  const constants = new Map<string, string[]>();
+  for (const { text } of sources)
+    for (const m of text.matchAll(/\bconst\s+([A-Z][A-Z\d_]+)\s*=\s*(["'`])([^"'`$]*)\2/g))
+      constants.set(m[1]!, [...(constants.get(m[1]!) ?? []), ...m[3]!.split(/\s+/)]);
+  const on = new Map<string, string>();
+  for (const source of sources) {
+    const { names } = imported(source.text, library);
+    if (names.size === 0) continue;
+    const wears = worn(source);
+    for (const element of source.elements) {
+      const part = names.get(element.tag);
+      if (part === undefined) continue;
+      const tag = source.text.slice(element.at, element.open);
+      const from = tag.indexOf("className");
+      const named = from < 0 ? [] : (tag.slice(from).match(/\b[A-Z][A-Z\d_]+\b/g) ?? []);
+      for (const name of [
+        ...(wears.get(element) ?? []).filter((c) => c.variants.length === 0).map((c) => c.utility),
+        ...named.flatMap((n) => constants.get(n) ?? []),
+      ])
+        // The window's own frame holds every page, and a rule about all that scrolls is about no part.
+        if (!/^$|^ui-shell$|^overflow-/.test(name)) on.set(name, part);
+    }
+  }
+  return on;
+}
+
 export function kitUse(
   files: readonly ScanFile[],
   library: LibraryParts,
@@ -281,6 +312,9 @@ export function kitUse(
   const hands: Hand[] = [];
   const made = new Map<string, { source: Source; at: number; size: number }[]>();
   const read: Drawn[] = [];
+  const onParts = sources.some((s) => s.rules.length > 0)
+    ? wornByParts(sources, library)
+    : new Map<string, string>();
 
   for (const source of sources) {
     let parts = 0;
@@ -415,8 +449,13 @@ export function kitUse(
       // So is one a script or a page of ours carries in itself.
       const own = surface !== "product" || source.kind !== "style";
       if (own && rule.declarations.length > 0) put("css", rule.at, rule.selector);
-      else if (rule.declarations.length > 0 && (slot !== undefined || mine !== null))
-        put("css", rule.at, rule.selector, slot?.[1] ?? mine![1]);
+      else if (rule.declarations.length > 0) {
+        const ours = [...rule.selector.matchAll(/\.([a-z][\w-]*)/gi)].find((m) =>
+          onParts.has(m[1]!),
+        );
+        const part = slot?.[1] ?? mine?.[1] ?? (ours && onParts.get(ours[1]!));
+        if (part !== undefined) put("css", rule.at, rule.selector, part);
+      }
     }
     for (const { at, found, names: taken } of ofBefore(source, library.before))
       put(
