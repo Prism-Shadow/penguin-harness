@@ -29,14 +29,14 @@ export type OpenBody = (ref: string, handlers: HistoryStreamHandlers) => StreamC
 /** How many times a broken stream is read again from scratch before its read fails. */
 const FRESH_READS = 2;
 
-/** The server's error event, in the page's words. */
 /**
  * The server's error event as the page's API error: its code kept (so whether it offers a report is
- * judged as any answer is — `isReportable`), its words the app's own for that code.
+ * judged as any answer is — `isReportable`), its words the app's own for that code. An event has no
+ * status (0); an answer in the stream's place has its own.
  */
-function streamFailure(error: HistoryStreamError): ApiError {
-  const answer = new ApiError(0, error.code, error.message, undefined, error.details);
-  return new ApiError(0, error.code, apiErrorText(answer), undefined, error.details);
+function streamFailure(error: HistoryStreamError, status = 0): ApiError {
+  const answer = new ApiError(status, error.code, error.message, undefined, error.details);
+  return new ApiError(status, error.code, apiErrorText(answer), undefined, error.details);
 }
 
 /**
@@ -157,8 +157,8 @@ export function readHistory(
         finish();
         sink.onFilled?.();
       },
-      onError: (error) => {
-        if (live()) fail(streamFailure(error));
+      onError: (error, status) => {
+        if (live()) fail(streamFailure(error, status));
       },
     });
   }
@@ -237,8 +237,8 @@ export function readBody(open: OpenBody, ref: string, sink: BodyReadSink): { clo
         value = "";
         sink.onValue(whole);
       },
-      onError: (error) => {
-        if (live()) fail(streamFailure(error));
+      onError: (error, status) => {
+        if (live()) fail(streamFailure(error, status));
       },
     });
   }

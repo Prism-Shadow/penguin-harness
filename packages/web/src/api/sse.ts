@@ -31,6 +31,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { apiUrl } from "../lib/server-context";
 import { machineForSession } from "../lib/session-machines";
+import { S } from "../lib/strings";
 import { openAhead, takeAhead } from "./ahead";
 import type { AheadConnection } from "./ahead";
 import { apiSocket } from "./socket";
@@ -71,6 +72,19 @@ export interface StreamHandlers {
    * which is this module's own doing: the caller needs no reconnection of its own.
    */
   onError?: (closed: boolean) => void;
+  /**
+   * The endpoint answered without opening the stream, with a status that may pass (a 500, a 503).
+   * It is asked again, as after any interruption; whoever reads something with an end decides here
+   * how long to go on waiting for it. `onError(false)` follows.
+   */
+  onRefused?: (refusal: StreamRefusal) => void;
+}
+
+/** An answer in a stream's place: its status, and the code and words of the server's error body. */
+export interface StreamRefusal {
+  status: number;
+  code: string | null;
+  message: string | null;
 }
 
 export interface StreamConnection {
@@ -223,6 +237,13 @@ export type HistoryStreamQuery =
   | { kind: "full" }
   | { kind: "fill"; file: number; agent?: string };
 
+/**
+ * After this many answers in a row that were not the stream (a 500 each time) the read has failed.
+ * The socket asks after 1 s and 2 s, so it says so after about 3 s: a passing fault goes unseen, a
+ * lasting one doesn't leave the reader waiting without a word.
+ */
+export const REFUSED_READS = 3;
+
 /** What a history or trace-body stream says, event by event. */
 export interface HistoryStreamHandlers {
   /** How far the bytes behind the read have come, and whether the machine is being waited for. */
@@ -238,9 +259,10 @@ export interface HistoryStreamHandlers {
   /**
    * The read is over and failed: the server's `error` event, or the stream refused for good (it
    * answered 401, 403 or 404 — reported as `not_found`). A stream that dropped is not an error:
-   * the socket re-issues it from its last event id by itself.
+   * the socket re-issues it from its last event id by itself. One answered {@link REFUSED_READS}
+   * times in a row with something other than a stream has failed too; `status` is that answer's.
    */
-  onError: (error: HistoryStreamError) => void;
+  onError: (error: HistoryStreamError, status?: number) => void;
 }
 
 /**
@@ -250,6 +272,7 @@ export interface HistoryStreamHandlers {
  * is the socket's own business.
  */
 function subscribeHistory(path: string, handlers: HistoryStreamHandlers): StreamConnection {
+  let refused = 0;
   return subscribe(
     path,
     {
@@ -278,6 +301,17 @@ function subscribeHistory(path: string, handlers: HistoryStreamHandlers): Stream
             handlers.onError(data as HistoryStreamError);
             return;
         }
+      },
+      onOpen: () => {
+        refused = 0;
+      },
+      onRefused: ({ status, code, message }) => {
+        refused += 1;
+        if (refused !== REFUSED_READS) return;
+        handlers.onError(
+          { code: code ?? "http_error", message: message ?? S.common.unknownError },
+          status,
+        );
       },
       onError: (closed) => {
         if (closed) handlers.onError({ code: "not_found", message: "the stream was refused" });
