@@ -180,6 +180,7 @@ export type {
   OlderHistoryState,
   PendingApproval,
   StreamController,
+  UnreadHistory,
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,
@@ -453,6 +454,7 @@ export * from "./lib/frame-audio";
 export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
+export * from "./lib/frame-print";
 export * from "./lib/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
@@ -516,6 +518,7 @@ export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
+export * from "./lib/passing-failure";
 export * from "./lib/terminal-failure";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 

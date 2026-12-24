@@ -32,12 +32,18 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The length of a list's rows in the open sidebar, for what they hold once the card's edge has
-   passed over their ends. None while the edge is dragged, so they are not restyled. */
+/* The length of a row in the open sidebar, for what it holds once the card's edge has passed over
+   its end: `--sidebar-width` itself stops at the row (styles.css). None while the edge is dragged, so they are not restyled. */
 @property --row-open {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
+}
+/* -1 where a company's folded column is too low for its lists and the foot's icons. */
+@property --column-room {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 /* Where the page's header starts while the sidebar is open. Set on the parts that read it and not
    inherited: it follows the sidebar's width, which changes on every move of a drag. */
@@ -704,13 +710,20 @@ body {
   .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
     width: var(--sidebar-width);
   }
+  .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
+    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
+  [data-resizing] > .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
+    --row-open: 0px;
+  }
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
     width: var(--sidebar-width);
   }
-  [data-resizing] > .ui-shell [data-fold-rows] {
+  /* Conversations have no such rows, and there can be thousands of elements: the length stops here,
+     or the start and the end of a drag of the edge would restyle them all. */
+  .ui-shell [data-slot="sidebar-container"] [data-list] {
     --row-open: 0px;
   }
   .ui-shell [data-fold-rows] .sidebar-row {
@@ -738,6 +751,20 @@ body {
     inset-block-end: calc(100% - var(--spacing) * 1.5);
     inset-inline-start: calc(var(--spacing) * 2);
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
+  }
+  /* In a low window a company's channels and desks need the room of the three icons, which the
+     account's menu has as well. Below 32rem of column, so it follows the text's size, and asked as
+     a number: a query of the column's own height costs layout in every frame of the slide. */
+  .ui-shell [data-company-column] {
+    --column-room: sign(100dvh - var(--shell-row) - 32rem);
+  }
+  @container style(--column-room: -1) {
+    .ui-shell .pk-sidebar-container .sidebar-foot-rail {
+      display: none;
+    }
+    .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+      margin-block-end: 0;
+    }
   }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
@@ -817,9 +844,6 @@ body {
   margin-inline-end: var(--spacing);
 }
 .ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
-  flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-.ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
   flex-basis: max(100%, var(--row-open));
 }
 /* The account's row ends where the three buttons after it begin, and the edge passes over both. */

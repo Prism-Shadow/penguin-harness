@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode, Ref, UIEventHandler } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -46,6 +46,8 @@ import {
   S,
   closeSessionResources,
   getSession,
+  hasAppCenterDirectory,
+  isPassingFailure,
   isSessionWorkbenchKind,
   isTempWorkspace,
   latestConversation,
@@ -56,6 +58,7 @@ import {
   mixAgents,
   parseSessionWorkbenchPage,
   sessionWorkbenchPage,
+  useAuth,
   useMachineAgents,
   useMachines,
   usePageWorkspace,
@@ -77,6 +80,19 @@ const ENTER =
   "animate-in fade-in-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default)";
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
+/** How a list of conversations was left: its page is built anew, and takes this up. */
+interface Left {
+  query: string;
+  pages: number;
+  rows: Row[];
+  more: boolean;
+  errors: string[];
+  loading: boolean;
+  scrollTop: number;
+}
+/** By person, tool and Project, for as long as the window lives; the least recently used goes. */
+const left = new Map<string, Left>();
+const MAX_LEFT = 8;
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
 
 export function SessionWorkbenchPage() {
@@ -127,15 +143,18 @@ function ToolPage({
   actions,
   children,
   ref,
+  onScroll,
 }: {
   title: string;
   actions?: ReactNode;
   children: ReactNode;
   ref?: Ref<HTMLElement>;
+  onScroll?: UIEventHandler<HTMLElement>;
 }) {
   return (
     <section
       ref={ref}
+      onScroll={onScroll}
       aria-label={title}
       className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
@@ -312,17 +331,20 @@ function SessionPicker({
 }) {
   const { agents } = useProject();
   const { lists } = useMachineAgents(project);
+  // Terminals and Browser are kept off screen with what they show (page-area.tsx).
+  const leftKey = JSON.stringify([useAuth().user?.userId ?? null, kind, project]);
+  const [was] = useState(() => (hasAppCenterDirectory(kind) ? null : (left.get(leftKey) ?? null)));
   const self = useContext(PageIdentity);
   const workspace = usePageWorkspace();
   const sources = useMemo(() => mixAgents(agents, lists, { liveOnly: true }), [agents, lists]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(was?.query ?? "");
   const needle = query.trim();
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useState(was?.pages ?? 1);
   const [refresh, setRefresh] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [more, setMore] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [loading, setLoading] = useState(was?.loading ?? true);
+  const [rows, setRows] = useState<Row[]>(was?.rows ?? []);
+  const [more, setMore] = useState(was?.more ?? false);
+  const [errors, setErrors] = useState<string[]>(was?.errors ?? []);
   const [result, setResult] = useState<string[]>([]);
   const [closed, setClosed] = useState<number | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -332,8 +354,29 @@ function SessionPicker({
   const refreshResources = useRef<() => void>(() => {});
   /** What stood here is being asked for again, and the answer takes its time. */
   const [rereading, setRereading] = useState(false);
-  /** What was asked for the rows on screen: the same again, on Back or Forward, leaves them there. */
-  const answered = useRef<unknown[]>([]);
+  /** Nobody asked for the last read, and part of it failed on its way: the rows may be old. */
+  const [stale, setStale] = useState(false);
+  const shown = useRef({ rows, errors });
+  shown.current = { rows, errors };
+  /**
+   * What was asked for the rows on screen: the same again, on Back or Forward, leaves them there.
+   * Null for rows that were there before this page: they answer what it asks first.
+   */
+  const answered = useRef<unknown[] | null>(was === null || was.loading ? [] : null);
+  useLayoutEffect(() => {
+    if (was !== null && directory.current) directory.current.scrollTop = was.scrollTop;
+  }, [was]);
+  const scrollTop = useRef(was?.scrollTop ?? 0);
+  useEffect(() => {
+    if (hasAppCenterDirectory(kind)) return;
+    left.delete(leftKey);
+    const top = scrollTop.current;
+    left.set(leftKey, { query, pages, rows, more, errors, loading, scrollTop: top });
+    for (const oldest of left.keys()) {
+      if (left.size <= MAX_LEFT) break;
+      left.delete(oldest);
+    }
+  }, [kind, leftKey, query, pages, rows, more, errors, loading]);
   const resource = kind === "terminal" || kind === "builtin-browser" ? kind : null;
   // The conversation the sidebar would call the last one, on a machine that answers now.
   const conversations = useSessionsIfAny();
@@ -355,9 +398,21 @@ function SessionPicker({
     let timer: ReturnType<typeof setTimeout>;
     let hasLaterSessions = false;
     const asked = [sources, resource, project, needle, pages, refresh];
-    const again = asked.every((part, i) => part === answered.current[i]);
+    const before = (answered.current ??= asked);
+    const again = asked.every((part, i) => part === before[i]);
     const quiet = again ? setTimeout(() => setRereading(true), QUIET_MS) : undefined;
-    const listErrors: string[] = [];
+    // Rows of an earlier answer to the same question stand where a read fails on its way (`missed`:
+    // which ones it leaves open). The person hears of it as an error when they asked for the read,
+    // or when the page says so already; otherwise a word under the list does.
+    let stands = asked.slice(0, 4).every((part, i) => part === before[i]);
+    let unasked = again;
+    const said = new Set(shown.current.errors);
+    type Problem = { line: string; missed: ((row: Row) => boolean) | null };
+    const problem = (error: unknown, line: string, of: (row: Row) => boolean): Problem => ({
+      line,
+      missed: isPassingFailure(error) ? of : null,
+    });
+    const listProblems: Problem[] = [];
     const hosts = new Map<string | null, string>([[null, S.dock.here]]);
     for (const source of sources)
       if (source.on) hosts.set(source.on.machine.machineId, source.on.machine.label);
@@ -400,7 +455,13 @@ function SessionPicker({
                 if (index === pages - 1) hasLaterSessions = true;
               }
             } catch (error) {
-              listErrors.push(host + " (" + agent.agentId + "): " + apiErrorText(error));
+              listProblems.push(
+                problem(
+                  error,
+                  host + " (" + agent.agentId + "): " + apiErrorText(error),
+                  (row) => row.machineId === machineId && row.session.agentId === agent.agentId,
+                ),
+              );
             }
           }),
         ),
@@ -415,7 +476,7 @@ function SessionPicker({
       clearTimeout(timer);
       reading = true;
       const output: Row[] = [];
-      const problems = [...listErrors];
+      const problems = [...listProblems];
       let hasMore = hasLaterSessions;
       await Promise.all(
         directories.map(async ({ machineId, host, agents, listed, active }) => {
@@ -425,7 +486,8 @@ function SessionPicker({
               counts = await listSessionResourceCounts(resource, from, machineId);
             } catch (error) {
               active.clear();
-              problems.push(host + ": " + apiErrorText(error));
+              const line = host + ": " + apiErrorText(error);
+              problems.push(problem(error, line, (row) => row.machineId === machineId));
             }
           if (!current) return;
           // Off-page owners (including historical subagents) come from the complete
@@ -452,7 +514,14 @@ function SessionPicker({
                     )
                       active.set(id, session);
                   } catch (error) {
-                    problems.push(host + ": " + apiErrorText(error));
+                    const line = host + ": " + apiErrorText(error);
+                    problems.push(
+                      problem(
+                        error,
+                        line,
+                        (row) => row.machineId === machineId && row.session.sessionId === id,
+                      ),
+                    );
                   }
                 }),
               );
@@ -480,6 +549,13 @@ function SessionPicker({
       );
       reading = false;
       if (!current) return;
+      const missed = stands ? problems.flatMap((p) => p.missed ?? []) : [];
+      const read = new Set(output.map(idOf));
+      for (const row of shown.current.rows)
+        if (!read.has(idOf(row)) && missed.some((of) => of(row))) output.push(row);
+      const quietly = (p: Problem) => stands && unasked && p.missed !== null && !said.has(p.line);
+      const errors = problems.filter((p) => !quietly(p)).map((p) => p.line);
+      for (const line of errors) said.add(line);
       setRows(
         output.sort(
           (a, b) =>
@@ -488,8 +564,10 @@ function SessionPicker({
             idOf(a).localeCompare(idOf(b)),
         ),
       );
-      setErrors(problems);
-      setMore(hasMore);
+      setErrors(errors);
+      setStale(problems.some(quietly));
+      setMore((was) => hasMore || (missed.length > 0 && was));
+      stands = unasked = true;
       setLoading(false);
       clearTimeout(quiet);
       setRereading(false);
@@ -522,7 +600,8 @@ function SessionPicker({
         }
         await readCounts();
       },
-      needle ? 150 : 0,
+      // A pause in the typing; what is only read again, nobody is typing.
+      needle && !again ? 150 : 0,
     );
     return () => {
       current = false;
@@ -624,6 +703,12 @@ function SessionPicker({
   return (
     <ToolPage
       ref={directory}
+      onScroll={({ target, currentTarget }) => {
+        if (target !== currentTarget) return;
+        scrollTop.current = currentTarget.scrollTop;
+        const kept = left.get(leftKey);
+        if (kept) kept.scrollTop = scrollTop.current;
+      }}
       title={title}
       actions={
         // Comes with the first row picked and fades out after the last, still naming the count it had.
@@ -773,6 +858,17 @@ function SessionPicker({
         >
           <Spinner aria-hidden />
           {S.common.loading}
+        </p>
+      )}
+      {stale && !loading && !rereading && (
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
+        >
+          {S.common.refreshFailed}
+          <Button variant="outline" size="sm" onClick={() => setRefresh((n) => n + 1)}>
+            {S.common.retry}
+          </Button>
         </p>
       )}
       <AlertDialog

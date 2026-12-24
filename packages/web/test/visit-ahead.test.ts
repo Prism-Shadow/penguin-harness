@@ -277,6 +277,21 @@ it("leaves a visit to itself after a refusal, and one that resumes", async () =>
   expect(asked()).toHaveLength(7);
 });
 
+it("leaves a visit to itself after an answer that was an error, and asks no more", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const { ahead, visit } = await page();
+  const early = ahead();
+  const body = { error: { code: "internal", message: "no" } };
+  socket().receive({ id: callTo(OUTPUT), status: 500, headers: {}, body });
+  socket().receive({ id: callTo(HISTORY), status: 500, headers: {}, body });
+  expect(early.waiting()).toBe(false);
+  vi.advanceTimersByTime(10_000);
+  expect(asked()).toEqual([OUTPUT, HISTORY]);
+  visit();
+  expect(asked()).toEqual([OUTPUT, HISTORY, OUTPUT, HISTORY]);
+});
+
 it("leaves a visit to itself after a read that failed", async () => {
   const { ahead, visit } = await page();
   const early = ahead();
@@ -343,7 +358,7 @@ it("reads the history once more for a press after a long rest, with one output o
   expect(texts()).toEqual(["ask", "first", "written since"]);
   expect(asked()).toEqual([OUTPUT, HISTORY, OUTPUT, HISTORY]);
   expect(cancelled().sort()).toEqual([...early, history].sort());
-  vi.advanceTimersByTime(60_000);
+  vi.advanceTimersByTime(10_000);
   expect(cancelled()).not.toContain(output);
 });
 

@@ -11,11 +11,19 @@
  *   longer has it gives nothing.
  * - A reply that has left out some of its elements for now gives the line that was meant, or nothing
  *   when it is one of those.
+ * - Given a line deep in a long group that folds, what stands after the group keeps its place in
+ *   every frame, until the group's head has come to where it was seen; from then on the head does.
+ *   A group that ends below the screen holds nothing: the view goes to its head at once.
  */
 import { act, createElement as h, useRef } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { revealCollapsedIn, useRegionRevealed } from "../src/lib/find-expand";
-import { lineAgain, saveLine } from "@prismshadow/penguin-library-session/web/chat/reading-line";
+import {
+  driftOf,
+  lineAgain,
+  readingLine,
+  saveLine,
+} from "@prismshadow/penguin-library-session/web/chat/reading-line";
 import { mount, unmountAll } from "./helpers/dom";
 
 afterEach(async () => {
@@ -65,7 +73,9 @@ describe("the line a reader was at", () => {
     const saved = saveLine(open, {
       line,
       top: 40,
-      groups: [{ head: open.querySelector("button")!, top: 5 }],
+      groups: [
+        { fold: open.lastElementChild!, head: open.querySelector("button")!, top: 5, bottom: 90 },
+      ],
     });
     expect(lineAgain(open, saved)).toMatchObject({ line, top: 40 });
     const folded = row("");
@@ -91,5 +101,44 @@ describe("the line a reader was at", () => {
     expect(lineAgain(whole, save(inPart))?.line).toBe(fourth(whole));
     const second = saveLine(whole, { line: whole.querySelectorAll("p")[1]!, top: 40, groups: [] });
     expect(lineAgain(inPart, second), "a line that is left out").toBeNull();
+  });
+
+  it("stays while its group folds, and its head stands for it at the end", () => {
+    const scroller = row(steps);
+    document.body.append(scroller);
+    const fold = scroller.lastElementChild!;
+    const head = fold.querySelector("button")!;
+    const line = fold.querySelectorAll("p")[1]!;
+    let scrolled = 2000;
+    let height = 2100;
+    const at = (el: Element, box: () => [number, number]) => {
+      el.getBoundingClientRect = () => new DOMRect(0, box()[0], 100, box()[1]);
+    };
+    at(scroller, () => [0, 500]);
+    at(fold, () => [-scrolled, height]);
+    at(head, () => [-scrolled, 20]);
+    // Open, the head sticks at the top; the group ends 100 further down, or below the screen.
+    at(line, () => [60, 20]);
+    const held = readingLine(scroller, line)!;
+    expect(held.groups).toMatchObject([{ top: 0, bottom: 100 }]);
+    height = 2600;
+    const long = readingLine(scroller, line)!;
+    head.setAttribute("aria-expanded", "false");
+    expect(driftOf(scroller, long)).toBe(-2000);
+    const ends = [2100, 2060, 1200, 300, 100, 60, 20].map((now) => {
+      height = now;
+      scrolled += driftOf(scroller, held)!;
+      return [height - scrolled, 0 - scrolled];
+    });
+    expect(ends).toEqual([
+      [100, -2000],
+      [100, -1960],
+      [100, -1100],
+      [100, -200],
+      [100, 0],
+      [60, 0],
+      [20, 0],
+    ]);
+    scroller.remove();
   });
 });

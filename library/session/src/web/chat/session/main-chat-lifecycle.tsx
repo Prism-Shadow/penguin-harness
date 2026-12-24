@@ -53,7 +53,7 @@ import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
 import { useListedVisit } from "./listed-visit";
-import { useHistoryFailure } from "./use-history-failure";
+import { asksAgain, useHistoryFailure } from "./use-history-failure";
 import { lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -541,9 +541,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const historyFailure = useHistoryFailure(selectedSessionId, stream);
   useAskAgain(
     historyFailure !== null &&
-      mayPass(historyFailure.cause) &&
       selectedSessionId !== null &&
-      machineForSession(selectedSessionId) === null
+      asksAgain(historyFailure.cause, machineForSession(selectedSessionId) !== null)
       ? selectedSessionId
       : null,
     stream.retry,
