@@ -204,15 +204,6 @@ body {
   }
 }
 
-@keyframes bar-rule {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .shell-card,
 .shell-ground,
 .shell-nav {
@@ -307,35 +298,10 @@ body {
   }
 
   /* Without the card's edge something else has to say where the page ends under the bar: a hairline
-     across the window, there only while something is scrolled under the bar. The page's scroller
-     draws one and a side panel's the other, in one place; it is opaque, so two are not darker. */
+     across the window, there only while something is scrolled under the bar (web-app/under-bar.ts
+     marks it). The page draws one and what stands beside it the other, in one place; it is opaque,
+     so two are not darker. */
   .ui-shell {
-    & .pk-page-bar:not([data-disabled]) {
-      timeline-scope: --page-scroll;
-    }
-    & [data-page-viewport] {
-      timeline-scope: --side-scroll;
-    }
-    &
-      .pk-page-bar:not([data-disabled])
-      :is(
-        .pk-message-scroller-viewport,
-        .pk-page-frame,
-        [data-fold-scroller],
-        [data-pane-scroller]
-      ):not(.pk-dock *) {
-      scroll-timeline: --page-scroll block;
-    }
-    &
-      :is(.pk-dock[data-side="right"], [data-pane="right"])
-      :is(
-        .pk-message-scroller-viewport,
-        .pk-page-frame,
-        [data-pane-scroller],
-        [data-dock-panel] > .overflow-y-auto
-      ) {
-      scroll-timeline: --side-scroll block;
-    }
     & :is(.pk-page-bar:not([data-disabled], :has([data-find-open])), [data-page-viewport])::after {
       content: "";
       position: absolute;
@@ -348,22 +314,20 @@ body {
       box-shadow: inset 0 0 0 1px var(--shell-line, var(--border));
       opacity: 0;
       scale: 1 0;
+      transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
     }
-    @supports (animation-timeline: scroll()) {
-      & :is(.pk-page-bar, [data-page-viewport])::after {
-        /* No shorthand: it would take the timelines below back. */
-        animation-name: bar-rule;
-        animation-duration: auto;
-        animation-timing-function: linear;
-        animation-fill-mode: both;
-        animation-range: 0 calc(var(--spacing) * 2);
-      }
-      & .pk-page-bar::after {
-        animation-timeline: --page-scroll;
-      }
-      & [data-page-viewport]::after {
-        animation-timeline: --side-scroll;
-      }
+    /* A dock grown over the page covers what the page has scrolled, and a tab, a page or a dock that
+       is not shown keeps its mark. */
+    &
+      .pk-page-bar:has([data-under-bar]:not(.pk-dock *)):not(
+        :has(.pk-dock[data-fullscreen])
+      )::after,
+    &
+      [data-page-viewport]:has(
+        :is(.pk-dock[data-side="right"], [data-pane="right"])
+          [data-under-bar]:not([inert] *, [hidden] *, [data-hidden] *)
+      )::after {
+      opacity: 1;
     }
     &[data-sidebar="collapsed"] :is(.pk-page-bar, [data-page-viewport])::after {
       scale: 1 1;

@@ -87,6 +87,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
+import { useUnderBar } from "./under-bar";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
@@ -281,6 +282,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   useCodeFontEarly();
+  useUnderBar();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
