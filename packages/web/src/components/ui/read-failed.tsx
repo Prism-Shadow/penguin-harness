@@ -87,7 +87,8 @@ export function ReadFailed({
     <Alert ref={box} variant="destructive" data-read-failed="" className={className}>
       <CircleAlertIcon />
       <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>{reason}</AlertDescription>
+      {/* Not balanced: beside a link, two halves of a short sentence leave a phone's card half empty. */}
+      <AlertDescription className="text-wrap">{reason}</AlertDescription>
       <AlertAction>{retry}</AlertAction>
     </Alert>
   );
