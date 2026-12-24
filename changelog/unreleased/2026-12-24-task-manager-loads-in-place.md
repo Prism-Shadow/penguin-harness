@@ -6,4 +6,4 @@
 
 [中文版](2026-12-24-task-manager-loads-in-place.zh.md)
 
-The grey blocks were lower than the cards that followed, and the notice about CPU and memory had no place kept for it, so the list moved down with the first answer. The blocks now take the size that the cards and the notice had on your last visit, at every width and text size. A first visit uses a typical size, so there the list can still move by a line. When the first read fails, Retry keeps the keyboard focus while it reads, then hands it to the page. The kit's Skeleton takes the size of what you put in it.
+The grey blocks were lower than the cards that followed, and the notice about CPU and memory had no place kept for it, so the list moved down with the first answer. The blocks now take the size that the cards and the notice had on your last visit, at every width and text size. A first visit uses a typical size, so there the list can still move, by up to about 50 pixels. When the first read fails, Retry keeps the keyboard focus while it reads, then hands it to the page. The kit's Skeleton takes the size of what you put in it.
