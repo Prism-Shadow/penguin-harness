@@ -4219,12 +4219,18 @@ export const zh = {
     targetThisSession: "本对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
     /** 筛选或搜索时的“n / 总数”行。 */
     panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
@@ -4235,8 +4241,6 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
-    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */

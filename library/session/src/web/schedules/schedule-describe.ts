@@ -1,8 +1,8 @@
 /**
  * The human schedule line under a task's name in the chat dock's scheduled-tasks panel: the
  * period folded into everyday words ("Every day at 08:00", "Every Monday at 09:00", "Every
- * 30 minutes"), a one-off task's fire time relative to today, the next trigger of a repeating
- * task, and a settled state named up front ("Expired · Every day at 08:00"). Pure, so the
+ * 30 minutes"), a one-off task's fire time relative to today and the next trigger of a repeating
+ * task. Pure, so the
  * period and relative-day rules are unit-tested (test/schedule-describe.test.ts): the words
  * come from the active dictionary, the dates from the caller's locale, and "today" from the
  * `now` the caller passes.
@@ -86,23 +86,19 @@ function describePeriod(period: string, anchor: string, locale: Locale): string 
 }
 
 /**
- * The whole line. An invalid file is named by its status alone (its reason rides the row's
- * tooltip); a settled task leads with its state; an armed repeating task ends with its next
- * trigger — a one-off's next trigger IS its start time, so it is not repeated.
+ * The whole line. The state is the row's own mark and word, so the line does not say it again; an
+ * armed repeating task ends with its next trigger — a one-off's next trigger IS its start time, so
+ * it is not repeated.
  */
 export function describeSchedule(
   item: ScheduleLineInput,
   locale: Locale,
   now: Date = new Date(),
 ): string {
-  const names = S.schedule.statusNames;
-  if (item.status === "invalid") return names[item.status] ?? item.status;
   const summary =
     item.period !== undefined
       ? describePeriod(item.period, item.nextFireAt ?? item.startAt, locale)
       : S.schedule.human.once(describeInstant(item.startAt, locale, now));
-  if (item.status === "done" || item.status === "expired" || item.status === "missed")
-    return `${names[item.status] ?? item.status} · ${summary}`;
   if (item.status === "active" && item.period !== undefined && item.nextFireAt !== undefined)
     return `${summary} · ${S.schedule.human.next(describeInstant(item.nextFireAt, locale, now))}`;
   return summary;

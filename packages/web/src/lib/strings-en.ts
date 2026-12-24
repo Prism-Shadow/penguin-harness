@@ -3938,13 +3938,18 @@ export const en: Strings = {
     targetThisSession: "This chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
-    panelSubtitle:
-      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this chat yet",
+    /** The panel's group headings: this chat's tasks, or, while it has none, suggestions under it. */
+    panelHere: "This chat",
+    panelHereNone: "Schedule something in this chat",
+    /** The same Agent's other tasks: those that open a new chat each time, or post into another one. */
+    panelOthers: (agent: string): string => `Other tasks of ${agent}`,
+    /** A task that posts into another chat whose title can't be read. */
+    targetOther: "Posts to another chat",
+    openChat: "Open the chat",
     panelNoMatch: "No matching scheduled tasks",
     /** The panel's "n of total" line while a search or a filter narrows the list. */
     panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
@@ -3955,8 +3960,6 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
-    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
