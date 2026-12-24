@@ -196,7 +196,8 @@ test("the button leads to an approval and never lies on its answers", async ({ p
   await expect(button).toBeVisible();
 
   // It comes below what the reader sees: the button stays, and goes there.
-  await say(page, sessionId, "Help me set up @theme");
+  // (The mock goes on writing paragraphs in this conversation, unless asked for a background command.)
+  await say(page, sessionId, "background server test");
   const answers = page.locator(`${PANE} [data-slot="confirmation-actions"]`);
   await expect(answers).toBeAttached({ timeout: 30_000 });
   await expect(answers).not.toBeInViewport();
