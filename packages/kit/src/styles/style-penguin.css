@@ -5626,6 +5626,11 @@
     align-items: center;
   }
 
+  /* Without an icon the title stands over the cards' own text. */
+  .pk-settings-hero:not(:has(> .pk-settings-hero-media)) {
+    column-gap: calc(var(--spacing) * 4);
+  }
+
   .pk-settings-hero > :not(.pk-settings-hero-media) {
     grid-column: 2;
   }
