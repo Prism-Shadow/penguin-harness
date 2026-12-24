@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+/**
+ * A code block that is still being written keeps its colours (use-highlighted-code.ts).
+ *
+ * Given a block with its colours,
+ * When more of it is written, before the worker has answered for the new text,
+ * Then every line it had keeps its coloured nodes, and only what is new is plain; also in a view
+ * that mounts again. The worker is asked for one text at a time, and for the new lines only.
+ */
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest"
+
+import { useHighlightedCode } from "../src/hooks/use-highlighted-code"
+
+type Token = { c: string; k?: string; f?: number }
+type Asked = { id: number; code: string; lang: string; from: number }
+
+const asked: Asked[] = []
+let answerTo: (message: { id: number; tokens: Token[][] }) => void = () => {}
+/** The worker's answer to the oldest question: every line red. */
+function answer() {
+  const { id, code, from } = asked.shift()!
+  const tokens = code.split("\n").slice(from).map((line) => (line === "" ? [] : [{ c: line, k: "red" }]))
+  answerTo({ id, tokens })
+}
+
+let root: Root | null = null
+let host: HTMLElement
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // The page makes one worker and keeps it.
+  vi.stubGlobal(
+    "Worker",
+    class {
+      set onmessage(listen: (event: { data: unknown }) => void) {
+        answerTo = (data) => listen({ data })
+      }
+      postMessage(message: Asked) {
+        asked.push(message)
+      }
+      terminate() {}
+    }
+  )
+})
+afterEach(async () => {
+  await leave()
+  asked.length = 0
+})
+afterAll(() => {
+  vi.unstubAllGlobals()
+})
+
+function Code({ code }: { code: string }) {
+  return useHighlightedCode(code, "ts").map((line, i) => <p key={i}>{line}</p>)
+}
+async function show(code: string) {
+  if (!root) {
+    host = document.body.appendChild(document.createElement("div"))
+    root = createRoot(host)
+  }
+  await act(async () => root!.render(<Code code={code} />))
+}
+async function leave() {
+  await act(async () => root?.unmount())
+  host?.remove()
+  root = null
+}
+const lines = () =>
+  [...host.querySelectorAll("p")].map((p) => [
+    [...p.querySelectorAll("span")].map((s) => s.textContent).join(""),
+    p.textContent,
+  ])
+
+it("the lines there keep their nodes and colours, and only what is new is plain", async () => {
+  await show("const a = 1\nconst b")
+  expect(lines()).toEqual([["", "const a = 1"], ["", "const b"]])
+  await act(async () => answer())
+  expect(lines()).toEqual([["const a = 1", "const a = 1"], ["const b", "const b"]])
+  const first = host.querySelector("span")
+
+  await show("const a = 1\nconst b = 2\nconst c")
+  expect(lines()).toEqual([
+    ["const a = 1", "const a = 1"],
+    ["const b", "const b = 2"],
+    ["", "const c"],
+  ])
+  expect(host.querySelector("span")).toBe(first)
+  expect(asked.map(({ from }) => from)).toEqual([1])
+
+  // More comes before the worker is done: it is not asked again, and its answer still counts.
+  await show("const a = 1\nconst b = 2\nconst c = 3\n\nlast")
+  expect(asked).toHaveLength(1)
+  await act(async () => answer())
+  expect(lines()).toEqual([
+    ["const a = 1", "const a = 1"],
+    ["const b = 2", "const b = 2"],
+    ["const c", "const c = 3"],
+    ["", ""],
+    ["", "last"],
+  ])
+  expect(asked.map(({ code }) => code)).toEqual(["const a = 1\nconst b = 2\nconst c = 3\n\nlast"])
+  await act(async () => answer())
+  expect(lines().map(([coloured]) => coloured)).toEqual(["const a = 1", "const b = 2", "const c = 3", "", "last"])
+  expect(host.querySelector("span")).toBe(first)
+})
+
+it("a view that mounts again starts with the colours its text had", async () => {
+  await show("let a\nlet b")
+  await act(async () => answer())
+  await leave()
+  await show("let a\nlet b\nlet c")
+  expect(lines()).toEqual([["let a", "let a"], ["let b", "let b"], ["", "let c"]])
+})
+
+it("a text that does not go on from the last one is plain until it has its own colours", async () => {
+  await show("let m\nlet b")
+  await act(async () => answer())
+  await show("let x\nlet b")
+  expect(lines()).toEqual([["", "let x"], ["", "let b"]])
+  await act(async () => answer())
+  expect(lines().map(([coloured]) => coloured)).toEqual(["let x", "let b"])
+})

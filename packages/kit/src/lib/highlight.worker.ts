@@ -1,4 +1,4 @@
-import type { HighlighterCore, ThemeRegistration } from "shiki/core"
+import type { GrammarState, HighlighterCore, ThemeRegistration } from "shiki/core"
 
 const workerTheme: ThemeRegistration = {
   name: "penguin",
@@ -136,9 +136,54 @@ const TIME_LIMIT_MS = 10_000
  */
 const LINE_LIMIT = 3000
 
-type Req = { id: number; code: string; lang: string }
+/** `from`: the lines before this one are coloured already, the answer starts there. */
+type Req = { id: number; code: string; lang: string; from?: number }
 type Tok = { c: string; k?: string; f?: number }
 type Res = { id: number; tokens?: Tok[][]; error?: string }
+
+/**
+ * Where the last few codes stood after their last whole line, so one that is still being written is
+ * read from there and not from its first line each time.
+ */
+interface Place {
+  lang: string
+  head: string
+  lines: number
+  state: GrammarState | undefined
+}
+const PLACES = 8
+let places: Place[] = []
+
+function tokenize(shiki: HighlighterCore, code: string, lang: string, from: number) {
+  const options = {
+    lang,
+    theme: "penguin",
+    tokenizeTimeLimit: TIME_LIMIT_MS,
+    tokenizeMaxLineLength: LINE_LIMIT,
+  }
+  if (lang === "ansi") {
+    return code.split("\n").slice(from).flatMap((line) => shiki.codeToTokens(line, options).tokens)
+  }
+  const place = places
+    .filter((p) => p.lang === lang && p.lines <= from && code.startsWith(p.head))
+    .sort((a, b) => b.lines - a.lines)[0]
+  const { head, lines, state } = place ?? { head: "", lines: 0, state: undefined }
+  const rest = code.slice(head.length)
+  const cut = rest.lastIndexOf("\n")
+  if (cut === -1) {
+    return shiki.codeToTokens(rest, { ...options, grammarState: state }).tokens.slice(from - lines)
+  }
+  const whole = shiki.codeToTokens(rest.slice(0, cut), { ...options, grammarState: state })
+  const next: Place = {
+    lang,
+    head: code.slice(0, head.length + cut + 1),
+    lines: lines + whole.tokens.length,
+    state: whole.grammarState,
+  }
+  places = [next, ...places.filter((p) => p !== place)].slice(0, PLACES)
+  const last = shiki.codeToTokens(rest.slice(cut + 1), { ...options, grammarState: next.state })
+  return [...whole.tokens, ...last.tokens].slice(from - lines)
+}
 
 const scope = globalThis as unknown as {
   onmessage: ((ev: MessageEvent<Req>) => void) | null
@@ -146,7 +191,7 @@ const scope = globalThis as unknown as {
 }
 
 scope.onmessage = (event) => {
-  const { id, code, lang } = event.data
+  const { id, code, lang, from = 0 } = event.data
   void (async () => {
     try {
       const shiki = await getHighlighter()
@@ -160,16 +205,7 @@ scope.onmessage = (event) => {
           await shiki.loadLanguage(loader)
         }
       }
-      const options = {
-        lang,
-        theme: "penguin",
-        tokenizeTimeLimit: TIME_LIMIT_MS,
-        tokenizeMaxLineLength: LINE_LIMIT,
-      }
-      const raw =
-        lang === "ansi"
-          ? code.split("\n").flatMap((line) => shiki.codeToTokens(line, options).tokens)
-          : shiki.codeToTokens(code, options).tokens
+      const raw = tokenize(shiki, code, lang, from)
       const tokens: Tok[][] = raw.map((line) =>
         line.map((tok) => {
           const out: Tok = { c: tok.content }

@@ -279,6 +279,35 @@ function setCachedHighlight(key: string, lines: React.ReactNode[]) {
   highlightedCache.set(key, lines)
 }
 
+/** A code and its coloured lines. */
+export interface ColouredCode {
+  lang: string
+  code: string
+  lines: React.ReactNode[]
+}
+
+const RECENT_LIMIT = 24
+// The newest coloured text of each block drawn lately, newest first. A block still being written
+// goes on from its own, also in a view that mounts again.
+const recent: ColouredCode[] = []
+
+/** The longest coloured text that `code` goes on from. */
+export function colouredStart(lang: string, code: string): ColouredCode | undefined {
+  let best: ColouredCode | undefined
+  for (const entry of recent) {
+    if (entry.lang !== lang || entry.code.length <= (best?.code.length ?? 0)) continue
+    if (code.startsWith(entry.code)) best = entry
+  }
+  return best
+}
+
+function noteColoured(entry: ColouredCode) {
+  const outgrown = colouredStart(entry.lang, entry.code)
+  if (outgrown) recent.splice(recent.indexOf(outgrown), 1)
+  recent.unshift(entry)
+  if (recent.length > RECENT_LIMIT) recent.pop()
+}
+
 function renderWorkerTokens(tokens: WorkerTok[][]): React.ReactNode[] {
   return tokens.map((line) =>
     line.map((token, index) => (
@@ -341,21 +370,28 @@ export async function highlightCodeOffThread(code: string, language: string): Pr
   const hit = getCachedHighlight(key)
   if (hit) return hit
 
+  // All but the last line of the text this one goes on from stay as they are: the worker answers
+  // only for what follows them.
+  const kept = colouredStart(lang, code)?.lines.slice(0, -1) ?? []
   const w = getWorker()
   if (w) {
     const tokens = await new Promise<WorkerTok[][] | null>((resolve) => {
       const id = nextWorkerId++
       pendingWorker.set(id, resolve)
-      w.postMessage({ id, code, lang })
+      w.postMessage({ id, code, lang, from: kept.length })
     })
     if (tokens) {
-      const lines = renderWorkerTokens(tokens)
+      const lines = kept.concat(renderWorkerTokens(tokens))
       setCachedHighlight(key, lines)
+      noteColoured({ lang, code, lines })
       return lines
     }
   }
 
   const lines = await highlightCode(code, lang)
-  if (lines) setCachedHighlight(key, lines)
+  if (lines) {
+    setCachedHighlight(key, lines)
+    noteColoured({ lang, code, lines })
+  }
   return lines
 }

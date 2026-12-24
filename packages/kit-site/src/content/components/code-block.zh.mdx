@@ -465,7 +465,7 @@ const complete = index < parts.length - 1
 const lines = useHighlightedCode(code, language)
 ```
 
-每行返回一个 React 节点；高亮完成之前是纯文本。
+每行返回一个 React 节点；高亮完成之前是纯文本。在末尾追加代码时，已高亮的行保持颜色。
 
 | 参数 | 类型 | 说明 |
 | ---------- | -------- | ------------------------------------------------------------ |
