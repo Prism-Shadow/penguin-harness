@@ -1056,11 +1056,14 @@ export function CalendarPage() {
                       <span className={`min-w-0 shrink truncate ${struck ? "" : "font-medium"}`}>
                         {e.name}
                       </span>
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {cadences.length === 0
-                          ? S.company.calendar.legendEmpty
-                          : `${shown.join(S.company.calendar.legendSeparator)}${rest > 0 ? ` +${rest}` : ""}`}
-                      </span>
+                      {/* Nobody is said to have no events before the events have come. */}
+                      {events !== null && (
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {cadences.length === 0
+                            ? S.company.calendar.legendEmpty
+                            : `${shown.join(S.company.calendar.legendSeparator)}${rest > 0 ? ` +${rest}` : ""}`}
+                        </span>
+                      )}
                     </Toggle>
                   }
                 />
