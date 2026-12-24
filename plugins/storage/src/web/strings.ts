@@ -7,6 +7,16 @@
  */
 import { defineStrings } from "@prismshadow/penguin-web-plugin";
 
+/** What became of the chats a delete was asked for (`RemoveOutcome`). */
+interface DeleteCounts {
+  deleted: number;
+  kept: number;
+  gone: number;
+  failed: number;
+  unsure: number;
+  left: number;
+}
+
 const zh = {
   /** Settings › Conversations & storage: the plugin's part of the page, and its reviews. */
   storage: {
@@ -15,6 +25,7 @@ const zh = {
     info: "数据占了多少空间，怎样腾出空间。",
     /** The words the page shares with the rest of the app. */
     cancel: "取消",
+    stop: "停止",
     delete: "删除",
     loading: "加载中…",
     /** A chat with no title yet, as the app names it everywhere. */
@@ -154,21 +165,27 @@ const zh = {
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
-      /** The toast after a delete: what went, what was kept because it was used again, what was gone already. */
-      outcome: (deleted: number, kept: number, gone: number, failed: number): string =>
+      /** While many go: the dialog's words, and how far it is. */
+      deletingTitle: (n: number): string => `正在删除 ${n} 个对话`,
+      deletingBody: "可以随时停止：删掉的无法恢复，还没轮到的会保留。离开这个页面也会继续删除。",
+      deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+      stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
+      /** The toast after a delete: what became of every chat asked about. */
+      outcome: (o: DeleteCounts): string =>
         [
-          deleted > 0 || kept + gone + failed === 0 ? `已删除 ${deleted} 个对话` : "",
-          kept > 0 ? `${kept} 个又有了新活动，已保留` : "",
-          gone > 0 ? `${gone} 个之前已被删除` : "",
-          failed > 0 ? `${failed} 个没能删除，还在` : "",
+          o.deleted > 0 || o.kept + o.gone + o.failed + o.unsure === 0
+            ? `已删除 ${o.deleted} 个对话`
+            : "",
+          o.kept > 0 ? `${o.kept} 个又有了新活动，已保留` : "",
+          o.gone > 0 ? `${o.gone} 个之前已被删除` : "",
+          o.failed > 0 ? `${o.failed} 个没能删除，还在` : "",
+          o.unsure > 0 ? `${o.unsure} 个没有等到回应，可能已经删掉` : "",
+          o.left > 0 ? `其余 ${o.left} 个没有动` : "",
         ]
           .filter((part) => part !== "")
           .join("。"),
-      /** The same, when a request failed on the way: what stopped the rest. */
-      stopped: (done: string, reason: string): string => `${done}。其余的没有删完：${reason}`,
-      /** The same, when the request broke off and nobody can say how far it came. */
-      brokeOff: (done: string | null, reason: string): string =>
-        `${done === null ? "" : `${done}。`}删除中断，有些对话可能已经删掉了：${reason}`,
+      /** The same, when a request failed on the way: what ended it. */
+      brokeOff: (said: string, reason: string): string => `${said}。中断的原因：${reason}`,
     },
   },
 
@@ -183,6 +200,7 @@ const en: typeof zh = {
     title: "Storage",
     info: "How much room the data takes, and how to make some.",
     cancel: "Cancel",
+    stop: "Stop",
     delete: "Delete",
     loading: "Loading…",
     untitledChat: "New chat",
@@ -318,25 +336,29 @@ const en: typeof zh = {
         n === 1
           ? `The chat will be deleted with its Trace, scratchpad and subagents, freeing about ${size}. This can't be undone.`
           : `These ${n} chats will be deleted with their Traces, scratchpads and subagents, freeing about ${size}. This can't be undone.`,
-      outcome: (deleted: number, kept: number, gone: number, failed: number): string =>
+      deletingTitle: (n: number): string => `Deleting ${n} chats`,
+      deletingBody:
+        "You can stop at any time: what is deleted can't be brought back, the rest stays. It goes on if you leave this page.",
+      deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
+      stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
+      outcome: (o: DeleteCounts): string =>
         [
-          deleted > 0 || kept + gone + failed === 0
-            ? deleted === 1
+          o.deleted > 0 || o.kept + o.gone + o.failed + o.unsure === 0
+            ? o.deleted === 1
               ? "Deleted 1 chat"
-              : `Deleted ${deleted} chats`
+              : `Deleted ${o.deleted} chats`
             : "",
-          kept > 0 ? `${kept} ${kept === 1 ? "was" : "were"} used again and kept` : "",
-          gone > 0 ? `${gone} ${gone === 1 ? "was" : "were"} deleted already` : "",
-          failed > 0
-            ? `${failed} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          o.kept > 0 ? `${o.kept} ${o.kept === 1 ? "was" : "were"} used again and kept` : "",
+          o.gone > 0 ? `${o.gone} ${o.gone === 1 ? "was" : "were"} deleted already` : "",
+          o.failed > 0
+            ? `${o.failed} could not be deleted and ${o.failed === 1 ? "is" : "are"} still there`
             : "",
+          o.unsure > 0 ? `No answer came for ${o.unsure} more, which may be gone` : "",
+          o.left > 0 ? `The other ${o.left} ${o.left === 1 ? "was" : "were"} left alone` : "",
         ]
           .filter((part) => part !== "")
           .join(". "),
-      stopped: (done: string, reason: string): string =>
-        `${done}. The rest did not finish: ${reason}`,
-      brokeOff: (done: string | null, reason: string): string =>
-        `${done === null ? "" : `${done}. `}Deleting broke off, and some of the chats may be gone: ${reason}`,
+      brokeOff: (said: string, reason: string): string => `${said}. What ended it: ${reason}`,
     },
   },
 

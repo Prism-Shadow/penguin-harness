@@ -11,8 +11,12 @@
  *   not running, and drops the rest.
  * - What a delete is asked about is fixed when it is asked (`ask`): the ids, their size and when the
  *   list was read. There is nothing to ask while a list is on its way or could not be read.
- * - Deleting sends exactly those ids, at most 500 per request (the route's cap), takes them off the
- *   list at once, then reads it again; it is busy until that has landed.
+ * - Deleting sends exactly those ids, a few at a time: each request is answered long before the
+ *   page would give up on it, `run` counts what is done, and `stop` ends it at the next request.
+ *   What was answered for leaves the list; what was not sent stays, still chosen. A request without
+ *   an answer ends the run, and what it named is no longer chosen: the server may be at it yet.
+ * - The run is the store's, not the page's: it goes on when the reader leaves, and `remove` ends
+ *   with the last answer, before the list is read again, so its message is never late.
  *
  * A vanilla store, so the dialog's behaviour runs in Node against the fetch fake.
  */
@@ -26,8 +30,11 @@ import type {
 import { ApiError, apiErrorText } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 
-/** Ids one batch request may name (the route's own cap). */
-const BATCH_MAX = 500;
+/**
+ * Ids one request names. The route takes 500, but a call unanswered for 20 s is given up on, and a
+ * chat with a large Trace can take the server a second or more.
+ */
+export const BATCH_MAX = 10;
 
 export interface SessionFilters {
   /** One Agent of one Project; null for every Agent. */
@@ -63,8 +70,17 @@ export interface SessionsState {
   error: string | null;
   /** The chosen Sessions, by id. */
   selected: ReadonlySet<string>;
-  /** A delete is on its way. */
-  busy: boolean;
+  /** What is, or was last, asked about. */
+  asked: AskedDelete | null;
+  /** The delete under way; null when none is. */
+  run: DeleteRun | null;
+}
+
+export interface DeleteRun {
+  /** How many of the ids asked about the server has answered for. */
+  done: number;
+  /** It ends with the request now on its way. */
+  stopping: boolean;
 }
 
 /** What the person is asked to delete, as it stood when they were asked. */
@@ -84,13 +100,12 @@ export interface RemoveOutcome {
   gone: number;
   /** Still there: the server could not delete them. */
   failed: number;
+  /** Sent without an answer coming back: they may be gone. */
+  unsure: number;
+  /** Never sent: stopped, or a request failed before their turn. */
+  left: number;
   /** Why the rest was not deleted, when a request failed. */
-  failure?: {
-    reason: string;
-    error: unknown;
-    /** The request broke off without a refusal: some of what it named may be gone. */
-    unsure: boolean;
-  };
+  failure?: { reason: string; error: unknown };
 }
 
 export interface SessionsStoreState extends SessionsState {
@@ -102,6 +117,8 @@ export interface SessionsStoreState extends SessionsState {
   ask: () => AskedDelete | null;
   /** Deletes those of `asked` that nobody used since they were listed. */
   remove: (asked: AskedDelete) => Promise<RemoveOutcome>;
+  /** Ends the delete under way once the request on its way is answered. */
+  stop: () => void;
   /** Drops the answers still on their way (the dialog is closing). */
   dispose: () => void;
 }
@@ -154,7 +171,8 @@ export function createSessionsStore() {
       loading: false,
       error: null,
       selected: new Set(),
-      busy: false,
+      asked: null,
+      run: null,
 
       load: read,
 
@@ -165,20 +183,30 @@ export function createSessionsStore() {
         const { list, loading, error } = get();
         const rows = chosenSessions(get());
         if (list === null || loading || error !== null || rows.length === 0) return null;
-        return {
+        const asked: AskedDelete = {
           ids: rows.map((row) => row.sessionId),
           bytes: rows.reduce((n, row) => n + sessionBytes(row), 0),
           until: list.asOf,
         };
+        set({ asked });
+        return asked;
       },
 
-      remove: async ({ ids, until }) => {
-        set({ busy: true });
-        const outcome: RemoveOutcome = { deleted: 0, kept: 0, gone: 0, failed: 0 };
-        const sent = new Set<string>();
-        try {
-          for (let i = 0; i < ids.length; i += BATCH_MAX) {
-            const part = ids.slice(i, i + BATCH_MAX);
+      remove: async (asked) => {
+        const { ids, until } = asked;
+        set({ asked, run: { done: 0, stopping: false } });
+        const outcome: RemoveOutcome = {
+          deleted: 0,
+          kept: 0,
+          gone: 0,
+          failed: 0,
+          unsure: 0,
+          left: 0,
+        };
+        let done = 0;
+        while (done < ids.length && get().run?.stopping !== true) {
+          const part = ids.slice(done, done + BATCH_MAX);
+          try {
             const answer = await api.deleteSessions({
               sessionIds: part,
               ...(until !== undefined ? { until } : {}),
@@ -187,28 +215,36 @@ export function createSessionsStore() {
             outcome.kept += answer.kept?.length ?? 0;
             outcome.gone += answer.missing.length;
             outcome.failed += answer.failed?.length ?? 0;
-            for (const id of part) sent.add(id);
+            done += part.length;
+            set({ run: { done, stopping: get().run?.stopping === true } });
+          } catch (err) {
+            const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
+            if (!refused) outcome.unsure = part.length;
+            outcome.failure = { reason: apiErrorText(err), error: err };
+            break;
           }
-          return outcome;
-        } catch (err) {
-          const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
-          return {
-            ...outcome,
-            failure: { reason: apiErrorText(err), error: err, unsure: !refused },
-          };
-        } finally {
-          // What was sent is off the list at once; the read below is the server's word on the rest,
-          // and brings back a chat that was kept, no longer chosen.
-          const list = get().list;
-          if (list !== null && sent.size > 0) {
-            set({
-              list: { ...list, sessions: list.sessions.filter((row) => !sent.has(row.sessionId)) },
-              selected: new Set([...get().selected].filter((id) => !sent.has(id))),
-            });
-          }
-          await read(get().filters);
-          set({ busy: false });
         }
+        outcome.left = ids.length - done - outcome.unsure;
+        // What was answered for is off the list at once; the read is the server's word on the rest,
+        // and brings back a chat that was kept, no longer chosen.
+        const answered = new Set(ids.slice(0, done));
+        const sent = new Set(ids.slice(0, done + outcome.unsure));
+        const { list, selected, filters } = get();
+        set({
+          run: null,
+          list: list && {
+            ...list,
+            sessions: list.sessions.filter((row) => !answered.has(row.sessionId)),
+          },
+          selected: new Set([...selected].filter((id) => !sent.has(id))),
+        });
+        void read(filters);
+        return outcome;
+      },
+
+      stop: () => {
+        const { run } = get();
+        if (run !== null) set({ run: { ...run, stopping: true } });
       },
 
       dispose: () => {

@@ -10,12 +10,14 @@
  *   anew each time it opens;
  * - nothing can be deleted from the change of a filter until its list has landed, so the question
  *   never changes under the reader's eyes;
- * - a chat pinned in the sidebar says so, and the one press over the list leaves it out.
+ * - a chat pinned in the sidebar says so, and the one press over the list leaves it out;
+ * - while many go, the dialog counts them and can stop; whoever leaves is told all the same, and
+ *   finds the count again on coming back.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import type { StorageSessionRow } from "../../src/types";
 import { formatSize } from "../../src/web/storage-format";
 import { StorageOldChatsReview } from "../../src/web/storage-sessions-dialog";
@@ -43,6 +45,7 @@ vi.mock("@prismshadow/penguin-ui", async (original) => ({
   ...(await original<typeof import("@prismshadow/penguin-ui")>()),
   toastSuccess: (text: string) => toasts.push(text),
   toastError: (text: string) => toasts.push(`error: ${text}`),
+  toastInfo: (text: string) => toasts.push(`info: ${text}`),
 }));
 
 const MB = 1024 ** 2;
@@ -65,6 +68,9 @@ function row(n: number, running = false): StorageSessionRow {
   };
 }
 
+const outcome = (counts: Partial<Parameters<typeof S.storage.chats.outcome>[0]>) =>
+  chats().outcome({ deleted: 0, kept: 0, gone: 0, failed: 0, unsure: 0, left: 0, ...counts });
+
 let fetch: FakeFetch;
 const AS_OF = "2026-10-05T12:00:00.000Z";
 /** Used since they were listed: the fake server keeps them. */
@@ -72,10 +78,13 @@ let usedAgain: string[] = [];
 /** The fake server cannot delete these. */
 let stuck: string[] = [];
 
+/** Each batch delete waits until the test lets one more through; null lets all through. */
+let turns: (() => void)[] | null = null;
+
 /** A later list request waits for this. */
 let held: Promise<void> | null = null;
 
-async function open(rows: StorageSessionRow[]) {
+async function open(rows: StorageSessionRow[], kept = new Map<string, unknown>()) {
   fetch = stubFetch(async (request) => {
     if (request.path === "/api/me/storage/sessions") {
       if (held !== null) await held;
@@ -88,6 +97,7 @@ async function open(rows: StorageSessionRow[]) {
       });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
+      if (turns !== null) await new Promise<void>((go) => turns!.push(go));
       const n = (request.body as { sessionIds: string[] }).sessionIds.length;
       return json({
         done: n - usedAgain.length - stuck.length,
@@ -98,6 +108,11 @@ async function open(rows: StorageSessionRow[]) {
     }
     return apiError(404, "not_found");
   });
+  await show(kept);
+}
+
+/** The page, on what an earlier visit to Settings kept. */
+async function show(kept: Map<string, unknown>) {
   await mount(
     h(
       LocaleProvider,
@@ -105,13 +120,26 @@ async function open(rows: StorageSessionRow[]) {
       h(StorageOldChatsReview, {
         openPage: () => undefined,
         openSubPage: () => undefined,
-        kept: new Map(),
+        kept,
         foot: (content) => content,
       }),
     ),
   );
   await waitFor(() => boxes().length > 0);
 }
+
+/** Every chat chosen, the count typed, and the delete pressed. */
+async function deleteAll(n: number) {
+  await click(button(chats().selectShown(n)));
+  await click(footButton());
+  await type(dialogs().at(-1)!.querySelector("input")!, String(n));
+  await click(inConfirm(chats().confirmDelete(n)));
+}
+/** Lets the request on its way be answered. */
+const answerOne = async () => {
+  await waitFor(() => turns!.length > 0);
+  await act(async () => turns!.shift()!());
+};
 
 const boxes = () => [...document.querySelectorAll<HTMLElement>('[role="checkbox"]')];
 const chosen = () => boxes().filter((b) => b.getAttribute("aria-checked") === "true").length;
@@ -125,6 +153,7 @@ const inConfirm = (label: string) =>
 afterEach(async () => {
   usedAgain = [];
   stuck = [];
+  turns = null;
   held = null;
   localStorage.clear();
   toasts.length = 0;
@@ -162,7 +191,7 @@ describe("clean up old chats", () => {
     await click(footButton());
     await click(inConfirm(chats().confirmDelete(3)));
     await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([chats().outcome(2, 1, 0, 0)]);
+    expect(toasts).toEqual([outcome({ deleted: 2, kept: 1 })]);
   });
 
   it("says how many went and how many stayed when some could not be deleted", async () => {
@@ -172,7 +201,7 @@ describe("clean up old chats", () => {
     await click(footButton());
     await click(inConfirm(chats().confirmDelete(3)));
     await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([`error: ${chats().outcome(2, 0, 0, 1)}`]);
+    expect(toasts).toEqual([`error: ${outcome({ deleted: 2, failed: 1 })}`]);
   });
 
   it("chooses all it shows in one press, and asks for the count above ten", async () => {
@@ -228,5 +257,45 @@ describe("clean up old chats", () => {
     expect(chosen()).toBe(3);
     await click(button(S.storage.deselectAllOf(chats().group)));
     expect(chosen()).toBe(0);
+  });
+
+  const many = Array.from({ length: 30 }, (_, i) => row(i + 1));
+
+  it("counts while many go, stops on request, and keeps the rest ticked", async () => {
+    await open(many);
+    turns = [];
+    await deleteAll(30);
+    const text = () => dialogs().at(-1)?.textContent ?? "";
+    expect(text()).toContain(chats().deletingTitle(30));
+    expect(text()).toContain(chats().deleting(0, 30));
+    await answerOne();
+    await waitFor(() => text().includes(chats().deleting(10, 30)));
+    await click(inConfirm(S.storage.stop));
+    expect(text()).toContain(chats().stopping(10, 30));
+    await answerOne();
+    await waitFor(() => toasts.length > 0);
+    expect(toasts).toEqual([`info: ${outcome({ deleted: 20, left: 10 })}`]);
+    expect(deletes()).toHaveLength(2);
+    expect(chosen()).toBe(10);
+    await waitFor(() => dialogs().length === 0);
+  });
+
+  it("goes on for a reader who left, counts again on coming back, and tells the end", async () => {
+    const kept = new Map<string, unknown>();
+    await open(many, kept);
+    turns = [];
+    await deleteAll(30);
+    await answerOne();
+    await unmountAll();
+    await show(kept);
+    await waitFor(() => dialogs().length > 0);
+    expect(dialogs().at(-1)!.textContent).toContain(chats().deleting(10, 30));
+    await unmountAll();
+    await answerOne();
+    // The list read after the delete never lands; the message does not wait for it.
+    held = new Promise(() => {});
+    await answerOne();
+    await waitFor(() => toasts.length > 0);
+    expect(toasts).toEqual([outcome({ deleted: 30 })]);
   });
 });
