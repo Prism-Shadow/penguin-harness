@@ -13,7 +13,6 @@ import {
   InsetGroupContent,
   InsetGroupLabel,
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
   ItemTitle,
@@ -187,7 +186,7 @@ export function List({
                   {items.map((ticket) => (
                     <div key={ticket.id} role="listitem">
                       <Item
-                        className="flex-nowrap rounded-none text-start hover:bg-muted"
+                        className="flex-nowrap text-start hover:bg-muted"
                         render={
                           <button
                             type="button"
@@ -202,14 +201,14 @@ export function List({
                           </ItemTitle>
                           <Differs ticket={ticket} copy={copy} />
                         </ItemContent>
-                        <ItemActions>
+                        <ItemContent>
                           <time
                             dateTime={ticket.updatedAt}
                             className="text-xs text-muted-foreground"
                           >
                             {when(ticket.updatedAt, language)}
                           </time>
-                        </ItemActions>
+                        </ItemContent>
                       </Item>
                     </div>
                   ))}

@@ -8,6 +8,7 @@
  * - And the person's words stand at the column's end, the answer at its start, and the box to go on
  *   is as wide as both and at the window's foot, at every width and at the largest text, with
  *   nothing wider than the window.
+ * - And on a phone a row keeps its title, its state and its time.
  * - And the page speaks the app's language, also when that changes while it is open.
  */
 import { test, expect } from "@playwright/test";
@@ -123,6 +124,21 @@ for (const textSize of ["m", "xl"]) {
     }
   });
 }
+
+test("on a phone a row keeps its title, its state and its time on the card", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { frame } = await open(page, QUESTIONS);
+  const line = frame.getByRole("button", { name: QUESTIONS[1].title });
+  await expect(line).toBeVisible({ timeout: 60_000 });
+  const card = await line.boundingBox();
+  for (const part of [QUESTIONS[1].title, "未能回答"]) {
+    const box = await line.getByText(part).boundingBox();
+    expect(box.width, part).toBeGreaterThan(40);
+    expect(box.x + box.width, part).toBeLessThan(card.x + card.width);
+  }
+  const time = await line.locator("time").boundingBox();
+  expect(time.x).toBeGreaterThan(card.x + card.width / 2);
+});
 
 test("the page speaks the app's language, also when it changes while the page is open", async ({
   page,

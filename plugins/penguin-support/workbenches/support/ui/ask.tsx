@@ -50,7 +50,7 @@ export function Ask({
         })}
       />
       <PageFrame contentClassName="min-h-full max-w-3xl">
-        <Empty>
+        <Empty className="px-0">
           <EmptyHeader className="max-w-none">
             <EmptyTitle className="text-2xl">{copy.ask}</EmptyTitle>
             <EmptyDescription>{copy.about}</EmptyDescription>
