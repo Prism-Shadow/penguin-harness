@@ -639,7 +639,7 @@ export const zh = {
     /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
     kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
-    saveFailed: "快捷键未能保存到账号",
+    saveFailed: "快捷键未能保存到账户",
   },
 
   /** Server-side terminal (the in-app dock and the standalone /terminal page). */
@@ -991,7 +991,7 @@ export const zh = {
     categories: {
       account: {
         title: "账户",
-        description: "头像、昵称和登录密码，跟随账号同步到所有设备。",
+        description: "头像、昵称和登录密码，跟随账户同步到所有设备。",
       },
       usage: {
         title: "用量与费用",
@@ -1015,15 +1015,15 @@ export const zh = {
       },
       keyboard: {
         title: "快捷键",
-        description: "每个命令的快捷键，跟随账号在所有设备上生效。",
+        description: "每个命令的快捷键，跟随账户在所有设备上生效。",
       },
       device: {
         title: "本机",
-        description: "只对这台电脑上的桌面应用生效，不随账号同步。",
+        description: "只对这台电脑上的桌面应用生效，不随账户同步。",
       },
       users: {
         title: "用户与组织",
-        description: "这台服务端上的账号，以及是否为所有人开放公司模式。",
+        description: "这台服务端上的账户，以及是否为所有人开放公司模式。",
       },
       sandbox: {
         title: "Agent 运行沙箱",
@@ -1098,7 +1098,7 @@ export const zh = {
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo: "按账号和平台分别保存。",
+    shortcutsInfo: "按账户和平台分别保存。",
     /** After it in a browser tab only. */
     shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
@@ -1346,7 +1346,7 @@ export const zh = {
     },
     background: {
       title: "背景图片",
-      info: "保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。",
+      info: "保存在你的账户里，换一个浏览器或在桌面应用登录也能看到。",
       /** What a picture may be: read while choosing, so it stays under the label. */
       formats: "PNG、JPEG 或 WebP，不超过 20 MB。",
       choose: "选择图片",
@@ -1494,11 +1494,11 @@ export const zh = {
       replaced: (name: string) => `已替换「${name}」。`,
       replaceTitle: (name: string) => `替换已安装的「${name}」？`,
       replaceBody: (name: string) =>
-        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账号都会换上这次导入的版本。`,
+        `替换已安装的「${name}」？服务端上已有同 id 的这个主题包，替换后，选用它的账户都会换上这次导入的版本。`,
       replace: "替换",
       removeTitle: (name: string) => `移除主题包「${name}」？`,
       removeBody: (name: string) =>
-        `移除主题包「${name}」？选用它的账号会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
+        `移除主题包「${name}」？选用它的账户会改用白领；之后再导入同一 id 的主题包，它们会自动换回。`,
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
@@ -1556,7 +1556,7 @@ export const zh = {
       },
       pick: "选一款字体，在这里看效果。",
       notes: {
-        size: (size: string) => `${size}，跟随账号，在别的设备登录也能用。`,
+        size: (size: string) => `${size}，跟随账户，在别的设备登录也能用。`,
         nameOnly: "只保存字体名。没装它的设备显示主题的字体。",
         hanNone: "没有中文字，中文仍用主题的字体。",
         hanSome: (all: number, missing: number) =>
@@ -2581,7 +2581,7 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
@@ -2595,7 +2595,7 @@ export const zh = {
     claimFailedTitle: "登录链接已失效",
     /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
-      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
+      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用用户名和密码登录，或向管理员索取新的登录链接。",
   },
 
   /**
@@ -2638,7 +2638,7 @@ export const zh = {
     /** The Account page's row: what the button beside it changes. */
     password: "密码",
     oldPassword: "当前密码",
-    oldPasswordHint: "当前账号登录所用的密码——先校验它，新密码才会生效",
+    oldPasswordHint: "当前账户登录所用的密码——先校验它，新密码才会生效",
     newPassword: "新密码",
     confirmPassword: "确认新密码",
     passwordMismatch: "两次输入的新密码不一致，请重新输入确认密码。",
@@ -2646,7 +2646,7 @@ export const zh = {
     oldPasswordRequired: "请输入当前密码。",
     newPasswordRequired: "请输入新密码。",
     confirmPasswordRequired: "请再输入一次新密码。",
-    initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
+    initialPasswordBanner: "当前账户正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },
 
@@ -2775,7 +2775,7 @@ export const zh = {
     deleteConfirm: "确认删除该 Project？项目目录将被递归删除，不可恢复。",
     deleteDefaultForbidden: "default_project 与 CLI 共用，不允许在 Web 端删除",
     deleteLastForbidden:
-      "这是当前账号最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
+      "这是当前账户最后一个 Project，删除后将无 Project 可用；请先创建新的 Project",
     noCredentialTitle: "尚未配置模型 credential",
     noCredentialBody: "当前 Project 的默认模型尚未配置 API key，发起对话前请先前往模型页配置。",
     noChatModels: "请为这个项目添加一个支持对话的模型，然后发送消息。",
