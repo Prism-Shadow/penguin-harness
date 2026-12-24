@@ -421,7 +421,8 @@ const foundFolder = (name: string): FoundPlace => ({
 const foundFile = ([file, code]: [string, CodePlace[]]): FoundPlace => ({
   source: `file:${file}`,
   kind: "file",
-  id: `engine/disk/${slug(file)}`,
+  // `.cache/` and `cache/` are two folders.
+  id: `engine/disk/${slug(file.replace(/^\./, "dot-"))}`,
   parent: "engine/disk",
   title: same(file.split("/").at(-1)!),
   line: { zh: firstSentence(file, 30), en: firstSentence(file, 80) },
