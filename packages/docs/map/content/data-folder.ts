@@ -83,6 +83,11 @@ export const dataFolder: MapNodeInput[] = [
     "<project>",
     t("指向 projects/ 的链接，给旧版本用。", "A link, for older versions."),
   ),
+  own(
+    "desktop-window",
+    "desktop-window.json",
+    t("桌面端窗口的位置和大小。", "Where the desktop window was."),
+  ),
   own("hmr", "hmr/", t("当前和以前的程序版本。", "This build and earlier ones.")),
   own("docs", "docs/", t("给 Agent 离线查的文档。", "The docs, for Agents to read offline.")),
   own("bin", "bin/", t("Agent 和终端用的 penguin 命令。", "penguin, for Agents and terminals.")),
