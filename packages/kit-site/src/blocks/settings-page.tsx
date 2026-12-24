@@ -1,30 +1,30 @@
 import * as React from "react"
-// The section nav is PenguinHarness's own sidebar: Kubai icons through NavIcon, destinations in colour and controls in line.
-import {
-  BellIcon,
-  BotIcon,
-  PaletteIcon,
-  TriangleAlertIcon,
-  UserIcon,
-} from "kubai-icons-react"
-import { NavIcon } from "../site/nav-icon"
+import { BellIcon, BotIcon, PaletteIcon, TriangleAlertIcon, UserIcon } from "kubai-icons-react"
+import { SidebarIcon } from "kubai-icons-react/line"
 
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  AppShellHeader,
   Button,
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
   Input,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFooter,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  PageFrame,
   RadioGroup,
   RadioGroupItem,
   Segmented,
@@ -34,21 +34,35 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
+  SettingsHero,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
   Switch,
-  cn,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
+
+import { NavIcon } from "../site/nav-icon"
 
 import { person, sessionModels } from "./demo-data"
 
 export const meta = {
   description: {
-    en: "Settings page with a section list",
-    zh: "带分区导航的设置页",
+    en: "Settings with one page for each purpose",
+    zh: "按用途分页的设置",
   },
   category: "settings",
-  height: 900,
+  height: 760,
   replaces: "PenguinHarness settings pages (SettingsSection, SettingRow)",
 } as const
 
@@ -63,10 +77,9 @@ const copy = {
       appearance: "Appearance",
       agents: "Agents",
       notifications: "Notifications",
-      danger: "Danger zone",
+      danger: "Reset",
     } as Record<SectionId, string>,
     name: "Display name",
-    appearanceLead: "Saved on this machine",
     nameHint: "Shown on chats you share and in review comments.",
     email: "Email",
     emailHint: "Where finished-run summaries are sent. Never shown to others.",
@@ -88,7 +101,13 @@ const copy = {
     notifyWaitHint: "Also plays a sound if the app is in the background.",
     notifyDigest: "Weekly usage digest",
     notifyDigestHint: "Tokens and spend per project, every Monday.",
+    undo: "Undo changes",
+    save: "Save",
+    open: "Show settings pages",
     reset: "Reset all settings",
+    resetAsk: "Reset all settings?",
+    resetWhat: "Every setting goes back to its default. Chats and files are kept.",
+    cancel: "Cancel",
     resetHint: "Chats and files are kept.",
     resetAction: "Reset settings",
   },
@@ -100,10 +119,9 @@ const copy = {
       appearance: "外观",
       agents: "Agent",
       notifications: "通知",
-      danger: "危险操作",
+      danger: "重置",
     } as Record<SectionId, string>,
     name: "显示名称",
-    appearanceLead: "只保存在本机上",
     nameHint: "显示在你分享的对话和评审评论里。",
     email: "邮箱",
     emailHint: "运行结束后的摘要会发到这里，不会展示给他人。",
@@ -125,7 +143,13 @@ const copy = {
     notifyWaitHint: "应用在后台时还会播放提示音。",
     notifyDigest: "每周用量摘要",
     notifyDigestHint: "每周一发送各 Project 的 Token 用量和花费。",
+    undo: "撤销更改",
+    save: "保存",
+    open: "显示设置页面",
     reset: "重置所有设置",
+    resetAsk: "重置所有设置？",
+    resetWhat: "每项设置都恢复为默认值。对话和文件都会保留。",
+    cancel: "取消",
     resetHint: "对话和文件都会保留。",
     resetAction: "重置设置",
   },
@@ -148,194 +172,238 @@ const languages = (system: string) => [
 
 const models = sessionModels.map((m) => ({ value: m.id, label: m.name }))
 
-function Section({ id, title, children }: { id: SectionId; title: string; children: React.ReactNode }) {
+type Profile = { name: string; email: string }
+
+export default function SettingsPage() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const [page, setPage] = React.useState<SectionId>("appearance")
+  // Kept here, so what is typed on a page is still there after a look at another one.
+  const [saved, setSaved] = React.useState<Profile>({ name: person.name, email: person.email })
+  const [draft, setDraft] = React.useState(saved)
+
   return (
-    <section id={`settings-${id}`} aria-label={title} className="scroll-mt-6">
-      {children}
-    </section>
+    <SidebarProvider>
+      <Sidebar>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>{t.title}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu aria-label={t.nav}>
+                {(Object.keys(t.sections) as SectionId[]).map((id) => (
+                  <SidebarMenuItem key={id}>
+                    <SidebarMenuButton
+                      isActive={id === page}
+                      aria-current={id === page ? "page" : undefined}
+                      onClick={() => setPage(id)}
+                    >
+                      <NavIcon icon={icons[id]} />
+                      <span>{t.sections[id]}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+      </Sidebar>
+      <SidebarInset>
+        <AppShellHeader className="md:hidden">
+          <SidebarTrigger aria-label={t.open}>
+            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+          </SidebarTrigger>
+        </AppShellHeader>
+        <PageFrame className="flex flex-col gap-6">
+          <SettingsHero>
+            <SettingsHeroMedia>
+              <NavIcon icon={icons[page]} className="size-10" />
+            </SettingsHeroMedia>
+            <SettingsHeroTitle>{t.sections[page]}</SettingsHeroTitle>
+          </SettingsHero>
+          {page === "profile" ? (
+            <ProfilePage draft={draft} onChange={setDraft} saved={saved} onSave={() => setSaved(draft)} />
+          ) : page === "appearance" ? (
+            <AppearancePage />
+          ) : page === "agents" ? (
+            <AgentsPage />
+          ) : page === "notifications" ? (
+            <NotificationsPage />
+          ) : (
+            <ResetPage />
+          )}
+        </PageFrame>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }
 
-export default function SettingsPage() {
-  const lang = useKitLocale() === "zh" ? "zh" : "en"
-  const t = copy[lang]
-  const [active, setActive] = React.useState<SectionId>("profile")
-  const ids = Object.keys(t.sections) as SectionId[]
-  const languageItems = languages(t.themes.system)
-
+/** One setting: what it is, one line about it, and its control at the end. */
+function Row({ id, title, hint, children }: { id: string; title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight">{t.title}</h1>
-      </header>
-      <Separator />
-      <div className="flex flex-col gap-6 lg:flex-row lg:gap-10">
-        <nav aria-label={t.nav} className="shrink-0 lg:w-48">
-          <ul className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:scroll-fade-none">
-            {ids.map((id) => {
-              const Icon = icons[id]
-              return (
-                <li key={id} className="shrink-0">
-                  <a
-                    href={`#settings-${id}`}
-                    aria-current={id === active ? "true" : undefined}
-                    onClick={() => setActive(id)}
-                    className={cn(
-                      "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
-                      "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                      id === active
-                        ? "bg-accent text-foreground font-medium"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    )}
-                  >
-                    <NavIcon icon={Icon} />
-                    {t.sections[id]}
-                  </a>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
+    <Item>
+      <ItemContent>
+        <ItemTitle id={id}>{title}</ItemTitle>
+        {hint ? <ItemDescription>{hint}</ItemDescription> : null}
+      </ItemContent>
+      <ItemActions>{children}</ItemActions>
+    </Item>
+  )
+}
 
-        <div className="flex max-w-xl min-w-0 flex-1 flex-col gap-10">
-          <Section id="profile" title={t.sections.profile}>
-            <FieldSet>
-              <FieldLegend>{t.sections.profile}</FieldLegend>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="sp-name">{t.name}</FieldLabel>
-                  <Input id="sp-name" defaultValue={person.name} />
-                  <FieldDescription>{t.nameHint}</FieldDescription>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="sp-email">{t.email}</FieldLabel>
-                  <Input id="sp-email" type="email" defaultValue={person.email} />
-                  <FieldDescription>{t.emailHint}</FieldDescription>
-                </Field>
-              </FieldGroup>
-            </FieldSet>
-          </Section>
+function Choice({ labelledBy, items, defaultValue }: { labelledBy: string; items: { value: string; label: string }[]; defaultValue: string }) {
+  return (
+    <Select items={items} defaultValue={defaultValue}>
+      <SelectTrigger variant="plain" aria-labelledby={labelledBy}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
 
-          <FieldSeparator />
+/** Text is saved with a button, which shows once something changed. */
+function ProfilePage({
+  draft,
+  saved,
+  onChange,
+  onSave,
+}: {
+  draft: Profile
+  saved: Profile
+  onChange: (profile: Profile) => void
+  onSave: () => void
+}) {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const changed = draft.name !== saved.name || draft.email !== saved.email
+  return (
+    <InsetGroup>
+      <InsetGroupContent>
+        <Row id="profile-name" title={t.name} hint={t.nameHint}>
+          <Input aria-labelledby="profile-name" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} />
+        </Row>
+        <Row id="profile-email" title={t.email} hint={t.emailHint}>
+          <Input
+            type="email"
+            aria-labelledby="profile-email"
+            value={draft.email}
+            onChange={(e) => onChange({ ...draft, email: e.target.value })}
+          />
+        </Row>
+        <InsetGroupFooter open={changed}>
+          <Button variant="outline" size="sm" onClick={() => onChange(saved)}>
+            {t.undo}
+          </Button>
+          <Button size="sm" onClick={onSave}>
+            {t.save}
+          </Button>
+        </InsetGroupFooter>
+      </InsetGroupContent>
+    </InsetGroup>
+  )
+}
 
-          <Section id="appearance" title={t.sections.appearance}>
-            <FieldSet>
-              <FieldLegend>{t.sections.appearance}</FieldLegend>
-              <FieldDescription>{t.appearanceLead}</FieldDescription>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel id="sp-theme-label">{t.theme}</FieldLabel>
-                  <Segmented defaultValue="system" aria-labelledby="sp-theme-label" className="w-full sm:w-80">
-                    <SegmentedItem value="light">{t.themes.light}</SegmentedItem>
-                    <SegmentedItem value="dark">{t.themes.dark}</SegmentedItem>
-                    <SegmentedItem value="system">{t.themes.system}</SegmentedItem>
-                  </Segmented>
-                </Field>
-                <Field>
-                  <FieldLabel>{t.language}</FieldLabel>
-                  <Select items={languageItems} defaultValue="system">
-                    <SelectTrigger className="w-full sm:w-56" aria-label={t.language}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {languageItems.map((l) => (
-                        <SelectItem key={l.value} value={l.value}>
-                          {l.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="sp-density">{t.density}</FieldLabel>
-                  </FieldContent>
-                  <Switch id="sp-density" />
-                </Field>
-              </FieldGroup>
-            </FieldSet>
-          </Section>
+/** A switch or a choice is saved at once. */
+function AppearancePage() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <InsetGroup>
+      <InsetGroupContent>
+        <Row id="appearance-theme" title={t.theme}>
+          <Segmented defaultValue="system" aria-labelledby="appearance-theme">
+            <SegmentedItem value="light">{t.themes.light}</SegmentedItem>
+            <SegmentedItem value="dark">{t.themes.dark}</SegmentedItem>
+            <SegmentedItem value="system">{t.themes.system}</SegmentedItem>
+          </Segmented>
+        </Row>
+        <Row id="appearance-language" title={t.language}>
+          <Choice labelledBy="appearance-language" items={languages(t.themes.system)} defaultValue="system" />
+        </Row>
+        <Row id="appearance-density" title={t.density}>
+          <Switch aria-labelledby="appearance-density" />
+        </Row>
+      </InsetGroupContent>
+    </InsetGroup>
+  )
+}
 
-          <FieldSeparator />
+function AgentsPage() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <>
+      <InsetGroup>
+        <InsetGroupContent>
+          <Row id="agents-model" title={t.model} hint={t.modelHint}>
+            <Choice labelledBy="agents-model" items={models} defaultValue="opus" />
+          </Row>
+        </InsetGroupContent>
+      </InsetGroup>
+      <InsetGroup>
+        <InsetGroupLabel id="agents-approvals">{t.approvals}</InsetGroupLabel>
+        <RadioGroup defaultValue="edits" aria-labelledby="agents-approvals">
+          <InsetGroupContent>
+            {t.approvalModes.map((mode) => (
+              <Item key={mode.value} render={<label />}>
+                <ItemContent>
+                  <ItemTitle>{mode.label}</ItemTitle>
+                  <ItemDescription>{mode.hint}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <RadioGroupItem value={mode.value} />
+                </ItemActions>
+              </Item>
+            ))}
+          </InsetGroupContent>
+        </RadioGroup>
+      </InsetGroup>
+    </>
+  )
+}
 
-          <Section id="agents" title={t.sections.agents}>
-            <FieldSet>
-              <FieldLegend>{t.sections.agents}</FieldLegend>
-              <FieldGroup>
-                <Field>
-                  <FieldLabel>{t.model}</FieldLabel>
-                  <Select items={models} defaultValue="opus">
-                    <SelectTrigger className="w-full sm:w-56" aria-label={t.model}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {models.map((m) => (
-                        <SelectItem key={m.value} value={m.value}>
-                          {m.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FieldDescription>{t.modelHint}</FieldDescription>
-                </Field>
-                <FieldSet>
-                  <FieldLegend variant="label">{t.approvals}</FieldLegend>
-                  <RadioGroup defaultValue="edits">
-                    {t.approvalModes.map((m) => (
-                      <FieldLabel key={m.value} htmlFor={`sp-approve-${m.value}`}>
-                        <Field orientation="horizontal">
-                          <FieldContent>
-                            <span className="font-medium">{m.label}</span>
-                            <FieldDescription>{m.hint}</FieldDescription>
-                          </FieldContent>
-                          <RadioGroupItem value={m.value} id={`sp-approve-${m.value}`} />
-                        </Field>
-                      </FieldLabel>
-                    ))}
-                  </RadioGroup>
-                </FieldSet>
-              </FieldGroup>
-            </FieldSet>
-          </Section>
+function NotificationsPage() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <InsetGroup>
+      <InsetGroupContent>
+        <Row id="notify-done" title={t.notifyDone} hint={t.notifyDoneHint}>
+          <Switch defaultChecked aria-labelledby="notify-done" />
+        </Row>
+        <Row id="notify-wait" title={t.notifyWait} hint={t.notifyWaitHint}>
+          <Switch defaultChecked aria-labelledby="notify-wait" />
+        </Row>
+        <Row id="notify-digest" title={t.notifyDigest} hint={t.notifyDigestHint}>
+          <Switch aria-labelledby="notify-digest" />
+        </Row>
+      </InsetGroupContent>
+    </InsetGroup>
+  )
+}
 
-          <FieldSeparator />
-
-          <Section id="notifications" title={t.sections.notifications}>
-            <FieldSet>
-              <FieldLegend>{t.sections.notifications}</FieldLegend>
-              <FieldGroup>
-                {(
-                  [
-                    ["done", t.notifyDone, t.notifyDoneHint, true],
-                    ["wait", t.notifyWait, t.notifyWaitHint, true],
-                    ["digest", t.notifyDigest, t.notifyDigestHint, false],
-                  ] as const
-                ).map(([key, label, hint, on]) => (
-                  <Field key={key} orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor={`sp-notify-${key}`}>{label}</FieldLabel>
-                      <FieldDescription>{hint}</FieldDescription>
-                    </FieldContent>
-                    <Switch id={`sp-notify-${key}`} defaultChecked={on} />
-                  </Field>
-                ))}
-              </FieldGroup>
-            </FieldSet>
-          </Section>
-
-          <Section id="danger" title={t.sections.danger}>
-            <Card>
-              <CardHeader>
-                <CardTitle>{t.reset}</CardTitle>
-                <CardDescription>{t.resetHint}</CardDescription>
-                <CardAction>
-                  <Button variant="destructive">{t.resetAction}</Button>
-                </CardAction>
-              </CardHeader>
-            </Card>
-          </Section>
-        </div>
-      </div>
-    </main>
+function ResetPage() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <InsetGroup>
+      <InsetGroupContent>
+        <Row id="reset" title={t.reset} hint={t.resetHint}>
+          <AlertDialog>
+            <AlertDialogTrigger render={<Button variant="destructive" />}>{t.resetAction}</AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t.resetAsk}</AlertDialogTitle>
+                <AlertDialogDescription>{t.resetWhat}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive">{t.resetAction}</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </Row>
+      </InsetGroupContent>
+    </InsetGroup>
   )
 }

@@ -7,12 +7,10 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -85,8 +83,7 @@ export function MessageScrollerAnchoring() {
   const [count, setCount] = React.useState(SEED)
   const messages = script.slice(0, count)
   const nextMessage = script[count]
-  // Going back to the first turns swaps the transcript: the shorter one fades in where the longer
-  // one was (DESIGN.md §Motion), instead of the sent turns vanishing.
+  // A reset starts over: the new transcript fades in where the old one was.
   const [round, setRound] = React.useState(0)
   const reset = () => {
     if (count === SEED) return
@@ -97,80 +94,80 @@ export function MessageScrollerAnchoring() {
   useSwapAnimation(contentRef, round)
 
   return (
-    <div className="relative flex w-full flex-col gap-4">
-      <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-        <CardHeader className="border-b">
-          <CardTitle>Anchoring turns</CardTitle>
-          <CardAction>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Reset anchored turns"
-              disabled={count === SEED}
-              onClick={reset}
-            >
-              <RotateCwIcon />
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
-          {messages.length === 0 ? (
-            <Empty className="h-full">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <MessageCircleDashedIcon />
-                </EmptyMedia>
-                <EmptyTitle>No messages yet</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <MessageScrollerProvider>
-              <MessageScroller>
-                <MessageScrollerViewport aria-label="Messages, anchoring example">
-                  <MessageScrollerContent className="gap-4 p-(--card-spacing)">
-                    {messages.map((message) => (
-                      <ChatRow
-                        key={message.id}
-                        message={message}
-                        scrollAnchor={message.role === anchorRole}
-                      />
-                    ))}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            </MessageScrollerProvider>
-          )}
-        </CardContent>
-        <CardFooter>
-          <ToggleGroup
-            aria-label="Scroll anchor role"
-            value={[anchorRole]}
-            onValueChange={(value) => {
-              const next = value[0]
-              if (next === "user" || next === "assistant") {
-                setAnchorRole(next)
-                reset()
-              }
-            }}
-          >
-            <ToggleGroupItem value="user">User</ToggleGroupItem>
-            <ToggleGroupItem value="assistant">Agent</ToggleGroupItem>
-          </ToggleGroup>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Anchoring turns</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
           <Button
             type="button"
-            size="icon"
-            className="ml-auto"
-            aria-label="Send message"
-            disabled={!nextMessage}
-            onClick={() => setCount((value) => Math.min(script.length, value + 1))}
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Reset anchored turns"
+            disabled={count === SEED}
+            onClick={reset}
           >
-            <ArrowUpIcon />
+            <RotateCwIcon />
           </Button>
-        </CardFooter>
-      </Card>
-    </div>
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div ref={contentRef} className="min-h-0 flex-1">
+        {messages.length === 0 ? (
+          <Empty className="h-full">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageCircleDashedIcon />
+              </EmptyMedia>
+              <EmptyTitle>No messages yet</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <MessageScrollerProvider>
+            <MessageScroller>
+              <MessageScrollerViewport aria-label="Messages, anchoring example">
+                <MessageScrollerContent className="gap-4 p-4">
+                  {messages.map((message) => (
+                    <ChatRow
+                      key={message.id}
+                      message={message}
+                      scrollAnchor={message.role === anchorRole}
+                    />
+                  ))}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
+        )}
+      </div>
+      <div className="flex items-center gap-2 p-4">
+        <ToggleGroup
+          aria-label="Scroll anchor role"
+          value={[anchorRole]}
+          onValueChange={(value) => {
+            const next = value[0]
+            if (next === "user" || next === "assistant") {
+              setAnchorRole(next)
+              reset()
+            }
+          }}
+        >
+          <ToggleGroupItem value="user">User</ToggleGroupItem>
+          <ToggleGroupItem value="assistant">Agent</ToggleGroupItem>
+        </ToggleGroup>
+        <Button
+          type="button"
+          size="icon"
+          className="ml-auto"
+          aria-label="Send message"
+          disabled={!nextMessage}
+          onClick={() => setCount((value) => Math.min(script.length, value + 1))}
+        >
+          <ArrowUpIcon />
+        </Button>
+      </div>
+    </>
   )
 }
 

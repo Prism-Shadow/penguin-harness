@@ -46,9 +46,9 @@ export declare function PlusIcon(props: { size?: number }): ReactElement;
 export declare function XIcon(props: { size?: number }): ReactElement;
 `,
   "kit-classes/theme.css":
-    "@theme default { --spacing: 0.25rem; --breakpoint-md: 48rem; --container-3xl: 48rem; }",
+    "@theme default { --spacing: 0.25rem; --breakpoint-sm: 40rem; --breakpoint-md: 48rem; --breakpoint-2xl: 96rem; --container-3xl: 48rem; }",
   "kit-classes/kit.css": "@theme inline { --color-quiet: var(--quiet); }",
-  "kit-classes/candidates.json": JSON.stringify(["flex"]),
+  "kit-classes/candidates.json": JSON.stringify(["flex", "sm:w-full"]),
   "kit-classes/icons.json": JSON.stringify({
     names: { PlusIcon: "plus", XIcon: "x" },
     drawings: { plus: { name: "plus", node: [] }, x: { name: "x", node: [] } },
@@ -65,6 +65,11 @@ const KIT_MANIFEST = {
     "react-dom/client": "page-root.js",
   },
   parts: { Card: "kit-parts/core.js", Chart: "kit-parts/chart.js" },
+  needs: {
+    "kit-parts/core.js": ["kit-chunks/chunk-ABCD1234.js"],
+    "kit-parts/chart.js": ["kit-chunks/chunk-ABCD1234.js", "kit-chunks/chunk-FFFF0000.js"],
+    "page-root.js": ["kit-chunks/chunk-ABCD1234.js"],
+  },
   icons: "kit-parts/make-icon.js",
   stylesheet: "penguin-kit.css",
   types: "kit-types",

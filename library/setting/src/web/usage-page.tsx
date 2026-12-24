@@ -1,12 +1,12 @@
 /**
  * Settings › Usage & costs: the currency prices are shown in (an account preference, applied at
- * once; amounts are always stored in US dollars), and the way to the Cost Center, where the usage
- * itself is. "Follow language" is the choice of who never made one: each device then shows the
- * currency of its own interface language.
+ * once; amounts are always stored in US dollars). "Follow language" is the choice of who never made
+ * one: each device then shows the currency of its own interface language. The usage itself stands
+ * under it, the Cost Center's own overview, which its module contributes (`SettingsModule.sections`).
  */
 import { S, useTheme, type CurrencyPref } from "@prismshadow/penguin-web/internal";
-import { ChartBarIcon, CoinsIcon } from "kubai-icons-react/line";
-import { SettingsCard, SettingsLinkRow, SettingsSelectRow } from "./settings-kit";
+import { CoinsIcon } from "kubai-icons-react/line";
+import { SettingsCard, SettingsSelectRow } from "./settings-kit";
 
 export function UsagePage() {
   const { currencyPref, setCurrency } = useTheme();
@@ -24,14 +24,6 @@ export function UsagePage() {
           { value: "language", label: S.settings.currencyFollowLanguage },
         ]}
         onChange={setCurrency}
-      />
-      <SettingsLinkRow
-        anchor="cost-center"
-        icon={ChartBarIcon}
-        label={S.nav.usage}
-        description={S.settingsPage.hints.costCenter}
-        action={S.settingsPage.open}
-        to="/usage"
       />
     </SettingsCard>
   );

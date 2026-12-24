@@ -20,7 +20,7 @@ const sessions = [
 
 export function ScrollAreaFade() {
   return (
-    <ScrollArea className="h-64 w-56 rounded-xl border *:data-[slot=scroll-area-viewport]:scroll-fade">
+    <ScrollArea fade className="h-64 w-56">
       <ul className="flex flex-col p-1.5 text-sm">
         {sessions.map((s) => (
           <li key={s} className="rounded-md px-2.5 py-1.5">

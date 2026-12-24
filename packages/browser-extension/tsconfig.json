@@ -2,6 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@prismshadow/penguin-kit": ["../kit/node_modules/.cache/penguin-kit-types/src/index.d.ts"],
+      "lucide-react": ["./node_modules/lucide-react/dist/lucide-react.d.ts"]
+    },
     "types": ["chrome"],
     "declaration": false,
     "sourceMap": false

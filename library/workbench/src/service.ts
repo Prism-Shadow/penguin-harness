@@ -1265,13 +1265,14 @@ export class WorkbenchService implements Workbenches {
     if (manifest === undefined) return null;
     const { imports, stylesheet, kit } = manifest;
     if (links === null || kit === undefined) {
-      return { imports, stylesheets: [stylesheet], classes: null };
+      return { imports, stylesheets: [stylesheet], classes: null, preload: [] };
     }
-    const { ui } = JSON.parse(await fs.promises.readFile(links, "utf8")) as PageLinks;
+    const { ui, files } = JSON.parse(await fs.promises.readFile(links, "utf8")) as PageLinks;
     return {
       imports: { ...imports, ...kit.imports, ...partSpecifiers(kit) },
       stylesheets: ui ? [stylesheet, kit.stylesheet] : [kit.stylesheet],
       classes: PAGE_CLASSES_FILE,
+      preload: [...new Set(files.flatMap((file) => [file, ...(kit.needs[file] ?? [])]))],
     };
   }
 

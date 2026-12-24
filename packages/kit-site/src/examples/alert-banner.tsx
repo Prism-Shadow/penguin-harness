@@ -14,7 +14,7 @@ export default function AlertBannerDemo() {
   const banner = React.useRef<HTMLDivElement>(null)
   const shown = usePresence(banner, open, { height: true })
   return (
-    <div className="bg-background w-full max-w-2xl overflow-hidden rounded-xl border">
+    <>
       {shown ? (
         <div ref={banner}>
           <AlertBanner variant="warning">
@@ -44,6 +44,6 @@ export default function AlertBannerDemo() {
         </AlertAction>
       </AlertBanner>
       <div className="text-muted-foreground flex h-40 items-center justify-center text-sm">Page content</div>
-    </div>
+    </>
   )
 }
