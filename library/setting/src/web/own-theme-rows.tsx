@@ -35,7 +35,7 @@ import {
   type ThemeEntry,
 } from "@prismshadow/penguin-web/internal";
 import { CopyIcon, DownloadIcon, Trash2Icon } from "lucide-react";
-import { ImportIcon, PaletteIcon } from "kubai-icons-react/line";
+import { PaletteIcon, UploadIcon } from "kubai-icons-react/line";
 import type { LookSetters } from "./lib/appearance-look";
 import { copyNameFor, newThemeId, wearOwnTheme } from "./lib/own-theme-names";
 import { PlusTile } from "./picture-choice";
@@ -139,7 +139,7 @@ function ImportItem() {
   const { open } = useFileUpload();
   return (
     <DropdownMenuItem onClick={open}>
-      <ImportIcon />
+      <UploadIcon />
       {S.settings.customize.importTheme}
     </DropdownMenuItem>
   );

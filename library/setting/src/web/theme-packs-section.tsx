@@ -50,7 +50,7 @@ import {
   type ThemeEntry,
 } from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog, IconAction, SettingsCard, SettingsRow } from "./settings-kit";
-import { ImportIcon } from "kubai-icons-react/line";
+import { UploadIcon } from "kubai-icons-react/line";
 
 /** The server's own cap on an uploaded pack (PRFC-0026): a bigger file is refused before it goes. */
 const MAX_PACK_BYTES = 16 * 1024 * 1024;
@@ -271,7 +271,7 @@ export function ThemePacksSection() {
           {card}
           <SettingsCard>
             <SettingsRow
-              icon={ImportIcon}
+              icon={UploadIcon}
               label={T.importTitle}
               description={T.importHint}
               error={refused ?? undefined}
