@@ -26,6 +26,7 @@ import type {
 import {
   Badge,
   Button,
+  ConfirmDialog,
   InsetGroup,
   InsetGroupContent,
   InsetGroupFootnote,
@@ -45,7 +46,7 @@ import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
 import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
-import { ConfirmDialog, RowIcon, SettingRow, SwitchRow } from "./browser-kit";
+import { RowIcon, SettingRow, SwitchRow } from "./browser-kit";
 
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
@@ -75,7 +76,9 @@ export function RevokeConfirm({
   return (
     <ConfirmDialog
       open={record !== null}
+      variant="destructive"
       title={S.browserSettings.revokeTitle}
+      description={record !== null ? S.browserSettings.revokeBody(record.name) : ""}
       onClose={onClose}
       onConfirm={() => {
         if (record === null) return;
@@ -85,10 +88,7 @@ export function RevokeConfirm({
         });
       }}
       confirmLabel={S.browserSettings.revoke}
-      cancelLabel={S.common.cancel}
-    >
-      {record !== null ? S.browserSettings.revokeBody(record.name) : ""}
-    </ConfirmDialog>
+    />
   );
 }
 

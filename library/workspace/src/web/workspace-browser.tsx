@@ -53,8 +53,8 @@
  * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
  * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
- * (the kit's `FileUploadOverlay`), the file menus' entries (`fileMenu`) and the dialogs (`ConfirmDialog`,
- * `FormDialog`).
+ * (the kit's `FileUploadOverlay`), the file menus' entries (`fileMenu`) and the dialogs (the kit's
+ * `ConfirmDialog`, `FormDialog`).
  */
 import {
   startTransition,
@@ -72,6 +72,7 @@ import {
 
 import {
   Button,
+  ConfirmDialog,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
@@ -217,7 +218,7 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
-import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
+import { FormDialog } from "./files/form-dialog";
 import {
   fileMenu,
   newMenu,
@@ -3198,7 +3199,6 @@ export function WorkspaceBrowser({
           title={S.files.overwriteTitle}
           description={S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
           confirmLabel={S.files.upload}
-          cancelLabel={S.common.cancel}
           onClose={() => setPendingUpload(null)}
           onConfirm={() => {
             if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
@@ -3291,10 +3291,9 @@ export function WorkspaceBrowser({
           title={S.files.deleteTitle}
           description={S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
           confirmLabel={S.common.delete}
-          cancelLabel={S.common.cancel}
           confirmDisabled={removeTarget?.version == null}
           busy={fileActionBusy}
-          destructive
+          variant="destructive"
           onClose={() => setRemoveTarget(null)}
           onConfirm={() => void applyDelete()}
         >
@@ -3307,7 +3306,6 @@ export function WorkspaceBrowser({
           title={S.files.conflictTitle}
           description={S.files.conflictBody(conflict?.name ?? "")}
           confirmLabel={S.files.overwriteAnyway}
-          cancelLabel={S.common.cancel}
           onClose={() => setConflict(null)}
           onConfirm={() => void save({ overwrite: true })}
         />
@@ -3318,8 +3316,7 @@ export function WorkspaceBrowser({
           title={S.files.discardTitle}
           description={S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
           confirmLabel={S.files.discard}
-          cancelLabel={S.common.cancel}
-          destructive
+          variant="destructive"
           onClose={() => {
             discardPrompt?.resolve(false);
             setDiscardPrompt(null);

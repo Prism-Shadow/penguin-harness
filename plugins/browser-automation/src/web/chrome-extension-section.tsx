@@ -14,6 +14,7 @@ import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
 import {
   Alert,
   AlertDescription,
+  ConfirmDialog,
   InsetGroup,
   InsetGroupContent,
   InsetGroupLabel,
@@ -22,7 +23,7 @@ import { PuzzleIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { S } from "./strings";
 import { failureNode, toastApiError } from "@prismshadow/penguin-web-plugin";
-import { ConfirmDialog, SwitchRow } from "./browser-kit";
+import { SwitchRow } from "./browser-kit";
 import { ExtensionsOnConfirm } from "./chrome-confirm";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
@@ -47,7 +48,9 @@ export function ExtensionsOffConfirm({
   return (
     <ConfirmDialog
       open={open}
+      variant="destructive"
       title={S.browserSettings.offTitle}
+      description={S.browserSettings.offBody}
       onClose={onClose}
       onConfirm={() => {
         onClose();
@@ -58,10 +61,7 @@ export function ExtensionsOffConfirm({
         );
       }}
       confirmLabel={S.browserSettings.off}
-      cancelLabel={S.common.cancel}
-    >
-      {S.browserSettings.offBody}
-    </ConfirmDialog>
+    />
   );
 }
 
