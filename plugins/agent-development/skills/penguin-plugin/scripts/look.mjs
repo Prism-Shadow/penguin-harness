@@ -66,11 +66,24 @@ function findBrowser() {
   return [process.env.PENGUIN_LOOK_BROWSER, ...known].find((file) => file && fs.existsSync(file));
 }
 
+/**
+ * A folder for the browser's profile, and the one above it. A browser refuses a profile whose socket
+ * path is over about 100 characters, and a Session's sandbox may allow writes in its Workspace only.
+ */
+function profileFolder() {
+  const short = os.tmpdir().length > 60 && process.platform !== "win32" ? "/tmp" : os.tmpdir();
+  for (const dir of [short, os.tmpdir(), process.cwd()])
+    try {
+      return [dir, fs.mkdtempSync(path.join(dir, "look-"))];
+    } catch {
+      // Not writable from here: the next one.
+    }
+  throw new Error("no folder to write a browser profile in");
+}
+
 /** The browser, spoken to over file descriptors 3 and 4. */
 function openBrowser(file, options = []) {
-  // A browser refuses a profile whose socket path is over about 100 characters.
-  const tmp = os.tmpdir().length > 60 && process.platform !== "win32" ? "/tmp" : os.tmpdir();
-  const profile = fs.mkdtempSync(path.join(tmp, "look-"));
+  const [tmp, profile] = profileFolder();
   const child = spawn(
     file,
     [
@@ -229,11 +242,23 @@ async function draws(candidate) {
   };
   return Promise.race([ask().catch(() => false), wait(8_000).then(() => false)]);
 }
-let browser = openBrowser(file);
-if (!(await draws(browser))) {
-  // In a Session's sandbox the browser can't build its own inside it; the Session's holds it then.
+let browser;
+// In a Session's sandbox the browser can't build its own inside it; the Session's holds it then.
+for (const options of [[], ["--no-sandbox"]]) {
+  try {
+    browser = openBrowser(file, options);
+  } catch {
+    break;
+  }
+  if (await draws(browser)) break;
   await browser.close();
-  browser = openBrowser(file, ["--no-sandbox"]);
+  browser = undefined;
+}
+if (!browser) {
+  console.error(
+    "Not looked at: the browser can't start here. A Session's sandbox that closes the network or the temporary folder keeps it from starting. Say in your reply that nobody has seen the page drawn yet; don't look for a way round the sandbox.",
+  );
+  process.exit(2);
 }
 const problems = new Map();
 /** One line per problem, however many sizes and elements of one kind show it. */
