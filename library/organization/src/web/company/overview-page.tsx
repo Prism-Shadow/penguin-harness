@@ -20,6 +20,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -105,6 +106,7 @@ import {
 import { formatOrgMoney } from "./budget-input";
 import { useCompany } from "./company-state";
 
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { OrgPage, OrgEmptyLine, useOrg } from "./org-layout";
 import { ErrorLine, JumpButton, OrgStatusPill, PrincipalChip, principalLabel } from "./shared";
 import { EmployeeAvatar } from "./employee-avatar";
@@ -352,7 +354,7 @@ export function OverviewPage() {
   // there from the first frame.
   const known = detail ?? org;
   const mission = known !== null && known.mission.trim() !== "" && (
-    <Card key="mission" size="sm">
+    <Card size="sm">
       <CardHeader>
         <CardTitle>{S.company.overview.mission}</CardTitle>
       </CardHeader>
@@ -366,8 +368,21 @@ export function OverviewPage() {
       </CardContent>
     </Card>
   );
+  const state = detail !== null && chart !== null ? "ready" : error !== null ? "error" : "loading";
+  // Only what the data replaces fades: the mission stands there from the first frame.
+  const box = useRef<HTMLDivElement>(null);
+  const rest = useRef<HTMLDivElement>(null);
+  useSwapFade(rest, state);
+  // The Retry button goes with the answer it asked for: the focus it leaves on nothing goes to the page.
+  const retried = useRef(false);
+  useLayoutEffect(() => {
+    if (state !== "ready") return;
+    if (retried.current && document.activeElement === document.body)
+      box.current?.focus({ preventScroll: true });
+    retried.current = false;
+  }, [state]);
   // One frame, whatever stands in it.
-  const frame = (state: "loading" | "error" | "ready", content: ReactNode, actions?: ReactNode) => (
+  const frame = (content: ReactNode, above?: ReactNode, actions?: ReactNode) => (
     <OrgPage
       title={known?.name ?? S.nav.org.overview}
       {...(known !== null
@@ -377,10 +392,17 @@ export function OverviewPage() {
           }
         : {})}
       actions={actions}
-      state={state}
     >
-      <div className="@container flex flex-col gap-6" aria-busy={state === "loading" || undefined}>
-        {content}
+      <div ref={box} tabIndex={-1} className="@container flex flex-col gap-6 outline-none">
+        {above}
+        {mission}
+        <div
+          ref={rest}
+          className="flex min-w-0 flex-col gap-6"
+          aria-busy={state === "loading" || undefined}
+        >
+          {content}
+        </div>
       </div>
     </OrgPage>
   );
@@ -388,22 +410,25 @@ export function OverviewPage() {
   if (detail === null || chart === null) {
     return error !== null
       ? frame(
-          "error",
           <Empty>
             <EmptyHeader>
               <EmptyTitle>{error}</EmptyTitle>
             </EmptyHeader>
             <EmptyContent>
-              <Button variant="outline" onClick={() => void load()}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  retried.current = true;
+                  void load();
+                }}
+              >
                 {S.common.retry}
               </Button>
             </EmptyContent>
           </Empty>,
         )
       : frame(
-          "loading",
           <>
-            {mission}
             <StatGroup columns={4}>
               {[
                 // With the captions of an organization that just started, for the lines they take.
@@ -521,17 +546,7 @@ export function OverviewPage() {
   const reviewCount = board.segments.find((seg) => seg.status === "review")?.count ?? 0;
 
   return frame(
-    "ready",
     <>
-      {error !== null && (
-        <ErrorLine
-          message={S.company.overview.refreshFailed}
-          detail={error}
-          onRetry={() => void load()}
-        />
-      )}
-      {mission}
-
       {/* The dashboard block's stat row: each tile is its value and ONE caption line, the same
             size and on the same baseline in all four, quiet unless something waits on the
             reader (a paused budget, a blocked ticket, a run that did not fire on time, a budget
@@ -787,6 +802,13 @@ export function OverviewPage() {
         </>
       )}
     </>,
+    error !== null && (
+      <ErrorLine
+        message={S.company.overview.refreshFailed}
+        detail={error}
+        onRetry={() => void load()}
+      />
+    ),
     // While the first steps are on screen their step 1 IS this button.
     steps.fresh ? undefined : deskButton("outline", "sm"),
   );
