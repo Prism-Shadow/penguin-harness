@@ -1,6 +1,6 @@
 // A sheet to fill in, print or save as PDF: quote, invoice, certificate, packing list.
 // Everything with print:hidden stays off the paper.
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import {
@@ -154,13 +154,29 @@ function App() {
       );
   useEffect(() => void load(), []);
 
-  async function save(sent: Quote) {
-    const answer = await fetch("../api/quote", {
+  const send = (sent: Quote, more?: RequestInit) =>
+    fetch("../api/quote", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(sent),
-    }).catch(() => null);
-    if (!answer?.ok) return setRefused(sent);
+      ...more,
+    });
+  /** The message that a save was refused. One stands until a save goes through again. */
+  const warning = useRef<string | null>(null);
+
+  async function save(sent: Quote) {
+    const answer = await send(sent).catch(() => null);
+    if (!answer?.ok) {
+      setRefused(sent);
+      warning.current ??= toast.add({
+        type: "error",
+        title: t.notSaved,
+        actionProps: { children: t.again, onClick: () => setRefused(null) },
+      });
+      return;
+    }
+    if (warning.current) toast.close(warning.current);
+    warning.current = null;
     setKept(sent);
     setStored(true);
   }
@@ -170,6 +186,14 @@ function App() {
     const soon = setTimeout(() => void save(quote), 500);
     return () => clearTimeout(soon);
   }, [quote, kept, refused]);
+  // The page closes before that half second is over: what is typed goes out all the same.
+  useEffect(() => {
+    const leave = () => {
+      if (quote !== null && quote !== kept) void send(quote, { keepalive: true });
+    };
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [quote, kept]);
 
   if (failed)
     return (
@@ -212,7 +236,7 @@ function App() {
       status={quote === refused ? t.notSaved : quote !== kept ? t.saving : stored ? t.saved : ""}
       buttons={[
         ...(quote === refused
-          ? [{ id: "again", label: t.again, onPress: () => void save(quote) }]
+          ? [{ id: "again", label: t.again, onPress: () => setRefused(null) }]
           : []),
         { id: "print", label: t.print, primary: true, onPress: () => window.print() },
       ]}
