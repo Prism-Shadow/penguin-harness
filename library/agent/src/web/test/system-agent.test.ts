@@ -16,7 +16,8 @@
  * - A connected machine's own system Agent is not listed beside this server's Agents.
  * - The system Agent's settings page has only the Overview and Plugins tabs, a deep link to any
  *   other tab included: the overview names it from the dictionary and offers no save or export,
- *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
+ *   and the Plugins tab lists the system apps the viewer sees, read-only, each with its own icon
+ *   (one thing, one icon: owner 2026-12-24) and opening its page:
  *   Machines is available to administrators.
  * - The plugin market's install guide offers neither this server's system Agent nor a
  *   machine's.
@@ -258,6 +259,15 @@ describe("the system Agent's settings page", () => {
     expect(document.querySelector('[role="switch"], input[type="checkbox"]')).toBeNull();
     await click(button(`${en.appCenter.menu.open} Models`));
     expect(router.state.location.pathname).toBe("/models");
+  });
+
+  it("draws each with the icon it has everywhere else", async () => {
+    await openSystemPage("workbenches");
+    await waitFor(() => appRows().length > 0);
+    const drawn = [...document.querySelectorAll('[data-slot="item"] img')].map(
+      (image) => /([\w-]+)\.svg/.exec(image.getAttribute("src")!)?.[1],
+    );
+    expect(drawn).toEqual(["models", "plugins", "machines", "usage"]);
   });
 
   it("lists a member the system apps they can open, without Machines", async () => {
