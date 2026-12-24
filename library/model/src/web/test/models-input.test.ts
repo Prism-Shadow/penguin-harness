@@ -261,6 +261,9 @@ describe("hasKey / keyStatusText / keyStatusNote (the model card's key judgement
     );
     expect(hasKey(open)).toBe(false);
     expect(canUse(open)).toBe(true);
+    // The address every new Project starts with, where no server may be running.
+    const untouched = { baseUrl: "http://127.0.0.1:8000/v1" };
+    expect(canUse(toRow(dto({ provider: "vllm", modelId: "qwen3-32b" })), untouched)).toBe(false);
     expect(canUse(bare)).toBe(false);
     expect(canUse(bare, keyedGroup)).toBe(true);
   });

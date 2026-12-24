@@ -207,6 +207,7 @@ import {
   MODEL_PROVIDERS,
   PENGUIN_GO_PROVIDER_ID,
   catalogEntryFor,
+  catalogGroupConnection,
   fastModeProtocol,
   isAddableGroup,
   isVendorGroup,
@@ -648,12 +649,16 @@ export function hasKey(row: RowState, group?: ProviderConnectionDto): boolean {
 }
 
 /**
- * Whether a request of this row's can go out now: it has a key, or its server is one that is called
- * without a key (an open MMSP server, vLLM).
+ * Whether this row can be used: it has a key, or its server is one called without a key (vLLM, an
+ * open MMSP server) at an address that somebody gave. The address a new Project starts with, this
+ * computer's, says nothing about a server being there.
  */
 export function canUse(row: RowState, group?: ProviderConnectionDto): boolean {
+  if (hasKey(row, group)) return true;
+  const address = row.baseUrl.trim() || group?.baseUrl?.trim();
   return (
-    hasKey(row, group) ||
+    !!address &&
+    address !== catalogGroupConnection(row.provider)?.base_url &&
     keylessFor(row.provider, row.modelId, row.clientType, row.baseUrl, groupShape(group))
   );
 }
