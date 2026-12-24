@@ -15,6 +15,7 @@
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
  * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
  *   edited and are for that card alone; what is typed in another stays typed.
+ * - Its options have a heading, except on a page that is about them alone.
  * - A field the server refuses is named under that field, which has the focus, and the card keeps
  *   its draft; of a list, the line the server names has it.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
@@ -87,14 +88,17 @@ const page: { reload: (entries: PluginConfigEntry[]) => void } = { reload: () =>
 function Page({
   onSwitchedOn = () => {},
   entries: first = [ENTRY],
+  headed = true,
 }: {
   onSwitchedOn?: (e: PluginConfigEntry) => void;
   entries?: PluginConfigEntry[];
+  headed?: boolean;
 }) {
   const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
   page.reload = setEntries;
   return h(PluginCard, {
+    headed,
     members: entries,
     machine: null,
     busy,
@@ -208,6 +212,17 @@ describe("a plugin settings card", () => {
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
+  });
+
+  it("leaves the heading of the options out where the page says what they are", async () => {
+    pluginServer();
+    const enabled = [{ ...ENTRY, values: { ...ENTRY.values, enabled: true } }];
+    const { container } = await mount(h(Page, { entries: enabled }));
+    expect(container.textContent).toContain(en.settings.pluginPage.options);
+    await unmountAll();
+    const bare = await mount(h(Page, { entries: enabled, headed: false }));
+    expect(bare.container.textContent).toContain("Note");
+    expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
   });
 
   it("puts the focus on the refused line of a list", async () => {
