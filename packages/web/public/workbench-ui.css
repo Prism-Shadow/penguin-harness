@@ -297,6 +297,14 @@ textarea {
   border-radius: var(--wb-radius);
   padding: 5px 8px;
 }
+/* A choice is as wide as its longest entry, and one long name would push it out of a narrow page.
+   In a table it keeps its width: a column would otherwise squeeze it. */
+:where(select:not(td *, th *)) {
+  max-width: 100%;
+}
+:where(label:has(> select)) {
+  min-width: 0;
+}
 /* The keyboard's ring weighs more than a class: `outline: none` on a field or a button is written
    against a ring after a click, and would leave someone at the keyboard with no sign at all. It is
    drawn in two colours, the text's and the page's, far enough apart that one of them stands out

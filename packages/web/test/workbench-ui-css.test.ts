@@ -257,3 +257,13 @@ describe("workbench-ui.css", () => {
     ]);
   });
 });
+
+describe("a choice with a long entry", () => {
+  it("never grows out of its box, and any rule of the page's own wins over that", () => {
+    const rule = /:where\(select:not\(td \*, th \*\)\)\s*\{\s*max-width:\s*100%;?\s*\}/;
+    expect(css).toMatch(rule);
+    // The label round it as a cell of a row would otherwise be as wide as the choice.
+    expect(css).toMatch(/:where\(label:has\(> select\)\)\s*\{\s*min-width:\s*0;?\s*\}/);
+    expect(weigh(":where(select:not(td *, th *))")).toEqual([0, 0, 0]);
+  });
+});
