@@ -173,8 +173,9 @@ export function bridge(token: string) {
     }
   };
 
-  // In a narrow window Bento takes its columns for drawers over the slide: it starts with them shut
-  // and shuts them at a press beside them. Here they stand beside the slide (editor-look.ts).
+  // In a narrow window Bento takes its columns for drawers over the slide: it starts with them shut,
+  // and shuts them at a press beside them or on a slide of the list. Here they stand beside the
+  // slide (editor-look.ts).
   const LIST = ".ed-sidebar";
   const isOpen = (name: string) => !document.querySelector(name)?.matches(".ed-collapsed");
   const toggle = (name: string) =>
@@ -185,25 +186,38 @@ export function bridge(token: string) {
           : ".ed-resizer:has(+ .ed-props) .ed-panel-toggle",
       )
       ?.click();
-  window.addEventListener(
-    "pointerdown",
-    (event) => {
-      if ((event.target as Element).closest?.(".ed-topbar")) return;
-      const open = [LIST, ".ed-props"].filter(isOpen);
-      setTimeout(() => open.filter((name) => !isOpen(name)).forEach(toggle));
-    },
-    true,
-  );
+  const keepOpen = (event: Event) => {
+    if ((event.target as Element).closest?.(".ed-topbar, .ed-panel-toggle")) return;
+    const open = [LIST, ".ed-props"].filter(isOpen);
+    setTimeout(() => open.filter((name) => !isOpen(name)).forEach(toggle));
+  };
+  window.addEventListener("pointerdown", keepOpen, true);
+  window.addEventListener("click", keepOpen, true);
+
+  // The list of slides, as the person last had it, also after Bento has drawn itself anew.
+  let list: boolean | null = null;
+  let sidebar: Element | null = null;
+  const settleList = () => {
+    const now = document.querySelector(LIST);
+    if (!now) return;
+    if (now === sidebar) {
+      list = isOpen(LIST);
+      return;
+    }
+    sidebar = now;
+    list ??= window.innerWidth >= 480;
+    if (isOpen(LIST) !== list) toggle(LIST);
+  };
 
   function tick() {
     if (!ready()) return;
     settle();
+    settleList();
     var doc = bento().read();
     var now = signature(doc);
     if (!announced) {
       announced = true;
       last = now;
-      if (window.innerWidth >= 480 && !isOpen(LIST)) toggle(LIST);
       post({ type: "ready", doc: doc, version: bento().updates?.version || null });
     } else if (now !== last) {
       last = now;
