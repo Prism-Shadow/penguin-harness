@@ -333,6 +333,7 @@ Reference: [references/overlays.md](references/overlays.md)
 
 - **Dialog** ([dialog](references/overlays.md#dialog)): A window over the page for one short task. The page behind waits until it closes.
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): Asks before an action that can’t be undone, and waits for an answer.
+- **Confirm Dialog** ([confirm-dialog](references/overlays.md#confirm-dialog)): One question before a step with a consequence, with its two answers.
 - **Sheet** ([sheet](references/overlays.md#sheet)): A panel that slides in from an edge, for detail or settings beside the page.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
