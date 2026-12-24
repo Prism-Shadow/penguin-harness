@@ -149,6 +149,6 @@ describe("a new conversation's approval mode", () => {
     await click(permission());
     await click(menuItem(S.chat.permission.more));
     stop();
-    expect(requested).toEqual([`/settings/sandbox?machine=${MACHINE}`]);
+    expect(requested).toEqual([`/settings/access?machine=${MACHINE}`]);
   });
 });

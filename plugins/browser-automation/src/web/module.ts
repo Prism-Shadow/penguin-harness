@@ -48,7 +48,7 @@ import { invalidateSlotClips } from "./slot-registry";
     "DockModule.scopeListeners": [{ id: "builtin-browser.scope", order: 10 }],
     "DockModule.layoutListeners": [{ id: "builtin-browser.layout", order: 10 }],
     "SettingsModule.sections": [
-      // Both pages join the browser-automation plugin's page in Settings › Plugins.
+      // Drawn by Settings › Agent permissions: this part and the Chrome extension's, below.
       {
         id: "builtin-browser.settings",
         key: "browser",

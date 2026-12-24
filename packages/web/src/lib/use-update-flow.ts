@@ -123,7 +123,7 @@ export function openAppInfo(section: AppInfoSection = "top"): void {
 
 /** The update button: Settings › About, at the update card (it absorbed the update dialog). */
 export function openUpdateDialog(): void {
-  requestSettings({ section: "about", anchor: "updates" });
+  requestSettings({ section: "general", anchor: "updates" });
 }
 
 /** While Settings › About is mounted: its update card shows outcomes, and the shell is polled. */
