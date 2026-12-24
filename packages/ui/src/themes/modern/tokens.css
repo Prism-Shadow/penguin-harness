@@ -215,12 +215,18 @@
   --ui-shell-field: #dfe1e5;
   --ui-shell-nav-bg: transparent;
   /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
-     than through a native sidebar (owner, 2026-12-22): the column is 213 over a black desktop and
-     227 over a white one, 230 in a window without the focus, dark enough for the current row to
-     light up on it (owner, 2026-12-23). The muted ink is a step darker while
-     the material is on, for 4.5:1 over a black desktop. All of them are made from the pack's own
-     chrome and inks, so a pack built on Frost keeps its colours over the material. */
-  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 45%, transparent);
+     than through a native sidebar (owner, 2026-12-22), and the column is a bit brighter than
+     the chrome's colour alone would make it (owner, 2026-12-24): 217 over a black desktop and 233
+     over a white one, 237 in a window without the focus. The tint is the chrome's colour most of the way to the page's. Any
+     lighter and the current row, which is all but white, no longer lights up on it (owner,
+     2026-12-23). The muted ink is a step darker while the material is on, for 4.5:1 over a black
+     desktop. All of them are made from the pack's own chrome, page and inks, so a pack built on
+     Frost keeps its colours over the material. */
+  --ui-shell-nav-vibrant: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--ui-shell-field) 35%, var(--ui-shell-main-bg)) 38%,
+    transparent
+  );
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
   --ui-shell-main-bg: #fafafa;
   --ui-shell-line: rgb(28 40 72 / 0.08);
@@ -539,9 +545,9 @@
   /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the
      canvas; the column stays clear over it, and a dark rule parts it from the canvas */
   --ui-shell-field: #0d0e10;
-  /* Over the dark material the column is 27 over a black desktop and 49 over a white one, 30 in a
-     window without the focus: about as dark as the canvas. */
-  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 50%, transparent);
+  /* Over the dark material the column is 31 over a black desktop, as dark as the canvas, and 59
+     over a white one, 37 in a window without the focus. */
+  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 36%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);
