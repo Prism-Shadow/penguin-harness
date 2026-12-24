@@ -608,6 +608,55 @@ export const zh = {
       terminal: "终端",
       editor: "编辑器",
     },
+    /** On a key of the drawn keyboard, under its letter: three Chinese characters at most. */
+    keyNames: {
+      "palette.toggle": "命令",
+      "search.open": "搜索",
+      "sessions.search": "搜对话",
+      "chat.new": "新对话",
+      "find.open": "查找",
+      "find.all": "全查找",
+      "approval.allow": "允许",
+      "approval.deny": "拒绝",
+      "notice.undo": "撤销",
+      "sidebar.toggle": "侧栏",
+      "dock.toggleRight": "右侧栏",
+      "dock.toggleBottom": "下侧栏",
+      "dock.closeTab": "关标签",
+      "terminal.toggle": "终端",
+      "terminal.new": "新终端",
+      "terminal.close": "关终端",
+      "editor.save": "保存",
+      "settings.open": "设置",
+      "appearance.reset": "外观",
+    } satisfies Record<CommandId, string>,
+    /** The drawn keyboard above the list. */
+    drawing: {
+      title: "按住修饰键看看",
+      description: "在你的键盘上按住，或点图中的键。",
+      /** The row of modifiers in use, and one of them for a screen reader. */
+      layers: "修饰键",
+      layer: (keys: string, n: number): string => `${keys}：${n} 条快捷键`,
+      /** Function keys, which need no modifier. */
+      alone: "单键",
+      taken: "已占用",
+      free: "空着",
+      sharedBrowser: "浏览器也在用",
+      sharedMenu: "菜单也在用",
+      reservedBrowser: "浏览器保留",
+      reservedSystem: "系统保留",
+      /** Under the drawing, for a key that runs nothing. */
+      sharedHintBrowser: "可以拿来用，在浏览器里会取代它原来的功能。",
+      sharedHintMenu: "可以拿来用，会取代菜单里的同一个快捷键。",
+      /** The legend's and the line's words for keys that type with the held modifiers. */
+      typesOnly: "只能打字",
+      types: "不能单独用作快捷键",
+      freeHint: "想用这个键：选一个命令，点「更改」，再点这个键。",
+      change: "更改",
+      pickHint: "按下新的组合，或点图中空着的键。Esc 取消 · Backspace 清除",
+      /** Where the browser does not say what the keys type. */
+      usLayout: "图中是美式键盘。这个浏览器不提供键盘布局，你的键盘可能不同。",
+    },
     unbound: "未设置",
     /** The recorder button's tooltip. */
     rebind: "更改快捷键",
@@ -622,11 +671,14 @@ export const zh = {
     conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
+    /** On a folded group's name, while a key in it is taken twice. */
+    groupConflict: "有重复的快捷键",
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
     /** Said once above the list, beside the mark the rows it applies to carry. */
     browserCommonLegend:
       "带这个标记的组合浏览器自己也在用：在浏览器标签页里按下，执行的是这里的命令。",
+    systemReserved: "系统保留了这个组合，应用收不到",
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
   },

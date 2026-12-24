@@ -1,0 +1,648 @@
+/**
+ * The keyboard drawn over the Keyboard page's list: hold ⌘, ⌥, ⌃ or ⇧ on the real one, or click them
+ * here, and each key shows what it runs with them, or that it is free, or who else has it. A click on
+ * a taken key brings its command into the line under the drawing, where Change takes the next keys
+ * pressed or the next key clicked, by the rules of the list's own recorder (lib/shortcuts/recording.ts).
+ *
+ * The drawing repeats the list, so a screen reader doesn't hear it and Tab doesn't stop on its keys;
+ * the modifiers over it and the line under it are controls like any other. Its keys carry what the
+ * person's keyboard types where the browser says so, in the American or the European form.
+ *
+ * A held key draws again only the keys whose use it changes: each is a `memo` over plain values. The
+ * sizes inside are shares of the drawing's own width, as in any picture: larger text makes the line
+ * under it larger, and the list. In a card too narrow for it the page has the list alone.
+ */
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type MouseEvent,
+} from "react";
+import {
+  Button,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  ToggleGroup,
+  ToggleGroupItem,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { KeyboardIcon } from "kubai-icons-react/line";
+import { TriangleAlertIcon } from "lucide-react";
+import {
+  COMMAND_ICONS,
+  ChordKbd,
+  S,
+  SHORTCUT_COMMANDS,
+  chordEquals,
+  commandById,
+  currentHost,
+  currentPlatform,
+  formatChord,
+  inEditable,
+  isBindableChord,
+  isOverridden,
+  keyLabel,
+  keyboardLayout,
+  type Chord,
+  type CommandId,
+  type Keymap,
+} from "@prismshadow/penguin-web/internal";
+import type { Conflict } from "./lib/shortcuts/conflicts";
+import {
+  NO_MODIFIERS,
+  ROW_SPAN,
+  drawnRows,
+  keyUse,
+  layerKey,
+  layerOf,
+  layersInUse,
+  looksIso,
+  sameLayer,
+  type DrawnKey,
+  type KeyUse,
+  type Layer,
+} from "./lib/shortcuts/key-map";
+import {
+  KEEPS_RECORDING,
+  recordChord,
+  startRecording,
+  stopRecordingAt,
+  useRecordedCommand,
+  useRecorderState,
+} from "./lib/shortcuts/recording";
+import { claimOn, longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
+import { RowMedia, SettingsBlock, SettingsCard } from "./settings-kit";
+import { Room } from "./shortcut-room";
+
+// ---------------------------------------------------------------------------------------------
+// What the person's keyboard says
+
+/** Whether a key that only European keyboards have was pressed in this window. */
+let isoSeen = false;
+const isoWatchers = new Set<() => void>();
+function noteIso(code: string): void {
+  if (isoSeen || code !== "IntlBackslash") return;
+  isoSeen = true;
+  for (const watcher of [...isoWatchers]) watcher();
+}
+const watchIso = (watcher: () => void) => {
+  isoWatchers.add(watcher);
+  return () => isoWatchers.delete(watcher);
+};
+
+/** The modifiers an event holds; null for none, and for AltGr, which types. */
+function heldBy(event: KeyboardEvent): Layer | null {
+  if (event.getModifierState("AltGraph")) return null;
+  const mac = currentPlatform() === "mac";
+  const layer: Layer = {
+    mod: mac ? event.metaKey : event.ctrlKey,
+    ctrl: mac && event.ctrlKey,
+    alt: event.altKey,
+    shift: event.shiftKey,
+  };
+  return sameLayer(layer, NO_MODIFIERS) ? null : layer;
+}
+
+/** The modifiers held on the real keyboard, or null. Those of words being typed are not meant. */
+function useHeld(): Layer | null {
+  const [held, setHeld] = useState<Layer | null>(null);
+  useEffect(() => {
+    const show = (next: Layer | null) =>
+      setHeld((now) =>
+        now === next || (now !== null && next !== null && sameLayer(now, next)) ? now : next,
+      );
+    const read = (event: KeyboardEvent) => {
+      noteIso(event.code);
+      const typing = event.target instanceof Node && inEditable(event.target);
+      show(typing ? null : heldBy(event));
+      // Off a Mac, Alt pressed and let go alone opens the browser's menu.
+      if (event.key === "Alt" && !typing && currentPlatform() !== "mac") event.preventDefault();
+    };
+    // Held through a switch to another window, a key is let go there.
+    const clear = () => show(null);
+    window.addEventListener("keydown", read, true);
+    window.addEventListener("keyup", read, true);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", read, true);
+      window.removeEventListener("keyup", read, true);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  return held;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The keys
+
+type Look = KeyUse["kind"] | "modifier" | "held" | "inert";
+
+const CAP: Readonly<Record<Look, string>> = {
+  command: "border-kind-1/70 bg-[color-mix(in_oklab,var(--kind-1)_16%,var(--card))]",
+  free: "border-foreground/20 bg-card",
+  shared: "border-dashed border-foreground/25 bg-card",
+  reserved: "border-transparent bg-muted",
+  typing: "border-transparent bg-muted",
+  inert: "border-transparent bg-muted",
+  modifier: "border-foreground/20 bg-card",
+  held: "border-foreground bg-foreground",
+};
+const PRINT: Readonly<Record<Look, string>> = {
+  command: "text-foreground",
+  free: "text-foreground",
+  shared: "text-muted-foreground",
+  reserved: "text-muted-foreground/45",
+  typing: "text-muted-foreground/45",
+  inert: "text-muted-foreground/45",
+  modifier: "text-foreground",
+  held: "text-background",
+};
+
+/** Half the gap between two keys. */
+const GAP = "[--gap:0.28cqi]";
+
+function Cap({ className, tall }: { className: string; tall: boolean }) {
+  if (!tall) {
+    return <span className={cn("absolute inset-(--gap) rounded-md border", className)} />;
+  }
+  // Two boxes, the lower over the edge of the upper: an ISO Enter's foot is a quarter narrower.
+  return (
+    <>
+      <span
+        className={cn(
+          "absolute inset-x-(--gap) top-(--gap) bottom-[calc(50%+var(--gap))] rounded-md rounded-ee-none border",
+          className,
+        )}
+      />
+      <span
+        className={cn(
+          "absolute start-[calc(100%/6+var(--gap))] end-(--gap) top-[calc(50%-var(--gap)-1px)] bottom-(--gap) rounded-b-md border border-t-0",
+          className,
+        )}
+      />
+    </>
+  );
+}
+
+const Key = memo(function Key({
+  code,
+  print,
+  name,
+  look,
+  chosen,
+  row,
+  at,
+  span,
+  half,
+  tall,
+}: {
+  code: string;
+  print: string;
+  /** What it runs, in a word. */
+  name: string | undefined;
+  look: Look;
+  /** Its command is in the line under the drawing. */
+  chosen: boolean;
+  /** Its place in the grid, in quarters of a letter key. */
+  row: number;
+  at: number;
+  span: number;
+  half: "up" | "down" | undefined;
+  tall: boolean;
+}) {
+  const small = half !== undefined;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      disabled={look === "inert"}
+      data-key={code}
+      data-look={look}
+      data-chosen={chosen || undefined}
+      className={cn(
+        "group/key relative min-w-0 p-(--gap)",
+        half === "up" && "h-1/2 self-start pb-0 [&>:first-child]:bottom-[0.5px]",
+        half === "down" && "h-1/2 self-end pt-0 [&>:first-child]:top-[0.5px]",
+      )}
+      style={{ gridRow: tall ? `${row} / span 2` : row, gridColumn: `${at} / span ${span}` }}
+    >
+      <Cap
+        tall={tall}
+        className={cn(
+          CAP[look],
+          look !== "inert" && "group-hover/key:border-solid group-hover/key:border-foreground/50",
+          chosen && "border-kind-1 group-hover/key:border-kind-1",
+          chosen && !tall && "ring-1 ring-kind-1",
+        )}
+      />
+      <span
+        className={cn(
+          "relative flex size-full flex-col items-center justify-center gap-[0.3cqi] text-center leading-none",
+          PRINT[look],
+          small ? "text-[1.3cqi]" : row === 1 ? "text-[1.6cqi]" : "text-[1.95cqi]",
+        )}
+      >
+        {print}
+        {name !== undefined && !small && (
+          <span className="w-full text-[1.45cqi] leading-[1.1]">{name}</span>
+        )}
+      </span>
+    </button>
+  );
+});
+
+const MAC_PRINT = { mod: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" } as const;
+const PC_PRINT = { mod: "Ctrl", ctrl: "Ctrl", alt: "Alt", shift: "Shift" } as const;
+
+/** What stands on a key: what it types here, or its name. */
+function printOf(key: DrawnKey): string {
+  const platform = currentPlatform();
+  if (key.inert !== undefined) return key.inert;
+  if (key.holds !== undefined) return (platform === "mac" ? MAC_PRINT : PC_PRINT)[key.holds];
+  if (key.code === "Space") return "";
+  if (key.code === "Escape") return "esc";
+  return keyLabel(key.code, platform, keyboardLayout() ?? undefined);
+}
+
+/** The drawing alone. `onKey` hears the code of the key clicked. */
+const Keys = memo(function Keys({
+  keymap,
+  layer,
+  chosen,
+  onKey,
+}: {
+  keymap: Keymap;
+  layer: Layer;
+  chosen: Chord | null;
+  onKey: (key: DrawnKey) => void;
+}) {
+  const platform = currentPlatform();
+  const layout = keyboardLayout();
+  const iso = useSyncExternalStore(
+    watchIso,
+    () => isoSeen,
+    () => false,
+  );
+  const rows = useMemo(() => drawnRows(platform, iso || looksIso(layout)), [platform, iso, layout]);
+  const around = {
+    keymap,
+    commands: SHORTCUT_COMMANDS,
+    platform,
+    host: currentHost(),
+    isOverride: isOverridden,
+  };
+  const press = (event: MouseEvent) => {
+    const code =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-key]")?.dataset.key
+        : undefined;
+    const key = rows.flat().find((one) => one.code === code);
+    if (key !== undefined) onKey(key);
+  };
+  return (
+    <div className="@container" aria-hidden {...{ [KEEPS_RECORDING]: "" }}>
+      <div
+        data-slot="drawn-keyboard"
+        dir="ltr"
+        className={cn(
+          "grid grid-cols-[repeat(60,minmax(0,1fr))] grid-rows-[4.2cqi_repeat(5,7.1cqi)] select-none [contain:layout_style]",
+          GAP,
+        )}
+        // The focus stays on the control that a recording began at.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={press}
+        onContextMenu={(event) => {
+          // On a Mac a click with ⌃ held arrives as this and not as a click.
+          event.preventDefault();
+          if (event.ctrlKey) press(event);
+        }}
+      >
+        {rows.flatMap((keys, row) => {
+          let at = 1;
+          return keys.map((key) => {
+            const chord = { ...layer, code: key.code };
+            const use = keyUse(chord, around);
+            const look: Look =
+              key.inert !== undefined
+                ? "inert"
+                : key.holds === undefined
+                  ? use.kind
+                  : layer[key.holds]
+                    ? "held"
+                    : "modifier";
+            const place = at;
+            // Up and down stand in one place.
+            if (key.half === undefined || key.code === "ArrowDown") at += key.span;
+            return (
+              <Key
+                key={key.code}
+                code={key.code}
+                print={printOf(key)}
+                name={use.kind === "command" ? S.shortcuts.keyNames[use.id] : undefined}
+                look={look}
+                chosen={chordEquals(chord, chosen)}
+                row={row + 1}
+                at={place}
+                span={key.span}
+                half={
+                  key.half === undefined ? undefined : key.code === "ArrowUp" ? "up" : "down"
+                }
+                tall={key.tall === true}
+              />
+            );
+          });
+        })}
+      </div>
+    </div>
+  );
+});
+
+/** What the keys' looks mean, under them. `typing`: the letters write with these modifiers. */
+function Legend({ typing }: { typing: boolean }) {
+  const { drawing } = S.shortcuts;
+  const browser = currentHost() === "browser";
+  const entries: [Look, string][] = [
+    ["command", drawing.taken],
+    ["free", drawing.free],
+    ["shared", browser ? drawing.sharedBrowser : drawing.sharedMenu],
+    [
+      "reserved",
+      typing ? drawing.typesOnly : browser ? drawing.reservedBrowser : drawing.reservedSystem,
+    ],
+  ];
+  return (
+    <div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {entries.map(([look, text]) => (
+        <span key={look} className="flex items-center gap-1.5">
+          <span
+            className={cn(
+              "grid size-4 place-items-center rounded-sm border text-[0.625em] leading-none",
+              CAP[look],
+              PRINT[look],
+            )}
+          >
+            A
+          </span>
+          {text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The section
+
+/** What the line under the drawing is about: a command, or a key that runs none. */
+type Subject = { id: CommandId } | { chord: Chord };
+
+/** `⌥⌘`, `Ctrl+Alt`: a layer as the platform writes it. */
+const modifiersWritten = (layer: Layer): string =>
+  formatChord({ ...layer, code: "" }, currentPlatform()).replace(/\+$/, "");
+
+const COMMAND_LAYER: Layer = { ...NO_MODIFIERS, mod: true };
+
+export function DrawnKeyboard({
+  keymap,
+  conflicts,
+  onCommit,
+}: {
+  keymap: Keymap;
+  conflicts: readonly Conflict[];
+  onCommit: (id: CommandId, chord: Chord | null) => void;
+}) {
+  const { drawing } = S.shortcuts;
+  const held = useHeld();
+  const [kept, setKept] = useState(COMMAND_LAYER);
+  const layer = held ?? kept;
+  const [subject, setSubject] = useState<Subject>({ id: "search.open" });
+  const recorded = useRecordedCommand();
+
+  // A command whose keys are being recorded, or have just been set, is the one shown, with its keys.
+  const shownKeys = "id" in subject ? (keymap.get(subject.id) ?? null) : subject.chord;
+  const showKeysOf = useCallback((chord: Chord | null) => {
+    if (chord !== null) setKept((now) => (sameLayer(now, chord) ? now : layerOf(chord)));
+  }, []);
+  const latest = useRef(keymap);
+  latest.current = keymap;
+  useEffect(() => {
+    if (recorded === null) return;
+    setSubject({ id: recorded });
+    showKeysOf(latest.current.get(recorded) ?? null);
+    return () => showKeysOf(latest.current.get(recorded) ?? null);
+  }, [recorded, showKeysOf]);
+
+  const live = useRef({ layer, keymap, recorded });
+  live.current = { layer, keymap, recorded };
+  const onKey = useCallback((key: DrawnKey) => {
+    const now = live.current;
+    const { holds } = key;
+    if (holds !== undefined) {
+      setKept({ ...now.layer, [holds]: !now.layer[holds] });
+      return;
+    }
+    const chord = { ...now.layer, code: key.code };
+    if (now.recorded !== null) {
+      recordChord(chord);
+      return;
+    }
+    const use = keyUse(chord, {
+      keymap: now.keymap,
+      commands: SHORTCUT_COMMANDS,
+      platform: currentPlatform(),
+      host: currentHost(),
+      isOverride: isOverridden,
+    });
+    setSubject(use.kind === "command" ? { id: use.id } : { chord });
+    // Let go, the keys clicked while modifiers were held stay in view with their modifiers.
+    setKept(now.layer);
+  }, []);
+
+  const layers = layersInUse(keymap, SHORTCUT_COMMANDS);
+  return (
+    <SettingsCard
+      title={drawing.title}
+      description={drawing.description}
+      footnote={keyboardLayout() === null ? drawing.usLayout : undefined}
+    >
+      <SettingsBlock className="flex flex-col gap-3 py-4">
+        <ToggleGroup
+          size="sm"
+          spacing={1}
+          aria-label={drawing.layers}
+          className="-mx-1 flex-wrap"
+          value={[layerKey(layer)]}
+          onValueChange={([next]) =>
+            setKept(layers.find((one) => layerKey(one.layer) === next)?.layer ?? NO_MODIFIERS)
+          }
+        >
+          {layers.map((one) => {
+            const written = modifiersWritten(one.layer) || drawing.alone;
+            return (
+              <ToggleGroupItem
+                key={layerKey(one.layer)}
+                value={layerKey(one.layer)}
+                aria-label={drawing.layer(written, one.count)}
+              >
+                {written}
+                <span className="font-normal text-muted-foreground">{one.count}</span>
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+        <Keys keymap={keymap} layer={layer} chosen={shownKeys} onKey={onKey} />
+        <Legend typing={!isBindableChord({ ...layer, code: "KeyA" }, currentPlatform())} />
+      </SettingsBlock>
+      {"id" in subject ? (
+        <CommandLine
+          id={subject.id}
+          chord={shownKeys}
+          layer={layer}
+          conflicts={conflicts}
+          onCommit={onCommit}
+        />
+      ) : (
+        <FreeLine chord={subject.chord} />
+      )}
+    </SettingsCard>
+  );
+}
+
+/**
+ * What the line under the drawing says. It keeps the room of the longest it can say, so a click on
+ * another key moves nothing below it.
+ */
+function Words({ warning = false, children }: { warning?: boolean; children: string }) {
+  const { drawing, needsModifier, browserReserved, systemReserved } = S.shortcuts;
+  const longest = (texts: string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a));
+  return (
+    <div className="grid *:col-start-1 *:row-start-1">
+      <Room
+        of={longest([
+          ...Object.values(S.settingsPage.commandHints),
+          ...[needsModifier, drawing.pickHint, drawing.freeHint],
+          ...[drawing.sharedHintBrowser, drawing.sharedHintMenu],
+        ])}
+      />
+      <Room
+        of={longest([...longestWarnings(), browserReserved, systemReserved])}
+        className="indent-4.5"
+      />
+      <ItemDescription className="line-clamp-none">
+        {warning && (
+          <TriangleAlertIcon
+            aria-hidden
+            className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
+          />
+        )}
+        {children}
+      </ItemDescription>
+    </div>
+  );
+}
+
+/** The command of the key that was clicked: what it does, its keys, and Change. */
+function CommandLine({
+  id,
+  chord,
+  layer,
+  conflicts,
+  onCommit,
+}: {
+  id: CommandId;
+  chord: Chord | null;
+  /** The modifiers a click on the drawing would take now. */
+  layer: Layer;
+  conflicts: readonly Conflict[];
+  onCommit: (id: CommandId, chord: Chord | null) => void;
+}) {
+  const { drawing, commands, needsModifier, record, unbound } = S.shortcuts;
+  const state = useRecorderState(id, "drawing");
+  const recording = state.phase === "recording";
+  useEffect(() => () => stopRecordingAt(id, "drawing"), [id]);
+  const hint = rowHint(commandById(id), chord, conflicts);
+  const warning = hint?.tone === "attention" ? hint.text : null;
+  const asks =
+    state.phase !== "recording"
+      ? null
+      : state.notice === "needsModifier"
+        ? needsModifier
+        : drawing.pickHint;
+  const held = modifiersWritten(layer);
+  return (
+    <Item size="sm" data-slot="drawn-keyboard-line">
+      <RowMedia icon={COMMAND_ICONS[id]} />
+      <ItemContent>
+        <ItemTitle className="font-normal">{commands[id]}</ItemTitle>
+        <Words warning={asks === null && warning !== null}>
+          {asks ?? warning ?? S.settingsPage.commandHints[id]}
+        </Words>
+        <span role="status" className="sr-only">
+          {asks}
+        </span>
+      </ItemContent>
+      <ItemActions>
+        {recording ? (
+          <span className="text-sm text-muted-foreground">
+            {held === "" ? record : `${held}…`}
+          </span>
+        ) : chord === null ? (
+          <span className="text-sm text-muted-foreground">{unbound}</span>
+        ) : (
+          <ChordKbd chord={chord} />
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-w-18"
+          aria-label={`${recording ? S.common.cancel : drawing.change}: ${commands[id]}`}
+          {...{ [KEEPS_RECORDING]: "" }}
+          onClick={() =>
+            recording
+              ? stopRecordingAt(id, "drawing")
+              : startRecording(id, "drawing", (next) => onCommit(id, next))
+          }
+          onBlur={() => stopRecordingAt(id, "drawing")}
+        >
+          {recording ? S.common.cancel : drawing.change}
+        </Button>
+      </ItemActions>
+    </Item>
+  );
+}
+
+/** A key that runs nothing: whether it is free, or who has it. */
+function FreeLine({ chord }: { chord: Chord }) {
+  const { drawing, needsModifier } = S.shortcuts;
+  const claim = claimOn(chord);
+  const reserved = claim?.tone === "attention";
+  const [name, says] = !isBindableChord(chord, currentPlatform())
+    ? [drawing.types, needsModifier]
+    : claim === null
+      ? [drawing.free, drawing.freeHint]
+      : currentHost() === "browser"
+        ? [reserved ? drawing.reservedBrowser : drawing.sharedBrowser, drawing.sharedHintBrowser]
+        : [reserved ? drawing.reservedSystem : drawing.sharedMenu, drawing.sharedHintMenu];
+  return (
+    <Item size="sm" data-slot="drawn-keyboard-line">
+      <RowMedia icon={KeyboardIcon} />
+      <ItemContent>
+        <ItemTitle className="font-normal">{name}</ItemTitle>
+        <Words warning={reserved}>{reserved ? claim.text : says}</Words>
+      </ItemContent>
+      <ItemActions>
+        <ChordKbd chord={chord} />
+        {/* The place of the command's button: the keys stay where they are. */}
+        <span aria-hidden className="invisible h-7 min-w-18" />
+      </ItemActions>
+    </Item>
+  );
+}

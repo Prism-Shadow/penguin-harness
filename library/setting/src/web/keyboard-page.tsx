@@ -1,21 +1,24 @@
 /**
- * Shortcuts page of the System settings dialog: every rebindable command, grouped, each row a
- * recorder showing the current chord. Everything applies on the spot — the store writes the
- * browser mirror and the account's prefs — so there is no Save button; the trailing action row
- * only holds "Reset all", which asks first however many shortcuts it would put back: what it
- * undoes is the user's own setup, and nothing brings it back. Each group is a SettingsGroup whose
- * commands are kit Items: the command, then its reset and its recorder. What a row has to say
- * about its current state comes in two forms. A conflict with another command names that
- * command, so it is said in the line under the row's name, in place of what the command does: the
- * rows stay where they are under a pointer that has just chosen the keys. A claim on the chord from
- * outside the page (a browser tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop
- * menu also carries ⌘R) is the same sentence on every row it applies to, so it is one small mark
- * after the command, the sentence in its tooltip and its name, and the common one is said once at
- * the top of the page.
+ * The Keyboard page: the drawn keyboard (drawn-keyboard.tsx), and every rebindable command in its
+ * group, each row a recorder showing the current chord. General is open; the other groups are folded
+ * under their name and count, and an address or a search that names one of their rows opens them.
+ * Everything applies on the spot — the store writes the browser mirror and the account's prefs — so
+ * there is no Save button: Undo changes, in the bar over the page, puts back what this visit changed.
+ * The trailing action row only holds "Reset all", which asks first however many shortcuts it would
+ * put back: it takes the user's own setup, of earlier visits too. What a row has to say about its
+ * current state comes in two forms. A conflict with another command names that command, so it is said
+ * in the line under the row's name, in place of what the command does: the rows stay where they are
+ * under a pointer that has just chosen the keys. A claim on the chord from outside the page (a
+ * browser tab never receives ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R)
+ * is the same sentence on every row it applies to, so it is one small mark after the command, the
+ * sentence in its tooltip and its name, and the common one is said once over the list.
  */
 import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -27,32 +30,25 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "kubai-icons-react/line";
-import { InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import {
   COMMAND_ICONS,
   S,
   currentHost,
-  currentPlatform,
   SHORTCUT_COMMANDS,
   SHORTCUT_GROUPS,
-  chordEquals,
-  commandById,
-  defaultChord,
-  browserCommon,
-  browserReserved,
-  desktopReserved,
-  firesFirst,
   isOverridden,
-  resetAll,
-  resetBinding,
-  setBinding,
   useKeymap,
   type ShortcutCommand,
   type Chord,
-  type CommandId,
 } from "@prismshadow/penguin-web/internal";
+import { DrawnKeyboard } from "./drawn-keyboard";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
+import { useKeymapChanges, type KeymapChanges } from "./lib/shortcuts/keymap-changes";
+import { longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
 import { ShortcutRecorder } from "./shortcut-recorder";
+import { Room } from "./shortcut-room";
+import { SettingsActions } from "./settings-trail";
 import {
   ConfirmDialog,
   IconAction,
@@ -61,102 +57,6 @@ import {
   sentences,
   type RowIcon,
 } from "./settings-kit";
-
-interface RowHint {
-  text: string;
-  tone?: "attention";
-  /**
-   * A claim from outside the page, the same sentence on every row it applies to: drawn as a mark
-   * after the command instead of a line under it.
-   */
-  mark?: "browserCommon" | "reserved";
-}
-
-/**
- * The one line under a row, in priority order: a conflict (the row may not fire), then a chord a
- * browser keeps for itself (dead in every browser tab), then one the host also uses (the binding
- * takes that function over). Both rows of a same-scope clash say it, the one that fires and the one
- * that does not; of a shadowed one only the global row does — the focus-scoped command wins
- * there. Browser bindings name the browser's own commands. The desktop app names its native menu
- * shortcuts.
- */
-function rowHint(
-  cmd: ShortcutCommand,
-  chord: Chord | null,
-  conflicts: readonly Conflict[],
-): RowHint | null {
-  const mine = conflictsOf(cmd.id, conflicts);
-  const other = (c: Conflict): CommandId => (c.a === cmd.id ? c.b : c.a);
-  const same = mine.filter((c) => c.kind === "same-scope").map(other);
-  if (same.length > 0) {
-    const first = firesFirst(
-      SHORTCUT_COMMANDS.filter((c) => c.id === cmd.id || same.includes(c.id)),
-      isOverridden,
-    )!;
-    return {
-      text:
-        first.id === cmd.id
-          ? S.shortcuts.conflictWins(S.shortcuts.commands[same[0]!])
-          : S.shortcuts.conflictLoses(S.shortcuts.commands[first.id]),
-      tone: "attention",
-    };
-  }
-  const shadowed = mine.find((c) => c.kind === "shadowed" && cmd.scope === "global");
-  if (shadowed !== undefined) {
-    const winner = commandById(other(shadowed));
-    const surface = winner.scope === "global" ? "" : S.shortcuts.scopes[winner.scope];
-    return {
-      text: S.shortcuts.conflictShadowed(S.shortcuts.commands[winner.id], surface),
-      tone: "attention",
-    };
-  }
-  if (chord === null) return null;
-  const platform = currentPlatform();
-  if (currentHost() === "desktop") {
-    // A default that shares a menu's key does so on purpose: the menu was made for it.
-    const own = defaultChord(cmd, platform, "desktop");
-    if (own !== null && chordEquals(own, chord)) return null;
-    return desktopReserved(chord, platform) === "menu"
-      ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
-      : null;
-  }
-  if (browserReserved(chord, platform)) {
-    return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
-  }
-  return browserCommon(chord, platform) && !cmd.sharesKey
-    ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
-    : null;
-}
-
-/** The longest warnings a row can carry (rowHint): one of each wording, which wrap differently. */
-function longestWarnings(): string[] {
-  const { commands, scopes, conflictWins, conflictLoses, conflictShadowed } = S.shortcuts;
-  const longest = (all: string[]) => all.reduce((a, b) => (b.length > a.length ? b : a));
-  return [
-    longest(
-      SHORTCUT_COMMANDS.flatMap(({ id }) => [
-        conflictWins(commands[id]),
-        conflictLoses(commands[id]),
-      ]),
-    ),
-    longest(
-      SHORTCUT_COMMANDS.flatMap(({ id, scope }) =>
-        scope === "global" ? [] : [conflictShadowed(commands[id], scopes[scope])],
-      ),
-    ),
-  ];
-}
-
-/** The lines a sentence takes, kept free of it: nothing here to see, to read out or to find. */
-function Room({ of, className }: { of: string; className?: string }) {
-  return (
-    <ItemDescription
-      aria-hidden
-      data-room={of}
-      className={cn("invisible line-clamp-none before:content-[attr(data-room)]", className)}
-    />
-  );
-}
 
 /** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
 function ClaimGlyph({ attention }: { attention: boolean }) {
@@ -212,10 +112,12 @@ function ShortcutRow({
   cmd,
   chord,
   conflicts,
+  change,
 }: {
   cmd: ShortcutCommand;
   chord: Chord | null;
   conflicts: readonly Conflict[];
+  change: KeymapChanges;
 }) {
   const hint = rowHint(cmd, chord, conflicts);
   const overridden = isOverridden(cmd.id);
@@ -239,7 +141,7 @@ function ShortcutRow({
               className="order-last @xs:order-none"
               label={`${S.shortcuts.resetRow}: ${name}`}
               onClick={() => {
-                resetBinding(cmd.id);
+                change.reset(cmd.id);
                 // This button goes with the change: the focus stays in the row, on its keys.
                 recorder.current?.focus();
               }}
@@ -252,9 +154,10 @@ function ShortcutRow({
           )}
           <ShortcutRecorder
             ref={recorder}
+            id={cmd.id}
             name={name}
             chord={chord}
-            onCommit={(next) => setBinding(cmd.id, next)}
+            onCommit={(next) => change.set(cmd.id, next)}
           />
         </>
       }
@@ -314,8 +217,44 @@ function ShortcutRow({
   );
 }
 
+/**
+ * A group's rows under its name. Folded, the name says how many there are, and that a key in there
+ * is taken twice: its rows would say it, out of sight.
+ */
+function FoldedGroup({
+  title,
+  count,
+  conflicting,
+  children,
+}: {
+  title: string;
+  count: number;
+  conflicting: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Fold className="flex flex-col gap-2">
+      <h2 className="flex">
+        <FoldTrigger>
+          {title}
+          <span className="font-normal text-muted-foreground">{count}</span>
+          {conflicting && (
+            <TriangleAlertIcon
+              role="img"
+              aria-label={S.shortcuts.groupConflict}
+              className="text-warning"
+            />
+          )}
+        </FoldTrigger>
+      </h2>
+      <FoldContent keepMounted>{children}</FoldContent>
+    </Fold>
+  );
+}
+
 export function KeyboardPage() {
   const keymap = useKeymap();
+  const { change, changed, undo } = useKeymapChanges();
   const conflicts = findConflicts(keymap, SHORTCUT_COMMANDS);
   const overriddenCount = SHORTCUT_COMMANDS.filter((cmd) => isOverridden(cmd.id)).length;
   const [confirmReset, setConfirmReset] = useState(false);
@@ -330,34 +269,58 @@ export function KeyboardPage() {
       const chord = keymap.get(cmd.id) ?? null;
       return rowHint(cmd, chord, conflicts)?.mark === "browserCommon";
     });
+  const rows = (commands: readonly ShortcutCommand[]) =>
+    commands.map((cmd) => (
+      <ShortcutRow
+        key={cmd.id}
+        cmd={cmd}
+        chord={keymap.get(cmd.id) ?? null}
+        conflicts={conflicts}
+        change={change}
+      />
+    ));
 
   return (
     <>
-      {groups.map(({ group, commands }, i) => (
-        <SettingsCard
-          key={group}
-          className={EVEN_ROWS}
-          title={S.shortcuts.groups[group]}
-          // The legend for the browser's mark, over the first card while some row carries it.
-          description={
-            i === 0
-              ? sentences(
-                  S.settings.shortcutsInfo,
-                  sharedWithBrowser && S.shortcuts.browserCommonLegend,
-                )
-              : undefined
-          }
+      <SettingsActions>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={!changed}
+          // Pressed, it turns itself off: the keyboard's place stays on it.
+          focusableWhenDisabled
+          onClick={undo}
         >
-          {commands.map((cmd) => (
-            <ShortcutRow
-              key={cmd.id}
-              cmd={cmd}
-              chord={keymap.get(cmd.id) ?? null}
-              conflicts={conflicts}
-            />
-          ))}
-        </SettingsCard>
-      ))}
+          <Undo2Icon />
+          {S.settings.undoChanges}
+        </Button>
+      </SettingsActions>
+      <DrawnKeyboard keymap={keymap} conflicts={conflicts} onCommit={change.set} />
+      {groups.map(({ group, commands }) =>
+        group === "general" ? (
+          <SettingsCard
+            key={group}
+            className={EVEN_ROWS}
+            title={S.shortcuts.groups[group]}
+            // The legend for the browser's mark, over the first card while some row carries it.
+            description={sentences(
+              S.settings.shortcutsInfo,
+              sharedWithBrowser && S.shortcuts.browserCommonLegend,
+            )}
+          >
+            {rows(commands)}
+          </SettingsCard>
+        ) : (
+          <FoldedGroup
+            key={group}
+            title={S.shortcuts.groups[group]}
+            count={commands.length}
+            conflicting={commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)}
+          >
+            <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
+          </FoldedGroup>
+        ),
+      )}
       <SettingsCard>
         <KeyRow
           anchor="reset-shortcuts"
@@ -388,7 +351,7 @@ export function KeyboardPage() {
           title={S.shortcuts.resetAll}
           onClose={() => setConfirmReset(false)}
           onConfirm={() => {
-            resetAll();
+            change.resetAll();
             setConfirmReset(false);
           }}
           confirmLabel={S.shortcuts.resetAll}
