@@ -2933,20 +2933,27 @@ export function useSessionTitle(
   return title;
 }
 
-/** How many of this Project's archived conversations wait for the person (waitsForPerson). */
-export function useArchivedWaiting(): number {
+/**
+ * How many of this Project's conversations wait for the person (waitsForPerson): the archived ones,
+ * or those the sidebar lists, without the one that is `open` on screen.
+ */
+function useWaitingCount(archived: boolean, open?: string): number {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   return useStore(
     useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
     useCallback(
       (state: SessionsStoreState) =>
-        sessionsListFor(state, projectId).sessions.filter((s) => s.archived && waitsForPerson(s))
-          .length,
-      [projectId],
+        sessionsListFor(state, projectId).sessions.filter(
+          (s) => s.archived === archived && s.sessionId !== open && waitsForPerson(s),
+        ).length,
+      [projectId, archived, open],
     ),
   );
 }
+
+export const useArchivedWaiting = (): number => useWaitingCount(true);
+export const useListedWaiting = (open: string | undefined): number => useWaitingCount(false, open);
 
 const FALLBACK_EMPTY_SESSIONS_STORE = createSessionsStore();
 

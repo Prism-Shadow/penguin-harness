@@ -8,7 +8,7 @@
  */
 import type { PaletteItem } from "./palette-types";
 
-type Named = Pick<PaletteItem, "title" | "detail" | "detailFinds" | "keywords">;
+type Named = Pick<PaletteItem, "title" | "name" | "detail" | "detailFinds" | "keywords">;
 export type MatchRange = [start: number, end: number];
 
 /** The same names are matched again on every keystroke: their folded forms are kept. */
@@ -72,7 +72,9 @@ export function rankItem(item: Named, tokens: readonly string[]): number | null 
   const title = fold(item.title);
   const whole = tokens.join(" ");
   if (title === whole || title.replace(/\s+/g, " ").trim() === whole) return RANK.exact;
-  if (title.startsWith(whole)) return RANK.prefix;
+  const name = fold(item.name ?? item.title);
+  if (name === whole) return RANK.exact;
+  if (title.startsWith(whole) || name.startsWith(whole)) return RANK.prefix;
   let rank: number = RANK.words;
   const missing: string[] = [];
   for (const token of tokens) {

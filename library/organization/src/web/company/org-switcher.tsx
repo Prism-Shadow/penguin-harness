@@ -7,7 +7,7 @@
  * entries that make and shape one — "New organization" (success makes the new organization
  * the shell's current one and lands in its CEO's desk session) and "Organization settings".
  * A kit DropdownMenu whose trigger is the sidebar's first row, as the Project switcher's is, so the
- * two modes read as one shell: its mark on the icon column, which is all a folded sidebar shows.
+ * two modes read as one shell.
  *
  * Beside it lives what the sidebar shows in place of a channel list while the user has no
  * organization at all — the same create dialog, reached from the slot where the list would be.
@@ -46,7 +46,6 @@ import {
   orgKey,
   orgPagePath,
   parseOrgKey,
-  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "./company-state";
 
@@ -85,7 +84,6 @@ export function OrgSwitcher({
   /** The work mode's choice (the frame's), which the menu ends with. */
   modes?: ReactNode;
 }) {
-  const folded = useSidebarFolded();
   const navigate = useNavigate();
   const company = useCompany();
   const onOrgCreated = useOrganizationCreated();
@@ -191,7 +189,6 @@ export function OrgSwitcher({
           {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
         </Tooltip>
         <DropdownMenuContent
-          {...(folded ? { side: "right" as const } : {})}
           align="start"
           // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
           collisionPadding={4}

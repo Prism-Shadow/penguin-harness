@@ -88,6 +88,7 @@ export function openAhead(
         if (name === "error") giveUp();
       },
       onOpen: () => say((reader) => reader.onOpen?.()),
+      onAnswer: (answer) => say((reader) => reader.onAnswer?.(answer)),
       onError: (closed) => {
         say((reader) => reader.onError?.(closed));
         if (closed) giveUp();

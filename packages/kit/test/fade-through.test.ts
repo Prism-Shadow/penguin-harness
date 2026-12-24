@@ -18,7 +18,9 @@ const ms = (spring: string) =>
   Number(css.match(new RegExp(`--duration-spring-${spring}: ([\\d.]+)ms;`))![1]);
 
 /** The spring's `linear()` as a function of the share of its time that has passed. */
-function curve(spring: string) {
+function curve(spring: string): (t: number) => number {
+  const shared = css.match(new RegExp(`--ease-spring-${spring}: var\\(--ease-spring-([\\w-]+)\\);`));
+  if (shared) return curve(shared[1]!);
   const stops = css
     .match(new RegExp(`--ease-spring-${spring}: linear\\((.*)\\);`))![1]!
     .split(", ");

@@ -36,10 +36,10 @@ export class RouteProbe {
   private listFailed = false;
 
   /**
-   * What the page shows now: the routed Session's probe key (null on none), whether the
-   * Session list is still loading, and whether it is loading for want of an answer: a list that
-   * could not be read decides nothing, so the lookup's own answer does. Called on every run of the page's effect, before anything
-   * else, so a lookup settling later reads the page as it is then.
+   * What the page shows now: the routed Session's probe key (null on none), whether the Session
+   * list is still loading, and whether it is loading for want of an answer: a list that could not
+   * be read decides nothing, so the lookup's own answer does. Called on every run of the page's
+   * effect, before anything else, so a lookup settling later reads the page as it is then.
    */
   track(routeKey: string | null, listLoading: boolean, listFailed = false): void {
     this.routed = routeKey;

@@ -12,6 +12,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { openShellPage, shellPages } from "./shell-pages.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const APP = "/apps?app=default_agent%2Fimages";
@@ -98,7 +99,7 @@ test("in the panel beside a conversation and under it, it turns with the window"
   await page.locator('li[data-app="default_agent/images"] > button').first().click();
   await ready(page);
   await turns(page);
-  await page.getByTestId("dock-move").filter({ visible: true }).click();
+  await moveDock(page);
   await expect(
     page.locator('[data-testid="dock-resizer"][aria-orientation="horizontal"]').first(),
   ).toBeVisible();

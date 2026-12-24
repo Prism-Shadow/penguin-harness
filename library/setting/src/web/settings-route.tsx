@@ -28,9 +28,13 @@ import {
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import {
+  NEW_SETTINGS,
   S,
   categoryVisible,
+  hasMoved,
   isSettingsCategory,
+  newPlace,
+  pageOfPart,
   parseSettingsPath,
   resolveSettingsCategory,
   settingsPath,
@@ -67,13 +71,45 @@ function broughtByContribution(raw: string, model: SettingsModel): boolean {
   );
 }
 
+/** Where a contributed page stands on the page it joins: `category`, or the one that has its parts now. */
+function partPath(category: SettingsCategoryKey, key: string): string {
+  const page = NEW_SETTINGS ? (pageOfPart(category, key) as SettingsCategoryKey) : category;
+  return settingsPath({ category: page, anchor: key });
+}
+
+/**
+ * Where an address of the old pages leads now; null for one that has not moved, and "wait" where
+ * its row may be a contributed page's and those are not known yet: such a row stays in Settings
+ * when its old page has left.
+ */
+function movedOn(
+  { category, sub }: { category: string | null; sub: readonly string[] },
+  hash: string,
+  query: URLSearchParams,
+  model: SettingsModel,
+  settled: boolean,
+): string | null {
+  if (!NEW_SETTINGS || !isSettingsCategory(category)) return null;
+  const anchor = hash.slice(1);
+  const at = { category, sub, ...(anchor === "" ? {} : { anchor }) };
+  if (!hasMoved(at)) return null;
+  const leaves = anchor !== "" && sub.length === 0 && "outside" in newPlace(at);
+  const part =
+    leaves &&
+    model.contributed.some(({ data }) => data.key === anchor && data.category === category);
+  if (leaves && !part && !settled) return "wait";
+  const to = new URL(part ? partPath(category, anchor) : settingsPath(at), location.origin);
+  for (const [name, value] of query) to.searchParams.append(name, value);
+  return `${to.pathname}${to.search}${to.hash}`;
+}
+
 /** Where a contributed page's key lands, once the contributions are known; null for none. */
 function contributedPlace(key: string, model: SettingsModel): string | null {
   const section = model.contributed.find((s) => s.data.key === key);
   if (section === undefined) return null;
   const { category, group, plugin } = section.data;
   if (category !== undefined && isSettingsCategory(category)) {
-    return settingsPath({ category, anchor: key });
+    return partPath(category, key);
   }
   if (group === "plugin" && plugin !== undefined) {
     return settingsPath({ category: "plugins", sub: [plugin], anchor: key });
@@ -91,14 +127,20 @@ export function SettingsRoutePage() {
   const query = new URLSearchParams(location.search);
   const section = query.get("section");
   const machine = query.get("machine");
+  const moved = parsed === null ? null : movedOn(parsed, location.hash, query, model, settled);
   const category =
-    parsed?.category === null || parsed === null
+    parsed?.category === null || parsed === null || moved !== null
       ? null
-      : resolveSettingsCategory(parsed.category, model.categories);
+      : NEW_SETTINGS && parsed.category === "plugins"
+        ? "plugins"
+        : resolveSettingsCategory(parsed.category, model.categories);
 
   useEffect(() => {
-    if (category !== null) rememberSettingsCategory(category);
-  }, [category]);
+    // A plugin's own page has no row in the sidebar: Settings does not open on it by itself.
+    if (category !== null && model.categories.includes(category)) {
+      rememberSettingsCategory(category);
+    }
+  }, [category, model.categories]);
 
   // Who is looking decides which categories exist: resolve nothing until that is known, or a deep
   // link to an admin's page would be sent to a member's first while the session loads.
@@ -112,6 +154,9 @@ export function SettingsRoutePage() {
     const to = `${path}${rest === "" ? "" : `?${rest}`}${hash !== "" ? `#${hash}` : location.hash}`;
     return <Navigate replace to={to} />;
   }
+  // An address of the old pages (a link, a bookmark, the history): where its setting is now.
+  if (moved === "wait") return null;
+  if (moved !== null) return <Navigate replace to={moved} />;
   if (category === null) {
     if (isMobile) return <SettingsIndex />;
     const last = lastSettingsCategory();
@@ -174,9 +219,14 @@ function SettingsFrame({
       open: (key) => void navigate(settingsRequestPath(key)),
       has: (key) => {
         const target = settingsTargetFor(key);
-        return target === null
-          ? model.contributed.some((s) => s.data.key === key)
-          : model.categories.includes(target.category);
+        if (target === null) return model.contributed.some((s) => s.data.key === key);
+        if (!NEW_SETTINGS) return model.categories.includes(target.category);
+        const place = newPlace(target);
+        return (
+          "outside" in place ||
+          place.category === "plugins" ||
+          model.categories.includes(place.category)
+        );
       },
       trail: { category, slot: trail },
       actions,

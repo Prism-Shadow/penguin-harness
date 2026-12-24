@@ -1,11 +1,17 @@
 /**
  * Everything the Appearance page changes, as one value with one way to change it: what the reader
  * sees now, a setter per thing, and the step back to how the page was when they opened it
- * (look-undo.ts). The theme and the background keep their own state (web, state/theme.tsx and
- * state/background.tsx); this adds only the memory.
+ * (look-undo.ts). The theme, the background and the sidebar's transparency keep their own state (web,
+ * state/theme.tsx, state/background.tsx and state/sidebar-clarity.ts); this adds only the memory.
  */
 import { useMemo, useRef, useState } from "react";
-import { themesWithoutFonts, useBackground, useTheme } from "@prismshadow/penguin-web/internal";
+import {
+  setSidebarClarity,
+  themesWithoutFonts,
+  useBackground,
+  useSidebarClarity,
+  useTheme,
+} from "@prismshadow/penguin-web/internal";
 import type { OwnFonts } from "@prismshadow/penguin-ui/boot";
 import { remember, toRestore, type Before } from "./look-undo";
 
@@ -30,6 +36,8 @@ export type Look = Pick<
   /** The reader's own picture; which one shows is the background's `picture`. */
   image: Background["own"];
   background: Background["settings"];
+  /** The sidebar's transparency over the macOS material; this device's, not the account's. */
+  sidebarClarity: number;
 };
 
 export type LookSetters = { [Key in keyof Look]: (next: Look[Key]) => void };
@@ -66,6 +74,7 @@ export function useLook(): {
 } {
   const theme = useTheme();
   const { own, settings, setImage, setSettings } = useBackground();
+  const sidebarClarity = useSidebarClarity();
   const {
     mode,
     themeId,
@@ -93,6 +102,7 @@ export function useLook(): {
     terminalMode,
     image: own,
     background: settings,
+    sidebarClarity,
   };
   const [before, setBefore] = useState<Before<Look>>({});
   const now = useRef(look);
@@ -125,6 +135,7 @@ export function useLook(): {
     terminalMode: setTerminalMode,
     image: setImage,
     background: setSettings,
+    sidebarClarity: setSidebarClarity,
   };
   const latest = useRef(plain);
   latest.current = plain;

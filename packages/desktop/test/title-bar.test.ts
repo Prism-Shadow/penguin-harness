@@ -44,23 +44,18 @@ describe("titleBarWindowOptions", () => {
     const options = titleBarWindowOptions("darwin");
     expect(options.titleBarStyle).toBe("hiddenInset");
     if (options.titleBarStyle !== "hiddenInset") return;
-    // The row (window-chrome.css): a gap of 2 spacing units, then a pane header of 12.
+    // The window's top bar (window-chrome.css), in spacing units.
     const css = (file: string) =>
       fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     const unit =
       16 *
       Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("ui/src/themes/modern/tokens.css"))?.[1]);
-    const gap = Number(
-      /--window-top-gap: calc\(var\(--spacing\) \* (\d+)\)/.exec(
+    const row = Number(
+      /--shell-row: max\(var\(--spacing\) \* (\d+), var\(--window-lights-room/.exec(
         css("web/src/window-chrome.css"),
       )?.[1],
     );
-    const header = Number(
-      /--pane-header-height: calc\(var\(--spacing\) \* (\d+)\)/.exec(
-        css("kit/src/styles/style-penguin.css"),
-      )?.[1],
-    );
-    expect(options.trafficLightPosition).toEqual(trafficLightPosition((gap + header / 2) * unit));
+    expect(options.trafficLightPosition).toEqual(trafficLightPosition((row / 2) * unit));
     // With a height of its own the overlay takes the lights off the line.
     expect(options.titleBarOverlay).toBe(true);
   });
