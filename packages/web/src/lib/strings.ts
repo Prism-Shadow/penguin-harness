@@ -85,9 +85,11 @@ export const zh = {
     tools: "工具",
     chatModel: "默认对话模型",
     chatHint: "新建对话时使用",
-    /** A row nothing can serve, and where it sends the reader. */
-    empty: "连接一个提供这类模型的 Provider",
-    emptyAction: "前往模型库",
+    /** In the picker's place of a row nothing can serve. */
+    none: "暂无可用模型",
+    /** Said once over the rows while any of them has none, with the way to the Models page. */
+    missing: "标着「暂无可用模型」的功能，要先连接提供它的 Provider。",
+    missingAction: "前往模型库",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
     followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
@@ -135,7 +137,9 @@ export const zh = {
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
-    account: "账号",
+    account: "账户",
+    /** The same button where it opens no menu, as in the desktop app: where a press leads. */
+    accountSettings: "账户设置",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",
