@@ -282,10 +282,14 @@ export function PluginCard({
             saved.push(stored);
           } else onStoredAll(res.plugins);
         } catch (e) {
-          // A rejected field is named in the message as `"field" …`; it renders under that field.
+          // The refusal names its field, and it renders under that field. A machine's older server
+          // names it only in the message, as `"field" …`.
           const named =
-            e instanceof ApiError && e.code === "plugin_config_invalid"
-              ? /^"([^"]+)"/.exec(e.message)?.[1]
+            e instanceof ApiError
+              ? (e.details?.field ??
+                (e.code === "plugin_config_invalid"
+                  ? /^"([^"]+)"/.exec(e.message)?.[1]
+                  : undefined))
               : undefined;
           if (named !== undefined) setRefused({ [keyOf(entry.name, named)]: apiErrorText(e) });
           else toastApiError(e);

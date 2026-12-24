@@ -584,6 +584,14 @@ export function parsePluginConfiguration(
         }
         field.patternErrorMessage = f.patternErrorMessage;
       }
+      if (f.patternErrorCode !== undefined) {
+        if (typeof f.patternErrorCode !== "string") {
+          throw new Error(
+            `${where}: configuration.properties.${name}.patternErrorCode must be a string`,
+          );
+        }
+        field.patternErrorCode = f.patternErrorCode;
+      }
     }
     if (f.required !== undefined) {
       if (typeof f.required !== "boolean") {
@@ -671,25 +679,30 @@ export function valueViolation(
   name: string,
   field: PluginConfigField,
   value: unknown,
-): string | undefined {
+): PluginConfigError | undefined {
   if (typeof value === "number") {
     if (field.minimum !== undefined && value < field.minimum) {
-      return `"${name}" must be at least ${field.minimum}`;
+      return new PluginConfigError(name, `"${name}" must be at least ${field.minimum}`);
     }
     if (field.maximum !== undefined && value > field.maximum) {
-      return `"${name}" must be at most ${field.maximum}`;
+      return new PluginConfigError(name, `"${name}" must be at most ${field.maximum}`);
     }
     return undefined;
   }
   if (field.pattern === undefined) return undefined;
   const pattern = new RegExp(field.pattern, "u");
   const bad = (Array.isArray(value) ? value : [value]).find(
-    (v) => typeof v === "string" && !pattern.test(v),
+    (v): v is string => typeof v === "string" && !pattern.test(v),
   );
   if (bad === undefined) return undefined;
-  return field.patternErrorMessage !== undefined
-    ? `"${name}" ${field.patternErrorMessage}: ${bad}`
-    : `"${name}" does not match ${field.pattern}: ${bad}`;
+  return new PluginConfigError(
+    name,
+    field.patternErrorMessage !== undefined
+      ? `"${name}" ${field.patternErrorMessage}: ${bad}`
+      : `"${name}" does not match ${field.pattern}: ${bad}`,
+    field.patternErrorCode,
+    bad,
+  );
 }
 
 /** The schema's defaults, as the document a plugin with nothing stored reads. */
@@ -715,11 +728,13 @@ export function maskValues(
   return out;
 }
 
-/** What `set` refuses, with the field it refuses. */
+/** What `set` refuses, with the field it refuses and, for a value outside its pattern, that value. */
 export class PluginConfigError extends Error {
   constructor(
     readonly field: string | null,
     message: string,
+    readonly code = "plugin_config_invalid",
+    readonly value?: string,
   ) {
     super(message);
     this.name = "PluginConfigError";
@@ -785,7 +800,7 @@ export function applyUpdate(
         throw new PluginConfigError(name, `"${name}" may hold at most ${field.maxItems} entries`);
       }
       const violation = valueViolation(name, field, items);
-      if (violation !== undefined) throw new PluginConfigError(name, violation);
+      if (violation !== undefined) throw violation;
       if (items.length === 0 && (!Array.isArray(field.default) || field.default.length === 0)) {
         delete next[name];
       } else {
@@ -799,7 +814,7 @@ export function applyUpdate(
       continue;
     }
     const violation = valueViolation(name, field, next[name]);
-    if (violation !== undefined) throw new PluginConfigError(name, violation);
+    if (violation !== undefined) throw violation;
   }
   for (const [target, table] of rowChoiceTargets) {
     const chosen = next[target];

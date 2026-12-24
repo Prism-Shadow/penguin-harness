@@ -35,8 +35,9 @@ export interface PluginConfigResponse {
  * PUT /api/admin/plugin-config — one group's update. Every named field is validated
  * against its type; an omitted field keeps its stored value; a secret sent as the masked
  * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
- * (with `field`) on a value that does not fit or a required field left empty; 404
- * `plugin_config_unknown` for a name no group answers to.
+ * on a value that does not fit or a required field left empty, or the field's own
+ * `patternErrorCode` on one outside its pattern, both with the `field` (and that `value`) in
+ * `details`; 404 `plugin_config_unknown` for a name no group answers to.
  */
 export interface PluginConfigUpdateRequest {
   name: string;
@@ -82,7 +83,10 @@ export function adminPluginConfigRoutes(
     } catch (err) {
       if (err instanceof PluginConfigError) {
         if (err.field === null) throw new HttpError(404, "plugin_config_unknown", err.message);
-        throw new HttpError(400, "plugin_config_invalid", err.message);
+        throw new HttpError(400, err.code, err.message, undefined, {
+          field: err.field,
+          ...(err.value !== undefined ? { value: err.value } : {}),
+        });
       }
       throw err;
     }
