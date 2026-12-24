@@ -31,6 +31,7 @@ export const zh = {
     describe: (look: { process: string; send: string; ball: boolean }): string =>
       `对话预览：过程「${look.process}」，${look.send} 发送，${look.ball ? "显示" : "不显示"}悬浮球`,
     chat: "安装说明",
+    before: { message: "写一份安装说明", reply: "写好了，在 `README.md` 里。" },
     message: "安装步骤改用 Homebrew",
     reply: "先对照 [Homebrew 的说明](https://docs.brew.sh/)，再改安装步骤。",
     thinking: "先看安装步骤写在哪里，再确认 Homebrew 里有没有这个包。",
@@ -67,6 +68,7 @@ export const en: typeof zh = {
     describe: (look) =>
       `Chat preview: work shown as “${look.process}”, ${look.send} sends, floating button ${look.ball ? "shown" : "hidden"}`,
     chat: "Install guide",
+    before: { message: "Write an install guide", reply: "Done. It's in `README.md`." },
     message: "Use Homebrew in the install steps",
     reply: "I'll check the [Homebrew docs](https://docs.brew.sh/) first, then change the steps.",
     thinking: "First find where the install steps are, then see if Homebrew has the package.",

@@ -62,16 +62,28 @@ const step = (
 function exchange(): ChatItem[] {
   const words = T.preview;
   return [
-    { kind: "user_text", id: 1, text: words.message },
-    { kind: "assistant_text", id: 2, text: words.reply, streaming: false },
-    { kind: "thinking", id: 3, thinking: words.thinking, streaming: false, durationMs: 3000 },
-    step(4, "exec_command", { cmd: "brew info penguin" }, words.info, 4600),
+    { kind: "user_text", id: 1, text: words.before.message },
+    { kind: "assistant_text", id: 2, text: words.before.reply, streaming: false },
+    { kind: "user_text", id: 3, text: words.message },
+    { kind: "assistant_text", id: 4, text: words.reply, streaming: false },
+    { kind: "thinking", id: 5, thinking: words.thinking, streaming: false, durationMs: 3000 },
+    step(6, "exec_command", { cmd: "brew info penguin" }, words.info, 4600),
   ];
 }
 
 const Transcript = memo(function Transcript() {
   return <MessageItems items={exchange()} ctx={AT_WORK} />;
 });
+
+function RoundButton({ tucked }: { tucked: boolean }) {
+  return (
+    <FloatingBall defaultValue={{ side: "right", y: 0.42, tucked }}>
+      <FloatingBallTrigger aria-label={S.dock.launcher}>
+        <LayoutGridIcon />
+      </FloatingBallTrigger>
+    </FloatingBall>
+  );
+}
 
 export const ChatPreview = memo(function ChatPreview({
   label,
@@ -119,11 +131,13 @@ export const ChatPreview = memo(function ChatPreview({
               !ball && "opacity-0",
             )}
           >
-            <FloatingBall defaultValue={{ side: "right", y: 0.42, tucked: false }}>
-              <FloatingBallTrigger aria-label={S.dock.launcher}>
-                <LayoutGridIcon />
-              </FloatingBallTrigger>
-            </FloatingBall>
+            {/* As in a chat: beside the text where there is room, else in its handle at the edge. */}
+            <span className="hidden @[34rem]:contents">
+              <RoundButton tucked={false} />
+            </span>
+            <span className="contents @[34rem]:hidden">
+              <RoundButton tucked />
+            </span>
           </div>
         </div>
       )}

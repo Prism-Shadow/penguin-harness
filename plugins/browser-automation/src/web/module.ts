@@ -67,7 +67,7 @@ import { invalidateSlotClips } from "./slot-registry";
         icon: "appWindow",
         order: 10,
       },
-      // Where a conversation's web links open: Settings › Chats & notifications.
+      // Where a conversation's web links open: Settings › Chat & notifications.
       {
         id: "builtin-browser.links",
         key: "browserLinks",

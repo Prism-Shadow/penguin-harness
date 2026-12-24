@@ -48,7 +48,7 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
   ],
 };
 
-/** Settings › Chats & notifications: where a conversation's web links open (the desktop app only). */
+/** Settings › Chat & notifications: where a conversation's web links open (the desktop app only). */
 export const browserLinksSettingsPage: SettingsSectionCode = {
   label: () => S.browserSettings.links,
   Body: BrowserLinksSection,

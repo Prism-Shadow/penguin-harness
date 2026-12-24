@@ -1,5 +1,5 @@
 /**
- * Settings › Chats & notifications: a live conversation on top that follows the page's choices, how
+ * Settings › Chat & notifications: a live conversation on top that follows the page's choices, how
  * much of the work shows, the key that sends, the round button at the edge, and the notice of a
  * finished task. Everything applies the moment it is touched and follows the account
  * (lib/account-sync).
@@ -91,7 +91,7 @@ export function ChatPage({ model }: PageProps) {
             value={send}
             onChange={setSendShortcut}
             labelledBy="chat-send"
-            className="grid-cols-2"
+            className="@min-[20rem]:grid-cols-2"
           >
             {SEND.map((value) => (
               <PictureChoice

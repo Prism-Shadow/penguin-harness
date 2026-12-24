@@ -1,5 +1,5 @@
 /**
- * Settings › Chats & notifications: where a plain click on a conversation's web link opens. Only
+ * Settings › Chat & notifications: where a plain click on a conversation's web link opens. Only
  * the desktop app's window with the built-in browser in use can open it inside the app, so the row
  * is there only then. It applies on the click, and a refusal puts the stored choice back.
  */

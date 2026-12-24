@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Settings › Chats & notifications (settings-map.ts turned on), against the fetch fake.
+ * Settings › Chat & notifications (settings-map.ts turned on), against the fetch fake.
  *
  * - The conversation on top follows the choices: how much of the work shows, the key that sends,
  *   the round button, the short tool names. It takes neither the keyboard nor the pointer.

@@ -1,4 +1,4 @@
-# Settings › Chats & notifications shows a chat that follows your choices
+# Settings › Chat & notifications shows a chat that follows your choices
 
 - **Date:** 2026-12-24
 - **Type:** feature
