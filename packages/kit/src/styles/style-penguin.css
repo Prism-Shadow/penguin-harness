@@ -722,6 +722,11 @@
     @apply gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
+  /* A flyout's level: DESIGN.md §Elevation. */
+  .pk-card-variant-floating {
+    @apply max-h-[60dvh] max-w-[calc(100vw-1.5rem)] gap-0 bg-popover py-0 text-popover-foreground shadow-16;
+  }
+
   /* An interactive card (one target as a whole: a stretched link or button inside) is Fluent's
      filled card: shadow-4 at rest; under the pointer shadow-8 and the hover wash over the fill;
      pressed, back to shadow-4 with the pressed wash. The change fades on effects.fast (the wash is an
@@ -903,6 +908,11 @@
     @apply bg-popover text-popover-foreground rounded-xl! p-1;
   }
 
+  /* Inside a panel that has its own surface: no ground, corner or padding, as tall as what it holds. */
+  .pk-command-variant-plain {
+    @apply h-auto rounded-none! bg-transparent p-0;
+  }
+
   /* The command palette (and the model selector dialog) is opened many times a day: it and its
      scrim only fade, on effects.fast both ways, with no scale or travel. The list highlight under
      the arrow keys stays instant. */
@@ -923,6 +933,10 @@
 
   /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
      plain row over a hairline, as a search panel's. Its scrim is every dialog's plain dim. */
+  .pk-dialog-content[data-variant=search] {
+    @apply top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px];
+  }
+
   .pk-dialog-content[data-variant=search] .pk-command {
     @apply p-0;
   }
@@ -1729,9 +1743,9 @@
     @apply my-2 in-data-[slot=item-group]:my-0;
   }
 
-  /* One frame round the whole list, ruled between its rows; a long one scrolls in it. */
+  /* One frame round the whole list, ruled between its rows. */
   .pk-item-group-variant-outline {
-    @apply max-h-60 overflow-y-auto rounded-lg border *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
+    @apply overflow-y-auto rounded-xl border bg-card *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
   }
 
   /* MARK: Inset Group */

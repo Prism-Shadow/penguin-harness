@@ -261,11 +261,30 @@ HtmlPreview
 └── HtmlPreviewContent
 ```
 
+## Document Frame
+
+A PDF or a web page in the frame of a preview.
+
+- Exports: `DocumentFrame`
+- Full page, every example's source inline: `/docs/components/document-frame.md` on the kit site
+
+### Usage
+
+```tsx
+import { DocumentFrame } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DocumentFrame src="/files/report.pdf" title="report.pdf" />
+```
+
+It fills the height of its parent and is at least 24rem tall.
+
 ## Find Bar
 
 Find text on a page, with a match counter and previous and next.
 
-- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
+- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `FindBarRow`, `FindBarAction`, `FindBarExtra`, `useFind`
 - Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
 
 ### Usage

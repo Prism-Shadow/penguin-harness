@@ -14,8 +14,8 @@ const ItemGroupContext = React.createContext(false)
 
 /**
  * A list of Items. `variant="outline"` is one frame round the list with a rule between its rows,
- * for names or parts listed in a dialog; a long one scrolls inside it, 15rem high unless a
- * `max-h-*` class says otherwise.
+ * for a section's list or for names listed in a dialog. Give it a `max-h-*` class and a long one
+ * scrolls inside its frame.
  */
 function ItemGroup({
   className,

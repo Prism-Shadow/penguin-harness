@@ -339,6 +339,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
 - **Command** ([command](references/overlays.md#command)): A searchable list of actions, opened from the keyboard.
+- **Listbox** ([listbox](references/overlays.md#listbox)): The look and roles of a list that one search field drives.
 
 ### Navigation and layout
 
@@ -375,6 +376,7 @@ Reference: [references/content.md](references/content.md)
 - **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit’s colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML page in a sandboxed frame, with a toggle to its source.
+- **Document Frame** ([document-frame](references/content.md#document-frame)): A PDF or a web page in the frame of a preview.
 - **Find Bar** ([find-bar](references/content.md#find-bar)): Find text on a page, with a match counter and previous and next.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.

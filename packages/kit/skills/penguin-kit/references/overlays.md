@@ -728,3 +728,25 @@ Command
         ├── CommandItem
         └── CommandItem
 ```
+
+## Listbox
+
+The look and roles of a list that one search field drives.
+
+- Exports: `Listbox`, `ListboxOption`, `ListboxLabel`
+- Full page, every example's source inline: `/docs/components/listbox.md` on the kit site
+
+### Usage
+
+```tsx
+import { Listbox, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Listbox id="models" aria-label="Models">
+  <ListboxLabel>DeepSeek</ListboxLabel>
+  <ListboxOption id="models-1" place={1} of={400} selected>
+    DeepSeek V4
+  </ListboxOption>
+</Listbox>
+```

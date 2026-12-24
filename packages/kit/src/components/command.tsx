@@ -45,11 +45,13 @@ function CommandStatus({ store }: { store: CommandEmptyStore }) {
   )
 }
 
+/** `variant="plain"` is for a panel that has a surface of its own, such as a floating Card. */
 function Command({
   className,
   children,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive>) {
+}: React.ComponentProps<typeof CommandPrimitive> & { variant?: "default" | "plain" }) {
   const storeRef = React.useRef<CommandEmptyStore | null>(null)
   if (!storeRef.current) {
     let text: string | undefined
@@ -73,6 +75,7 @@ function Command({
       data-slot="command"
       className={cn(
         "pk-command flex size-full flex-col overflow-hidden",
+        variant === "plain" && "pk-command-variant-plain",
         className
       )}
       {...props}

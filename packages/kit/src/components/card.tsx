@@ -10,20 +10,27 @@ import { part } from "../lib/part"
  * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one
  * target as a whole (a stretched link or button inside it): it floats at shadow-4 and lifts to
  * shadow-8 under the pointer. An EntityCard with a stretched title and an `interactive` Item
- * take the same recipe.
+ * take the same recipe. `variant="floating"` is a panel over the page that stays while the work goes
+ * on (find, downloads): a flyout's surface, without the card's inner spacing and never past the
+ * window. Place it with `fixed` or `absolute` and a layer.
  */
 function Card({
   className,
   size = "default",
+  variant = "default",
   interactive,
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm"; interactive?: boolean }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm"
+  variant?: "default" | "floating"
+  interactive?: boolean
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
       data-interactive={interactive ? "" : undefined}
-      className={cn("pk-card group/card flex flex-col", className)}
+      className={cn("pk-card group/card flex flex-col", variant === "floating" && "pk-card-variant-floating", className)}
       {...props}
     />
   )
