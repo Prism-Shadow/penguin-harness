@@ -72,7 +72,7 @@ for (const width of [320, 1280])
   test(`every page has the same top at ${width}`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height: 720 });
-    await page.goto(`${BASE}/settings/account`);
+    await page.goto(`${BASE}/settings/${PAGES[0]}`);
     const tops = new Map();
     let last = "";
     for (const path of PAGES) {
@@ -87,12 +87,7 @@ for (const width of [320, 1280])
         .locator(`[data-slot="settings-hero-media"]:not(:is([inert], [data-leaving]) *) ${DRAWING}`)
         .first();
       await expect(icon).toBeVisible();
-      // A title may be drawn again as the page's own name arrives.
-      let t, i;
-      await expect(async () => {
-        [t, i] = [await title.boundingBox(), await icon.boundingBox()];
-        expect([t === null, i === null], `${path}: its title and icon`).toEqual([false, false]);
-      }).toPass({ timeout: 10_000 });
+      const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
       const [size, line] = await title.evaluate((e) => {
         const style = getComputedStyle(e);
         return [style.fontSize, parseFloat(style.lineHeight)];
