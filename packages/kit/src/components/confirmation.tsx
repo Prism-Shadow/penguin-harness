@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CircleCheckIcon, CircleSlashIcon, ShieldAlertIcon } from "lucide-react"
+import { CircleCheckIcon, CircleSlashIcon, ShieldAlertIcon, TriangleAlertIcon } from "lucide-react"
 import { fill } from "../lib/duration"
 import { usePresence, useSwapAnimation } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
@@ -12,6 +12,7 @@ import { Kbd, KbdGroup } from "./kbd"
 import { useKitStrings } from "./kit-provider"
 import { RadioGroup, RadioGroupItem } from "./radio-group"
 import type { ToolState } from "./tool"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 import { part } from "../lib/part"
 
 /** The AI SDK's approval record on a tool part. */
@@ -266,6 +267,26 @@ function ConfirmationTitle({ className, children, ...props }: React.ComponentPro
  */
 const ConfirmationDescription = part("p", "pk-confirmation-description", "wrap-break-word")
 
+/**
+ * What a person has to know before they decide: that a path leads outside the workspace, say. One
+ * sentence in ink beside a warning mark, right under the title, over the call itself; shown only
+ * while the call waits.
+ */
+function ConfirmationWarning({ className, children, ...props }: React.ComponentProps<"div">) {
+  const { state } = useConfirmation()
+  if (state !== "approval-requested") return null
+  return (
+    <div
+      data-slot="confirmation-warning"
+      className={cn("pk-confirmation-warning flex min-w-0 items-start gap-2 wrap-anywhere", className)}
+      {...props}
+    >
+      <TriangleAlertIcon aria-hidden="true" className="pk-confirmation-icon" />
+      <span className="min-w-0">{children}</span>
+    </div>
+  )
+}
+
 /** Shown only while the call waits: the command or the payload to read before deciding. */
 function ConfirmationRequest({ className, ...props }: React.ComponentProps<"div">) {
   const { state } = useConfirmation()
@@ -366,15 +387,14 @@ function ConfirmationAction({
   decision?: "allow" | "deny"
   /**
    * The keys with which the app answers this from anywhere, one by one as it writes them
-   * (`["⌃", "⌘", "Y"]`), shown in place of Y or N while the confirmation's `shortcutsLive`. The app
-   * binds them.
+   * (`["⌃", "⌘", "Y"]`). They stand in the button's tooltip, dimmed until the confirmation is
+   * `shortcutsLive`; the button shows its word alone. The app binds them.
    */
   shortcut?: readonly string[] | null
 }) {
   const { busy, run, keysLive, shortcutsLive } = useConfirmation()
   const letter = decision === "allow" ? "Y" : decision === "deny" ? "N" : undefined
-  const keys = shortcut ?? (keysLive && letter ? [letter] : [])
-  return (
+  const button = (
     <Button
       data-slot="confirmation-action"
       data-decision={decision}
@@ -387,19 +407,33 @@ function ConfirmationAction({
       {...props}
     >
       {children}
-      {keys.length > 0 && (
+      {!shortcut && keysLive && letter && (
         <KbdGroup
           aria-hidden="true"
           data-slot="confirmation-action-key"
-          data-idle={(shortcut && !shortcutsLive) || undefined}
           className="pk-confirmation-action-key"
         >
-          {keys.map((key) => (
-            <Kbd key={key}>{key}</Kbd>
-          ))}
+          <Kbd>{letter}</Kbd>
         </KbdGroup>
       )}
     </Button>
+  )
+  if (!shortcut || shortcut.length === 0) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent>
+        <KbdGroup
+          data-slot="confirmation-action-key"
+          data-idle={!shortcutsLive || undefined}
+          className="data-idle:opacity-40"
+        >
+          {shortcut.map((key) => (
+            <Kbd key={key}>{key}</Kbd>
+          ))}
+        </KbdGroup>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -588,6 +622,7 @@ export {
   ConfirmationCaption,
   ConfirmationTitle,
   ConfirmationDescription,
+  ConfirmationWarning,
   ConfirmationRequest,
   ConfirmationAccepted,
   ConfirmationRejected,

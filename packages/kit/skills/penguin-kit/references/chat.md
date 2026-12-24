@@ -448,7 +448,7 @@ Tool
 
 Asks a person to allow or deny a tool call.
 
-- Exports: `Confirmation`, `ConfirmationCaption`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
+- Exports: `Confirmation`, `ConfirmationCaption`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationWarning`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
 - Full page, every example's source inline: `/docs/components/confirmation.md` on the kit site
 
@@ -502,6 +502,7 @@ Confirmation
 ├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
+├── ConfirmationWarning
 ├── ConfirmationRequest
 ├── ConfirmationScope
 │   └── ConfirmationScopeItem
