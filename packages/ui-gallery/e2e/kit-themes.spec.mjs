@@ -54,7 +54,7 @@ async function openAppearance(page, width, size = "m") {
 
 /** Import, export and removal are folded at the end of the page. */
 async function openThemePacks(page) {
-  await page.getByRole("button", { name: /^More/ }).click();
+  await page.getByRole("button", { name: /^More Terminal/ }).click();
   await expect(page.locator("[data-pack-id]")).toHaveCount(5);
 }
 
