@@ -152,7 +152,9 @@ export function snapshot(shell: HTMLElement): Snapshot {
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
-      if (outside(at)) return void places.away.set(el, at);
+      // A dock that has gone for the sidebar stands at the window's edge, a hair past it while the
+      // fold's spring is: it comes back from there.
+      if (outside(at) && !el.matches(DOCK)) return void places.away.set(el, at);
     } else if (getComputedStyle(el).display !== "contents") return;
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
@@ -399,6 +401,10 @@ interface Part {
 export interface Carried {
   /** The card has turned back: every part turns with it, in the page as it is laid out now. */
   turn(edge: Edge): void;
+  /** The card has turned back before the page, which is late, was there. Every part goes on, and stays
+   * at the end of its way until the page is carried anew: let go of, a dock that comes back would
+   * stand in its place at once. */
+  hold(): void;
   /** Lets go of every part. */
   end(): void;
 }
@@ -670,6 +676,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       const turned = parts.map((part) => ({ ...part, running: run(part.el, part.path, back) }));
       for (const { running } of parts) running.cancel();
       parts = turned;
+    },
+    hold() {
+      for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
     },
     end() {
       stop();

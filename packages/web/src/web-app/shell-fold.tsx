@@ -96,7 +96,8 @@ class Fold {
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
-    if (edge !== null && !this.late) this.carried?.turn(edge);
+    if (this.late) this.carried?.hold();
+    else if (edge !== null) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
     // is read in between, once that frame is drawn; one that is moving is read where it has come to.
     this.frame = requestAnimationFrame(() => {

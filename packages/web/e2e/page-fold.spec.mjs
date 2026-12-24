@@ -370,6 +370,28 @@ function partsOfPage(STILL) {
       hold(part);
       await frame();
     },
+    /** Presses the button on a machine so busy that the page gets its frame when the edge is nearly
+     * there, and waits until the page's own way is `over` ms past its end, holding the last of it: at
+     * more than none nobody was told of that end yet. */
+    async late(over) {
+      const busy = (until) => {
+        while (performance.now() < until);
+      };
+      const shell = document.querySelector(".ui-shell");
+      press();
+      await new Promise((done) => requestAnimationFrame(done));
+      const edge = document
+        .querySelector(".shell-card")
+        .getAnimations()
+        .find((run) => run.transitionProperty === "--fold");
+      const { endTime } = edge.effect.getComputedTiming();
+      busy(performance.now() + endTime * 0.85);
+      while (!shell.hasAttribute("data-page-folding"))
+        await new Promise((done) => requestAnimationFrame(done));
+      const end = performance.now() + endTime + over;
+      while (performance.now() < end - 60) await frame();
+      busy(end);
+    },
     finish() {
       for (const run of document.getAnimations())
         if (run.playState === "paused" && run.effect.getComputedTiming().endTime !== Infinity)
@@ -520,6 +542,17 @@ test("a panel that has just made room for the sidebar comes back from the edge",
     await page.evaluate((at) => window.__page.at(at), part);
     const { off } = await page.evaluate(() => window.__page.turn());
     expect.soft(off, `${part} of the way`).toEqual([]);
+    await page.evaluate(() => window.__page.finish());
+    await page.waitForTimeout(400);
+  }
+  // The same on a busy machine, where the page came late: shortly before the end of its own way,
+  // and as that is over.
+  for (const over of [-40, 5]) {
+    const { off } = await page.evaluate(async (over) => {
+      await window.__page.late(over);
+      return window.__page.turn();
+    }, over);
+    expect.soft(off, `the page came late, ${over} ms past its end`).toEqual([]);
     await page.evaluate(() => window.__page.finish());
     await page.waitForTimeout(400);
   }
