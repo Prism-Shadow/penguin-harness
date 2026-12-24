@@ -68,6 +68,8 @@ import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
 import type { HistoryRead, OpenBody, OpenHistory } from "../history/history-read";
+import { ApiError } from "../../api/client";
+import { ASK_AGAIN_MS } from "../use-ask-again";
 import type { HistoryWindow } from "../history/window-assembler";
 import {
   approvalKey,
@@ -153,6 +155,19 @@ export const TAIL_UNITS = 20;
  * on the wire, where a whole 20-Task window can be minutes.
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
+
+/**
+ * The transcript on screen could not be read again (a resync's read failed): it stays as it is,
+ * and the controller asks again behind it. `asking`: such a read is under way.
+ */
+export interface UnreadHistory {
+  error: string;
+  cause: unknown;
+  asking: boolean;
+}
+
+/** Answers that stay as they are: what they refuse is not asked for again. */
+const REFUSED: readonly number[] = [401, 403, 404];
 
 /** How many of a window's last records are compared with what the stream brings after it. */
 const OVERLAP_RECORDS = 100;
@@ -293,6 +308,8 @@ export interface StreamController {
    */
   readonly namedFiles: NamedFilesReading | null;
   readonly transfer: HistoryTransfer;
+  /** Why the transcript on screen is not the newest; null while it is. `retry` asks again now. */
+  readonly unread: UnreadHistory | null;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
    * Steering sent into the running Task and not yet delivered, oldest first: the composer's
@@ -351,6 +368,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let epoch = 0;
   /** Whether the most recent load failed (retry only takes effect after a failure, to avoid mistakenly replaying history). */
   let failed = false;
+  /** A history has been read: later failures leave it on screen (`unread`). */
+  let loaded = false;
+  let unread: UnreadHistory | null = null;
+  /** The asks behind the transcript since it could not be read again, and the next one. */
+  let asks = 0;
+  let askTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopAsking = (): void => {
+    if (askTimer !== null) clearTimeout(askTimer);
+    askTimer = null;
+  };
   /**
    * The newest window's last records, which the stream may still bring: the server writes a record
    * before it publishes it, and the window can be read in between. They are kept until the next
@@ -914,14 +941,27 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * belongs to the chain being rebuilt.
    */
   const rebuild = async (): Promise<void> => {
-    epoch += 1;
     phase = "buffering";
     buffer = [];
     // Clear the pending-approvals table: an approval decided while
     // disconnected shouldn't leave a lingering button; the server will
     // resend still-pending approval_request events on the same connection afterward, naturally rebuilding it.
     clearPending();
+    await reread();
+  };
+
+  /**
+   * Reads the history again behind the transcript on screen. What came since the resync stays in
+   * the buffer: the server says it once.
+   */
+  const reread = async (): Promise<void> => {
+    epoch += 1;
+    stopAsking();
     stopOlder();
+    if (unread !== null) {
+      unread = { ...unread, asking: true };
+      deps.onModelChange();
+    }
     // Atomic swap — deliberately NOT `onLoading(true)`. The fresh model (shared localDecisions
     // injected, so approvals decided on this end stay labeled "manual") is handed to load(), which
     // makes it the visible model only once history is back in hand. Until then the OLD transcript
@@ -1177,15 +1217,39 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       // task_state:idle branch will complete the equivalent finalization once it arrives.
       if (streamStatus === "idle") finalizeHistory(target);
       failed = false;
+      loaded = true;
+      unread = null;
+      asks = 0;
+      stopAsking();
       deps.onError(null);
       deps.onLoading(false);
       deps.onModelChange();
       void backfill(currentEpoch);
     } catch (e) {
       if (disposed || currentEpoch !== epoch) return;
+      const error = e instanceof Error ? e.message : String(e);
+      // Behind a transcript that is still on screen. Two keep the page's word on the failure: one
+      // it has already given, and a machine that is out of reach, whose conversation stays
+      // readable there, read-only (offline-session-history.tsx).
+      const given = failed && unread === null;
+      const status = e instanceof ApiError ? e.status : 0;
+      const away = e instanceof ApiError && e.code === "machine_unreachable";
+      if (opts.covers === true && loaded && !given && !away) {
+        failed = true;
+        unread = { error, cause: e, asking: false };
+        deps.onModelChange();
+        if (REFUSED.includes(status)) return;
+        askTimer = setTimeout(
+          () => void reread(),
+          ASK_AGAIN_MS[Math.min(asks, ASK_AGAIN_MS.length - 1)],
+        );
+        asks += 1;
+        return;
+      }
       failed = true;
+      unread = null;
       // The error first: whoever takes "loaded" at its word must not find an empty conversation.
-      deps.onError(e instanceof Error ? e.message : String(e), e);
+      deps.onError(error, e);
       deps.onLoading(false);
     }
   };
@@ -1441,6 +1505,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get transfer(): HistoryTransfer {
       return transfer;
     },
+    get unread(): UnreadHistory | null {
+      return unread;
+    },
     get pendingApprovals(): ReadonlyMap<string, PendingApproval> {
       return pending;
     },
@@ -1459,6 +1526,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     retry: async () => {
       if (disposed || !failed) return;
+      if (unread !== null) {
+        if (!unread.asking) await reread();
+        return;
+      }
       // Retry always rebuilds into a FRESH model. After an initial-load failure the model was
       // never written, but after a failed *resync* rebuild the OLD populated model is deliberately
       // left in place (so the transcript didn't blank during the refetch) — pushing the refetched
@@ -1549,6 +1620,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     dispose: () => {
       disposed = true;
+      stopAsking();
       // Leaving the conversation stops every transfer it started, at once.
       for (const read of [...reads]) read.close();
       reads.clear();

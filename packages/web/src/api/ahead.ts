@@ -7,7 +7,8 @@
  * by whoever opened it, and what it said goes with it.
  *
  * What a read with an end said is handed on for `FRESH_MS` only: another program may write to what
- * was read, and nothing tells the page. A read that failed is not handed on at all.
+ * was read, and nothing tells the page. A read that failed is not handed on at all, nor is a
+ * stream that was answered with an error.
  */
 import { apiSocket } from "./socket";
 import type { StreamOptions } from "./socket";
@@ -88,6 +89,11 @@ export function openAhead(
         if (name === "error") giveUp();
       },
       onOpen: () => say((reader) => reader.onOpen?.()),
+      onRefused: (refusal) => {
+        if (stream.reader !== null) return stream.reader.onRefused?.(refusal);
+        end();
+        giveUp();
+      },
       onError: (closed) => {
         say((reader) => reader.onError?.(closed));
         if (closed) giveUp();

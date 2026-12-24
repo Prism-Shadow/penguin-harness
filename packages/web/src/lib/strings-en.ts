@@ -2312,6 +2312,8 @@ export const en: Strings = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "Got it",
     loading: "Loading…",
+    /** Under a list that was read before, when reading it again failed: what stands may be old. */
+    refreshFailed: "Couldn’t refresh. This is the last list loaded.",
     saved: "Saved",
     saving: "Saving…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -5948,6 +5950,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
+    historyRefused: "The server refused to send it.",
+    historyTooOften: "Too many requests. Try again shortly.",
+    historyUnread: "Couldn’t load the latest messages",
     machineAway: {
       reconnecting: (alias: string) => `${alias} is reconnecting`,
       reconnectStopped: (alias: string) => `${alias} is out of reach and stopped reconnecting`,
@@ -8181,6 +8186,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
   errors: {
     networkError: "Couldn’t reach PenguinHarness. Please try again",
     noAnswer: "No answer came. Please try again in a moment",
+    invalidHttpUrl: (value: string) =>
+      `“${value}” isn’t a valid address. It must start with http:// or https:// and contain no spaces.`,
     projectConfigUnreadable: (file: string, line: string) =>
       `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {

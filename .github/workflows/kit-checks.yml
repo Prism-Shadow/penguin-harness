@@ -55,6 +55,10 @@ jobs:
       needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.green != 'true'
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To take the packages' build from an earlier run (scripts/ci-built.mjs), as in the next two jobs.
+      actions: read
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.suite }}
       cancel-in-progress: true
@@ -66,9 +70,11 @@ jobs:
           # The type checks read the declarations of the packages; no other job's step does.
           - suite: Types and app
             build: full
+            keep: true
           - suite: Web 1
             shard: 1/2
             build: javascript
+            keep: true
           - suite: Web 2
             shard: 2/2
             build: javascript
@@ -100,6 +106,8 @@ jobs:
         id: setup
         with:
           build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
+          reuse: ${{ github.token }}
+          keep: ${{ matrix.keep }}
 
       - name: Verify styles, public imports and Kit budgets
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
@@ -114,9 +122,9 @@ jobs:
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
         run: node scripts/check-ui-rules.mjs
 
-      - name: Test what a run may leave out
+      - name: Test what a run may leave out or take from another
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
-        run: node --test scripts/test/ci-same-hash.test.mjs scripts/test/ci-specs-only.test.mjs
+        run: node --test scripts/test/ci-same-hash.test.mjs scripts/test/ci-specs-only.test.mjs scripts/test/ci-built.test.mjs
 
       - name: Verify the kit and docs
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
@@ -172,6 +180,9 @@ jobs:
       contains(github.event.head_commit.message, 'Final: yes'))
     name: What the owner sees ${{ matrix.machine }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-sees-${{ matrix.machine }}
       cancel-in-progress: true
@@ -216,14 +227,31 @@ jobs:
         if: env.SPECS != ''
         with:
           build: "@prismshadow/penguin-server...,./plugins/**"
+          reuse: ${{ github.token }}
           # They download while the build runs.
           alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web ${{ env.BROWSERS }}
 
       # Its last step refuses CSS it cannot place; only the production build takes it, and
-      # the browser specs below use it.
+      # the browser specs below use it. A build is kept only when it went through.
       - name: Build the Web App for production
+        id: web
         if: env.SPECS != ''
-        run: pnpm --filter @prismshadow/penguin-web build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! node scripts/ci-built.mjs take web; then
+            pnpm --filter @prismshadow/penguin-web build
+            if [ "${{ matrix.machine }}" = 1 ]; then node scripts/ci-built.mjs pack web || true; fi
+          fi
+      - name: Keep it for later runs
+        if: steps.web.outputs.name != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.web.outputs.name }}
+          path: ${{ steps.web.outputs.file }}
+          compression-level: 0
+          retention-days: 3
 
       # Faults a person notices at once: something jumps, blinks, trembles, is cut or loses the
       # keyboard. The list, with what a red spec means and which known faults are being repaired
@@ -267,7 +295,7 @@ jobs:
       cancel-in-progress: ${{ github.ref_name != 'ui-rewrite' && github.ref_name != 'kit/next' }}
     permissions:
       contents: read
-      # To read the other set, which another run has kept.
+      # To read the other set and the packages' build, which other runs have kept.
       actions: read
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
@@ -290,6 +318,7 @@ jobs:
         if: env.SPECS_ONLY == ''
         with:
           build: "@prismshadow/penguin-server...,./plugins/**"
+          reuse: ${{ github.token }}
           # It downloads while the build runs.
           alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium
       - name: Build the gallery
@@ -341,6 +370,8 @@ jobs:
         with:
           name: gallery-set
           path: ${{ env.GALLERY_SET }}
+          # Screenshots, which zipping makes no smaller.
+          compression-level: 0
           retention-days: 14
       - name: Keep the pages that changed, before and after
         id: changed

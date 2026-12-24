@@ -7,6 +7,8 @@
  * - Given a diagram that reaches over the upper edge of the box it scrolls in, when it is drawn in
  *   place of its shorter placeholder, the box scrolls by the difference; one wholly on screen
  *   grows downwards.
+ * - Given a diagram being laid out, the box it is laid out in is out of the page's flow and not
+ *   seen; nothing of it stays, whether the diagram is drawn, does not parse or is gone by then.
  */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -16,8 +18,15 @@ import { Mermaid } from "../src/components/mermaid"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+/** What Mermaid does with a source, and the element it is given to lay the diagram out in. */
+const mermaid = vi.hoisted(() => ({
+  render: async (_id: string, _source: string, _box?: Element) => ({ svg: "" }),
+}))
 vi.mock("mermaid", () => ({
-  default: { initialize() {}, render: async () => ({ svg: `<svg viewBox="0 0 700 100"></svg>` }) },
+  default: {
+    initialize() {},
+    render: (id: string, source: string, box?: Element) => mermaid.render(id, source, box),
+  },
 }))
 
 /** Where the diagram stands in the box it scrolls in, and how tall its two states are. */
@@ -30,6 +39,7 @@ let observed: { el: Element; hear: ResizeObserverCallback }[]
 
 beforeEach(() => {
   observed = []
+  mermaid.render = async () => ({ svg: `<svg viewBox="0 0 700 100"></svg>` })
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -103,3 +113,32 @@ it("grows downwards when it is on screen", async () => {
   await draw("flowchart LR\n  E --> F")
   expect(host.scrollTop).toBe(1000)
 })
+
+it.each(["is drawn", "does not parse", "is gone by then"])(
+  "lays a diagram out beside the page and leaves nothing, when it %s",
+  async (end) => {
+    const before = [...document.body.children]
+    let settle = () => {}
+    let box: HTMLElement | undefined
+    mermaid.render = (id, _source, given) =>
+      new Promise((resolve, reject) => {
+        box = given as HTMLElement
+        // As Mermaid does it: its element stands in the one it is given, else in the body.
+        const own = document.createElement("div")
+        own.id = `d${id}`
+        ;(box ?? document.body).append(own)
+        settle = () =>
+          end === "does not parse"
+            ? reject(new Error("Parse error"))
+            : resolve({ svg: `<svg viewBox="0 0 700 100"></svg>` })
+      })
+    await act(async () => root.render(<Mermaid>{`flowchart LR\n  G --> ${end.length}`}</Mermaid>))
+    await vi.waitFor(() => expect(document.body.children.length).toBe(before.length + 1))
+    expect(box?.isConnected).toBe(true)
+    expect(getComputedStyle(box!).position).toBe("fixed")
+    expect(getComputedStyle(box!).visibility).toBe("hidden")
+    if (end === "is gone by then") await act(async () => root.render(null))
+    await act(async () => settle())
+    await vi.waitFor(() => expect([...document.body.children]).toEqual(before))
+  },
+)

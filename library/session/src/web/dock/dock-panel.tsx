@@ -149,6 +149,7 @@ import {
   dockVersion,
   fullscreenDock,
   hideView,
+  isDockKeptBack,
   keptDockPage,
   moveDock,
   moveTab,
@@ -932,6 +933,7 @@ export function DockPanel({
       open={open}
       size={boxSize}
       contentSize={settledSize}
+      keptBack={!horizontal && isDockKeptBack()}
       animate={!snap}
       animateEntrance={animateEntrance}
       value={tabs.length > 0 ? activeKey : null}

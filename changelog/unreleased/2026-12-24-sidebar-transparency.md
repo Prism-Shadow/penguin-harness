@@ -6,7 +6,7 @@
 
 [中文版](2026-12-24-sidebar-transparency.zh.md)
 
-In the desktop app on macOS, Settings › Appearance has a new row, Sidebar transparency. It sets how much of the desktop shows through the sidebar and the title bar, from opaque to clearer than before. The sidebar follows the slider while you drag it, and Undo changes puts it back. Restore the default look resets it too. The middle is the default.
+In the desktop app on macOS, Settings › Appearance has a new row, Sidebar transparency. It sets how much of the desktop shows through the sidebar. The sidebar follows the slider while you drag it, and Undo changes puts it back. Restore the default look resets it too. The left end is the default. In a theme with its own sidebar color, the default is in the middle, and the left end makes the sidebar opaque.
 
 ## Details
 

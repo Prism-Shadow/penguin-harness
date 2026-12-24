@@ -34,6 +34,8 @@ export function ConfigListEditor({
   field,
   value,
   error,
+  errorLine,
+  errorId,
   disabled,
   locale,
   optional,
@@ -44,6 +46,9 @@ export function ConfigListEditor({
   /** The draft as the card holds it: a string array of entries on screen. */
   value: unknown;
   error: string | undefined;
+  /** The line the error is about: it is said right under it, as `errorId`. */
+  errorLine?: number;
+  errorId?: string;
   disabled: boolean;
   locale: Locale;
   optional: boolean;
@@ -89,10 +94,20 @@ export function ConfigListEditor({
         {lines.map((line, index) => (
           // A choice is read by its whole name: where the row is too narrow for it, its buttons go
           // under it. A typed line scrolls in its box and keeps them beside it.
-          <div key={index} className="flex flex-wrap items-center justify-end gap-1">
+          <div
+            key={index}
+            className={cn(
+              "flex flex-wrap justify-end gap-1",
+              // The buttons stay beside the box, not beside the box and the words under it.
+              index === errorLine ? "items-start" : "items-center",
+            )}
+          >
             <div className={cn("min-w-0 grow", options === undefined ? "basis-32" : "basis-72")}>
               {options === undefined ? (
                 <Input
+                  {...(index === errorLine
+                    ? { "aria-invalid": true, "aria-describedby": errorId }
+                    : {})}
                   value={line}
                   placeholder={field.placeholder ?? ""}
                   disabled={disabled}
@@ -105,6 +120,9 @@ export function ConfigListEditor({
                 />
               ) : (
                 <OptionSelect
+                  {...(index === errorLine
+                    ? { "aria-invalid": true, "aria-describedby": errorId }
+                    : {})}
                   value={line}
                   disabled={disabled}
                   aria-label={`${label} ${index + 1}`}
@@ -123,9 +141,14 @@ export function ConfigListEditor({
                   }))}
                 />
               )}
+              {index === errorLine && (
+                <FieldError id={errorId} className="mt-1 text-xs wrap-anywhere">
+                  {error}
+                </FieldError>
+              )}
             </div>
             {/* Together, on the line or under it: never one arrow left beside the name. */}
-            <div className="flex gap-1">
+            <div className="flex min-h-8 items-center gap-1">
               {lines.length > 1 && (
                 <>
                   <IconAction
@@ -165,6 +188,7 @@ export function ConfigListEditor({
         </div>
       </div>
       {!bare &&
+        errorLine === undefined &&
         (error !== undefined ? (
           <FieldError>{error}</FieldError>
         ) : (
