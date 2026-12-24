@@ -31,8 +31,9 @@
  * What the app still takes from the old component library (packages/ui) is counted by name instead;
  * library/ui-rules/old-library-limits.json holds how often each may be, and no option raises one.
  *
- * A number raised in one of these two files by hand fails as well, unless a commit message says why
- * in a line `Limits: <reason>` (scripts/lib/ui-limits.mjs). Each is printed with its reason.
+ * A number raised by hand in one of these two files, or an entry added to the baseline, --allow
+ * included, fails as well, unless a commit message says why in a line `Limits: <reason>`
+ * (scripts/lib/ui-limits.mjs). Each is printed with its reason.
  *
  * Options:
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
@@ -268,7 +269,7 @@ const skipped = results.flatMap((r) => r.skipped);
 if (skipped.length > 0) console.log(`Not read: ${skipped.length}`);
 for (const { path, why } of skipped) console.log(`  ${path}: ${NOT_READ[why]}`);
 
-const cut = (line) => (line.length > 90 ? `${line.slice(0, 90)}…` : line);
+const cut = (line) => (line.length > 140 ? `${line.slice(0, 140)}…` : line);
 const allowed = results.flatMap((r) => r.excused);
 console.log(`Exceptions: ${allowed.length}`);
 if (flags.has("--all"))
@@ -411,7 +412,7 @@ if (flags.has("--update-baseline")) {
   writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
 }
 let unseen = 0;
-for (const file of [limitsFile, oldLimitsFile]) {
+for (const file of [limitsFile, oldLimitsFile, baselineFile]) {
   const name = relative(root, file).split(sep).join("/");
   const rises = raised(root, name);
   if (rises === undefined) {
@@ -428,14 +429,16 @@ for (const file of [limitsFile, oldLimitsFile]) {
     if (reason !== "") {
       console.log(`Raised with a reason: ${reason}`);
       for (const { name: of, from, to, commit } of own)
-        console.log(`  ${of}: ${from} to ${to}, ${commit.slice(0, 10)}`);
+        console.log(`  ${cut(of)}: ${from} to ${to}, ${commit.slice(0, 10)}`);
     }
   if (open.length > 0) {
     console.log(
       `Raised in ${name}, and nobody agreed. Do without it; or have whoever keeps the limits read the reason, and write it into the commit message as a line "Limits: <reason>":`,
     );
     for (const { name: of, from, to, commit } of open)
-      console.log(`  ${of}: ${to} instead of ${from}, ${commit?.slice(0, 10) ?? "not committed"}`);
+      console.log(
+        `  ${cut(of)}: ${to} instead of ${from}, ${commit?.slice(0, 10) ?? "not committed"}`,
+      );
   }
 }
 console.log(`Not read, of ${screens.listed} files:`);

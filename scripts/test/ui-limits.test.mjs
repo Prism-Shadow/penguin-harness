@@ -10,6 +10,8 @@
  * - Given a merge that sets a number higher than both of its sides, then it is named.
  * - Given a raised number that was lowered again, then nothing is said.
  * - Given a checkout without the history, then the answer is "unknown", not "nothing".
+ * - Given a list, then a new line of it is a raised number.
+ * - Given a branch older than this check that takes it in, then its earlier work counts too.
  * - Given several lines a branch may have begun from, then the nearest one counts.
  */
 import assert from "node:assert/strict";
@@ -34,7 +36,7 @@ const commit = (message, limits) => {
   git("commit", "-q", "--allow-empty", "-m", message);
   return git("rev-parse", "HEAD").trim();
 };
-const found = () => raised(root, "limits.json", ["main"]);
+const found = () => raised(root, "limits.json", { mains: ["main"], rule: "check" });
 
 let n = 0;
 beforeEach(() => {
@@ -44,6 +46,7 @@ beforeEach(() => {
   git("config", "user.name", "Test");
   git("config", "user.email", "test@example.com");
   git("config", "commit.gpgsign", "false");
+  fs.writeFileSync(path.join(root, "check"), "");
   commit("start", { app: { box: 2, size: 5 } });
   git("switch", "-q", "-c", "work");
 });
@@ -96,18 +99,34 @@ test("a number that is lowered again is over", () => {
   assert.deepEqual(found(), []);
 });
 
-test("a branch that brings the file starts with it as it came", () => {
-  git("rm", "-q", "limits.json");
+test("a new line in a list is named, and one that moved within it is not", () => {
+  commit("Limits: the start", { allowed: { "a.tsx box": ["<b>", "<i>"] } });
+  const by = commit("one more", { allowed: { "a.tsx box": ["<i>", "<b>", "<b>"] } });
+  assert.deepEqual(
+    found().filter(({ reason }) => reason === undefined),
+    [{ name: "allowed a.tsx box <b>", from: 1, to: 2, commit: by }],
+  );
+});
+
+test("where main has no such check yet, it begins with the commit that brought it", () => {
+  git("rm", "-q", "check");
   git("commit", "-q", "-m", "none");
   git("branch", "-f", "main");
-  commit("bring", { app: { box: 2 } });
+  const before = commit("before", { app: { box: 3, size: 5 } });
+  git("switch", "-q", "-c", "line", "main");
+  commit("on the line", { app: { box: 2, size: 7 } });
+  fs.writeFileSync(path.join(root, "check"), "");
+  commit("the check");
   assert.deepEqual(found(), []);
-  const by = commit("more", { app: { box: 3 } });
-  assert.deepEqual(found(), [{ name: "app box", from: 2, to: 3, commit: by }]);
+  git("switch", "-q", "work");
+  git("merge", "-q", "-X", "ours", "line");
+  const [rise, ...more] = found();
+  assert.deepEqual(rise, { name: "app box", from: 2, to: 3, commit: before });
+  assert.deepEqual(more, []);
 });
 
 test("without the history the answer is unknown", () => {
-  assert.equal(raised(root, "limits.json", ["origin/main"]), undefined);
+  assert.equal(raised(root, "limits.json", { mains: ["origin/main"] }), undefined);
   assert.equal(whereItBegan(root, ["origin/main"]), undefined);
 });
 

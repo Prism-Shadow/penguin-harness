@@ -1,5 +1,6 @@
 /**
- * Who raised a number of the UI limits (library/ui-rules/*-limits.json), and whether anybody agreed.
+ * Who raised a number of the UI limits, or put an entry into the baseline of the UI rules (the JSON
+ * files in library/ui-rules), and whether anybody agreed.
  *
  * The check compares what it counts with those files, so whoever raises a number there has passed
  * the check. Therefore a higher number, or a new entry, stands only with a line `Limits: <reason>`
@@ -44,35 +45,43 @@ export function whereItBegan(root, lines = LINES) {
     .sort((a, b) => a.ahead - b.ahead)[0];
 }
 
-/** `{ a: { b: 1 }, c: 2 }` as `{ "a b": 1, "c": 2 }`. */
-const flat = (value, name = "") =>
-  typeof value === "number"
-    ? { [name]: value }
-    : Object.assign(
-        {},
-        ...Object.entries(value).map(([key, of]) => flat(of, name ? `${name} ${key}` : key)),
-      );
+/** `{ a: { b: 1 }, c: ["x", "x"] }` as `{ "a b": 1, "c x": 2 }`: a list counts its lines. */
+function flat(value, name = "", into = {}) {
+  if (typeof value === "number") into[name] = value;
+  else if (Array.isArray(value))
+    for (const line of value) into[`${name} ${line}`] = (into[`${name} ${line}`] ?? 0) + 1;
+  else for (const [key, of] of Object.entries(value)) flat(of, name ? `${name} ${key}` : key, into);
+  return into;
+}
+
+/** This file: nobody had to give a reason before it was there. */
+const THIS = "scripts/lib/ui-limits.mjs";
 
 /**
- * The numbers of `file` that were raised since this branch and main parted and are in force:
+ * The numbers of `file` that were raised since this branch and main parted and are in force, a new
+ * entry of a list included:
  * `{ name, from, to, commit, reason }`, without a `reason` where nobody agreed, without a `commit`
  * where the change is not committed. Undefined where the history is missing, as in a shallow clone.
  */
-export function raised(root, file, mains = ["origin/main", "upstream/main", "main"]) {
+export function raised(
+  root,
+  file,
+  { mains = ["origin/main", "upstream/main", "main"], rule = THIS } = {},
+) {
   const git = gitIn(root);
   const base = whereItBegan(root, mains)?.commit;
   if (base === undefined) return undefined;
   const now = flat(JSON.parse(readFileSync(join(root, file), "utf8")));
 
-  // A branch that brought the file, or took it over from its line, starts with it as it came.
-  const begins =
-    orNothing(() => git(["cat-file", "-e", `${base}:${file}`]) || base) ||
-    git([
-      ...["log", "--first-parent", "--diff-filter=A", "--format=%H"],
-      ...[`${base}..HEAD`, "--", file],
-    ])
-      .split("\n")
-      .at(-1);
+  const has = (commit, path) =>
+    orNothing(() => git(["cat-file", "-e", `${commit}:${path}`]) || "yes") === "yes";
+  // Where main does not have this check yet, from the commit that brought it on: work of a branch
+  // that is older than that commit, and joined it later, counts as well.
+  const begins = has(base, rule)
+    ? base
+    : git(["log", "--diff-filter=A", "--format=%H", `${base}..HEAD`, "--", rule])
+        .split("\n")
+        .at(-1);
   if (begins === "") return [];
 
   const commits = git(["log", "--full-history", "--format=%H %P", `${begins}..HEAD`, "--", file])
