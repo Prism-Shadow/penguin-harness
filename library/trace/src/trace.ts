@@ -431,6 +431,11 @@ export interface MessagesPageInfo {
     toolMs: number;
     sessionTokens: number;
     contextTokens: number;
+    /**
+     * The time work was going on before the window, subagents included; the ones the window
+     * names by an unexpanded pointer count too. Absent from a server that predates it.
+     */
+    work?: WorkBefore;
   };
   /**
    * The model of the context this window starts in — what the `session_meta` heading that
@@ -873,6 +878,24 @@ export interface RecordSource {
   chain: string[] | null;
 }
 
+/**
+ * The time in which work was going on before a point in the trace: the union of the Task spans
+ * of the Session and of every subagent below it, so that what ran side by side counts once and
+ * what lay idle not at all (specs/06 会话用时). A subagent started before the point can run past
+ * it, beside the Tasks a client times itself, so its part after `from` travels as spans and only
+ * the part before it as a sum. All times are epoch ms, from the records' own timestamps.
+ */
+export interface WorkBefore {
+  /** When the first Task after the point began. A client counts none of its own spans before it. */
+  from: number;
+  /** The union's length before `from`. */
+  ms: number;
+  /** What earlier subagents ran after `from`: disjoint, oldest first. */
+  spans: Array<[number, number]>;
+  /** Earlier subagents still in a Task as the Traces were read, and when that Task began. */
+  running: Array<{ sessionId: string; since: number }>;
+}
+
 /** Cumulative totals at a point in the trace (all values are "before this point"). */
 export interface WindowPriorStats {
   /** Outline entries opened before this point (the Web outline's global numbering offset). */
@@ -897,6 +920,8 @@ export interface WindowPriorStats {
   sessionTokens: number;
   /** The last main-session NON-compaction token_usage `request.total` before this point (context occupancy basis). */
   contextTokens: number;
+  /** The time work was going on, subagents included; `elapsedMs` is the Session's own Tasks alone. */
+  work: WorkBefore;
 }
 
 export interface AgentTraceSessionGroup {

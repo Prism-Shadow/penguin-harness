@@ -1,0 +1,72 @@
+/**
+ * The chat header's elapsed time: how long work was going on in a conversation, its subagents'
+ * included, so that it covers the same work as the Tokens beside it (specs/06 会话用时).
+ *
+ * It is the length of the union of every Task span, the conversation's own and each subagent's at
+ * any depth: what ran side by side counts once, and time in which nothing ran not at all. A span
+ * is a Task as the stream model opens and closes it, from its first message to its last request's
+ * end or the stop that cut it short, in server time from the records' own timestamps, so a reload
+ * finds the same figure. The part before a history window comes from the server
+ * (`MessagesPageInfo.prior.work`).
+ *
+ * The local clock only moves what is still running, and is read as server time to do so.
+ */
+import type { StreamModel } from "./stream-model";
+import { sessionRunning } from "./stream-model";
+import { liveSessionElapsedMs, mergedIntervalMs } from "./task-stats";
+
+export interface SessionWork {
+  /** The time work was going on, up to now. */
+  totalMs: number;
+  /** The part of it in which only subagents worked, the conversation itself being idle. */
+  subagentsOnlyMs: number;
+}
+
+/** Whether anything in the conversation is at work: itself, or a subagent at any depth. */
+export function sessionWorking(model: StreamModel): boolean {
+  return model.taskOpen || model.stats.priorWork.running.length > 0 || subagentWorking(model);
+}
+
+function subagentWorking(model: StreamModel): boolean {
+  for (const sub of model.subagents.values()) {
+    if ((sub.taskOpen && sessionRunning(sub)) || subagentWorking(sub)) return true;
+  }
+  return false;
+}
+
+export function sessionWork(model: StreamModel, nowMs: number): SessionWork {
+  const { stats } = model;
+  const prior = stats.priorWork;
+  const ownMs = model.taskOpen ? Math.max(0, nowMs - model.taskStartLocalMs) : 0;
+  const nowServerMs = Math.max(
+    model.taskOpen ? model.taskFirstTsMs + ownMs : 0,
+    nowMs - (model.workClock.offsetMs ?? 0),
+  );
+  const spans: Array<[number, number]> = [...prior.spans, ...stats.workSpans];
+  if (model.taskOpen) spans.push([model.taskFirstTsMs, model.taskFirstTsMs + ownMs]);
+  for (const { since } of prior.running) spans.push([since, nowServerMs]);
+  addSubagentSpans(model, nowServerMs, spans);
+  const after = spans
+    .map(([start, end]): [number, number] => [Math.max(start, prior.from), end])
+    .filter(([start, end]) => end > start);
+  const totalMs = prior.ms + mergedIntervalMs(after);
+  const own = liveSessionElapsedMs(stats, model.taskOpen, model.taskStartLocalMs, nowMs);
+  return { totalMs, subagentsOnlyMs: Math.max(0, totalMs - own) };
+}
+
+function addSubagentSpans(
+  model: StreamModel,
+  nowServerMs: number,
+  spans: Array<[number, number]>,
+): void {
+  for (const sub of model.subagents.values()) {
+    spans.push(...sub.stats.workSpans);
+    if (sub.taskOpen) {
+      // Nothing closes a subagent's last Task here but its next one; its own records say
+      // whether it still runs.
+      const end = sessionRunning(sub) ? nowServerMs : (sub.taskWorkEndMs ?? sub.taskLastTsMs);
+      spans.push([sub.taskFirstTsMs, end]);
+    }
+    addSubagentSpans(sub, nowServerMs, spans);
+  }
+}

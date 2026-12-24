@@ -7,6 +7,7 @@
  * - Given a child whose Task a process exit left open (begun before this server started, the
  *   last line torn), when the Session is sealed, then the child's Trace gets one abort with
  *   `server_shutdown` and a task_end on lines of their own, and reads stopped.
+ * - Given a subagent of the child was left open too, then it is closed the same way.
  * - Given the seal ran once, when it runs again — in this process or the next — then nothing
  *   more is written.
  * - Given a finished child, then it reads stopped with when its Task began and closed.
@@ -30,6 +31,7 @@ const PROJECT = "proj";
 const AGENT = "default_agent";
 const PARENT = "session-2026-07-09-10-00-00-aaaa0001";
 const CHILD = "session-2026-07-09-10-00-01-bbbb0002";
+const DEEPER = "session-2026-07-09-10-00-02-cccc0003";
 const PARENT_ROW = {
   projectId: PROJECT,
   agentId: AGENT,
@@ -166,6 +168,29 @@ describe("a Session's running state from its Trace, and the close a crash-left T
     } finally {
       next.close();
     }
+  });
+
+  it("closes a deeper subagent's Task the same way", async () => {
+    await writeTrace(
+      root,
+      CHILD,
+      lines([
+        meta(CHILD),
+        at(taskBegin(), "2026-07-09T10:00:01.500Z"),
+        userText("survey"),
+        at(subagentEvent(DEEPER), "2026-07-09T10:00:02.000Z"),
+        at(taskEnd(), "2026-07-09T10:00:03.000Z"),
+      ]),
+    );
+    await writeTrace(
+      root,
+      DEEPER,
+      lines([meta(DEEPER), at(taskBegin(), "2026-07-09T10:00:02.500Z"), userText("read")]),
+    );
+
+    await harness.service.sealInterruptedTasks(PARENT_ROW);
+
+    expect((await harness.service.taskRunState(PROJECT, AGENT, DEEPER)).running).toBe(false);
   });
 
   it("reads a finished child as stopped, with when its Task began and closed", async () => {

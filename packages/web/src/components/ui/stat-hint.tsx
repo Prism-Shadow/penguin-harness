@@ -126,15 +126,18 @@ export function CostPartsRows({
  * An elapsed time's model API time and tool wall time, each with its share of `totalMs`. They are
  * two measurements of the same span, not a split of it — a background tool overlaps the model's
  * decoding, and approval waits belong to neither — so the shares need not add up to 100%.
+ * `subagentsOnly` adds the part of the span in which only background subagents worked.
  */
 export function ElapsedSplitRows({
   apiMs,
   toolMs,
+  subagentsOnly,
   totalMs,
   className = "",
 }: {
   apiMs: number;
   toolMs: number;
+  subagentsOnly?: { ms: number; text: string };
   totalMs: number;
   className?: string;
 }) {
@@ -145,6 +148,9 @@ export function ElapsedSplitRows({
       rows={[
         [S.chat.statApiTime, humanizeDuration(apiMs), apiMs],
         [S.chat.statToolTime, humanizeDuration(toolMs), toolMs],
+        ...(subagentsOnly !== undefined
+          ? [[S.chat.statSubagentsOnly, subagentsOnly.text, subagentsOnly.ms] as const]
+          : []),
       ]}
     />
   );

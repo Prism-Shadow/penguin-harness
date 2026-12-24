@@ -1,16 +1,9 @@
 import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { CopyButton } from "@prismshadow/penguin-ui";
-import {
-  S,
-  humanizeDuration,
-  humanizeDurationLive,
-  humanizeTokens,
-  liveSessionElapsedMs,
-  sessionElapsedBreakdown,
-} from "@prismshadow/penguin-web/internal";
-import type { StreamModel, TaskStatsTracker } from "@prismshadow/penguin-web/internal";
+import { S, humanizeTokens } from "@prismshadow/penguin-web/internal";
+import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
 import type { CostStatDisplay } from "../header-stats";
 
@@ -52,18 +45,8 @@ export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderSt
     tokensText: humanizeTokens(stats.sessionTotal + stats.subagentTotal),
     costText: cost.costText,
     costUncosted: cost.costUncosted,
-    elapsedNode: (
-      <SessionElapsed
-        stats={stats}
-        taskOpen={model.taskOpen}
-        taskStartLocalMs={model.taskStartLocalMs}
-      />
-    ),
-    elapsedSplit: sessionElapsedSplit({
-      stats,
-      taskOpen: model.taskOpen,
-      taskStartLocalMs: model.taskStartLocalMs,
-    }),
+    elapsedNode: <SessionElapsed model={model} />,
+    elapsedSplit: sessionElapsedSplit(model),
   };
 }
 
