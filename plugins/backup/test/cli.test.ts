@@ -5,6 +5,8 @@
  * - Given a part, it saves the server's file under the server's name and prints its counts and the
  *   Agent the backup left out.
  * - Given a download cut short, it removes the partial file, says so and exits 1.
+ * - Given a backup already saved as `--out`'s file, a new one replaces it, and a download cut
+ *   short leaves it as it was.
  * - Given a restore without `--yes`, it prints the plan and sends nothing; with `--yes` it replays
  *   the file and prints what was restored.
  * - Given a file that is not a backup, it refuses before asking the server anything.
@@ -170,6 +172,22 @@ describe("penguin backup", () => {
     expect(await fs.readdir(outDir)).toEqual([]);
     expect(err).toContain("backup_incomplete");
     expect(process.exitCode).toBe(1);
+  });
+
+  it("replaces the backup --out names, and keeps it when the new download is cut short", async () => {
+    const outDir = path.join(home, "out");
+    await fs.mkdir(outDir);
+    const weekly = path.join(outDir, "weekly.tar.gz");
+    await fs.writeFile(weekly, "last week's backup");
+    cutShort = true;
+    const { err } = await run("agent-state", "--out", weekly);
+    expect(err).toContain("backup_incomplete");
+    expect(await fs.readFile(weekly, "utf8")).toBe("last week's backup");
+    expect(await fs.readdir(outDir)).toEqual(["weekly.tar.gz"]);
+    cutShort = false;
+    await run("agent-state", "--out", weekly);
+    expect(await fs.readFile(weekly)).toEqual(await fs.readFile(backupFile));
+    expect(await fs.readdir(outDir)).toEqual(["weekly.tar.gz"]);
   });
 
   it("prints the plan and sends nothing without --yes", async () => {
