@@ -25,6 +25,7 @@ import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import { CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
+  cn,
   ChartBar,
   ChartContainer,
   ChartKey,
@@ -159,12 +160,12 @@ const barRoom = (buckets: number) => ({
   maxBarSize: 96,
 });
 
-/** The chart frame: the kit container at the usage charts' height. */
+/** The chart frame: the kit container across its card; each chart names its height. */
 // The chart's svg is a keyboard stop (Recharts' accessibility layer: arrows walk the buckets), and
 // the kit's ChartContainer hides its outline, so the container draws the focus ring meanwhile
 // (kit gap: ChartContainer has no ring for its focusable surface).
 export const CHART_CLASS =
-  "aspect-auto h-56 w-full rounded-md has-[.recharts-surface:focus-visible]:ring-2 has-[.recharts-surface:focus-visible]:ring-ring has-[.recharts-surface:focus-visible]:ring-offset-2 has-[.recharts-surface:focus-visible]:ring-offset-background";
+  "aspect-auto w-full rounded-md has-[.recharts-surface:focus-visible]:ring-2 has-[.recharts-surface:focus-visible]:ring-ring has-[.recharts-surface:focus-visible]:ring-offset-2 has-[.recharts-surface:focus-visible]:ring-offset-background";
 
 // —— Requests + success rate, broken down by entity ——
 
@@ -274,7 +275,7 @@ export function RequestsChart({
       <SettledWidth>
         <ChartContainer
           config={config}
-          className={CHART_CLASS}
+          className={cn("h-56", CHART_CLASS)}
           aria-label={label}
           role="group"
           onKeyDown={closeOnEscape}
@@ -476,7 +477,7 @@ export function TokenBarChart({
       <SettledWidth>
         <ChartContainer
           config={config}
-          className={CHART_CLASS}
+          className={cn("h-56", CHART_CLASS)}
           aria-label={label}
           role="group"
           onKeyDown={closeOnEscape}

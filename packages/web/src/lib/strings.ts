@@ -7557,9 +7557,10 @@ export const zh = {
     byAgent: "Agent",
     byModel: "模型",
     byKind: "种类",
-    chartName: (measure: string, split: string): string => `每段时间的${measure}，按${split}`,
-    /** The list under the chart, most first. */
-    rankTitle: (split: string): string => `按${split}排行`,
+    chartName: (measure: string, split: string): string =>
+      `每段时间的${measure}，按${/^\w/.test(split) ? ` ${split}` : split}`,
+    /** The list under the chart, most first. A Latin word stands spaced from the Chinese around it. */
+    rankTitle: (split: string): string => `按${/^\w/.test(split) ? ` ${split} ` : split}排行`,
     share: "占比",
     legendSuccessRate: "成功率（右轴）",
     legendOther: (n: number): string => `其他 ${n} 项`,
