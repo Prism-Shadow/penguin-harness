@@ -57,12 +57,14 @@ import {
 } from "lucide-react";
 import {
   ContextMenuTrigger,
+  CoveredPane,
   DockActions,
   DockClose,
   DockContent,
   DockHeader,
   DockResizeHandle,
   DockTab as KitDockTab,
+  DockTabAction,
   DockTabList,
   DropdownMenu,
   DropdownMenuContent,
@@ -105,7 +107,7 @@ import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
-import { CoveredPane, useDockCover } from "./dock-cover";
+import { useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
@@ -808,7 +810,13 @@ export function DockPanel({
         />
       )}
       {tabs.length > 0 && (
-        <CoveredPane key="tabs" ref={coveredPaneRef} cover={cover} className="min-h-0 flex-1">
+        <CoveredPane
+          key="tabs"
+          ref={coveredPaneRef}
+          cover={cover}
+          coverClassName="px-(--dock-gutter)"
+          className="min-h-0 flex-1"
+        >
           {tabs.map((tab) => {
             const key = tabKey(tab);
             const native = borrowedDockPanel(key) ?? key;
@@ -878,6 +886,7 @@ export function DockPanel({
                 data-tab-id={tab.key}
                 onClose={() => closeByKey(tab.key)}
                 closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+                action={tab.audio && <TabSpeaker {...tab.audio} />}
                 // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
                 {...(tab.badge
                   ? {
@@ -907,7 +916,7 @@ export function DockPanel({
                     render={
                       <span
                         data-slot="waiting"
-                        className="absolute inset-0 flex items-center justify-center [&_svg]:size-3.5"
+                        className="absolute inset-0 flex items-center justify-center"
                       />
                     }
                   >
@@ -920,7 +929,6 @@ export function DockPanel({
               )}
             </span>
             <span className="min-w-0 truncate">{tab.label}</span>
-            {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
           </ContextMenuTrigger>
         </RowContextMenu>
       ))}
@@ -1039,9 +1047,8 @@ function DockEdge({
 
 /**
  * A docked app's speaker, just before the tab's ×, as a browser tab wears it: a speaker while the
- * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. It
- * sits inside the tab's trigger, so it is a pointer target only (the trigger owns the keyboard;
- * the sidebar's row offers the same toggle as a button).
+ * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. For
+ * the pointer only: the sidebar's row offers the same toggle as a button.
  */
 function TabSpeaker({
   state,
@@ -1052,33 +1059,9 @@ function TabSpeaker({
   label: string;
   onToggle: () => void;
 }) {
-  const Glyph = state === "muted" ? VolumeXIcon : Volume2Icon;
-  const stop = (event: { stopPropagation: () => void; preventDefault: () => void }) => {
-    event.stopPropagation();
-    event.preventDefault();
-  };
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          // ui-allow clickable-box: for the pointer only, inside the tab's own button; the sidebar's row has the button
-          <span
-            role="button"
-            aria-label={label}
-            data-audio={state}
-            className="-me-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:pointer-events-none [&_svg]:size-3.5"
-            onPointerDown={stop}
-            onMouseDown={stop}
-            onClick={(event) => {
-              stop(event);
-              onToggle();
-            }}
-          />
-        }
-      >
-        <Glyph aria-hidden />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <DockTabAction label={label} data-audio={state} onClick={onToggle}>
+      {state === "muted" ? <VolumeXIcon /> : <Volume2Icon />}
+    </DockTabAction>
   );
 }

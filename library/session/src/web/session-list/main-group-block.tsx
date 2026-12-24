@@ -34,6 +34,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SortableDropLine,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -225,15 +226,7 @@ export function GroupBlock({
       className="scroll-mt-8 pointer-coarse:scroll-mt-11"
     >
       <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
-        {dropEdge !== null && (
-          <span
-            aria-hidden
-            className={cn(
-              "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
-              dropEdge === "above" ? "top-0" : "bottom-0",
-            )}
-          />
-        )}
+        {dropEdge !== null && <SortableDropLine edge={dropEdge} />}
         {/* The sticky wrapper bleeds to the sidebar's edges for its rule; the row inside it is the
             rows' own box and radius. */}
         <div
@@ -258,7 +251,7 @@ export function GroupBlock({
         <CollapsibleContent>
           <HeadCut of="rows" rows={rows}>
             {/* Clear of both pinned headings when the keyboard goes up to a row under them. */}
-            <SidebarGroupContent className="pt-0.5 [&_button]:scroll-mt-15 pointer-coarse:[&_button]:scroll-mt-22">
+            <SidebarGroupContent className="pt-0.5 [--sidebar-head-room:--spacing(15)] pointer-coarse:[--sidebar-head-room:--spacing(22)]">
               <GroupRows>{children}</GroupRows>
             </SidebarGroupContent>
           </HeadCut>

@@ -23,11 +23,6 @@
     "library/session/src/web/chat/conversation-outline.tsx raw-control": {
       "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
     },
-    "library/session/src/web/dock/dock-panel.tsx clickable-box": {
-      "for the pointer only, inside the tab's own button; the sidebar's row has the button": [
-        "<span"
-      ]
-    },
     "library/setting/src/web/font-dialog.tsx raw-control": {
       "a line of the listbox above.": ["role=\"option\""],
       "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
