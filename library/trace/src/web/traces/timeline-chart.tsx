@@ -46,6 +46,7 @@ import {
   Badge,
   Button,
   ButtonGroup,
+  ChartKey,
   StatusDot,
   TimelineBar,
   TimelineLane,
@@ -455,7 +456,7 @@ function Ticks({
             start={selection.startFrac}
             end={selection.endFrac}
             aria-hidden
-            className="pointer-events-none rounded-none border-x border-primary bg-primary/20"
+            variant="range"
           />
         )}
         {fracs.map((f, i) => (
@@ -699,13 +700,17 @@ export function TimelineChart({
   }
   const legendItems = (
     [
-      { key: "thinking", label: S.traces.kindThinking },
-      { key: "text", label: S.traces.kindModelReply },
-      { key: "toolgen", label: S.traces.kindToolGen },
-      { key: "approvalWait", label: S.traces.legendApprovalWait },
-      { key: "exec", label: S.traces.legendToolExec },
-      { key: "other", label: S.traces.legendOther },
-    ] satisfies { key: BarKind; label: string }[]
+      { key: "thinking", label: S.traces.kindThinking, color: "var(--kind-4)" },
+      { key: "text", label: S.traces.kindModelReply, color: "var(--kind-6)" },
+      { key: "toolgen", label: S.traces.kindToolGen, color: "var(--kind-3)" },
+      { key: "approvalWait", label: S.traces.legendApprovalWait, color: "var(--warning)" },
+      { key: "exec", label: S.traces.legendToolExec, color: "var(--kind-1)" },
+      {
+        key: "other",
+        label: S.traces.legendOther,
+        color: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
+      },
+    ] satisfies { key: BarKind; label: string; color: string }[]
   ).filter((item) => drawn.has(item.key));
 
   // What is in view, as fractions of the round, less the fades a panned track shows at either
@@ -966,24 +971,14 @@ export function TimelineChart({
         })}
       </TimelineLanes>
 
-      {/* Legend: a swatch and a word per kind, as a chart's legend reads, on a row of its own so
-          it holds every kind at a dock's width; hovering a kind fades the other kinds' bars, as a
-          bar's hover does. */}
-      <div>
-        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {legendItems.map((item) => (
-            <li
-              key={item.key}
-              onMouseEnter={() => setLegendKey(item.key)}
-              onMouseLeave={() => setLegendKey(null)}
-              className={`flex items-center gap-1.5 whitespace-nowrap transition-opacity ${legendKey !== null && legendKey !== item.key ? "opacity-40" : ""}`}
-            >
-              <span aria-hidden className={`size-2 shrink-0 rounded-xs ${KIND_FILL[item.key]}`} />
-              {item.label}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* Pointing at a kind, or tabbing to it, fades the other kinds' bars, as a bar's hover does. */}
+      <ChartKey
+        items={legendItems}
+        activeKey={legendKey}
+        onItemEnter={setLegendKey}
+        onItemLeave={() => setLegendKey(null)}
+        className="justify-start text-muted-foreground"
+      />
     </div>
   );
 }

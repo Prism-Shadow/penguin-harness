@@ -703,10 +703,10 @@ export function EventRow({
   return (
     <TraceCollapsible data-trace-row={rowKey} open={open} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger
-        data-matched={matched || undefined}
+        matched={matched}
         onMouseEnter={() => onHighlight?.(link)}
         onMouseLeave={() => onHighlight?.(null)}
-        className="max-w-full data-matched:bg-accent data-matched:text-accent-foreground"
+        className="max-w-full"
       >
         <TraceLine>
           <TraceIcon kind={kindOf(first)}>
