@@ -11,12 +11,24 @@
  * - Given rows on screen, when the rest is filled in, or older history joins above and carries the
  *   transcript past the length from which only a window of it is mounted, those rows stay the
  *   elements they were and none of them plays the entrance of a new message.
+ * - A request in the page's one table of approvals shows on its step. A stopped run ends the step
+ *   first and takes the request out of the table after it: then it goes from the step too, also
+ *   where later steps follow.
  */
-import { act, createElement as h, memo, useRef } from "react";
+import { act, createElement as h, memo, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { LocaleProvider, type ChatItem, type TaskStats } from "@prismshadow/penguin-web/internal";
+import { toolCall } from "@prismshadow/amsp";
 import {
+  LocaleProvider,
+  S,
+  ThemeProvider,
+  approvalKey,
+  type ChatItem,
+  type TaskStats,
+} from "@prismshadow/penguin-web/internal";
+import {
+  MessageItems,
   MessageStream,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -558,5 +570,78 @@ describe("S4: useMainChatActions ctx updates when models load for an unpriced ac
 
     expect(memoRenders).toBe(2);
     expect(lastCost).toBe(3);
+  });
+});
+
+describe("useMainChatActions and the table of approvals", () => {
+  it("takes a request off a step that had ended before the request was closed", async () => {
+    const pendingApprovals = new Map();
+    const step: Extract<ChatItem, { kind: "tool_call" }> = {
+      kind: "tool_call",
+      id: 1,
+      toolCallId: "call-1",
+      name: "exec_command",
+      argumentsText: '{"cmd":"ls"}',
+      callStreaming: false,
+      callComplete: true,
+      output: "",
+      outputStreaming: false,
+      outputComplete: false,
+    };
+    const items: ChatItem[] = [
+      step,
+      { kind: "user_text", id: 2, text: "and one more thing" },
+      { ...step, id: 3, toolCallId: "call-2", output: "done", outputComplete: true },
+    ];
+    const kept = {
+      openWorkspaceFile: vi.fn(),
+      files: { known: vi.fn(), ask: vi.fn() },
+      composerRef: { current: null },
+      selected: { sessionId: "s1", workspace: "/tmp/ws", provider: "acme", modelId: "m" },
+    };
+    const stream = {
+      pendingApprovals,
+      bodies: { load: vi.fn() },
+      taskState: "running",
+      model: { items },
+      subagents: [],
+    };
+    let version = 0;
+    let draw = () => {};
+    // The page draws itself: what stands around it does not.
+    function Page() {
+      const [approvalsVersion, set] = useState(version);
+      draw = () => set(version);
+      const { ctx } = useMainChatActions({
+        ...kept,
+        stream: { ...stream, approvalsVersion },
+        user: null,
+        projectId: "p1",
+        models: null,
+        activeModelRef: null,
+      } as unknown as Parameters<typeof useMainChatActions>[0]);
+      return h(MessageItems, { items, ctx });
+    }
+    const allow = () => document.querySelector(`button[aria-label="${S.chat.approve}"]`);
+
+    await mount(h(MemoryRouter, null, h(LocaleProvider, null, h(ThemeProvider, null, h(Page)))));
+    expect(allow()).toBeNull();
+    pendingApprovals.set(approvalKey([], "call-1"), {
+      toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "call-1" }),
+    });
+    version = 1;
+    await act(async () => draw());
+    expect(allow()).not.toBeNull();
+    // The run is stopped: the step ends, and the request is closed a moment later.
+    Object.assign(step, { outputComplete: true, outputStatus: "aborted" });
+    version = 2;
+    await act(async () => draw());
+    // What the step still does by itself after its end is over by then.
+    await act(() => new Promise<void>((done) => setTimeout(done, 1500)));
+    expect(allow()).not.toBeNull();
+    pendingApprovals.clear();
+    version = 3;
+    await act(async () => draw());
+    await vi.waitFor(() => expect(allow()).toBeNull());
   });
 });

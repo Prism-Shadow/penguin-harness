@@ -231,7 +231,7 @@ function SettingsFrame({
             of it only drags. */}
         <div
           data-top-row="blank"
-          className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
+          className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
             aria-label={S.settingsPage.title}
@@ -241,7 +241,7 @@ function SettingsFrame({
             {historyButton("forward")}
           </ButtonGroup>
           <div ref={setTrail} data-fold-title="" className="min-w-0 empty:hidden" />
-          <div ref={setActions} className="ms-auto shrink-0 empty:hidden" />
+          <div ref={setActions} data-page-actions="" className="ms-auto shrink-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
           <PageFrame
@@ -256,7 +256,8 @@ function SettingsFrame({
             ref={root}
             className={cn(
               PAGE_EDGES,
-              category === "appearance" && sub.length === 0 && PREVIEW_EDGES,
+              // Its sub-page, a theme of one's own, has the picture at the top as well.
+              category === "appearance" && PREVIEW_EDGES,
             )}
             contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
           >

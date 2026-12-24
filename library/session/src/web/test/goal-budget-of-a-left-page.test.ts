@@ -8,6 +8,7 @@
  * - the same when a press in the command palette, over the page, leads away;
  * - when a press beside the field leaves the page, then a finished value counts, as with any press
  *   beside it, and an emptied field does not turn the budget into "unlimited";
+ * - when that press sends the goal or ends goal mode, then the page's leaving brings no limit back;
  * - when the page stays, then Enter and a press beside it save, the empty field too. (Escape, which
  *   saves nothing: packages/web/e2e/layout.spec.mjs.)
  */
@@ -72,7 +73,7 @@ const pressBeside = async (id: "elsewhere" | "beside") => {
 };
 
 /** A goal of 500k whose field is open and holds `words`. */
-async function open(words: string) {
+async function open(words: string, extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
   const overlays = new PageOverlays();
   const props = {
     status: "idle",
@@ -86,6 +87,7 @@ async function open(words: string) {
     initialGoal: true,
     onSend: async () => true,
     onStop: async () => {},
+    ...extra,
   } as unknown as ComponentProps<typeof ChatInput>;
   const page: OpenPage = { id: "chat:here", kind: "session", title: "Here", path: "/chat/here" };
   const input = h(
@@ -149,6 +151,22 @@ for (const [words, after] of [
     await leaveAndReturn(overlays);
     await waitForMotion(() => field() === null);
     expect(budget(after)).toBeDefined();
+  });
+
+for (const by of ["Send", "Exit goal mode"])
+  it(`brings no limit back once "${by}" was pressed beside the emptied field`, async () => {
+    const onGoalChange = vi.fn();
+    // Sent, and the page is left before the answer is in.
+    const onSend = vi.fn(() => new Promise<boolean>(() => {}));
+    const overlays = await open("", { initialText: "Ship it", onGoalChange, onSend });
+    const button = budget(by)!;
+    await act(async () => button.focus());
+    onGoalChange.mockClear();
+    await click(button);
+    expect(onSend).toHaveBeenCalledTimes(by === "Send" ? 1 : 0);
+    await leaveAndReturn(overlays);
+    expect(onGoalChange).not.toHaveBeenCalledWith({ budget: "500k" });
+    expect(budget("Budget 500k")).toBeUndefined();
   });
 
 it("saves by Enter and by a press beside it, the empty field too", async () => {

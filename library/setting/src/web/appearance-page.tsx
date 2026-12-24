@@ -42,6 +42,7 @@ import {
   TEXT_SIZE_PX,
   type OwnFont,
   type OwnFontKind,
+  type ThemePaint,
 } from "@prismshadow/penguin-ui/boot";
 import {
   S,
@@ -64,6 +65,10 @@ import {
   themeName,
   FONT_FOLLOWS_THEME,
   effectiveAccent,
+  readBaseLook,
+  readablePaint,
+  type BaseLook,
+  type OwnTheme,
 } from "@prismshadow/penguin-web/internal";
 import { PlusIcon, Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
@@ -92,6 +97,7 @@ import {
   rowDescribedBy,
   type RowIcon,
 } from "./settings-kit";
+import { OwnThemeRows } from "./own-theme-rows";
 import { SettingsActions } from "./settings-trail";
 import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 
@@ -373,14 +379,28 @@ const TextSizeRow = memo(function TextSizeRow({
 const px = (size: TextSize) => Number.parseInt(TEXT_SIZE_PX[size], 10);
 
 /** The theme's pictures: the built-in packs, then the imported ones. */
+/** Before the id of an own theme among the pictures; no theme's id has a colon. */
+const OWN = "own:";
+
+interface OwnPicture {
+  own: OwnTheme;
+  base: ThemeEntry;
+  /** What it paints; none while its base's values are not known. */
+  paint: ThemePaint | undefined;
+  /** Those values. */
+  look: BaseLook | null;
+}
+
 const ThemeChoices = memo(function ThemeChoices({
   entries,
+  owns,
   value,
   dark,
   accent,
   onChange,
 }: {
   entries: readonly ThemeEntry[];
+  owns: readonly OwnPicture[];
   value: string;
   dark: boolean;
   accent: Accent;
@@ -404,6 +424,22 @@ const ThemeChoices = memo(function ThemeChoices({
           <WindowPicture theme={entry} dark={dark} accent={effectiveAccent(entry, accent)} />
         </PictureChoice>
       ))}
+      {owns.map(({ own, base, paint }) => (
+        <PictureChoice
+          key={own.id}
+          value={`${OWN}${own.id}`}
+          name={own.name}
+          note={S.settings.customize.mine(themeName(base, locale))}
+          className="h-28"
+        >
+          <WindowPicture
+            theme={base}
+            dark={dark}
+            accent={effectiveAccent(base, accent)}
+            own={paint}
+          />
+        </PictureChoice>
+      ))}
     </PictureChoices>
   );
 });
@@ -412,11 +448,13 @@ const ModeRow = memo(function ModeRow({
   value,
   theme,
   accent,
+  own,
   onChange,
 }: {
   value: ThemeMode;
   theme: ThemeEntry;
   accent: Accent;
+  own: ThemePaint | undefined;
   onChange: (next: ThemeMode) => void;
 }) {
   const modes: ReadonlyArray<{ value: ThemeMode; label: string }> = [
@@ -444,7 +482,7 @@ const ModeRow = memo(function ModeRow({
             name={option.label}
             className="h-15"
           >
-            <ModePicture mode={option.value} theme={theme} accent={accent} />
+            <ModePicture mode={option.value} theme={theme} accent={accent} own={own} />
           </PictureChoice>
         ))}
       </PictureChoices>
@@ -460,11 +498,14 @@ const AccentRow = memo(function AccentRow({
   theme,
   dark,
   value,
+  own,
   onChange,
 }: {
   theme: ThemeEntry;
   dark: boolean;
   value: Accent;
+  /** The accent of the reader's own theme, which is the first swatch then. */
+  own: string | undefined;
   onChange: (next: Accent) => void;
 }) {
   const swatches = accentSwatches(theme, dark);
@@ -490,7 +531,7 @@ const AccentRow = memo(function AccentRow({
             <ColorSwatch
               key={swatch.value}
               value={swatch.value}
-              color={swatch.color}
+              color={swatch.value === "neutral" ? (own ?? swatch.color) : swatch.color}
               aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
             />
           ))}
@@ -576,6 +617,34 @@ export function AppearancePage() {
   const dark = useColorMode() === "dark";
   const theme = useMemo(() => shownTheme(appliedTheme.id, packs), [appliedTheme.id, packs]);
   const accent = effectiveAccent(theme, look.accent);
+  const { ownThemes } = look;
+  const owns = useMemo(() => {
+    const looks = new Map<string, BaseLook | null>();
+    return ownThemes.map((own): OwnPicture => {
+      const base = shownTheme(own.base, packs);
+      // An imported theme's values are known only while the page wears it.
+      if (!looks.has(base.id)) {
+        const known = base.builtin || base.id === appliedTheme.id;
+        looks.set(base.id, known ? readBaseLook(document, base.id) : null);
+      }
+      const read = looks.get(base.id) ?? null;
+      const paint = read === null ? undefined : readablePaint(own, read);
+      return { own, base, paint, look: read };
+    });
+  }, [ownThemes, packs, appliedTheme.id]);
+  const worn = owns.find(({ own }) => own.id === look.ownTheme);
+  const choose = useCallback(
+    (value: string) => {
+      const next = owns.find(({ own }) => value === `${OWN}${own.id}`)?.own;
+      try {
+        set.themeId(next?.base ?? value);
+        set.ownTheme(next?.id ?? null);
+      } catch {
+        toastError(S.settings.customize.saveFailed);
+      }
+    },
+    [owns, set],
+  );
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
     themePackFailed === null ? undefined : (
@@ -628,15 +697,36 @@ export function AppearancePage() {
         <SettingsBlock anchor="theme" className="py-4">
           <ThemeChoices
             entries={offered}
-            value={look.themeId}
+            owns={owns}
+            value={worn === undefined ? look.themeId : `${OWN}${worn.own.id}`}
             dark={dark}
             accent={look.accent}
-            onChange={set.themeId}
+            onChange={choose}
           />
           {failedHint}
         </SettingsBlock>
-        <ModeRow value={look.mode} theme={theme} accent={accent} onChange={set.mode} />
-        <AccentRow theme={theme} dark={dark} value={accent} onChange={set.accent} />
+        <ModeRow
+          value={look.mode}
+          theme={theme}
+          accent={accent}
+          own={worn?.paint}
+          onChange={set.mode}
+        />
+        <AccentRow
+          theme={theme}
+          dark={dark}
+          value={accent}
+          own={worn?.paint?.[dark ? "dark" : "light"]["--ui-accent"]}
+          onChange={set.accent}
+        />
+        <OwnThemeRows
+          themes={ownThemes}
+          own={worn?.own ?? null}
+          base={theme}
+          look={worn?.look ?? null}
+          offered={offered}
+          set={set}
+        />
       </SettingsCard>
       <SettingsCard title={S.settingsPage.sections.text}>
         <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
