@@ -19,10 +19,11 @@ import {
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { ChatDefaultsDto, SessionSandbox } from "@prismshadow/penguin-server/api";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { ConfirmDialog, SettingsBlock, SettingsCard } from "../../settings-kit";
+import { SettingsBlock, SettingsCard } from "../../settings-kit";
 import { settingsReturnPath } from "../../settings-runtime";
+import { LoosenDialog, type LoosenQuestion } from "./loosen-dialog";
 import { PermissionList, type Column } from "./permission-list";
-import { alsoOf, confines, loosened, permissionsOf, type Start } from "./permissions";
+import { alsoOf, confines, loosens, permissionsOf, type Start } from "./permissions";
 import {
   cardBlock,
   cardPresets,
@@ -31,6 +32,7 @@ import {
   startBlock,
   startOf,
   startWith,
+  type Extras,
   type Preset,
 } from "./start";
 import { T } from "./strings";
@@ -39,8 +41,7 @@ import { T } from "./strings";
 export interface StartEditing {
   /** The stored default's row, when the settings name one. */
   stored: string | undefined;
-  /** The machine's hidden paths and closed temporary folders, which every confining row keeps. */
-  extras: Pick<Start, "hidesPaths" | "closedTemp">;
+  extras: Extras;
   busy: boolean;
   /** Makes `preset` the default; resolves once new conversations start from it, or it was refused. */
   choose: (preset: Preset) => Promise<unknown>;
@@ -90,29 +91,6 @@ export function RefusedWarning({
   );
 }
 
-/** The lines that say what the next step lets through. */
-export function LoosenedLines({ from, to }: { from: Start; to: Start }) {
-  const lines = loosened(from, to).map((what): string =>
-    what === "files"
-      ? T.loosen.files[to.mode]
-      : what === "network"
-        ? T.loosen.network[to.network]
-        : what === "asks"
-          ? T.loosen.asks[to.approval]
-          : T.loosen.hidden,
-  );
-  return (
-    <>
-      <ul className="flex list-disc flex-col gap-1 ps-4">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      <p>{T.loosen.everyone}</p>
-    </>
-  );
-}
-
 export function StartCard({
   defaults,
   projectName,
@@ -128,7 +106,7 @@ export function StartCard({
   /** The default just chosen, until the server's own answer is on screen. */
   const [pending, setPending] = useState<Preset | null>(null);
   /** One that lets more through, waiting for the answer. */
-  const [asking, setAsking] = useState<Preset | null>(null);
+  const [asking, setAsking] = useState<LoosenQuestion | null>(null);
   const sandbox = defaults.sandbox;
   if (sandbox === undefined) return null;
 
@@ -151,8 +129,14 @@ export function StartCard({
     const preset = cardPresets(sandbox, chosen).find((p) => p.id === id);
     if (preset === undefined || editing === null || editing.busy || preset.id === chosen?.id)
       return;
-    if (loosened(now, startWith(sandbox, preset, extras)).length > 0) setAsking(preset);
-    else void choose(preset);
+    const to = startWith(sandbox, preset, extras);
+    if (!loosens(now, to)) return void choose(preset);
+    setAsking({
+      title: T.loosen.title(nameOf(preset)),
+      yes: T.loosen.yes(nameOf(preset)),
+      change: { from: now, to },
+      go: () => void choose(preset),
+    });
   };
 
   const starts: { preset: Preset | null; start: Start }[] =
@@ -165,12 +149,17 @@ export function StartCard({
             start: preset.id === chosen?.id ? start : startWith(sandbox, preset, extras),
           })),
         ];
+  /** Some column waits for a backend. */
+  let waiting = false;
   const columns = starts.map(({ preset, start: from }): Column => {
     const may = permissionsOf(from);
     if (preset === null) return { id: OWN, name: editing === null ? T.level : T.own, may };
     if (editing === null) return { id: preset.id, name: nameOf(preset), may };
     // It says what the permission means all the same, and under its name what it waits for.
-    const block = startBlock(sandbox, preset, extras.hidesPaths);
+    const block =
+      startBlock(sandbox, preset, extras) ??
+      (preset.id === chosen?.id && from.refused ? ("short" as const) : null);
+    if (block === "no-backend") waiting = true;
     return {
       id: preset.id,
       name: nameOf(preset),
@@ -181,7 +170,7 @@ export function StartCard({
             ? T.recommended
             : undefined,
       may,
-      disabled: cardBlock(sandbox, preset, extras.hidesPaths) !== null && preset.id !== chosen?.id,
+      disabled: cardBlock(sandbox, preset, extras) !== null && preset.id !== chosen?.id,
     };
   });
 
@@ -207,6 +196,26 @@ export function StartCard({
   }
   if (!start.refused && ["always-ask", "read-only"].includes(pin ?? start.approval)) {
     notes.push(<span key="unattended">{T.unattended}</span>);
+  }
+  if (!start.refused && (pin ?? start.approval) === "deny-all") {
+    notes.push(<span key="unattended">{T.unattendedDenied}</span>);
+  }
+  // With the default refused, the warning above has the button.
+  if (waiting && !start.refused && editing?.install !== undefined) {
+    notes.push(
+      <span key="waiting">
+        {T.waiting}{" "}
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs"
+          disabled={editing.busy}
+          onClick={editing.install}
+        >
+          {T.refused.install}
+        </Button>
+      </span>,
+    );
   }
 
   return (
@@ -239,20 +248,7 @@ export function StartCard({
           )}
         </SettingsBlock>
       </SettingsCard>
-      <ConfirmDialog
-        open={asking !== null}
-        title={asking === null ? "" : T.loosen.title(nameOf(asking))}
-        tone="default"
-        onClose={() => setAsking(null)}
-        onConfirm={() => {
-          if (asking !== null) void choose(asking);
-          setAsking(null);
-        }}
-        confirmLabel={asking === null ? "" : T.loosen.yes(nameOf(asking))}
-        cancelLabel={S.common.cancel}
-      >
-        {asking !== null && <LoosenedLines from={now} to={startWith(sandbox, asking, extras)} />}
-      </ConfirmDialog>
+      <LoosenDialog question={asking} onClose={() => setAsking(null)} />
     </>
   );
 }

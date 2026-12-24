@@ -77,7 +77,7 @@ test("a default is chosen by its column, and by the arrow keys", async ({ page }
   await level(page, "每次询问").focus();
   await page.keyboard.press("ArrowLeft");
   const ask = page.getByRole("alertdialog");
-  await expect(ask).toContainText("Agent 不再先问你");
+  await expect(ask).toContainText("不再先问你：读取工作区的文件");
   await ask.getByRole("button", { name: "取消" }).click();
   await expect(ask).toBeHidden();
   await expect(level(page, "每次询问")).toBeChecked();

@@ -25,6 +25,7 @@ export const zh = {
     commands: "命令也受同样的限制。",
     commandsTemp: "命令也受同样的限制；临时文件夹始终可写。",
     hidden: "管理员屏蔽的路径，在有限制的权限下读不到。",
+    wsl: "WSL 沙箱默认不让 Agent 看到工作区以外的 Windows 磁盘。",
     policy: "Project 的安全策略仍可能先问，例如删除整个文件夹之前。",
     mcp: "通过网址连接的 MCP 服务器不受网络限制。",
     mcpAndBrowser: "浏览器和通过网址连接的 MCP 服务器不受网络限制。",
@@ -35,6 +36,12 @@ export const zh = {
   pinnedOpen: "Project 设置",
   /** Runs nobody watches: there is no one to ask. */
   unattended: "定时任务、应用和公司模式的对话没有人在旁边回答，所以不会先问。",
+  /** The same under a default that denies every call: they are not denied. */
+  unattendedDenied: "定时任务、应用和公司模式的对话不受「全部拒绝」限制，不会先问。",
+  /** Beside a preset that waits for a backend, with a button that installs one. */
+  waiting: "标着「需要沙箱后端」的权限，装好后端才能用。",
+  /** The default permission could not be read. */
+  unread: (reason: string): string => `没能读取默认权限：${reason}`,
   level: "默认权限",
   recommended: "推荐",
   /** The column of a default that is no preset. */
@@ -46,6 +53,9 @@ export const zh = {
     "local-unsupported": "这里的沙箱不能限制网络",
     "none-unsupported": "这里的沙箱不能断开网络",
     "mask-unsupported": "这里的沙箱不能屏蔽路径",
+    "temp-unsupported": "这里的沙箱不能关闭临时文件夹",
+    /** All of it together, though each part may be there. */
+    short: "这里的沙箱做不到",
   },
   /** For someone who can't change the default. */
   member: (level: string): string => `默认权限是「${level}」，由管理员决定。`,
@@ -57,22 +67,15 @@ export const zh = {
   loosen: {
     title: (level: string): string => `让新对话默认使用「${level}」？`,
     offTitle: "关闭沙箱？",
-    files: {
-      "workspace-write": "Agent 可以修改工作区里的文件。",
-      "danger-full-access": "Agent 可以修改这台电脑上你能修改的任何文件，不只是工作区。",
-      "read-only": "",
-    },
-    network: {
-      open: "Agent 的命令可以访问任何网址。",
-      local: "Agent 的命令可以连接这台电脑上的服务。",
-      none: "",
-    },
-    asks: {
-      "allow-all": "Agent 不再先问你，直接运行命令和修改文件。",
-      "read-only": "Agent 读文件不再先问你；运行命令和修改文件仍会先问。",
-      "always-ask": "Agent 可以使用工具，每次先问你。",
-      "deny-all": "",
-    },
+    /** Several permissions in one line. */
+    list: (names: readonly string[]): string => names.join("、"),
+    unasked: (what: string): string => `不再先问你：${what}`,
+    opened: (what: string): string => `现在可以：${what}`,
+    asked: (what: string): string => `先问你，同意后可以：${what}`,
+    unattended: (what: string): string =>
+      `定时任务、应用和公司模式的对话没有人回答，不会先问，直接可以：${what}`,
+    /** What holds now could not be read. */
+    unknown: "新对话能读写任何文件、访问任何网址，不先问你。",
     hidden: "屏蔽的路径不再对 Agent 隐藏。",
     everyone: "对这台服务端上所有人的新对话生效，已有的对话不变。",
     yes: (level: string): string => `改为${level}`,
@@ -89,9 +92,13 @@ export const zh = {
     install: "安装沙箱后端",
     check: "重新检查",
   },
+  /** The table's Save, when what it makes the default lets more through. */
+  tableTitle: "保存后，新对话的权限会更宽。保存吗？",
+  tableYes: "保存",
+  tableUnknown: "现在的默认权限没能读取，不知道这次保存会不会放得更宽。",
   sandbox: "沙箱",
   sandboxHint: "打开：新对话从默认权限开始。关闭：新对话能读写任何文件、访问任何网址，不先问你。",
-  advancedHolds: "沙箱开关、预设表、临时目录、屏蔽路径、沙箱后端",
+  advancedHolds: "沙箱开关、预设表、临时文件夹、屏蔽路径、沙箱后端",
 };
 
 export const en: typeof zh = {
@@ -116,6 +123,7 @@ export const en: typeof zh = {
     commands: "Commands have the same limits.",
     commandsTemp: "Commands have the same limits; temporary folders can always be written.",
     hidden: "Masked paths can't be read wherever a permission has limits.",
+    wsl: "Unless its settings say otherwise, the WSL sandbox hides Windows drives outside the workspace.",
     policy: "A Project's security policy may still ask, for example before deleting a folder.",
     mcp: "The network limit doesn't hold MCP servers reached by a web address.",
     mcpAndBrowser:
@@ -126,6 +134,10 @@ export const en: typeof zh = {
   pinnedOpen: "Project settings",
   unattended:
     "Scheduled tasks, apps and company mode conversations have nobody there to answer, so they don't ask.",
+  unattendedDenied:
+    "Scheduled tasks, apps and company mode conversations are not denied, and don't ask.",
+  waiting: "Permissions marked “Needs a sandbox backend” work once one is installed.",
+  unread: (reason) => `Could not read the default permission: ${reason}`,
   level: "Default permission",
   recommended: "Recommended",
   own: "Current setting",
@@ -135,6 +147,8 @@ export const en: typeof zh = {
     "local-unsupported": "The sandbox here can't limit the network",
     "none-unsupported": "The sandbox here can't cut the network",
     "mask-unsupported": "The sandbox here can't mask paths",
+    "temp-unsupported": "The sandbox here can't close temporary folders",
+    short: "The sandbox here can't hold this",
   },
   member: (level) => `The default permission is “${level}”. An administrator decides it.`,
   memberCustom: "An administrator decides the default permission.",
@@ -145,24 +159,13 @@ export const en: typeof zh = {
   loosen: {
     title: (level) => `Start new conversations with “${level}”?`,
     offTitle: "Turn the sandbox off?",
-    files: {
-      "workspace-write": "Agents can change files in the workspace.",
-      "danger-full-access":
-        "Agents can change any file on this computer that you can, not only the workspace.",
-      "read-only": "",
-    },
-    network: {
-      open: "Agents' commands can reach any address.",
-      local: "Agents' commands can reach services on this computer.",
-      none: "",
-    },
-    asks: {
-      "allow-all": "Agents run commands and change files without asking you first.",
-      "read-only":
-        "Agents read files without asking. They still ask before running commands and changing files.",
-      "always-ask": "Agents can use tools, and ask you each time.",
-      "deny-all": "",
-    },
+    list: (names) => names.map((n) => n.charAt(0).toLowerCase() + n.slice(1)).join(", "),
+    unasked: (what) => `No longer asks first: ${what}`,
+    opened: (what) => `Allowed from now on: ${what}`,
+    asked: (what) => `Allowed once you say yes: ${what}`,
+    unattended: (what) =>
+      `Scheduled tasks, apps and company mode conversations have nobody to ask, so for them this is allowed at once: ${what}`,
+    unknown: "New conversations can use any file and address without asking you first.",
     hidden: "Masked paths are no longer hidden from Agents.",
     everyone:
       "This is for everyone's new conversations on this server. Existing ones stay as they are.",
@@ -180,11 +183,14 @@ export const en: typeof zh = {
     install: "Install sandbox backend",
     check: "Check again",
   },
+  tableTitle: "Saving lets new conversations do more. Save?",
+  tableYes: "Save",
+  tableUnknown:
+    "The current default permission could not be read, so this may let new conversations do more.",
   sandbox: "Sandbox",
   sandboxHint:
     "On: new conversations start with the default permission. Off: they can use any file and address without asking.",
-  advancedHolds:
-    "Sandbox switch, presets table, temporary directory, masked paths, sandbox backends",
+  advancedHolds: "Sandbox switch, presets table, temporary folder, masked paths, sandbox backends",
 };
 
 export const T = defineStrings({ zh, en });

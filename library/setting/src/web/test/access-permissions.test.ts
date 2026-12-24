@@ -14,21 +14,25 @@ import type { SessionSandbox } from "@prismshadow/penguin-server/api";
 import {
   alsoOf,
   loosened,
+  loosens,
   permissionKeys,
   permissionsOf,
-  type Start,
+  type Loosened,
+  type PermissionKey,
 } from "../pages/access/permissions";
 import {
   cardBlock,
   cardPresets,
   chosenPreset,
   refusal,
+  rowOf,
   startOf,
   startWith,
   type Preset,
 } from "../pages/access/start";
 
 const NONE = { hidesPaths: false, closedTemp: false };
+const MASKS = { hidesPaths: true, closedTemp: false };
 /** A machine whose backend does everything. */
 const ABLE: SessionSandbox = {
   mode: "workspace-write",
@@ -105,6 +109,9 @@ describe("the permissions", () => {
       "mcpAndBrowser",
     );
     expect(alsoOf([start("denied-all")])).toEqual([]);
+    const wsl = { ...ABLE, backendsInUse: ["penguin-wsl"] };
+    expect(alsoOf([startWith(wsl, row("read-only"), NONE)])).toContain("wsl");
+    expect(alsoOf([startWith(wsl, row("full-access"), NONE)])).not.toContain("wsl");
   });
 });
 
@@ -135,40 +142,72 @@ describe("a default nothing here can enforce", () => {
   });
 
   it("keeps a default from being chosen, unless a backend could be installed for it", () => {
-    expect(cardBlock(BARE, row("read-only"), false)).toBeNull();
+    expect(cardBlock(BARE, row("read-only"), NONE)).toBeNull();
     const failed = [{ name: "bwrap", reason: "" }];
-    expect(cardBlock({ ...BARE, unavailableBackends: failed }, row("read-only"), false)).toBe(
+    expect(cardBlock({ ...BARE, unavailableBackends: failed }, row("read-only"), NONE)).toBe(
       "unavailable",
     );
-    expect(cardBlock({ ...ABLE, maskPathsSupported: false }, row("read-only"), true)).toBe(
+    expect(cardBlock({ ...ABLE, maskPathsSupported: false }, row("read-only"), MASKS)).toBe(
       "mask-unsupported",
     );
-    expect(cardBlock({ ...ABLE, maskPathsSupported: false }, row("full-access"), true)).toBeNull();
+    expect(cardBlock({ ...ABLE, maskPathsSupported: false }, row("full-access"), MASKS)).toBeNull();
+    const temp = { ...ABLE, closedTempSupported: false };
+    const closed = { hidesPaths: false, closedTemp: true };
+    expect(cardBlock(temp, row("workspace-write"), closed)).toBe("temp-unsupported");
+    expect(cardBlock(temp, row("always-ask"), closed)).toBeNull();
   });
 });
 
 describe("a default that lets more through", () => {
   const start = (id: string) => startWith(ABLE, row(id), NONE);
 
-  it.each([
-    ["workspace-write", "full-access", ["files"]],
-    ["always-ask", "full-access", ["asks"]],
-    ["always-ask", "workspace-write", ["asks"]],
-    ["read-only", "workspace-write", ["files"]],
-    ["denied-all", "always-ask", ["asks"]],
-    ["full-access", "read-only", []],
-    ["workspace-write", "read-only", []],
+  const NOTHING = { unasked: [], opened: [], asked: [], unattended: [], hidden: false };
+  const ALL: PermissionKey[] = [
+    "readWorkspace",
+    "changeWorkspace",
+    "readComputer",
+    "changeComputer",
+    "online",
+    "run",
+  ];
+
+  it.each<[string, string, Partial<Loosened>]>([
+    ["workspace-write", "full-access", { opened: ["changeComputer"] }],
+    ["always-ask", "full-access", { unasked: ALL }],
+    // Read only changes nothing, so it is no change without asking.
+    ["always-ask", "read-only", { unasked: ["readWorkspace", "readComputer", "online", "run"] }],
+    // Each change is asked first, but not where nobody watches.
+    [
+      "workspace-write",
+      "always-ask",
+      { asked: ["changeComputer"], unattended: ["changeComputer"] },
+    ],
+    ["read-only", "workspace-write", { opened: ["changeWorkspace"] }],
+    ["denied-all", "always-ask", { asked: ALL }],
+    // It denies every call but those of the conversations nobody watches.
+    ["workspace-write", "denied-all", { unattended: ["changeComputer"] }],
+    ["full-access", "read-only", {}],
+    ["workspace-write", "read-only", {}],
   ])("from %s to %s", (from, to, what) => {
-    expect(loosened(start(from), start(to))).toEqual(what);
+    expect(loosened(start(from), start(to))).toEqual({ ...NOTHING, ...what });
+    expect(loosens(start(from), start(to))).toBe(Object.keys(what).length > 0);
   });
 
   it("counts the network and the hidden paths", () => {
-    const cut = startWith(
-      ABLE,
-      { ...row("workspace-write"), network: "none" },
-      { hidesPaths: true, closedTemp: false },
-    );
-    expect(loosened(cut, start("full-access"))).toEqual(["files", "network", "hidden"]);
+    const cut = startWith(ABLE, { ...row("workspace-write"), network: "none" }, MASKS);
+    expect(loosened(cut, start("full-access"))).toEqual({
+      ...NOTHING,
+      opened: ["changeComputer", "online"],
+      hidden: true,
+    });
+  });
+
+  it("is found in a table about to be saved, its own rows and the added ones", () => {
+    const full = { mode: "danger-full-access", network: "open", approvalMode: "allow-all" };
+    expect(rowOf(ABLE, "read-only", { "read-only": full })).toEqual(full);
+    expect(rowOf(ABLE, "mine", { $added: { mine: full } })).toEqual(full);
+    expect(rowOf(ABLE, "full-access", undefined)).toMatchObject(full);
+    expect(rowOf(ABLE, "gone", undefined)).toBeNull();
   });
 });
 

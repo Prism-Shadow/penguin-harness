@@ -17,28 +17,40 @@ import { confines, type Start } from "./permissions";
 
 export type Preset = ReturnType<typeof presetsOf>[number];
 
+/** The machine's hidden paths and closed temporary folders, which every confining preset keeps. */
+export type Extras = Pick<Start, "hidesPaths" | "closedTemp">;
+
+/** The WSL backend, as the server names the backends in use. */
+const WSL = "penguin-wsl";
+const inWsl = (sandbox: SessionSandbox) => sandbox.backendsInUse?.includes(WSL) === true;
+
+/** Why a preset can't be held here: the composer's reasons, and those only a default has. */
+export type StartBlock = LevelBlock | "temp-unsupported" | "short";
+
 /** What the server says new conversations start with, before a Project's own ask mode. */
 export function startOf(sandbox: SessionSandbox): Start {
   const { mode, network } = sandbox;
   const hidesPaths = sandbox.masksPaths === true;
+  const closedTemp = sandbox.closedTemp === true;
   return {
     mode,
     network,
     approval: sandbox.defaultApprovalMode ?? "allow-all",
     hidesPaths,
-    closedTemp: sandbox.closedTemp === true,
+    closedTemp,
     // A server too old to say is judged by the levels it reports.
     refused:
       sandbox.refusesCommands === true ||
-      startBlock(sandbox, { mode, network }, hidesPaths) !== null,
+      startBlock(sandbox, { mode, network }, { hidesPaths, closedTemp }) !== null,
+    wsl: inWsl(sandbox),
   };
 }
 
 /** What new conversations would start with, were `preset` the default. */
 export function startWith(
   sandbox: SessionSandbox,
-  preset: Preset,
-  extras: Pick<Start, "hidesPaths" | "closedTemp">,
+  preset: Pick<Preset, "mode" | "network" | "approvalMode">,
+  extras: Extras,
 ): Start {
   const { mode, network, approvalMode: approval } = preset;
   const held = confines(preset);
@@ -48,21 +60,40 @@ export function startWith(
     approval,
     hidesPaths: held && extras.hidesPaths,
     closedTemp: held && mode !== "danger-full-access" && extras.closedTemp,
-    refused: startBlock(sandbox, preset, extras.hidesPaths) !== null,
+    refused: startBlock(sandbox, preset, extras) !== null,
+    wsl: inWsl(sandbox),
   };
+}
+
+/**
+ * The preset `id` once the table is saved with `presets` (as a Save sends it: the declared rows'
+ * cells, and the added rows under a key of their own), or as it stands. Null when no row has it.
+ */
+export function rowOf(
+  sandbox: SessionSandbox,
+  id: unknown,
+  presets: unknown,
+): Pick<Preset, "mode" | "network" | "approvalMode"> | null {
+  if (typeof id !== "string") return null;
+  type Rows = Record<string, Pick<Preset, "mode" | "network" | "approvalMode"> | undefined>;
+  const table = presets as (Rows & { $added?: Rows }) | undefined;
+  return table?.[id] ?? table?.$added?.[id] ?? presetsOf(sandbox).find((p) => p.id === id) ?? null;
 }
 
 /** Why nothing here could enforce a start, or null when it runs. */
 export function startBlock(
   sandbox: SessionSandbox,
   level: Pick<Start, "mode" | "network">,
-  hidesPaths: boolean,
-): LevelBlock | null {
+  { hidesPaths, closedTemp }: Extras,
+): StartBlock | null {
   if (!confines(level)) return null;
   // Whatever confines needs a backend that is there: full access with the network cut too.
   const mounted = fsModeBlock(sandbox, "read-only");
   if (mounted !== null) return mounted;
   if (hidesPaths && sandbox.maskPathsSupported === false) return "mask-unsupported";
+  // Full access has no closed folder: the network alone is held there.
+  if (closedTemp && level.mode !== "danger-full-access" && sandbox.closedTempSupported === false)
+    return "temp-unsupported";
   return networkBlock(sandbox, level.network);
 }
 
@@ -86,13 +117,13 @@ export function cardPresets(sandbox: SessionSandbox, chosen: Preset | null): Pre
   return presetsOf(sandbox).filter((p) => p.enabled || p.id === chosen?.id);
 }
 
-/** Why a card can't be chosen: a missing backend is no reason, choosing it offers to install one. */
+/** Why a preset can't be chosen: a missing backend is no reason, the warning offers to install one. */
 export function cardBlock(
   sandbox: SessionSandbox,
   preset: Preset,
-  hidesPaths: boolean,
-): Exclude<LevelBlock, "no-backend"> | null {
-  const block = startBlock(sandbox, preset, hidesPaths);
+  extras: Extras,
+): Exclude<StartBlock, "no-backend"> | null {
+  const block = startBlock(sandbox, preset, extras);
   return block === "no-backend" ? null : block;
 }
 

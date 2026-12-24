@@ -157,12 +157,12 @@ export function PermissionList({
           aria-labelledby={labelledBy}
           value={chosen}
           onValueChange={(next) => onPick(next as string)}
-          className="hidden @xl:block"
+          className="hidden @[33rem]:block"
         >
           <Table aria-labelledby={labelledBy} className="table-fixed">
             <TableHeader>
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-2/5 ps-0 align-bottom">
+                <TableHead scope="col" className="w-[36%] ps-0 align-bottom">
                   <span className="sr-only">{T.permission}</span>
                 </TableHead>
                 {columns.map((column) => (
@@ -177,10 +177,8 @@ export function PermissionList({
                     <label
                       htmlFor={`${id}-${column.id}`}
                       className={cn(
-                        "flex flex-col items-center gap-1.5 px-1.5 pt-3 pb-2 text-center text-sm",
-                        column.disabled === true
-                          ? "text-muted-foreground"
-                          : "cursor-pointer text-foreground",
+                        "flex flex-col items-center gap-1.5 px-1 pt-3 pb-2 text-center text-sm",
+                        column.disabled === true ? "text-muted-foreground" : "text-foreground",
                         column.id === chosen ? "font-medium" : "font-normal",
                       )}
                     >
@@ -226,7 +224,7 @@ export function PermissionList({
                     <label
                       aria-hidden
                       htmlFor={`${id}-${column.id}`}
-                      className="absolute inset-0 cursor-pointer"
+                      className="absolute inset-0"
                     />
                   )}
                 </TableCell>
@@ -235,12 +233,12 @@ export function PermissionList({
           </Table>
         </RadioGroup>
       )}
-      <div className={cn("flex flex-col gap-3", beside && "@xl:hidden")}>
+      <div className={cn("flex flex-col gap-3", beside && "@[33rem]:hidden")}>
         <RadioGroup
           aria-labelledby={labelledBy}
           value={chosen}
           onValueChange={(next) => onPick(next as string)}
-          className="grid-cols-2 gap-2"
+          className="gap-2 @[19rem]:grid-cols-2"
         >
           {columns.map((column) => (
             <FieldLabel
@@ -254,7 +252,7 @@ export function PermissionList({
                 disabled={column.disabled ?? false}
                 className="mt-0.5"
               />
-              <span className="min-w-0">
+              <span className="min-w-0 wrap-anywhere">
                 {column.name}
                 {column.note !== undefined && (
                   <span className="block text-xs text-balance text-muted-foreground">

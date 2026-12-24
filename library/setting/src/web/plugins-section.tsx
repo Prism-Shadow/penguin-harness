@@ -144,11 +144,14 @@ const NO_LABELS: ReadonlyMap<string, string> = new Map();
 export function SettingsUnread({
   name,
   reason,
+  text,
   onRetry,
 }: {
   /** The machine asked. */
   name: string;
   reason: string;
+  /** What was asked for, where that is not the machine's plugins: the whole sentence. */
+  text?: string;
   /** Resolves with the answer; the notice stays until the settings are there. */
   onRetry: () => Promise<unknown>;
 }) {
@@ -174,7 +177,7 @@ export function SettingsUnread({
   return (
     <Alert ref={notice} variant="warning">
       <TriangleAlertIcon />
-      <AlertDescription>{S.plugins.machineUnreadable(name, reason)}</AlertDescription>
+      <AlertDescription>{text ?? S.plugins.machineUnreadable(name, reason)}</AlertDescription>
       <AlertAction>
         <Button
           size="sm"

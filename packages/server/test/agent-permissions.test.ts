@@ -137,7 +137,8 @@ describe("the permission list says what the server does", () => {
     };
     const network = settings.network ?? "open";
     return {
-      // No backend keeps a file from being read but one an administrator hid.
+      // The macOS and Linux backends keep no file from being read but the hidden ones. The page says
+      // in a line of its own that the WSL one hides the Windows drives.
       readWorkspace: await where(true, "read_file"),
       readComputer: await where(true, "read_file"),
       changeWorkspace: await where(full || roots.includes(WORKSPACE), "write_file"),

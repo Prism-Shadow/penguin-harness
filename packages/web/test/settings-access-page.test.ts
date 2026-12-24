@@ -7,6 +7,8 @@
  * - Given a server that refuses the change, the list goes back to the default in use.
  * - Given a default no backend here holds, the warning stands above the list with the way out, the
  *   cells still say what the permission means, and the recommended one says what it waits for.
+ * - Given a change below the list that may let more through (the switch going off, the table's
+ *   Save), it is asked first, also where the start in use is not known.
  * - Given someone who can't change it, there is one column, no control, and who decides.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +19,8 @@ import {
   StartCard,
   type StartEditing,
 } from "../../../library/setting/src/web/pages/access/start-card";
+import { AccessSettings } from "../../../library/setting/src/web/pages/access/settings";
+import type { MachineGroupLayout } from "../../../library/setting/src/web/plugins-section";
 import { BUILTIN_PRESETS } from "../src/internal";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -89,9 +93,25 @@ describe("choosing a default", () => {
     expect(choose).not.toHaveBeenCalled();
     expect(isChosen("Always ask")).toBe(true);
     const dialog = document.querySelector('[role="alertdialog"]')!;
-    expect(dialog.textContent).toContain("without asking you first");
+    expect(dialog.textContent).toContain("No longer asks first: read files in the workspace");
+    // What it opens is said with the title, not only drawn.
+    const said = document.getElementById(dialog.getAttribute("aria-describedby")!)!;
+    expect(said.textContent).toContain("run commands");
     await run(() => button("Use Full access").click());
     expect(choose.mock.calls.map(([preset]) => preset.id)).toEqual(["full-access"]);
+  });
+
+  it("names only what changes, and what holds where nobody watches", async () => {
+    const start = { ...ABLE, mode: "workspace-write", defaultApprovalMode: "allow-all" } as const;
+    await draw(start, "workspace-write");
+    await run(() => radio("Always ask").click());
+    const lines = [...document.querySelectorAll('[role="alertdialog"] li')].map(
+      (li) => li.textContent,
+    );
+    expect(lines).toEqual([
+      "Allowed once you say yes: change other files on the computer",
+      "Scheduled tasks, apps and company mode conversations have nobody to ask, so for them this is allowed at once: change other files on the computer",
+    ]);
   });
 
   it("stores one that lets less through on the click, and goes back when it is refused", async () => {
@@ -140,6 +160,72 @@ describe("a default nothing here can hold", () => {
       "Read onlyNeeds a sandbox backend",
     ]);
     expect(table().textContent).not.toContain("Recommended");
+  });
+});
+
+it("offers a backend also while the default needs none", async () => {
+  await draw({ ...ABLE, confinementSupported: false }, "always-ask");
+  expect(document.querySelector('[data-slot="alert"]')).toBeNull();
+  await run(() => button("Install sandbox backend").click());
+  expect(install).toHaveBeenCalledTimes(1);
+});
+
+it("never recommends the default in use while everything is refused", async () => {
+  const weak = { ...ABLE, mode: "workspace-write", defaultApprovalMode: "allow-all" } as const;
+  await draw({ ...weak, refusesCommands: true }, "workspace-write");
+  expect(table().textContent).not.toContain("Recommended");
+  expect(table().textContent).toContain("The sandbox here can't hold this");
+});
+
+describe("the settings below the list", () => {
+  const entry = {
+    name: "sandbox",
+    values: { enabled: true, defaultPreset: "always-ask" },
+    configuration: { switch: "enabled", properties: { enabled: { type: "boolean" } } },
+  } as unknown as MachineGroupLayout["entry"];
+  const apply = vi.fn<MachineGroupLayout["apply"]>(async () => true);
+  const beforeSave: MachineGroupLayout["beforeSave"] = { current: null };
+
+  /** With no Project open, what conversations start with now is not known. */
+  async function drawSettings() {
+    apply.mockClear();
+    const fold = document.createElement("div");
+    document.body.append(fold);
+    const group = {
+      entry,
+      live: true,
+      titled: false,
+      drawn: [["enabled", { type: "boolean" }]],
+      control: () => null,
+      disabled: false,
+      onAction: () => {},
+      locale: "en",
+      nested: null,
+      footer: null,
+      machine: null,
+      apply,
+      beforeSave,
+    } as unknown as MachineGroupLayout;
+    await mount(h(MemoryRouter, null, h(AccessSettings, { group, fold, onNamed: () => {} })));
+    await settle();
+  }
+
+  it("ask before the switch goes off, also while the start is not known", async () => {
+    await drawSettings();
+    await run(() => document.querySelector<HTMLElement>('[role="switch"]')!.click());
+    expect(apply).not.toHaveBeenCalled();
+    await run(() => button("Turn off the sandbox").click());
+    expect(apply.mock.calls).toEqual([[{ enabled: false }]]);
+  });
+
+  it("ask before the table's Save too, and keep the draft on Cancel", async () => {
+    await drawSettings();
+    const answer = beforeSave.current!({ defaultPreset: "full-access" });
+    await settle();
+    await run(() => button("Cancel").click());
+    expect(await answer).toBe(false);
+    // What touches no permission is saved as it was.
+    expect(await beforeSave.current!({ other: 1 })).toBe(true);
   });
 });
 

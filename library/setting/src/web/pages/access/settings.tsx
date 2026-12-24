@@ -11,10 +11,11 @@ import { S, UNCONFINED, sandboxSwitchOff } from "@prismshadow/penguin-web/intern
 import { fieldAnchor } from "../../plugin-config-draft";
 import { PluginGroupPage } from "../../plugin-group-page";
 import { SettingsUnread, type MachineGroupLayout } from "../../plugins-section";
-import { ConfirmDialog, SettingsSwitchRow } from "../../settings-kit";
-import { loosened } from "./permissions";
-import { startOf, type Preset } from "./start";
-import { LoosenedLines, StartCard, StartWaiting } from "./start-card";
+import { SettingsSwitchRow } from "../../settings-kit";
+import { LoosenDialog, type LoosenQuestion } from "./loosen-dialog";
+import { loosens } from "./permissions";
+import { rowOf, startOf, startWith, type Preset } from "./start";
+import { StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
 import { useStart } from "./use-start";
 
@@ -37,7 +38,7 @@ export function AccessSettings({
 }) {
   const { entry, live, machine, apply, disabled } = group;
   const { read, project, reload } = useStart(machine);
-  const [turningOff, setTurningOff] = useState(false);
+  const [asking, setAsking] = useState<LoosenQuestion | null>(null);
   const sandbox = read.state === "ready" ? read.defaults.sandbox : undefined;
 
   const checks = live ? (entry.report?.checks ?? []) : [];
@@ -54,6 +55,43 @@ export function AccessSettings({
     await reload();
   };
 
+  // The table and the hidden paths can loosen the default too: their Save asks the same.
+  const { beforeSave } = group;
+  useEffect(() => {
+    beforeSave.current = (update) => {
+      const { defaultPreset, presets, maskPaths: hidden = maskPaths } = update;
+      if (defaultPreset === undefined && presets === undefined && update.maskPaths === undefined)
+        return Promise.resolve(true);
+      let change: LoosenQuestion["change"] = T.tableUnknown;
+      if (sandbox !== undefined) {
+        const from = startOf(sandbox);
+        const extras = {
+          hidesPaths: Array.isArray(hidden) && hidden.length > 0,
+          closedTemp: values.writableTemp === false,
+        };
+        const row = rowOf(sandbox, defaultPreset ?? values.defaultPreset, presets);
+        const to =
+          row === null
+            ? { ...from, hidesPaths: from.hidesPaths && extras.hidesPaths }
+            : startWith(sandbox, row, extras);
+        if (!loosens(from, to)) return Promise.resolve(true);
+        change = { from, to };
+      }
+      return new Promise((answer) =>
+        setAsking({
+          title: T.tableTitle,
+          yes: T.tableYes,
+          change,
+          go: () => answer(true),
+          stay: () => answer(false),
+        }),
+      );
+    };
+    return () => {
+      beforeSave.current = null;
+    };
+  });
+
   const control: typeof group.control = (name, spec) =>
     name !== SWITCH ? (
       group.control(name, spec)
@@ -67,13 +105,18 @@ export function AccessSettings({
         checked={live}
         disabled={disabled}
         onChange={(on) => {
-          if (
-            !on &&
-            sandbox !== undefined &&
-            loosened(startOf(sandbox), startOf(UNCONFINED)).length > 0
-          )
-            setTurningOff(true);
-          else void apply({ [SWITCH]: on });
+          const change =
+            sandbox === undefined
+              ? T.loosen.unknown
+              : { from: startOf(sandbox), to: startOf(UNCONFINED) };
+          if (on || (typeof change !== "string" && !loosens(change.from, change.to)))
+            return void apply({ [SWITCH]: on });
+          setAsking({
+            title: T.loosen.offTitle,
+            yes: T.loosen.offYes,
+            change,
+            go: () => void apply({ [SWITCH]: false }),
+          });
         }}
       />
     );
@@ -82,7 +125,12 @@ export function AccessSettings({
     <>
       {read.state === "reading" && <StartWaiting />}
       {read.state === "failed" && (
-        <SettingsUnread name={S.plugins.thisServer} reason={read.reason} onRetry={reload} />
+        <SettingsUnread
+          name={S.plugins.thisServer}
+          reason={read.reason}
+          text={T.unread(read.reason)}
+          onRetry={reload}
+        />
       )}
       {read.state === "ready" && (
         <StartCard
@@ -109,22 +157,7 @@ export function AccessSettings({
           />,
           fold,
         )}
-      <ConfirmDialog
-        open={turningOff}
-        title={T.loosen.offTitle}
-        tone="default"
-        onClose={() => setTurningOff(false)}
-        onConfirm={() => {
-          setTurningOff(false);
-          void apply({ [SWITCH]: false });
-        }}
-        confirmLabel={T.loosen.offYes}
-        cancelLabel={S.common.cancel}
-      >
-        {sandbox !== undefined && (
-          <LoosenedLines from={startOf(sandbox)} to={startOf(UNCONFINED)} />
-        )}
-      </ConfirmDialog>
+      <LoosenDialog question={asking} onClose={() => setAsking(null)} />
     </>
   );
 }

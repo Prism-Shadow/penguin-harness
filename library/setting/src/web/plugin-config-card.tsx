@@ -26,7 +26,7 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as a card's footer.
  */
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -154,6 +154,11 @@ export interface GroupLayout extends PluginGroupPageProps {
    * form beside the control isn't left behind. Resolves with whether they were stored.
    */
   apply: (values: Record<string, unknown>) => Promise<boolean>;
+  /**
+   * What the page asks before the form's Save sends the group's own changes: false keeps them as a
+   * draft. The page fills it in (an effect of its own).
+   */
+  beforeSave: RefObject<((values: Record<string, unknown>) => Promise<boolean>) | null>;
 }
 
 export interface PluginCardProps {
@@ -203,6 +208,8 @@ export function PluginCard({
   const [refused, setRefused] = useState<Record<string, string>>({});
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
+
+  const beforeSave: GroupLayout["beforeSave"] = useRef(null);
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save; after the first press, as the boxes change. Reset clears it.
@@ -300,6 +307,8 @@ export function PluginCard({
       const update = updateOf(entry, draft);
       return update === null ? [] : [[entry, update] as const];
     });
+    const own = updates.find(([entry]) => entry === card)?.[1];
+    if (own !== undefined && (await beforeSave.current?.(own)) === false) return;
     setBusy(card.name);
     setRefused({});
     const saved: PluginConfigEntry[] = [];
@@ -484,5 +493,9 @@ export function PluginCard({
     nested: nested.length > 0 ? nested : null,
     footer,
   };
-  return layout === undefined ? <PluginGroupPage {...page} /> : layout({ ...page, apply });
+  return layout === undefined ? (
+    <PluginGroupPage {...page} />
+  ) : (
+    layout({ ...page, apply, beforeSave })
+  );
 }
