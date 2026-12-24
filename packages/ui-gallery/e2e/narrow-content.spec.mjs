@@ -367,6 +367,17 @@ test("what a sidebar entry says at its end stands at the row's end", async ({ pa
   }
 });
 
+test("a long name in a sidebar row leaves what follows it on the row", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/tickets&company=1", 1440, "m");
+  const row = page.locator(".sidebar-row", { hasText: "Docs team" });
+  await expect(row).toBeVisible();
+  const [end, last] = await row.evaluate((el) => [
+    el.getBoundingClientRect().right,
+    el.querySelector(".sidebar-row-fill").lastElementChild.getBoundingClientRect().right,
+  ]);
+  expect(last).toBeLessThanOrEqual(end);
+});
+
 test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
   const rest = async (late) => {
     await page.route(/\.woff2/, async (route) => {

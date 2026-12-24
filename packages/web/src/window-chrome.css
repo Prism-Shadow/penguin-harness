@@ -32,8 +32,8 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The length of a list's rows in the open sidebar, for what they hold once the card's edge has
-   passed over their ends. None while the edge is dragged, so they are not restyled. */
+/* The length of a row in the open sidebar, for what it holds once the card's edge has passed over
+   its end: `--sidebar-width` itself stops at the row (styles.css). None while the edge is dragged, so they are not restyled. */
 @property --row-open {
   syntax: "<length>";
   inherits: true;
@@ -704,14 +704,16 @@ body {
   .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
     width: var(--sidebar-width);
   }
+  .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
+    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
+  [data-resizing] > .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
+    --row-open: 0px;
+  }
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
     width: var(--sidebar-width);
-  }
-  [data-resizing] > .ui-shell [data-fold-rows] {
-    --row-open: 0px;
   }
   .ui-shell [data-fold-rows] .sidebar-row {
     width: 100%;
@@ -817,9 +819,6 @@ body {
   margin-inline-end: var(--spacing);
 }
 .ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
-  flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-.ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
   flex-basis: max(100%, var(--row-open));
 }
 /* The account's row ends where the three buttons after it begin, and the edge passes over both. */
