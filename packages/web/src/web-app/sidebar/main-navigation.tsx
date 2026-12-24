@@ -14,7 +14,6 @@ import {
   SidebarMenuSubItem,
   cn,
 } from "@prismshadow/penguin-kit";
-import { marksFor } from "../../lib/sidebar-modes";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
 import { APP_CENTER_PATH } from "../../lib/app-center-path";
@@ -288,13 +287,10 @@ export function createMainSidebarNavigation(
 
   /**
    * The column's foot (account-footer.tsx): the account's row. A note a plugin contributed for
-   * the account is named on it (hint and accessible name).
+   * the account is named on it (hint and accessible name). Only what stays the same between two
+   * renders goes to it, or it renders with each of them.
    */
-  const accountMarks = marksFor(slotBadges, "account").map(({ id, Mark }) => <Mark key={id} />);
-  const footer = {
-    note: notes.get("account")?.text ?? null,
-    marks: accountMarks.length > 0 ? accountMarks : undefined,
-  };
+  const footer = { note: notes.get("account")?.text ?? null, badges: slotBadges };
   return {
     ...scope,
     navEntries,
