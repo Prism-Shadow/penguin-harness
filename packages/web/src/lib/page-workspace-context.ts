@@ -55,7 +55,11 @@ export interface Workspace {
   canDockRunningApp(session: OpenPage, app: OpenPage): boolean;
   dockRunningApp(session: OpenPage, app: OpenPage): void;
   close(id: string): void;
-  fullScreen(page: OpenPage): void;
+  /**
+   * The page alone in the window, the shell away. `listed`, the path of its full page, is given for
+   * an app started just now from the App Center.
+   */
+  fullScreen(page: OpenPage, listed?: string): void;
   /** The page occupying the full shell, with its original component still mounted. */
   exitFullScreen?: () => void;
   reorder(id: string, before: string): void;
