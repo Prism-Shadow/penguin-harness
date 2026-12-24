@@ -238,7 +238,7 @@ export function SchedulesTab({
 
       {failed !== null && (
         <ReadFailed
-          title={S.readFailed.schedules}
+          title={data === null ? S.readFailed.schedules : S.readFailed.stale}
           cause={failed.cause}
           context={{ what: "an Agent's schedules could not be loaded" }}
           onRetry={load}

@@ -979,7 +979,7 @@ export function MemoryTab({
           flips and no prompt fills in after it is drawn. */}
       {failed !== null && (
         <ReadFailed
-          title={S.readFailed.memory}
+          title={groups === null ? S.readFailed.memory : S.readFailed.stale}
           cause={failed.cause}
           context={{ what: "an Agent's memory could not be loaded" }}
           onRetry={load}
