@@ -18,7 +18,7 @@
  * shield kept from the page (shield-presses.ts) brings it in again too, pointing at its button, as
  * do control changing hands and the next lease.
  *
- * Kit parts: an outline `Item` lifted on the popover surface, its icon in the bar's tone (the
+ * Kit parts: an `Item` on a floating `Card`, its icon in the bar's tone (the
  * agent's bot, or the hand of a user in control), a small outline `Button` for the action and a
  * ghost icon `Button` named by its `Tooltip` for the ×, like the toolbar's tools.
  */
@@ -26,6 +26,7 @@ import { useSyncExternalStore } from "react";
 import { BotIcon, HandIcon, XIcon } from "lucide-react";
 import {
   Button,
+  Card,
   Item,
   ItemActions,
   ItemContent,
@@ -86,19 +87,15 @@ export function DrivingBar({ state, tabId }: { state: BrowserState; tabId: numbe
   return (
     <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center px-1.5">
       {/* Keyed by the presses: each one brings the bar in again. */}
-      <div
+      <Card
+        variant="floating"
         key={presses}
         data-testid="builtin-browser-driving-bar"
         data-control={userHolds ? "user" : "agent"}
-        className="browser-driving-bar-in pointer-events-auto w-full max-w-md"
+        className="pointer-events-auto w-full max-w-md animate-in fade-in-0 slide-in-from-top-1.5 duration-(--duration-enter)"
       >
-        <Item
-          variant="outline"
-          size="sm"
-          role="status"
-          // One line whatever it says: the words truncate, the buttons never wrap or shrink.
-          className="flex-nowrap bg-popover text-popover-foreground shadow-lg"
-        >
+        {/* One line whatever it says: the words truncate, the buttons never wrap or shrink. */}
+        <Item size="sm" role="status" className="flex-nowrap">
           <ItemMedia variant="icon" className={userHolds ? toneInk.attention : toneInk.busy}>
             {userHolds ? <HandIcon /> : <BotIcon />}
           </ItemMedia>
@@ -128,7 +125,7 @@ export function DrivingBar({ state, tabId }: { state: BrowserState; tabId: numbe
             </Tooltip>
           </ItemActions>
         </Item>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -34,7 +34,6 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemMedia,
   ItemTitle,
   Skeleton,
 } from "@prismshadow/penguin-kit";
@@ -46,18 +45,7 @@ import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
 import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
-import { ConfirmDialog, SettingRow, SwitchRow } from "./browser-kit";
-
-/** A Kubai line drawing at the nav icons' 18/16 scale, for a row's soft tile. */
-const tileIcon = (Icon: typeof GlobeIcon) => (
-  <Icon
-    aria-hidden
-    size={18}
-    strokeWidth={1.75 / (18 / 16)}
-    style={{ margin: -1 }}
-    trigger="none"
-  />
-);
+import { ConfirmDialog, RowIcon, SettingRow, SwitchRow } from "./browser-kit";
 
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
@@ -127,7 +115,7 @@ export function PairedChromes({
   }
   return list.paired.map((record) => (
     <Item key={record.id} size="sm">
-      <ItemMedia variant="icon">{tileIcon(GlobeIcon)}</ItemMedia>
+      <RowIcon icon={GlobeIcon} />
       <ItemContent>
         <ItemTitle data-testid="paired-chrome" className="font-normal">
           <span className="min-w-0 truncate">{record.name}</span>

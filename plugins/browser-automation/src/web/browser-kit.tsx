@@ -94,16 +94,10 @@ export function ConfirmDialog({
 }
 
 /** A row's icon: a Kubai line drawing in the row's soft tile, at the nav icons' 18/16 scale. */
-function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
+export function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
   return (
     <ItemMedia variant="icon">
-      <Icon
-        aria-hidden
-        size={18}
-        strokeWidth={1.75 / (18 / 16)}
-        style={{ margin: -1 }}
-        trigger="none"
-      />
+      <Icon aria-hidden size={18} strokeWidth={1.75 / (18 / 16)} className="-m-px" trigger="none" />
     </ItemMedia>
   );
 }

@@ -21,6 +21,7 @@ function SiteIcon({ id, glyph }: { id: string; glyph: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
+      // ui-allow hand-svg: the drawing is data, the path that browser-start-sites.ts holds for the site
       <svg
         data-site-glyph=""
         viewBox="0 0 24 24"
@@ -37,6 +38,7 @@ function SiteIcon({ id, glyph }: { id: string; glyph: string }) {
     );
   }
   return (
+    // ui-allow hand-box: a white plate in every theme, for a picture that a site drew for white
     <span
       aria-hidden
       // The plate's white is browser.css's (`browser-site-plate`): a site's own favicon is drawn

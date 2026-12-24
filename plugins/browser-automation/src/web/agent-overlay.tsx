@@ -84,6 +84,7 @@ function AgentCursor({
       className="browser-agent-cursor"
     >
       <span className="browser-agent-cursor-press" />
+      {/* ui-allow hand-svg: the agent's pointer over a site's page, in fixed colours for any page */}
       <svg
         className="browser-agent-cursor-arrow"
         width={CURSOR_SIZE}
