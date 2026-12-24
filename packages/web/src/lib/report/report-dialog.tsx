@@ -53,7 +53,7 @@ export function ErrorReportDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{shown.dialog?.title ?? t.title}</DialogTitle>
-          <DialogDescription render={<div />}>
+          <DialogDescription render={<div />} className="flex flex-col gap-1">
             {shown.dialog?.lead ?? (
               <>
                 <p>{t.lead}</p>
@@ -68,7 +68,7 @@ export function ErrorReportDialog({
             aria-label={t.label}
             data-report=""
             wrap
-            className="max-h-[50vh]"
+            className="max-h-[50vh] sm:max-h-[56vh]"
           >
             {built.markdown}
           </CodeBlockContent>
