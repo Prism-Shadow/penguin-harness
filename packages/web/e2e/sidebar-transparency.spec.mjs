@@ -19,6 +19,8 @@ import { standInBridge } from "./window-bridge.mjs";
 
 const BASE = process.env.BASE_URL;
 const ROW = "[data-settings-anchor=sidebar-transparency]";
+/** "Restore the default look" (lib/shortcuts/registry.ts). */
+const RESTORE = process.platform === "darwin" ? "Meta+Alt+Shift+Digit0" : "Alt+Shift+Digit0";
 
 async function open(page, { material = true, picture = "none", themeId = "modern" } = {}) {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -140,7 +142,7 @@ test("another window follows, and restoring the default look puts both back", as
   await expect(there).toHaveAttribute("aria-valuetext", "Opaque");
 
   await page.bringToFront();
-  await page.keyboard.press("ControlOrMeta+Alt+Shift+Digit0");
+  await page.keyboard.press(RESTORE);
   await expect.poll(() => tint(page)).toBeCloseTo(rest, 2);
   expect(await kept(page)).toBeNull();
   await expect(there).toHaveAttribute("aria-valuetext", "Default");
@@ -211,7 +213,7 @@ test("the quiet texts in view take their colour in the same frame", async ({ pag
 });
 
 for (const [from, set] of [
-  ["Restore the default look", (page) => page.keyboard.press("ControlOrMeta+Alt+Shift+Digit0")],
+  ["Restore the default look", (page) => page.keyboard.press(RESTORE)],
   [
     "another window",
     (page) =>
