@@ -87,6 +87,11 @@ describe("a proxy address with a password", () => {
       for (const scheme of ["socks5://", "http://", ""]) {
         const typed = typing(`${scheme}me:20${end}secret@host:1080`);
         expect(wholeAddress(typed), typed.text).toBeNull();
+        for (const name of [`me${end}`, `${end}me`, `me${end}x`]) {
+          const named = typing(`${scheme}${name}:secret@host:1080`);
+          expect(named.text, name).not.toContain("secret");
+          expect(wholeAddress(named), named.text).toBeNull();
+        }
         const saved = `${scheme}me:secret@host:1080`;
         expect(wholeAddress(typing(saved, `${scheme}me:${end}${M}@host:1080`)), end).toBeNull();
         expect(wholeAddress(typing(saved, `${scheme}me${end}:${M}@host:1080`)), end).toBeNull();

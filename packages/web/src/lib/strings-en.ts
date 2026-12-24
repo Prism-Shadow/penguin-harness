@@ -961,10 +961,10 @@ export const en: Strings = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "System proxy",
-    /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     /** Under the address box: Save has sent nothing, as the password would become another part of it. */
     proxyLoginMisplaced:
       "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
+    /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "Reachability test",

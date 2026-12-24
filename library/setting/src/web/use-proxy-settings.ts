@@ -47,6 +47,11 @@ export function useProxySettings() {
     scope: SETTINGS_SCOPE,
     normalize: ({ text, password }) => ({ text: text.trim(), password }),
   });
+  /**
+   * The last password the box's mask stood for, since the address was saved or reset: a mask that
+   * comes back into an emptied box (undo, paste) is that one's, not the saved one's.
+   */
+  const lastPassword = useRef("");
   /** Inline error under the address input (the server's invalid_proxy_url rejection). */
   const [addressError, setAddressError] = useState<string | null>(null);
   /** The address's Save is in flight; it holds the dialog's close (a switch's write does not). */
@@ -130,6 +135,7 @@ export function useProxySettings() {
     try {
       const res = await api.adminPutSettings({ proxyUrl });
       adopt(res.settings);
+      lastPassword.current = "";
       address.adopt(typedAddress(res.settings.proxyUrl ?? ""));
       toastSuccess(S.common.saved);
     } catch (e) {
@@ -194,12 +200,16 @@ export function useProxySettings() {
       busy,
       error: addressError ?? undefined,
       type: (text: string) => {
-        // A mask that comes back into an emptied box (undo, paste) is the saved password's.
-        address.setDraft((held) => typedAddress(text, held.password || address.baseline.password));
+        const { draft, baseline } = address;
+        const held = draft.password || lastPassword.current || baseline.password;
+        const next = typedAddress(text, held);
+        if (next.password !== "") lastPassword.current = next.password;
+        address.setDraft(next);
         if (addressError !== null) setAddressError(null);
       },
       reset: () => {
         address.reset();
+        lastPassword.current = "";
         setAddressError(null);
       },
       save: () => void save(),

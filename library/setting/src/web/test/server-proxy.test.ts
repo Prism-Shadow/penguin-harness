@@ -137,6 +137,18 @@ describe("Save", () => {
     expect(server.puts()).toEqual([{ proxyUrl: "http://me:secret@10.0.0.4:3128" }]);
   });
 
+  it("takes the password typed last for a mask that comes back, not the saved one", async () => {
+    const server = await openPage();
+    const box = field("Proxy address");
+    await type(box, "http://me:newer@10.0.0.2:3128");
+    const shown = box.value;
+    await type(box, "");
+    await type(box, shown);
+    await click(button("Save"));
+    await settle();
+    expect(server.puts()).toEqual([{ proxyUrl: "http://me:newer@10.0.0.2:3128" }]);
+  });
+
   it("holds the box while it is on its way", async () => {
     const server = await openPage();
     const box = field("Proxy address");

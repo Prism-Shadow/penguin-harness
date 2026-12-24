@@ -19,7 +19,7 @@ export interface TypedAddress {
  * of a scheme is none that a password stands after, whole ("http://me@host") or half deleted
  * ("http:/me", "://me").
  */
-const WITH_PASSWORD = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/[^:/\s]*:|[^:/\s]*:(?!\/)))(.+)(@[^@]*)$/i;
+const WITH_PASSWORD = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/[^:\s]*:|[^:\s]*:(?!\/)))(.+)(@[^@]*)$/i;
 
 /**
  * What the box holds once `text` stands in it: a password in it goes behind the mask. A mask in
