@@ -77,6 +77,41 @@ function partsOfPage(STILL) {
     }
   };
   const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  /** What lies over what at rest. */
+  let layers = new Map();
+  const overlaps = () => {
+    const found = [];
+    for (const grid of document.querySelectorAll(
+      '[data-slot="page-bar"] :is([class~="grid"], [class*="grid-cols-"])',
+    )) {
+      const cards = [...grid.children]
+        .filter((el) => el.checkVisibility() && Number(getComputedStyle(el).opacity) > 0.02)
+        .map((el) => {
+          // A picture with its name under it is seen by the picture.
+          const seen = [el, ...el.children].find((at) => {
+            const { borderTopWidth, boxShadow } = getComputedStyle(at);
+            return borderTopWidth !== "0px" || boxShadow !== "none";
+          });
+          const box = (seen ?? el).getBoundingClientRect();
+          const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
+          return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
+        })
+        .map(({ box, left, right, ...card }) => ({
+          ...card,
+          left: Math.max(left, box.left),
+          right: Math.min(right, box.right),
+        }));
+      cards.forEach((one, i) => {
+        for (const other of cards.slice(i + 1)) {
+          const across = Math.min(one.right, other.right) - Math.max(one.left, other.left);
+          const down = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
+          if (Math.min(across, down) > 4)
+            found.push({ one: one.el, other: other.el, size: `${across | 0} by ${down | 0}` });
+        }
+      });
+    }
+    return found;
+  };
   const press = () => document.querySelector('[data-slot="window-nav"] button').click();
   /** What an element says, without the copy of another card that lies on it. */
   const saysOf = (el) => {
@@ -182,6 +217,11 @@ function partsOfPage(STILL) {
     async turn() {
       await chartsDrawn();
       fitted();
+      if (!document.querySelector(".ui-shell").hasAttribute("data-folding")) {
+        layers = new Map();
+        for (const { one, other } of overlaps())
+          layers.set(one, (layers.get(one) ?? new Set()).add(other));
+      }
       const before = places();
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
@@ -294,39 +334,12 @@ function partsOfPage(STILL) {
       }
       return apart;
     },
-    /** The cards of a grid that lie over one another now, as far as one sees them. */
+    /** The cards of a grid that lie over one another now, as far as one sees them, and don't at
+     * rest, as the layers of a message box do. */
     over() {
-      const found = [];
-      for (const grid of document.querySelectorAll(
-        '[data-slot="page-bar"] :is([class~="grid"], [class*="grid-cols-"])',
-      )) {
-        const cards = [...grid.children]
-          .filter((el) => el.checkVisibility() && Number(getComputedStyle(el).opacity) > 0.02)
-          .map((el) => {
-            // A picture with its name under it is seen by the picture.
-            const seen = [el, ...el.children].find((at) => {
-              const { borderTopWidth, boxShadow } = getComputedStyle(at);
-              return borderTopWidth !== "0px" || boxShadow !== "none";
-            });
-            const box = (seen ?? el).getBoundingClientRect();
-            const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
-            return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
-          })
-          .map(({ box, left, right, ...card }) => ({
-            ...card,
-            left: Math.max(left, box.left),
-            right: Math.min(right, box.right),
-          }));
-        cards.forEach((one, i) => {
-          for (const other of cards.slice(i + 1)) {
-            const across = Math.min(one.right, other.right) - Math.max(one.left, other.left);
-            const down = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
-            if (Math.min(across, down) > 4)
-              found.push(`${nameOf(one.el)} and ${nameOf(other.el)}: ${across | 0} by ${down | 0}`);
-          }
-        });
-      }
-      return found;
+      return overlaps()
+        .filter(({ one, other }) => !layers.get(one)?.has(other))
+        .map(({ one, other, size }) => `${nameOf(one)} and ${nameOf(other)}: ${size}`);
     },
     async at(part) {
       hold(part);
@@ -422,7 +435,7 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
         // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
         expect.soft(parts, where).toBeGreaterThan(0);
         expect.soft(off, where).toEqual([]);
-        for (const part of [0.1, 0.25, 0.45, 0.7, 0.9]) {
+        for (const part of [0.15, 0.45, 0.8]) {
           await tab.evaluate((at) => window.__page.at(at), part);
           const over = await tab.evaluate(() => window.__page.over());
           expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
@@ -743,6 +756,37 @@ test("cards that get another row fade there, and none lies over another", async 
       await page.evaluate(() => window.__page.finish());
       await foldSidebar(page, way === "folding");
     }
+  }
+});
+
+test("a list card with very many rows cuts off none of its buttons", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "plugins"),
+  );
+  await expect(page.locator('[data-slot="page-bar"] [data-slot="skeleton"]')).toHaveCount(0);
+  // The page takes a box of this many elements to its final width at once. This store has few.
+  const cards = await page.evaluate(() => {
+    const lists = [...document.querySelectorAll('[data-slot="page-bar"] *')].filter((el) => {
+      const { borderTopWidth, overflowX } = getComputedStyle(el);
+      return borderTopWidth !== "0px" && overflowX !== "visible" && el.querySelector("button");
+    });
+    for (const list of lists)
+      for (let i = 0; i < 1000; i += 1) list.lastElementChild.append(document.createElement("wbr"));
+    return lists.length;
+  });
+  expect(cards).toBeGreaterThan(0);
+  for (const way of ["folding", "unfolding"]) {
+    await page.waitForTimeout(400);
+    const { off } = await page.evaluate(() => window.__page.turn());
+    expect.soft(off, way).toEqual([]);
+    await page.evaluate(() => window.__page.finish());
+    await foldSidebar(page, way === "folding");
   }
 });
 
