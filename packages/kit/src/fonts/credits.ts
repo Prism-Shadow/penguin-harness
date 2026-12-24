@@ -11,7 +11,7 @@
  * and lives in the app's dictionaries, on the same page.
  *
  * The icon families the package's drawings come from are credited on the same page
- * (`ICON_CREDITS`, below), their licence texts in `components/icons/sets/LICENSES/`, imported
+ * (`ICON_CREDITS`, below), their licence texts in `icons/`, imported
  * whole the same way.
  */
 import { THEME_IDS } from "../themes/tokens";
@@ -26,7 +26,8 @@ import monaSans from "./LICENSES/mona-sans.txt?raw";
 import notoSansSc from "./LICENSES/noto-sans-sc.txt?raw";
 import shantellSans from "./LICENSES/shantell-sans.txt?raw";
 import lxgwWenkaiGbScreen from "./LICENSES/lxgw-wenkai-gb-screen.txt?raw";
-import sora from "./LICENSES/sora.txt?raw";
+import geist from "./LICENSES/geist.txt?raw";
+import geistMono from "./LICENSES/geist-mono.txt?raw";
 import lucide from "./icons/lucide.txt?raw";
 import octicons from "./icons/octicons.txt?raw";
 
@@ -122,19 +123,26 @@ export const FONT_CREDITS: readonly FontCredit[] = [
     licenseText: lxgwWenkaiGbScreen,
   },
   {
-    // Vendored, and named by no theme: the public sites' header sets the product name in it,
-    // cut to the name's letters (`vendored-fonts.json`, `sora/README.md`).
-    id: "sora",
-    family: "Sora",
+    // The kit's own faces, for a page without a theme; no theme names them.
+    id: "geist",
+    family: "Geist",
     themes: [],
-    source: "https://github.com/google/fonts/tree/main/ofl/sora",
+    source: "@fontsource-variable/geist",
     licenseTitle: OFL,
-    licenseText: sora,
+    licenseText: geist,
+  },
+  {
+    id: "geist-mono",
+    family: "Geist Mono",
+    themes: [],
+    source: "@fontsource-variable/geist-mono",
+    licenseTitle: OFL,
+    licenseText: geistMono,
   },
 ];
 
 export interface IconCredit {
-  /** The licence file's name in `components/icons/sets/LICENSES/`, without the extension. */
+  /** The licence file's name in `icons/`, without the extension. */
   readonly id: string;
   /** The icon family's display name. */
   readonly name: string;
@@ -147,15 +155,11 @@ export interface IconCredit {
 }
 
 /**
- * The icon families the package's drawings come from, credited beside the fonts. The Octicons set
- * is GitHub's path data copied verbatim (`components/icons/sets/octicons.ts`), and no theme draws
- * it today; the line set's glyphs are drawn after Lucide's and Feather's, whose one licence text
- * covers both, and Frost and Primer draw them. The pixel set is drawn for this package and
- * credits nobody.
+ * The icon families in the app, credited beside the fonts. Lucide draws every icon of the kit.
+ * Octicons are GitHub's path data, which the old library still brings to Agents' older pages.
  */
 export const ICON_CREDITS: readonly IconCredit[] = [
   {
-    // Drawn by no theme since 2026-10-02; the set still ships, so it is still credited.
     id: "octicons",
     name: "Octicons",
     themes: [],

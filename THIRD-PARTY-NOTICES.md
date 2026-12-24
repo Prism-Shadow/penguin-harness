@@ -4,17 +4,17 @@ PenguinHarness itself is licensed under Apache-2.0 (see [LICENSE](LICENSE)). Som
 release artifacts** additionally bundle third-party programs and files, which keep their own
 licenses. This file records those, and how to obtain their source.
 
-The MiSans font files committed to this repository under `packages/ui/src/fonts/misans/` are not
-covered by its Apache-2.0 license; like every other work listed here, they keep their own. The
-programs below are downloaded by the release workflow (`.github/workflows/release.yml`) and placed
-alongside the application inside the release archives. The fonts are part of the built web assets:
-the build takes the MiSans files from this repository and copies every other font out of an npm
-dependency. The web assets ship wherever the Web App does, and that includes npm:
-`@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose package carries them as
-`web-dist/`. Installing from npm therefore bundles the fonts, but none of those programs. The UI
-package, `@prismshadow/penguin-ui`, carries the same font files on npm too: KaTeX's in
-`dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional `fonts.css`,
-each with its licence text in a `LICENSES/` directory beside it.
+The MiSans font files committed to this repository under `packages/kit/src/fonts/misans/` and
+`packages/ui/src/fonts/misans/` are not covered by its Apache-2.0 license; like every other work
+listed here, they keep their own. The programs below are downloaded by the release workflow
+(`.github/workflows/release.yml`) and placed alongside the application inside the release archives.
+The fonts are part of the built web assets: the build takes the MiSans files from this repository
+and copies every other font out of an npm dependency. The web assets ship wherever the Web App does,
+and that includes npm: `@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose
+package carries them as `web-dist/`. Installing from npm therefore bundles the fonts, but none of
+those programs. The UI package, `@prismshadow/penguin-ui`, carries the same font files on npm too:
+KaTeX's in `dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional
+`fonts.css`, each with its licence text in a `LICENSES/` directory beside it.
 
 What earns an entry is a third-party work redistributed **as its own file**, or third-party code
 **adapted into this repository's own source**, whose license asks for its notice to go with every
@@ -204,7 +204,7 @@ version resolved in `pnpm-lock.yaml`.
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the
 server serves, and the npm server package's `web-dist/`. The files are also committed to this
-repository, under `packages/ui/src/fonts/misans/`.
+repository, under `packages/kit/src/fonts/misans/` and `packages/ui/src/fonts/misans/`.
 
 [MiSans](https://hyperos.mi.com/font/) is a typeface licensed by Xiaomi Inc. (小米科技有限责任公司).
 The Frost theme sets its Latin and Chinese text in MiSans Regular (400) and Medium (500), and only a

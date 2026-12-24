@@ -10,20 +10,20 @@
  *
  * A Vite config imports it by relative path. Structural types only, so the kit needs no `vite`.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The slice of Rollup's plugin context the plugin uses. */
 export interface ThemesEmitContext {
-  emitFile(file: { type: "asset"; fileName: string; source: string | Uint8Array }): string
+  emitFile(file: { type: "asset"; fileName: string; source: string | Uint8Array }): string;
 }
 
 /** The slice of an output bundle entry the plugin reads: which source files an asset came from. */
 export interface ThemesBundleEntry {
-  type: string
-  fileName: string
-  originalFileNames?: readonly string[]
+  type: string;
+  fileName: string;
+  originalFileNames?: readonly string[];
 }
 
 /** Where the emitted licence texts land in a consumer's dist. */
@@ -104,19 +104,23 @@ export function themePackAssets(
 }
 
 export function penguinThemes() {
-  let root = process.cwd()
+  let root = process.cwd();
   return {
     name: "penguin:themes",
     // Build only: the dev server serves no dist.
     apply: "build" as const,
     configResolved(config: { root: string }) {
       // Vite names an asset's original file relative to the project root.
-      root = config.root
+      root = config.root;
     },
-    generateBundle(this: ThemesEmitContext, _options: unknown, bundle: Record<string, ThemesBundleEntry>) {
+    generateBundle(
+      this: ThemesEmitContext,
+      _options: unknown,
+      bundle: Record<string, ThemesBundleEntry>,
+    ) {
       for (const asset of [...fontLicenseAssets(), ...themePackAssets(root, bundle)]) {
-        this.emitFile({ type: "asset", ...asset })
+        this.emitFile({ type: "asset", ...asset });
       }
     },
-  }
+  };
 }
