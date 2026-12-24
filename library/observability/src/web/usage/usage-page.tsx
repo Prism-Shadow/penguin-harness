@@ -453,7 +453,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
         }
       }}
     >
-      <SelectTrigger size="sm" className="w-32 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
+      <SelectTrigger size="sm" className="w-28 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -522,7 +522,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
         >
           <SelectTrigger
             size="sm"
-            className="w-40 max-sm:flex-1"
+            className="w-36 max-sm:flex-1"
             aria-label={S.usage.filterAllModels}
           >
             <SelectValue>

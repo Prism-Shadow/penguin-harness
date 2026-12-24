@@ -83,7 +83,8 @@ export function CostRanking({
               <Fragment key={row.key}>
                 {row.rest && !rows[at - 1]?.rest && (
                   <TableRow>
-                    <TableCell colSpan={columns.length + 2} className="text-muted-foreground">
+                    {/* No colSpan: it would count the columns a narrow page hides and keep their room. */}
+                    <TableCell className="text-muted-foreground">
                       <span className="flex items-center gap-2">
                         <ChartSwatch color={row.color} />
                         {restLabel}
