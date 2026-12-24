@@ -53,6 +53,14 @@ afterEach(() => {
 });
 
 describe("whose turn it is to read history", () => {
+  it("hands a failure on whole, with the status it came with", () => {
+    const failures: unknown[] = [];
+    const failure = { code: "conflict", message: "no", status: 409 };
+    ours.push(conversation("a").open(TAIL, { onError: (...heard) => failures.push(heard) }));
+    open[0]!.handlers.onError(failure);
+    expect(failures).toEqual([[failure]]);
+  });
+
   it("reads the one in front alone, then those behind one at a time, the last left first", () => {
     walk("a", "b", "c");
     expect(asked()).toEqual(["c"]);

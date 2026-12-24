@@ -6,7 +6,7 @@
  * so what is changed later goes to the two elements that wear it. It is not the background picture's transparency (state/background.tsx),
  * and never on together with a picture.
  */
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import {
   DEFAULT_SIDEBAR_CLARITY,
   SIDEBAR_CLARITY_KEY,
@@ -40,8 +40,6 @@ const HELD = "--sidebar-held";
 const INK = "--sidebar-clarity";
 const SIDEBAR = '[data-slot="sidebar"]';
 const SHELL = ".pk-app-shell";
-/** What stands on the same ground beside the sidebar and mixes its quiet ink itself (window-chrome.css). */
-const BAR = ':is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)';
 
 function wear(selector: string, name: string, clarity: number): void {
   for (const el of document.querySelectorAll<HTMLElement>(selector)) {
@@ -58,7 +56,7 @@ function keepForLater(clarity: number): void {
     sheet.setAttribute("data-sidebar-clarity", "");
   }
   const value = sidebarClarityValue(clarity);
-  sheet.textContent = `${SHELL}{${HELD}:${value}}${SIDEBAR},${BAR}{${INK}:${value}}`;
+  sheet.textContent = `${SHELL}{${HELD}:${value}}${SIDEBAR}{${INK}:${value}}`;
   if (!sheet.isConnected) document.head.append(sheet);
 }
 
@@ -137,7 +135,7 @@ function ink(clarity: number): void {
   cancelAnimationFrame(walk);
   if (document.hidden) {
     // No frame comes, and nobody sees a long one.
-    wear(`${SIDEBAR},${BAR}`, INK, clarity);
+    wear(SIDEBAR, INK, clarity);
     unmark();
     keepForLater(clarity);
     return;
@@ -160,11 +158,8 @@ function ink(clarity: number): void {
     }
     walk = requestAnimationFrame(step);
   };
-  // What it read above has taken its share of this frame. The bar is a few words: they come first.
-  walk = requestAnimationFrame(() => {
-    wear(BAR, INK, clarity);
-    walk = requestAnimationFrame(step);
-  });
+  // What it read above has taken its share of this frame.
+  walk = requestAnimationFrame(step);
 }
 
 function take(clarity: number): void {
@@ -195,7 +190,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** The value set on this device, 0 (opaque) to 100. */
+/** The value set on this device, 0 (opaque) to 100; {@link DEFAULT_SIDEBAR_CLARITY} is the theme's own tint. */
 export function useSidebarClarity(): number {
   return useSyncExternalStore(subscribe, now);
 }
@@ -236,4 +231,38 @@ function subscribeMaterial(listener: () => void): () => void {
 /** Whether the macOS material lies behind the sidebar now (web-app/window-material.ts). */
 export function useSidebarMaterial(): boolean {
   return useSyncExternalStore(subscribeMaterial, () => root().hasAttribute(MARK));
+}
+
+/** From here on a tint cannot be told from an opaque sidebar. */
+const NEARLY_OPAQUE = 0.9;
+
+function tintIsNearlyOpaque(): boolean {
+  const probe = document.createElement("i");
+  probe.style.cssText = "position:absolute;visibility:hidden;transition:none";
+  probe.style.color = getComputedStyle(root()).getPropertyValue("--sidebar-vibrant");
+  document.body.append(probe);
+  // `rgba(r, g, b, a)` or `color(srgb r g b / a)`; an opaque colour names no alpha.
+  const alpha = getComputedStyle(probe).color.match(/(?:\/|^rgba\(.*,)\s*([\d.]+)\)$/)?.[1];
+  probe.remove();
+  return Number(alpha ?? 1) >= NEARLY_OPAQUE;
+}
+
+/**
+ * Whether the shown theme's own tint already hides the desktop, so that the values below the
+ * default change nothing one sees. Follows the theme, its mode and a theme being edited.
+ */
+export function useSidebarNearlyOpaque(): boolean {
+  const [nearly, setNearly] = useState(tintIsNearlyOpaque);
+  useLayoutEffect(() => {
+    const read = () => setNearly(tintIsNearlyOpaque());
+    read();
+    const seen = new MutationObserver(read);
+    // An own theme's colours are in the root's style.
+    seen.observe(root(), {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme", "data-theme-base"],
+    });
+    return () => seen.disconnect();
+  }, []);
+  return nearly;
 }

@@ -3,6 +3,11 @@
  * has the material behind it; elsewhere there is no such row. While the slider is held the sidebar
  * itself follows it, and letting go, or an arrow key, sets it. Esc lets go with nothing changed.
  *
+ * The default is the theme's own tint. Where that is nearly opaque, as in most themes, the slider
+ * begins at it and its whole way is the clear side. Where it is weaker, as in a theme with a
+ * sidebar colour of its own, the default is in the middle and the way before it leads to an opaque
+ * sidebar. What is kept means the same in both, so another theme changes nothing of it.
+ *
  * What setting it takes (storing, this page, the other windows) comes a moment after the last
  * change, in a frame of its own: a held arrow key changes it thirty times a second.
  */
@@ -13,6 +18,7 @@ import {
   S,
   onSidebarClaritySet,
   showSidebarClarity,
+  useSidebarNearlyOpaque,
   useSidebarMaterial,
 } from "@prismshadow/penguin-web/internal";
 import { SidebarIcon } from "kubai-icons-react/line";
@@ -20,6 +26,17 @@ import { SettingsRow } from "./settings-kit";
 
 /** The default takes hold of a dragged knob this near it, so it is found again by hand. */
 const CATCH = 2;
+/** The clear side alone: the slider's 0 to 100 for the kept values from the default on. */
+const CLEAR_SIDE = {
+  step: 2,
+  placeOf: (clarity: number) => Math.max(0, (clarity - DEFAULT_SIDEBAR_CLARITY) * 2),
+  clarityAt: (place: number) => DEFAULT_SIDEBAR_CLARITY + place / 2,
+};
+const BOTH_SIDES = {
+  step: 1,
+  placeOf: (clarity: number) => clarity,
+  clarityAt: (place: number) => place,
+};
 /** How long the slider rests before its value is set. */
 const REST_MS = 150;
 
@@ -90,9 +107,10 @@ function ClaritySlider({
   }, [settle]);
 
   const words = S.settings.sidebarClarity;
-  const shown = held ?? value;
+  const { step, placeOf, clarityAt } = useSidebarNearlyOpaque() ? CLEAR_SIDE : BOTH_SIDES;
+  const place = placeOf(held ?? value);
   const inWords = (at: number) =>
-    at === 0 ? words.opaque : at === DEFAULT_SIDEBAR_CLARITY ? words.default : `${at}%`;
+    clarityAt(at) === DEFAULT_SIDEBAR_CLARITY ? words.default : at === 0 ? words.opaque : `${at}%`;
   const drop = () => {
     dropped.current = true;
     setHeld(null);
@@ -123,7 +141,7 @@ function ClaritySlider({
     window.addEventListener("pointercancel", end, true);
   };
   const at = (next: number | readonly number[], reason: string) => {
-    const raw = typeof next === "number" ? next : (next[0] ?? value);
+    const raw = clarityAt(typeof next === "number" ? next : (next[0] ?? place));
     const near = reason !== "keyboard" && Math.abs(raw - DEFAULT_SIDEBAR_CLARITY) <= CATCH;
     return near ? DEFAULT_SIDEBAR_CLARITY : raw;
   };
@@ -140,8 +158,8 @@ function ClaritySlider({
         className="min-w-0 flex-1"
         min={0}
         max={100}
-        step={1}
-        value={[shown]}
+        step={step}
+        value={[place]}
         aria-label={words.title}
         {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
         getAriaValueText={(_text, now) => inWords(now)}
@@ -161,7 +179,7 @@ function ClaritySlider({
         }}
       />
       <span className="w-14 shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground tabular-nums">
-        {inWords(shown)}
+        {inWords(place)}
       </span>
     </div>
   );

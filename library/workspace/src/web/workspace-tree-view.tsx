@@ -17,6 +17,7 @@ import { FileTree } from "./files/file-tree";
 
 export function WorkspaceTreeView({
   rows,
+  only = null,
   selectedPath,
   currentDir,
   loadingDirs,
@@ -29,6 +30,8 @@ export function WorkspaceTreeView({
   onOpenFile,
 }: {
   rows: readonly TreeRow[];
+  /** The rows to draw for now (file-tree.tsx); all of them without it. */
+  only?: { from: number; to: number } | null;
   /** The file open in the preview (highlighted). */
   selectedPath: string | null;
   /** The directory uploads land in; highlighted while no file is selected. */
@@ -50,6 +53,7 @@ export function WorkspaceTreeView({
   return (
     <FileTree
       rows={rows}
+      only={only}
       label={S.files.treeLabel}
       // With nothing open in the preview the highlight falls to the directory an upload would
       // land in, so the panel always shows where it is pointed.
