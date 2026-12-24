@@ -26,14 +26,9 @@
 export const TITLE_BAR_HEIGHT = 36;
 
 /**
- * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
- * at its text size (a spacing unit of 4.48px): the window edge's gap above the content pane, 2
- * units, plus a pane header of 12.
- */
-const DEFAULT_TOP_ROW_HEIGHT = 63;
-
-/**
- * Where that row's buttons are centred: on the pane header's line, below the gap. Half the row's
+ * Where the buttons of the page's top row are centred before any page has said otherwise, in Frost,
+ * the theme a browser starts in, at its text size (a spacing unit of 4.48px): on the line of a pane
+ * header of 12 units, below the window edge's gap of 2. Half the row's
  * height would put the lights above it, and they would drop as the first page loads.
  */
 const DEFAULT_ROW_CENTER = 35.84;
@@ -56,7 +51,7 @@ export function trafficLightPosition(centerY: number): { x: number; y: number } 
 export type TitleBarWindowOptions =
   | {
       titleBarStyle: "hiddenInset";
-      titleBarOverlay: { height: number };
+      titleBarOverlay: true;
       trafficLightPosition: { x: number; y: number };
     }
   | { titleBarStyle: "hidden" };
@@ -69,7 +64,9 @@ export function titleBarWindowOptions(
   if (platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
-      titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
+      // Never with a height of its own: Electron 43 then moves the lights three points for each one
+      // they are asked to move, until the window is next resized.
+      titleBarOverlay: true,
       trafficLightPosition: trafficLightPosition(rowCenter),
     };
   }

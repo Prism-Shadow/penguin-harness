@@ -122,7 +122,6 @@ export function AccountPage() {
           anchor="avatar"
           label={S.profile.avatar}
           description={S.profile.avatarHint}
-          tile={false}
           media={
             <Avatar aria-hidden className="size-8">
               {user.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}

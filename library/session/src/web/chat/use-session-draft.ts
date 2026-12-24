@@ -14,9 +14,6 @@
  * localStorage); discard on a successful send cancels the pending timer first, otherwise it
  * would write the just-cleared draft back.
  *
- * Every write goes through a `BoxDraft`, which keeps what another device or window stored
- * meanwhile, and gives the box its words (`outside`).
- *
  * A message sent from here marks the draft until its answer is in (`markSending`, sent-draft.ts):
  * `unanswered` is the mark of one this page has not heard back about, because the page was loaded
  * or opened again since, or the connection went away. An answer can also come when its page is
@@ -34,23 +31,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import {
-  BoxDraft,
-  forgetSentFiles,
-  randomHex,
-  useAuth,
-  watchDraft,
-  type DraftChange,
-  type OutsideWords,
-  type ShowText,
-} from "@prismshadow/penguin-web/internal";
+import { forgetSentFiles, randomHex, useAuth } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
   loadDraft,
   parseDraft,
   saveDraft,
   sessionDraftKey,
-  storedDraft,
   type DraftCache,
   type SendingMark,
 } from "./draft-cache";
@@ -73,14 +60,12 @@ const allSent = ({ tookBack = [], sentOn = [] }: Pick<DraftCache, "tookBack" | "
   sentOn: [...sentOn, ...tookBack],
 });
 
-/** A Session's draft with what it keeps of `draft`: nothing empty but the text. */
-function kept(draft: DraftCache): DraftCache {
-  const { id, text, v, handoffAgentId, switchModelRef, skills, steeringSkills } = draft;
+/** Writes a Session's draft; an empty one leaves no entry behind. */
+function writeDraft(key: string, draft: DraftCache): void {
+  const { id, text, handoffAgentId, switchModelRef, skills, steeringSkills } = draft;
   const { sending, tookBack, sentOn } = draft;
-  return {
-    ...(id ? { id } : {}),
+  const kept = {
     text: text ?? "",
-    ...(v ? { v } : {}),
     ...(handoffAgentId ? { handoffAgentId } : {}),
     ...(switchModelRef ? { switchModelRef } : {}),
     ...(skills?.length ? { skills } : {}),
@@ -89,35 +74,15 @@ function kept(draft: DraftCache): DraftCache {
     ...(tookBack?.length ? { tookBack } : {}),
     ...(sentOn?.length ? { sentOn } : {}),
   };
+  if (kept.text === "" && Object.keys(kept).length === 1) clearDraft(key);
+  else saveDraft(key, { ...(id ? { id } : {}), ...kept });
 }
-
-/** Writes a Session's draft; an empty one leaves no entry behind. */
-function writeDraft(key: string, draft: DraftCache): void {
-  const all = kept(draft);
-  if (
-    Object.keys(all).every(
-      (name) => name === "id" || name === "v" || (name === "text" && all.text === ""),
-    )
-  )
-    clearDraft(key);
-  else saveDraft(key, all);
-}
-
-const boxDraftOf = (key: string, seen: DraftCache) =>
-  new BoxDraft<DraftCache>(
-    { read: () => storedDraft(key), write: (draft) => writeDraft(key, draft) },
-    kept(seen),
-  );
-
-/** Drafts whose last write did not land; the box itself has the words, as long as it is there. */
-const unstored = new Set<string>();
 
 /** The mark a stored draft was left with. With nothing to send again beside it, it is over. */
 function markOf({
   sending,
   tookBack: _taken,
   sentOn: _sent,
-  v: _versions,
   ...draft
 }: DraftCache): SendingMark | null {
   if (sending === undefined) return null;
@@ -159,12 +124,8 @@ export function useSessionDraft(sessionId: string | null): {
   isOpen: () => boolean;
   /** The text as typed so far, whatever this browser has stored of it. */
   typed: () => string;
-  /** What a box of this Session starts with; undefined when nothing is stored of it. */
-  boxText: () => string | undefined;
   /** Writes `text` as the draft at once: another window may have cleared what was stored. */
   keep: (text: string) => void;
-  /** What other devices and windows write into this draft, for the box on screen. */
-  outside: OutsideWords;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
@@ -187,10 +148,8 @@ export function useSessionDraft(sessionId: string | null): {
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
   const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
   const unanswered = learnt?.key === key ? learnt.mark : initialMark;
-  const box = useRef<BoxDraft<DraftCache> | null>(null);
-  if (box.current === null && key !== null)
-    box.current = boxDraftOf(key, { ...initial, id: initialId });
-  const showRef = useRef<ShowText | null>(null);
+  /** The message another window sent out of this draft, by its mark's time. */
+  const sentElsewhere = useRef<string | null>(null);
   /** The Session on screen; the refs above can be those of one that no longer is. */
   const openKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
@@ -202,37 +161,21 @@ export function useSessionDraft(sessionId: string | null): {
     }
   }, []);
 
-  /** Stores the draft, with what was written elsewhere; `gone`: the stored one was sent there. */
-  const store = useCallback(
-    (gone: DraftChange["gone"], replaced?: string | null): DraftCache | null => {
-      cancelPending();
-      if (!key || box.current === null) return null;
-      const mine = kept({
-        id: idRef.current,
-        text: textRef.current,
-        handoffAgentId: handoffRef.current ?? undefined,
-        switchModelRef: switchModelRef.current ?? undefined,
-        skills: skillsRef.current,
-        steeringSkills: steeringSkillsRef.current,
-        sending: sendingRef.current ?? undefined,
-        tookBack: tookBackRef.current,
-        sentOn: sentOnRef.current,
-      });
-      const show: ShowText = (text, place) =>
-        seededKey.current === key && showRef.current?.(text, place) === true;
-      const both = box.current.save(mine, show, gone, replaced);
-      if (box.current.isStored) unstored.delete(key);
-      else unstored.add(key);
-      if (both === null) return null;
-      idRef.current = both.id ?? newDraftId();
-      textRef.current = both.text ?? "";
-      tookBackRef.current = both.tookBack ?? [];
-      sentOnRef.current = both.sentOn ?? [];
-      return both;
-    },
-    [cancelPending, key],
-  );
-  const persistNow = useCallback(() => void store(false), [store]);
+  const persistNow = useCallback(() => {
+    cancelPending();
+    if (!key) return;
+    writeDraft(key, {
+      id: idRef.current,
+      text: textRef.current,
+      handoffAgentId: handoffRef.current ?? undefined,
+      switchModelRef: switchModelRef.current ?? undefined,
+      skills: skillsRef.current,
+      steeringSkills: steeringSkillsRef.current,
+      sending: sendingRef.current ?? undefined,
+      tookBack: tookBackRef.current,
+      sentOn: sentOnRef.current,
+    });
+  }, [cancelPending, key]);
 
   // Switching session / unmounting: cleanup first flushes the old session's unsaved text
   // (persistNow's closure still holds the old key), then setup resets the refs to the new
@@ -249,7 +192,6 @@ export function useSessionDraft(sessionId: string | null): {
       sendingRef.current = initialMark;
       tookBackRef.current = initial.tookBack ?? [];
       sentOnRef.current = initial.sentOn ?? [];
-      box.current = key === null ? null : boxDraftOf(key, { ...initial, id: initialId });
     }
     openKey.current = key;
     return () => {
@@ -286,8 +228,6 @@ export function useSessionDraft(sessionId: string | null): {
       if (openKey.current !== key) return;
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") idRef.current = newDraftId();
-      // Stored at once: words typed next, before that, would pass for the old ones written anew.
-      if (text === "") return persistNow();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -333,7 +273,8 @@ export function useSessionDraft(sessionId: string | null): {
         setLearnt({ key, mark: null });
       }
       if (openKey.current === key) {
-        persistNow();
+        // What the other window has written since is not overwritten with what is left here.
+        if (sentElsewhere.current !== sentAt) persistNow();
         return;
       }
       if (!key) return;
@@ -362,7 +303,7 @@ export function useSessionDraft(sessionId: string | null): {
           sentOnRef.current = [...sentOnRef.current, ...tookBackRef.current];
           tookBackRef.current = [];
         },
-        (draft) => ({ ...sentFromStored(draft, sent).left(), ...allSent(draft), v: draft.v }),
+        (draft) => ({ ...sentFromStored(draft, sent).left(), ...allSent(draft) }),
       );
     },
     [settle],
@@ -387,31 +328,22 @@ export function useSessionDraft(sessionId: string | null): {
       ),
     [settle],
   );
-  // Another device or window changed the draft: its words come into this box, and what it sent or
-  // deleted leaves it.
+  // Another window sent the message both show. Once it has left the draft there, this page looks
+  // for it like for one whose answer it never heard, and it leaves this box as well.
   useEffect(() => {
     if (!key) return undefined;
-    const onChange = ({ from, before, gone }: DraftChange) => {
-      if (openKey.current !== key) return;
-      const { id, sending: left } = parseDraft(before);
-      const shown = idRef.current;
-      store(gone, from === "account" ? before : undefined);
-      if (sendingRef.current !== null) return;
-      const now = loadDraft(key);
-      const mine = from === "account" ? now.sending : undefined;
-      // The device it is on its way from may be gone: this page asks what became of it.
-      if (mine !== undefined) {
-        sendingRef.current = mine;
-        setLearnt({ key, mark: mine });
-      }
-      // A window sent the message both show. This page looks for it like for one whose answer it
-      // never heard, and its files and quotations leave this box as well. One handed to another
-      // Agent or model began a conversation there; here, nobody goes to it.
-      else if (left?.body !== undefined && id === shown && now.id !== id)
-        setLearnt({ key, mark: left });
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== key || sendingRef.current !== null) return;
+      const { id, sending } = parseDraft(event.oldValue);
+      // One handed to another Agent or model began a conversation there; here, nobody goes to it.
+      if (sending?.body === undefined || id !== idRef.current) return;
+      if (parseDraft(event.newValue).id === id) return;
+      sentElsewhere.current = sending.sentAt;
+      setLearnt({ key, mark: sending });
     };
-    return watchDraft(key, onChange);
-  }, [key, store]);
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [key]);
   const loseAnswer = useCallback(() => {
     if (seededKey.current === key) setLearnt({ key, mark: sendingRef.current });
   }, [key]);
@@ -470,19 +402,6 @@ export function useSessionDraft(sessionId: string | null): {
     () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
     [key, initial],
   );
-  const boxText = useCallback(
-    () => (key === null || unstored.has(key) ? undefined : typed()),
-    [key, typed],
-  );
-  const outside = useMemo<OutsideWords>(
-    () => ({
-      attach: (show) => void (showRef.current = show),
-      retry: () => {
-        if (box.current?.isBehind) persistNow();
-      },
-    }),
-    [persistNow],
-  );
   const keep = useCallback(
     (text: string) => {
       if (seededKey.current === key) {
@@ -512,8 +431,6 @@ export function useSessionDraft(sessionId: string | null): {
     takeBack,
     confirmTaken,
     typed,
-    boxText,
     keep,
-    outside,
   };
 }

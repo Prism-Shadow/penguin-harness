@@ -14,10 +14,8 @@ import { badRequest } from "@prismshadow/penguin-library-http";
 import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
   DRAFT_KINDS,
-  DRAFT_KNOWN_MAX,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
-  draftMark,
   type DraftKind,
 } from "./drafts.js";
 
@@ -58,19 +56,6 @@ export function draftOwnerOf(key: string): DraftOwner | null {
 }
 
 /**
- * What a write may replace, from the marks its page named as known. No marks: anything, as pages
- * from before the marks ask for.
- */
-function mayReplaceOf(key: string, known: unknown): Pick<DraftWrite, "mayReplace"> {
-  if (known === undefined) return {};
-  const isMark = (mark: unknown): mark is string => typeof mark === "string";
-  if (!Array.isArray(known) || known.length > DRAFT_KNOWN_MAX || !known.every(isMark)) {
-    throw badRequest(`known["${key}"] must be at most ${DRAFT_KNOWN_MAX} marks.`);
-  }
-  return { mayReplace: (storedJson) => known.includes(draftMark(storedJson)) };
-}
-
-/**
  * The writes a PATCH body asks for, validated whole before anything is stored: an unknown key, a
  * value that is not JSON-serializable or is too large, or too many entries reject the patch with
  * nothing written.
@@ -85,10 +70,6 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
   if (entries.length > DRAFTS_PATCH_MAX_ENTRIES) {
     throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
   }
-  const known = (body.known ?? {}) as Record<string, unknown>;
-  if (typeof known !== "object" || Array.isArray(known)) {
-    throw badRequest("known must be an object of draft key to marks.");
-  }
   return entries.map(([key, value]) => {
     const owner = draftOwnerOf(key);
     if (owner === null) {
@@ -96,14 +77,13 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
         `Draft key "${key.slice(0, 80)}" is not <kind>:<id> with a kind of ${DRAFT_KINDS.join(", ")}.`,
       );
     }
-    const replaces = mayReplaceOf(key, Object.hasOwn(known, key) ? known[key] : undefined);
-    if (value === null) return { key, valueJson: null, ...owner, ...replaces };
+    if (value === null) return { key, valueJson: null, ...owner };
     const valueJson = JSON.stringify(value);
     // undefined, a function or a symbol stringify to undefined: nothing a browser could read back.
     if (typeof valueJson !== "string") throw badRequest(`Draft "${key}" is not a JSON value.`);
     if (valueJson.length > DRAFT_VALUE_MAX_CHARS) {
       throw badRequest(`Draft "${key}" is over ${DRAFT_VALUE_MAX_CHARS} characters of JSON.`);
     }
-    return { key, valueJson, ...owner, ...replaces };
+    return { key, valueJson, ...owner };
   });
 }

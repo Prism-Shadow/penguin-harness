@@ -7,7 +7,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { APP_ICON_FILES } from "@prismshadow/penguin-kit";
+import { APP_ICON_FILES, AppIcon } from "@prismshadow/penguin-kit";
 import {
   AiExamples,
   type AiExample,
@@ -52,8 +52,14 @@ describe("an example's icon", () => {
   });
 
   it("is the plugin's drawing on an import example", () => {
-    for (const { key } of en.plugins.importExamples)
-      expect(APP_ICON_FILES).toHaveProperty([`@penguinharness--${key}`]);
+    const none = renderToStaticMarkup(createElement(AppIcon));
+    const src = (html: string) => / src="([^"]+)"/.exec(html)?.[1];
+    for (const { key } of en.plugins.importExamples) {
+      const html = renderToStaticMarkup(
+        createElement(AppIcon, { plugin: `@penguinharness/${key}` }),
+      );
+      expect(src(html), key).not.toBe(src(none));
+    }
   });
 
   it("covers both languages' lists alike", () => {

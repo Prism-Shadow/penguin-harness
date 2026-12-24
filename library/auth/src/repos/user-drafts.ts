@@ -4,15 +4,13 @@
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { AppliedDrafts, DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
+import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
 
-/** What the row of an emptied draft holds: JSON's own null, which no draft is written as. */
+/**
+ * What another version of this table kept in the row of an emptied draft: JSON's own null. No draft
+ * is written as that, so such a row is none, and goes with the account's next write.
+ */
 const EMPTIED = "null";
-
-/** How many emptied drafts of a user are remembered, the ones emptied last. */
-const EMPTIED_MAX_COUNT = 200;
-
-const valueOf = (json: string): string | null => (json === EMPTIED ? null : json);
 
 @Component()
 export class UserDraftsRepo implements UserDraftsStore {
@@ -20,21 +18,26 @@ export class UserDraftsRepo implements UserDraftsStore {
 
   list(userId: string): StoredDraft[] {
     const rows = this.db
-      .prepare("SELECT draft_key, value_json FROM user_drafts WHERE user_id = ? ORDER BY draft_key")
-      .all(userId) as { draft_key: string; value_json: string }[];
-    return rows.map((r) => ({ key: r.draft_key, valueJson: valueOf(r.value_json) }));
+      .prepare(
+        `SELECT draft_key, value_json FROM user_drafts
+         WHERE user_id = ? AND value_json <> ? ORDER BY draft_key`,
+      )
+      .all(userId, EMPTIED) as { draft_key: string; value_json: string }[];
+    return rows.map((r) => ({ key: r.draft_key, valueJson: r.value_json }));
   }
 
   apply(
     userId: string,
     writes: readonly DraftWrite[],
     bounds: { maxCount: number; maxChars: number },
-  ): AppliedDrafts {
+  ): void {
     const now = new Date().toISOString();
-    const changed: StoredDraft[] = [];
-    const held: StoredDraft[] = [];
     this.db.exec("BEGIN IMMEDIATE");
     try {
+      // First, so that they never cost a draft its place in evict.
+      this.db
+        .prepare("DELETE FROM user_drafts WHERE user_id = ? AND value_json = ?")
+        .run(userId, EMPTIED);
       const upsert = this.db.prepare(
         `INSERT INTO user_drafts (user_id, draft_key, session_id, project_id, value_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -44,27 +47,13 @@ export class UserDraftsRepo implements UserDraftsStore {
            value_json = excluded.value_json,
            updated_at = excluded.updated_at`,
       );
-      const read = this.db.prepare(
-        "SELECT value_json FROM user_drafts WHERE user_id = ? AND draft_key = ?",
-      );
+      const remove = this.db.prepare("DELETE FROM user_drafts WHERE user_id = ? AND draft_key = ?");
       for (const w of writes) {
-        const row = read.get(userId, w.key) as { value_json: string } | undefined;
-        // What was never there needs no word that it is gone.
-        if (row === undefined && w.valueJson === null) continue;
-        const next = w.valueJson ?? EMPTIED;
-        if (row !== undefined && row.value_json !== next) {
-          const stored = valueOf(row.value_json);
-          if (w.mayReplace?.(stored) === false) {
-            held.push({ key: w.key, valueJson: stored });
-            continue;
-          }
-        }
-        upsert.run(userId, w.key, w.sessionId, w.projectId, next, now);
-        if (row?.value_json !== next) changed.push({ key: w.key, valueJson: w.valueJson });
+        if (w.valueJson === null) remove.run(userId, w.key);
+        else upsert.run(userId, w.key, w.sessionId, w.projectId, w.valueJson, now);
       }
       this.evict(userId, new Set(writes.map((w) => w.key)), bounds);
       this.db.exec("COMMIT");
-      return { changed, held };
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
@@ -81,21 +70,15 @@ export class UserDraftsRepo implements UserDraftsStore {
     keep: ReadonlySet<string>,
     bounds: { maxCount: number; maxChars: number },
   ): void {
-    const all = this.db
+    const rows = this.db
       .prepare(
-        `SELECT draft_key, LENGTH(value_json) AS chars, value_json = '${EMPTIED}' AS emptied
-         FROM user_drafts WHERE user_id = ? ORDER BY updated_at ASC, draft_key ASC`,
+        `SELECT draft_key, LENGTH(value_json) AS chars FROM user_drafts
+         WHERE user_id = ? ORDER BY updated_at ASC, draft_key ASC`,
       )
-      .all(userId) as { draft_key: string; chars: number; emptied: number }[];
-    const rows = all.filter((r) => r.emptied === 0);
-    const emptied = all.filter((r) => r.emptied !== 0);
+      .all(userId) as { draft_key: string; chars: number }[];
     let count = rows.length;
     let chars = rows.reduce((sum, r) => sum + r.chars, 0);
     const remove = this.db.prepare("DELETE FROM user_drafts WHERE user_id = ? AND draft_key = ?");
-    // They hold no words, and never cost a draft its place.
-    for (const row of emptied.slice(0, Math.max(0, emptied.length - EMPTIED_MAX_COUNT))) {
-      remove.run(userId, row.draft_key);
-    }
     for (const row of rows) {
       if (count <= bounds.maxCount && chars <= bounds.maxChars) return;
       if (keep.has(row.draft_key)) continue;

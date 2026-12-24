@@ -24,7 +24,7 @@ export function DesignAppIconTiles() {
             <AppIcon key={app} app={app} size={48} />
           ))}
         </div>
-        <figcaption className="text-muted-foreground text-xs">Apps we ship · crafted drawings</figcaption>
+        <figcaption className="text-muted-foreground text-xs">Apps we ship · their own drawings</figcaption>
       </figure>
       <figure className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-3">

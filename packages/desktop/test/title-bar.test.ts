@@ -61,7 +61,8 @@ describe("titleBarWindowOptions", () => {
       )?.[1],
     );
     expect(options.trafficLightPosition).toEqual(trafficLightPosition((gap + header / 2) * unit));
-    expect(options.titleBarOverlay).toEqual({ height: Math.round((gap + header) * unit) });
+    // With a height of its own the overlay takes the lights off the line.
+    expect(options.titleBarOverlay).toBe(true);
   });
 
   it("starts the traffic lights where a page last had its row", () => {

@@ -3,7 +3,7 @@
  * chips that name the plugin a part came from, and Settings. It is the kit's `AppIcon`, as the App
  * Center draws apps, at the size the place needs. What it wears, first that applies:
  *
- * - ours: upstream main's crafted drawing, by package name;
+ * - ours: its own drawing, by package name;
  * - another's full-colour picture (`colorIcon`), else its raster `icon`, filling the tile;
  * - another's monochrome `icon`, white on a tile its name picks;
  * - the default app icon, for a plugin with no picture and one whose picture does not load.
