@@ -1,6 +1,6 @@
 /** Controls: the ones that exist are used, and every one can be reached, seen and named. */
 import type { ClassToken } from "../read/classes.js";
-import type { CssRule } from "../read/css.js";
+import { splitTop, type CssRule } from "../read/css.js";
 import { ancestors, attribute, type Element } from "../read/markup.js";
 import { parseSelector, specificity } from "../read/selector.js";
 import { closing, expressionEnd, opening, scope, stringsIn, type Source } from "../read/source.js";
@@ -198,6 +198,40 @@ export const kitClass: Rule = {
   *find(source) {
     for (const { classes } of source.classes)
       for (const c of classes) if (/^pk-[a-z]/.test(c.utility)) yield { at: c.at, found: c.token };
+  },
+};
+
+const RING = /var\(\s*--ui-focus-ring\s*[,)]/;
+
+export const ringLine: Rule = {
+  id: "focus-ring-line",
+  level: "problem",
+  weight: 77,
+  surfaces: ["product", "app-tsx", "app-plain"],
+  says: "`--ui-focus-ring` used as a colour",
+  why: "It holds a whole outline, such as `2px solid blue`. With anything beside it the browser drops the line, and the control shows no ring at all.",
+  how: "`var(--ui-focus-ring)` in any property but `outline`, or in `outline` beside a width, a style or a colour.",
+  instead: {
+    product: "`outline: var(--ui-focus-ring)`",
+    "app-tsx": "`outline: var(--ui-focus-ring)`",
+    "app-plain": "`outline: var(--ui-focus-ring)`",
+  },
+  bad: {
+    surface: "app-tsx",
+    path: "style.css",
+    text: ".tab:focus-visible {\n  outline: 2px solid var(--ui-focus-ring);\n}\n",
+  },
+  good: {
+    surface: "app-tsx",
+    path: "style.css",
+    text: ".tab:focus-visible {\n  outline: var(--ui-focus-ring);\n  outline-offset: 2px;\n}\n",
+  },
+  *find(source) {
+    for (const d of source.declarations) {
+      if (!RING.test(d.value) || d.property.startsWith("--")) continue;
+      const alone = d.property === "outline" && splitTop(d.value, " ").length === 1;
+      if (!alone) yield { at: d.at, found: `${d.property}: ${d.value}` };
+    }
   },
 };
 
