@@ -165,6 +165,92 @@ export function chdirRoots(policy: SandboxPolicy, host: ProfileHost): string[] {
   return workspace === null ? [] : [workspace];
 }
 
+function isWindowsPath(value: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(value) || /^\\\\[^\\]+\\[^\\]+/.test(value);
+}
+
+function visibleRoots(policy: SandboxPolicy, host: ProfileHost): string[] {
+  const roots = chdirRoots(policy, host);
+  if (policy.mode === "danger-full-access") return roots;
+  const extra = [
+    policy.workspaceRoot,
+    ...(policy.mode === "workspace-write" ? (policy.writableRoots ?? []) : []),
+  ];
+  for (const root of extra) {
+    const linux = toLinuxPath(root, host.distro);
+    if (linux !== null && !within(linux, roots)) roots.push(linux);
+  }
+  return roots;
+}
+
+function hostPathError(target: string): Error {
+  return new Error(
+    `penguin-wsl cannot run ${target} inside the sandbox distro: it is a path on the Windows host that is not accessible inside the sandbox. Hook scripts and local MCP Servers that live on the Windows host need a full-access Session on this backend.`,
+  );
+}
+
+/**
+ * Maps a Windows command argv to the Linux argv bubblewrap runs inside the distro.
+ * Host runtime scripts, non-shell/node Windows executables, and Windows path arguments outside
+ * the sandbox's mounted roots are refused by name; Windows paths inside mounted roots are mapped
+ * to their `/mnt/<drive>/…` Linux spelling.
+ */
+export function mapGuestCommand(
+  argv: readonly string[],
+  policy: SandboxPolicy,
+  host: ProfileHost,
+  hostRuntime?: string,
+): string[] {
+  const rawCmd = argv[0] ?? "bash";
+  const program = linuxProgram(rawCmd, hostRuntime);
+  const isHostRuntime = hostRuntime !== undefined && rawCmd === hostRuntime;
+
+  if (
+    !isHostRuntime &&
+    isWindowsPath(rawCmd) &&
+    program !== "/bin/bash" &&
+    program !== "/bin/sh" &&
+    program !== "node"
+  ) {
+    throw hostPathError(rawCmd);
+  }
+
+  const roots = visibleRoots(policy, host);
+  const mapWinPath = (value: string): string => {
+    const raw = toLinuxPath(value, host.distro);
+    const linux = raw === null ? null : path.posix.normalize(raw);
+    if (linux === null || !within(linux, roots)) throw hostPathError(value);
+    return linux;
+  };
+
+  let hostInline = false;
+  return [
+    program,
+    ...argv.slice(1).map((arg) => {
+      if (isHostRuntime && !hostInline) {
+        if (
+          arg === "-e" ||
+          arg === "-p" ||
+          arg === "--eval" ||
+          arg === "--print" ||
+          arg.startsWith("--eval=") ||
+          arg.startsWith("--print=")
+        ) {
+          hostInline = true;
+        } else if (!arg.startsWith("-")) {
+          throw hostPathError(arg);
+        }
+      }
+      if (isWindowsPath(arg)) return mapWinPath(arg);
+      const eq = arg.startsWith("-") ? arg.indexOf("=") : -1;
+      if (eq > 0 && isWindowsPath(arg.slice(eq + 1))) {
+        return `${arg.slice(0, eq + 1)}${mapWinPath(arg.slice(eq + 1))}`;
+      }
+      return arg;
+    }),
+  ];
+}
+
 /** Whether a Linux path is one of the roots or inside one. */
 export function within(linuxPath: string, roots: readonly string[]): boolean {
   return roots.some(
