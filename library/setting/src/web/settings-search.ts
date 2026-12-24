@@ -246,10 +246,12 @@ const COMMON_ROWS: readonly SearchRow[] = [
     also: ["货币", "人民币", "美元", "价格", "CNY", "USD", "price"],
   },
   {
+    // The page's row for it only leads to the app, so the result opens that: one Cost Center in all.
     id: "cost-center",
     category: "usage",
     label: (d) => d.nav.usage,
-    also: ["用量", "花费", "usage", "spend", "tokens"],
+    also: ["用量", "费用", "花费", "usage", "cost", "spend", "tokens"],
+    outside: "/usage",
   },
   // Conversations & storage
   {
@@ -313,7 +315,10 @@ const COMMON_ROWS: readonly SearchRow[] = [
     id: "customize",
     category: "appearance",
     label: (d) => d.settings.customize.title,
-    also: ["自定义", "主题", "颜色", "圆角", "间距", "custom theme", "colors", "spacing"],
+    also: [
+      ...["自定义", "主题", "颜色", "圆角", "间距", "导入主题"],
+      ...["custom theme", "customize", "import theme", "colors", "corners", "spacing"],
+    ],
   },
   {
     id: "color-mode",
@@ -379,6 +384,8 @@ const COMMON_ROWS: readonly SearchRow[] = [
     label: (d) => d.settings.fonts,
     also: ["字体", "font", "typeface"],
   },
+  { id: "latin-font", category: "appearance", label: (d) => d.settings.fontLatin },
+  { id: "cjk-font", category: "appearance", label: (d) => d.settings.fontCjk },
   {
     id: "code-font",
     category: "appearance",
@@ -394,8 +401,6 @@ const COMMON_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
-    sub: ["theme-packs"],
-    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },

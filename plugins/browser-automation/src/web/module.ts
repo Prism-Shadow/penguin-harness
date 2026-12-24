@@ -22,6 +22,7 @@ import { browserLinkAction } from "./link-row";
 import {
   browserAccessSettingsPage,
   browserBackendSettingsPage,
+  browserLinksSettingsPage,
   browserSettingsPage,
   chromeExtensionSettingsPage,
 } from "./settings-pages";
@@ -77,6 +78,16 @@ import { invalidateSlotClips } from "./slot-registry";
         icon: "appWindow",
         order: 10,
       },
+      // Where a conversation's web links open: Settings › Chat & notifications.
+      {
+        id: "builtin-browser.links",
+        key: "browserLinks",
+        group: "personal",
+        category: "chat",
+        visibility: "everyone",
+        icon: "link",
+        order: 10,
+      },
       {
         id: "builtin-browser.chrome-extension",
         key: "chromeExtension",
@@ -100,6 +111,7 @@ export class BuiltinBrowserModule {
   @Bind("builtin-browser.settings") settingsPage = browserSettingsPage;
   @Bind("builtin-browser.chrome-extension") chromeExtensionPage = chromeExtensionSettingsPage;
   @Bind("builtin-browser.access") accessPage = browserAccessSettingsPage;
+  @Bind("builtin-browser.links") linksPage = browserLinksSettingsPage;
   @Bind("builtin-browser.backend") backendPage = browserBackendSettingsPage;
   @Bind("builtin-browser.handover") handover = adoptBrowserSession;
   @Bind("builtin-browser.link") link = browserLinkAction;

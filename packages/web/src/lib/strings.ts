@@ -911,8 +911,6 @@ export const zh = {
       taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
-      text: "文字",
-      terminal: "终端",
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
@@ -974,7 +972,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的 Project 菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -990,7 +988,7 @@ export const zh = {
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
+        description: "界面语言、对话的显示方式，以及 Project 菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1108,6 +1106,8 @@ export const zh = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
     proxyAddressPlaceholder: "系统代理",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced: "密码要写在「:」和「@」之间；用户名和密码里不能直接有 / ? # \\。",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1377,8 +1377,8 @@ export const zh = {
     customize: {
       title: "自定义主题",
       info: "只存你改过的，其余跟随原主题。",
-      start: "自定义",
-      startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
+      tile: "自定义或导入",
+      start: "自定义这个主题",
       mine: (base: string) => `我的，基于${base}`,
       row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
       edit: "编辑",
@@ -1388,8 +1388,7 @@ export const zh = {
       removeTitle: (name: string) => `删除“${name}”？`,
       removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
       exportTheme: "导出",
-      importTheme: "导入主题",
-      importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
+      importTheme: "导入主题文件…",
       imported: (name: string) => `已导入“${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
@@ -1449,9 +1448,6 @@ export const zh = {
     },
     themePacks: {
       title: "主题包",
-      /** The row that opens the packs' own page, as an admin and as a member may use it. */
-      manage: "导入、导出与移除",
-      view: "查看与导出",
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
@@ -1510,6 +1506,7 @@ export const zh = {
     ownFont: {
       choose: "其他字体",
       missing: "此设备上没有",
+      lacking: (names: string) => `此设备上没有${names}。`,
       title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
       search: "搜索字体",
       searchOrName: "搜索，或输入字体名",
@@ -1594,7 +1591,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -8480,6 +8477,12 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

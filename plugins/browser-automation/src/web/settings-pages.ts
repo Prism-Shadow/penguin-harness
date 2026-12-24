@@ -5,6 +5,7 @@
  */
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { BrowserAccessSection } from "./browser-access-section";
+import { BrowserLinksSection } from "./browser-links-section";
 import { BrowserSection } from "./browser-section";
 import { ChromeExtensionSection } from "./chrome-extension-section";
 import { browserState } from "./browser-store";
@@ -46,6 +47,13 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
       also: ["chrome", "extension", "扩展"],
     },
   ],
+};
+
+/** Settings › Chat & notifications: where a conversation's web links open (the desktop app only). */
+export const browserLinksSettingsPage: SettingsSectionCode = {
+  label: () => S.browserSettings.links,
+  Body: BrowserLinksSection,
+  // The search has its row from `browserSettingsPage`, whose address leads here.
 };
 
 /** Settings › This device: which browser the Agents drive (the desktop app only). */

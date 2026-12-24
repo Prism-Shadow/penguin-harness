@@ -20,7 +20,6 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type {
-  BrowserBackendResponse,
   BrowserExtensionRecord,
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
@@ -37,18 +36,16 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
-  Segmented,
-  SegmentedItem,
   Skeleton,
 } from "@prismshadow/penguin-kit";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
-import { setBrowserLinks } from "./browser-actions";
+import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
-import { GlobeIcon, HandIcon, LinkIcon, PlugZapIcon } from "kubai-icons-react/line";
+import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
 import { ConfirmDialog, SettingRow, SwitchRow } from "./browser-kit";
 
 /** A Kubai line drawing at the nav icons' 18/16 scale, for a row's soft tile. */
@@ -218,6 +215,7 @@ export function PairedCard() {
   // The server's word on the user's Chrome.
   const readNews = () => browserState().extension.seq;
   const news = useSyncExternalStore(subscribeBrowser, readNews, readNews);
+
   const loadList = useCallback(() => {
     api
       .getBrowserExtensions()
@@ -279,54 +277,14 @@ export function PairedCard() {
 }
 
 export function BrowserSection() {
-  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
-  // The backend as this window follows it.
-  const readBackend = () => browserState().backend;
-  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
-  const readLinks = () => browserState().links;
-  const readHostsPages = () => browserState().supported;
-  const links = useSyncExternalStore(subscribeBrowser, readLinks, readLinks);
-  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
-
-  useEffect(() => {
-    api
-      .getBrowserBackend()
-      .then(setChoice)
-      .catch(() => setChoice(null));
-  }, [backend]);
-
-  // A link click can open in the built-in browser only in a window that shows it.
-  const linksChoosable =
-    hostsPages &&
-    choice !== null &&
-    choice.backend === "builtin" &&
-    choice.choices.includes("builtin");
-
+  const linksChoosable = useLinksChoosable();
   return (
     <div className="flex flex-col gap-6">
       {/* Not drawn while it holds no row yet (the switch is still being read). */}
       <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
         <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
         <InsetGroupContent className="empty:hidden">
-          {linksChoosable && (
-            <SettingRow
-              anchor="browser-links"
-              icon={LinkIcon}
-              label={S.browserSettings.links}
-              labelId="browser-links-label"
-              description={S.browserSettings.linksInfo}
-            >
-              <Segmented
-                size="sm"
-                aria-labelledby="browser-links-label"
-                value={links}
-                onValueChange={(next) => void setBrowserLinks(next as typeof links)}
-              >
-                <SegmentedItem value="builtin">{S.browserSettings.linksBuiltin}</SegmentedItem>
-                <SegmentedItem value="system">{S.browserSettings.linksSystem}</SegmentedItem>
-              </Segmented>
-            </SettingRow>
-          )}
+          {linksChoosable && <LinksRow />}
           <UserInputRow />
         </InsetGroupContent>
       </InsetGroup>

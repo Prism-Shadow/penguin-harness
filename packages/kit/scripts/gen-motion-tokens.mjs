@@ -98,7 +98,8 @@ const width = (n) => String(n).replace(/^0(?=\.)/, "").length
 /**
  * The shortest `linear()` whose straight lines stay within TOLERANCE of the samples. A stop stands
  * at a multiple of half a percent and may lie beside the curve rather than on it: lines that cross
- * the curve cover more of it than chords, whose error is all on one side.
+ * the curve cover more of it than chords, whose error is all on one side. No stop lies further past
+ * the end than the spring goes: what slides 320px would stand beyond its place for some frames.
  */
 export function linearEasing(samples) {
   const last = samples.length - 1
@@ -107,11 +108,12 @@ export function linearEasing(samples) {
     return samples[i] + (samples[i + 1] - samples[i]) * (t * last - i)
   }
   const at = Array.from({ length: CHECKS + 1 }, (_, i) => (i === CHECKS ? 1 : curve(i / CHECKS)))
+  const furthest = Math.max(1, Math.floor(Math.max(...samples) * 1000) / 1000)
   const stops = [{ t: 0, v: 0, cost: 0 }]
   for (let i = 1; i < STOPS; i++)
     for (const beside of [0, -TOLERANCE, TOLERANCE]) {
       const t = i / STOPS
-      const v = round(curve(t) + beside, 3)
+      const v = Math.min(round(curve(t) + beside, 3), furthest)
       if (Math.abs(v - curve(t)) <= TOLERANCE)
         stops.push({ t, v, cost: Infinity, add: width(v) + width(round(t * 100, 1)) + 3 })
     }

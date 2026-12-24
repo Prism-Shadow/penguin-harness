@@ -779,8 +779,6 @@ export const en: Strings = {
       taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
-      text: "Text",
-      terminal: "Terminal",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -837,7 +835,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether their account menu offers company mode.",
+      "Once it is open, each person decides under General whether their Project menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -855,7 +853,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
+          "The app’s language, how chats show their work, and whether your Project menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -975,6 +973,9 @@ export const en: Strings = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "System proxy",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced:
+      "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1236,8 +1237,8 @@ export const en: Strings = {
     customize: {
       title: "Custom theme",
       info: "Only what you change is saved. The rest follows the theme.",
-      start: "Customize",
-      startInfo: "Start from this theme and change its colors, fonts, corners and spacing.",
+      tile: "Make or import",
+      start: "Customize this theme",
       mine: (base: string) => `Yours, based on ${base}`,
       row: (count: number, base: string) =>
         `${count} ${count === 1 ? "change" : "changes"}. The rest follows ${base}.`,
@@ -1249,8 +1250,7 @@ export const en: Strings = {
       removeInfo: (base: string) =>
         `The app goes back to ${base}. You can undo this until you leave Appearance.`,
       exportTheme: "Export",
-      importTheme: "Import theme",
-      importInfo: "A small file with colors, sizes and font names. It holds no code.",
+      importTheme: "Import a theme file…",
       imported: (name: string) => `Imported “${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
@@ -1305,8 +1305,6 @@ export const en: Strings = {
     },
     themePacks: {
       title: "Theme packs",
-      manage: "Import, export and remove",
-      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1365,6 +1363,7 @@ export const en: Strings = {
     ownFont: {
       choose: "Other font",
       missing: "Not on this device",
+      lacking: (names: string) => `Not on this device: ${names}`,
       title: {
         latin: "Choose a Latin font",
         cjk: "Choose a Chinese font",
@@ -1459,7 +1458,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -8116,6 +8115,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copied: "Paths copied",
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
+  },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

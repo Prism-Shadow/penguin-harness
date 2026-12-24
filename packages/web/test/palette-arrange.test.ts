@@ -110,6 +110,15 @@ describe("arrangeSections", () => {
     ).toEqual(["conversations: Dock drag, Plan the week"]);
   });
 
+  it("knows a page by its name, whatever its title says before it", () => {
+    expect(
+      drawn(
+        [agents(item("Agent sandbox")), commands(item("Go to Agent", { name: "Agent" }))],
+        "agent",
+      ),
+    ).toEqual(["commands: Go to Agent", "agents: Agent sandbox"]);
+  });
+
   it("takes the best of each source, not the first it lists", () => {
     const own = ["harbour in the notes", "Zoom", "Harbour"].map((t) => item(t));
     // A source with a ranking of its own (Settings) hands its rows over unsorted.
