@@ -8090,20 +8090,30 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
-      name: "文件名",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
-      prompt: "提示词",
+      name: "文件",
+      titlePlaceholder: "例如：早潮核对",
+      prompt: "要做什么",
       enabled: "启用",
       startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
+      endAt: "重复到",
+      period: "重复",
+      repeats: {
+        once: "不重复",
+        hourly: "每小时",
+        daily: "每天",
+        weekly: "每周",
+        custom: "自定义",
+      },
+      /** A repeat of one's own: every so many minutes, hours or days. */
+      every: "间隔",
+      periodUnit: "单位",
+      periodUnits: { m: "分钟", h: "小时", d: "天" },
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
-      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
       errStart: "请选择开始时间。",
-      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
+      errPeriod: "最短间隔是 5 分钟。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8114,8 +8124,7 @@ export const zh = {
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
-      emptyHint:
-        "日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      emptyHint: "到了日程的时间，员工会自己开始工作，例如每天早上检查看板。",
       moreEvents: (n: number): string => `还有 ${n} 项`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `还有 ${n} 项，展开`,
@@ -8125,9 +8134,9 @@ export const zh = {
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
       allDay: "全天",
-      promptHint: "写下你希望员工在这一刻做的巡检，例如：检查看板、推进自己的工单、在频道汇报",
+      promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
+      /** How an event recurs, for an event's hint: the period read as a cadence with the time of day. */
       cadence: {
         once: "一次性",
         minutes: (n: number): string => `每 ${n} 分钟`,
@@ -8138,11 +8147,6 @@ export const zh = {
         weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
         invalid: "周期无效",
       },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
-      legendSeparator: "、",
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",

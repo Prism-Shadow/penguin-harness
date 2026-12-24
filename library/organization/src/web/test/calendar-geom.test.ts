@@ -15,9 +15,9 @@ import {
   chipLanes,
   dayFraction,
   dayKey,
+  eventFileName,
   expandEvents,
   instancesByDay,
-  legendState,
   monthGrid,
   parsePeriodMs,
   shiftAnchor,
@@ -269,11 +269,19 @@ describe("chipLanes", () => {
   });
 });
 
-describe("legendState", () => {
-  it("strikes through everyone the filter switched off, and nobody while it is off", () => {
-    expect(legendState("", "a")).toBe("plain");
-    expect(legendState("", "b")).toBe("plain");
-    expect(legendState("a", "a")).toBe("pressed");
-    expect(legendState("a", "b")).toBe("struck");
+describe("eventFileName", () => {
+  const at = "2026-12-25T09:05";
+  it("takes the name's Latin letters and digits, else the day and the time", () => {
+    expect(eventFileName("Daily sweep, Zürich!", at, [])).toBe("daily-sweep-zurich");
+    expect(eventFileName("早潮核对 2", at, [])).toBe("event-1225-0905");
+  });
+  it("numbers a name the employee already has", () => {
+    expect(eventFileName("Sweep", at, ["sweep", "sweep-2"])).toBe("sweep-3");
+  });
+  it("stays a name the server takes, however long the event's is", () => {
+    for (const title of ["x".repeat(200), `${"ab ".repeat(60)}`, "--a--"])
+      expect(eventFileName(title, at, [eventFileName(title, at, [])])).toMatch(
+        /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/,
+      );
   });
 });

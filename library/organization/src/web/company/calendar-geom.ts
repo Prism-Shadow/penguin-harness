@@ -3,9 +3,8 @@
  * the seven days of a week, the visible range of each view, stepping the anchor date, the
  * expansion of each event's `startAt` / `period` / `endAt` into the instances that fall in a
  * range, where an instance sits in a day column and which lane it takes when instances
- * overlap, the cadence an event's `period` reads as in the legend, and how a legend entry
- * draws under the employee filter. Everything is computed
- * on local calendar days through the Date API's local accessors, so a test built with
+ * overlap, the cadence an event's `period` reads as, and the file name of a new event.
+ * Everything is computed on local calendar days through the Date API's local accessors, so a test built with
  * `new Date(y, m, d)` reads the same in every timezone.
  */
 import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
@@ -231,7 +230,7 @@ export function toLocalInput(iso: string | undefined): string {
 }
 
 /**
- * How an event recurs, read from `period` and the wall-clock time of `startAt`: the legend
+ * How an event recurs, read from `period` and the wall-clock time of `startAt`: a hint
  * says "every day at 09:00" rather than "1d". Whole days become day / week cadences with the
  * time of day; sub-day periods keep their unit; no period is a one-off at its instant.
  */
@@ -305,16 +304,27 @@ export function chipLanes<T extends { atMs: number; key: string }>(
   return out;
 }
 
-/**
- * How a legend entry draws under the employee filter. The legend doubles as the filter, so the
- * state it is in has to be legible without hovering it: the employee being shown alone is
- * pressed, and every other one is struck through, which is what says the others were switched
- * off rather than simply not picked. With no filter nobody is struck — an unfiltered calendar
- * shows every employee, and striking them all would say the opposite.
- */
-export type LegendState = "pressed" | "struck" | "plain";
+/** The longest file name an event may have (paths.ts CALENDAR_EVENT_NAME_PATTERN). */
+const MAX_FILE_NAME = 64;
 
-export function legendState(filter: string, agentId: string): LegendState {
-  if (filter === "") return "plain";
-  return filter === agentId ? "pressed" : "struck";
+/**
+ * The file name of a new event (its stem): the Latin letters and digits of its name, or, for a name
+ * without any, the day and the time it starts (`event-1225-0900`). A name the employee already has
+ * gets the next free number, so no one is asked for a second name.
+ */
+export function eventFileName(title: string, startAt: string, taken: readonly string[]): string {
+  const words = title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const [, month = "", day = "", hour = "", minute = ""] =
+    /^\d+-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(startAt) ?? [];
+  const stem = (/[a-z]/.test(words) ? words : `event-${month}${day}-${hour}${minute}`)
+    .slice(0, MAX_FILE_NAME - 4)
+    .replace(/-+$/, "");
+  let name = stem;
+  for (let n = 2; taken.includes(name); n += 1) name = `${stem}-${n}`;
+  return name;
 }

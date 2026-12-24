@@ -13,7 +13,7 @@
  * - Pausing the organization writes at once, alone, and the typed fields beside it keep their
  *   edits.
  * - An employee's budget is written by its Save, with no second question; so is a calendar
- *   event (library/organization/src/web/company/calendar-page.tsx).
+ *   event (library/organization/src/web/company/calendar-event-dialog.tsx).
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
@@ -45,7 +45,7 @@ import {
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
-import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
+import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-event-dialog";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
 import { ThemeProvider } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
@@ -64,6 +64,7 @@ import {
   field,
   hasButton,
   mount,
+  run,
   pressEscape,
   type,
   unmountAll,
@@ -319,6 +320,18 @@ describe("a channel's rename", () => {
   });
 });
 
+/** Picks an option of the kit Select with this name, as a mouse does: a press, then its click. */
+async function choose(select: string, option: string): Promise<void> {
+  await click(document.querySelector<HTMLElement>(`[role="combobox"][aria-label="${select}"]`)!);
+  const named = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (o) => o.textContent?.trim() === option,
+    );
+  await waitFor(() => named() !== undefined);
+  await run(() => named()!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  await click(named()!);
+}
+
 describe("the calendar event dialog", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -360,16 +373,17 @@ describe("the calendar event dialog", () => {
     expect(button(en.common.create).disabled).toBe(false);
     await click(button(en.common.create));
     expect(onSave).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain(en.company.calendar.errName);
+    expect(document.body.textContent).toContain(en.company.calendar.errTitle);
     expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
-    await type(field(en.company.calendar.name), "daily_sweep");
+    await type(field(en.common.name), "Daily sweep");
     await type(field(en.company.calendar.prompt), "Sweep the inbox.");
-    await type(field(en.company.calendar.period), "2m");
+    await choose(en.company.calendar.period, en.company.calendar.repeats.custom);
+    await choose(en.company.calendar.periodUnit, en.company.calendar.periodUnits.m);
     await click(button(en.common.create));
     expect(onSave).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain(en.company.calendar.errPeriod);
-    await type(field(en.company.calendar.period), "30m");
-    expect(document.body.textContent).not.toContain(en.company.calendar.errName);
+    await type(field(en.company.calendar.every), "30");
+    expect(document.body.textContent).not.toContain(en.company.calendar.errTitle);
 
     // The kit's dialog hears Esc where a key pressed inside it lands.
     topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -378,7 +392,11 @@ describe("the calendar event dialog", () => {
     await click(button(en.common.keepEditing));
     await click(button(en.common.create));
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "daily_sweep", prompt: "Sweep the inbox." }),
+      expect.objectContaining({
+        title: "Daily sweep",
+        prompt: "Sweep the inbox.",
+        period: "30m",
+      }),
     );
   });
 });

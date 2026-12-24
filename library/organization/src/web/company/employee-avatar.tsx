@@ -8,6 +8,8 @@
  * message, a desk row and a ticket all name an employee by id only — and the Agent's own in the
  * Agent list, through the one lookup every surface uses (lib/agent-avatar.ts).
  */
+import type { ReactNode } from "react";
+
 import { AgentAvatar, Avatar, AvatarFallback, cn } from "@prismshadow/penguin-kit";
 import { CogIcon } from "lucide-react";
 import { api, useAgentAvatarSrc } from "@prismshadow/penguin-web/internal";
@@ -45,10 +47,13 @@ export function EmployeeAvatar({
   id,
   size = 18,
   className,
+  children,
 }: {
   id: string;
   size?: number;
   className?: string;
+  /** What sits on it: the kit's AvatarBadge. */
+  children?: ReactNode;
 }) {
   const pictureOf = useEmployeeAvatarSrc();
   return (
@@ -57,7 +62,9 @@ export function EmployeeAvatar({
       size={size}
       src={pictureOf(id)}
       {...(className !== undefined ? { className } : {})}
-    />
+    >
+      {children}
+    </AgentAvatar>
   );
 }
 
