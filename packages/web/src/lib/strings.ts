@@ -4021,6 +4021,9 @@ export const zh = {
     deleteDone: "已删除",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => `${n} 个文件`,
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "原因",
+    howToApply: "怎么用",
     keptFiles: "文件",
     keptFilesHint:
       "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙箱与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",

@@ -3740,6 +3740,9 @@ export const en: Strings = {
     deleteDone: "Deleted",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => (n === 1 ? "1 file" : `${n} files`),
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "Why",
+    howToApply: "How to apply",
     keptFiles: "Files",
     keptFilesHint:
       "Files this memory keeps in its folder of the same name: scripts the Agent reuses and what they need, each described in the memory with how to run it. Every later session of this Agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
