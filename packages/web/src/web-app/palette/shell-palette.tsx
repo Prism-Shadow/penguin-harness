@@ -94,7 +94,7 @@ import {
 import { useSessions } from "../../state/sessions";
 import { navPagesOf, pageTitle } from "../page-table";
 import { useWebAppPages } from "../contributions";
-import { DestinationIcon } from "../sidebar/nav-icon";
+import { DestinationIcon, pageApp } from "../sidebar/nav-icon";
 
 const glyph = (icon: KubaiIconComponent) => <LineIcon icon={icon} />;
 
@@ -906,7 +906,7 @@ function usePages(actions: ShellActions): PaletteItem[] {
             id: `page:${key}`,
             title: S.commandPalette.goTo(name),
             keywords: [page.title ?? key, page.titleZh ?? "", key],
-            icon: <DestinationIcon name={page.icon ?? key} />,
+            icon: <DestinationIcon name={page.icon ?? key} app={pageApp(key)} />,
             run: () => actions.go(page.path),
           },
         ];
