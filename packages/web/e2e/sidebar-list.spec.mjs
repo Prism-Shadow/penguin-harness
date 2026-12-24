@@ -1426,9 +1426,7 @@ test("the row that shows the rest goes with its folder, and leaves where it stoo
     added.push(await add(top));
     await expect(rowsOf(page)).toHaveCount(14 * 4 + 8);
   });
-  const down = way(open)
-    .at(-1)
-    .map(([y]) => y);
+  const down = way(open, "收起").map(([y]) => y);
   const steps = down.slice(1).map((y, i) => y - down[i]);
   expect(down.at(-1) - down[0], "one row down").toBeGreaterThan(25);
   expect(Math.min(...steps), "in one direction").toBeGreaterThan(-0.5);
