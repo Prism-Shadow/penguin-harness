@@ -73,7 +73,8 @@ const openers = (page, surface) =>
           continue;
         }
         const kind = /^说明：|更多操作|员工操作/.exec(name)?.[0] ?? name;
-        if (!(el.closest("[data-slot=sidebar]") ? sidebar : inside) || kinds.has(kind)) continue;
+        const frame = el.closest("[data-slot=sidebar]") || name === "搜索";
+        if (!(frame ? sidebar : inside) || kinds.has(kind)) continue;
         kinds.add(kind);
         el.dataset.toPress = String(press.length);
         press.push(name);
@@ -86,34 +87,47 @@ const openers = (page, surface) =>
     },
   );
 
+/** What lies open over the page: menus, popups and dialogs. The outermost of each, by its id. */
+const layers = (page) =>
+  page.evaluate(() => {
+    const OPEN =
+      "[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-slot$=-content][data-open]";
+    const { shown } = window.__look.tools;
+    return [...document.querySelectorAll(OPEN)]
+      .filter((el) => shown(el) && !el.parentElement.closest(OPEN))
+      .map((el, n) => (el.id ||= `opened-${Date.now()}-${n}`));
+  });
+
 /** Presses each once, judges what opens, and closes it again. */
 async function judgeOpened(page, surface, found) {
   const { press, never } = await openers(page, surface);
   const judged = [];
   const not = never.map((name) => `${name} (never pressed)`);
+  const before = await layers(page);
+  const opened = async () => (await layers(page)).filter((id) => !before.includes(id));
+  /** Waits until something is open, or until nothing is any more. */
+  const comes = (some) =>
+    expect
+      .poll(async () => (await opened()).length > 0, { timeout: 3000 })
+      .toBe(some)
+      .then(() => true)
+      .catch(() => false);
   for (const [n, name] of press.entries()) {
-    const button = page.locator(`[data-to-press="${n}"]`);
-    const open = () => button.getAttribute("aria-expanded", { timeout: 2000 });
     try {
-      await button.click({ timeout: 3000 });
-      await expect.poll(open, { timeout: 3000 }).toBe("true");
-      await settled(page, { quiet: 500 });
-      const id = await button.getAttribute("aria-controls");
-      if (!id) throw new Error("it doesn't say what it opened");
+      await page.locator(`[data-to-press="${n}"]`).click({ timeout: 3000 });
+      if (!(await comes(true))) throw new Error("nothing opened");
+      await settled(page, { quiet: 500, patience: 10_000 });
+      const [id] = (await opened()).slice(-1);
+      if (!id) throw new Error("it closed by itself");
       const seen = await page.evaluate(`(${design})(${JSON.stringify(id)})`);
       if (seen.waiting) throw new Error(seen.waiting);
       judged.push(`${name}: ${seen.found.length || "nothing"} found, ${seen.looked}`);
       for (const { key, text } of seen.found) found.set(`opened “${name}”: ${key}`, text);
     } catch (e) {
-      not.push(`${name} (${e.message.split("\n")[0]})`);
+      not.push(`${name} (${e.message.split("\n")[0].slice(0, 100)})`);
     }
     await page.keyboard.press("Escape");
-    const closed = await expect
-      .poll(open, { timeout: 3000 })
-      .not.toBe("true")
-      .then(() => true)
-      .catch(() => false);
-    if (closed) continue;
+    if (await comes(false)) continue;
     not.push(...press.slice(n + 1).map((left) => `${left} (“${name}” stayed open before it)`));
     break;
   }
