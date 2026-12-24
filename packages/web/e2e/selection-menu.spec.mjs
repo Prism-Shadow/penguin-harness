@@ -108,7 +108,7 @@ test("selected conversation text offers Copy and Add to conversation", async ({ 
   await reply.click({ button: "right" });
   await copyRow.click();
   await expect(page.getByText("已复制")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SENTENCE);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(SENTENCE);
   await expect.poll(() => selectedText(page)).toBe(SENTENCE);
 
   // The keyboard reaches the same menu from inside the stream, and Escape hands focus back.

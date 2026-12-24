@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { openWorkspaceMenu } from "./sidebar-groups.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -156,7 +157,7 @@ test("copy relative path on a plain-HTTP origin writes the relative path", async
   // Read back from a page that has the API: the text is on this machine's clipboard.
   const reader = await page.context().newPage();
   await reader.goto(`${BASE}/`);
-  expect(await reader.evaluate(() => navigator.clipboard.readText())).toBe("src/app.ts");
+  await expect.poll(() => reader.evaluate(() => navigator.clipboard.readText())).toBe("src/app.ts");
   await reader.close();
 });
 
@@ -211,11 +212,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.goto(`${BASE}/chat/${sBeta}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "alpha-proj" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
+  await openWorkspaceMenu(page.getByRole("complementary"), "alpha-proj");
   await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
@@ -248,12 +245,7 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   const other = workspace("other-preview", {});
   const [, session] = await setUp(page, [alpha, other]);
   await page.goto(`${BASE}/chat/${session}`);
-  await page.getByText("presentation-preview", { exact: true }).first().hover();
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "presentation-preview" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
+  await openWorkspaceMenu(page.getByRole("complementary"), "presentation-preview");
   await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");

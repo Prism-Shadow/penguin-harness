@@ -25,8 +25,9 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
- *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "scroll bounce test" -> a three-line paragraph every 50ms until the spec asks for the end
+ *    (POST /scroll-bounce/finish), for every request of that conversation
+ *    (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -47,8 +48,27 @@ const PORT = Number(process.env.MOCK_PORT || 8931);
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
 
-/** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
+/** How many requests of the "quota retry" conversation are rejected before one streams normally. */
+const QUOTA_REJECTIONS = 2;
+/**
+ * Count of requests seen in the "quota retry" conversation. The provider's client library sends a
+ * rejected request again by itself, numbering its own tries in `x-stainless-retry-count`; those
+ * are the same request, answered the same way.
+ */
 let quotaTurns = 0;
+
+/** Whether the spec has seen enough of the "scroll bounce" reply now streaming. */
+let bounceFinished = false;
+
+/** A provider out of quota for now, as OpenAI-compatible gateways say it. */
+function quotaExhausted(res) {
+  res.writeHead(429, { "content-type": "application/json" });
+  res.end(
+    JSON.stringify({
+      error: { code: "insufficient_user_quota", message: "no active subscription" },
+    }),
+  );
+}
 
 function sse(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -102,6 +122,11 @@ function block(res, index, start, deltas, extra) {
 const server = http.createServer((req, res) => {
   if (req.method !== "POST") {
     res.writeHead(404).end();
+    return;
+  }
+  if (req.url === "/scroll-bounce/finish") {
+    bounceFinished = true;
+    res.writeHead(204).end();
     return;
   }
   let body = "";
@@ -181,34 +206,22 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // "Quota give-up" test case: EVERY request is rejected 403 with the quota code — the
-    // spec clicks the reconnect countdown's give-up button mid-wait, so the conversation
-    // must never recover on its own (the abort ends it instead).
+    // "Quota give-up" test case: EVERY request is rejected 429 with the quota code — the
+    // spec stops the retry ladder mid-wait, so the conversation must never recover on its
+    // own (the abort ends it instead).
     if (flat.includes("quota giveup test") && !isTitle) {
-      res.writeHead(403, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          error: { code: "insufficient_user_quota", message: "no active subscription" },
-        }),
-      );
+      quotaExhausted(res);
       return;
     }
 
-    // "Quota retry" test case: the first 5 requests of the conversation are rejected 403
-    // with the provider's quota-exhaustion code (as OpenAI-compatible gateways do).
-    // GenerativeModel classifies them retryable (timeout) and the engine reconnects with
-    // exponential backoff (250/500/1000/2000/4000ms) — the 4s wait before retry #5 is the
-    // window the spec uses to observe the live countdown and click "retry now"; the 6th
-    // attempt streams a normal final answer.
+    // "Quota retry" test case: the first QUOTA_REJECTIONS requests of the conversation are
+    // rejected 429 with the provider's quota code, which the engine retries on its ladder
+    // (2s, then 4s: the wait the spec watches count down and cuts short); the next one
+    // streams a normal final answer.
     if (flat.includes("quota retry test") && !isTitle) {
-      quotaTurns += 1;
-      if (quotaTurns <= 5) {
-        res.writeHead(403, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            error: { code: "insufficient_user_quota", message: "no active subscription" },
-          }),
-        );
+      if ((req.headers["x-stainless-retry-count"] ?? "0") === "0") quotaTurns += 1;
+      if (quotaTurns <= QUOTA_REJECTIONS) {
+        quotaExhausted(res);
         return;
       }
       res.writeHead(200, {
@@ -750,6 +763,7 @@ const server = http.createServer((req, res) => {
         "up from the bottom must stay exactly where the gesture left them, however much text " +
         "arrives below, until they scroll back down or press the button that returns them.";
       let n = 0;
+      bounceFinished = false;
       const tick = () => {
         n += 1;
         sse(res, "content_block_delta", {
@@ -757,7 +771,7 @@ const server = http.createServer((req, res) => {
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (!bounceFinished && n < 2000 && !res.destroyed) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

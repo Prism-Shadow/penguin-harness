@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { recordVersionsWithGitCli } from "./workbench-history.mjs";
 
 test("the default Agent and Support own separately removable workbenches", async ({
   page,
   browser,
 }) => {
+  await recordVersionsWithGitCli();
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   const project = "/api/projects/default_project";
@@ -40,7 +42,9 @@ test("the default Agent and Support own separately removable workbenches", async
   await expect(app(page).getByRole("heading", { name: "Example Benchmark" })).toBeVisible();
   await page.goto("/app/default_project/default_agent/benchmark");
   await expect(heading(page)).toBeVisible();
-  await page.getByRole("button", { name: /More.*Self-Evolution Workbench/ }).click();
+  // Its versions and its removal are on its Agent's settings, as any workbench's are.
+  await page.goto("/agents/default_agent?tab=workbenches");
+  await page.getByRole("button", { name: "More Self-Evolution Workbench" }).click();
   await expect(page.getByRole("menuitem", { name: /Version history/i })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: /Remove/i })).toBeVisible();
   await page.keyboard.press("Escape");

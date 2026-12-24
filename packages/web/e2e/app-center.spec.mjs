@@ -91,7 +91,12 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
       .getByRole("listitem")
       .filter({ has: page.getByRole("button", { name: "Open workbench Support", exact: true }) });
     await expect(row.getByRole("switch")).toBeVisible();
-    await expect(row.getByRole("button", { name: /Hide|Unhide|More/ })).toHaveCount(0);
+    // Showing it again is the App Center's to do: neither the row nor its menu offers it.
+    await expect(row.getByRole("button", { name: /Hide|Show|App Center/ })).toHaveCount(0);
+    await row.getByRole("button", { name: "More Support" }).click();
+    await expect(page.getByRole("menuitem", { name: "Version history" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Hide|Show|App Center/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     const title = row.getByRole("button", { name: /^Support(?: |$)/ });
     await title.focus();
     await page.keyboard.press("Enter");
@@ -539,15 +544,18 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page, where the App Center stays lit", async ({ page }) => {
+test("a system app's tile opens its page, where its own sidebar row is the one lit", async ({
+  page,
+}) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
   await grid.getByRole("button", { name: "Cost Center, system app" }).click();
   await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const appCenter = page.locator("aside").first().getByRole("link", { name: "App Center" });
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
+  const lit = page.getByRole("complementary").locator('[aria-current="page"]');
+  await expect(lit).toHaveCount(1);
+  await expect(lit).toHaveAccessibleName(/^Cost Center/);
 });
 
 test("searching, sorting and folding sidebar directories keeps the open page and its draft", async ({

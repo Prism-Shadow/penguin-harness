@@ -78,6 +78,15 @@ test("background process appears in the details card and can be stopped", async 
   await expect(row).toBeVisible();
   await expect(row.getByText(/pid \d+/)).toBeVisible();
   await row.getByRole("button", { name: "停止" }).click();
+  // Stopping ends the command and drops its output, so it asks first, naming the command.
+  const confirm = page.getByRole("dialog", { name: "停止进程" });
+  await expect(confirm).toContainText("sleep 600");
+  expect(
+    (await (await page.request.get(`${BASE}/api/sessions/${sessionId}/processes`)).json())
+      .processes,
+    "nothing stops before the answer",
+  ).toHaveLength(1);
+  await confirm.getByRole("button", { name: "停止", exact: true }).click();
 
   // The kill drops the process from the registry: the row disappears on the follow-up
   // refresh and the header count goes with it.
@@ -207,7 +216,8 @@ test("clear exited removes every exited process and leaves the running one", asy
   // stays, and with nothing exited left the action itself goes away. Its hint names what
   // leaves with the rows.
   const clearExited = page.getByRole("button", { name: "清除已退出", exact: true });
-  await expect(clearExited).toHaveAttribute("title", /已捕获的输出也会一并丢弃/);
+  await clearExited.hover();
+  await expect(page.getByTestId("tooltip")).toHaveText(/已捕获的输出也会一并丢弃/);
   await clearExited.click();
   await expect(page.locator("li", { hasText: "sleep 0.5" })).toHaveCount(0, { timeout: 10_000 });
   await expect(running).toBeVisible();
@@ -221,5 +231,14 @@ test("clear exited removes every exited process and leaves the running one", asy
 
   // Leave nothing running behind.
   await running.getByRole("button", { name: "停止" }).click();
-  await expect(page.getByText("会话进程")).toHaveCount(0, { timeout: 10_000 });
+  await page
+    .getByRole("dialog", { name: "停止进程" })
+    .getByRole("button", { name: "停止", exact: true })
+    .click();
+  await expect
+    .poll(async () => {
+      const res = await page.request.get(`${BASE}/api/sessions/${sessionId}/processes`);
+      return (await res.json()).processes;
+    })
+    .toEqual([]);
 });

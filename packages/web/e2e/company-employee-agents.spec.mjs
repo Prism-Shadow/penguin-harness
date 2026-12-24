@@ -82,13 +82,16 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
 
   // Development mode's Agents page: the employees in their own section, the delete off.
   await page.goto("/agents");
-  const employees = page.locator("section", {
-    has: page.getByRole("heading", { name: /公司模式员工/ }),
-  });
-  await expect(employees).toBeVisible();
-  const hrCard = employees.locator("> div > div", { hasText: HR });
+  await expect(page.getByRole("button", { name: /^公司模式创建 2 / })).toBeVisible();
+  // An Agent's card: the nearest box around its id that also holds the card's delete.
+  const card = (id) =>
+    page
+      .getByText(id, { exact: true })
+      .first()
+      .locator('xpath=ancestor::*[.//button[@aria-label="删除 Agent"]][1]');
+  const hrCard = card(HR);
   await expect(hrCard).toContainText("Ops Desk · HR");
-  await expect(employees.locator("> div > div", { hasText: CEO })).toContainText("Ops Desk · CEO");
+  await expect(card(CEO)).toContainText("Ops Desk · CEO");
   await expect(hrCard.getByRole("button", { name: "删除 Agent" })).toBeDisabled();
   // And the server refuses it whoever asks.
   const refused = await page.request.delete(api(`/agents/${HR}`));

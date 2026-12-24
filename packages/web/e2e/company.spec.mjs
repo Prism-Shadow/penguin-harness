@@ -90,8 +90,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("textbox", { name: /^组织 id/ }).fill(ORG);
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
-  // The CEO's budget is the whole company's, and the dialog offers the default it would send.
-  await expect(page.getByRole("spinbutton", { name: /^CEO 预算/ })).toHaveValue("100");
+  // The CEO's budget is the whole company's: $100, offered in the currency this reader sees.
+  await expect(page.getByRole("spinbutton", { name: /^CEO 预算/ })).toHaveValue("700");
   await page.getByRole("button", { name: "创建", exact: true }).click();
 
   // Creation opens the CEO's desk conversation: an ordinary chat page that renders while the
@@ -119,6 +119,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
       { timeout: 30_000 },
     )
     .toBe(true);
+
+  // The amount typed in yuan is kept as the dollars it stands for.
+  const chart = await (await page.request.get(api(`/organizations/${ORG}/chart`))).json();
+  expect(chart.employees.find((e) => e.agentId === `${ORG}_ceo`).budget).toBe(100);
 
   // The org chart shows the CEO by its display name.
   await page.goto(`/org/${projectId}/${ORG}/chart`);

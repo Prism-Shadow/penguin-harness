@@ -19,6 +19,16 @@ holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earl
 same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
 still seeded with `addInitScript`.
 
+What a spec has to expect of the app:
+
+- A page that was opened stays mounted, hidden, when another takes its place, so the page can hold
+  two composers or two "Send" buttons. Scope to the page on screen
+  (`[data-workspace-page="chat:<session id>"]`) or filter by `visible: true`.
+- The page's own API calls travel over one WebSocket (`/api/socket`), where `page.route` and
+  `page.on("request")` do not see them. `api-socket.mjs` watches, delays and answers them.
+- Frost, the default theme, draws no status marks. A spec that reads one sets `themeId: "github"`.
+- A copy reaches the clipboard a moment after the click: poll `readText`.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the
