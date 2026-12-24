@@ -285,6 +285,15 @@ export function AgentSettingsPage() {
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
   const refreshConfig = useCallback(() => load({ keepStale: true }), [load]);
 
+  /** A section that writes the config itself hands the server's answer over: the page's copy is what the section starts from when its tab is opened again. */
+  const adopt = useCallback(
+    (stored: AgentConfigResponse) => {
+      const scope = scopeKey(projectId, agentId, machineId);
+      if (scope !== null) setDataRead(scoped(scope, stored));
+    },
+    [projectId, agentId, machineId],
+  );
+
   /** A replace from file landed (the dialog said so): it overwrote the entire Agent State, so every tab's data needs a refresh. */
   const onImported = useCallback(() => load(), [load]);
 
@@ -436,7 +445,11 @@ export function AgentSettingsPage() {
               <ToolsTab data={data} onSave={save} />
               {/* MCP Servers persist vault-style (immediately, own modals) — separate from the
                 builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
-              <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+              <McpServersSection
+                agentId={agentId}
+                initial={data.config.mcpServers}
+                onStored={adopt}
+              />
             </div>
           )}
           {tab === "plugins" && (
