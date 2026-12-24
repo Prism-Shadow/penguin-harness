@@ -85,6 +85,17 @@ describe("a visit to Settings", () => {
     expect(after.scrollTop("/settings/about", "b")).toBeUndefined();
   });
 
+  it("keeps which folds were left open, after a reload too", () => {
+    const visit = load();
+    visit.keepFold("appearance-more", true);
+    visit.keepFold("appearance-fonts", true);
+    visit.keepFold("appearance-fonts", false);
+    visit.save();
+    const after = load();
+    expect(after.foldOpen("appearance-more")).toBe(true);
+    expect(after.foldOpen("appearance-fonts")).toBe(false);
+  });
+
   it("starts over on a copy it cannot read, and without storage", () => {
     for (const bad of ["{", "[]", '{"returnPath":"https://elsewhere.test/"}', '"x"']) {
       for (const key of ["penguin.settingsVisit"]) kept.set(key, bad);

@@ -18,6 +18,7 @@ import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/
 import { backupSettingsPage } from "../../../../plugins/backup/src/web/settings-page";
 import {
   browserBackendSettingsPage,
+  browserLinksSettingsPage,
   browserSettingsPage,
   chromeExtensionSettingsPage,
 } from "../../../../plugins/browser-automation/src/web/settings-pages";
@@ -41,6 +42,7 @@ const SHIPPED = [
   section("storage", storageSettingsPage, { category: "conversations" }),
   section("backup", backupSettingsPage, { category: "backup", visibility: "admin" }),
   section("browserBackend", browserBackendSettingsPage, { category: "device" }),
+  section("browserLinks", browserLinksSettingsPage, { category: "chat" }),
   section("browser", browserSettingsPage, { group: "plugin", plugin: BROWSER }),
   section("chromeExtension", chromeExtensionSettingsPage, {
     group: "plugin",

@@ -37,6 +37,7 @@ export {
   DRAFT_SESSION_ID,
   HistoryFileLoading,
   MachineCover,
+  MessageItems,
   STEER_MODE_KEY,
   clearDraft,
   clearDraftChatDefaults,
@@ -62,6 +63,7 @@ export type {
   DraftStorage,
   MachineCoverReading,
   MachineReach,
+  StreamRenderContext,
   TopologyNode,
 } from "./chat";
 
