@@ -49,7 +49,7 @@ type Blocks = Parameters<LeftOut>[0];
 /** How the transcript around a reply follows its end. */
 export interface TranscriptFollowing {
   isFollowing: () => boolean;
-  /** A menu is open on the text: it hangs off a point in it and closes when that moves. */
+  /** A menu is open on the text: it hangs off a point in it. */
   isHeld: () => boolean;
   /** The view was moved to keep the text on the screen still: that was not the reader. */
   placed: () => void;
