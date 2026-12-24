@@ -2513,6 +2513,11 @@
   }
 
   /* MARK: Sidebar */
+  /* A panel's drawing has its column at the start, whichever set it comes from. */
+  .pk-sidebar-trigger > svg {
+    @apply rtl:-scale-x-100;
+  }
+
   /* Collapsing to icons animates the gap's and the container's width (the page beside the
      sidebar has to move), on the default spatial spring; offcanvas slides the container with
      translate on the same spring. The inner clips, and its sections keep their expanded width, so

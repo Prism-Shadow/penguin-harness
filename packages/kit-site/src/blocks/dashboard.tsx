@@ -206,7 +206,7 @@ export default function DashboardBlock() {
       <SidebarInset>
         <AppShellHeader>
           <SidebarTrigger>
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
         </AppShellHeader>
         <PageFrame>
