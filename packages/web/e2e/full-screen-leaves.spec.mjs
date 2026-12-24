@@ -8,6 +8,9 @@
  * - A tab pressed inside a system app keeps full screen, and leaving shows that tab.
  * - In a panel beside a conversation, it comes back to that panel at its size, with the keyboard,
  *   which does not go to the message box.
+ * - The keyboard is the app's as full screen begins and ends, also when the App Center opened it in
+ *   the panel and when the command palette is the way out.
+ * - Settings opened from full screen lead back to it.
  * - Escape leaves; what the page has open takes the first press.
  */
 import { test, expect } from "@playwright/test";
@@ -28,6 +31,36 @@ async function fullScreen(page, key) {
   await row(page, key).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   await expect(ball(page)).toBeVisible();
+}
+
+/** A conversation of the admin's, with a model to talk to. */
+async function conversation(page) {
+  const project = "/api/projects/default_project";
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  await expect(
+    await page.request.put(`${project}/models`, {
+      data: {
+        defaultModel: model,
+        models: [
+          { ...model, baseUrl: process.env.MOCK_URL, apiKey: "sk-mock", contextWindow: 200000 },
+        ],
+      },
+    }),
+  ).toBeOK();
+  const created = await page.request.post(`${project}/agents/default_agent/sessions`, { data: {} });
+  await expect(created).toBeOK();
+  return (await created.json()).session.sessionId;
+}
+
+/** The keyboard is the app's, and nothing beside it takes it in the second after. */
+async function expectKeyboardIn(page, id) {
+  const inApp = () =>
+    slot(page, id).evaluate(
+      (node) => node.contains(document.activeElement) && node.checkVisibility(),
+    );
+  await expect.poll(inApp).toBe(true);
+  await page.waitForTimeout(1000);
+  expect(await inApp()).toBe(true);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -100,21 +133,7 @@ test("a tab pressed inside keeps full screen, and is there after it", async ({ p
 });
 
 test("from a panel it comes back to that panel, with the keyboard", async ({ page }) => {
-  const project = "/api/projects/default_project";
-  const model = { provider: "custom", modelId: "claude-4-8" };
-  await expect(
-    await page.request.put(`${project}/models`, {
-      data: {
-        defaultModel: model,
-        models: [
-          { ...model, baseUrl: process.env.MOCK_URL, apiKey: "sk-mock", contextWindow: 200000 },
-        ],
-      },
-    }),
-  ).toBeOK();
-  const created = await page.request.post(`${project}/agents/default_agent/sessions`, { data: {} });
-  await expect(created).toBeOK();
-  const { sessionId } = (await created.json()).session;
+  const sessionId = await conversation(page);
   for (const [key, path] of [
     ["penguin_support/support", "/apps?app=penguin_support%2Fsupport&"],
     ["system_agent/models", "/models?"],
@@ -130,7 +149,57 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     await ball(page).click();
     await expect(app).toHaveAttribute("data-pane", "right");
     await expect.poll(() => box(app)).toEqual(before);
-    await page.waitForTimeout(300);
-    expect(await app.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+    await expectKeyboardIn(page, `app:${key}`);
+  }
+});
+
+test("opened from the App Center in a panel, it has the keyboard there again", async ({ page }) => {
+  const sessionId = await conversation(page);
+  await page.goto(`/chat/${sessionId}`);
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
+  await slot(page, "catalog").locator('li[data-app="penguin_support/support"] > button').click();
+  await expect(slot(page, SUPPORT)).toHaveAttribute("data-pane", "right");
+  await fullScreen(page, "penguin_support/support");
+  await expectKeyboardIn(page, SUPPORT);
+  await ball(page).click();
+  await expect(slot(page, SUPPORT)).toHaveAttribute("data-pane", "right");
+  await expectKeyboardIn(page, SUPPORT);
+});
+
+test("left through the command palette, the app has the keyboard", async ({ page }) => {
+  await page.goto("/models");
+  await expect(row(page, "system_agent/models")).toBeVisible();
+  await fullScreen(page, "system_agent/models");
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  await page.getByRole("combobox", { name: "Search and commands" }).fill("exit full screen");
+  await page.keyboard.press("Enter");
+  await expect(ball(page)).toHaveCount(0);
+  await expectKeyboardIn(page, "app:system_agent/models");
+});
+
+test("Settings opened from full screen lead back to full screen", async ({ page }) => {
+  for (const [key, path] of [
+    ["penguin_support/support", "/apps?app=penguin_support%2Fsupport"],
+    ["system_agent/plugins", "/plugins"],
+  ]) {
+    await page.goto(path);
+    await expect(row(page, key)).toBeVisible();
+    await fullScreen(page, key);
+    const shown = page.url();
+    await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+    await page.getByRole("combobox", { name: "Search and commands" }).fill("open settings");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/settings/);
+    await expect(ball(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(shown);
+    await expect(ball(page)).toBeVisible();
+    await expect(slot(page, `app:${key}`)).toHaveAttribute("data-pane", "full");
+    await expectKeyboardIn(page, `app:${key}`);
+    await page.keyboard.press("Escape");
+    await expect(ball(page)).toHaveCount(0);
+    await expect(slot(page, `app:${key}`)).toHaveAttribute("data-pane", "full");
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(path);
   }
 });
