@@ -7,7 +7,6 @@ const en = {
   ask: "What should the image show?",
   prompt: "Describe the image",
   placeholder: "Subject, setting, style and any details to keep.",
-  change: "What should change?",
   ratio: "Aspect ratio",
   ratios: {
     "1:1": "Square",
@@ -73,7 +72,6 @@ const zh: typeof en = {
   ask: "想画什么？",
   prompt: "描述想要的图像",
   placeholder: "可以写主体、环境、风格和需要保留的细节。",
-  change: "想改哪里？",
   ratio: "画幅比例",
   ratios: { "1:1": "方形", "16:9": "宽幅", "9:16": "长幅", "4:3": "横幅", "3:4": "竖幅" },
   referenceUnsupported: "本 Project 的图像模型不接受参考图。",

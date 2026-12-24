@@ -15,6 +15,7 @@ Image Studio was a long form beside an empty grey field. Without an image model 
 - After ten seconds the sheet also says how long the image has taken so far.
 - On the window's top row an app's switch, such as **History**, now looks pressed while what it shows is open, and can carry a hint.
 - **Use as reference** takes a finished picture as the reference of the next one.
+- What you write over an earlier description, or in a new one, stays there while you look at others, with its ratio and reference images.
 - Several pictures of one description stand side by side. A press on a picture opens it large.
 - The history is a list with small pictures instead of a menu of descriptions. It appears with the second picture.
 - After a failure the page gives the reason and offers **Try again**. A failed request also keeps the text and the reference images in the box.

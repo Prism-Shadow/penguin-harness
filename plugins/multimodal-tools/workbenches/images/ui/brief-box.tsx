@@ -2,7 +2,8 @@
  * The message box a picture is described in: the words, the ratio, the reference images and the
  * Project's image model. It is mounted anew for each brief that is opened, with that brief in it.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { Ref } from "react";
 import {
   Alert,
   AlertAction,
@@ -40,15 +41,18 @@ const MAX_ALL_BYTES = 36 * 1024 * 1024;
 /** The box is this form: a button elsewhere on the page can send it. */
 export const BRIEF_FORM = "brief";
 
-export type Draft = { prompt: string; ratio: Ratio };
-export type Sent = Draft & { files: File[] };
+/** What the box holds. `files` is null while its reference images are the brief's own, unchanged. */
+export type Draft = { prompt: string; ratio: Ratio; files: readonly File[] | null };
+export type Sent = { prompt: string; ratio: Ratio; files: readonly File[] };
+/** Takes one more picture as a reference image, beside those that are there. */
+export type References = { add: (url: string) => Promise<void> };
 
 export function BriefBox({
+  ref,
   draft,
-  onDraft,
-  references,
+  onChange,
+  given,
   original,
-  placeholder,
   model,
   takesReferences,
   working,
@@ -56,13 +60,13 @@ export function BriefBox({
   onStop,
   onModel,
 }: {
+  ref: Ref<References>;
   draft: Draft;
-  onDraft: (draft: Draft) => void;
-  /** Pictures the server has that the box starts with. */
-  references: readonly string[];
+  onChange: (changed: Partial<Draft>) => void;
+  /** The brief's own reference images, on the server. */
+  given: readonly string[];
   /** The brief as it was drawn: while nothing differs from it, a working brief can only be stopped. */
-  original: Draft | null;
-  placeholder: string;
+  original: Pick<Draft, "prompt" | "ratio"> | null;
   /** Null while the Project has none: then nothing can be sent. */
   model: ImageModel | null;
   takesReferences: boolean;
@@ -73,9 +77,10 @@ export function BriefBox({
 }) {
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
-  const [loaded, setLoaded] = useState(references.length === 0);
-  // The files of the brief as it was drawn, to tell when a person changed them.
-  const [drawn, setDrawn] = useState<readonly File[]>([]);
+  const [restored] = useState(draft.files);
+  const [loaded, setLoaded] = useState(restored !== null || given.length === 0);
+  // The files of the brief as it was drawn, to tell when a person changed them; null: they had.
+  const [drawn, setDrawn] = useState<readonly File[] | null>(restored === null ? [] : null);
   const blocked = model === null || !loaded || draft.prompt.trim() === "";
 
   return (
@@ -92,6 +97,7 @@ export function BriefBox({
         globalDrop
         accept={TYPES}
         maxFiles={MAX_REFERENCES}
+        defaultFiles={restored === null ? [] : [...restored]}
         defaultHasText={draft.prompt !== ""}
         onFilesRejected={(files) =>
           setProblem(
@@ -122,13 +128,17 @@ export function BriefBox({
           return false;
         }}
       >
-        <Given
-          urls={references}
-          onDone={(files) => {
+        <Staged
+          ref={ref}
+          given={loaded ? [] : given}
+          onGiven={(files) => {
             setLoaded(true);
             setDrawn(files);
-            if (files.length < references.length) setProblem(S.referenceMissing);
+            if (files.length < given.length) setProblem(S.referenceMissing);
           }}
+          drawn={loaded ? drawn : undefined}
+          onFiles={(files) => onChange({ files })}
+          onProblem={(error) => setProblem(words(error))}
         />
         <PromptInputHeader>
           <PromptInputAttachments />
@@ -136,10 +146,10 @@ export function BriefBox({
         <PromptInputBody>
           <PromptInputTextarea
             aria-label={S.prompt}
-            placeholder={placeholder}
+            placeholder={S.placeholder}
             maxLength={6000}
             value={draft.prompt}
-            onChange={(event) => onDraft({ ...draft, prompt: event.target.value })}
+            onChange={(event) => onChange({ prompt: event.target.value })}
           />
         </PromptInputBody>
         <PromptInputFooter>
@@ -148,7 +158,7 @@ export function BriefBox({
             <PromptInputSelect
               items={RATIOS.map((value) => ({ value, label: value }))}
               value={draft.ratio}
-              onValueChange={(ratio) => onDraft({ ...draft, ratio: ratio as Ratio })}
+              onValueChange={(ratio) => onChange({ ratio: ratio as Ratio })}
             >
               <PromptInputSelectTrigger aria-label={S.ratio}>
                 <PromptInputSelectValue />
@@ -174,8 +184,7 @@ export function BriefBox({
               original === null ||
               draft.prompt.trim() !== original.prompt ||
               draft.ratio !== original.ratio ||
-              files.length !== drawn.length ||
-              files.some((file) => !drawn.includes(file))
+              !same(files, drawn)
             }
             sending={sending}
             blocked={blocked}
@@ -187,23 +196,44 @@ export function BriefBox({
   );
 }
 
-/** Reads the pictures the box starts with from the server and stages them. */
-function Given({
-  urls,
-  onDone,
+const same = (files: readonly File[], drawn: readonly File[] | null) =>
+  drawn !== null &&
+  files.length === drawn.length &&
+  files.every((file, index) => file === drawn[index]);
+
+/** The staged files: stages the brief's own, takes one more, and says when a person changed them. */
+function Staged({
+  ref,
+  given,
+  onGiven,
+  drawn,
+  onFiles,
+  onProblem,
 }: {
-  urls: readonly string[];
-  /** Those that could be read. */
-  onDone: (files: readonly File[]) => void;
+  ref: Ref<References>;
+  given: readonly string[];
+  /** Those of the brief's own that could be read. */
+  onGiven: (files: readonly File[]) => void;
+  /** The brief's own files; undefined until they are read. */
+  drawn: readonly File[] | null | undefined;
+  onFiles: (files: readonly File[] | null) => void;
+  onProblem: (error: unknown) => void;
 }) {
-  const { addFiles } = usePromptInput();
-  const add = useRef(addFiles);
-  const done = useRef(onDone);
+  const { files, addFiles } = usePromptInput();
+  const now = useRef({ files, addFiles, onGiven, onFiles, onProblem });
   useEffect(() => {
-    add.current = addFiles;
-    done.current = onDone;
+    now.current = { files, addFiles, onGiven, onFiles, onProblem };
   });
-  const start = useRef(urls);
+  useImperativeHandle(ref, () => ({
+    add: async (url) => {
+      try {
+        now.current.addFiles([await readFile(url, now.current.files.length)]);
+      } catch (error) {
+        now.current.onProblem(error);
+      }
+    },
+  }));
+  const start = useRef(given);
   useEffect(() => {
     if (start.current.length === 0) return;
     let over = false;
@@ -211,14 +241,19 @@ function Given({
       start.current.map((url, index) => readFile(url, index).catch(() => null)),
     ).then((read) => {
       if (over) return;
-      const files = read.filter((file) => file !== null);
-      if (files.length) add.current(files);
-      done.current(files);
+      const own = read.filter((file) => file !== null);
+      if (own.length) now.current.addFiles(own);
+      now.current.onGiven(own);
     });
     return () => {
       over = true;
     };
   }, []);
+  useEffect(() => {
+    if (drawn === undefined) return;
+    const staged = files.map(({ file }) => file);
+    now.current.onFiles(same(staged, drawn) ? null : staged);
+  }, [files, drawn]);
   return null;
 }
 

@@ -35,7 +35,8 @@ export function Past({
   onSeen,
 }: {
   jobs: readonly Job[];
-  current: string | null;
+  /** The id of the open brief, if one is. */
+  current: string;
   /** By brief: its first picture, null where there is none, nothing while it is not known. */
   thumbs: Readonly<Record<string, string | null>>;
   /** Whether a brief is being drawn, as far as it is known. */

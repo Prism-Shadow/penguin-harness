@@ -13,6 +13,7 @@ import {
   ImageLightboxContent,
   ImageLightboxTrigger,
   ShimmerText,
+  buttonVariants,
   formatDuration,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon, ImagePlusIcon } from "lucide-react";
@@ -139,16 +140,15 @@ function Actions({
           <span className={word}>{S.goOn}</span>
         </Button>
       )}
-      <Button
-        variant={variant}
-        size="sm"
-        nativeButton={false}
+      <a
+        href={picture.url}
+        download={picture.name}
         title={S.download}
-        render={<a href={picture.url} download={picture.name} />}
+        className={buttonVariants({ variant, size: "sm" })}
       >
         <DownloadIcon />
         <span className={word}>{S.download}</span>
-      </Button>
+      </a>
     </>
   );
 }

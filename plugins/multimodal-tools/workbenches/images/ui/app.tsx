@@ -22,7 +22,7 @@ import { CircleStopIcon, ImageIcon, ImageOffIcon, UnplugIcon } from "lucide-reac
 import * as api from "./api.js";
 import type { Job, Outcome, Picture, Ratio, Setup } from "./api.js";
 import { BRIEF_FORM, BriefBox, SetupNotice } from "./brief-box.js";
-import type { Draft, Sent } from "./brief-box.js";
+import type { Draft, References, Sent } from "./brief-box.js";
 import { Past } from "./past.js";
 import { Stage } from "./stage.js";
 import { S, lang } from "./strings.js";
@@ -37,43 +37,47 @@ const ratioOf = (ratio: Ratio) => {
   return width / height;
 };
 
-/** What the message box holds, and a number that changes with each brief that is opened in it. */
-type Open = Draft & { turn: number; references: readonly string[]; goingOn: boolean };
-const blank = (turn: number): Open => ({
-  turn,
-  prompt: "",
-  ratio: "1:1",
-  references: [],
-  goingOn: false,
-});
-const reopened = (turn: number, job: Job): Open => ({
-  turn,
-  prompt: job.prompt,
-  ratio: job.ratio,
-  references: (job.references ?? []).map(({ name }) => api.referenceUrl(job, name)),
-  goingOn: false,
-});
+/** The key of the brief that is not sent yet, beside the ids of the sent ones. */
+const NEW = "";
+/**
+ * What is open in the message box, by its key; `turn` changes with each opening. What a person wrote
+ * over a brief, or in a new one, is its draft: it is there again when they come back to it.
+ */
+type Box = { key: string; turn: number; drafts: Readonly<Record<string, Draft>> };
+const NOTHING: Draft = { prompt: "", ratio: "1:1", files: null };
+const draftOf = ({ key, drafts }: Box, job: Job | null): Draft =>
+  drafts[key] ?? (job ? { prompt: job.prompt, ratio: job.ratio, files: null } : NOTHING);
 
 function App() {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [jobs, setJobs] = useState<Job[] | "unreadable" | null>(null);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [open, setOpen] = useState<Open>(() => blank(0));
+  const [box, setBox] = useState<Box>({ key: NEW, turn: 0, drafts: {} });
   const [outcomes, setOutcomes] = useState<Record<string, Outcome | "unreadable">>({});
   const [thumbs, setThumbs] = useState<Record<string, string | null>>({});
   const [stopping, setStopping] = useState<string | null>(null);
   const [past, setPast] = useState(() => window.innerWidth >= WIDE);
   const main = useRef<HTMLElement>(null);
+  const references = useRef<References>(null);
 
   const list = Array.isArray(jobs) ? jobs : [];
-  const job = list.find((j) => j.id === current) ?? null;
+  const job = list.find((j) => j.id === box.key) ?? null;
+  const draft = draftOf(box, job);
   const outcome = job ? outcomes[job.id] : undefined;
   const ready = setup?.state === "ready" ? setup : null;
 
-  const write = () => requestAnimationFrame(() => main.current?.querySelector("textarea")?.focus());
+  const write = () =>
+    requestAnimationFrame(() => {
+      const area = main.current?.querySelector("textarea");
+      area?.focus();
+      area?.setSelectionRange(area.value.length, area.value.length);
+    });
+  const change = (changed: Partial<Draft>) =>
+    setBox((now) => ({
+      ...now,
+      drafts: { ...now.drafts, [now.key]: { ...draftOf(now, job), ...changed } },
+    }));
   const choose = useCallback((next: Job | null) => {
-    setCurrent(next?.id ?? null);
-    setOpen(({ turn }) => (next ? reopened(turn + 1, next) : blank(turn + 1)));
+    setBox((now) => ({ ...now, key: next?.id ?? NEW, turn: now.turn + 1 }));
     if (window.innerWidth < NARROW) setPast(false);
   }, []);
 
@@ -136,8 +140,9 @@ function App() {
   // The same brief sent again after a failed request keeps its id, and is one brief.
   const resend = useRef<{ brief: string; id: string } | null>(null);
   const send = async ({ prompt, ratio, files }: Sent) => {
+    const from = box.key;
     if ((await refreshSetup()).state !== "ready") throw new api.Told(S.noModel);
-    const references = await Promise.all(files.map(api.encode));
+    const encoded = await Promise.all(files.map(api.encode));
     const sent = files.map((file) => [file.name, file.size, file.lastModified]);
     const brief = JSON.stringify([prompt, ratio, sent]);
     if (resend.current?.brief !== brief) resend.current = { brief, id: crypto.randomUUID() };
@@ -146,7 +151,7 @@ function App() {
       prompt,
       ratio,
       lang,
-      ...(references.length ? { references } : {}),
+      ...(encoded.length ? { references: encoded } : {}),
     });
     resend.current = null;
     setOutcomes((all) => ({
@@ -157,9 +162,16 @@ function App() {
       started,
       ...(Array.isArray(all) ? all : []).filter((j) => j.id !== started.id),
     ]);
-    // The box stays as it is: it holds this very brief.
-    setCurrent(started.id);
-    setOpen((now) => ({ ...now, prompt, goingOn: false }));
+    // The box stays as it is, now with the brief that was sent, unless another was opened meanwhile.
+    setBox((now) => {
+      const { [from]: sent, ...drafts } = now.drafts;
+      if (now.key !== from) return { ...now, drafts };
+      return {
+        ...now,
+        key: started.id,
+        drafts: { ...drafts, ...(sent && { [started.id]: sent }) },
+      };
+    });
   };
   const stop = async (stopped: Job) => {
     setStopping(stopped.id);
@@ -174,13 +186,7 @@ function App() {
     }
   };
   const goOn = (picture: Picture) => {
-    setOpen(({ turn, ratio }) => ({
-      turn: turn + 1,
-      prompt: "",
-      ratio,
-      references: [picture.url],
-      goingOn: true,
-    }));
+    void references.current?.add(picture.url);
     write();
   };
 
@@ -255,19 +261,19 @@ function App() {
 
   const working = typeof outcome === "object" && outcome.working;
   const pictures = typeof outcome === "object" ? outcome.pictures : [];
-  const box = (
+  const messageBox = (
     <div className="flex w-full max-w-3xl shrink-0 flex-col gap-2">
       {unset && <SetupNotice {...unset} />}
       <BriefBox
-        key={open.turn}
-        draft={open}
-        onDraft={(draft) => setOpen((now) => ({ ...now, ...draft }))}
-        references={open.references}
-        original={job && !open.goingOn ? job : null}
-        placeholder={open.goingOn ? S.change : S.placeholder}
+        key={box.turn}
+        ref={references}
+        draft={draft}
+        onChange={change}
+        given={(job?.references ?? []).map(({ name }) => api.referenceUrl(job!, name))}
+        original={job}
         model={ready?.model ?? null}
         takesReferences={ready?.takesReferences !== false}
-        working={working && stopping !== current}
+        working={working && stopping !== box.key}
         onSend={send}
         onStop={() => job && void stop(job)}
         onModel={openModels}
@@ -325,15 +331,22 @@ function App() {
           />
         )}
         {/* One place for both layouts: the box keeps its text, its files and the caret as a brief is sent. */}
-        {box}
+        {messageBox}
         {!job && (
-          <Suggestions className="mb-auto max-w-full flex-wrap justify-center pt-2">
+          // Away while the box holds words of the person's own, which an idea would write over.
+          <Suggestions
+            className={`mb-auto max-w-full flex-wrap justify-center pt-2 ${
+              draft.prompt === "" || S.ideas.some(({ prompt }) => prompt === draft.prompt)
+                ? ""
+                : "invisible"
+            }`}
+          >
             {S.ideas.map(({ name, prompt }) => (
               <Suggestion
                 key={name}
                 suggestion={prompt}
                 onClick={() => {
-                  setOpen((now) => ({ ...now, prompt }));
+                  change({ prompt });
                   write();
                 }}
               >
@@ -347,7 +360,7 @@ function App() {
         <nav aria-label={S.history} className="w-full shrink-0 overflow-y-auto p-3 md:w-64 md:ps-0">
           <Past
             jobs={list}
-            current={current}
+            current={box.key}
             thumbs={thumbs}
             drawing={({ id }) => {
               const known = outcomes[id];
@@ -355,7 +368,7 @@ function App() {
             }}
             onOpen={choose}
             onSeen={(seen) => {
-              if (seen.id === current || thumbs[seen.id] !== undefined) return;
+              if (seen.id === box.key || thumbs[seen.id] !== undefined) return;
               api.readFirstPicture(seen).then(
                 (src) => setThumbs((all) => ({ ...all, [seen.id]: src })),
                 (error: unknown) => console.error(error),
