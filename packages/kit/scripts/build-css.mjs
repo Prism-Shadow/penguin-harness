@@ -188,13 +188,15 @@ async function compilePrebuiltCss() {
 const { candidates, fileCount } = collectCandidates();
 if (!fileCount || !candidates.length) throw new Error("Kit scan found no candidates");
 const layout = await compileLayoutCss(candidates);
+const stale = !existsSync(LAYOUT_OUT_PATH) || readFileSync(LAYOUT_OUT_PATH, "utf8") !== layout;
 if (process.argv.includes("--check")) {
-  if (!existsSync(LAYOUT_OUT_PATH) || readFileSync(LAYOUT_OUT_PATH, "utf8") !== layout) {
+  if (stale) {
     throw new Error(
       "Stale layout.css. Run pnpm --filter @prismshadow/penguin-kit build and commit the result.",
     );
   }
-} else {
+} else if (stale) {
+  // Only then: a build that touches a committed file looks like an edit to whatever watches it.
   writeFileSync(LAYOUT_OUT_PATH, layout);
 }
 mkdirSync(path.dirname(PREBUILT_OUT_PATH), { recursive: true });

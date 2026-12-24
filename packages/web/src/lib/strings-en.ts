@@ -1726,7 +1726,6 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
-    exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
       palette === null
@@ -1797,8 +1796,6 @@ export const en: Strings = {
     removeWorkbench: "Remove workbench",
     /** A full page's command in the palette: the app, then what it does. */
     paletteAction: (app: string, action: string): string => `${app}: ${action}`,
-    /** The full page's way out when it was opened from the App Center. */
-    exitToAppCenter: "Exit full page (back to the App Center)",
   },
   pageWorkspace: {
     restore: "Restore",
