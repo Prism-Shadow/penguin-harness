@@ -10,6 +10,8 @@
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
  * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
  *   not, and the open file that is gone says so. A deleted folder that was open closes.
+ * - When reading it all again fails, the list, its open folders and the file stay as they were, and a
+ *   word under the list says so. They are still there on the next way back, and up to date again.
  * The same when one was at the App Center in between, where the conversation is kept.
  *
  * The page of a tool (/session-tools/workspace), which lists the conversations it opens beside:
@@ -167,7 +169,20 @@ async function arranged(page, name) {
     held?.resolve();
     held = on ? Promise.withResolvers() : null;
   };
-  return { files, other, state, slow };
+  /** Has the server fail at what is asked about the files of the first; answers what ends it. */
+  const failing = async () => {
+    const error = { error: { code: "internal", message: "The server hit an internal error" } };
+    const end = ["GET", "POST"].map((method) =>
+      socket.answer(method, new RegExp(`/sessions/${files}/files`), { status: 500, body: error }),
+    );
+    const at = new RegExp(`/api/sessions/${files}/files`);
+    await page.route(at, (route) => route.fulfill({ status: 500, json: error }));
+    return async () => {
+      for (const stop of end) stop();
+      await page.unroute(at);
+    };
+  };
+  return { files, other, state, slow, failing };
 }
 
 /** Leaves the conversation by `go`, lets `meanwhile` happen, and comes back by the Back button. */
@@ -232,6 +247,34 @@ test("text that is not saved is still in the editor", async ({ page }) => {
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
   // Nothing of the way back stood without it.
   for (const { editing } of await statesOf(page, files)) expect(editing).toBe("my own words\n");
+});
+
+test("a failure to read it all again takes nothing away", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, state, failing } = await arranged(page, "filesfail");
+  const left = await state();
+  const toOther = () => chat(page, other).click();
+  const said = pane(page, files).getByText("Couldn’t refresh.");
+  const back = async () => {
+    await toOther();
+    await page.waitForTimeout(900);
+    await watchPanels(page);
+    await page.goBack();
+  };
+  const mend = await failing();
+  await back();
+  await expect(said).toBeVisible();
+  await page.waitForTimeout(600);
+  const states = await statesOf(page, files);
+  expect(states.map((is) => ({ ...is, said: null }))).toEqual(states.map(() => left));
+  await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
+
+  await mend();
+  await back();
+  await page.waitForTimeout(900);
+  await expect(said).toHaveCount(0);
+  expect((await statesOf(page, files))[0]).toEqual(left);
+  expect(await state()).toEqual(left);
 });
 
 test("what happened to the files meanwhile follows without a word", async ({ page }) => {

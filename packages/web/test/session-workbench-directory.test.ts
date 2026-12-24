@@ -11,6 +11,8 @@
  * - A directory kept off screen and shown again keeps what it showed while it reads anew: without a
  *   word when the answer is quick, with "Loading…" under it when it takes its time.
  * - A row whose terminals or pages were closed since it was read still opens, and says so.
+ * - A read nobody asked for that fails on its way leaves the rows, with a word and Retry under them;
+ *   one the server refuses takes them. Retry that fails says why and leaves them too.
  * - Terminal and Browser with nothing open have the button that opens one: beside the last
  *   conversation, or a new chat when there is none.
  */
@@ -22,6 +24,7 @@ import {
   NothingOpen,
   SessionWorkbenchPage,
 } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { ApiError } from "../src/api/client";
 import { HttpStatusError } from "../src/lib/terminal-http";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -101,6 +104,7 @@ afterEach(async () => {
   await unmountAll();
   vi.useRealTimers();
   vi.resetAllMocks();
+  fixture.reader = "ida";
   setActiveStrings(zh);
 });
 
@@ -413,5 +417,45 @@ it("takes up the search and the rows of the page that was left", async () => {
   await directory("workspace");
   expect(field(en.dock.searchSessions).value).toBe("");
   expect(text()).not.toContain("Boat");
-  fixture.reader = "ida";
+});
+
+it("keeps the rows of the page that was left when reading them again fails", async () => {
+  setActiveStrings(en);
+  fixture.reader = "cleo";
+  const chat = (title: string) => ({ ...fixture.row, sessionId: title, title });
+  let fails: Error | null = null;
+  let there = ["Boat one", "Boat two"].map(chat);
+  fixture.list.mockImplementation(async (_project, _agent, _query, machine) => {
+    if (fails) throw fails;
+    return { sessions: machine === null ? there : [] };
+  });
+  const text = () => document.body.textContent ?? "";
+  const failed = en.common.refreshFailed;
+  await directory("workspace");
+  await waitFor(() => text().includes("Boat two"));
+
+  await unmountAll();
+  fails = new ApiError(500, "internal", "The server hit an internal error");
+  await directory("workspace");
+  await waitForMotion(() => text().includes(failed));
+  expect(text()).toMatch(/Boat one.*Boat two/s);
+  expect(text()).not.toContain("internal error");
+
+  await click(button("Retry"));
+  await waitForMotion(() => text().includes("internal error"));
+  expect(text()).toMatch(/Boat one.*Boat two/s);
+  expect(text()).not.toContain(failed);
+
+  fails = null;
+  there = [chat("Boat one")];
+  await click(button("Retry"));
+  await waitForMotion(() => !text().includes("Boat two"));
+  expect(text()).toContain("Boat one");
+  expect(text()).not.toContain("internal error");
+
+  await unmountAll();
+  fails = new ApiError(403, "forbidden", "Not permitted");
+  await directory("workspace");
+  await waitForMotion(() => text().includes("Not permitted"));
+  await waitForMotion(() => !text().includes("Boat"));
 });

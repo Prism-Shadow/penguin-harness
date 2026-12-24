@@ -47,6 +47,7 @@ import {
   closeSessionResources,
   getSession,
   hasAppCenterDirectory,
+  isPassingFailure,
   isSessionWorkbenchKind,
   isTempWorkspace,
   latestConversation,
@@ -353,6 +354,10 @@ function SessionPicker({
   const refreshResources = useRef<() => void>(() => {});
   /** What stood here is being asked for again, and the answer takes its time. */
   const [rereading, setRereading] = useState(false);
+  /** Nobody asked for the last read, and part of it failed on its way: the rows may be old. */
+  const [stale, setStale] = useState(false);
+  const shown = useRef({ rows, errors });
+  shown.current = { rows, errors };
   /**
    * What was asked for the rows on screen: the same again, on Back or Forward, leaves them there.
    * Null for rows that were there before this page: they answer what it asks first.
@@ -396,7 +401,18 @@ function SessionPicker({
     const before = (answered.current ??= asked);
     const again = asked.every((part, i) => part === before[i]);
     const quiet = again ? setTimeout(() => setRereading(true), QUIET_MS) : undefined;
-    const listErrors: string[] = [];
+    // Rows of an earlier answer to the same question stand where a read fails on its way (`missed`:
+    // which ones it leaves open). The person hears of it as an error when they asked for the read,
+    // or when the page says so already; otherwise a word under the list does.
+    let stands = asked.slice(0, 4).every((part, i) => part === before[i]);
+    let unasked = again;
+    const said = new Set(shown.current.errors);
+    type Problem = { line: string; missed: ((row: Row) => boolean) | null };
+    const problem = (error: unknown, line: string, of: (row: Row) => boolean): Problem => ({
+      line,
+      missed: isPassingFailure(error) ? of : null,
+    });
+    const listProblems: Problem[] = [];
     const hosts = new Map<string | null, string>([[null, S.dock.here]]);
     for (const source of sources)
       if (source.on) hosts.set(source.on.machine.machineId, source.on.machine.label);
@@ -439,7 +455,13 @@ function SessionPicker({
                 if (index === pages - 1) hasLaterSessions = true;
               }
             } catch (error) {
-              listErrors.push(host + " (" + agent.agentId + "): " + apiErrorText(error));
+              listProblems.push(
+                problem(
+                  error,
+                  host + " (" + agent.agentId + "): " + apiErrorText(error),
+                  (row) => row.machineId === machineId && row.session.agentId === agent.agentId,
+                ),
+              );
             }
           }),
         ),
@@ -454,7 +476,7 @@ function SessionPicker({
       clearTimeout(timer);
       reading = true;
       const output: Row[] = [];
-      const problems = [...listErrors];
+      const problems = [...listProblems];
       let hasMore = hasLaterSessions;
       await Promise.all(
         directories.map(async ({ machineId, host, agents, listed, active }) => {
@@ -464,7 +486,8 @@ function SessionPicker({
               counts = await listSessionResourceCounts(resource, from, machineId);
             } catch (error) {
               active.clear();
-              problems.push(host + ": " + apiErrorText(error));
+              const line = host + ": " + apiErrorText(error);
+              problems.push(problem(error, line, (row) => row.machineId === machineId));
             }
           if (!current) return;
           // Off-page owners (including historical subagents) come from the complete
@@ -491,7 +514,14 @@ function SessionPicker({
                     )
                       active.set(id, session);
                   } catch (error) {
-                    problems.push(host + ": " + apiErrorText(error));
+                    const line = host + ": " + apiErrorText(error);
+                    problems.push(
+                      problem(
+                        error,
+                        line,
+                        (row) => row.machineId === machineId && row.session.sessionId === id,
+                      ),
+                    );
                   }
                 }),
               );
@@ -519,6 +549,13 @@ function SessionPicker({
       );
       reading = false;
       if (!current) return;
+      const missed = stands ? problems.flatMap((p) => p.missed ?? []) : [];
+      const read = new Set(output.map(idOf));
+      for (const row of shown.current.rows)
+        if (!read.has(idOf(row)) && missed.some((of) => of(row))) output.push(row);
+      const quietly = (p: Problem) => stands && unasked && p.missed !== null && !said.has(p.line);
+      const errors = problems.filter((p) => !quietly(p)).map((p) => p.line);
+      for (const line of errors) said.add(line);
       setRows(
         output.sort(
           (a, b) =>
@@ -527,8 +564,10 @@ function SessionPicker({
             idOf(a).localeCompare(idOf(b)),
         ),
       );
-      setErrors(problems);
-      setMore(hasMore);
+      setErrors(errors);
+      setStale(problems.some(quietly));
+      setMore((was) => hasMore || (missed.length > 0 && was));
+      stands = unasked = true;
       setLoading(false);
       clearTimeout(quiet);
       setRereading(false);
@@ -561,7 +600,8 @@ function SessionPicker({
         }
         await readCounts();
       },
-      needle ? 150 : 0,
+      // A pause in the typing; what is only read again, nobody is typing.
+      needle && !again ? 150 : 0,
     );
     return () => {
       current = false;
@@ -818,6 +858,17 @@ function SessionPicker({
         >
           <Spinner aria-hidden />
           {S.common.loading}
+        </p>
+      )}
+      {stale && !loading && !rereading && (
+        <p
+          role="status"
+          className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
+        >
+          {S.common.refreshFailed}
+          <Button variant="outline" size="sm" onClick={() => setRefresh((n) => n + 1)}>
+            {S.common.retry}
+          </Button>
         </p>
       )}
       <AlertDialog

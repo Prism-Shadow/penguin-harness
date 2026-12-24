@@ -127,6 +127,7 @@ import type {
 import {
   ApiError,
   apiErrorText,
+  isPassingFailure,
   copyAndSay,
   filesApi,
   filesScopeKey,
@@ -645,6 +646,8 @@ export function WorkspaceBrowser({
   });
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
+  /** Nobody asked for the last read, and it failed: what an earlier one put here still stands. */
+  const [rereadFailed, setRereadFailed] = useState(false);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
   const [currentDir, setCurrentDir] = useState(() =>
     openRequest?.path
@@ -701,6 +704,8 @@ export function WorkspaceBrowser({
   const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
+  /** The query whose hits stand in the tree. */
+  const hitsFor = useRef(restored?.hits ? restored.query.trim() : null);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(() => {
     const text = restored?.text ?? null;
@@ -850,6 +855,7 @@ export function WorkspaceBrowser({
     setExpanded(new Set());
     setLoadingDirs(new Set());
     setRootError(null);
+    setRereadFailed(false);
     setCurrentDir("");
     setSelectedPath(null);
     setRichView("rendered");
@@ -919,7 +925,10 @@ export function WorkspaceBrowser({
       opts?: {
         dedupe?: boolean;
         prefetchToken?: object | null;
-        /** Nobody asked for it: a listing on screen stands meanwhile, a folder gone just closes. */
+        /**
+         * Nobody asked for it: a listing on screen stands meanwhile, and also when the read fails
+         * on its way. A folder that is gone just closes.
+         */
         quiet?: boolean;
       },
     ): Promise<boolean> => {
@@ -956,6 +965,10 @@ export function WorkspaceBrowser({
           // it is back.
           if (reachRef.current.caught(err)) return false;
           reachRef.current.answered();
+          if (opts?.quiet === true && listingsRef.current.has(dir) && isPassingFailure(err)) {
+            setRereadFailed(true);
+            return false;
+          }
           const text = err instanceof ApiError ? apiErrorText(err) : S.files.loadFailed;
           if (dir === "") {
             setRootError(failureNode(err, { text, ...privacyRef.current }));
@@ -1002,6 +1015,7 @@ export function WorkspaceBrowser({
         clearTimeout(slow);
         setRereading(false);
       };
+      setRereadFailed(false);
       const dirs = new Set(["", ...expandedRef.current]);
       void Promise.all([...dirs].map((dir) => loadDir(dir, { ...opts, quiet: true }))).then(over);
       return over;
@@ -1012,6 +1026,7 @@ export function WorkspaceBrowser({
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
   const refreshAll = useCallback(() => {
+    setRereadFailed(false);
     void loadDir("");
     for (const dir of expandedRef.current) {
       if (dir !== "" && listingsRef.current.has(dir)) void loadDir(dir);
@@ -1818,6 +1833,7 @@ export function WorkspaceBrowser({
     const needle = query.trim();
     if (needle === "") {
       searchSeq.current += 1;
+      hitsFor.current = null;
       setSearchResult(null);
       setSearchError(null);
       return;
@@ -1829,11 +1845,18 @@ export function WorkspaceBrowser({
         .then((res) => {
           if (searchSeq.current !== run) return;
           reachRef.current.answered();
+          hitsFor.current = needle;
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
+          // The same search sent again, as on the way back: its hits stand as the listings do.
+          if (hitsFor.current === needle && isPassingFailure(e)) {
+            if (!reachRef.current.caught(e)) setRereadFailed(true);
+            return;
+          }
+          hitsFor.current = null;
           setSearchResult(null);
           // Out of reach, the search waits with the rest and is sent again once it is back.
           if (reachRef.current.caught(e)) {
@@ -2525,7 +2548,9 @@ export function WorkspaceBrowser({
             ? S.files.searchTruncated(searchResult.hits.length)
             : rereading
               ? S.common.loading
-              : null
+              : rereadFailed
+                ? S.common.refreshFailed
+                : null
         }
         empty={rows.length === 0}
         wrapBody={(body) => (
