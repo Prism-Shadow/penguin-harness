@@ -341,7 +341,7 @@ export const SANDBOX_GROUP = "sandbox";
           writableTemp: {
             type: "boolean",
             advanced: true,
-            title: "Temporary directory writable",
+            title: "Temporary folder writable",
             titleZh: "临时文件夹可写",
             description:
               "Confined commands, hook scripts and file tools may write the system temp directory, in either mode. Shells and most tools need one to start; off keeps it read-only too. Off needs a backend that can close it — sandbox-dsh cannot — and is greyed out where the backends in use cannot.",
