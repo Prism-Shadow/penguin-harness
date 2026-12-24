@@ -28,35 +28,32 @@
         "<span"
       ]
     },
+    "library/setting/src/web/font-dialog.tsx raw-control": {
+      "a line of the listbox above.": ["role=\"option\""],
+      "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
+    },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [
+        "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
         "about: page(InfoIcon, Line.InfoIcon, \"#64748B\"),",
         "account: page(UserIcon, Line.UserIcon, \"#0EA5E9\"),",
-        "activity: page(ActivityIcon, Line.ActivityIcon, \"#EF4444\"),",
         "agentApi: page(CodeIcon, Line.CodeIcon, \"#8B5CF6\"),",
         "appWindow: page(AppWindowIcon, Line.AppWindowIcon, \"#6366F1\"),",
         "appearance: page(PaletteIcon, Line.PaletteIcon, \"#EC4899\"),",
         "archived: page(ArchiveIcon, Line.ArchiveIcon, \"#F59E0B\"),",
         "backup: page(DatabaseIcon, Line.DatabaseIcon, \"#3B82F6\"),",
-        "bot: page(BotIcon, Line.BotIcon, \"#8B5CF6\"),",
         "broom: page(BroomIcon, Line.BroomSparklesIcon, \"#14B8A6\"),",
-        "chart: page(ChartBarIcon, Line.ChartBarIcon, \"#3B82F6\"),",
-        "checklist: page(ListChecksIcon, Line.ListChecksIcon, \"#22C55E\"),",
         "company: page(BuildingIcon, Line.BuildingIcon, \"#0EA5E9\"),",
         "conversations: page(ArchiveIcon, Line.ArchiveIcon, \"#F97316\"),",
         "defaults: page(SlidersIcon, Line.SlidersIcon, \"#6366F1\"),",
         "developer: page(CodeIcon, Line.CodeIcon, \"#06B6D4\"),",
         "device: page(LaptopIcon, Line.LaptopIcon, \"#64748B\"),",
-        "flask: page(FlaskIcon, Line.FlaskIcon, \"#14B8A6\"),",
         "gear: page(SettingsIcon, Line.SettingsIcon, \"#64748B\"),",
         "general: page(SettingsIcon, Line.SettingsIcon, \"#64748B\"),",
-        "gitBranch: page(GitBranchIcon, Line.GitBranchIcon, \"#F97316\"),",
         "globe: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
         "hardDrive: page(HardDriveIcon, Line.HardDriveIcon, \"#64748B\"),",
         "history: page(HistoryIcon, Line.HistoryIcon, \"#6366F1\"),",
-        "image: page(ImageIcon, Line.ImageIcon, \"#EC4899\"),",
         "keyboard: page(KeyboardIcon, Line.KeyboardIcon, \"#6366F1\"),",
-        "lifebuoy: page(LifebuoyIcon, Line.LifebuoyIcon, \"#EF4444\"),",
         "members: page(UsersIcon, Line.UsersIcon, \"#8B5CF6\"),",
         "messages: page(MessagesSquareIcon, Line.MessagesSquareIcon, \"#0EA5E9\"),",
         "moduleRequests: page(HandIcon, Line.HandIcon, \"#F97316\"),",
@@ -66,17 +63,13 @@
         "plug: page(PlugIcon, Line.PlugIcon, \"#22C55E\"),",
         "pluginSources: page(PackageIcon, Line.PackageIcon, \"#F59E0B\"),",
         "plugins: page(PuzzleIcon, Line.PuzzleIcon, \"#F59E0B\"),",
-        "pointer: page(MousePointerClickIcon, Line.MousePointerClickIcon, \"#3B82F6\"),",
         "profile: page(UserRoundIcon, Line.UserRoundIcon, \"#3B82F6\"),",
         "proxy: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
         "puzzle: page(PuzzleIcon, Line.PuzzleIcon, \"#F59E0B\"),",
         "resourceLimits: page(TerminalIcon, Line.TerminalIcon, \"#64748B\"),",
-        "route: page(RouteIcon, Line.RouteIcon, \"#6366F1\"),",
         "sandbox: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
         "security: page(ShieldCheckIcon, Line.ShieldCheckIcon, \"#22C55E\"),",
         "shortcuts: page(KeyboardIcon, Line.KeyboardIcon, \"#6366F1\"),",
-        "slides: page(PresentationIcon, Line.PresentationIcon, \"#F97316\"),",
-        "target: page(TargetIcon, Line.TargetIcon, \"#EF4444\"),",
         "uploads: page(CloudUploadIcon, Line.CloudUploadIcon, \"#3B82F6\"),",
         "usage: page(GaugeIcon, Line.GaugeIcon, \"#0EA5E9\"),",
         "users: page(UsersIcon, Line.UsersIcon, \"#8B5CF6\"),"
@@ -190,6 +183,9 @@
       "the slate of the destinations above, for a name without a drawing": [
         "const FALLBACK: Destination = { icon: AppWindowIcon, color: \"#64748B\" };"
       ]
+    },
+    "packages/web/src/window-chrome.css fixed-color": {
+      "no colour anyone sees, only something to draw": ["background: rgb(128 128 128 / 0.001);"]
     },
     "plugins/browser-automation/src/web/browser.css fixed-color": {
       "a site's icon is drawn for white, whatever the theme": ["background-color: #ffffff;"],

@@ -101,6 +101,7 @@ import {
   PenLineIcon,
   PlusIcon,
   RefreshCwIcon,
+  TriangleAlertIcon,
   WrapTextIcon,
 } from "lucide-react";
 import {
@@ -213,6 +214,7 @@ import {
 } from "./files/file-menus";
 import {
   FilesAction,
+  FilesActionGroup,
   FilesMenuAction,
   FilesPanes,
   FilesPath,
@@ -655,7 +657,7 @@ export function WorkspaceBrowser({
       mountPaintWaitersRef.current.push(resolve);
     });
   }, []);
-  const [scrollTo, setScrollTo] = useState<{ path: string } | null>(null);
+  const [scrollTo, setScrollTo] = useState<{ path: string; focus?: string } | null>(null);
   /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
   const [query, setQuery] = useState("");
   /**
@@ -1037,9 +1039,7 @@ export function WorkspaceBrowser({
         // about the type is sniffed: text opens as text, anything else stays a download.
         const url = files.fileUrl(filePath);
         const sniff = kind === "unknown";
-        const prefetched = !refresh
-          ? takePrefetchedTextPreview(url, sniff, prefetchToken)
-          : null;
+        const prefetched = !refresh ? takePrefetchedTextPreview(url, sniff, prefetchToken) : null;
         const result = await (prefetched ?? fetchTextPreview(url, sniff));
         if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
         reachRef.current.answered();
@@ -1053,8 +1053,7 @@ export function WorkspaceBrowser({
         // reader can still switch to the rendered view, which makes it their informed choice.
         // Publish both `richView` and `preview` inside the same transition so the previous preview
         // never flashes in source mode.
-        const forceSource =
-          !preserveRichView && kind === "md" && content.length > MD_RENDER_LIMIT;
+        const forceSource = !preserveRichView && kind === "md" && content.length > MD_RENDER_LIMIT;
         if (nonce === previewSeq && scopeKeyRef.current === key) {
           const nextPreview: Preview = {
             path: filePath,
@@ -1301,7 +1300,7 @@ export function WorkspaceBrowser({
       unsavedDrafts.set(draftKey(scopeKey, next), text);
     }
     refreshAll();
-    void locate(selectedNext ?? to);
+    void locate(selectedNext ?? to, null, to);
   };
 
   const applyRename = async (): Promise<void> => {
@@ -1352,7 +1351,7 @@ export function WorkspaceBrowser({
    * listing predates it — then scrolls the row into view.
    */
   const locate = useCallback(
-    async (path: string, prefetchToken?: object | null) => {
+    async (path: string, prefetchToken?: object | null, focus?: string) => {
       setExpanded((s) => {
         const next = expandTo(s, path);
         return next.size === s.size ? s : next;
@@ -1365,7 +1364,7 @@ export function WorkspaceBrowser({
             : Promise.resolve(true),
         ),
       );
-      if (scopeKeyRef.current === scopeKey) setScrollTo({ path });
+      if (scopeKeyRef.current === scopeKey) setScrollTo({ path, focus });
     },
     [loadDir, scopeKey],
   );
@@ -1594,8 +1593,7 @@ export function WorkspaceBrowser({
     if (pending !== null) pending.place = null;
     kept.current = keepReadingPlace(box, {
       at: saved?.path === preview.path ? saved.at : null,
-      onRest: (previewPlace) =>
-        writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
+      onRest: (previewPlace) => writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
     });
   };
   useLayoutEffect(keepPlace);
@@ -2243,8 +2241,7 @@ export function WorkspaceBrowser({
    * collapse into a single "…" ahead of it.
    */
   const crumbTarget = selectedPath ?? currentDir;
-  const crumbSegments =
-    crumbTarget === "" ? [rootLabel] : [rootLabel, ...crumbTarget.split("/")];
+  const crumbSegments = crumbTarget === "" ? [rootLabel] : [rootLabel, ...crumbTarget.split("/")];
   const crumbPath = crumbTarget === "" ? rootLabel : `${rootLabel}/${crumbTarget}`;
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
@@ -2366,7 +2363,9 @@ export function WorkspaceBrowser({
         loading={rootError === null && rootListing === undefined}
         pending={filter !== "" && searchResult === null ? S.files.searching : null}
         note={
-          searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
+          searchResult?.truncated === true
+            ? S.files.searchTruncated(searchResult.hits.length)
+            : null
         }
         empty={rows.length === 0}
         wrapBody={(body) => (
@@ -2463,25 +2462,25 @@ export function WorkspaceBrowser({
    * the switch or the actions every view shares.
    */
   const textActions = preview !== null && (
-      <>
-        {/* Soft wrap is a property of the surface under the bar, and the editor lays its
+    <>
+      {/* Soft wrap is a property of the surface under the bar, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
             the only place the editor can reach it from. */}
-        {wrapToggle}
-        {/* Copy the draft while editing, otherwise the text in the preview. */}
-        {copyableText !== undefined && (
-          <>
-            <FilesAction label={S.chat.copyCode} onClick={() => void copyText(copyableText)}>
-              {copied ? <CheckIcon /> : <CopyIcon />}
-            </FilesAction>
-            {/* Sibling, not a child: the button's accessible name stays the label, and the
+      {wrapToggle}
+      {/* Copy the draft while editing, otherwise the text in the preview. */}
+      {copyableText !== undefined && (
+        <>
+          <FilesAction label={S.chat.copyCode} onClick={() => void copyText(copyableText)}>
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </FilesAction>
+          {/* Sibling, not a child: the button's accessible name stays the label, and the
                 glyph swap is silent without this region. */}
-            <span role="status" className="sr-only">
-              {copied ? S.common.copied : ""}
-            </span>
-          </>
-        )}
-        {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
+          <span role="status" className="sr-only">
+            {copied ? S.common.copied : ""}
+          </span>
+        </>
+      )}
+      {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
             keep a handle back to this window, which is the whole point of serving it from a
             separate origin.
 
@@ -2489,20 +2488,20 @@ export function WorkspaceBrowser({
             the name rather than riding a ⚠ beside it: the name is all an icon-only control
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
-        {htmlFile && (
-          <FilesAction
-            label={openInNewTabLabel}
-            className={previewIsolated ? undefined : "text-warning hover:text-warning"}
-            nativeButton={false}
-            render={
-              <a href={files.previewUrl(preview.path)} target="_blank" rel="noopener noreferrer" />
-            }
-          >
-            <ExternalLinkIcon />
-          </FilesAction>
-        )}
-      </>
-    );
+      {htmlFile && (
+        <FilesAction
+          label={openInNewTabLabel}
+          className={previewIsolated ? undefined : "text-warning hover:text-warning"}
+          nativeButton={false}
+          render={
+            <a href={files.previewUrl(preview.path)} target="_blank" rel="noopener noreferrer" />
+          }
+        >
+          <ExternalLinkIcon />
+        </FilesAction>
+      )}
+    </>
+  );
 
   /**
    * The rendered Markdown view's adapters, rebuilt only for another file or another read of it:
@@ -2692,45 +2691,53 @@ export function WorkspaceBrowser({
    * comes and goes with the view: the draft's state in words and its two answers, wrap, copy, the
    * outline, the page in a new tab.
    */
-  const fileRowActions =
-    preview !== null &&
-    preview.path === selectedPath && (
-      <>
-        {editingShown && (editor?.changedOnDisk === true || dirty) && (
-          // The draft's state in words, a clear step (gap-3) away from the controls after it.
-          <span className="me-2 flex shrink-0 items-center gap-3">
-            {editor?.changedOnDisk === true && (
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span tabIndex={0} className="shrink-0 text-xs text-warning" />}
-                >
-                  {S.files.changedOnDisk}
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
-              </Tooltip>
-            )}
-            {dirty && <span className="shrink-0 text-xs text-warning">{S.files.unsaved}</span>}
-          </span>
-        )}
-        {textActions}
-        {/* The Markdown reader's outline, while a rendered file has one folded away. */}
-        <ReaderOutline reader={reader} />
-        {editingShown && (
-          <>
-            {/* The draft's two answers in words, at the row's own control height: drop what was
+  const fileRowActions = preview !== null && preview.path === selectedPath && (
+    <>
+      {editingShown && (editor?.changedOnDisk === true || dirty) && (
+        // The draft's state in words, a clear step (gap-3) away from the controls after it.
+        <span className="me-2 flex shrink-0 items-center gap-3">
+          {editor?.changedOnDisk === true && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span
+                    tabIndex={0}
+                    className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+                  />
+                }
+              >
+                <TriangleAlertIcon aria-hidden className="size-3.5 text-warning" />
+                {S.files.changedOnDisk}
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
+            </Tooltip>
+          )}
+          {dirty && (
+            <span className="shrink-0 text-xs text-muted-foreground">{S.files.unsaved}</span>
+          )}
+        </span>
+      )}
+      {textActions}
+      {/* The Markdown reader's outline, while a rendered file has one folded away. */}
+      <ReaderOutline reader={reader} />
+      {editingShown && (
+        <>
+          {/* The draft's two answers in words, at the row's own control height: drop what was
                 typed, or keep it. The save shortcut saves and stays; this button leaves. */}
-            <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
-              {S.files.discardChanges}
-            </Button>
-            <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
-              {saving && <Spinner />}
-              {S.files.saveAndClose}
-            </Button>
-          </>
-        )}
-        {richToggle}
-        {editButton}
-        {preview.kind !== "gone" && (
+          <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
+            {S.files.discardChanges}
+          </Button>
+          <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
+            {saving && <Spinner />}
+            {S.files.saveAndClose}
+          </Button>
+        </>
+      )}
+      {richToggle}
+      {/* Where a narrow bar has no room for them all, these take the next line together. */}
+      {preview.kind !== "gone" && (
+        <FilesActionGroup className={editingShown && !isShellWindow ? reservedSlot : undefined}>
+          {editButton}
           <FilesAction
             label={S.files.download}
             onClick={() => downloadFile(preview.path)}
@@ -2740,20 +2747,21 @@ export function WorkspaceBrowser({
           >
             <DownloadIcon />
           </FilesAction>
-        )}
-        {isShellWindow && preview.kind !== "gone" && (
-          <FilesAction
-            label={S.files.revealInFolder}
-            onClick={() => void revealInFolder(preview.path)}
-          >
-            <FolderOpenIcon />
-          </FilesAction>
-        )}
-        {preview.kind === "md" && (
-          <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
-        )}
-      </>
-    );
+          {isShellWindow && (
+            <FilesAction
+              label={S.files.revealInFolder}
+              onClick={() => void revealInFolder(preview.path)}
+            >
+              <FolderOpenIcon />
+            </FilesAction>
+          )}
+          {preview.kind === "md" && (
+            <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+          )}
+        </FilesActionGroup>
+      )}
+    </>
+  );
 
   /** The preview on screen: the loaded file, once it is the one the tree has selected. */
   const shown = preview !== null && preview.path === selectedPath ? preview : null;

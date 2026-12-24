@@ -6,11 +6,9 @@ import type * as React from "react"
  */
 type MenuSelectHandler = (event: Event) => void
 
-/**
- * Base UI menu items activate through `onClick`; their props extend native ones, where `onSelect`
- * is the DOM text-selection event and would never fire. The kit's menu items take Radix's
- * `onSelect` and run it from the click instead.
- */
+// Base UI menu items activate through `onClick`; their props extend native ones, where `onSelect`
+// is the DOM text-selection event and would never fire. The kit's menu items take Radix's
+// `onSelect` and run it from the click instead.
 function selectToClick<E extends React.MouseEvent<HTMLDivElement>>(
   onSelect: MenuSelectHandler | undefined,
   onClick: ((event: E) => void) | undefined

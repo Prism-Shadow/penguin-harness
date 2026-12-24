@@ -5,6 +5,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -14,9 +15,13 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const SheetRoot = staysWithPage(SheetPrimitive.Root)
+const SheetPopup = popupOfPage(SheetPrimitive.Popup)
+const PagePortal = portalOfPage(SheetPrimitive.Portal)
+
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <SheetPrimitive.Root data-slot="sheet" {...props} open={open} />
+  return <SheetRoot data-slot="sheet" {...props} open={open} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
@@ -28,7 +33,7 @@ function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
 }
 
 function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
+  return <PagePortal data-slot="sheet-portal" {...props} />
 }
 
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
@@ -57,22 +62,23 @@ function SheetContent(
   const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, modalStackRef)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />
-      <SheetPrimitive.Popup
+      <SheetPopup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
         render={render}
         finalFocus={finalFocus}
         data-side={side}
         className={cn(
-          "pk-sheet-content",
+          "pk-sheet-content outline-none",
           className
         )}
         {...props}
@@ -93,7 +99,7 @@ function SheetContent(
             <span className="sr-only">{t.close}</span>
           </SheetPrimitive.Close>
         )}
-      </SheetPrimitive.Popup>
+      </SheetPopup>
     </SheetPortal>
   )
 }
@@ -110,8 +116,8 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 /**
  * The part of a sheet that scrolls: put everything between SheetHeader and SheetFooter in it, and
- * the header and the footer stay where they are while this scrolls between them. It fades the edge
- * it can scroll toward, and while it overflows it is a tab stop, so the keyboard can scroll it.
+ * the header and the footer stay where they are while this scrolls between them. A hairline
+ * marks an edge that hides content, and while it overflows it is a tab stop for the keyboard.
  */
 function SheetBody(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps

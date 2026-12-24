@@ -358,6 +358,8 @@ export interface SteerRequest {
   noLooserThan?: ShownPermission;
   /** Names the message, as TaskCreateRequest.messageKey. */
   messageKey?: string;
+  /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
+  audio?: string[];
 }
 
 /**
@@ -389,6 +391,8 @@ export interface RecalledMessageResponse {
   text: string;
   /** The images as submitted (`data:` / http(s) URLs). */
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   /** The file attachments, re-encoded as base64 data URLs (the shape the composer submits them in). */
   files: { fileName: string; dataUrl: string }[];
 }

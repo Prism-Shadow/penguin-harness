@@ -124,8 +124,9 @@ describe("a cancel frame for a one-shot call", () => {
 
   it("carries out a write cancelled before its turn, and answers nothing", async () => {
     const ws = new StandInSocket();
-    const answered = Promise.withResolvers<Response>();
-    const route = vi.fn(async (_request: Request) => answered.promise);
+    let answer!: (response: Response) => void;
+    const answered = new Promise<Response>((resolve) => (answer = resolve));
+    const route = vi.fn(async (_request: Request) => answered);
     serveApiSocket(ws as unknown as WebSocket, {
       sessionIsLive: () => true,
       fetch: route,
@@ -139,7 +140,7 @@ describe("a cancel frame for a one-shot call", () => {
     ws.frame({ id: 1, cancel: true });
     await vi.waitFor(() => expect(route).toHaveBeenCalledTimes(1));
     expect(route.mock.calls[0]![0].signal.aborted).toBe(false);
-    answered.resolve(Response.json({}));
+    answer(Response.json({}));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(ws.sent).toEqual([]);
   });

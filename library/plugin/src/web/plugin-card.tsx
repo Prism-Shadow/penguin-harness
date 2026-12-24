@@ -74,10 +74,11 @@ import {
 import {
   AppWindowIcon,
   DownloadIcon,
+  HandIcon,
+  MinusIcon,
   PenLineIcon,
   RotateCwIcon,
   SendIcon,
-  ServerIcon,
   Trash2Icon,
   WandSparklesIcon,
 } from "lucide-react";
@@ -226,8 +227,8 @@ function HintButton({
  * One of a card's controls, or of its detail's hero and footer: a small button with a glyph and
  * its word. On a card the word shows once the card is wide (`words="wide"`), the glyph alone
  * before that, the word then its tooltip and in its accessible name; `words="always"` shows it at
- * every width. A `hint` says what the word does not. `busy` swaps the glyph for the spinner and
- * holds the button (`aria-busy`).
+ * every width. A `hint` says what the word does not. `busy` swaps the glyph for the spinner
+ * (`aria-busy`); the button still presses, since the install it speaks of can be watched.
  */
 function CardAction({
   glyph: Icon,
@@ -260,7 +261,7 @@ function CardAction({
       aria-label={name ?? label}
       hint={hint ?? (words === "wide" ? label : undefined)}
       {...(busy ? { "aria-busy": true } : {})}
-      disabled={disabled === true || busy}
+      disabled={disabled}
       {...rest}
     >
       {busy ? <Spinner /> : <Icon />}
@@ -531,6 +532,9 @@ export function PluginCard(props: PluginCardProps) {
   const [guideExited, setGuideExited] = useState(true);
   if (installOpen && guideExited) setGuideExited(false);
   const guideMounted = installOpen || guideRunning || !guideExited;
+  // From the server's first step to the Agent's last: an Agent can hold the plugin before its app
+  // is ready, so nothing offers Open until the run is over.
+  const installing = props.busy || guideRunning;
   const closeInstall = () => setInstallOpen(false);
   // Agents pending an update confirmation (null = none): an update is an overwriting reinstall,
   // so it is confirmed against the list of parts it rewrites before it runs.
@@ -873,19 +877,23 @@ export function PluginCard(props: PluginCardProps) {
     const openChat = props.onOpenChat;
     return { hint: S.plugins.market.openChatWith(name), run: () => openChat(plugin, target) };
   };
-  const opener = openAction(openKey());
-
-  function manageLabel(): string {
-    if (serverStep === "ask") return S.plugins.installModel.askAdmin;
-    if (serverStep === "enable") {
-      return shippedHybrid ? S.skills.install : S.plugins.installModel.enableModule;
-    }
-    // Another Agent is always one more: the detail's 「已安装到」 lists the Agents that have it.
-    if (agentContent) return S.plugins.installModel.installAgent;
-    return serverStep === "done"
-      ? S.plugins.marketServerInstalled
-      : S.plugins.installModel.installServer;
-  }
+  const opener = installing ? null : openAction(openKey());
+  /** Where a running install stands, in the words of a one-line control. */
+  const stepNow = installStepWords(
+    props.busy ? props.progress : null,
+    props.busy ? props.stage : null,
+    true,
+  );
+  /**
+   * What the install control says: Install, the word its row in the market has. Once an Agent
+   * has the plugin, it says that this is for one more.
+   */
+  const installWords =
+    serverStep === "ask"
+      ? S.plugins.installModel.askAdmin
+      : serverStep === "done" && (usage?.usedBy.length ?? 0) > 0
+        ? S.plugins.installModel.installAgent
+        : S.skills.install;
 
   const confirmUpdate = async () => {
     if (pendingUpdate === null || plugin === undefined) return;
@@ -951,20 +959,32 @@ export function PluginCard(props: PluginCardProps) {
       }
       return out;
     }
-    // The one install control: the flow, on the server's step while the plugin is not there. A
-    // member's, for a plugin of server modules alone, is held, saying why.
-    const installWords = manageLabel();
+    // The one install control: the flow, on the server's step while the plugin is not there; while
+    // it installs, its step, and a press brings the guide back. A member's, for a plugin of server
+    // modules alone, is held, saying why. One that is there with nothing for an Agent has nothing
+    // left to install: its status stands in the control's place.
     const held = !agentContent && serverStep === "held";
-    const manage = (
+    const manage = installing ? (
+      <CardAction
+        key="manage"
+        glyph={INSTALL_ICON}
+        label={stepNow}
+        name={`${stepNow} · ${row.name}`}
+        // The step is said in words at every width: a spinner alone says nothing.
+        words="always"
+        busy
+        onClick={() => setInstallOpen(true)}
+      />
+    ) : !agentContent && serverStep === "done" ? (
+      <PluginStatusMark key="manage" status={status} hint={hint} />
+    ) : (
       <CardAction
         key="manage"
         {...(where === "hero" && opener === null ? { variant: "primary" as const } : {})}
-        glyph={INSTALL_ICON}
-        label={props.busy ? installStepWords(props.progress, props.stage, true) : installWords}
+        glyph={serverStep === "ask" ? HandIcon : INSTALL_ICON}
+        label={installWords}
         name={`${installWords} ${row.name}`}
-        // Under way, the step is said in words at every width: a spinner alone says nothing.
-        words={props.busy ? "always" : words}
-        busy={props.busy}
+        words={words}
         disabled={props.blocked || held || incompatibleHeld}
         {...(held
           ? { hint: S.plugins.installModel.adminOnly }
@@ -992,13 +1012,17 @@ export function PluginCard(props: PluginCardProps) {
     }
     if (plugin !== undefined && behind.length > 0) {
       // Light (secondary): an update nudge, not the card's primary action.
+      const label =
+        where === "hero"
+          ? S.plugins.updateOnAgents(behind.length)
+          : S.plugins.updateOutdated(behind.length);
       out.push(
         <CardAction
           key="update"
           variant="secondary"
           glyph={RotateCwIcon}
-          label={S.plugins.updateOutdated(behind.length)}
-          name={`${S.plugins.updateOutdated(behind.length)} ${plugin.name}`}
+          label={label}
+          name={`${label} ${plugin.name}`}
           words={words}
           onClick={() => setPendingUpdate(behind)}
         />,
@@ -1022,8 +1046,8 @@ export function PluginCard(props: PluginCardProps) {
     // In the hero it leads unless "Open" does.
     if (where === "card" || opener !== null) out.push(manage);
     const mod = row.module;
-    // What changes the server itself is the detail's, an admin's: the package update, a shipped
-    // module's enable and disable for this Project, and the uninstall from the server.
+    // What changes the server itself is the detail's, an admin's: the package update, and the
+    // removal, which says what it reaches. A module the build ships leaves this Project alone.
     if (where === "hero" && mod !== undefined && props.isAdmin) {
       const localInstall = props.showPackageUpdates ? mod.entry?.localInstall : undefined;
       const update = localInstall ? packageUpdate(mod.entry) : null;
@@ -1037,8 +1061,7 @@ export function PluginCard(props: PluginCardProps) {
             label={label}
             name={`${label} ${row.name}`}
             words={words}
-            busy={props.busy}
-            disabled={props.blocked}
+            disabled={props.busy || props.blocked}
             onClick={() => props.onModuleApply(true, update.to)}
           />,
         );
@@ -1046,18 +1069,17 @@ export function PluginCard(props: PluginCardProps) {
       if (builtIn && mod.state !== "none") {
         // A removal another Project still needs says why it cannot run, as its marked hint.
         const blockedWhy = mod.removeBlocked;
-        const label = S.plugins.installModel.disableModule;
+        const label = S.plugins.uninstallRun.fromProject;
         out.push(
           <CardAction
             key="module-remove"
-            glyph={ServerIcon}
+            glyph={MinusIcon}
             label={label}
-            name={`${label} ${row.name}`}
+            name={`${label} · ${row.name}`}
             {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
             words={words}
-            busy={props.busy}
             aria-describedby={mod.shared === true ? `${sharedId}-tag ${sharedId}-hint` : undefined}
-            disabled={props.blocked || blockedWhy !== undefined}
+            disabled={props.busy || props.blocked || blockedWhy !== undefined}
             onClick={() => props.onModuleApply(false)}
           />,
         );
@@ -1072,13 +1094,13 @@ export function PluginCard(props: PluginCardProps) {
       !builtIn &&
       props.onServerUninstall !== undefined
     ) {
-      const label = S.plugins.installModel.uninstallServer;
+      const label = S.plugins.uninstallRun.fromServer;
       out.push(
         <CardAction
           key="server-uninstall"
           glyph={Trash2Icon}
           label={label}
-          name={`${label} ${row.name}`}
+          name={`${label} · ${row.name}`}
           words={words}
           disabled={props.busy || props.blocked}
           onClick={props.onServerUninstall}
@@ -1163,6 +1185,13 @@ export function PluginCard(props: PluginCardProps) {
    */
   const installCount = props.pending === true ? 0 : (usage?.usedBy.length ?? 0);
   const serverInstalled = row.module?.state === "active" || row.module?.state === "pending";
+  /** Whether that badge is the number of Agents: nothing else in the row repeats it then. */
+  const badgeCounts =
+    status !== "incompatible" &&
+    status !== "not-here" &&
+    plugin !== undefined &&
+    agentInstallable(plugin) &&
+    installCount > 0;
   const stateBadge: PluginStateBadge | null =
     props.pending === true
       ? null
@@ -1170,7 +1199,7 @@ export function PluginCard(props: PluginCardProps) {
         ? { label: S.plugins.status.incompatible, tone: "warning", hint: note ?? hint }
         : status === "not-here"
           ? { label: S.plugins.status["not-here"], tone: "secondary", hint }
-          : plugin !== undefined && agentInstallable(plugin) && installCount > 0
+          : badgeCounts
             ? { label: S.plugins.marketAgentInstalls(installCount), tone: "secondary" }
             : serverInstalled
               ? { label: S.plugins.marketServerInstalled, tone: "secondary" }
@@ -1486,7 +1515,7 @@ export function PluginCard(props: PluginCardProps) {
             title={title}
             icon={<PluginTile row={row} art={props.art ?? null} size={FLOW_ICON_PX} />}
             iconSize={FLOW_ICON_PX}
-            confirmLabel={S.skills.uninstall}
+            scope={libraryAllowed && alsoLibrary ? "server" : "agent"}
             plan={() => uninstallSteps(pendingUninstall, plugin)}
             onClose={() => {
               setPendingUninstall(null);
@@ -1567,7 +1596,7 @@ export function PluginCard(props: PluginCardProps) {
     const memberHeld = !props.isAdmin && !agentContent && serverStep === "held";
     const state = marketAction({
       pending: props.pending === true,
-      busy: props.busy,
+      busy: installing,
       agentContent,
       usedBy: usage?.usedBy.length ?? 0,
       moduleRunning:
@@ -1599,7 +1628,7 @@ export function PluginCard(props: PluginCardProps) {
       : state.kind === "busy"
         ? {
             kind: "busy",
-            label: installStepWords(props.progress, props.stage, true),
+            label: stepNow,
             disabled: false,
             onClick: () => setInstallOpen(true),
           }
@@ -1607,7 +1636,7 @@ export function PluginCard(props: PluginCardProps) {
           ? {
               kind: "open",
               label: S.plugins.openApp,
-              disabled: opener === null,
+              disabled: false,
               ...(opener !== null ? { hint: opener.hint } : {}),
               onClick: () => opener?.run(),
             }
@@ -1615,7 +1644,7 @@ export function PluginCard(props: PluginCardProps) {
             ? {
                 kind: "install",
                 label: S.skills.install,
-                disabled: state.held || (props.blocked && !props.busy),
+                disabled: state.held || props.blocked,
                 ...(state.held ? { hint: S.plugins.installModel.adminOnly } : {}),
                 onClick: openGuide,
               }
@@ -1631,11 +1660,9 @@ export function PluginCard(props: PluginCardProps) {
         : main.kind === "install"
           ? S.plugins.market.installNamed(title)
           : `${main.label} · ${title}`;
-    /** The quiet line under the description: version, who uses it, where it comes from. */
+    /** The quiet line under the description: who uses it, unless the badge has said so. */
     const metaWords = [
-      usage !== null && props.pending !== true && usage.usedBy.length > 0
-        ? S.plugins.usedByAgents(usage.usedBy.length)
-        : null,
+      installCount > 0 && !badgeCounts ? S.plugins.usedByAgents(installCount) : null,
       behind.length > 0 ? S.plugins.market.updatable : null,
       row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
       row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
@@ -1659,8 +1686,16 @@ export function PluginCard(props: PluginCardProps) {
           action={
             state.kind === "pending" && !batch
               ? "pending"
-              : state.kind === "installed" && !batch
-                ? { quiet: S.plugins.market.installed }
+              : !batch && (state.kind === "installed" || (state.kind === "open" && opener === null))
+                ? {
+                    mark: (
+                      <PluginStatusMark
+                        // On an Agent out of reach there is nothing to open: it is installed.
+                        status={state.kind === "installed" ? status : "installed"}
+                        hint={hint}
+                      />
+                    ),
+                  }
                 : {
                     kind: main.kind,
                     label: main.label,

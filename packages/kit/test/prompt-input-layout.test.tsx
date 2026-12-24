@@ -13,6 +13,7 @@ import {
   PromptInputHeader,
   PromptInputSubmit,
   PromptInputTextarea,
+  usePromptInput,
 } from "../src/components/prompt-input"
 
 // The message box's layouts (DESIGN.md §Motion, §Shape): one line, the text over a row of
@@ -160,6 +161,44 @@ describe("the message box's layouts", () => {
   })
 })
 
+it("reads nothing of a page that goes together with the box", () => {
+  show(
+    <div data-prompt-input-room="">
+      <div data-prompt-input-page="">
+        <p>Text</p>
+      </div>
+      <PromptInputDock>
+        <PromptInput>
+          <PromptInputTextarea hints={["Message"]} />
+        </PromptInput>
+      </PromptInputDock>
+    </div>
+  )
+  const read = vi.spyOn(Element.prototype, "getBoundingClientRect")
+  act(() => root!.unmount())
+  root = null
+  expect(read).not.toHaveBeenCalled()
+  read.mockRestore()
+})
+
+it("opens with a draft in one render, Send ready", () => {
+  let drawn = 0
+  const Counted = () => {
+    usePromptInput()
+    drawn++
+    return null
+  }
+  show(
+    <PromptInput defaultHasText>
+      <PromptInputTextarea value="A draft" onChange={() => {}} />
+      <PromptInputSubmit />
+      <Counted />
+    </PromptInput>
+  )
+  expect(host!.querySelector<HTMLButtonElement>('[data-slot="prompt-input-submit"]')!.disabled).toBe(false)
+  expect(drawn).toBe(1)
+})
+
 describe("a list open over the text", () => {
   // jsdom lays nothing out: the heights a low window would give, the list's own by its limit.
   const heights = (room: number, beside: number, list: number) => {
@@ -196,5 +235,67 @@ describe("a list open over the text", () => {
   it("keeps a row to pick from in a room that is too low", () => {
     heights(120, 110, 256)
     expect(open().offsetHeight).toBe(72)
+  })
+})
+
+describe("the details under the box", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it("are laid out once where all has room, and give way in the frame that narrows them", () => {
+    const report: (() => void)[] = []
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          report.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+    // jsdom lays nothing out: every word that is there takes 100 px, the row 20 beside them.
+    let room = 400
+    let laidOut = 0
+    const isRow = (el: Element) => (el as HTMLElement).dataset.slot === "prompt-input-details"
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return isRow(this) ? room : 0
+    })
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return isRow(this) ? 28 : 0
+    })
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (!isRow(this)) return new DOMRect()
+      laidOut++
+      return new DOMRect(0, 0, 20 + 100 * this.querySelectorAll("[data-leave]:not([data-gone])").length, 28)
+    })
+    show(
+      <PromptInputDetails>
+        {["1", "2", "3"].map((step) => (
+          <span key={step} data-leave={step}>
+            Word
+          </span>
+        ))}
+      </PromptInputDetails>
+    )
+    const gone = () => host!.querySelectorAll("[data-gone]").length
+    const resize = (to: number) => {
+      room = to
+      report.forEach((callback) => callback())
+    }
+    resize(400)
+    expect([laidOut, gone()]).toEqual([1, 0])
+    resize(330)
+    expect([laidOut, gone()]).toEqual([1, 0])
+    // Before this report ends, so in the same frame.
+    resize(230)
+    expect([laidOut, gone()]).toEqual([5, 1])
+    resize(130)
+    expect([laidOut, gone()]).toEqual([5, 2])
+    resize(400)
+    expect([laidOut, gone()]).toEqual([5, 0])
   })
 })

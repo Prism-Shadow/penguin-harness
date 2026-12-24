@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowDownIcon, ArrowUpIcon, CaseSensitiveIcon, SearchIcon, XIcon } from "lucide-react"
+import { backInPlace, beforeField, standOf, type Stand } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -221,6 +222,8 @@ interface FindBarState {
   /** The current hit, from 0; -1 for none. */
   index: number
   count: number
+  /** The count is not final yet: "No results" waits for it. */
+  searching?: boolean
   onNext?: () => void
   onPrevious?: () => void
   onClose?: () => void
@@ -240,6 +243,7 @@ function FindBar({
   onQueryChange,
   index,
   count,
+  searching,
   onNext,
   onPrevious,
   onClose,
@@ -258,7 +262,11 @@ function FindBar({
     finalFocus?: React.RefObject<HTMLElement | null>
   }) {
   const t = useKitStrings()
-  const before = React.useRef<HTMLElement | null>(null)
+  const before = React.useRef<Stand | null>(null)
+  // Opened in the place of its button: that has left by the time the query box has the focus.
+  React.useInsertionEffect(() => {
+    before.current = beforeField()
+  }, [])
   const close = React.useMemo(
     () =>
       onClose &&
@@ -267,17 +275,13 @@ function FindBar({
         onClose()
         if (!root) return
         // Once the bar is gone, focus returns instead of falling to the page.
-        requestAnimationFrame(() => {
-          const lost = !document.activeElement || document.activeElement === document.body
-          const target = finalFocus?.current ?? before.current
-          if (lost && target?.isConnected) target.focus()
-        })
+        requestAnimationFrame(() => backInPlace(standOf(finalFocus?.current) ?? before.current))
       }),
     [onClose, finalFocus]
   )
   const value = React.useMemo(
-    () => ({ query, onQueryChange, index, count, onNext, onPrevious, onClose: close, matchCase, onMatchCaseChange }),
-    [query, onQueryChange, index, count, onNext, onPrevious, close, matchCase, onMatchCaseChange]
+    () => ({ query, onQueryChange, index, count, searching, onNext, onPrevious, onClose: close, matchCase, onMatchCaseChange }),
+    [query, onQueryChange, index, count, searching, onNext, onPrevious, close, matchCase, onMatchCaseChange]
   )
   return (
     <FindBarContext.Provider value={value}>
@@ -290,7 +294,7 @@ function FindBar({
         onFocus={(event) => {
           onFocus?.(event)
           const from = event.relatedTarget as HTMLElement | null
-          if (from && !event.currentTarget.contains(from)) before.current = from
+          if (from && !event.currentTarget.contains(from)) before.current = standOf(from)
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event)
@@ -372,20 +376,22 @@ function FindBarControls({ className, children, ...props }: React.ComponentProps
   )
 }
 
-/** "3/12", "No results", or nothing while the query is empty. A live region. */
+/** "3/12", "No results", or nothing while the query is empty or `searching` has found nothing yet. A live region. */
 function FindBarCount({ className, ...props }: React.ComponentProps<"span">) {
   const t = useKitStrings()
-  const { query, index, count } = React.useContext(FindBarContext)
+  const { query, index, count, searching } = React.useContext(FindBarContext)
+  const none = count === 0 && !searching
   const label =
-    query === "" ? "" : count === 0 ? t.noResults : t.matchCount.replace("{index}", String(index + 1)).replace("{count}", String(count))
+    query === "" ? "" : count === 0 ? (none ? t.noResults : "") : t.matchCount.replace("{index}", String(index + 1)).replace("{count}", String(count))
   return (
     <InputGroupText
       data-slot="find-bar-count"
-      data-empty={query !== "" && count === 0 ? "" : undefined}
+      data-idle={query === "" ? "" : undefined}
+      data-empty={query !== "" && none ? "" : undefined}
       className={cn("pk-find-bar-count", className)}
       {...props}
     >
-      <span aria-hidden>{query === "" ? "" : count === 0 ? t.noResults : `${index + 1}/${count}`}</span>
+      <span aria-hidden>{count > 0 && query !== "" ? `${index + 1}/${count}` : label}</span>
       <span role="status" className="sr-only">
         {label}
       </span>

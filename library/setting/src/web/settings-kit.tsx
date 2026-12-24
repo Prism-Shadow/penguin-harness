@@ -96,44 +96,32 @@ import {
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
-  ActivityIcon,
   AppWindowIcon,
   ArchiveIcon,
   BellIcon,
-  BotIcon,
   BroomIcon,
   BuildingIcon,
-  ChartBarIcon,
   CloudUploadIcon,
   CodeIcon,
   CpuIcon,
   DatabaseIcon,
-  FlaskIcon,
   GaugeIcon,
-  GitBranchIcon,
   GlobeIcon,
   HandIcon,
   HardDriveIcon,
   HistoryIcon,
-  ImageIcon,
   InfoIcon,
   KeyboardIcon,
   LaptopIcon,
-  LifebuoyIcon,
-  ListChecksIcon,
   MessagesSquareIcon,
-  MousePointerClickIcon,
   PackageIcon,
   PaletteIcon,
   PlugIcon,
-  PresentationIcon,
   PuzzleIcon,
-  RouteIcon,
   SettingsIcon,
   ShieldCheckIcon,
   ShieldIcon,
   SlidersIcon,
-  TargetIcon,
   TerminalIcon,
   UserIcon,
   UserRoundIcon,
@@ -173,6 +161,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   appearance: page(PaletteIcon, Line.PaletteIcon, "#EC4899"),
   shortcuts: page(KeyboardIcon, Line.KeyboardIcon, "#6366F1"),
   archived: page(ArchiveIcon, Line.ArchiveIcon, "#F59E0B"),
+  "theme-packs": page(PackageIcon, Line.PackageIcon, "#EC4899"),
   account: page(UserIcon, Line.UserIcon, "#0EA5E9"),
   // Settings: server
   proxy: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
@@ -205,19 +194,6 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   broom: page(BroomIcon, Line.BroomSparklesIcon, "#14B8A6"),
   history: page(HistoryIcon, Line.HistoryIcon, "#6366F1"),
   messages: page(MessagesSquareIcon, Line.MessagesSquareIcon, "#0EA5E9"),
-  // Plugins (lib/plugin-drawings.ts)
-  activity: page(ActivityIcon, Line.ActivityIcon, "#EF4444"),
-  bot: page(BotIcon, Line.BotIcon, "#8B5CF6"),
-  chart: page(ChartBarIcon, Line.ChartBarIcon, "#3B82F6"),
-  checklist: page(ListChecksIcon, Line.ListChecksIcon, "#22C55E"),
-  flask: page(FlaskIcon, Line.FlaskIcon, "#14B8A6"),
-  gitBranch: page(GitBranchIcon, Line.GitBranchIcon, "#F97316"),
-  image: page(ImageIcon, Line.ImageIcon, "#EC4899"),
-  lifebuoy: page(LifebuoyIcon, Line.LifebuoyIcon, "#EF4444"),
-  pointer: page(MousePointerClickIcon, Line.MousePointerClickIcon, "#3B82F6"),
-  route: page(RouteIcon, Line.RouteIcon, "#6366F1"),
-  slides: page(PresentationIcon, Line.PresentationIcon, "#F97316"),
-  target: page(TargetIcon, Line.TargetIcon, "#EF4444"),
   // Project settings
   members: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
   defaults: page(SlidersIcon, Line.SlidersIcon, "#6366F1"),
@@ -636,11 +612,8 @@ export function ConfirmDialog({
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel size="sm" disabled={busy}>
-            {cancelLabel}
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
           <Button
-            size="sm"
             variant={tone === "danger" ? "destructive" : "default"}
             disabled={confirmDisabled || busy}
             onClick={onConfirm}
@@ -985,7 +958,7 @@ export function PagedDialog<K extends string>({
         // not on its own section list (Shift+Tab reaches the list); a page with no control yet
         // (still loading) starts on the page's scroll region.
         initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
-        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--dialog-top:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {/* The rail's box: at phone width it ends short of the dialog's ×, so the strip inside it
@@ -1068,7 +1041,7 @@ export function PagedDialog<K extends string>({
           <div
             ref={setActionsRow}
             data-slot="paged-dialog-actions"
-            className="shrink-0 border-t px-4 py-3 empty:hidden sm:px-6"
+            className="shrink-0 px-4 pt-2 pb-4 empty:hidden sm:px-6 sm:pb-6"
           />
         </div>
       </DialogContent>

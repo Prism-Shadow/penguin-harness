@@ -67,13 +67,15 @@ async function openInstalls(machines: FakeMachine[]) {
   await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
   await waitFor(() =>
     [...document.querySelectorAll("button")].some(
-      (b) => b.getAttribute("aria-label") === `${en.plugins.installModel.installAgent} charts`,
+      (b) => b.getAttribute("aria-label") === `${en.skills.install} charts`,
     ),
   );
-  await click(button(`${en.plugins.installModel.installAgent} charts`));
+  await click(button(`${en.skills.install} charts`));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   return server;
 }
+
+const REMOVE = en.plugins.uninstallRun.fromAgent;
 
 /** The machine's `helper`, as the guide and the detail name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
@@ -131,9 +133,9 @@ describe("installing a library plugin on a machine's Agent", () => {
       ["gpu1", { names: ["charts"], skipModules: true }],
     ]);
     expect(server.skillsOn(null, AGENT_ID)).toEqual([]);
-    // The detail under the guide lists the machine's Agent with its Uninstall.
+    // The detail under the guide lists the machine's Agent with its Remove from Agent.
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${REMOVE} · ${MACHINE_HELPER}`));
   });
 
   it("uninstalls from the machine's Agent with one request for the whole plugin, and none per part", async () => {
@@ -141,10 +143,10 @@ describe("installing a library plugin on a machine's Agent", () => {
     await waitFor(() => rows().length === 2);
     await installOn(MACHINE_HELPER);
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await waitFor(() => offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
-    await click(button(`${en.skills.uninstall} ${MACHINE_HELPER}`));
-    await click(buttonIn(topDialog(), en.skills.uninstall));
-    await waitFor(() => !offers(`${en.skills.uninstall} ${MACHINE_HELPER}`));
+    await waitFor(() => offers(`${REMOVE} · ${MACHINE_HELPER}`));
+    await click(button(`${REMOVE} · ${MACHINE_HELPER}`));
+    await click(buttonIn(topDialog(), REMOVE));
+    await waitFor(() => !offers(`${REMOVE} · ${MACHINE_HELPER}`));
     const deletes = server.fetch.requests.filter((r) => r.method === "DELETE");
     expect(deletes.map((r) => [r.machine, r.path])).toEqual([
       ["gpu1", `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins/charts`],

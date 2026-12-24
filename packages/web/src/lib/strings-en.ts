@@ -756,12 +756,7 @@ export const en: Strings = {
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
-      colorMode: "Follow system switches with your system's light or dark appearance.",
-      textSize: "All the interface's text grows or shrinks together.",
       resetShortcuts: "Every shortcut you changed goes back to its default keys.",
-      fontLatin: "The face for Latin letters and digits.",
-      fontCjk: "The face for Chinese text.",
-      terminalTheme: "Follows the app's light or dark mode unless you pin one.",
       proxyAddress: "Like http://127.0.0.1:7890; blank follows the system proxy.",
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
@@ -803,7 +798,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether company mode is in their sidebar.",
+      "Once it is open, each person decides under General whether their account menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -821,7 +816,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether company mode is in your sidebar.",
+          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -865,7 +860,7 @@ export const en: Strings = {
       },
       developer: {
         title: "Developer",
-        description: "Whether Agents can be called through their API.",
+        description: "The Agents' API, and what keeps their versions.",
       },
       about: {
         title: "About",
@@ -887,6 +882,20 @@ export const en: Strings = {
     agentApiOffConfirm:
       "Every agent's API on this server refuses requests at once, and the programs calling them fail until it is on again. Per-agent switches, approval modes and keys are kept.",
     agentApiOff: "Turn off",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "Version history",
+      label: "Git for Workbench versions",
+      hint: "Keeps each saved version of an Agent's Workbench. Both write the same files, so you can switch at any time.",
+      auto: "Auto",
+      gitoxide: "gitoxide",
+      systemGit: "System Git",
+      inUse: (version: string): string => `In use: ${version}.`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} isn't available on this server, so ${version} is used instead.`,
+      none: "No Git is available on this server, so versions can't be saved.",
+      switching: "Switching…",
+    },
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
     groupServer: "Server",
@@ -1136,9 +1145,11 @@ export const en: Strings = {
       formats: "PNG, JPEG or WebP, up to 20 MB.",
       choose: "Choose image",
       replace: "Replace image",
-      remove: "Remove",
+      remove: "Remove my picture",
+      none: "None",
+      own: "My picture",
+      builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      preview: "Background preview",
       transparency: "Transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
@@ -1160,13 +1171,25 @@ export const en: Strings = {
       storageError:
         "Could not save the background. Check this browser's local storage space or permissions.",
     },
-    themeInfo:
-      "The app's overall style: layout, lines, type and motion change with it; content and every other setting stay as they are.",
+    preview: {
+      title: "Preview",
+      describe: (look) =>
+        `Preview of a conversation: ${look.theme} theme, ${look.dark ? "dark" : "light"}, accent ${look.accent}, font size ${look.size}`,
+      chats: ["Installation notes", "Release 0.3", "Tidy dependencies"],
+      message: "Use Homebrew for the install steps",
+      reply: "Done, the `npm` step is gone.",
+      comment: "Install",
+    },
+    undoChanges: "Undo changes",
+    undoFailed:
+      "Could not undo the changes. Check this browser's local storage space or permissions.",
     themeNames: { github: "Primer", modern: "Frost", geek: "Console", doodle: "Doodle" },
     themePackFailed: (name: string, shown: string) =>
       `${name}'s stylesheet did not load; showing ${shown}.`,
     themePacks: {
       title: "Theme packs",
+      manage: "Import, export and remove",
+      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1211,21 +1234,79 @@ export const en: Strings = {
     themeDark: "Dark",
     followSystem: "System",
     terminalTheme: "Terminal theme",
-    followAppTheme: "App",
+    terminalThemeInfo: "Set apart from the app's light or dark.",
+    followAppTheme: "Same as app",
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
-    fontsInfo:
-      "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
-    fontLatin: "Latin",
-    fontCjk: "CJK",
+    fontLatin: "Latin font",
+    fontCjk: "Chinese font",
+    fontMono: "Code font",
+    fontMonoInfo: "If it is monospaced, the terminal uses it too.",
+    ownFont: {
+      choose: "Other font",
+      missing: "Not on this device",
+      title: {
+        latin: "Choose a Latin font",
+        cjk: "Choose a Chinese font",
+        mono: "Choose a code font",
+      },
+      search: "Search fonts",
+      searchOrName: "Find or type a name",
+      add: "Add file",
+      adding: "Adding…",
+      rights: "TTF, OTF or WOFF2, up to 32 MB. Make sure you have the right to use the font file.",
+      kept: "Added by you",
+      installed: "On this device",
+      list: "Read font list",
+      listInfo: "Read the list to choose from it.",
+      listDenied:
+        "The font list couldn't be read. Allow it in the browser's site settings, or type a font's name.",
+      listNone: "This browser doesn't list fonts. Type a font's name above, or add a file.",
+      useNone: "This browser can't use installed fonts. Add a file instead.",
+      byName: (name: string) => `Use “${name}”`,
+      noMatch: "No matching fonts",
+      remove: (name: string) => `Delete ${name}`,
+      removeTitle: (name: string) => `Delete “${name}”?`,
+      removeInfo:
+        "Text in this font goes back to the theme's. To use it again, add the file again.",
+      removeDo: "Delete",
+      use: "Use",
+      checking: "Checking the font…",
+      sample: {
+        latin: "Agent runs 12 checks, 0 failed",
+        cjk: "改好了，旧的步骤已删除。",
+        mono: 'if (i !== 10) return "ok"',
+      },
+      pick: "Choose a font to see it here.",
+      notes: {
+        size: (size: string) =>
+          `${size}, saved to your account, so your other devices show it too.`,
+        nameOnly: "Only the name is saved. A device without the font shows the theme's.",
+        hanNone: "It has no Chinese characters. Chinese stays in the theme's font.",
+        hanSome: (all: number, missing: number) =>
+          `${missing} of ${all} common characters are missing. Those use the theme's font.`,
+        latinMissing: "Letters or digits are missing. Those use the theme's font.",
+        wider: (percent: number) =>
+          `${percent}% wider than the theme's font, so long titles are cut sooner.`,
+        scale: (percent: number) => `Shown at ${percent}% to match the height of the theme's font.`,
+        notMono: "Not monospaced: code columns won't line up. The terminal keeps its font.",
+        oneWeight: "It has one weight. The browser thickens it for bold text.",
+      },
+      notInstalled: (name: string) =>
+        `“${name}” isn't on this device. Check the name, or add the font file.`,
+      tooLarge: (name: string) => `“${name}” is larger than 32 MB.`,
+      noRoom: "Your added fonts are near the 100 MB limit. Delete one first.",
+      notAFont: (name: string) => `“${name}” isn't a usable TTF, OTF or WOFF2 font.`,
+      restricted: (name: string) => `“${name}” is marked as not embeddable, so it can't be added.`,
+      restrictedInstead: "Install it on your computer, then choose it from the installed fonts.",
+    },
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
-    accentInfo:
-      "Each theme offers its own set. After a theme change, a color the new theme does not offer shows as the theme's own until you return.",
+    accentInfo: "Used on buttons, switches, menu highlights and selected text.",
     launcher: "Shortcuts launcher",
     launcherInfo:
       "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
@@ -1251,12 +1332,17 @@ export const en: Strings = {
     trayIcon: "Tray icon",
     trayIconInfo:
       "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyInfo: "Display currency for prices; storage is always USD.",
+    currencyFollowLanguage: "Follow language",
+    currencyInfo:
+      "Follow language shows USD in English and CNY in Chinese. Prices are stored in USD.",
+    sendShortcut: "Send with",
+    sendShortcutInfo: (modified: string) =>
+      `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Decides only whether company mode is in your sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -1726,7 +1812,7 @@ export const en: Strings = {
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
-        description: "Cards in columns by status, to add, drag and delete",
+        description: "Cards by status, to add, drag and delete",
         prompt:
           "Make a daily to-do board: cards in three columns, To do, Doing and Done, which I can add, drag and delete, with the data kept in the workbench.",
       },
@@ -2015,11 +2101,15 @@ export const en: Strings = {
   },
 
   find: {
-    placeholder: "Find in this area…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "Find here…",
+    placeholderAll: "Find…",
     next: "Next match",
     prev: "Previous match",
     close: "Close",
     caseSensitive: "Match case",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "Find options",
     /** Counter line when the query matches nothing. */
     noResults: "No results",
     regionConversation: "Conversation",
@@ -3028,7 +3118,7 @@ export const en: Strings = {
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page, adds a group of your own",
+        description: "Reads the listing page into a new group",
         prompt:
           "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
       },
@@ -3042,14 +3132,14 @@ export const en: Strings = {
       {
         key: "ollama",
         label: "Local Ollama",
-        description: "Adds the models already pulled locally",
+        description: "Adds the models you have pulled",
         prompt:
           "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into the deepseek group, set as the default",
+        description: "Added and made the default model",
         prompt:
           "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
       },
@@ -3130,21 +3220,24 @@ export const en: Strings = {
       `Detected ${protocol}; base URL normalized to ${url}`,
     /** The ONE failure toast: every mode collapses to it, naming only what the user can act on. */
     detectFailedBody: "Could not detect the protocol. Please check the API key and the base URL.",
-    /** The vision probe learned nothing: not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "Could not tell whether this model accepts images; vision left as it was",
     /** Save-time detection came back empty: the save proceeds on the compatible client. */
     detectFellBack: "Protocol not detected; saved as OpenAI Chat Completions",
     addProtocolHintDetect:
       "Choose a protocol from the base URL field's suffix. Detect checks OpenAI Responses, Anthropic Messages, OpenAI Chat Completions, and Google GenAI. Select MMSP manually. Saving without a protocol runs detection first.",
     vision: "Vision support",
-    /** Detect action beside the vision switch. */
-    detectVision: "Detect",
-    detectingVision: "Testing…",
-    detectVisionHint:
-      "Send one tiny test image to see whether this model accepts images (uses your API key)",
-    detectVisionNeedsId: "Fill in the model id first, then detect.",
-    detectVisionOk: "This model accepts images; vision turned on",
-    detectVisionNo: "This model does not accept images; vision left off",
+    audioInput: "Audio input",
+    detectInput: "Detect",
+    detectVision: "Detect vision support",
+    detectAudio: "Detect audio input",
+    detectInputHint:
+      "Each check sends a synthetic image or audio sample. Your provider may charge for the request.",
+    detectInputNeedsId: "Enter a model ID before checking input support.",
+    detectVisionOk: "This model accepts images. Vision is on.",
+    detectVisionNo: "This model does not accept images. Vision is off.",
+    detectVisionFailed: "Could not check image support. The vision setting is unchanged.",
+    detectAudioOk: "This model accepts audio. Audio input is on.",
+    detectAudioNo: "This connection does not accept audio. Audio input is off.",
+    detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
     visionOffProxyHint: "Images are read via the vision proxy model",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
@@ -3167,6 +3260,7 @@ export const en: Strings = {
       "Anthropic's fast mode is a limited research preview: until your organization is granted access, requests return a 429 rate-limit error.",
     fastModeBadge: "Fast",
     visionBadge: "Vision",
+    audioBadge: "Audio",
     freeBadge: "Free",
     /**
      * Rides the group's own collapse bar, which on this group carries five actions — the most
@@ -3286,8 +3380,10 @@ export const en: Strings = {
       `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `${group} is connected. The current default model, ${current}, is not in this group. Switch to ${model}? New Sessions will use it by default.`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `Switch new chats from ${current} to ${model}?`,
+    connectDefaultTools: (group: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",
@@ -3344,6 +3440,8 @@ export const en: Strings = {
     oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "Try again",
     oauthErrors: {
       invalid_request: "The authorization request was rejected. Start again.",
       code_rejected:
@@ -3581,14 +3679,14 @@ export const en: Strings = {
       {
         key: "audit",
         label: "Find the keys this agent needs",
-        description: "Key names now, values filled in by hand",
+        description: "Key names now, values by hand",
         prompt:
           "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
-        description: "Clears the value; you paste the new one",
+        description: "Clears it; you paste the new one",
         prompt:
           "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
       },
@@ -3716,7 +3814,7 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** A suggestion row's button: opens the AI dialog with that suggestion's prompt. */
+    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
     useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
@@ -3827,7 +3925,7 @@ export const en: Strings = {
     updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
-      "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
+      "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
     installedRestart: "Restart to load",
     stateFailed: "Failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3874,7 +3972,7 @@ export const en: Strings = {
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
-      module: "A server module",
+      module: "1 server module",
       back: "Back",
       locationLabel: "Install to",
       locationList: "Location",
@@ -3883,18 +3981,19 @@ export const en: Strings = {
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
       installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },
     run: {
       stepsLabel: "Install progress",
       fetch: "Download the package",
-      modules: "Start its server module",
-      enable: "Enable its server module",
+      modules: "Start the plugin's service",
+      enable: "Turn on its service for this Project",
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
-      agent: (name: string) => `Add to ${name}`,
-      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      agent: (name: string) => `Install on ${name}`,
+      newAgent: (name: string) => `Create the Agent "${name}" and install it there`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3903,7 +4002,7 @@ export const en: Strings = {
       libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
       machineTimeout:
         "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
-      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      nothingForAgents: "This plugin doesn't need to be installed on an Agent.",
       blocked: "Another install is running. Try again once it has finished.",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3911,11 +4010,11 @@ export const en: Strings = {
         serverFailed: (why: string) => `The server install failed: ${why}`,
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
-        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentStart: (name: string) => `Installing on ${name}…`,
         agentCreating: (name: string) => `Creating the agent "${name}"…`,
         agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
-        agentDone: (name: string) => `Added to ${name}.`,
-        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        agentDone: (name: string) => `Installed on ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not install on ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
@@ -3940,26 +4039,37 @@ export const en: Strings = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => `Uninstall ${name}`,
-      confirmTitle: (name: string) => `Uninstall ${name}`,
-      runningTitle: (name: string) => `Uninstalling ${name}`,
-      doneTitle: (name: string) => `${name} is uninstalled`,
-      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      fromServer: "Uninstall from server",
+      fromProject: "Remove from this Project",
+      fromAgent: "Remove from Agent",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? `Uninstall ${name} from the server` : `Remove ${name} from this Agent`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalling ${name} from the server`
+          : `Removing ${name} from this Agent`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `${name} is uninstalled from the server`
+          : `${name} is removed from this Agent`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `${name} was not fully uninstalled from the server`
+          : `${name} was not fully removed from this Agent`,
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
+      removing: "Removing…",
       agent: (name: string) => `Remove from ${name}`,
-      library: "Remove from the plugin library",
+      library: "Uninstall from the server",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
       server: "Remove from every Agent and from the server",
-      alsoLibrary: "Also remove it from the plugin library",
+      alsoLibrary: "Also uninstall from server",
       alsoLibraryHint:
-        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+        "No other Agent uses it. Every Project on the server loses it and its package is deleted. Installing it again downloads it again.",
       log: {
-        start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
-        done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
         nothingLeft: (name: string) => `${name} no longer had it.`,
         partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
@@ -3984,16 +4094,10 @@ export const en: Strings = {
       empty: "No Agent has it yet.",
     },
     installModel: {
-      enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
-        `The server module of ${name} will be enabled for this Project. It ships with the build: nothing is downloaded.`,
-      disableTitle: (name: string) => `Disable the server module of ${name}`,
+        `${name} is built in. Installing it turns on its service for this Project.`,
       disableBody: (name: string) =>
-        `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
-      installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
-      enableModule: "Enable server module",
-      disableModule: "Disable server module",
+        `This turns off the service of ${name} for this Project only. The built-in files and what Agents already have stay, and other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -4001,7 +4105,6 @@ export const en: Strings = {
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This machine",
-      enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an Agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one Agent.",
@@ -4009,7 +4112,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an Agent to use it; until you add it to one, no Agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another Agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an Agent.",
+      projectServiceOff:
+        "This project’s service is off. You can still install the plugin on an Agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -4042,7 +4146,7 @@ export const en: Strings = {
       cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
+      doneAgents: (agents: string) => `Installed on ${agents}.`,
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
@@ -4138,8 +4242,8 @@ export const en: Strings = {
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+          ? `This uninstalls ${name} for every Project on the server. No Agent has it.`
+          : `This uninstalls ${name} for every Project on the server and removes it from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
@@ -4205,7 +4309,6 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Remove",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -4223,11 +4326,11 @@ export const en: Strings = {
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Remove ${name}`,
+    applyConfirmRemove: (name: string) => `Remove ${name} from this Project`,
     applyConfirmInstallBody: (name: string) =>
-      `Installs ${name} on the whole server, shared by every Project.`,
+      `Once installed, ${name} is there for every Project on the server.`,
     applyConfirmRemoveBody: (name: string) =>
-      `Removes ${name} from the server; it stays while another Project still uses it.`,
+      `This removes ${name} from this Project, and from the server too unless another Project still uses it.`,
     applyConfirmWarning: (install: boolean) =>
       `${install ? "Installing" : "Removing"} reloads the server's plugins; running Agents are not affected.`,
     pageTitle: "Plugins",
@@ -4477,7 +4580,7 @@ export const en: Strings = {
       {
         key: "data-analysis",
         label: "Data analysis",
-        description: "Analyze data and create charts",
+        description: "Analyze data, create charts",
       },
       {
         key: "humanizer",
@@ -4537,6 +4640,7 @@ export const en: Strings = {
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank Agent",
     updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`),
+    updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
       `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
@@ -4545,7 +4649,7 @@ export const en: Strings = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `Uninstall ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
+      `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
@@ -4653,9 +4757,9 @@ export const en: Strings = {
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      `${workbench}'s data in ${path} (${size})`,
-    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
+    keptDataNote:
+      "Installing the plugin again finds this data. The workbenches' version history is deleted.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
@@ -5352,8 +5456,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",
-    /** The interrupting message's hint line while the run it stopped winds down. */
-    interruptQueuedItem: (content: string) => `Interrupting — sent next: ${content}`,
+    /** The status word on the interrupting message's row while the run it stopped winds down. */
+    interruptQueuedStatus: "Interrupting",
     /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "Interrupt",
     /** Its tooltip. */
@@ -5366,9 +5470,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) =>
       `${n} follow-up ${n === 1 ? "message" : "messages"} queued — sent when this run finishes`,
-    /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
-    followUpQueuedItem: (content: string) =>
-      `Follow-up queued — sent when this run finishes: ${content}`,
+    /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
+    followUpQueuedStatus: "After this run",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */
@@ -5589,6 +5692,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolImageAlt: "Image from tool output",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
+    audioAsFileHint:
+      "This model does not support audio input. The Agent will receive the audio as a file.",
+    recordAudio: "Record audio",
+    uploadFileAudioDesc: "The model hears WAV and MP3",
+    recordAudioUnsupported: "The current model does not support audio",
+    recordingFull: "The recording stopped at ten minutes and is attached.",
+    recordingSilent: "The microphone picked up no sound.",
+    cancelRecording: "Cancel recording",
+    recordDenied: "Allow microphone access in your browser or system settings to record.",
+    playAudio: "Play",
+    pauseAudio: "Pause",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "Cannot be played here",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
@@ -5795,6 +5911,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statsLabel: "Stats",
     removeImage: "Remove image",
     filesInMessage: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
+    audioInMessage: (n: number) => `${n} audio ${n === 1 ? "clip" : "clips"}`,
     imagesInMessage: (n: number) => `${n} ${n === 1 ? "image" : "images"}`,
     openPreview: "Click to preview",
     showMoreFiles: (n: number) => `Show ${n} more ${n === 1 ? "file" : "files"}`,
@@ -6717,7 +6834,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     showWaiting: "Show the subagent's request",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "Subagents",
-    subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
   files: {
@@ -7920,6 +8036,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found:
+        "This authorization has expired. Start again, then paste the new code.",
+      model_oauth_flow_used:
+        "This authorization has already been used. Start again, then paste the new code.",
+      platform_auth_flow_not_found: "This authorization has expired. Start again.",
+      platform_unreachable:
+        "Couldn't reach Penguin Go. Check your network connection, then try again.",
+      platform_start_failed:
+        "Penguin Go didn't start the authorization. Wait a moment, then start again.",
+      modelscope_auth_flow_not_found: "This authorization has expired. Start again.",
+      modelscope_unreachable:
+        "Couldn't reach ModelScope's authorization service. Check your network connection, then start again.",
+      modelscope_rate_limited:
+        "Too many ModelScope authorization requests. Start again when the countdown ends.",
+      modelscope_start_failed:
+        "ModelScope didn't start the authorization. Wait a moment, then start again.",
       invalid_credentials: "Incorrect username or password.",
       too_many_attempts: "Too many failed sign-in attempts. Try again shortly.",
       password_mismatch: "The current password is incorrect.",
@@ -7996,6 +8128,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       file_not_found: "This file no longer exists.",
       not_pending: "This steering message already reached the model and can no longer be recalled.",
       follow_up_started: "This follow-up already started and can no longer be recalled.",
+      subagent_gone: "This subagent’s chat no longer exists and could not be revived.",
+      subagent_busy: "This subagent can’t take a message right now. Send it again in a moment.",
       file_too_large: "The file is too large.",
       too_many_files: "Too many files attached to one message.",
       payload_too_large: "The request is too large.",

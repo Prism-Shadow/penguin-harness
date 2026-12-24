@@ -33,7 +33,15 @@
  * The Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
  * avatar on the icon's bottom-right corner.
  */
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 import {
   AgentAvatar,
   AppIcon,
@@ -52,18 +60,18 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
+import {
+  addressIsAhead,
+  S,
+  useImageMark,
+  usePageArrival,
+  useSystemApps,
+} from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
+import { CARD } from "./card-focus";
 import { PhraseText } from "./phrase-text";
-import {
-  appIdOf,
-  imageMark,
-  lucideMark,
-  manifestHueOf,
-  markHueOf,
-  systemGlyphOf,
-} from "./app-icon-of";
+import { appIdOf, lucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 /** Edge of a card's icon, in px: small on the card, with room around it. */
@@ -112,6 +120,7 @@ export function TileIcon({
 }) {
   const systemApps = useSystemApps();
   const app = appIdOf(shortcut);
+  const image = useImageMark(shortcut.icon?.tint ? shortcut.icon.url : undefined);
   const system =
     shortcut.system === undefined
       ? null
@@ -121,9 +130,7 @@ export function TileIcon({
   const mark =
     shortcut.lucide !== undefined
       ? lucideMark(shortcut.lucide.name)
-      : shortcut.icon?.tint
-        ? imageMark(shortcut.icon.url)
-        : (system ?? undefined);
+      : (image ?? system ?? undefined);
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a
@@ -386,6 +393,33 @@ export function FolderCard({
     const { left, right } = item.current.getBoundingClientRect();
     setSide(left - page.left > page.right - right ? "left" : "right");
   }, [expanded]);
+  // The kit closes what hangs on a control as the page around it is left, and an app opened from the
+  // panel leaves it. That is no answer to the folder's address, which the app's window stands on:
+  // the panel only goes, and stands again when the page returns and the address still names it.
+  const arrival = usePageArrival();
+  const [left, setLeft] = useState(false);
+  useEffect(() => setLeft(false), [arrival]);
+  // Then the focus is on the card that had it, such as the opened app's, not on the first one.
+  const used = useRef<string | null>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    if (expanded) return;
+    used.current = null;
+    returning.current = false;
+  }, [expanded]);
+  const usedCard = () => document.getElementById(used.current ?? "");
+  const remember = ({ target }: SyntheticEvent) => {
+    const card = target instanceof Element ? target.closest(CARD) : null;
+    if (card !== null) {
+      used.current = card.id;
+      returning.current = false;
+    } else if (returning.current) {
+      // The popover takes the focus itself as its page goes, a frame late. On a return before that
+      // frame the card would not get it.
+      returning.current = false;
+      usedCard()?.focus({ preventScroll: true });
+    }
+  };
   /** A press on another folder is switching to it: this one closes by the page, not by itself. */
   const switching = useRef(false);
   // Escape gives the keyboard back to the card. The popover does so by itself only until the focus
@@ -399,8 +433,16 @@ export function FolderCard({
   return (
     <DestinationItem ref={item} data-folder={id} draggable={arranged || undefined}>
       <Popover
-        open={expanded}
+        open={expanded && !left}
         onOpenChange={(open, details) => {
+          if (!open && details.reason === "imperative-action") {
+            setLeft(true);
+            returning.current = true;
+            return;
+          }
+          // Left already, though still drawn: it goes with its page. Closed here it would replace
+          // the address of the page on its way.
+          if (!open && addressIsAhead()) return;
           if (open) switching.current = false;
           escaped.current = !open && details.reason === "escape-key";
           // A press on another folder switches folders (that card's own press opens it in this
@@ -431,6 +473,9 @@ export function FolderCard({
             id={folderPanelId(id)}
             side={side}
             collisionAvoidance={{ side: "shift" }}
+            initialFocus={() => usedCard() ?? true}
+            onFocusCapture={remember}
+            onClickCapture={remember}
             className="max-h-(--available-height) w-auto max-w-[calc(100vw-2rem)] gap-0 rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
           >
             {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its

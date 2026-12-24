@@ -11,6 +11,7 @@ import { exportPowerPoint } from "./powerpoint.js";
 import { setupTemplatePicker } from "./template-picker.js";
 import { deckFiles } from "./deck-files.js";
 import { setupFileMenu } from "./file-menu.js";
+import { pressable, titleRow } from "./title-row.js";
 import {
   bridge,
   connectSave,
@@ -91,6 +92,7 @@ let cursor = { index: 0, slideId: null, selection: [] };
 
 function setView(view) {
   app.dataset.view = view;
+  sayTitleRow();
 }
 function setSync(key, tone = "") {
   $("sync").textContent = key === "" ? "" : S[key];
@@ -241,7 +243,8 @@ try {
   const host = window.parent;
   if (host !== window) {
     const onHostKey = (event) => {
-      if (pressedAround(event, frameElement, host)) saveKey(event);
+      const onRow = document.documentElement.hasAttribute("data-title-row");
+      if (pressedAround(event, frameElement, host, onRow)) saveKey(event);
     };
     host.addEventListener("keydown", onHostKey, true);
     window.addEventListener(
@@ -915,6 +918,37 @@ async function ask(text, firstModel = null) {
   await follow(sessionId);
   talkTimer = setTimeout(() => void refreshTalk(), 4000);
 }
+
+// ---- the window's top row -----------------------------------------------------------------
+
+const sayTitleRow = titleRow([document.querySelector(".bar"), $("start-import")], () => {
+  const { view } = app.dataset;
+  if (view !== "deck")
+    return {
+      title: $("start-title").textContent,
+      buttons: view === "start" ? [pressable("start-import")] : [],
+    };
+  const save = { label: S.saveDeck, shortcut: $("save-shortcut").textContent };
+  return {
+    title: $("deck-title").textContent,
+    status: $("sync").textContent,
+    back: pressable("show-decks", { label: $("show-decks").getAttribute("aria-label") }),
+    buttons: [
+      pressable("file-button", {
+        menu: [
+          [pressable("new"), pressable("import")],
+          [pressable("save", save), pressable("history")],
+          [pressable("pptx"), pressable("export")],
+        ],
+      }),
+      pressable("rail-toggle", {
+        icon: "panel",
+        pressed: $("rail-toggle").getAttribute("aria-pressed") === "true",
+      }),
+      pressable("present", { icon: "play", primary: true }),
+    ],
+  };
+});
 
 // ---- wiring -------------------------------------------------------------------------------
 

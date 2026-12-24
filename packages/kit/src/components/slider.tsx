@@ -47,7 +47,8 @@ function Slider({
     ? value
     : Array.isArray(defaultValue)
       ? defaultValue
-      : [min, max]
+      : // A plain number, or none: one thumb, which Base UI gives the value.
+        [min]
   // Base UI names the thumbs' range inputs, not the root group, so the root's label is handed down.
   const ariaLabel = props["aria-label"]
   const ariaLabelledBy = props["aria-labelledby"]

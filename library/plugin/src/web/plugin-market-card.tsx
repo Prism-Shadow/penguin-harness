@@ -1,8 +1,8 @@
 /**
  * The plugin market's card, in the kit's parts, with exactly one action — the same one in both
  * layouts (market-action.ts): Install while it is installed nowhere, Open once an Agent carries it,
- * the step words while its server install runs, "Installed" (quiet words) for a running server
- * module that adds nothing to an Agent, a placeholder while this server has not said yet.
+ * the step words while it installs, its status as a mark where there is nothing to open (a running
+ * server module, an Agent out of reach), a placeholder while this server has not said yet.
  *
  * - `cover`: an upright `EntityCard` — the cover as its image media, the title (the card's
  *   opener, stretched over it), a two-line description, the version and the state badge on a
@@ -95,10 +95,10 @@ interface MarketPluginCardProps {
   /** The id behind the title, on its hover when it differs from the title. */
   detailsLabel: string;
   /**
-   * The one action: a button, a quiet word (`quiet`), or a placeholder (`"pending"`) while the
-   * row's state is not known yet.
+   * The one action: a button, its status in the button's place (`mark`), or a placeholder
+   * (`"pending"`) while the row's state is not known yet.
    */
-  action: MarketAction | { quiet: string } | "pending";
+  action: MarketAction | { mark: ReactNode } | "pending";
   /** The quiet line under the description: who uses it, an update, the machine. */
   meta?: string | undefined;
   /** Why this build cannot run all of it, on the meta line's hover. */
@@ -151,7 +151,8 @@ export function MarketPluginCard({
   version,
   state = null,
 }: MarketPluginCardProps) {
-  const progress = typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
+  const progress =
+    typeof action === "object" && "label" in action ? (action.progress ?? null) : null;
   // For a word with a hover note: under a cover card's stretched title the pointer never reaches it
   // and the note never shows. Positioned, and after the title in the card, it lies over it; a press
   // there still opens the card, from the title, where the focus is again once the card closes.
@@ -165,9 +166,9 @@ export function MarketPluginCard({
   const actions =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
-    ) : "quiet" in action ? (
+    ) : "mark" in action ? (
       <span className="text-sm text-muted-foreground" data-market-action="installed">
-        {action.quiet}
+        {action.mark}
       </span>
     ) : (
       <MarketActionButton action={action} title={title} />
@@ -201,16 +202,18 @@ export function MarketPluginCard({
       <Item size="sm" data-plugin={name} aria-label={title} className="rounded-none py-1.5">
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="gap-0">
-          {/* One line: the name, then the version as quiet meta and the state badge beside it. */}
-          <ItemTitle className="w-full items-baseline">
+          {/* One line: the name, then the version as quiet meta and the state badge beside it. Too
+              narrow for the three, what follows the name goes under it, and a name longer than the
+              line takes two. */}
+          <ItemTitle className="w-full flex-wrap items-baseline gap-y-1">
             <Button
               variant="link"
               data-store-open=""
-              className="h-auto min-h-0 min-w-0 shrink justify-start truncate p-0 text-start text-foreground"
+              className="relative h-auto min-h-0 max-w-full min-w-0 shrink justify-start p-0 text-start whitespace-normal text-foreground after:absolute after:inset-x-0 after:-inset-y-1"
               onClick={onOpen}
               {...titleHint}
             >
-              <span className="truncate">{title}</span>
+              <span className="min-w-0 wrap-anywhere">{title}</span>
             </Button>
             {version ? (
               <span
@@ -253,7 +256,9 @@ export function MarketPluginCard({
                 {`v${version}`}
               </MetaLineItem>
             ) : null}
-            {metaLine !== null && <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>}
+            {metaLine !== null && (
+              <MetaLineItem className="min-w-0 truncate">{metaLine}</MetaLineItem>
+            )}
             {state !== null && (
               <MetaLineItem>
                 <StateBadge {...state} {...noted} />

@@ -11,11 +11,17 @@
  * - Given a link to a Workspace file, the click opens it in the Files panel.
  * - Given an absolute path outside the Workspace, the click goes nowhere.
  * - Given an https link, it keeps its new tab.
+ * An interrupted run's marker names its cause:
+ * - Given a run the server's shutdown stopped, it says that PenguinHarness was closed or
+ *   restarted, apart from a user's stop.
+ * - Given a cause this build does not know (a newer server's), the raw code never shows: the marker
+ *   keeps its free-text detail, and is bare without one.
+ *
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
  *
- * A model request that failed:
+ * A model request that failed in Standard mode, where running groups list their steps:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
  *   it is one notice line with its presses after it — Retry now and Stop retrying for as long as
  *   the ladder goes on, Retry on the last line, and Details on every one — and no "?" anywhere;
@@ -76,10 +82,13 @@ import {
   type ChatItem,
   type LinkBehavior,
   PagesContext,
+  READER_JUMP,
   S,
   setActiveStrings,
   zh,
+  en,
   LocaleProvider,
+  ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -341,8 +350,14 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failuresStream = (items: ChatItem[], taskRunning = true) =>
-    createElement(RouterStream, {
+  const failuresStream = (items: ChatItem[], taskRunning = true) => {
+    stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const transcript = createElement(RouterStream, {
       items,
       version: 1,
       ctx: {
@@ -355,8 +370,11 @@ describe("MessageStream error banner", () => {
       },
       onAddExcerpt: () => {},
     });
+    return createElement(ThemeProvider, null, transcript);
+  };
   const failures = (items: ChatItem[], taskRunning = true) =>
     renderToStaticMarkup(failuresStream(items, taskRunning));
+  afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
   it.each<[string, ChatItem, boolean, string[]]>([
@@ -575,6 +593,53 @@ describe("MessageStream error banner", () => {
     expect(seconds.textContent).toMatch(/\d/);
     expect(seconds.closest("[aria-live], [role=status]")!.getAttribute("aria-live")).toBe("off");
     expect(seconds.parentElement!.closest("[role=status]")).not.toBeNull();
+  });
+});
+
+describe("an interrupted run's marker", () => {
+  const ctx: StreamRenderContext = {
+    pendingApprovals: new Map(),
+    onApprove: async () => {},
+    origin: [],
+    taskRunning: true,
+  };
+  const marker = (errorCode: string, errorMessage?: string) =>
+    renderToStaticMarkup(
+      createElement(RouterStream, {
+        items: [{ kind: "abort", id: 1, errorCode, ...(errorMessage ? { errorMessage } : {}) }],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+      }),
+    );
+  afterEach(() => setActiveStrings(zh));
+
+  it.each([
+    [zh, "已中断：PenguinHarness 关闭或重启了", "已中断：你停止了这次运行"],
+    [
+      en,
+      "Interrupted: PenguinHarness was closed or restarted",
+      "Interrupted: you stopped this run",
+    ],
+  ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
+    setActiveStrings(dict);
+    expect(marker("server_shutdown")).toContain(shutdown);
+    expect(marker("user_abort")).toContain(stop);
+  });
+
+  it.each([
+    [zh, "已中断"],
+    [en, "Interrupted"],
+  ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
+    setActiveStrings(dict);
+    const html = marker("a_cause_from_a_newer_server");
+    expect(html).toContain(bare);
+    expect(html).not.toContain("a_cause_from_a_newer_server");
+    expect(html).not.toContain(`${bare}：`);
+    expect(html).not.toContain(`${bare}:`);
+    const detailed = marker("a_cause_from_a_newer_server", "the plan ran out of credit");
+    expect(detailed).toContain("the plan ran out of credit");
+    expect(detailed).not.toContain("a_cause_from_a_newer_server");
   });
 });
 
@@ -947,8 +1012,9 @@ describe("MessageStream Activity reveal follow", () => {
       let scrollHeight = 2000;
       let clientHeight = 460;
       let top = 0;
+      let reads = 0;
       Object.defineProperties(el, {
-        scrollHeight: { configurable: true, get: () => scrollHeight },
+        scrollHeight: { configurable: true, get: () => (reads++, scrollHeight) },
         clientHeight: { configurable: true, get: () => clientHeight },
         scrollTop: {
           configurable: true,
@@ -964,9 +1030,11 @@ describe("MessageStream Activity reveal follow", () => {
       document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 
       // Hide in <Activity>, then simulate browser clamping scrollTop during hide/reveal reflow.
+      reads = 0;
       await act(async () => {
         setMode?.("hidden");
       });
+      expect(reads, "a page that goes is not laid out once more").toBe(0);
       top = 1450;
       await act(async () => {
         setMode?.("visible");
@@ -994,15 +1062,47 @@ describe("MessageStream Activity reveal follow", () => {
   // The row of a queued message leaves: the view is taller, the transcript shorter for a moment,
   // and the browser has pulled the view up. No one scrolled.
   const HAND_OFF = 420;
-  const type = (kind: string, target: EventTarget = document) =>
-    target.dispatchEvent(new Event(kind, { bubbles: true }));
-  for (const [name, before, follows] of [
-    ["a press elsewhere that moved nothing", ["pointerdown", "pointerup"], true],
-    ["a key that moved nothing", ["keydown"], true],
-    ["the mouse still down on the scrollbar", ["pointerdown"], false],
-  ] as const)
-    for (const quick of [false, true])
-      it(`${name}, ${quick ? "at once" : "a while"} before the layout changes: the view ${follows && !quick ? "stays with the end" : "is the reader's"}`, async () => {
+  const type = (kind: string, target: EventTarget = document.body, key?: string) =>
+    target.dispatchEvent(
+      key === undefined
+        ? new Event(kind, { bubbles: true })
+        : new KeyboardEvent(kind, { key, bubbles: true }),
+    );
+  type Given = readonly [kind: string, where: "transcript" | "elsewhere", key?: string];
+  const cases: [name: string, before: Given[], atOnce: boolean, later: boolean][] = [
+    ["a press on a panel's button", [["pointerdown", "elsewhere"]], true, true],
+    ["a shortcut", [["keydown", "elsewhere", "j"]], true, true],
+    ["the wheel turned over a panel", [["wheel", "elsewhere"]], true, true],
+    ["Page Up with nothing focused", [["keydown", "elsewhere", "PageUp"]], false, true],
+    ["Page Up in the transcript", [["keydown", "transcript", "PageUp"]], false, true],
+    ["Tab", [["keydown", "elsewhere", "Tab"]], false, true],
+    [
+      "a press in the transcript that moved nothing",
+      [
+        ["pointerdown", "transcript"],
+        ["pointerup", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    [
+      "words dragged out of the transcript",
+      [
+        ["pointerdown", "transcript"],
+        ["dragend", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    ["the mouse still down on the scrollbar", [["pointerdown", "transcript"]], false, false],
+    ["a jump of the outline or the search", [[READER_JUMP, "transcript"]], false, true],
+  ];
+  for (const [name, before, atOnce, later] of cases)
+    for (const [when, follows] of [
+      ["at once", atOnce],
+      ["a while", later],
+    ] as const)
+      it(`${name}, ${when} before the layout changes: the view ${follows ? "stays with the end" : "is the reader's"}`, async () => {
         const scrollElRef = { current: null as HTMLDivElement | null };
         const ctx: StreamRenderContext = {
           pendingApprovals: new Map(),
@@ -1039,19 +1139,20 @@ describe("MessageStream Activity reveal follow", () => {
           });
           await act(async () => {
             type("scroll", el);
-            for (const kind of before) type(kind);
-            if (!quick) await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
+            for (const [kind, where, key] of before)
+              type(kind, where === "transcript" ? el : document.body, key);
+            if (when === "a while") await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
             [scrollHeight, clientHeight, top] = [2089, 500, 1470];
             type("scroll", el);
           });
           const away = document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`);
-          expect(away === null).toBe(follows && !quick);
+          expect(away === null).toBe(follows);
         } finally {
           await unmountAll();
         }
       });
 
-  it("a press in the message box ends what an earlier press elsewhere counted for", async () => {
+  it("a press in the message box ends what an earlier one in the transcript counted for", async () => {
     const scrollElRef = { current: null as HTMLDivElement | null };
     const ctx: StreamRenderContext = {
       pendingApprovals: new Map(),
@@ -1089,8 +1190,8 @@ describe("MessageStream Activity reveal follow", () => {
       });
       await act(async () => {
         type("scroll", el);
-        type("pointerdown");
-        type("pointerup");
+        type("pointerdown", el);
+        type("pointerup", el);
         type("pointerdown", document.querySelector('[data-slot="prompt-input-dock"] button')!);
         [scrollHeight, clientHeight, top] = [2089, 500, 1470];
         type("scroll", el);

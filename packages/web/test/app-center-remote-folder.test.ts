@@ -9,17 +9,23 @@
  * - opening the folder asks it once, and its apps show under its alias; closing and reopening
  *   the folder asks nothing more in the visit;
  * - a machine out of reach shows one quiet line in its section;
- * - without machines, there is no folder.
+ * - without machines, there is no folder;
+ * - its panel goes as the page is left and the address stays as it is: it is open again on the
+ *   return while the address names the folder, with the focus on the card it was on, and a press on
+ *   the folder takes it out of there.
  * Searching filters across folders, never asks a machine, and Enter opens the first match; the
  * page opens with the box unfocused, and a key typed on the grid starts the search. The
  * recent row lists the apps opened, newest first, each once, follows on the return to the page
  * rather than under the app that opens, and is absent while nothing was
  * opened or a search is under way.
  */
-import { createElement as h } from "react";
+import { createElement as h, useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import { goAhead } from "../src/lib/page-asked";
+import { PageArrival } from "../src/lib/page-focus";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -182,6 +188,74 @@ it("keeps a machine's app the arrangement placed on the grid in storage, and sho
   expect(gridApps()).toEqual([key("todo"), key("board"), key("notes")]);
   expect(appCenterReads(server)).toHaveLength(0);
   expect(server.writes("/api/projects/default_project/app-center/layout")).toHaveLength(0);
+});
+
+it("closes the folder's panel as its page is left, and leaves the address alone", async () => {
+  setActiveStrings(en);
+  agentServer(undefined, { workbenches: APPS, machines: [office] });
+  const overlays = new PageOverlays();
+  let arrive = () => {};
+  const Slot = () => {
+    const [arrival, setArrival] = useState(0);
+    arrive = () => setArrival((n) => n + 1);
+    return h(
+      PageArrival.Provider,
+      { value: arrival },
+      h(PageOverlaysProvider, { value: overlays }, h(AppCenterPage)),
+    );
+  };
+  const router = await mountAgentApp(h(ThemeProvider, null, h(Slot)), {
+    route: "/apps",
+    at: "/apps",
+    layers: [h(ThemeProvider, null, h(WorkspaceWindows))],
+  });
+  await until(() => remoteFolder() !== null);
+  await click(remoteFolder()!);
+  await until(() => section("Office") !== null);
+  const open = whereIs(router);
+  expect(open).toBe("/apps?folder=%7Eremote");
+  const cards = () => [...section("Office")!.querySelectorAll<HTMLElement>("li > button")];
+  expect(cards().length).toBeGreaterThan(1);
+  await run(() => cards()[1]!.focus());
+
+  await run(() => overlays.move("away"));
+  await until(() => remoteFolder()!.getAttribute("aria-expanded") === "false");
+  expect(whereIs(router)).toBe(open);
+
+  await run(() => {
+    overlays.move("here");
+    arrive();
+  });
+  await until(() => remoteFolder()!.getAttribute("aria-expanded") === "true");
+  expect(section("Office")).not.toBeNull();
+  // On the card that was used, which an app of its own page was opened with, not on the first.
+  await until(() => document.activeElement === cards()[1]);
+  await click(remoteFolder()!);
+  expect(whereIs(router)).toBe("/apps");
+  // Opened anew it has forgotten that card.
+  await until(() => section("Office") === null);
+  await click(remoteFolder()!);
+  await until(() => section("Office") !== null);
+  await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(document.activeElement).not.toBe(cards()[1]);
+});
+
+it("closes no folder, and changes no address, while another page is on its way", async () => {
+  const { router } = await open({ machines: [office], at: "/apps?folder=~remote" });
+  await until(() => section("Office")?.querySelector("li > button") != null);
+  const card = section("Office")!.querySelector<HTMLElement>("li > button")!;
+  const at = whereIs(router);
+  const escape = () =>
+    run(() => {
+      card.focus();
+      card.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+  await run(() => goAhead({ session: null }));
+  await escape();
+  expect(whereIs(router)).toBe(at);
+  await run(() => goAhead(null));
+  await escape();
+  expect(whereIs(router)).toBe("/apps");
 });
 
 it("filters by name across folders, never asks a machine, and opens the first match on Enter", async () => {

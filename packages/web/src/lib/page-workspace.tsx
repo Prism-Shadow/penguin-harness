@@ -2,6 +2,7 @@ import {
   startTransition,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -26,7 +27,15 @@ import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
 import { endTyping, holdsKey } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { cameAfterDelete } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
-import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
+import {
+  addressIsAhead,
+  askForPages,
+  goAhead,
+  holdWhatIsTyped,
+  pagesArrived,
+  pagesAsked,
+  pagesSettled,
+} from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -214,8 +223,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     askForPages(null);
     setLayout(next);
   }, []);
-  /** The same for a conversation, which is rendered in small pieces while the page on screen
-   * stands, and takes its place in one frame, whole. The page on screen has been left already. */
+  /** The same for a conversation or App Center: rendered in small pieces while the page on screen
+   * stands, it takes its place in one frame, whole. The page on screen has been left already. */
   const prepare = useCallback((next: PageLayout) => {
     ref.current = next;
     prepared.current.add(next);
@@ -224,8 +233,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }, []);
   useLayoutEffect(() => {
     onScreen.current = layout;
-    if (layout === ref.current) askForPages(null);
+    if (layout === ref.current) pagesArrived(layout);
   }, [layout]);
+  useEffect(pagesSettled, [layout]);
   // The router has a new address at once, and React renders it in a transition: a page that is not
   // of that address has been left already.
   const router = useContext(RouterContext)?.router;
@@ -327,8 +337,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     // The address, and with it the sidebar's row, has changed already.
     const stands = canStand.current;
     canStand.current = current !== null;
+    const inPieces = current?.kind === "session" || current?.kind === "catalog";
     const show = (next: PageLayout) =>
-      stands && current?.kind === "session" && next !== layout ? prepare(next) : publish(next);
+      stands && inPieces && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&

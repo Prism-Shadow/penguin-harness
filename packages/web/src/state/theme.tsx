@@ -13,7 +13,8 @@
  * - Text size: five steps that set the root font-size, so every rem-based type and density
  *   token scales with it.
  * - Font pairing: html[data-font-latin] / [data-font-cjk] override the reading and interface
- *   sans (Latin) and the CJK face; absent = the theme's own. The theme's mono face is untouched.
+ *   sans (Latin) and the CJK face; absent = the theme's own. The theme's mono face gives way only
+ *   to a font of the reader's own (html[data-font-mono]), whose files lib/own-fonts.ts declares.
  * - Accent: html[data-accent] overrides the theme's accent tokens; "neutral" (no attribute) is
  *   the theme's own accent. Each theme lists its own presets, and a stored preset the active
  *   theme does not list paints nothing until a theme that lists it is active again.
@@ -32,7 +33,15 @@
  * text size and font pairing before the first frame; the effects here keep them in sync
  * afterwards, through the same applyThemeAttributes the package defines.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import {
@@ -40,8 +49,12 @@ import {
   type ActivityDisplayMode,
   type ThemeId,
 } from "@prismshadow/penguin-ui";
-import { applyThemeAttributes, THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import {
+  applyThemeAttributes,
+  readOwnFonts,
+  THEME_STORAGE_KEYS,
+} from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice, FontMono, OwnFonts } from "@prismshadow/penguin-ui/boot";
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
   activityDisplayModeValue,
@@ -53,15 +66,17 @@ import {
   readThemePrefs,
 } from "./theme-prefs";
 import { shownTheme, type ThemeEntry } from "./theme-entries";
+import { useResolvedLocale } from "./locale";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { useThemePackList } from "../lib/account-sync/theme-packs";
-import { syncThemeColor } from "../lib/theme-color";
+import { syncOwnFonts } from "../lib/own-fonts";
+import { syncThemeColorAfterPaint } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
 import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
 
-export type { FontCjk, FontLatin, TextSize, ThemeEntry, ThemeId, ThemeTarget };
+export type { FontCjk, FontLatin, FontMono, TextSize, ThemeEntry, ThemeId, ThemeTarget };
 export type ThemeMode = "light" | "dark" | "system";
 export type Accent = AccentChoice;
 /**
@@ -74,6 +89,7 @@ export type Accent = AccentChoice;
 export type TerminalThemeMode = "light" | "dark" | "app";
 /** Display currency (prices are always stored as USD/million Tokens; conversion happens only for display and input). */
 export type Currency = "USD" | "CNY";
+export type CurrencyPref = Currency | "language";
 export { USD_TO_CNY } from "./theme-prefs";
 
 const MODE_KEY = THEME_STORAGE_KEYS.mode;
@@ -81,6 +97,8 @@ const THEME_ID_KEY = THEME_STORAGE_KEYS.themeId;
 const TEXT_SIZE_KEY = THEME_STORAGE_KEYS.textSize;
 const FONT_LATIN_KEY = THEME_STORAGE_KEYS.fontLatin;
 const FONT_CJK_KEY = THEME_STORAGE_KEYS.fontCjk;
+const FONT_MONO_KEY = THEME_STORAGE_KEYS.fontMono;
+const OWN_FONTS_KEY = THEME_STORAGE_KEYS.ownFonts;
 const ACCENT_KEY = THEME_STORAGE_KEYS.accent;
 
 interface ThemeContextValue {
@@ -114,12 +132,19 @@ interface ThemeContextValue {
   /** The CJK face the theme's own is replaced with ("theme" = keep the theme's). */
   fontCjk: FontCjk;
   setFontCjk: (font: FontCjk) => void;
+  /** The code face: the theme's, or the reader's own. */
+  fontMono: FontMono;
+  setFontMono: (font: FontMono) => void;
+  /** The reader's own fonts, by the text they are for; each shows while its kind's choice is "own". */
+  ownFonts: OwnFonts;
+  setOwnFonts: (fonts: OwnFonts) => void;
   /** The stored choice, which may name a preset the active theme does not list (see effectiveAccent). */
   accent: Accent;
   setAccent: (accent: Accent) => void;
   /** Display currency for prices (shared by Cost Center and Model Library; always stored as USD). */
   currency: Currency;
-  setCurrency: (currency: Currency) => void;
+  currencyPref: CurrencyPref;
+  setCurrency: (currency: CurrencyPref) => void;
   terminalMode: TerminalThemeMode;
   setTerminalMode: (mode: TerminalThemeMode) => void;
   /** How work groups show thinking and tool steps: Standard, Expanded or Compact. */
@@ -158,8 +183,9 @@ function initialActivityDisplayMode(): ActivityDisplayMode {
   );
 }
 
-function initialCurrency(): Currency {
-  return localStorage.getItem(CURRENCY_KEY) === "CNY" ? "CNY" : "USD";
+function initialCurrencyPref(): CurrencyPref {
+  const stored = localStorage.getItem(CURRENCY_KEY);
+  return stored === "USD" || stored === "CNY" ? stored : "language";
 }
 
 function systemDark(): boolean {
@@ -184,8 +210,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [textSize, setTextSizeState] = useState<TextSize>(initial.textSize);
   const [fontLatin, setFontLatinState] = useState<FontLatin>(initial.fontLatin);
   const [fontCjk, setFontCjkState] = useState<FontCjk>(initial.fontCjk);
+  const [fontMono, setFontMonoState] = useState<FontMono>(initial.fontMono);
+  const [ownFonts, setOwnFontsState] = useState(() => readOwnFonts(localStorage));
   const [accent, setAccentState] = useState<Accent>(initial.accent);
-  const [currency, setCurrencyState] = useState<Currency>(initialCurrency);
+  const locale = useResolvedLocale();
+  const [currencyPref, setCurrencyPref] = useState(initialCurrencyPref);
+  const currency = currencyPref === "language" ? (locale === "zh" ? "CNY" : "USD") : currencyPref;
   const [terminalMode, setTerminalModeState] = useState<TerminalThemeMode>(initialTerminalMode);
   const [activityDisplayMode, setActivityDisplayModeState] = useState(initialActivityDisplayMode);
   const [toolAliases, setToolAliasesState] = useState<boolean>(initialToolAliases);
@@ -201,8 +231,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setTextSizeState(next.textSize);
         setFontLatinState(next.fontLatin);
         setFontCjkState(next.fontCjk);
+        setFontMonoState(next.fontMono);
+        setOwnFontsState(readOwnFonts(localStorage));
         setAccentState(next.accent);
-        setCurrencyState(initialCurrency());
+        setCurrencyPref(initialCurrencyPref());
         setTerminalModeState(initialTerminalMode());
         setToolAliasesState(initialToolAliases());
         setActivityDisplayModeState(initialActivityDisplayMode());
@@ -236,12 +268,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const dark = mode === "system" ? sysDark : mode === "dark";
   const terminalDark = terminalMode === "app" ? dark : terminalMode === "dark";
 
-  // One cross-fade of the whole window (lib/theme-cross-fade.ts). The theme colour is read again
-  // inside it, since the class may land a frame after the effects below.
+  // One cross-fade of the whole window (lib/theme-cross-fade.ts). It begins a frame later, and
+  // takes the mode as it is by then. The theme colour is asked for inside it for the same reason.
+  const darkNow = useRef(dark);
   useEffect(() => {
-    crossFadeTheme(document, dark, () => {
-      applyThemeAttributes(document.documentElement, { dark });
-      syncThemeColor(document);
+    darkNow.current = dark;
+    if (document.documentElement.classList.contains("dark") === dark) return;
+    crossFadeTheme(document, () => {
+      applyThemeAttributes(document.documentElement, { dark: darkNow.current });
+      syncThemeColorAfterPaint(document);
     });
   }, [dark]);
 
@@ -257,18 +292,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // "theme" removes the attribute: the theme's own face applies.
-    applyThemeAttributes(document.documentElement, { fontLatin, fontCjk });
-  }, [fontLatin, fontCjk]);
+    syncOwnFonts(document, ownFonts);
+    applyThemeAttributes(document.documentElement, { fontLatin, fontCjk, fontMono });
+  }, [fontLatin, fontCjk, fontMono, ownFonts]);
 
   useEffect(() => {
     // neutral leaves the theme's own accent (follows light/dark) and sets no data-accent.
     applyThemeAttributes(document.documentElement, { accent });
   }, [accent]);
 
-  // After the attribute effects above, so the canvas read is the one now painted.
   useEffect(() => {
-    syncThemeColor(document);
-  }, [dark, appliedTheme]);
+    syncThemeColorAfterPaint(document);
+  }, [appliedTheme]);
 
   // The desktop window takes the mode as its own appearance, so macOS draws the sidebar's
   // material in it rather than in the system's (lib/window-bridge.ts). A pinned mode pins the
@@ -325,14 +360,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setFontCjkState(next);
   }, []);
 
+  const setFontMono = useCallback((next: FontMono) => {
+    writeCached(FONT_MONO_KEY, next);
+    setFontMonoState(next);
+  }, []);
+
+  const setOwnFonts = useCallback((next: OwnFonts) => {
+    writeCached(OWN_FONTS_KEY, JSON.stringify(next));
+    setOwnFontsState(next);
+  }, []);
+
   const setAccent = useCallback((next: Accent) => {
     writeCached(ACCENT_KEY, next);
     setAccentState(next);
   }, []);
 
-  const setCurrency = useCallback((next: Currency) => {
-    writeCached(CURRENCY_KEY, next);
-    setCurrencyState(next);
+  const setCurrency = useCallback((next: CurrencyPref) => {
+    // Clear the override so each device can follow its own resolved interface language.
+    writeCached(CURRENCY_KEY, next === "language" ? null : next);
+    setCurrencyPref(next);
   }, []);
 
   const setTerminalMode = useCallback((next: TerminalThemeMode) => {
@@ -368,9 +414,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontLatin,
         fontCjk,
         setFontCjk,
+        fontMono,
+        setFontMono,
+        ownFonts,
+        setOwnFonts,
         accent,
         setAccent,
         currency,
+        currencyPref,
         setCurrency,
         terminalMode,
         setTerminalMode,

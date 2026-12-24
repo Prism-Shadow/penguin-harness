@@ -11,7 +11,7 @@
  * change. Closing one with anything typed asks first. Each form is mounted
  * only while its dialog is open, so every opening starts empty.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { UserInfo } from "@prismshadow/penguin-server/api";
 import { KeyRoundIcon } from "lucide-react";
 import { UserPlusIcon } from "kubai-icons-react/line";
@@ -71,6 +71,7 @@ import {
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
 /** A failure the page or the dialog could not get past, said where it happened. */
@@ -91,19 +92,6 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
   const createId = useId();
   const [resetting, setResetting] = useState<UserInfo | null>(null);
   const [deleting, setDeleting] = useState<UserInfo | null>(null);
-  // What opened the dialog on screen. Each is mounted only while it is open, with the caret
-  // already in its first field, so it cannot tell where focus came from: the page gives it back.
-  const opener = useRef<HTMLElement | null>(null);
-  const create = useRef<HTMLButtonElement | null>(null);
-  const dialogOpen = createOpen || resetting !== null || deleting !== null;
-  useEffect(() => {
-    if (!dialogOpen) return;
-    return () => {
-      const back = opener.current;
-      // A frame later, once the dialog has let go of focus; a deleted row has nothing to return to.
-      requestAnimationFrame(() => (back?.isConnected === true ? back : create.current)?.focus());
-    };
-  }, [dialogOpen]);
 
   const reload = useCallback(async () => {
     try {
@@ -131,12 +119,7 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
           the end; adding an account is the card's last row. */}
       <InsetGroup>
         <InsetGroupLabel>{S.admin.users}</InsetGroupLabel>
-        <InsetGroupContent
-          data-settings-anchor="users"
-          onFocus={(e) => {
-            if (e.target instanceof HTMLButtonElement) opener.current = e.target;
-          }}
-        >
+        <InsetGroupContent data-settings-anchor="users">
           {!settled && (
             <Item size="sm" aria-busy>
               <Skeleton className="h-9 w-full" />
@@ -199,7 +182,6 @@ export function AdminUsersSection({ children }: { children?: ReactNode }) {
               </ItemContent>
               <ItemActions>
                 <Button
-                  ref={create}
                   size="sm"
                   variant="outline"
                   aria-labelledby={createId}
@@ -317,11 +299,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
     if (busy) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -399,7 +377,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             )}
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field creates, as Create does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -433,11 +411,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
     if (busy) return;
     setSubmitted(true);
     if (password === "") {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -492,7 +466,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
               )}
             </FormField>
           </FieldGroup>
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

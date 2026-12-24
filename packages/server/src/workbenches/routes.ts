@@ -40,6 +40,7 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
 } from "../api/types.js";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import type {
   AppCenterLayoutResponse as LibAppCenterLayoutResponse,
   AppCenterResponse as LibAppCenterResponse,
@@ -212,6 +213,7 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
 export class WorkbenchRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly workbenches!: Workbenches;
+  @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly paths!: Paths;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly prefs!: UiPrefsStore;
@@ -227,6 +229,7 @@ export class WorkbenchRoutes {
       workbenches: this.workbenches,
       root: this.paths.root,
       agentConfig: this.agentConfig,
+      engines: this.engines,
     });
     this.appCenterRoutes = appCenterRoutes({
       access: this.access,

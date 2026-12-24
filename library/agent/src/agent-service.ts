@@ -176,12 +176,10 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
 export type { AgentListItem, AgentCreation } from "./types.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {
@@ -221,11 +219,12 @@ export class AgentService implements AgentLifecycle {
   }
 
   /**
-   * Union of DB index ∪ directory scan; unmanaged directory Agents are backfilled into the DB.
-   * Only what `AgentConfig.exists` accepts is listed — the rule every route checks. A Project
-   * made before the system Agent existed is given it first (see `ensureSystemAgent`).
+   * The Agents a listing shows, oldest first: union of DB index ∪ directory scan; unmanaged
+   * directory Agents are backfilled into the DB. Only what `AgentConfig.exists` accepts is listed —
+   * the rule every route checks. A Project made before the system Agent existed is given it first
+   * (see `ensureSystemAgent`).
    */
-  async listAgents(projectId: string): Promise<AgentListItem[]> {
+  private async listedRows(projectId: string) {
     await this.ensureSystemAgent(projectId);
     const known = new Map(this.agents.list(projectId).map((r) => [r.agentId, r]));
 
@@ -251,10 +250,6 @@ export class AgentService implements AgentLifecycle {
       known.set(agentId, row);
     }
 
-    // The plugin library is read once for the whole list (every Agent is checked against the
-    // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
-    // preserves the sorted order).
-    const library = indexAgentPlugins(await this.library.current());
     // An index row is listed only while its folder is an Agent by the routes' own rule: a row
     // whose folder has lost its system_config.yaml would be a card that neither opens nor deletes.
     const present = await Promise.all(
@@ -262,7 +257,7 @@ export class AgentService implements AgentLifecycle {
         (await this.agentConfig.exists(projectId, row.agentId)) ? row : null,
       ),
     );
-    const sorted = present
+    return present
       .filter((row) => row !== null)
       .sort((a, b) =>
         a.createdAt === b.createdAt
@@ -271,8 +266,26 @@ export class AgentService implements AgentLifecycle {
             ? -1
             : 1,
       );
+  }
+
+  async agentNames(projectId: string): Promise<{ agentId: string; name: string }[]> {
     return Promise.all(
-      sorted.map(async (row) => {
+      (await this.listedRows(projectId)).map(async ({ agentId }) => ({
+        agentId,
+        name: (await this.agentConfig.readCardMeta(projectId, agentId)).name ?? agentId,
+      })),
+    );
+  }
+
+  /** Every Agent {@link listedRows} lists, with all its card shows. */
+  async listAgents(projectId: string): Promise<AgentListItem[]> {
+    const rows = await this.listedRows(projectId);
+    // The plugin library is read once for the whole list (every Agent is checked against the
+    // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
+    // preserves the sorted order).
+    const library = indexAgentPlugins(await this.library.current());
+    return Promise.all(
+      rows.map(async (row) => {
         // A migration that fails (an unreadable folder) is reported where the Agent's
         // workbenches are opened; one Agent's must not fail the list of all of them.
         await this.migrateWorkbenches(projectId, row.agentId).catch(() => undefined);
@@ -346,7 +359,7 @@ export class AgentService implements AgentLifecycle {
    * migration), so what is counted, listed or installed here is what the Agent has, and an
    * install cannot take an id ahead of the move: the old folder would then be left where it is.
    */
-  private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
+  private migrateWorkbenches(projectId: string, agentId: string): Promise<string[]> {
     return this.workbenches.migrate(agentDir(this.root, projectId, agentId));
   }
 
@@ -581,10 +594,19 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = this.library.resolve([pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
-    for (const plugin of plugins) {
-      await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
-    }
+    await this.workbenches.serialize(agentDir(this.root, projectId, agentId), async () => {
+      const pending = await this.migrateWorkbenches(projectId, agentId);
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before plugin update: ${pending.join(", ")}`,
+        );
+      }
+      for (const plugin of plugins) {
+        await this.pluginInstaller.installBare(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */

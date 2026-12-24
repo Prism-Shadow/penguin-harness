@@ -27,7 +27,12 @@ import {
   TEXT_SIZE_PX,
   THEME_STORAGE_KEYS,
   applyThemeAttributes,
+  BUILTIN_BACKGROUNDS,
   backgroundLayerStyle,
+  ownFontFace,
+  readOwnFonts,
+  shownBackground,
+  OWN_FONT_KINDS,
   isFontCjk,
   isFontLatin,
   readBackground,
@@ -498,6 +503,58 @@ describe("a cached imported pack", () => {
   });
 });
 
+describe("the reader's own fonts", () => {
+  /** Runs the script over a stored choice: the root it marked and the sheet it wrote. */
+  function bootWith(stored: Record<string, string | null>) {
+    const root = fakeRoot();
+    const sheets: { textContent: string }[] = [];
+    context.document = {
+      documentElement: root,
+      createElement: () => ({ textContent: "", setAttribute: () => undefined }),
+      head: { appendChild: (sheet: { textContent: string }) => sheets.push(sheet) },
+    };
+    context.localStorage = fakeStorage(stored);
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return { root, css: sheets.map((sheet) => sheet.textContent).join("") };
+  }
+
+  it("marks and declares exactly the fonts the provider will, and none that is not one", () => {
+    const file = "A".repeat(22);
+    const cases: unknown[] = [
+      { name: "Georgia", scale: 100 },
+      { name: "霞鹜文楷", file, scale: 101.5, variable: true },
+      { name: "Maple Mono", bold: "Maple Mono Bold", scale: 88 },
+      { name: "Two files", file, bold: "B".repeat(22), scale: 114 },
+      { name: "Bold is no id", file, bold: "Maple Bold", scale: 100 },
+      { name: 'x")}*{display:none}', scale: 100 },
+      { name: "a\\", scale: 100 },
+      { name: "a", file: "../../../etc", scale: 100 },
+      { name: "a", scale: 200 },
+      { name: "a", scale: "100%;src:url(//x)" },
+      { name: "</style><script>", scale: 100 },
+      { scale: 100 },
+      "Georgia",
+      null,
+    ];
+    const attributes = { latin: "fontLatin", cjk: "fontCjk", mono: "fontMono" } as const;
+    for (const font of cases)
+      for (const kind of OWN_FONT_KINDS)
+        for (const choice of ["own", "theme", null]) {
+          const stored = {
+            [THEME_STORAGE_KEYS[attributes[kind]]]: choice,
+            [THEME_STORAGE_KEYS.ownFonts]: JSON.stringify({ [kind]: font }),
+          };
+          const { root, css } = bootWith(stored);
+          const read = readOwnFonts(fakeStorage(stored))[kind];
+          const shown = choice === "own" && read !== undefined;
+          expect(root.dataset[attributes[kind]]).toBe(shown ? "own" : undefined);
+          expect(css).toBe(read !== undefined ? ownFontFace(kind, read) : "");
+        }
+    expect(bootWith({ [THEME_STORAGE_KEYS.ownFonts]: "{broken" }).css).toBe("");
+  });
+});
+
 describe("the boot wallpaper", () => {
   const IMAGE = "data:image/png;base64,aW1hZ2U=";
   const P = BOOT_WALLPAPER_PROPERTIES;
@@ -556,6 +613,23 @@ describe("the boot wallpaper", () => {
     }
     expect(settingsCases.length).toBeGreaterThan(200);
     expect(mismatches.slice(0, 5)).toEqual([]);
+  });
+
+  it("lays the picture that is chosen: the app's by its address, none, or the reader's own", () => {
+    for (const picture of ["own", "none", ...BUILTIN_BACKGROUNDS, "../secret", 7, undefined]) {
+      for (const own of [IMAGE, null, "https://example.com/tracker.png"]) {
+        const settings = JSON.stringify({ picture });
+        const root = bootWith(own, settings);
+        const read = readBackground(
+          fakeStorage({
+            [BACKGROUND_STORAGE_KEYS.image]: own,
+            [BACKGROUND_STORAGE_KEYS.settings]: settings,
+          }),
+        );
+        const shown = shownBackground(read.image, read.settings.picture);
+        expect(root.properties.get(P.image)).toBe(shown === null ? undefined : `url("${shown}")`);
+      }
+    }
   });
 
   it("paints nothing for no image, or for anything that is not locally encoded raster data", () => {

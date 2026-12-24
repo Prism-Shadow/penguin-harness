@@ -14,7 +14,7 @@
  * controls are simply absent, the missing archive row named by one muted line in the menu.
  * What that channel is stays in the header's "?", said once.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
 import type {
   OrgChannelDetail,
@@ -85,6 +85,34 @@ import { parsePrincipal } from "./principals";
 /** Opening a desk session (the open door): the member popover's employee rows, and the org chart's node menu. */
 export const DESK_ICON = DoorOpenIcon;
 
+/**
+ * In a short header the name keeps 5rem. For that the row first says less, then Invite and the members
+ * go into the menu, and in the shortest the channel's mark goes, which keeps its box: a fold moves by
+ * it. The row is measured without the window's own buttons (window-chrome.css).
+ */
+const INVITE_ON_ROW = "@max-[18rem]/channel:hidden";
+const MEMBERS_ON_ROW = "@max-[14.5rem]/channel:hidden";
+const MARK = "@max-[10.5rem]/channel:-me-2 @max-[10.5rem]/channel:w-0";
+
+type ButtonRef = RefObject<HTMLButtonElement | null>;
+
+/**
+ * Where a popover stands and where its focus goes back: at its own button, or at the menu's while its
+ * own is not on the row. It is asked again as the row changes under an open one.
+ */
+function usePlace(own: ButtonRef, menu: ButtonRef) {
+  return useMemo(() => {
+    const button = () => (own.current?.checkVisibility() ? own.current : menu.current);
+    const anchor = {
+      getBoundingClientRect: () => button()?.getBoundingClientRect() ?? new DOMRect(),
+      get contextElement() {
+        return menu.current?.parentElement ?? undefined;
+      },
+    };
+    return { button, anchor };
+  }, [own, menu]);
+}
+
 /** Members shown as avatars before the count takes over. */
 const AVATAR_STACK = 3;
 
@@ -100,7 +128,10 @@ function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number
 /** The first few members as overlapping avatars: an employee's face, a person's glyph. */
 function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
   return (
-    <span aria-hidden className="flex -space-x-1 *:ring-2 *:ring-background">
+    <span
+      aria-hidden
+      className="flex -space-x-1 *:ring-2 *:ring-background @max-[23rem]/channel:*:not-first:hidden"
+    >
       {members.slice(0, AVATAR_STACK).map((member) => (
         <MemberAvatar key={member.principal} member={member} size={18} />
       ))}
@@ -113,34 +144,47 @@ function MemberPopover({
   members,
   onOpenDesk,
   openingDesk,
+  open,
+  onOpenChange,
+  trigger,
+  menu,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ButtonRef;
+  menu: ButtonRef;
   members: readonly OrgChannelMember[];
   /** Opens an employee's desk session; takes the member's principal. */
   onOpenDesk: (principal: string) => void;
   /** The principal whose desk is being opened, so the rows do not fire twice. */
   openingDesk: string | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const place = usePlace(trigger, menu);
   const label = `${S.company.channels.memberList} · ${S.company.channels.memberCount(members.length)}`;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <Tooltip>
         <TooltipTrigger
           render={
             <PopoverTrigger
+              ref={trigger}
               render={
                 <Button
                   variant="ghost"
                   size="sm"
                   aria-label={label}
-                  className="shrink-0 gap-1.5 px-1.5 text-muted-foreground"
+                  className={`shrink-0 gap-1.5 px-1.5 text-muted-foreground ${MEMBERS_ON_ROW}`}
                 />
               }
             >
               {/* The first few only: the count beside the stack already says how many there are. */}
               <MemberStack members={members} />
-              <span className="text-xs tabular-nums">
+              <span className="text-xs tabular-nums @max-[23rem]/channel:hidden">
                 {S.company.channels.memberCount(members.length)}
+              </span>
+              {/* In a narrow header the number alone; the button's name says what it counts. */}
+              <span className="hidden text-xs tabular-nums @max-[23rem]/channel:inline">
+                {members.length}
               </span>
             </PopoverTrigger>
           }
@@ -149,6 +193,8 @@ function MemberPopover({
       </Tooltip>
       <PopoverContent
         align="end"
+        anchor={place.anchor}
+        finalFocus={place.button}
         aria-label={S.company.channels.memberList}
         className="max-h-[60vh] w-72 overflow-y-auto p-1.5"
       >
@@ -213,30 +259,52 @@ function InvitePicker({
   onQuery,
   onPick,
   busy,
+  open,
+  onOpenChange,
+  trigger,
+  menu,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  trigger: ButtonRef;
+  menu: ButtonRef;
   candidates: readonly InviteCandidate[];
   query: string;
   onQuery: (value: string) => void;
   onPick: (candidate: InviteCandidate) => void;
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const place = usePlace(trigger, menu);
   return (
     <Popover
       open={open}
       onOpenChange={(v) => {
-        setOpen(v);
+        onOpenChange(v);
         if (!v) onQuery("");
       }}
     >
       <PopoverTrigger
-        render={<Button variant="outline" size="sm" className="shrink-0" disabled={busy} />}
+        ref={trigger}
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={`shrink-0 ${INVITE_ON_ROW}`}
+            disabled={busy}
+          />
+        }
       >
         <UserPlusIcon />
-        {/* Icon-only on a phone, so the channel's name keeps the row. */}
-        <span className="max-sm:sr-only">{S.company.channels.invite}</span>
+        {/* Icon-only in a narrow header, so the channel's name keeps the row. */}
+        <span className="@max-[28rem]/channel:sr-only">{S.company.channels.invite}</span>
       </PopoverTrigger>
-      <PopoverContent align="end" aria-label={S.company.channels.inviteTitle} className="w-72 p-0">
+      <PopoverContent
+        align="end"
+        anchor={place.anchor}
+        finalFocus={place.button}
+        aria-label={S.company.channels.inviteTitle}
+        className="w-72 p-0"
+      >
         {/* The candidates are filtered by inviteCandidates (names and ids, any script), so the
             command list keeps its own filter off and only lends the keyboard. */}
         <Command shouldFilter={false}>
@@ -256,7 +324,7 @@ function InvitePicker({
                 value={c.principal}
                 disabled={busy}
                 onSelect={() => {
-                  setOpen(false);
+                  onOpenChange(false);
                   onQuery("");
                   onPick(c);
                 }}
@@ -305,6 +373,13 @@ export function ChannelHeader({
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  /** Read as the menu opens: what is a row of it, its button not being on the header. */
+  const [inMenu, setInMenu] = useState({ members: false, invite: false });
+  const membersButton = useRef<HTMLButtonElement>(null);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [openingDesk, setOpeningDesk] = useState<string | null>(null);
@@ -317,11 +392,13 @@ export function ChannelHeader({
     setLeaveOpen(false);
     setArchiveOpen(false);
     setMenuOpen(false);
+    setInviteOpen(false);
+    setMembersOpen(false);
     setQuery("");
   }, [channelId]);
 
   if (detail === null) {
-    return <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4" />;
+    return <ChatHeader data-top-row="padded" className="shrink-0 px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -406,8 +483,12 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4">
-        <Glyph aria-hidden data-fold-title="" className="size-4 shrink-0 text-muted-foreground" />
+      <ChatHeader data-top-row="padded" className="@container/channel shrink-0 px-3 md:px-4">
+        <Glyph
+          aria-hidden
+          data-fold-title=""
+          className={`size-4 shrink-0 text-muted-foreground ${MARK}`}
+        />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
@@ -425,6 +506,10 @@ export function ChannelHeader({
             members={detail.members}
             onOpenDesk={(principal) => void openDesk(principal)}
             openingDesk={openingDesk}
+            open={membersOpen}
+            onOpenChange={setMembersOpen}
+            trigger={membersButton}
+            menu={menuButton}
           />
           {/* Inviting is a member's action, and never edits the all-hands channel — which
               already holds everyone, so its candidate list is empty by construction. Both
@@ -437,15 +522,29 @@ export function ChannelHeader({
               onQuery={setQuery}
               onPick={(c) => void invite(c)}
               busy={busy}
+              open={inviteOpen}
+              onOpenChange={setInviteOpen}
+              trigger={inviteButton}
+              menu={menuButton}
             />
           )}
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            open={menuOpen}
+            onOpenChange={(next) => {
+              if (next) {
+                const isOff = ({ current }: ButtonRef) => current?.checkVisibility() === false;
+                setInMenu({ members: isOff(membersButton), invite: isOff(inviteButton) });
+              }
+              setMenuOpen(next);
+            }}
+          >
             <Tooltip>
               <TooltipTrigger
                 render={
                   <DropdownMenuTrigger
                     render={
                       <Button
+                        ref={menuButton}
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`${S.company.channels.channelMenu}: ${label}`}
@@ -459,6 +558,20 @@ export function ChannelHeader({
               <TooltipContent>{S.company.channels.channelMenu}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end" className="w-52">
+              {inMenu.members && (
+                <DropdownMenuItem hotkey={MENU_KEY.members} onSelect={() => setMembersOpen(true)}>
+                  {`${S.company.channels.members} · ${detail.members.length}`}
+                </DropdownMenuItem>
+              )}
+              {canEditMembers && inMenu.invite && (
+                <DropdownMenuItem
+                  hotkey={MENU_KEY.invite}
+                  disabled={busy}
+                  onSelect={() => setInviteOpen(true)}
+                >
+                  {S.company.channels.invite}
+                </DropdownMenuItem>
+              )}
               {!detail.archived && (
                 <>
                   <DropdownMenuItem hotkey={MENU_KEY.rename} onSelect={() => setRenameOpen(true)}>

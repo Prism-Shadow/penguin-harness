@@ -171,6 +171,7 @@ const watch = (page, id) =>
         boxAt,
         box: Math.round(box.height),
         boxVeils: composer ? veils(composer, pane) : "",
+        head: Math.round(at.top),
         foot: Math.round(at.bottom),
         column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
         bar,
@@ -509,7 +510,10 @@ test("words typed at once after a conversation was chosen never go to the one th
     await row(page, left).click();
     await expect(words).toHaveValue("");
   }
-  const sent = calls.filter(({ method, path }) => method === "POST" && path.includes(left));
+  // A page also asks about its conversation's folder with a POST.
+  const sent = calls.filter(
+    ({ method, path }) => method === "POST" && path.includes(left) && !path.endsWith("/files/stat"),
+  );
   expect(sent, "sent to the conversation that was left").toEqual([]);
 
   // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
@@ -935,6 +939,68 @@ test("a notice about the model's window stands there when a conversation is open
   }
 });
 
+test("the find bar says that nothing was found only when it has read everything", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const NONE = "没有结果";
+  const projectId = await setUp(page);
+  const short = await conversation(page, projectId, "Short", 1, 5);
+  const id = await conversation(page, projectId, "Count", 36, 300);
+  await page.goto(`${BASE}/chat/${short}`);
+  await expect(row(page, id)).toBeVisible();
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+f");
+  const field = page.getByRole("search").locator("input");
+  /**
+   * What the counter says over the conversation, from the step on until it has said nothing new for
+   * two seconds: each frame that differs from the one before.
+   */
+  const said = async (over, step) => {
+    await page.evaluate((over) => {
+      window.__said = [];
+      window.__saidAt = performance.now();
+      const look = () => {
+        const text = document.querySelector(
+          "[data-slot=find-bar-count] [aria-hidden]",
+        )?.textContent;
+        const there = document.querySelector(`[data-workspace-page="chat:${over}"][data-pane]`);
+        if (there && text !== undefined && text !== window.__said.at(-1)) {
+          window.__said.push(text);
+          window.__saidAt = performance.now();
+        }
+        window.__sayLook = requestAnimationFrame(look);
+      };
+      look();
+    }, over);
+    await step();
+    await page.waitForFunction(
+      () => window.__said.length > 0 && performance.now() - window.__saidAt > 2000,
+    );
+    return page.evaluate(() => {
+      cancelAnimationFrame(window.__sayLook);
+      return window.__said;
+    });
+  };
+  // Far up in the long conversation: loaded with it, and not on the page until find reads it.
+  const word = "Count 20. Some";
+  const none = await said(short, () => field.fill(word));
+  expect(none).toEqual(["", NONE]);
+  for (const visit of ["first", "second"]) {
+    const there = await said(id, () => row(page, id).click());
+    expect.soft(there.at(-1), `${visit} visit: ${there.join(" | ")}`).toMatch(/^1\/[1-9]/);
+    expect.soft(there, `${visit} visit`).not.toContain(NONE);
+    const back = await said(short, () => row(page, short).click());
+    expect.soft(back.at(-1), back.join(" | ")).toBe(NONE);
+  }
+  await row(page, id).click();
+  await field.fill("");
+  await expect(page.locator("[data-pane] [data-stream-spacer]").first()).toBeAttached();
+  const far = await said(id, () => field.fill(word));
+  expect(far.at(-1), far.join(" | ")).toMatch(/^1\/[1-9]/);
+  expect(far).not.toContain(NONE);
+});
+
 test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
   test.setTimeout(600_000);
   // Past the 20 rows from which only the ones around the screen are mounted.
@@ -949,14 +1015,18 @@ test("the find bar comes and goes without moving what the reader is reading", as
   };
   await scroll(-1500);
   await expect(left.first(), "rows are left out").toBeAttached();
-  /** Presses the key and says which of the rows on screen before it moved in any frame after. */
+  /**
+   * Presses the key and says which of the rows on screen before it moved in any frame after. One
+   * that the bar's line in the header covers stands where it was, behind it.
+   */
   const press = async (key) => {
     await watch(page, id);
     await page.waitForFunction(() => window.__frames.length > 0);
     await page.keyboard.press(key);
     const [before, ...after] = await frames(page);
-    return after.flatMap(({ rows }, i) =>
+    return after.flatMap(({ rows, head }, i) =>
       Object.entries(before.rows)
+        .filter(([row, was]) => rows[row] !== undefined || was.bottom > head + 2)
         .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
         .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
     );
@@ -969,6 +1039,48 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+
+  // A slow scroll, by a pixel at a time, while the groups fold: it is the reader's.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  for (let step = 0; step < 12; step += 1) {
+    await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(20);
+  }
+  const seen = await frames(page);
+  const [from, to] = [seen[0].rows, seen.at(-1).rows];
+  const went = Object.keys(from)
+    .filter((key) => key in to)
+    .map((key) => from[key].bottom - to[key].bottom);
+  expect(went.length, "rows on screen before and after").toBeGreaterThan(0);
+  for (const by of went) expect(Math.abs(by - 12), `scrolled by 12, went ${by}`).toBeLessThan(3);
+
+  // The same with nothing typed, as a slowly dragged scrollbar does it: a change of the window's
+  // height long after it leaves the text where the reader took it.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const scroller = document.querySelector("[data-pane] [data-find-region=conversation]");
+    for (let step = 0; step < 80; step += 1) {
+      scroller.scrollTop += 1;
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+  });
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: height - 30 });
+  const [was, ...then] = await frames(page);
+  const first = Object.keys(was.rows)[0];
+  for (const { rows } of then)
+    expect(Math.abs(rows[first].bottom - was.rows[first].bottom), first).toBeLessThanOrEqual(2);
 });
 
 test("find opens and folds groups around the line the reader is at", async ({ page }) => {
@@ -1078,11 +1190,22 @@ test("the files a reply names are listed from the first frame", async ({ page })
   expect(put.ok(), await put.text()).toBeTruthy();
   // Later than the messages would wait: a card that hangs on this question is seen to arrive.
   const socket = await watchSocket(page);
-  const asks = (call) => call.path.endsWith("/files/stat");
+  // Asked about no file, it says whether the conversation's folder is there: another question.
+  const asks = ({ path, body }) => path.endsWith("/files/stat") && body.paths.length > 0;
   socket.slowDown((call) => (asks(call) ? 1500 : 0));
 
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, report)).toBeVisible();
+  // The reply names its files in the font of code. That comes before anything on the page wants
+  // it: fetched with the reply, it moves the lines by the difference to the system's font.
+  const fonts = () =>
+    page.evaluate(() =>
+      [...document.fonts]
+        .filter((font) => font.status === "loaded")
+        .map((font) => font.family)
+        .join(),
+    );
+  await expect.poll(fonts).toContain("Mono");
   const card = page.locator("[data-pane] [data-slot=changes]").last();
   for (const visit of ["first", "second"]) {
     const { moved } = await open(page, report, visit === "second");
@@ -1149,7 +1272,11 @@ for (const [when, ms] of [
     for (const visit of ["first", "second"]) {
       const { moved, seen } = await open(page, sketched, visit === "second");
       if (when === "soon" || visit === "second") expect(moved, `${visit} visit`).toEqual([]);
-      const under = seen.map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      // A first visit may still be reading its messages in the first frames, with no row to measure.
+      const under = seen
+        .filter(({ reading }) => !reading)
+        .map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      expect(under.length, "frames with the text there").toBeGreaterThan(0);
       expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
 
       const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();

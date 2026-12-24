@@ -17,6 +17,7 @@ import {
   isDesktopShellWindow,
   offersChangePassword,
   settingsPath,
+  type PluginIconSource,
   type SettingsCategoryKey,
   type SettingsViewer,
   type Strings,
@@ -63,6 +64,8 @@ export interface SearchRow {
   within?: Named;
   /** Its drawing in the results, where it is not the category's. */
   icon?: string;
+  /** The plugin it belongs to, whose icon it wears. */
+  plugin?: PluginIconSource;
   /** Other words for it, in either language. */
   also?: readonly string[];
   /** The row's own rule, beyond its category's. */
@@ -223,6 +226,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["思考", "reasoning", "thinking"],
   },
   {
+    id: "send-shortcut",
+    category: "general",
+    label: (d) => d.settings.sendShortcut,
+    also: ["回车", "换行", "发送键", "快捷键", "enter", "return", "newline", "shortcut"],
+  },
+  {
     id: "tool-aliases",
     category: "general",
     label: (d) => d.settings.toolAliases,
@@ -306,6 +315,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["字体", "font", "typeface"],
   },
   {
+    id: "code-font",
+    category: "appearance",
+    label: (d) => d.settings.fontMono,
+    also: ["等宽", "编程字体", "monospace", "code font"],
+  },
+  {
     id: "terminal-theme",
     category: "appearance",
     label: (d) => d.settings.terminalTheme,
@@ -314,6 +329,8 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
+    sub: ["theme-packs"],
+    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },
@@ -480,6 +497,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "developer",
     label: (d) => d.settings.agentApiToggle,
     also: ["API", "API key", "密钥", "token", "接口"],
+    when: admin,
+  },
+  {
+    id: "version-engine",
+    category: "developer",
+    label: (d) => d.settings.versionEngine.label,
+    also: ["git", "gitoxide", "引擎", "历史版本", "engine", "version history", "Agent State"],
     when: admin,
   },
   // About

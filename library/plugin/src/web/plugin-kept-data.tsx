@@ -14,7 +14,7 @@
  *
  * The box is the kit's `Checkbox` in a horizontal `Field`, its label beside it.
  */
-import { useId, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 import type {
   PluginDataFolder,
   PluginHoldersResponse,
@@ -97,8 +97,17 @@ export function KeptPluginData({
           <p>{S.agentPlugins.keptDataTitle}</p>
           <ul className="flex flex-col gap-1 text-xs">
             {folders.map((f) => (
-              <li key={f.workbench} className="break-all">
-                {S.agentPlugins.keptDataLine(f.workbench, f.path, pluginDataSize(f))}
+              <li key={f.workbench} className="wrap-anywhere">
+                {S.agentPlugins.keptDataLine(f.workbench, pluginDataSize(f))}
+                {/* On its own line, broken after a separator before anywhere else. */}
+                <bdi dir="ltr" className="block font-mono">
+                  {f.path.split(/(?<=[/\\])/).map((part, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && <wbr />}
+                      {part}
+                    </Fragment>
+                  ))}
+                </bdi>
               </li>
             ))}
           </ul>

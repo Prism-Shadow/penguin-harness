@@ -15,7 +15,8 @@ import { UsagePage } from "./usage-page";
 import { ConversationsPage } from "./conversations-page";
 import { GeneralPage } from "./general-page";
 import { NotificationsPage } from "./notifications-page";
-import { AppearancePage } from "./appearance-page";
+import { AppearancePage, THEME_PACKS_PAGE } from "./appearance-page";
+import { ThemePacksSection } from "./theme-packs-section";
 import { KeyboardPage } from "./keyboard-page";
 import { DevicePage } from "./device-page";
 import { AboutPage } from "./about-page";
@@ -24,6 +25,7 @@ import { ProxySection } from "./proxy-section";
 import { UploadsSection } from "./uploads-section";
 import { CompanySection } from "./company-section";
 import { AgentApiSection } from "./agent-api-section";
+import { AgentStateEngineCard } from "./agent-state-engine-row";
 import { PluginsDirectory, SandboxPages } from "./plugins-pages";
 import type { ContributedSection } from "./contributed-sections";
 import { useContributionsSettled } from "./contributions-settled";
@@ -126,7 +128,8 @@ export function CategoryBody({
       <Contributed category={category} model={model} />
     </>
   );
-  if (sub.length > 0 && !fillsPane(category, sub) && !OWN_SUB_PAGES.has(category)) {
+  const themePacks = category === "appearance" && sub.length === 1 && sub[0] === THEME_PACKS_PAGE;
+  if (sub.length > 0 && !fillsPane(category, sub) && !OWN_SUB_PAGES.has(category) && !themePacks) {
     return <ContributedSubPage category={category} sub={sub} model={model} />;
   }
   switch (category) {
@@ -153,6 +156,18 @@ export function CategoryBody({
       }
       return page(<ConversationsPage />);
     case "appearance":
+      if (themePacks) {
+        return (
+          <>
+            <SubPageHero
+              icon="theme-packs"
+              title={S.settings.themePacks.title}
+              description={S.settingsPage.scopeServer}
+            />
+            <ThemePacksSection />
+          </>
+        );
+      }
       return page(<AppearancePage />);
     case "device":
       return page(<DevicePage />);
@@ -192,7 +207,12 @@ export function CategoryBody({
         />
       );
     case "developer":
-      return page(<AgentApiSection />);
+      return page(
+        <>
+          <AgentApiSection />
+          <AgentStateEngineCard />
+        </>,
+      );
     case "about":
       return page(<AboutPage />);
   }

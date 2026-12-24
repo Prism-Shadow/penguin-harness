@@ -23,6 +23,10 @@ footer {
   justify-content: space-between;
   margin-bottom: 24px;
 }
+/* On the window's top row (title-row.js). */
+:root[data-title-row] .page-header {
+  display: none;
+}
 /* The title breaks before the button leaves its line. */
 .page-header h1 {
   flex: 1 1 min-content;

@@ -151,6 +151,17 @@ before any request. The helpers decide, so a call site never does:
 
 - Menus, popovers, dialogs and sheets are the kit's. They own their portal, focus, Esc and stacking. A
   layer of your own that Esc closes registers with `useEscLayer`.
+- **Escape takes back the innermost thing**: an open list, then the editor open inside a dialog or a sheet
+  (a rule in its row, a section with its own Cancel), then the dialog. Put the kit's `EscapeStep` beside
+  such an editor, with what its Cancel does.
+- **What a page opens goes with that page.** Pages stay in memory, so open it inside the page and the kit
+  does the rest: a dialog or a sheet is hidden with its page and is there again when the page comes back,
+  with its words and its caret; a menu, a popover, a list or a hint closes. Don't close one by hand
+  because the address changed. A dialog the shell draws because a page asked for it takes that page with
+  `useAskingPage` (`packages/web/src/lib/page-overlays.ts`). The sidebar's own menus close whenever a
+  page is left, and so does a dialog opened there (`useCloseOutsidePages`), unless it has unsaved words. A form that looks for "the dialog" uses
+  `focusFirstInvalid` or `inOpenDialog`, never `document.querySelector`: a waiting dialog is in the
+  document too.
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
   dialog is dimmed. `packages/web/test/no-backdrop-blur.test.ts` holds it.
 - A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
@@ -187,6 +198,9 @@ before any request. The helpers decide, so a call site never does:
 - A key press renders the field and what shows its value, never the list or the conversation beside it.
 - A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
   the same, renders nothing.
+- What is closed or unchanged asks for no render from a layout effect, its cleanup or a ref: React then
+  runs that render and the arriving page's late effects in the same frame.
+  `packages/web/e2e/switch-quiet-commit.spec.mjs` names who asked.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
 - An attribute that turns on a large wrapper can have everything below it styled again.
@@ -206,6 +220,17 @@ pnpm --filter @prismshadow/penguin-web exec vitest run <the test files for what 
 A real exception to a rule is a comment on the line above with the rule's name and a reason:
 `{/* ui-allow <rule>: <reason> */}`. A reviewer agrees to it before it goes into
 `library/ui-rules/baseline.json`.
+
+Kit Checks draws every page of the demo app and compares it with the commit your branch stands on. If
+your change alters how a page looks, name the page in a commit message of the branch, on a line of
+its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
+`packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
+"Pictures" red; its log says where to look and prints the line to copy. Open each page it lists: one
+you did not mean to change is a fault, not a name to add.
+
+A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
+the ground of one card a few levels off. It sees nothing of what lies outside the window, or shows on
+hover, in motion or in a state without a picture.
 
 Then look at it: open every changed surface in a real browser, in light and dark, Chinese and English,
 at every width, at the largest text size and in a low window, with its empty, loading and error states

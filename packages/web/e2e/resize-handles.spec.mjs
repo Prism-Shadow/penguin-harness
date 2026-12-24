@@ -4,6 +4,7 @@
  * are one number.
  */
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -11,10 +12,12 @@ const MOCK = process.env.MOCK_URL;
 const U = `handles${process.pid}`;
 const P = "password123";
 
-/** Opens a new conversation whose Workspace holds `files`. */
+/** Opens a new conversation whose Workspace holds `files`. No `width`: the window has its own. */
 async function openChat(page, { width = 1600, files = {} } = {}) {
-  await page.setViewportSize({ width, height: 900 });
+  if (width !== null) await page.setViewportSize({ width, height: 900 });
   await provisionAndLogin(page.request, U, P);
+  // The notice of the first password spans the page over both edges; a panel ends under it.
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const { projectId } = projects[0];
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
@@ -239,6 +242,22 @@ test("a dragged edge is the only one lit", async ({ page }) => {
     await drag.release();
     await page.mouse.move(700, 300);
   }
+});
+
+test("either edge lights the same under the pointer", async ({ page }) => {
+  await openChat(page);
+  await openPanel(page, "memory");
+  const lines = [];
+  for (const edge of [sidebarEdge(page), panelEdge(page)]) {
+    await edge.hover();
+    lines.push(
+      await edge.evaluate(async (el) => {
+        await Promise.all(el.getAnimations({ subtree: true }).map((one) => one.finished));
+        return getComputedStyle(el, "::after").backgroundColor;
+      }),
+    );
+  }
+  expect(lines[0]).toBe(lines[1]);
 });
 
 /** What a panel can hold, and how it comes to stand there. */
@@ -468,58 +487,78 @@ for (const [name, handle] of Object.entries({
   });
 }
 
-test("a press takes the panel's edge or the scrollbar beside it, never both", async ({
-  playwright,
-  channel,
-  launchOptions,
-  locale,
-}) => {
-  // Playwright hides the scrollbars unless it is told not to.
-  const browser = await playwright.chromium.launch({
-    ...launchOptions,
+for (const scale of [1, 2])
+  test(`a press takes the panel's edge or the scrollbar beside it, never both, on a ${scale}x display`, async ({
+    playwright,
     channel,
-    ignoreDefaultArgs: ["--hide-scrollbars"],
-  });
-  try {
-    const page = await browser.newPage({ locale });
-    await openChat(page);
-    await composer(page).fill("follow resize test");
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("End of the steps.").first()).toBeVisible();
-    await openPanel(page, "memory");
-    const transcript = page.locator('[data-find-region="conversation"]');
-    const { x } = await panel(page).boundingBox();
-    const size = await transcript.evaluate(
-      (el) => `bar ${el.offsetWidth - el.clientWidth}, ${el.clientHeight} of ${el.scrollHeight} px`,
-    );
-    // The two change hands at a part of a px, so whole ones would miss it.
-    for (let across = -6; across <= 4; across += 0.25) {
-      await transcript.evaluate((el) => (el.scrollTop = 0));
-      await page.mouse.move(x + across, 560);
-      await page.mouse.down();
-      const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
-      const held = async () => (await resizing(page).count()) > 0;
-      await expect
-        .poll(
-          async () => (await held()) || (await scrolled()),
-          `${across} px: a press takes one (${size})`,
-        )
-        .toBe(true);
-      // Time for the other to answer as well.
-      await page.waitForTimeout(120);
-      const edge = await held();
-      await page.mouse.up();
-      await page.waitForTimeout(60);
-      const bar = await scrolled();
-      const took = [edge && "the edge", bar && "the scrollbar"].filter(Boolean);
-      expect.soft(took, `${across} px from the edge`).toHaveLength(1);
-      if (across <= -4) expect.soft(took).toEqual(["the scrollbar"]);
-      if (across >= -1) expect.soft(took).toEqual(["the edge"]);
+    launchOptions,
+    locale,
+  }) => {
+    // Playwright hides the scrollbars unless it is told not to, and its own scale factor would leave
+    // the layout that of 1x.
+    const browser = await playwright.chromium.launch({
+      ...launchOptions,
+      channel,
+      ignoreDefaultArgs: ["--hide-scrollbars"],
+      args: [
+        ...(launchOptions?.args ?? []),
+        `--force-device-scale-factor=${scale}`,
+        "--window-size=1600,900",
+      ],
+    });
+    try {
+      const page = await (await browser.newContext({ viewport: null, locale })).newPage();
+      await openChat(page, { width: null });
+      expect(await page.evaluate(() => devicePixelRatio)).toBe(scale);
+      await composer(page).fill("follow resize test");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("End of the steps.").first()).toBeVisible();
+      await openPanel(page, "memory");
+      const transcript = page.locator('[data-find-region="conversation"]');
+      const { x } = await panel(page).boundingBox();
+      const size = await transcript.evaluate(
+        (el) =>
+          `bar ${el.offsetWidth - el.clientWidth}, ${el.clientHeight} of ${el.scrollHeight} px`,
+      );
+      // Everywhere a mouse can be: it goes by the display's own pixels, and the panel begins at a
+      // part of one.
+      for (let at = Math.ceil((x - 6) * scale); at <= (x + 4) * scale; at += 1) {
+        const left = at / scale;
+        await transcript.evaluate((el) => (el.scrollTop = 0));
+        await page.mouse.move(left, 560);
+        await page.mouse.down();
+        const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
+        const held = async () => (await resizing(page).count()) > 0;
+        const over = await page.evaluate(
+          ([left, top]) =>
+            document
+              .elementsFromPoint(left, top)
+              .slice(0, 3)
+              .map((el) => el.dataset.findRegion ?? el.role ?? el.className)
+              .join(" over "),
+          [left, 560],
+        );
+        await expect
+          .poll(
+            async () => (await held()) || (await scrolled()),
+            `at ${left}, the panel from ${x}: a press takes one (${size}, ${over})`,
+          )
+          .toBe(true);
+        // Time for the other to answer as well.
+        await page.waitForTimeout(120);
+        const edge = await held();
+        await page.mouse.up();
+        await page.waitForTimeout(60);
+        const bar = await scrolled();
+        const took = [edge && "the edge", bar && "the scrollbar"].filter(Boolean);
+        expect.soft(took, `at ${left}, the panel from ${x}`).toHaveLength(1);
+        if (left <= x - 4) expect.soft(took).toEqual(["the scrollbar"]);
+        if (left >= x - 1) expect.soft(took).toEqual(["the edge"]);
+      }
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
-  }
-});
+  });
 
 /** What lies over `handle`: asked at every px across it, 39 times along it. */
 const over = (handle) =>

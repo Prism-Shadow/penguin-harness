@@ -22,6 +22,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -53,6 +55,13 @@ export interface ModelRouteAccess {
 export interface CredentialsUpdatedEvent {
   readonly type: "credentials_updated";
 }
+
+/**
+ * A Project's tool-model bindings changed (`PATCH …/models/tool-bindings`): tabs that show
+ * them, or offer a tool that needs one, read `GET …/models/tool-bindings` again. On the user
+ * channel of everyone who can see the Project.
+ */
+export type ToolBindingsChangedEvent = { type: "tool_bindings_changed"; projectId: string };
 
 /** Published channel event shape (structural twin of `library/session`'s `ChannelEvent`). */
 export interface ModelChannelEvent {
@@ -93,7 +102,11 @@ export interface ModelRouteConfigStore {
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse>;
   syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse>;
-  setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -108,5 +121,6 @@ export interface ModelRouteConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse>;
   getGroupBalanceConnection(projectId: string, provider: string): Promise<GroupBalanceConnection>;
 }

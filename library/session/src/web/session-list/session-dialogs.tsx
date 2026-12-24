@@ -27,7 +27,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useCloseOutsidePages } from "@prismshadow/penguin-web/internal";
 
 /**
  * Keeps a dialog mounted through its closing motion: `children` gets the last value it was
@@ -68,6 +68,7 @@ export function RenameSessionDialog(props: {
   const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
   const form = useFormDraft(session.title ?? "");
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const finalFocus = useCloseOutsidePages(open && !busy && !form.dirty, onClose);
   const blank = !form.draft.trim();
   return (
     <Dialog
@@ -79,7 +80,7 @@ export function RenameSessionDialog(props: {
         if (!next) onClosed();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{S.chat.renameSession}</DialogTitle>
         </DialogHeader>
@@ -107,7 +108,7 @@ export function RenameSessionDialog(props: {
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>
           {/* A submit button inside the form: Enter in the field saves, as Save does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -146,6 +147,7 @@ export function ConfirmDelete({
 }) {
   const shown = useRef("");
   if (body !== null) shown.current = body;
+  const finalFocus = useCloseOutsidePages(open && !busy, onClose);
   return (
     <AlertDialog
       open={open}
@@ -156,7 +158,7 @@ export function ConfirmDelete({
         if (!next) onClosed?.();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{shown.current}</AlertDialogDescription>

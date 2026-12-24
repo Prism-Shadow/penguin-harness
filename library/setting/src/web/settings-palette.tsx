@@ -13,6 +13,7 @@ import {
   type PaletteSource,
 } from "@prismshadow/penguin-web/internal";
 import { useSettingsModel } from "./settings-model";
+import { ResultMark } from "./settings-result-mark";
 import { useSettingsSearch } from "./settings-search-index";
 import { PageIconMark } from "./settings-kit";
 
@@ -45,7 +46,7 @@ function useSettingsRows(
         id: `setting:${result.row.id}`,
         title: result.label,
         ...(result.where !== undefined ? { detail: result.where } : {}),
-        icon: <PageIconMark name={result.row.icon ?? result.row.category} />,
+        icon: <ResultMark row={result.row} />,
         run: () => void navigate(result.to),
       })),
     };

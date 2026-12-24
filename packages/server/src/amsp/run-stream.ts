@@ -13,9 +13,20 @@
  * 5. The stream is AMSP's run stream: `event: ping` at once and every 20 s, the channel's
  *    records from this run's first main-Session record on — the Session's `session_meta` on its
  *    first message, its `task_begin` otherwise — each with its `id:`, and `data: [DONE]` when the
- *    run is over: when the Session's state goes back to idle. The Web App's server events on the
- *    same channel are never written. No frame names the Session: a new one is named by that
- *    first `session_meta`, a continued one by the `session_id` the caller sent.
+ *    run is over: when the Session's state goes back to idle and the Session is quiescent. The
+ *    Web App's server events on the same channel are never written. No frame names the
+ *    Session: a new one is named by that first `session_meta`, a continued one by the
+ *    `session_id` the caller sent.
+ * 6. Quiescence (05 「一次性调用方等到静默」): a caller of a run takes a single final answer, so
+ *    a Task that completed while background work it started still owes a report does not end
+ *    the run. The report starts the Session's next Task, as on any idle Session, and the stream
+ *    carries that Task too; the run ends at the first idle with nothing owed
+ *    (`SessionManager.isQuiescent`), re-read on every quiescence ping and every heartbeat. A
+ *    Task that did not complete — aborted, failed — ends the run at once, as before; so does a
+ *    run with no background work, at the same moment as before. An abort while the run waits
+ *    (`POST /sessions/:id/abort`, SessionManager.endQuiescenceWaits) ends it at once: its
+ *    answer is the last Task's, which completed, and the background work runs on — its report
+ *    starts a Task of the Session's that no run stream carries.
  *
  * Nothing in the stream says how the run went; its records do. A run the server could not finish
  * leaves its last `task_begin` unclosed before `[DONE]` (the manager records the failure).
@@ -29,6 +40,8 @@ import { streamSSE } from "hono/streaming";
 import type { Channels, Log } from "../hmr/capabilities.js";
 import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
+import { RunCollector } from "@prismshadow/amsp";
+import type { AmspRecord } from "@prismshadow/amsp";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -47,7 +60,15 @@ import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 /** What the run handler reaches: the seams the messaging bridge and the web routes use. */
 export interface RunStreamDeps {
-  manager: Pick<SessionManager, "startTask" | "abortTask" | "statusOf" | "activeCountForAgent">;
+  manager: Pick<
+    SessionManager,
+    | "startTask"
+    | "abortTask"
+    | "statusOf"
+    | "activeCountForAgent"
+    | "isQuiescent"
+    | "watchQuiescence"
+  >;
   sessionService: Pick<SessionService, "createSession">;
   sessions: Pick<SessionIndex, "findById">;
   agentApi: AgentApi;
@@ -96,6 +117,10 @@ class Inbox<T> {
 // A registry key: the server process can load this package twice (a direct link and a pnpm
 // virtual-store copy), and the heartbeat marker must stay identical across every copy.
 const PING = Symbol.for("penguin-harness.server.amsp.run-stream.ping");
+/** A quiescence ping (SessionManager.watchQuiescence): look again whether the run is over. */
+const QUIET = Symbol.for("penguin-harness.server.amsp.run-stream.quiet");
+/** The inbox's mark for an abort that ended the run's wait for owed reports (endQuiescenceWaits). */
+const WAIT_ENDED = Symbol.for("penguin-harness.server.amsp.run-stream.wait-ended");
 
 /** The run state a `task_state` server event reports; null for any other channel event. */
 function taskState(evt: ChannelEvent): string | null {
@@ -108,14 +133,20 @@ function taskState(evt: ChannelEvent): string | null {
   }
 }
 
-/** Whether a record is the main Session's own (no `origin`). */
-function isMainRecord(evt: ChannelEvent): boolean {
+/** A record frame's record; null when it does not parse. */
+function recordOf(evt: ChannelEvent): AmspRecord | null {
   try {
-    const origin = (JSON.parse(evt.data) as { origin?: unknown }).origin;
-    return !Array.isArray(origin) || origin.length === 0;
+    return JSON.parse(evt.data) as AmspRecord;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether a record is the main Session's own (no `origin`). */
+function isMainRecord(record: AmspRecord | null): boolean {
+  if (record === null) return false;
+  const origin = (record as { origin?: unknown }).origin;
+  return !Array.isArray(origin) || origin.length === 0;
 }
 
 /**
@@ -156,7 +187,7 @@ export async function runStream(
     sessionId = row.sessionId;
   }
   const slot = reserveStart(deps, projectId, agentId, sessionId, limit);
-  const inbox = new Inbox<ChannelEvent | typeof PING>();
+  const inbox = new Inbox<ChannelEvent | typeof PING | typeof QUIET | typeof WAIT_ENDED>();
   let unsubscribe = () => {};
   try {
     if (sessionId === undefined) {
@@ -188,6 +219,9 @@ export async function runStream(
   }
   const session = sessionId;
   const frameData = scratchpadImageUrlsInFrame(session, imageBase);
+  const stopWatching = deps.manager.watchQuiescence(session, (event) =>
+    inbox.push(event === "end" ? WAIT_ENDED : QUIET),
+  );
 
   const response = streamSSE(c, async (stream) => {
     let ended = false;
@@ -198,35 +232,59 @@ export async function runStream(
     });
     try {
       await stream.writeSSE({ event: "ping", data: "{}" });
-      /** The run's own `task_state running` has gone by: an idle after it is the run's end. */
+      /** The run's own `task_state running` has gone by: an idle after it may be the run's end. */
       let running = false;
+      /** The last state flip of this run was to idle: the run ends once the Session is quiescent. */
+      let idle = false;
       /** This run's first main-Session record has gone by: records are written from it on. */
       let opened = false;
+      /** How the run's last Task ended, read from its records as the SDK reads them. */
+      const outcome = new RunCollector({ sessionId: session });
+      /** Over when the last Task did not complete (nothing is waited for then), or nothing is owed. */
+      const over = () =>
+        outcome.result().status !== "completed" || deps.manager.isQuiescent(session);
       for (;;) {
         const item = await inbox.next();
         if (item === null) return;
-        if (item === PING) {
-          await stream.writeSSE({ event: "ping", data: "{}" });
-          continue;
+        if (item === WAIT_ENDED) {
+          // An abort while the run waits for owed reports: the run ends with the answer it
+          // has, its last Task's. A Task running now is no wait; the abort stops it instead.
+          if (!idle) continue;
+          ended = true;
+          await stream.writeSSE({ data: "[DONE]" });
+          return;
+        }
+        if (item === PING || item === QUIET) {
+          if (item === PING) await stream.writeSSE({ event: "ping", data: "{}" });
+          if (!idle || !over()) continue;
+          ended = true;
+          await stream.writeSSE({ data: "[DONE]" });
+          return;
         }
         if (item.event !== undefined) {
           // A server event: the Web App's, never written here. The run's start and end are
           // read from it; an idle the Session re-published before this run began is not its end.
           const state = taskState(item);
-          if (state === "running") running = true;
-          else if (state === "idle" && running) {
+          if (state === "running") {
+            running = true;
+            idle = false;
+          } else if (state === "idle" && running) {
+            idle = true;
+            if (!over()) continue;
             ended = true;
             await stream.writeSSE({ data: "[DONE]" });
             return;
           }
           continue;
         }
+        const record = recordOf(item);
         // What the Session published before this run's first record of its own (a background
         // child's output) belongs to no run of this stream.
         if (!opened) {
-          if (!isMainRecord(item)) continue;
+          if (!isMainRecord(record)) continue;
           opened = true;
         }
+        if (record !== null) outcome.add(record);
         await stream.writeSSE({ id: item.id, data: frameData(item.data) });
       }
     } catch (err) {
@@ -253,6 +311,7 @@ export async function runStream(
       }
     } finally {
       clearInterval(beat);
+      stopWatching();
       unsubscribe();
       inbox.close();
     }

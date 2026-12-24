@@ -20,7 +20,7 @@ function restoreStyle(el: HTMLElement, saved: string | null) {
   else el.setAttribute("style", saved)
 }
 
-/** Fixes an element at `height`, so nothing measured inside it changes the layout around it. */
+// Fixes an element at `height`, so nothing measured inside it changes the layout around it.
 function holdHeight(el: HTMLElement, height: number): string | null {
   const saved = el.getAttribute("style")
   for (const property of ["height", "min-height", "max-height"])
@@ -28,7 +28,7 @@ function holdHeight(el: HTMLElement, height: number): string | null {
   return saved
 }
 
-/** The width an element takes on one row: its max-content width, whatever the current layout. */
+// The width an element takes on one row: its max-content width, whatever the current layout.
 function oneRowWidth(actions: HTMLElement) {
   const saved = applyOneRowStyle(actions)
   const width = actions.getBoundingClientRect().width
@@ -175,16 +175,14 @@ function getSharedStackRO(): ResizeObserver {
   return sharedStackRO
 }
 
-/**
- * Trailing actions beside a title (AlertAction, CardAction) may take at most half their container.
- * When their one-row width is more than that, the container gets `data-stacked` and its recipe moves
- * them to a row of their own under the text, instead of wrapping one action alone onto a second
- * line beside a squeezed title. The decision compares the actions' max-content width with half the
- * container's content width; neither depends on the current state, so it cannot oscillate.
- * With `title` (a selector for the title, a child of the container), they also stack when the title
- * would not sit on one line beside them (a leading icon's column counted), so no word wraps alone.
- * A close button by itself (AlertAction's `data-close="alone"`) never stacks.
- */
+// Trailing actions beside a title (AlertAction, CardAction) may take at most half their container.
+// When their one-row width is more than that, the container gets `data-stacked` and its recipe moves
+// them to a row of their own under the text, instead of wrapping one action alone onto a second
+// line beside a squeezed title. The decision compares the actions' max-content width with half the
+// container's content width; neither depends on the current state, so it cannot oscillate.
+// With `title` (a selector for the title, a child of the container), they also stack when the title
+// would not sit on one line beside them (a leading icon's column counted), so no word wraps alone.
+// A close button by itself (AlertAction's `data-close="alone"`) never stacks.
 function useStackWhenWide(ref: React.RefObject<HTMLElement | null>, { title }: { title?: string } = {}) {
   useIsomorphicLayoutEffect(() => {
     const actions = ref.current

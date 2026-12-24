@@ -3,6 +3,8 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as FloatingPanelPrimitive } from "@base-ui/react/dialog"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { holdPointer } from "../lib/resize-handle"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -10,6 +12,10 @@ import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
 import { part } from "../lib/part"
+
+const PanelRoot = staysWithPage(FloatingPanelPrimitive.Root)
+const PanelPopup = popupOfPage(FloatingPanelPrimitive.Popup)
+const PagePortal = portalOfPage(FloatingPanelPrimitive.Portal)
 
 /**
  * A panel that floats in a corner of the viewport beside the page rather than over it: a side
@@ -22,7 +28,7 @@ function FloatingPanel({
   ...props
 }: FloatingPanelPrimitive.Root.Props) {
   return (
-    <FloatingPanelPrimitive.Root
+    <PanelRoot
       data-slot="floating-panel"
       modal={modal}
       disablePointerDismissal={disablePointerDismissal}
@@ -67,8 +73,8 @@ function FloatingPanelContent({
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
   return (
-    <FloatingPanelPrimitive.Portal data-slot="floating-panel-portal" container={container}>
-      <FloatingPanelPrimitive.Popup
+    <PagePortal data-slot="floating-panel-portal" container={container}>
+      <PanelPopup
         ref={composedRef}
         data-slot="floating-panel-content"
         data-placement={placement}
@@ -96,14 +102,15 @@ function FloatingPanelContent({
           </FloatingPanelPrimitive.Close>
         )}
         {resizable && <FloatingPanelResizeGrip popupRef={popupRef} placement={placement} />}
-      </FloatingPanelPrimitive.Popup>
-    </FloatingPanelPrimitive.Portal>
+      </PanelPopup>
+    </PagePortal>
   )
 }
 
 /**
  * The grip on the corner facing the page (the top-left one for a bottom-right panel): dragging it
  * grows the panel away from the corner it is pinned to; with focus, the arrow keys do the same.
+ * Escape during a drag puts the size back that the panel had before it.
  */
 function FloatingPanelResizeGrip({
   popupRef,
@@ -115,6 +122,9 @@ function FloatingPanelResizeGrip({
   const t = useKitStrings()
   const growsLeft = placement.endsWith("right")
   const growsUp = placement.startsWith("bottom")
+  // Ends the drag in hand: the panel may go in the middle of one.
+  const end = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => () => end.current?.(), [])
   const resize = (width: number, height: number) => {
     const popup = popupRef.current
     if (!popup) return
@@ -138,24 +148,25 @@ function FloatingPanelResizeGrip({
         const popup = popupRef.current
         if (event.button !== 0 || !popup) return
         event.preventDefault()
-        const grip = event.currentTarget
-        grip.setPointerCapture(event.pointerId)
-        const start = { x: event.clientX, y: event.clientY, ...popup.getBoundingClientRect().toJSON() }
+        end.current?.()
+        const { clientX: x, clientY: y } = event
+        const from = popup.getBoundingClientRect()
+        const { width, height } = popup.style
         popup.setAttribute("data-resizing", "")
-        const move = (e: PointerEvent) => {
-          const dx = (e.clientX - start.x) * (growsLeft ? -1 : 1)
-          const dy = (e.clientY - start.y) * (growsUp ? -1 : 1)
-          resize(start.width + dx, start.height + dy)
-        }
-        const up = () => {
-          popup.removeAttribute("data-resizing")
-          grip.removeEventListener("pointermove", move)
-          grip.removeEventListener("pointerup", up)
-          grip.removeEventListener("pointercancel", up)
-        }
-        grip.addEventListener("pointermove", move)
-        grip.addEventListener("pointerup", up)
-        grip.addEventListener("pointercancel", up)
+        end.current = holdPointer(
+          event.currentTarget,
+          event.pointerId,
+          (e) => {
+            const dx = (e.clientX - x) * (growsLeft ? -1 : 1)
+            const dy = (e.clientY - y) * (growsUp ? -1 : 1)
+            resize(from.width + dx, from.height + dy)
+          },
+          (how) => {
+            end.current = null
+            popup.removeAttribute("data-resizing")
+            if (how === "undo") Object.assign(popup.style, { width, height })
+          }
+        )
       }}
       onKeyDown={(event) => {
         const popup = popupRef.current

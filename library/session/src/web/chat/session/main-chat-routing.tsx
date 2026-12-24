@@ -60,11 +60,17 @@ import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
 export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) {
-  const { location, params, projectId, agentId, sessions, isSessionDeleted, permissionPick } =
-    scope;
+  const {
+    location,
+    projectId,
+    agentId,
+    routeSessionId,
+    listRows,
+    routeSessionDeleted,
+    permissionPick,
+  } = scope;
 
   const paneFocused = usePaneFocus();
-  const routeSessionId = params.sessionId ?? null;
   const workspace = usePageWorkspace();
   const slot = useContext(PageIdentity);
   const scopedHost = slot?.sessionHost;
@@ -343,12 +349,12 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    */
   const [fetchedSession, setFetchedSession] = useState<SessionInfo | null>(null);
   // A Session this page deleted, or heard was deleted, is not shown from a stale lookup either.
-  const deleted = !draft && routeSessionId !== null && isSessionDeleted(routeSessionId);
+  const deleted = !draft && routeSessionDeleted;
   const listed =
     draft || deleted
       ? null
       : (scopedHost?.session ??
-        resolveRoutedSession(routeSessionId, sessions, fetchedSession, projectId));
+        resolveRoutedSession(routeSessionId, listRows, fetchedSession, projectId));
   /**
    * The routed Session, held across a refetch that momentarily does not list it.
    *
