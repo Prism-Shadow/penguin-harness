@@ -4,9 +4,10 @@
  * Given persisted in-progress tickets after a restart, GET reconciles final answers once and stops
  * following their Sessions; failed/foreign jobs never receive an older or another Project's
  * answer. Reload preserves the ticket history.
- * Given a running question, its answer is saved when the task ends, with no GET to reconcile it; a
- * new until it was opened; a question a person stops is marked stopped from the abort record. Where the host has no
- * subscribe (an older server), the workbench still loads and GET alone answers its questions.
+ * Given a running question, its answer is saved when the task ends, with no GET to reconcile it, and
+ * is new until it was opened; a question a person stops is marked stopped from the abort record.
+ * Where the host has no subscribe (an older server), the workbench still loads and GET alone answers
+ * its questions.
  * Given an ordinary Agent, plugin install exposes a tab; update preserves records and uninstall removes it.
  * Given a conflicting workbench, plugin install returns 409 without installing its Skill.
  * Given answered tickets, resolve/reopen preserves messages; malformed follow-ups do not write.
@@ -24,11 +25,13 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  makeTempRoot,
   provisionUser,
   restartTestApp,
   writeTraceFile,
   type TestApp,
 } from "./helpers.js";
+import { webDistForShippedPage } from "./fixtures/shipped-page-runtime.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { MOCK_MODEL_ID, startMockLLM, type MockLLM } from "./live-session.js";
 const BASE = "/api/projects/default_project/agents/penguin_support/workbenches/support";
@@ -54,6 +57,16 @@ export default {
   },
 } satisfies WorkbenchPackage;
 `;
+/** A test app that can compile the workbench's pages. */
+async function createSupportApp(options: Parameters<typeof createTestApp>[0] = {}) {
+  const webRoot = await makeTempRoot();
+  const ui = path.join(REPO, "plugins/penguin-support/workbenches/support/ui");
+  return createTestApp({
+    ...options,
+    config: { webDist: await webDistForShippedPage(webRoot, ui), ...options?.config },
+  });
+}
+const REPO = path.resolve(import.meta.dirname, "../../..");
 interface Ticket {
   id: string;
   title: string;
@@ -97,7 +110,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
   let t: TestApp, admin: ReturnType<typeof apiClient>;
   const ids = [uniqueSessionId(), uniqueSessionId(), uniqueSessionId()];
   beforeAll(async () => {
-    t = await createTestApp({
+    t = await createSupportApp({
       beforeSeed: async (root) => {
         const dir = path.join(
           root,
@@ -256,7 +269,8 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(older).not.toMatch(/\b(?:sessionTitle|subscribe): /);
     await fs.writeFile(authored, older);
     await fs.writeFile(path.join(disk, "index.ts"), OLDER_HANDLER);
-    await fs.writeFile(path.join(disk, "ui/app.js"), "local edit");
+    const live = await fs.readFile(path.join(disk, "ui/live.ts"), "utf8");
+    await fs.writeFile(path.join(disk, "ui/live.ts"), "// local edit\n" + live);
     const reload = await admin.post(`${agent}/workbenches/support/reload`);
     expect(await reload.json()).toMatchObject({ workbench: { error: null } });
     // A list request can compile the current revision while the update is in progress.
@@ -279,10 +293,10 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     });
     expect(await fs.readFile(authored, "utf8")).toMatch(/\bsubscribe: /);
     expect(await fs.readFile(path.join(disk, "state.json"), "utf8")).toBe(state);
-    expect(await fs.readFile(path.join(disk, "ui/app.js"), "utf8")).not.toBe("local edit");
+    expect(await fs.readFile(path.join(disk, "ui/live.ts"), "utf8")).toBe(live);
     expect((await admin.delete(`${agent}/workbenches/support`)).status).toBe(204);
     expect(await (await admin.get(`${agent}/plugins`)).json()).toMatchObject({ workbenches: [] });
-  });
+  }, 90_000);
   it("refuses a conflicting workbench without installing the support Skill", async () => {
     const agent = "/api/projects/default_project/agents/conflict_support";
     await admin.post("/api/projects/default_project/agents", { agentId: "conflict_support" });
@@ -333,7 +347,7 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
       () => "Open the **Support** tab.",
       () => hold,
     );
-    t = await createTestApp({ titles: { maybeGenerate: () => {} } });
+    t = await createSupportApp({ titles: { maybeGenerate: () => {} } });
     admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
     const models = await admin.put("/api/projects/default_project/models", {
       defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
