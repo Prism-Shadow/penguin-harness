@@ -1272,7 +1272,7 @@ function RowFigures({
     <span
       data-testid="row-figures"
       className={cn(
-        "block min-w-0 truncate text-xs text-muted-foreground tabular-nums",
+        "block min-w-0 text-xs text-muted-foreground tabular-nums",
         STACKED,
         className,
       )}
