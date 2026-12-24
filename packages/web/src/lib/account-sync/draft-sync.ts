@@ -183,12 +183,14 @@ export class DraftSync {
     return keys.length > 0;
   }
 
-  /** A draft parked while its message is on its way out of New chat: it goes with the message. */
+  /** A draft parked while its message is on its way out of New chat, also from another window. */
   private copyOf(key: string): Pick<Seen, "of"> {
     const { id } = fieldsOf(fieldsOf(this.cached(key)).draft);
-    const from = [...this.leaving].find(([, leavingId]) => leavingId === id)?.[0];
-    const [message] = (from === undefined ? undefined : this.seen(from)?.messages) ?? [];
-    return message === undefined ? {} : { of: { ...message, key: from! } };
+    for (const from of id === undefined ? [] : this.known("chat:")) {
+      const message = this.seen(from)?.messages?.find((one) => one.id === id);
+      if (message !== undefined) return { of: { ...message, key: from } };
+    }
+    return {};
   }
 
   // --------------------------------------------------------------------- the account's side
