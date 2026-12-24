@@ -737,6 +737,36 @@ describe("the archive page", () => {
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
     });
 
+    it("goes a few at a time, never with one ticked at another time", async () => {
+      rows = run("a", "/a", 8);
+      const store = createArchiveStore();
+      await store.getState().load(ALL);
+      const key = groupKey({ projectId: "p", workspace: "/a" });
+      const first = asOf;
+      for (const id of ["a-00", "a-01", "a-02"]) store.getState().toggle(key, id);
+      rows = [...rows, ...run("b", "/b", 10), ...run("c", "/c", 10)];
+      asOf = "2026-10-11T10:05:00.000Z";
+      await store.getState().refresh();
+      for (const [name, n] of [
+        ["b", 10],
+        ["c", 2],
+      ] as const) {
+        const group = groupKey({ projectId: "p", workspace: `/${name}` });
+        for (const s of run(name, `/${name}`, n)) store.getState().toggle(group, s.sessionId);
+      }
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      const sent = fetch.requests
+        .filter((r) => r.path.endsWith("/delete"))
+        .map((r) => r.body as { sessionIds: string[]; until: string });
+      expect(sent.map((b) => [b.sessionIds.length, b.until])).toEqual([
+        [3, first],
+        [DELETE_BATCH, asOf],
+        [2, asOf],
+      ]);
+      expect(sent[0]!.sessionIds).toEqual(["a-00", "a-01", "a-02"]);
+    });
+
     it("says that a delete without an answer may go on, and not so of one that was refused", async () => {
       const said: Array<boolean | undefined> = [];
       const { store } = await pickedThenUsed((_reason, _err, how) => said.push(how?.mayGoOn));
