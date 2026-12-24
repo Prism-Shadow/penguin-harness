@@ -1,7 +1,13 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button } from "@prismshadow/penguin-kit";
 import { MessagesSquareIcon } from "lucide-react";
-import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/internal";
+import {
+  ListFailedState,
+  S,
+  apiErrorText,
+  latestConversation,
+  withoutOrgSessions,
+} from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
@@ -134,14 +140,28 @@ const MainChatStream = memo(function MainChatStream({
   );
 });
 
-/** Whether the page still reads the conversation it opens: its record, or then its messages. */
+/**
+ * Whether the page is about to open another conversation, or a new one where there is none: the
+ * address changes right after this render (session/main-chat-lifecycle.tsx). A page behind another
+ * one does that once it is in front.
+ */
+function goesOn(scope: MainChatView): boolean {
+  return (
+    scope.routeOutcome === "redirect" &&
+    (scope.paneFocused || latestConversation(withoutOrgSessions(scope.allConversations())) !== null)
+  );
+}
+
+/** Whether the page still waits for the conversation it opens: which one, its record, or then its messages. */
 export function awaitsHistory(scope: MainChatView): boolean {
   if (scope.draft) return false;
   if (!scope.selected)
     return (
       scope.routeOutcome !== "deleted" &&
       scope.listFailure === null &&
-      (scope.sessionsLoading || (scope.routeSessionPending && scope.probeUnanswered === null))
+      (scope.sessionsLoading ||
+        (scope.routeSessionPending && scope.probeUnanswered === null) ||
+        goesOn(scope))
     );
   return scope.historyFailure === null && (scope.stream.loading || !scope.repliesReady);
 }
@@ -451,7 +471,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   ) : listFailure !== null && !scope.routeSessionId ? (
                     // No conversation is named, and which one was last isn't known.
                     <ListFailedState failure={listFailure} />
-                  ) : sessionsLoading || routeSessionPending ? (
+                  ) : sessionsLoading || routeSessionPending || goesOn(scope) ? (
+                    // Nothing is said of a list with conversations in it: the last one opens next.
                     <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
