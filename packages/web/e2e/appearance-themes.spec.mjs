@@ -24,6 +24,7 @@ import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
+const DEFAULT_LOOK = `${process.platform === "darwin" ? "Meta+" : ""}Alt+Shift+Digit0`;
 const { strFromU8, strToU8, unzipSync, zipSync } = createRequire(
   new URL("../../server/package.json", import.meta.url),
 )("fflate");
@@ -45,6 +46,11 @@ async function open(page, prefs = {}) {
   await page.goto(`${BASE}/settings/appearance`);
   await expect(themes(page)).toBeVisible({ timeout: 60_000 });
 }
+// The other specs use the same account.
+test.afterEach(async ({ page }) => {
+  await page.goto("about:blank");
+  await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+});
 const themes = (page) => page.getByRole("radiogroup", { name: "Theme", exact: true });
 const value = (page, name) =>
   page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name);
@@ -208,7 +214,7 @@ for (const [name, base] of [
 test("Alt+Shift+0 brings the default look back and deletes nothing", async ({ page }) => {
   await open(page, { ownThemes: [MOSS], ownTheme: MOSS.id });
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
-  await page.keyboard.press("Alt+Shift+Digit0");
+  await page.keyboard.press(DEFAULT_LOOK);
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("");
   await expect(themes(page).getByRole("radio", { name: "Frost", exact: true })).toBeChecked();
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeVisible();
@@ -245,7 +251,7 @@ test("the default look called back in the editor: go on editing, or leave", asyn
   const edit = () => page.getByRole("button", { name: "Edit", exact: true }).click();
   await edit();
   await color(page, "Main area", "#fbf6ea");
-  await page.keyboard.press("Alt+Shift+Digit0");
+  await page.keyboard.press(DEFAULT_LOOK);
   const asked = page.getByRole("alertdialog");
   await expect(asked).toBeVisible();
   await expect.poll(look).toEqual(["modern", undefined, ""]);
@@ -259,7 +265,7 @@ test("the default look called back in the editor: go on editing, or leave", asyn
   // Nothing changed this time: nothing asks.
   await edit();
   await expect(page.getByRole("heading", { name: "Custom theme" })).toBeVisible();
-  await page.keyboard.press("Alt+Shift+Digit0");
+  await page.keyboard.press(DEFAULT_LOOK);
   await expect(themes(page).getByRole("radio", { name: "Frost", exact: true })).toBeChecked();
   await expect(asked).toHaveCount(0);
   await expect.poll(look).toEqual(["modern", undefined, ""]);
