@@ -16,6 +16,10 @@
  *   resends still-pending approval_request events on the same connection),
  *   swaps in a new model but injects the shared localDecisions set (an
  *   approval clicked on this end is still labeled "manual" after the rebuild);
+ * - The pending-approvals table is the server's at every moment: a question counts, and one that
+ *   was settled goes, when the event arrives, whatever the transcript waits for;
+ * - A rebuild whose read fails (`unread`): what arrives goes on in the transcript on screen, and
+ *   is kept for the one that is read later, which then has each record once;
  * - Pending-approvals table key = `origin + " " + toolCallId` (approvalKey);
  *   when a resent approval_request can't find its tool card (sub-session
  *   messages aren't written to the parent Trace, so the card can be missing
@@ -105,10 +109,10 @@ export interface PendingApproval {
   outside?: OutsidePath[];
 }
 
-/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
+/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments); `shown`: the transcript on screen has it, and the queued rows and the page have heard of it. */
 type BufferedEvent =
-  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean }
-  | { kind: "server"; ev: ServerEvent; id: string | null };
+  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean; shown?: boolean }
+  | { kind: "server"; ev: ServerEvent; id: string | null; shown?: boolean };
 
 /** Parse a channel event id (`<epoch>-<seq>`); null when malformed (same split rule as the server's Channel.replayAfter). */
 function parseEventId(id: string): { epoch: string; seq: number } | null {
@@ -385,6 +389,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    * run's own `task_begin`. A record newer than all of them (`until`) can't be one of them.
    */
   let overlap: { index: Set<string>; until: string } | null = null;
+  const overlapOf = (msg: AmspRecord): Set<string> | null =>
+    overlap !== null && msg.timestamp <= overlap.until ? overlap.index : null;
 
   // —— Windowed-history state (tail-first load + scroll-up backfill) ——
   /** Items of backfilled older windows, oldest first (frozen; rendered before model.items). */
@@ -800,19 +806,53 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     if (dropped) deps.onPendingChange();
   };
 
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null): void => {
+  /** The SDK has produced an approval_decision: that question is closed, whoever answered it. */
+  const noteDecision = (msg: AmspRecord): void => {
+    if (!isEventMessage(msg) || msg.payload.type !== "approval_decision") return;
+    if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) deps.onPendingChange();
+  };
+
+  /** What a server event says about the open questions, noted as it arrives. */
+  const noteQuestions = (ev: ServerEvent): void => {
+    switch (ev.type) {
+      case "approval_request": {
+        const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
+        if (ev.origin) entry.origin = ev.origin;
+        if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
+        pending.set(approvalKey(ev.origin, ev.toolCall.payload.tool_call_id), entry);
+        deps.onPendingChange();
+        return;
+      }
+      case "approval_closed":
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
+        return;
+      case "task_state":
+        // The main session's approvals converged server-side with the run; a subagent
+        // child's stay pending — and rendered — until the user decides.
+        if (ev.state === "idle") clearMainPending();
+        return;
+      case "resync_required":
+        // An approval decided while disconnected shouldn't leave a lingering button: the server
+        // says the open ones again, right after this. When only the disk had refused records,
+        // nothing was missed, and nothing is said again.
+        if (ev.filled !== true) clearPending();
+        return;
+    }
+  };
+
+  /**
+   * Feeds a record to the model on screen. `shown`: an earlier transcript had it already, so the
+   * queued rows have given way to it.
+   */
+  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null, shown = false): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
-    const delivered = isDeliveredSteering(msg);
-    const replacing = steering.record(delivered);
-    const started = isConversation(msg) && followUps.record();
+    const replacing = !shown && steering.record(isDeliveredSteering(msg));
+    const started = !shown && isConversation(msg) && followUps.record();
     adoptEarlierChild(msg.origin);
-    // The SDK has already produced an approval_decision: sync the pending-approvals table (keyed by the origin composite key).
-    if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
-      if (pending.delete(approvalKey(msg.origin, msg.payload.tool_call_id))) {
-        deps.onPendingChange();
-      }
-    }
     if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
       discardFragmentFor(model, msg);
@@ -827,16 +867,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     releaseIfNew(msg);
   };
 
-  const handleServer = (ev: ServerEvent): void => {
+  /** A server event's part in the model on screen, and in what the page was told (`shown`: it was). */
+  const handleServer = (ev: ServerEvent, shown = false): void => {
     switch (ev.type) {
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
-        const entry: PendingApproval = { toolCall: ev.toolCall };
-        if (ev.id !== undefined) entry.id = ev.id;
-        if (ev.origin) entry.origin = ev.origin;
-        if (ev.reason) entry.reason = ev.reason;
-        if (ev.outside) entry.outside = ev.outside;
-        pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
         if (ev.outside?.some((place) => place.moved)) {
@@ -862,37 +897,28 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           delete card.elidedCall;
           deps.onModelChange();
         }
-        deps.onPendingChange();
-        return;
-      }
-      case "approval_closed": {
-        // The run that asked was stopped: nothing is left to answer, and no decision follows.
-        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
         return;
       }
       case "task_state": {
-        // The in-stream task_state is the authoritative running state (the
-        // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
-        streamStatus = ev.state;
-        deps.onTaskState(ev.state);
-        deps.onQueuedFollowUps?.(ev.queued ?? 0);
-        deps.onReturnedSteering?.(ev.returnedSteering ?? []);
-        deps.onSubagents?.(ev.subagents ?? []);
-        // In stream order with the records, unlike the input-area fields above: a queued row
-        // hands over to its record's bubble in the same update (pending-steering.ts,
-        // pending-follow-ups.ts).
-        const waiting = ev.pendingFollowUps ?? [];
-        const steered = steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", waiting);
-        if (followUps.mirror(waiting, ev.state) || steered) deps.onModelChange();
-        if (ev.state === "idle") {
-          // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
-          // The main session's approvals converged server-side with the run; a subagent
-          // child's stay pending — and rendered — until the user decides.
-          // Said again to every conversation that comes back on screen: with no Task open there is
-          // nothing new to draw.
-          if (notifyTaskIdle(model)) deps.onModelChange();
-          clearMainPending();
+        if (!shown) {
+          // The in-stream task_state is the authoritative running state (the
+          // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
+          streamStatus = ev.state;
+          deps.onTaskState(ev.state);
+          deps.onQueuedFollowUps?.(ev.queued ?? 0);
+          deps.onReturnedSteering?.(ev.returnedSteering ?? []);
+          deps.onSubagents?.(ev.subagents ?? []);
+          // In stream order with the records, unlike the input-area fields above: a queued row
+          // hands over to its record's bubble in the same update (pending-steering.ts,
+          // pending-follow-ups.ts).
+          const waiting = ev.pendingFollowUps ?? [];
+          const steered = steering.mirror(ev.pendingSteering ?? [], ev.state !== "idle", waiting);
+          if (followUps.mirror(waiting, ev.state) || steered) deps.onModelChange();
         }
+        // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
+        // Said again to every conversation that comes back on screen: with no Task open there is
+        // nothing new to draw.
+        if (ev.state === "idle" && notifyTaskIdle(model)) deps.onModelChange();
         return;
       }
       case "resync_required": {
@@ -910,6 +936,18 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "hello":
         return;
     }
+  };
+
+  /**
+   * Shows in the transcript on screen what is kept for the next one, which can't be read now.
+   * Fragments are left out: what they go on from can lie in the gap, and the whole message follows.
+   */
+  const showBuffered = (e: BufferedEvent): void => {
+    if (e.shown === true) return;
+    if (e.kind === "server") {
+      if (e.ev.type !== "resync_required") handleServer(e.ev);
+    } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg));
+    e.shown = true;
   };
 
   /**
@@ -943,10 +981,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   const rebuild = async (): Promise<void> => {
     phase = "buffering";
     buffer = [];
-    // Clear the pending-approvals table: an approval decided while
-    // disconnected shouldn't leave a lingering button; the server will
-    // resend still-pending approval_request events on the same connection afterward, naturally rebuilding it.
-    clearPending();
     await reread();
   };
 
@@ -1125,9 +1159,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         again = await bridgeGap(start, nextBefore, null, currentEpoch);
         if (disposed || currentEpoch !== epoch) return;
       }
-      /** The transcript on screen, where another takes its place as a whole. */
+      /** The transcript on screen, where another takes its place as a whole or it has gone on since. */
       const shown =
-        opts.covers === true && !continuous && bridged === null
+        opts.covers === true && ((!continuous && bridged === null) || unread !== null)
           ? {
               items: [...prefixItems, ...model.items],
               subagents: new Map([...prefixSubagents, ...model.subagents]),
@@ -1189,8 +1223,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       buffer = [];
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
-        if (e.kind === "record") feedRecord(e.msg, dedup);
-        else handleServer(e.ev);
+        if (e.kind === "record") feedRecord(e.msg, dedup, e.shown);
+        else handleServer(e.ev, e.shown);
         if (disposed) return;
         if (currentEpoch !== epoch) {
           // A rebuild was triggered mid-replay (e.g. resync_required): this
@@ -1237,6 +1271,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (opts.covers === true && loaded && !given && !away) {
         failed = true;
         unread = { error, cause: e, asking: false };
+        buffer.forEach(showBuffered);
         deps.onModelChange();
         if (REFUSED.includes(status)) return;
         askTimer = setTimeout(
@@ -1557,11 +1592,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     handleRecord: (msg, eventId = null) => {
       if (disposed) return;
       if (eventId !== null) lastEventId = eventId;
+      noteDecision(msg);
       if (phase === "buffering") {
-        buffer.push({ kind: "record", msg, id: eventId });
+        const e: BufferedEvent = { kind: "record", msg, id: eventId };
+        buffer.push(e);
+        if (unread === null) return;
+        showBuffered(e);
+        deps.onModelChange();
         return;
       }
-      feedRecord(msg, overlap && msg.timestamp <= overlap.until ? overlap.index : null);
+      feedRecord(msg, overlapOf(msg));
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {
@@ -1582,6 +1622,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onGoalEvent?.(ev);
         return;
       }
+      noteQuestions(ev);
       if (phase === "buffering") {
         // task_state is reflected immediately in the input area (authoritative
         // state, doesn't wait for history replay); model side effects like
@@ -1593,7 +1634,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onReturnedSteering?.(ev.returnedSteering ?? []);
           if (followUps.mirror(ev.pendingFollowUps ?? [], ev.state)) deps.onModelChange();
         }
-        buffer.push({ kind: "server", ev, id: eventId });
+        const e: BufferedEvent = { kind: "server", ev, id: eventId };
+        buffer.push(e);
+        // A question can be answered while the transcript is read again: its call shows at once.
+        if (unread !== null || (loaded && ev.type === "approval_request")) showBuffered(e);
         return;
       }
       handleServer(ev);

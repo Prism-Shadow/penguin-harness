@@ -436,6 +436,16 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // A command in a later Task of the same conversation (sent-while-unread.spec), by the last
+    // message as above: under always-ask it waits for an answer of its own.
+    if (lastFlat.includes("run it once more")) {
+      block(res, 0, { type: "tool_use", id: "toolu_mock_2", name: "exec_command", input: {} }, [
+        { type: "input_json_delta", partial_json: '{"cmd": "ls -la"}' },
+      ]);
+      messageStop(res, "tool_use", 15);
+      return;
+    }
+
     // Background-notify test case (background-notify.spec): turn 1 launches a command with
     // run_in_background (returns a process_id immediately); turn 2 closes the task while
     // the command is still running; ~2s later the command exits and the harness injects a
