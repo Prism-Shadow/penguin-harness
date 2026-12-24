@@ -9,6 +9,8 @@
  *   conversation's message box.
  * - Given the list of Agents fails, then the sidebar and the Agents page say that, and never in any
  *   frame that there are no conversations or no Agents; once it answers, the conversations come.
+ * - Given the same at the address that opens the last conversation, then the page says it, and opens
+ *   that conversation once the Agents are known.
  * - Given every call about conversations fails, then the opened one says that its messages couldn't be
  *   read, with Retry, and the sidebar that the list couldn't; both go without a press.
  * - Given the lists are on screen, when every later read of them fails, then they stay as they are.
@@ -126,7 +128,13 @@ test("an unknown list of Agents is never an empty one", async ({ page }) => {
   await page.goto("/chat/new");
   await expect(inSidebar(page, "agents")).toContainText("无法加载 Agent 列表");
   await expect(grey(page)).toHaveCount(0);
+  await expect(page.getByText("加载中")).toHaveCount(0);
   expect(await said()).toEqual([]);
+  // The address that opens the last conversation: which one that is isn't known.
+  await page.goto("/chat");
+  await expect(inPage(page, "agents")).toContainText("无法加载 Agent 列表");
+  await expect(grey(page)).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe("/chat");
   await page.goto("/agents");
   await expect(inPage(page, "agents")).toContainText("无法加载 Agent 列表");
   expect(await said()).toEqual([]);
@@ -135,6 +143,18 @@ test("an unknown list of Agents is never an empty one", async ({ page }) => {
   await expect(page.locator("[data-list-failed]")).toHaveCount(0);
   await expect(page.locator("main").getByText("General Agent").first()).toBeVisible();
   expect(await said()).toEqual([]);
+});
+
+test("the last conversation opens once the Agents are known", async ({ page }) => {
+  const { socket } = await start(page, "lists_last");
+  const works = socket.answer("GET", AGENTS, REFUSED);
+  await page.goto("/");
+  await expect(inPage(page, "agents")).toBeVisible();
+  works();
+  await retryIn(inPage(page, "agents")).click();
+  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+  await expect(page.locator("[data-list-failed]")).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toMatch(/^\/chat\/session-/);
 });
 
 test("a conversation nobody answers for says so, and opens when the server answers", async ({
