@@ -68,7 +68,8 @@ function partsOfPage(STILL) {
   /** Holds every animation of the shell, but for `kept`, where it is `at` of its way. */
   const hold = (at, kept) => {
     for (const run of document.getAnimations()) {
-      if (kept?.has(run)) continue;
+      // What has come to its end already is told only once the page holds it there.
+      if (kept !== undefined && (kept.has(run) || run.playState === "finished")) continue;
       const { endTime } = run.effect.getComputedTiming();
       // What spins has no end, and what goes with a scroller has its own clock.
       if (!Number.isFinite(endTime) || !run.effect.target?.closest(".ui-shell")) continue;
