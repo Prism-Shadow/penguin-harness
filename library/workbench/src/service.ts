@@ -120,6 +120,7 @@ import {
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import { BUILD_DIR, pruneBuilds, readLoadStatus, writeLoadStatus } from "./compile.js";
+import { PAGE_CLASSES_FILE, PAGE_LINKS_FILE, type PageLinks } from "./compile-ui.js";
 import { WorkbenchBuilds, type Build } from "./builds.js";
 import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
@@ -737,10 +738,12 @@ export class WorkbenchService implements Workbenches {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
       const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (build === null) return { path: onDisk, compiled: null };
+      const links = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${PAGE_LINKS_FILE}`);
+      return { path: onDisk, compiled: await this.runtimeLinks(links) };
     }
     // What a TSX page compiled to, from the instance that is serving.
-    if (!rel.endsWith(".js")) return null;
+    if (!rel.endsWith(".js") && rel !== PAGE_CLASSES_FILE) return null;
     const build = await this.uiBuild(projectId, agentId, id);
     if (build === null) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
@@ -1252,12 +1255,23 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
-  /** What a compiled page's import map names; null leaves the page as written. */
-  private runtimeLinks(): WorkbenchUiRuntime | null {
+  /**
+   * What a compiled page's import map names, and its stylesheets; null leaves the page as written.
+   * `links` is the build's {@link PAGE_LINKS_FILE}, which pages that use the kit have.
+   */
+  private async runtimeLinks(links: string | null): Promise<WorkbenchUiRuntime | null> {
     const manifest = this.runtime()?.manifest;
-    return manifest === undefined
-      ? null
-      : { imports: manifest.imports, stylesheet: manifest.stylesheet };
+    if (manifest === undefined) return null;
+    const { imports, stylesheet, kit } = manifest;
+    if (links === null || kit === undefined) {
+      return { imports, stylesheets: [stylesheet], classes: null };
+    }
+    const { ui } = JSON.parse(await fs.promises.readFile(links, "utf8")) as PageLinks;
+    return {
+      imports: { ...imports, ...kit.imports },
+      stylesheets: ui ? [stylesheet, kit.stylesheet] : [kit.stylesheet],
+      classes: PAGE_CLASSES_FILE,
+    };
   }
 
   /**
