@@ -347,18 +347,22 @@ body {
         linear-gradient(var(--shell-line, var(--border)) 0 0), var(--line-ground, var(--background));
       opacity: 0;
       scale: 1 0;
-      /* No shorthand: it would take the timelines below back. */
-      animation-name: bar-rule;
-      animation-duration: auto;
-      animation-timing-function: linear;
-      animation-fill-mode: both;
-      animation-range: 0 calc(var(--spacing) * 2);
     }
-    & .pk-page-bar::after {
-      animation-timeline: --page-scroll;
-    }
-    & [data-page-viewport]::after {
-      animation-timeline: --side-scroll;
+    @supports (animation-timeline: scroll()) {
+      & :is(.pk-page-bar, [data-page-viewport])::after {
+        /* No shorthand: it would take the timelines below back. */
+        animation-name: bar-rule;
+        animation-duration: auto;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-range: 0 calc(var(--spacing) * 2);
+      }
+      & .pk-page-bar::after {
+        animation-timeline: --page-scroll;
+      }
+      & [data-page-viewport]::after {
+        animation-timeline: --side-scroll;
+      }
     }
     &[data-sidebar="collapsed"] :is(.pk-page-bar, [data-page-viewport])::after {
       scale: 1 1;
@@ -440,9 +444,9 @@ body {
     background-color: var(--border);
   }
   /* With no card the docks' lines run on through its gap, to the window's edges. The tails come and
-     go with the page's surface (web-app/fold-parts.ts). */
-  /* Cut by a path: a clip on one axis has no margin, and one on both shows what the box has not
-     opened to yet. The 3px are the resize handle's. */
+     go with the page's surface (web-app/fold-parts.ts). The box is cut by a path: a clip on one axis
+     has no margin, and one on both shows what the box has not opened to yet. The 3px are the resize
+     handle's. */
   .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
     overflow: visible;
     clip-path: inset(0 -3px calc(var(--card-gap) * -1));
@@ -450,8 +454,6 @@ body {
     &[data-side="bottom"] {
       clip-path: inset(-3px calc(var(--card-gap) * -1) 0);
     }
-  }
-  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) {
     &[data-side="right"]::after,
     &[data-side="bottom"]::before,
     &[data-side="bottom"]::after {
