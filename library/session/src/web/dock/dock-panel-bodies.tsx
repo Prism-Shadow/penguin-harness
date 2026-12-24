@@ -19,6 +19,7 @@ import { borrowedDockPanel, dockTabs, fullscreenDock, type DockPosition } from "
 import {
   dockWidthFor,
   MIN_CONVERSATION_WIDTH,
+  MIN_WIDTH_REM,
   RESIZE_HANDLE_PX,
   usePanelWidthValue,
 } from "./use-panel-width";
@@ -274,7 +275,8 @@ export function DockPanelArea({
               data-session-column
               className="flex min-h-0 flex-1 flex-col"
               style={{
-                minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px))`,
+                // A window pulled narrower passes widths with no room for both until the sidebar has gone.
+                minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${MIN_WIDTH_REM}rem - ${RESIZE_HANDLE_PX}px))`,
               }}
             >
               {toolbar}

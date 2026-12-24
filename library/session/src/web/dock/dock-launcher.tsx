@@ -49,7 +49,7 @@ import { useSessionPanelOpener } from "./session-panel-opener";
 import { ShortcutKeys, useSessionShortcuts } from "./session-shortcuts";
 import { useDockOwner, useOwnDocks } from "./dock-owner";
 import { useDockPanels } from "./panel-registry";
-import { dockVersion, isDockVisible, isNarrow, subscribeDock } from "./dock-state";
+import { dockVersion, isDockKeptBack, isDockVisible, isNarrow, subscribeDock } from "./dock-state";
 import {
   launcherHiddenVersion,
   readLauncherHidden,
@@ -91,6 +91,7 @@ export function DockLauncher({ agents, active = true }: DockLauncherProps) {
     shouldShowLauncher({
       rightDockVisible: isDockVisible("right"),
       bottomDockVisible: isDockVisible("bottom"),
+      rightDockKeptBack: isDockKeptBack(),
       narrow,
       hidden: readLauncherHidden(),
     }),
