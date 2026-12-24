@@ -293,10 +293,11 @@ function Sidebar(
           // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
           // and would cover the rows beside it before anyone asked.
           initialFocus={sheetRef}
-          // A place chosen in the sheet lies behind it. A row that opens a menu or folds stays.
+          // A place chosen in the sheet lies behind it. A row that opens a menu or folds stays, and so
+          // does a click in a dialog opened from here, which React passes up through its portal.
           onClick={(event) => {
             const row = (event.target as Element).closest("a[href], [data-destination]")
-            if (row && !row.matches("[aria-haspopup], [aria-expanded]")) setOpenMobile(false)
+            if (row && event.currentTarget.contains(row) && !row.matches("[aria-haspopup], [aria-expanded]")) setOpenMobile(false)
           }}
         >
           <SheetHeader className="sr-only">

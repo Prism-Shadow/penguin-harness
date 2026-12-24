@@ -4,6 +4,7 @@
  * was asked for stays covered; a row that opens a menu, folds or acts leaves it open.
  */
 import { act } from "react"
+import { createPortal } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
@@ -89,6 +90,12 @@ describe("a row in the sidebar's sheet", () => {
     open(<SidebarMenuButton render={<a id="row" href="#docs" />}>Docs</SidebarMenuButton>)
     click()
     expect(sidebar.openMobile).toBe(false)
+  })
+
+  it("leaves it open for a link in a dialog opened from the sidebar", () => {
+    open(createPortal(<a id="row" href="#docs">Docs</a>, document.body))
+    click()
+    expect(sidebar.openMobile).toBe(true)
   })
 
   it("leaves it open when the row opens a menu, folds or acts", () => {
