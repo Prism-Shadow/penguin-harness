@@ -805,7 +805,8 @@ for (const width of [1080, 480]) {
       const tick = () => {
         const at = {};
         let said = "";
-        for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
+        const buttons = "[data-pane] :is([data-session-toolbar], [data-panel-switches]) button";
+        for (const el of document.querySelectorAll(buttons)) {
           const { left, right } = el.getBoundingClientRect();
           if (left === right) continue;
           const name = el.getAttribute("aria-label");

@@ -19,7 +19,7 @@
  * - A panel that opens by itself (a subagent at work) is kept back in the same way.
  * - The panel and the sidebar, both held open by hand, are so again when one comes back, after the
  *   window was wider for a while, and after a reload.
- * - New chat, which has no header, shows the button while its panel is kept back.
+ * - New chat has the button too, and it says that its panel is kept back.
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
  * - A window dragged narrower and wider with the panel open folds the sidebar once on the way down
@@ -160,7 +160,8 @@ async function during(page, act) {
 }
 
 const shows = (frame) => JSON.stringify([frame.sidebar, frame.pages]);
-const width = ({ sidebar }) => JSON.parse(sidebar).width;
+/** The width one sees: up to where the card starts. The hidden column keeps its own. */
+const width = ({ sidebar }) => JSON.parse(sidebar).card[0];
 const pane = (page, id) => page.locator(`[data-workspace-page="chat:${id}"][data-pane]`);
 const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
 const move = (page, by) => page.evaluate((by) => history.go(by), by);
@@ -519,11 +520,12 @@ test("New chat says that its panel is kept back", async ({ page }) => {
   await newChat.first().click();
   await expect(page).toHaveURL(/\/chat\/new/);
   const button = page.getByTestId("dock-toggle-right");
-  await expect(button).toHaveCount(0);
+  const shown = button.filter({ visible: true });
+  await expect(shown).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("ControlOrMeta+Alt+2");
   const dock = page.locator('[data-position="right"][data-open="true"]');
   await expect(dock).toBeVisible();
-  await expect(button, "the panel is there").toHaveCount(0);
+  await expect(shown, "the panel is there").toHaveAttribute("aria-pressed", "true");
 
   await row(page, plain).click();
   await expect(pane(page, plain)).toBeVisible();

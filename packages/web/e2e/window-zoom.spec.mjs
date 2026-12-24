@@ -185,7 +185,7 @@ test("a page that fills the window takes the lights along", async ({ page }) => 
   await expect(page.locator('[data-slot="window-nav"]')).toHaveCount(0);
   const at100 = await page.evaluate(() => window.placedRow);
   expect(at100).toBeGreaterThan(LIGHTS_HALF);
-  // Narrower than a phone's, the page drops the gap over its row.
+  // As narrow as a phone, the row has a hairline under it, and its middle is that much higher.
   await page.setViewportSize(viewport(2));
   await expect.poll(() => page.evaluate(() => window.placedRow)).toBeLessThan(at100);
   await page.setViewportSize(viewport(0.5));
