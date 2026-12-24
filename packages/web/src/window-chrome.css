@@ -227,8 +227,8 @@ body {
   }
   /* They stand on the chrome, beside the sidebar: quiet words take the sidebar's quiet ink, which
      follows how clear it is set (state/sidebar-clarity.ts). Over a wallpaper the page's own ink is
-     nearer to the text already. */
-  .ui-shell:not([data-wallpaper])
+     nearer to the text already, and with the sidebar hidden they stand on the page's surface. */
+  .ui-shell:not([data-wallpaper], [data-sidebar="collapsed"])
     :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
     --muted-foreground: color-mix(
       in srgb,
