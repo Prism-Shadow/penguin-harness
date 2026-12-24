@@ -838,8 +838,11 @@ function raiseNotification(text: { title: string; body: string }, clicked: () =>
   return () => notification.close();
 }
 
-/** How long the system gets to refuse a trial. One that says nothing by then has taken it. */
-const TRIAL_ANSWER_MS = 1500;
+/**
+ * How long a trial waits for the system's word. macOS may first ask the person, who takes a while;
+ * a system that says nothing at all is taken to have shown it.
+ */
+const TRIAL_ANSWER_MS = 15_000;
 
 /** Shows a notification as a trial; false when the system says it did not show it. */
 function tryNotification(text: { title: string; body: string }): Promise<boolean> {
@@ -851,6 +854,7 @@ function tryNotification(text: { title: string; body: string }): Promise<boolean
       clearTimeout(timer);
       resolve(shown);
     };
+    notification.on("show", () => answer(true));
     notification.on("failed", (_event, error) => {
       logLine(`[shell] the system did not show a notification: ${error}`);
       answer(false);
