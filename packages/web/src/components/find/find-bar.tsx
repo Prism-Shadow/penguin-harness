@@ -97,6 +97,7 @@ import {
   FindBarNext,
   FindBarPrevious,
   FindBarRow,
+  Separator,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -723,7 +724,7 @@ export function FindBar() {
     </FindBarRow>
   );
   const results = allRegions && shown.length > 0 && (
-    <CommandList className={cn("max-h-none min-h-0 flex-1", slot === null && "border-y")}>
+    <CommandList className="max-h-none min-h-0 flex-1">
       {groups.map((group, g) => (
         <CommandGroup key={`${group.region}:${g}`} heading={regionLabel(group.region)}>
           {group.hits.map(({ hit, index }) => {
@@ -780,6 +781,7 @@ export function FindBar() {
         {/* At the bottom the results grow upwards, so the field stays where it is. */}
         <Command {...command} variant="plain" className={cn("min-h-0", low && "flex-col-reverse")}>
           <div className="shrink-0 p-1">{row}</div>
+          {results && <Separator />}
           {results}
         </Command>
       </Card>

@@ -238,7 +238,7 @@ export function ModuleTreeView({ hash }: { hash: string }) {
   if (table === null) return <Skeleton className="mt-2 h-9 w-full" />;
   return (
     <div className="mt-2 grid gap-4 md:grid-cols-[minmax(280px,1fr)_minmax(280px,1fr)]">
-      <Card className="block max-h-[60dvh] overflow-y-auto p-1">
+      <Card className="block max-h-120 overflow-y-auto p-1">
         <Tree
           aria-label={t.viewTree}
           value={selected}

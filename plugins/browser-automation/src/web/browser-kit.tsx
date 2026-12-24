@@ -133,7 +133,6 @@ export function SettingRow({
       size="sm"
       data-settings-anchor={anchor}
       data-disabled={disabled || undefined}
-      className={disabled ? "*:data-[slot=item-content]:opacity-50" : undefined}
     >
       <RowIcon icon={icon} />
       <ItemContent>
