@@ -124,7 +124,7 @@ export function DeleteConfirm({
           <AlertDialogDescription>{run?.body ?? body}</AlertDialogDescription>
         </AlertDialogHeader>
         {run !== undefined && (
-          <Progress value={run.done} max={run.total} className="min-h-15 content-center">
+          <Progress value={run.done} max={run.total} className="min-h-14 content-center">
             <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
           </Progress>
         )}

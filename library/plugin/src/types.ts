@@ -403,6 +403,12 @@ export interface PluginConfigField {
   /** What a save refused by `pattern` says, after the field's name (e.g. "must be an absolute path"). */
   patternErrorMessage?: string;
   /**
+   * The error code of a save refused by `pattern`, one the Web App has words for in both languages
+   * (`errors.byCode` and its neighbours); without it the code is `plugin_config_invalid` and the
+   * page shows the English message.
+   */
+  patternErrorCode?: string;
+  /**
    * `table` only: its columns, in display order, and its rows, in display order. The table
    * has no `default`: the rows' declared cells are its defaults, and what is stored is only
    * the cells that differ from them — `{ [row id]: { [column]: value } }`.
@@ -530,6 +536,11 @@ export interface PluginConfigNotice {
    * step it is on.
    */
   tone: "attention" | "muted" | "progress";
+  /**
+   * What it says, by name: a page that says the same in words of its own leaves it out. The
+   * sandbox's are `refused` (nothing enforces what is saved) and `no-backend`.
+   */
+  about?: string;
   text: string;
   textZh?: string;
   /** More about the notice, disclosed under it on request; lines separated by `\n`. */

@@ -1077,7 +1077,9 @@ test("the organization's row leaves out a Project's name that would be cut to a 
   }
 });
 
-test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
+test("a channel whose details do not load says so clear of the card's corners", async ({
+  page,
+}) => {
   await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_failed", P);
   await prepare(page, { prefs: { workMode: "company" } });
@@ -1087,18 +1089,17 @@ test("a channel that does not load says so clear of the card's corners", async (
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
   const socket = await watchSocket(page);
-  for (const what of ["", "/messages"])
-    socket.answer(
-      "GET",
-      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
-      { status: 500, body: { error: { code: "internal", message: "broken" } } },
-    );
+  // Its details alone: that failure is a card at the top. Unread messages are said in the middle.
+  socket.answer("GET", `/api/projects/${id}/organizations/folding/channels/default_channel`, {
+    status: 500,
+    body: { error: { code: "internal", message: "broken" } },
+  });
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
     .first()
     .click();
-  const notice = page.locator('[data-slot="page-bar"] [data-slot="alert"]').first();
+  const notice = page.locator('main [data-read-failed][data-slot="alert"]').first();
   await expect(notice).toBeVisible();
   for (const state of ["expanded", "collapsed"]) {
     if (state === "collapsed")

@@ -119,7 +119,9 @@ const headerProps = (overrides: Partial<HeaderProps> = {}): HeaderProps => ({
   isAdmin: false,
   machinePicker: null,
   batch: null,
-  onOpenSettings: () => undefined,
+  waiting: 0,
+  onOpenSources: () => undefined,
+  onOpenRequests: () => undefined,
   onImport: () => undefined,
   ...overrides,
 });
@@ -133,7 +135,7 @@ describe("the plugins page header", () => {
     expect(html).not.toContain('aria-label="More actions"');
   });
 
-  it("offers an admin Import plugin, then the More menu (Settings is in it: plugins-page-tabs)", () => {
+  it("offers an admin Import plugin, then the More menu (the sources are in it: plugins-page-tabs)", () => {
     const html = header(true);
     expect(buttonWords(html).filter(Boolean)).toEqual([en.plugins.importPlugin]);
     expect(html.indexOf('aria-label="More actions"')).toBeGreaterThan(

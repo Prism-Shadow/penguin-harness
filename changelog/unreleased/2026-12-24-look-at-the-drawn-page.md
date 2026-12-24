@@ -12,6 +12,7 @@ When an Agent builds an app for you, it now runs one command that draws the app 
 
 - `look.mjs` in the penguin-plugin Skill draws the page wide, narrow and low, in light and dark, under the pointer and with Tab, and types into its fields. It prints one line per problem: where, how much, and what to do instead. A look takes about half a minute.
 - It uses a Chrome, Edge or Chromium that is already installed and installs nothing. Without one, or in a sandbox that closes the network, it says so, and the Agent tells you that nobody has seen the page drawn yet.
-- With `--do <file.js>` it fills the page with records or opens a dialog first, and with `--url <address>` it looks at a page outside PenguinHarness.
-- It names a field that changes or cuts what you typed without saying so.
+- With `--do <file.js>` it fills the page with records first, with `--dialog <file.js>` it opens the app's main form and looks at that too, and with `--url <address>` it looks at a page outside PenguinHarness.
+- It names a field that changes or cuts what you typed without saying so, a number torn from its unit at a line's end, and bars in one list that can't be compared because their full lengths differ.
+- With `--pictures <folder>` it saves four small pictures in the same run: wide, phone, dark and the form. The guide asks an Agent to look twice, not until nothing is left, since every round of looking costs tokens.
 - The guides for apps and web pages point to this command and no longer ask Agents to write their own browser scripts for it.

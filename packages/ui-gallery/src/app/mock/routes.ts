@@ -231,6 +231,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -247,6 +248,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -1593,6 +1595,7 @@ router
 router
   .get("/api/me/storage", ({ store }): StorageUsage => storageUsage(store))
   .post("/api/me/storage/refresh", ({ store }): StorageUsage => refreshStorage(store))
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/cleanup", ({ store, query }): StorageCleanupReview => {
     const days = Number(query.get("olderThanDays") ?? 7);
     return cleanupReview(store, Number.isInteger(days) && days >= 1 && days <= 3650 ? days : 7);

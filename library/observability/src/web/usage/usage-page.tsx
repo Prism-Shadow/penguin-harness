@@ -18,8 +18,8 @@
  * right 0–100% axis), then Token buckets (stacked bars + a dashed
  * cache-hit-rate curve in front) and cost (line + points + area). Charts
  * always fit their card — nothing scrolls; below them is a full-width
- * "errors" panel (stats + a paged errors table). Currency follows the user's
- * settings.
+ * "errors" panel (stats + a paged errors table). The currency is chosen at the
+ * end of the filters' row, over the totals (currency-select.tsx).
  *
  * Every chart draws the same buckets: compactSeries runs **once**, here, and
  * all four are fed its result, so the grid keeps one shared x axis. It drops
@@ -115,6 +115,7 @@ import { RequestsChart, TokenBarChart } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
 import { SettledHeight } from "./chart-parts";
 import { ToolRequests } from "./tool-requests";
+import { CurrencySelect } from "./currency-select";
 
 /**
  * One period's reading (today / the last 7 days / all time) as a kit Stat: its cost, then its
@@ -477,7 +478,8 @@ export function UsagePage() {
       </PageHeader>
 
       {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
-          The filters carry no outside label: the "all …" item names what each one picks. */}
+          The filters carry no outside label: the "all …" item names what each one picks.
+          The currency is at the other end. */}
       <div className="flex flex-wrap items-center gap-2">
         {rangeSelect}
         {preset === "custom" && (
@@ -553,6 +555,10 @@ export function UsagePage() {
             ))}
           </SelectContent>
         </Select>
+        {/* Not a filter: it stands at the row's end, over the totals it is read in. */}
+        <div className="ms-auto flex max-sm:flex-1">
+          <CurrencySelect />
+        </div>
       </div>
 
       {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:

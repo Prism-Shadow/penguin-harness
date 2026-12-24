@@ -35,6 +35,7 @@
  * - A picture and a diagram in a reply have their full size, on a first visit and on a return. When
  *   they come soon, they are there from the first frame and no text moves. When they are slower than
  *   the conversation waits, the text under them stays, and they are there at once on the return.
+ *   While a diagram is laid out the page stays as tall as the window, without a scrollbar of its own.
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
  *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
  *   there, once. A word being composed on the way is committed whole. The conversation that was left
@@ -1304,6 +1305,18 @@ for (const [when, ms] of [
 ]) {
   test(`a picture and a diagram that come ${when} are read at full size`, async ({ page }) => {
     test.setTimeout(600_000);
+    // The page's own height each time something is put at the end of the body.
+    await page.addInitScript(() => {
+      window.taller = [];
+      const look = () => {
+        const { scrollHeight, clientHeight } = document.documentElement;
+        const last = document.body.lastElementChild;
+        if (scrollHeight > clientHeight) window.taller.push(`${scrollHeight} with ${last?.id}`);
+      };
+      document.addEventListener("DOMContentLoaded", () =>
+        new MutationObserver(look).observe(document.body, { childList: true }),
+      );
+    });
     // What draws the diagrams is loaded with the first one of the page.
     await page.route(/mermaid[^/]*\.js/, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, ms));
@@ -1349,5 +1362,6 @@ for (const [when, ms] of [
       expect(cut, `${visit} visit: the diagram is whole`).toBeLessThanOrEqual(0);
       await open(page, other);
     }
+    expect(await page.evaluate(() => window.taller), "the page grew").toEqual([]);
   });
 }

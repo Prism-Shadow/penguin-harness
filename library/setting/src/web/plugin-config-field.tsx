@@ -14,7 +14,13 @@ import type {
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import { useId, type ReactNode } from "react";
-import { Checkbox, Input, PasswordInput, useKitStrings } from "@prismshadow/penguin-kit";
+import {
+  Checkbox,
+  InfoPopover,
+  Input,
+  PasswordInput,
+  useKitStrings,
+} from "@prismshadow/penguin-kit";
 import {
   CloudDownloadIcon,
   HashIcon,
@@ -48,6 +54,20 @@ const FIELD_ICONS: Readonly<Record<string, RowIcon>> = {
   "plugin-mirrors.mirrors": CloudDownloadIcon,
 };
 
+/**
+ * Fields whose explanation is longer than a phone's screen in large text: the row keeps its first
+ * sentence and the rest is behind the "?". Only where the rest warns of nothing.
+ */
+const FIRST_SENTENCE: ReadonlySet<string> = new Set(["plugin-index.sources"]);
+
+/** A text's first sentence, and what follows it, if anything does. */
+export function firstSentence(text: string, locale: Locale): [string, string | undefined] {
+  const [first] = new Intl.Segmenter(locale, { granularity: "sentence" }).segment(text);
+  const end = first?.segment.length ?? text.length;
+  const rest = text.slice(end).trim();
+  return [text.slice(0, end).trim(), rest === "" ? undefined : rest];
+}
+
 /** A field's name, with the kit's muted "(optional)" after it when it may be left blank. */
 function Named({ label, optional }: { label: string; optional: boolean }) {
   const t = useKitStrings();
@@ -68,6 +88,7 @@ export function ConfigField({
   field,
   value,
   error,
+  errorLine,
   tableErrors,
   choice,
   onChoice,
@@ -83,6 +104,8 @@ export function ConfigField({
   /** The field's draft: a string as typed, a boolean, a list as its lines, a table's cells. */
   value: unknown;
   error: string | undefined;
+  /** A list's line the error is about: it stands there, not under the field's name. */
+  errorLine?: number;
   /** A table's refused cells, each named `<field>.<row>.<column>` by the server. */
   tableErrors: string[];
   /** A table's single-choice column: the chosen row as drafted, and its setter. */
@@ -101,7 +124,11 @@ export function ConfigField({
   // What the field means, then the shape a value must take, both under its name.
   const info = localized(field.description, field.descriptionZh);
   const hint = localized(field.hint, field.hintZh);
-  const explained = sentences(info, hint);
+  const [first, rest] =
+    info !== undefined && FIRST_SENTENCE.has(`${entry.name}.${name}`)
+      ? firstSentence(info, locale)
+      : [info, undefined];
+  const explained = sentences(first, hint);
   const description = explained === "" ? undefined : explained;
   const id = useId();
   const clearId = useId();
@@ -135,15 +162,27 @@ export function ConfigField({
       {field ? <div className="w-64 max-w-full @max-md:w-full">{control}</div> : control}
     </SettingsRow>
   );
+  /** Over an editor as wide as the card, a list's or a table's text runs as wide too. */
+  const OVER_EDITOR = "[&_[data-slot=item-description]]:text-pretty";
+  /** A list's or a table's name. The card puts the focus on it when the line edited is gone. */
+  const blockName = (markOptional: boolean) => (
+    <span className="inline-flex items-center gap-1">
+      <span data-plugin-field-name tabIndex={-1}>
+        <Named label={label} optional={markOptional} />
+      </span>
+      {rest !== undefined && <InfoPopover subject={label}>{rest}</InfoPopover>}
+    </span>
+  );
   /** A list's or a table's row naming it, with its editor across the card under it. */
   const block = (kind: RowIcon, editor: ReactNode, markOptional = false) => (
     <div key={name} data-plugin-field={name}>
       <SettingsRow
         anchor={anchor}
         icon={own ?? kind}
-        label={<Named label={label} optional={markOptional} />}
+        label={blockName(markOptional)}
         description={description}
-        error={error}
+        error={errorLine === undefined ? error : undefined}
+        className={OVER_EDITOR}
       />
       <SettingsBlock className="pt-0">{editor}</SettingsBlock>
     </div>
@@ -160,8 +199,9 @@ export function ConfigField({
           <SettingsRow
             anchor={anchor}
             icon={own ?? TableIcon}
-            label={label}
+            label={blockName(false)}
             description={description}
+            className={OVER_EDITOR}
           />
           <SettingsBlock className="overflow-x-auto pt-0">
             <ConfigTable
@@ -222,6 +262,7 @@ export function ConfigField({
           field={field}
           value={value}
           error={error}
+          {...(errorLine !== undefined ? { errorLine, errorId: `${rowId}-error` } : {})}
           disabled={disabled}
           locale={locale}
           optional={optional}

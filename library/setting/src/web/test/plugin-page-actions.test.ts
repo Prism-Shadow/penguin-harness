@@ -7,6 +7,8 @@
  *   confirmation and sends nothing; confirming sends that one action.
  * - The report's "check again" runs at once, with no confirmation, whether it sits at the checks'
  *   heading or, with no checks, among the primary actions.
+ * - A check that ends while a change is being stored leaves the controls off until that is stored,
+ *   on a page that asks before a change too.
  * - While the program is being prepared, the page reads the groups again every few seconds, and
  *   stops once the report says it is installed.
  * - Settings that could not be read say so, with a Retry that is seen to ask and holds the focus until
@@ -23,6 +25,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { act, createElement as h, type ComponentType } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { SaveGuard } from "@prismshadow/penguin-library-setting/web/plugin-config-card";
 import { PluginsSection } from "@prismshadow/penguin-library-setting/web/plugins-section";
 import { SettingsRoutePage } from "@prismshadow/penguin-library-setting/web/settings-route";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
@@ -38,6 +41,7 @@ import {
   hasButton,
   mount,
   run,
+  switchNamed,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -147,6 +151,54 @@ describe("a plugin's page", () => {
     await click(button("Check again"));
     expect(dialogs()).toHaveLength(0);
     expect(posts(fetch)).toEqual([{ name: "acme-helper", action: "check" }]);
+  });
+
+  it("keeps the controls off while a change is stored, also when a check ends meanwhile", async () => {
+    const gate = () => {
+      let open!: () => void;
+      const shut = new Promise<void>((done) => (open = done));
+      return { shut, open: () => run(open) };
+    };
+    const [asked, checked, stored] = [gate(), gate(), gate()];
+    const group: PluginConfigEntry = {
+      ...FAILED,
+      configuration: {
+        title: "Acme Helper",
+        properties: {
+          first: { type: "boolean", title: "First" },
+          second: { type: "boolean", title: "Second" },
+        },
+      },
+      values: { first: false, second: false },
+    };
+    const fetch = stubFetch(async (r) => {
+      if (isAction(r)) {
+        await checked.shut;
+        return json({ ok: true, message: "Done.", plugins: [group] });
+      }
+      if (!isConfig(r)) return apiError(404, "not_found");
+      if (r.method === "PUT") await stored.shut;
+      return json({ plugins: [group] });
+    });
+    const puts = () => fetch.requests.filter((r) => isConfig(r) && r.method === "PUT").length;
+    const off = (name: string) => switchNamed(name).getAttribute("aria-disabled") === "true";
+    // A page that asks: the change waits for the answer, and the check starts before it.
+    const guard = async () => {
+      await asked.shut;
+      return true;
+    };
+    await mount(h(SaveGuard.Provider, { value: guard }, pluginPage()));
+    await waitFor(() => hasButton("Check again"));
+    await click(switchNamed("First"));
+    await click(button("Check again"));
+    await asked.open();
+    expect(puts()).toBe(1);
+    await checked.open();
+    expect(off("Second")).toBe(true);
+    await click(switchNamed("Second"));
+    expect(puts()).toBe(1);
+    await stored.open();
+    expect(off("Second")).toBe(false);
   });
 
   it("reads again while the program is being prepared, and stops once it is installed", async () => {

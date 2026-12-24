@@ -3,7 +3,7 @@
  * (check-pictures.mjs), and what its deliberate faults are measured with
  * (e2e/kit-snapshots.spec.mjs).
  *
- * Five numbers come out. Two say how far the colours are apart, 0 to 255, once averaged over cells
+ * Six numbers come out. Two say how far the colours are apart, 0 to 255, once averaged over cells
  * of 8 CSS px, so that a line of text a pixel lower hardly counts. A cell counts as changed by how
  * far it lies outside the colours of its counterpart and that one's neighbours to the left and
  * right: text may run a few pixels ahead or behind.
@@ -23,9 +23,14 @@
  *
  * - `pixels`: how many, in CSS px, have a colour that the other picture has neither in that place
  *   nor a pixel beside it.
+ *
+ * The last asks for no eye, since a page that nothing has changed is drawn alike to the last level:
+ *
+ * - `faint`: how many, in CSS px, have another colour in that place at all, by more than 2 levels: the
+ *   cards' hairlines gone on a dark page, or one card a shade lighter.
  */
 
-/** The WebP quality of the pictures. */
+/** The WebP quality of the pictures for people to look at. */
 const QUALITY = 0.74;
 
 const CELL = 8;
@@ -40,29 +45,30 @@ const START = {
   // How far off it may begin in the other picture, sideways and up or down.
   aside: 4,
   above: 2,
-  // WebP leaves a trace of a letter in the blank round it.
+  // A ground that changes a little along the line is still blank.
   blank: 12,
   // What is left in the other picture counts this many times: a letter drawn thinner is no loss.
   left: 2,
 };
 const LINE = { length: 64, even: 12, left: 3 };
 const PIXELS = { colour: 16, aside: 1 };
+const FAINT = 2;
 
 /**
  * From one runner of Kit Checks to another an unchanged page comes out at 0. The faintest faults of
- * picture-breaks.mjs, in `pixels`: two words of quiet text at half their contrast 19, a small icon in
- * another colour 52. (23 December 2026)
+ * picture-breaks.mjs, in `pixels`: two words of quiet text at half their contrast 22, a small icon in
+ * another colour 40. (24 December 2026)
  *
- * What stays below: an icon a little smaller or turned, on some pages, and the ground of a single
- * card off by less than 6 levels.
+ * What stays below: a change of 2 levels or less, but for one of a large part of the page, and one
+ * of a few pixels.
  */
-const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12 };
+const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12, faint: 64 };
 
 /** The limits for a page: `view` is a name of still-picture.mjs's `VIEWS`, `id` a surface's. */
 export function limitsFor(view, id) {
   // On Linux the browser draws this page in one of two ways, by chance (4 loads of 40), with every
-  // element in the same place: `pixels` up to 17 between them.
-  if (view === "phone" && id === "chat-approval") return { ...LIMITS, pixels: 18 };
+  // element in the same place: `pixels` up to 17 between them, and an unknown number of `faint`.
+  if (view === "phone" && id === "chat-approval") return { ...LIMITS, pixels: 18, faint: Infinity };
   return LIMITS;
 }
 
@@ -71,7 +77,7 @@ export function overLimits(drift, limits) {
   return Object.keys(limits).filter((name) => drift[name] > limits[name]);
 }
 
-/** The five numbers in words, with where they are. */
+/** The numbers in words, with where they are. */
 export function tellDrift(drift) {
   const tell = (name) => {
     const value = drift[name].toFixed(name === "mean" ? 2 : 1);
@@ -81,10 +87,10 @@ export function tellDrift(drift) {
 }
 
 /**
- * A screenshot as the WebP a set keeps, encoded in `page`, any page. What the format wears away,
- * such as a faint line on a dark ground, is then gone from every picture alike.
+ * A picture as a WebP a fifth of its size, encoded in `page`, any page: to look at, never to compare.
+ * One icon changed there changes thousands of pixels round it, by up to 43 levels.
  */
-export async function toWebp(page, png) {
+export async function toWebp(page, picture) {
   const url = await page.evaluate(
     async ({ source, quality }) => {
       const image = new Image();
@@ -95,22 +101,22 @@ export async function toWebp(page, png) {
       canvas.getContext("2d").drawImage(image, 0, 0);
       return canvas.toDataURL("image/webp", quality);
     },
-    { source: `data:image/png;base64,${png.toString("base64")}`, quality: QUALITY },
+    { source: `data:image/png;base64,${picture.toString("base64")}`, quality: QUALITY },
   );
   return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
 }
 
 /**
- * Compares two WebP pictures in `page`, any page: they are decoded and read there. `scale` is
- * device pixels to a CSS pixel. Beside the five numbers, `box` is the part that differs, in CSS px
+ * Compares two screenshots in `page`, any page: they are decoded and read there. `scale` is
+ * device pixels to a CSS pixel. Beside the six numbers, `box` is the part that differs, in CSS px
  * from the left and the top: `[x, y, width, height]`. Null when the sizes differ.
  */
 export async function comparePictures(page, before, after, scale) {
   // As good as every page that nothing has changed.
   if (before.equals(after))
-    return { region: 0, mean: 0, start: 0, line: 0, pixels: 0, at: {}, box: null };
+    return { region: 0, mean: 0, start: 0, line: 0, pixels: 0, faint: 0, at: {}, box: null };
   return page.evaluate(
-    async ({ sources, scale, CELL, REGION, START, LINE, PIXELS }) => {
+    async ({ sources, scale, CELL, REGION, START, LINE, PIXELS, FAINT }) => {
       const read = async (source) => {
         const image = new Image();
         image.src = source;
@@ -123,8 +129,8 @@ export async function comparePictures(page, before, after, scale) {
       };
       const [a, b] = await Promise.all(sources.map(read));
       if (a.width !== b.width || a.height !== b.height) return null;
-      const found = { region: 0, mean: 0, start: 0, line: 0, pixels: 0, at: {} };
-      for (const name of ["region", "start", "line", "pixels"]) found.at[name] = [0, 0];
+      const found = { region: 0, mean: 0, start: 0, line: 0, pixels: 0, faint: 0, at: {} };
+      for (const name of ["region", "start", "line", "pixels", "faint"]) found.at[name] = [0, 0];
 
       // Where they differ to the eye; if nowhere, where they differ at all.
       const differs = (by) => {
@@ -141,7 +147,7 @@ export async function comparePictures(page, before, after, scale) {
         if (right < 0) return null;
         return [left, top, right + 1 - left, bottom + 1 - top].map((v) => Math.round(v / scale));
       };
-      found.box = differs(PIXELS.colour) ?? differs(0);
+      found.box = differs(PIXELS.colour) ?? differs(FAINT) ?? differs(0);
 
       const width = Math.floor(a.width / scale);
       const height = Math.floor(a.height / scale);
@@ -219,6 +225,12 @@ export async function comparePictures(page, before, after, scale) {
       };
       recoloured(a, b);
       recoloured(b, a);
+      for (let i = 0; i < a.data.length; i += 4) {
+        if (![0, 1, 2].some((c) => Math.abs(a.data[i + c] - b.data[i + c]) > FAINT)) continue;
+        const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)];
+        if (found.faint === 0) found.at.faint = [x, y].map((v) => Math.floor(v / scale));
+        found.faint += 1 / scale ** 2;
+      }
 
       // The brightness of each CSS pixel; turned, a column is a row.
       const plane = ({ width: across, data }) => {
@@ -322,7 +334,7 @@ export async function comparePictures(page, before, after, scale) {
     },
     {
       sources: [before, after].map(
-        (picture) => `data:image/webp;base64,${picture.toString("base64")}`,
+        (picture) => `data:image/png;base64,${picture.toString("base64")}`,
       ),
       scale,
       CELL,
@@ -330,6 +342,7 @@ export async function comparePictures(page, before, after, scale) {
       START,
       LINE,
       PIXELS,
+      FAINT,
     },
   );
 }
