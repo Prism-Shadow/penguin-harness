@@ -15,8 +15,9 @@ import {
   StagedProgress,
   StagedProgressStage,
   StatusIcon,
+  Text,
 } from "@prismshadow/penguin-kit";
-import { Notice, NoticeText, NoticeTitle } from "./notice";
+import { Notice, NoticeTitle } from "./notice";
 
 /** The starting bar with one stage per step the server reports; the page moves it on. */
 function StartBar({ steps }: { steps: number }) {
@@ -49,10 +50,10 @@ export function StartWindow({ steps }: { steps: number }) {
         <div className="mt-5 w-56">
           <StartBar steps={steps} />
         </div>
-        <NoticeText id="step" className="mt-3" />
-        <NoticeText id="elapsed" className="tabular-nums" />
+        <Text variant="muted" id="step" className="min-h-lh mt-3" />
+        <Text variant="muted" id="elapsed" className="min-h-lh tabular-nums" />
         <div id="slow-row" hidden>
-          <NoticeText id="slow" />
+          <Text variant="muted" id="slow" className="min-h-lh" />
           <div className="mt-3 flex justify-center gap-2">
             <Button id="slow-log" variant="outline" size="sm" data-command="open-log" />
             <Button id="slow-quit" variant="outline" size="sm" data-command="quit" />
@@ -65,7 +66,7 @@ export function StartWindow({ steps }: { steps: number }) {
             <StatusIcon status="error" className="mt-0.5 size-5" />
             <div className="min-w-0">
               <NoticeTitle id="f-heading" />
-              <NoticeText id="f-summary" className="mt-1" />
+              <Text variant="muted" id="f-summary" className="min-h-lh mt-1" />
               <p
                 id="f-reason"
                 className="mt-1 text-sm wrap-anywhere whitespace-pre-wrap select-text"

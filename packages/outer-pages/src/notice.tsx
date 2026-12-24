@@ -1,20 +1,17 @@
 /** What these pages share: a title, a line under it, at most one thing to press. */
 import type { ComponentProps, ReactNode } from "react";
 import {
-  cn,
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  Heading,
 } from "@prismshadow/penguin-kit";
 
-export function NoticeTitle(props: ComponentProps<"h1">) {
-  return <h1 {...props} className={cn("font-heading text-base font-semibold", props.className)} />;
-}
-
-export function NoticeText(props: ComponentProps<"p">) {
-  return <p {...props} className={cn("min-h-lh text-sm text-muted-foreground", props.className)} />;
+/** The page's one heading, in the size of a notice's title. */
+export function NoticeTitle(props: ComponentProps<typeof Heading>) {
+  return <Heading level={5} render={<h1 />} aria-level={1} {...props} />;
 }
 
 /** The whole page is one message. */

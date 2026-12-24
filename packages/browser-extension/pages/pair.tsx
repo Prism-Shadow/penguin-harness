@@ -10,6 +10,7 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  Heading,
   Input,
   InsetGroup,
   InsetGroupContent,
@@ -29,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue,
   Status,
+  Text,
 } from "@prismshadow/penguin-kit";
 import { useRef, useState, type FormEvent } from "react";
 import {
@@ -283,10 +285,12 @@ function Settings() {
       <header className="flex items-start gap-4">
         <img src="../icons/penguin-logo.svg" alt="" className="size-12" />
         <div className="min-w-0">
-          <h1 className="font-heading text-xl font-semibold">{strings.pairHeading}</h1>
-          <p id="intro" className="mt-1 text-sm text-muted-foreground">
+          <Heading level={4} render={<h1 />} aria-level={1}>
+            {strings.pairHeading}
+          </Heading>
+          <Text variant="muted" id="intro" className="mt-1">
             {strings.pairIntro}
-          </p>
+          </Text>
         </div>
       </header>
       <Servers />

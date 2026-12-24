@@ -3,22 +3,22 @@
  * starting-page.ts writes its words). It hangs from above, not centred: what comes to stand below
  * moves nothing over it.
  */
-import { Spinner } from "@prismshadow/penguin-kit";
-import { NoticeText, NoticeTitle } from "./notice";
+import { Spinner, Text } from "@prismshadow/penguin-kit";
+import { NoticeTitle } from "./notice";
 
 export function ServerStarting({ logo }: { logo: string }) {
   return (
-    <main role="status" className="flex flex-col items-center px-8 pt-[30vh] text-center">
+    <main role="status" className="flex flex-col items-center px-8 pt-40 text-center">
       <img alt="" src={logo} className="mb-4 size-14" />
       <NoticeTitle id="heading">{"{{heading}}"}</NoticeTitle>
-      <NoticeText id="wait" className="mt-1 max-w-md text-balance">
+      <Text variant="muted" id="wait" className="min-h-lh mt-1 max-w-md text-balance">
         {"{{wait}}"}
-      </NoticeText>
+      </Text>
       <div id="turning" className="mt-5 text-muted-foreground">
         <Spinner aria-hidden role={undefined} aria-label={undefined} />
       </div>
-      <NoticeText id="time" aria-live="off" className="mt-3 tabular-nums" />
-      <NoticeText id="slow" className="max-w-md text-balance" />
+      <Text variant="muted" id="time" aria-live="off" className="min-h-lh mt-3 tabular-nums" />
+      <Text variant="muted" id="slow" className="min-h-lh max-w-md text-balance" />
     </main>
   );
 }

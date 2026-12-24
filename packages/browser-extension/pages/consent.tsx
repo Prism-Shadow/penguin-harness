@@ -6,7 +6,7 @@
  * click; if Chrome does not, the answer is a refusal and the page says why. A page whose question
  * is gone (answered, timed out, or the worker restarted) says so and offers nothing to press.
  */
-import { Button, StatusIcon, type RunStatus } from "@prismshadow/penguin-kit";
+import { Button, Heading, StatusIcon, Text, type RunStatus } from "@prismshadow/penguin-kit";
 import { useEffect, useState, type ReactNode } from "react";
 import { requestCookieAccess } from "../src/cookie-access.js";
 import type { ConsentRequest } from "../src/cookie-export.js";
@@ -65,21 +65,27 @@ function Consent() {
       <div role="status" id="outcome" className="flex gap-3">
         <StatusIcon status={ENDS[end].status} className="mt-0.5 size-5" />
         <div>
-          <h1 className="font-heading text-base font-semibold">
+          <Heading level={5} render={<h1 />} aria-level={1}>
             {strings[ENDS[end].title] as string}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{strings[ENDS[end].text] as string}</p>
+          </Heading>
+          <Text variant="muted" className="mt-1">
+            {strings[ENDS[end].text] as string}
+          </Text>
         </div>
       </div>
     );
   else if (request !== null)
     content = (
       <>
-        <h1 className="font-heading text-xl font-semibold text-balance">{strings.consentTitle}</h1>
+        <Heading level={4} render={<h1 />} aria-level={1}>
+          {strings.consentTitle}
+        </Heading>
         <p id="body" className="mt-3 text-sm wrap-anywhere">
           {strings.consentBody(request.origin)}
         </p>
-        <p className="mt-3 text-sm text-muted-foreground">{strings.consentCaution}</p>
+        <Text variant="muted" className="mt-3">
+          {strings.consentCaution}
+        </Text>
         <div className="mt-6 flex flex-wrap gap-2">
           <Button id="allow" disabled={busy} onClick={() => void allow()}>
             {strings.consentAllow}
@@ -91,7 +97,7 @@ function Consent() {
       </>
     );
   return (
-    <main className="mx-auto max-w-lg px-6 pt-[18vh] pb-10">
+    <main className="mx-auto max-w-lg px-6 pt-24 pb-10">
       <p className="mb-8 flex items-center gap-2 text-sm font-medium">
         <img src="../icons/penguin-logo.svg" alt="" className="size-6" />
         {strings.appName}
