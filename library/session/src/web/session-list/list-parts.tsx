@@ -45,7 +45,8 @@ export function ListNote({ children }: { children: ReactNode }) {
 }
 
 /**
- * A "more"-style row: a small, muted menu button; disabled and saying so while it loads. It is a
+ * A "more"-style row: a small, muted menu button; while it loads it says so, does nothing and
+ * keeps the keyboard's focus. It is a
  * `MotionItem`, so put it in a `MotionList`: it fades in and out with the rows it reveals.
  * `layoutDependency` names the rows above it, as the session rows' does: it glides when they
  * change, and sits still through a re-render that moved nothing of the list (the sidebar folding
@@ -54,11 +55,14 @@ export function ListNote({ children }: { children: ReactNode }) {
 export function ListMoreRow({
   label,
   pending = false,
+  reveals = false,
   layoutDependency,
   onClick,
 }: {
   label: string;
   pending?: boolean;
+  /** Whether it shows more rows above itself, and not fewer. */
+  reveals?: boolean;
   layoutDependency?: string;
   onClick: () => void;
 }) {
@@ -71,9 +75,10 @@ export function ListMoreRow({
       <SidebarMenuButton
         // The rows' own size, so its words start where their titles do in every theme.
         size="compact"
-        disabled={pending}
+        data-reveals={reveals || undefined}
+        aria-disabled={pending || undefined}
         aria-busy={pending || undefined}
-        onClick={onClick}
+        onClick={pending ? undefined : onClick}
         className="text-xs text-muted-foreground"
       >
         {/* One icon in, under the titles of the rows it reveals. */}
