@@ -8,6 +8,8 @@
  * - Back in the middle: the line the reader left stands where it stood, from the first frame on.
  * - Home, End and a pull of the scrollbar through the whole length: no two frames in a row leave a
  *   part of the screen without its text, and where it comes to rest the text is all there.
+ * - A reply first seen while it is written, whose heights are all guesses: a pull of the scrollbar to
+ *   the top, and Home, end at its first line, and stay there.
  * - What is drawn later changes the height of the transcript by no more than a line.
  * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
  *   at once after it has the whole text. Find counts every hit in it.
@@ -228,6 +230,36 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
   }
 });
 
+test("the top of a reply never seen before is reached", async ({ page }) => {
+  test.setTimeout(240_000);
+  const { id } = await setUp(page);
+  const scroller = page.locator(VIEW);
+  const toTop = {
+    "the scrollbar": () =>
+      scroller.evaluate(async (el) => {
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+        const from = el.scrollTop;
+        for (let i = 1; i <= 36; i += 1) {
+          el.scrollTop = from * (1 - i / 36);
+          await new Promise((done) => setTimeout(done, 16));
+        }
+      }),
+    Home: async () => {
+      await scroller.focus();
+      await page.keyboard.press("Home");
+    },
+  };
+  for (const [name, go] of Object.entries(toTop)) {
+    await page.goto(`${BASE}/chat/${id}`);
+    await expect(page.locator(SPACER), "drawn in part").toHaveCount(1);
+    await page.waitForTimeout(500);
+    await go();
+    await page.waitForTimeout(1500);
+    expect(await scroller.evaluate((el) => el.scrollTop), name).toBe(0);
+    await expect(page.locator(VIEW).getByText("Words of part 1,"), name).toBeInViewport();
+  }
+});
+
 test("select all, find and the button in the gap reach the whole reply", async ({
   page,
   context,
@@ -265,6 +297,8 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await expect
     .poll(async () => {
       const text = await page.evaluate(() => navigator.clipboard.readText());
+      // As it is drawn: a dash would come from the hidden text of the gap.
+      if (text.includes("- two of")) return "the text as it was written";
       return ["Part 4\n", "part 150", "Part 300"].filter((part) => !text.includes(part));
     })
     .toEqual([]);
@@ -284,6 +318,8 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await expect
     .poll(async () => {
       const text = await page.evaluate(() => navigator.clipboard.readText());
+      // As it is drawn: a dash would come from the hidden text of the gap.
+      if (text.includes("- two of")) return "the text as it was written";
       return ["Part 4\n", "part 150", "Part 300"].filter((part) => !text.includes(part));
     })
     .toEqual([]);

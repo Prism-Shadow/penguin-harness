@@ -8,10 +8,11 @@
  *   before it keeps no room either.
  * - A gap left and come back to is as tall as it was: blocks without a known room share what the
  *   known ones leave of it.
+ * - What a block takes is guessed by its kind, within a quarter of the truth.
  * - Given a gap and any rooms at all, dividing it never makes a part taller than the gap.
  */
 import { describe, expect, it } from "vitest";
-import { roomsFrom, roomsInGap, splitGap, topsOf } from "../chat/reply-rooms";
+import { guessRoom, roomsFrom, roomsInGap, splitGap, topsOf } from "../chat/reply-rooms";
 
 describe("topsOf", () => {
   /** A reply 30,000 px above the window's top, with these children: [top in the reply, height]. */
@@ -71,6 +72,37 @@ describe("roomsFrom", () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe("guessRoom", () => {
+  // Measured in a column of 768px, the margin to the next block included.
+  it.each([
+    ["a heading", "## Part 7: the **harbour** office\n\n", 61],
+    [
+      "a paragraph",
+      "Paragraph 7. Harbour pilots steer *lantern* boats past the **breakwater wall** while `tide.clock()` runs and nobody paints hulls on a windy day; see [the ledger](https://example.com/ledger) for every crate.\n\n",
+      69,
+    ],
+    ["a list", "1. Numbered 7 one\n2. Numbered 7 two\n3. Numbered 7 three\n\n", 126],
+    [
+      "a list in a list",
+      "- First point 7: pilots steer\n- Second point 7: clocks run\n  - Nested point 7: nobody paints\n- Last point 7: pages list\n\n",
+      140,
+    ],
+    [
+      "a table",
+      "| Crate 7 | Weight | Owner |\n| --- | ---: | --- |\n| oysters | 12 | the harbour |\n| lanterns | 7 | the pilots |\n| ledgers | 3 | the clerk |\n\n",
+      176,
+    ],
+    [
+      "code",
+      "```ts\nconst crate7 = harbour.find((c) => c.id === 7);\nledger.push(crate7);\n```\n\n",
+      128,
+    ],
+  ])("is near what %s takes", (_, text, px) => {
+    expect(guessRoom(text) / px).toBeGreaterThan(0.8);
+    expect(guessRoom(text) / px).toBeLessThan(1.25);
   });
 });
 

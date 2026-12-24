@@ -31,7 +31,15 @@ import {
 import { flushSync } from "react-dom";
 import { Button, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import { FindRevealContext, S, useAssistiveTechnology } from "@prismshadow/penguin-web/internal";
-import { SPACER, roomsFrom, roomsInGap, splitGap, topsOf, type Gap } from "./reply-rooms";
+import {
+  SPACER,
+  guessRoom,
+  roomsFrom,
+  roomsInGap,
+  splitGap,
+  topsOf,
+  type Gap,
+} from "./reply-rooms";
 import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
@@ -77,13 +85,13 @@ const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
 /** How long a finished reply waits before the rest of it is drawn unasked. */
 const REST_MS = 2000;
 
-/** About how tall a block is (px), by its length. */
-const guess = ([start, end]: readonly [number, number]) => 16 + Math.ceil((end - start) / 72) * 24;
-
 const lookOf = (host: HTMLElement) => {
   const { fontFamily, fontSize, lineHeight } = getComputedStyle(host);
   return [host.clientWidth, fontSize, lineHeight, fontFamily].join("|");
 };
+
+const isTyping = (at: Node) =>
+  at instanceof HTMLElement && (at.isContentEditable || at.matches("input, textarea, select"));
 
 /** Text that only the browser's find sees. React knows neither the value nor the event. */
 function FoundText({ text, onFound }: { text: string; onFound: () => void }) {
@@ -133,20 +141,35 @@ export function useReplyParts({
   /** What follows a gap (by itself what follows its spacer), and where it is to stand, down from the reply's top. */
   const holdRef = useRef<{ el?: Element; at: number; gap: Gap }[]>([]);
 
-  const roomOf = useCallback((i: number) => {
-    const known = rooms.current[i];
-    if (known !== undefined) return known;
-    let is = 0;
-    let guessed = 0;
-    for (let k = Math.max(0, i - 12); k < i + 12; k += 1) {
-      const room = rooms.current[k];
-      const block = blocksRef.current[k];
-      if (room === undefined || block === undefined) continue;
-      is += room;
-      guessed += guess(block);
-    }
-    return guess(blocksRef.current[i]!) * (guessed > 0 ? is / guessed : 1);
+  const textRef = useRef(text);
+  textRef.current = text;
+  /** By a block's start: its end, and its guessed room. */
+  const guesses = useRef(new Map<number, readonly [number, number]>());
+  const guess = useCallback((i: number) => {
+    const [start, end] = blocksRef.current[i]!;
+    const kept = guesses.current.get(start);
+    if (kept?.[0] === end) return kept[1];
+    const px = guessRoom(textRef.current.slice(start, end));
+    guesses.current.set(start, [end, px]);
+    return px;
   }, []);
+  const roomOf = useCallback(
+    (i: number) => {
+      const known = rooms.current[i];
+      if (known !== undefined) return known;
+      let is = 0;
+      let guessed = 0;
+      for (let k = Math.max(0, i - 12); k < i + 12; k += 1) {
+        const room = rooms.current[k];
+        const block = blocksRef.current[k];
+        if (room === undefined || block === undefined) continue;
+        is += room;
+        guessed += guess(k);
+      }
+      return guess(i) * (guessed > 0 ? is / guessed : 1);
+    },
+    [guess],
+  );
   const roomFrom = useCallback(
     (from: number, to: number) => {
       let px = 0;
@@ -181,8 +204,6 @@ export function useReplyParts({
     return out;
   }, [following, left, roomOf, roomFrom]);
 
-  const textRef = useRef(text);
-  textRef.current = text;
   const drawAllRef = useRef((): void => undefined);
   /** Draws the rest, and goes on reading where the gap began. */
   const showRef = useRef((_gap: Gap): void => undefined);
@@ -255,9 +276,11 @@ export function useReplyParts({
       const scroller = host.current?.closest(VIEWPORT);
       const after = spacer?.nextElementSibling;
       const was = after?.getBoundingClientRect().top;
+      // At the very top the text goes on below: nothing above it is to be held.
+      const isAtTop = scroller !== null && scroller !== undefined && scroller.scrollTop <= 0;
       gapsRef.current = next;
       flushSync(() => setGaps(next));
-      if (!scroller || !after?.isConnected || was === undefined) return;
+      if (!scroller || isAtTop || !after?.isConnected || was === undefined) return;
       if (was >= scroller.getBoundingClientRect().bottom) return;
       const off = after.getBoundingClientRect().top - was;
       if (Math.abs(off) < 1) return;
@@ -386,6 +409,12 @@ export function useReplyParts({
     let frame = 0;
     let top = scroller.scrollTop;
     let rushed = -Infinity;
+    let moved = -Infinity;
+    /** Home was pressed: rooms that turn out taller on the way must not end it short of the top. */
+    let isGoingHome = false;
+    const letGo = () => {
+      isGoingHome = false;
+    };
     const step = (now: number) => {
       frame = 0;
       const isRushing = now - rushed < RUSH_MS;
@@ -397,6 +426,14 @@ export function useReplyParts({
       // Rooms that were taken for taller than they are leave a strip: it is filled in the same frame.
       const isDrawn = draw(reach);
       for (let i = 0; isDrawn && i < 3 && draw(0); i += 1);
+      if (isGoingHome && scroller.scrollTop < scroller.clientHeight / 2) {
+        // Once it has come to rest.
+        if (now - moved < RUSH_MS) look();
+        else {
+          letGo();
+          scroller.scrollTop = 0;
+        }
+      }
       if (isDrawn || isRushing) look();
     };
     // From a scroll or a resize this still runs before the frame is painted.
@@ -407,10 +444,13 @@ export function useReplyParts({
       if (Math.abs(scroller.scrollTop - top) > scroller.clientHeight / 2)
         rushed = performance.now();
       top = scroller.scrollTop;
+      moved = performance.now();
       look();
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
     scroller.addEventListener("focusout", look);
+    for (const type of ["wheel", "pointerdown", "touchstart"])
+      scroller.addEventListener(type, letGo, { passive: true });
     const reachesOver = () => {
       const picked = document.getSelection();
       const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
@@ -426,9 +466,11 @@ export function useReplyParts({
       else ask();
     };
     // Select all, find, copy and print begin with the first two, the menu opens with the others.
-    const onKey = ({ key }: KeyboardEvent) => {
+    const onKey = ({ key, shiftKey, target }: KeyboardEvent) => {
+      isGoingHome =
+        key === "Home" && target instanceof Node && scroller.contains(target) && !isTyping(target);
       if (key === "Meta" || key === "Control") ask();
-      else if (key === "ContextMenu" || key === "F10") onRead();
+      else if (key === "ContextMenu" || (shiftKey && key === "F10")) onRead();
     };
     // The selection shows at once on what is drawn, and takes in the rest as it comes.
     const onPicked = () => {
@@ -445,6 +487,8 @@ export function useReplyParts({
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("focusout", look);
+      for (const type of ["wheel", "pointerdown", "touchstart"])
+        scroller.removeEventListener(type, letGo);
       sized.disconnect();
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("selectionchange", onPicked);
@@ -514,7 +558,7 @@ export function useReplyParts({
         // With the margin of what follows it, which the spacer's own height has not.
         const over = tops[gap.from];
         const px = over === undefined ? gap.px : (tops[gap.to] ?? box.height) - over;
-        roomsInGap({ ...gap, px }, kept, (i) => guess(blocksRef.current[i]!)).forEach((room, i) => {
+        roomsInGap({ ...gap, px }, kept, guess).forEach((room, i) => {
           known[gap.from + i] = room;
         });
       }
@@ -525,7 +569,7 @@ export function useReplyParts({
         top: scroller.getBoundingClientRect().top - box.top,
       });
     };
-  }, [host]);
+  }, [host, guess]);
 
   return { leftOut: partly ? leftOut : undefined, blockRoots };
 }

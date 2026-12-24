@@ -13,6 +13,27 @@ export interface Gap {
 /** What stands in a gap's place. */
 export const SPACER = "[data-reply-spacer]";
 
+/**
+ * About how tall a block is (px), by what it is written as and `width` characters to a line. Only
+ * their proportions count once some rooms are known: the others are measured by those.
+ */
+export function guessRoom(text: string, width = 95): number {
+  const lines = text.trimEnd().split("\n");
+  if (/^\s*(```|~~~)/.test(text)) return 84 + 22 * Math.max(1, lines.length - 2);
+  if (/^#{1,6} /.test(text)) return 61;
+  const written = text
+    .replace(/\]\([^()\s]*\)|[*`]/g, "")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  const rows = (line: string) => Math.max(1, Math.ceil(line.length / width));
+  const each = (of: string[], px: number) =>
+    of.reduce((all, line) => all + px + 26 * (rows(line) - 1), 18);
+  // The line under a table's head is not a row.
+  if (/^\s*\|/.test(text)) return each(written.slice(1), 39);
+  if (/^\s*([-*+]|\d+[.)]) /.test(text)) return each(written, 36);
+  return 17 + 26 * rows(written.join(" "));
+}
+
 export type Rooms = readonly (number | undefined)[];
 
 /**
