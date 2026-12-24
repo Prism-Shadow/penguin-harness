@@ -6,6 +6,7 @@
  *   and never under its least.
  * - Given a larger text, a dock chosen narrower than the new least is drawn at that least, and at
  *   its chosen width again once the text is small.
+ * - Given a window that jumped to where both docks are one, the sidebar's answer stays as it was.
  * - Given a sidebar that leaves less than both need, the dock crowds the chat, sooner with a
  *   larger text.
  */
@@ -53,4 +54,11 @@ it("crowds the chat where both do not fit, sooner with a larger text", async () 
   await text(20);
   expect(crowds()).toEqual([true, true, true]);
   expect(rightDockCrowdsChat(886)).toBe(false);
+});
+
+it("keeps its answer in a window just made so narrow that both docks are one", () => {
+  setDockScope("least-width-jump");
+  openPanel("memory", "right");
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+  expect([false, true].map((crowded) => rightDockCrowdsChat(680, crowded))).toEqual([false, true]);
 });

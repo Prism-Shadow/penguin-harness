@@ -21,7 +21,7 @@ import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 
 import { rootFontPx } from "./root-font";
-import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow } from "./dock-state";
+import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow, MERGED_BELOW } from "./dock-state";
 
 /**
  * The least width of a right dock, in rem: its tabs, its buttons and what it shows are sized with
@@ -78,7 +78,9 @@ export function dockWidthCss(preferred: number): string {
  */
 export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean {
   if (!docksOnScreen() || !isDockVisible("right")) return false;
-  if (isNarrow()) return crowded;
+  // In a `resize` the media query behind `isNarrow` has not told of its change yet: a window that
+  // jumps past the widths with no room for both would hide the sidebar on the way.
+  if (isNarrow() || window.innerWidth < MERGED_BELOW) return crowded;
   if (fullscreenDock() === "right") return false;
   const room = hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX;
   return room < panelMinWidth() + (crowded ? RETURN_MARGIN : 0);

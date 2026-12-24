@@ -975,14 +975,16 @@ export function docksOnScreen(): boolean {
 
 // ------------------------------------------------------------------------------- narrow
 
+/** The window's width (px) from which the right dock and the bottom one are two. */
+export const MERGED_BELOW = 1024;
 /**
- * Below 1024px (the breakpoint the pre-dock panels used) the docks merge into one bottom
- * surface. The store owns the media query so every narrow-aware decision (merged active,
- * toggle semantics, the view models) lives in one place; components just render dockViews().
+ * Below {@link MERGED_BELOW} the docks merge into one bottom surface. The store owns the media
+ * query so every narrow-aware decision (merged active, toggle semantics, the view models) lives in
+ * one place; components just render dockViews().
  */
 let narrow = false;
 if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-  const query = window.matchMedia("(max-width: 1023.98px)");
+  const query = window.matchMedia(`(max-width: ${MERGED_BELOW - 0.02}px)`);
   narrow = query.matches;
   query.addEventListener("change", (event) => {
     narrow = event.matches;
