@@ -1,18 +1,19 @@
 /**
- * The restore dialog, over the file a row's «Restore…» picked:
+ * The restore dialog, over the file picked with Restore from a file…:
  *
  * 1. "Checking the file…" while the whole file is read; a refusal is one sentence in place.
- * 2. The plan: who made the backup and when, one line of counts per part, the skipped items by
- *    name with why, and — only when something is already here — the choice to keep it (the
+ * 2. The plan: who made the backup and when, a line of counts per part of the file with a tick to
+ *    leave it out (where the file holds more than one), the skipped items by name with why, and — only when something is already here — the choice to keep it (the
  *    default) or replace it, with what replacing does. The confirm button reads Restore, or in the
  *    danger colour Replace and restore.
  * 3. The progress: the part under way and its count, and Stop.
- * The dialog closes on the row's result line (backup-section.tsx).
+ * The dialog closes on the card's result line (backup-section.tsx).
  */
 import { useId } from "react";
 import { useStore } from "zustand/react";
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogBody,
   DialogContent,
@@ -34,6 +35,7 @@ import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 import { isNewerVersion } from "../format/format";
 import { restoresAnything, summarizePlan } from "../plan-summary";
 import { hasExisting } from "../restore-driver";
+import type { BackupPart } from "../types";
 import type { BackupPageStore, RestoreRun } from "./backup-state";
 import { S } from "./strings";
 
@@ -68,6 +70,7 @@ export function RestoreDialog({ store }: { store: BackupPageStore }) {
         </Button>
         <Button
           variant={run.replace ? "destructive" : "default"}
+          disabled={run.planning === true}
           onClick={() => void actions.confirm()}
         >
           {run.replace ? d.confirmReplace : d.confirm}
@@ -83,10 +86,14 @@ export function RestoreDialog({ store }: { store: BackupPageStore }) {
     <Dialog open onOpenChange={(next) => !next && actions.close()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{d.title(S.backup.rows[run.scope].title)}</DialogTitle>
+          <DialogTitle>{d.title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <RestoreBody run={run} onReplace={actions.setReplace} />
+          <RestoreBody
+            run={run}
+            onParts={(parts) => void actions.setParts(parts)}
+            onReplace={actions.setReplace}
+          />
         </DialogBody>
         <DialogFooter>{footer}</DialogFooter>
       </DialogContent>
@@ -96,12 +103,15 @@ export function RestoreDialog({ store }: { store: BackupPageStore }) {
 
 function RestoreBody({
   run,
+  onParts,
   onReplace,
 }: {
   run: RestoreRun;
+  onParts: (parts: BackupPart[]) => void;
   onReplace: (replace: boolean) => void;
 }) {
   const d = S.backup.dialog;
+  const id = useId();
   if (run.phase === "checking") {
     return (
       <div role="status" className="flex items-center gap-2 text-sm">
@@ -131,6 +141,9 @@ function RestoreBody({
   if (scanned === undefined || plan === undefined) return null;
   const { manifest } = scanned;
   const parts = summarizePlan(scanned, plan);
+  const held = run.whole?.parts ?? scanned.parts;
+  const toggle = (part: BackupPart, on: boolean) =>
+    onParts(held.filter((p) => (p === part ? on : scanned.parts.includes(p))));
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex flex-col gap-1">
@@ -152,26 +165,46 @@ function RestoreBody({
         )}
       </div>
       <ul className="flex flex-col gap-2">
-        {parts.map((part) => (
-          <li key={part.part}>
-            <p>{d.planLine(S.backup.parts[part.part], part.add, part.here, part.skipped.length)}</p>
-            {part.skipped.length > 0 && (
-              <ul className="mt-0.5 flex flex-col gap-1 text-xs text-muted-foreground">
-                {part.skipped.map((item) => (
-                  <li key={`${item.name}/${item.reason}`} className="flex min-w-0 gap-2">
-                    <span className="truncate" title={item.name}>
-                      {item.name}
-                    </span>
-                    <span className="shrink-0">{d.reasons[item.reason] ?? item.reason}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+        {held.map((name) => {
+          const part = parts.find((p) => p.part === name);
+          const line =
+            part === undefined
+              ? d.leftAlone(S.backup.parts[name])
+              : d.planLine(S.backup.parts[name], part.add, part.here, part.skipped.length);
+          return (
+            <li key={name}>
+              {held.length > 1 ? (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id={`${id}-${name}`}
+                    checked={scanned.parts.includes(name)}
+                    onCheckedChange={(on) => toggle(name, on === true)}
+                  />
+                  <FieldLabel htmlFor={`${id}-${name}`} className="font-normal">
+                    {line}
+                  </FieldLabel>
+                </Field>
+              ) : (
+                <p>{line}</p>
+              )}
+              {part !== undefined && part.skipped.length > 0 && (
+                <ul className="mt-0.5 flex flex-col gap-1 ps-6 text-xs text-muted-foreground">
+                  {part.skipped.map((item) => (
+                    <li key={`${item.name}/${item.reason}`} className="flex min-w-0 gap-2">
+                      <span className="truncate" title={item.name}>
+                        {item.name}
+                      </span>
+                      <span className="shrink-0">{d.reasons[item.reason] ?? item.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {hasExisting(plan) && <ExistingChoice replace={run.replace} onReplace={onReplace} />}
-      {!restoresAnything(parts, run.replace) && (
+      {run.planning !== true && !restoresAnything(parts, run.replace) && (
         <p className="text-muted-foreground">{d.nothingToDo}</p>
       )}
     </div>
