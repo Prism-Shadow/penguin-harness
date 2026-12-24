@@ -370,6 +370,8 @@ const COMMON_ROWS: readonly SearchRow[] = [
     label: (d) => d.settings.fonts,
     also: ["字体", "font", "typeface"],
   },
+  { id: "latin-font", category: "appearance", label: (d) => d.settings.fontLatin },
+  { id: "cjk-font", category: "appearance", label: (d) => d.settings.fontCjk },
   {
     id: "code-font",
     category: "appearance",
@@ -385,8 +387,6 @@ const COMMON_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
-    sub: ["theme-packs"],
-    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },
