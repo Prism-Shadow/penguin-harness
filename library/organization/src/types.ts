@@ -673,6 +673,18 @@ export interface OrgTicketMoveRequest {
   reason?: string;
 }
 
+/** Takes the last move back. */
+export interface OrgTicketMoveUndoRequest {
+  /** The column it was moved from. */
+  status: OrgTicketStatus;
+}
+
+export interface OrgTicketMoveUndone {
+  ticket: OrgTicketDetail;
+  /** Employees who had already been told of the move: their sweep ran in between. */
+  told: string[];
+}
+
 export interface OrgTicketBlockRequest {
   reason: string;
   /** A ticket id or a principal. */

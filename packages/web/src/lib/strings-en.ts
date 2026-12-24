@@ -7859,6 +7859,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       rolledUpCost: "Total cost",
       parentLine: (title: string): string => `Parent ticket: ${title}`,
       movedTo: (title: string, column: string): string => `“${title}” moved to ${column}`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string =>
+        `Undone, but a session is already working on “${title}”`,
+      undoneTold: (names: string[]): string =>
+        `Undone, but ${names.join(", ")} already read of the move`,
       rejectTitle: (title: string): string => `Reject “${title}”?`,
       reject: "Reject",
       open: "Open",

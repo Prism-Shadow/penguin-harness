@@ -810,6 +810,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 | GET / POST | `/:orgId/tickets` | The board by column, plus files that could not be parsed / creates a ticket |
 | GET / PUT | `/:orgId/tickets/:ticketId` | Ticket detail / updates the ticket |
 | POST | `/:orgId/tickets/:ticketId/move` | `{status, reason?}`; moving into `rejected` needs a reason |
+| POST | `/:orgId/tickets/:ticketId/undo-move` | Takes your last move back: `status` is the column it came from. Answers `ticket` and `told`, the employees whose sweep had already listed the move. `409 ticket_changed` when the ticket was written since |
 | POST | `/:orgId/tickets/:ticketId/block` | `{reason, by?}`, where `by` is a ticket id or a principal; the ticket stays in its column |
 | POST | `/:orgId/tickets/:ticketId/unblock` | Clears the block |
 | POST | `/:orgId/tickets/:ticketId/progress` | `{text}`: appends one plain sentence to `## Progress` |

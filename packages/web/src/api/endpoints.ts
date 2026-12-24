@@ -138,6 +138,8 @@ import type {
   OrgTicketCreateRequest,
   OrgTicketDetail,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketProgressRequest,
   OrgTicketsResponse,
   OrgTicketStartRequest,
@@ -3060,6 +3062,13 @@ export const moveOrgTicket = (
   ticketId: string,
   body: OrgTicketMoveRequest,
 ) => ticketAction<OrgTicketDetail>(projectId, orgId, ticketId, "move", body);
+
+export const undoOrgTicketMove = (
+  projectId: string,
+  orgId: string,
+  ticketId: string,
+  body: OrgTicketMoveUndoRequest,
+) => ticketAction<OrgTicketMoveUndone>(projectId, orgId, ticketId, "undo-move", body);
 
 export const blockOrgTicket = (
   projectId: string,

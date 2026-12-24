@@ -8202,6 +8202,10 @@ export const zh = {
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */
       parentLine: (title: string): string => `父工单：${title}`,
       movedTo: (title: string, column: string): string => `「${title}」已移到「${column}」`,
+      /** After an undo that came too late for somebody. */
+      undoneRunning: (title: string): string => `已撤销，但「${title}」已经有会话在处理`,
+      undoneTold: (names: string[]): string =>
+        `已撤销，但${names.join("、")}已经在巡检中看到了这次移动`,
       rejectTitle: (title: string): string => `拒绝「${title}」？`,
       reject: "拒绝",
       open: "打开",

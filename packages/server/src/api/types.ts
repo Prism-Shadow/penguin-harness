@@ -413,6 +413,8 @@ export type {
   OrgTicketHistoryEntry,
   OrgTicketItem,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketPriority,
   OrgTicketProgressRequest,
   OrgTicketSessionItem,

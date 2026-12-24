@@ -737,6 +737,18 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
     );
   });
 
+  app.post("/:orgId/tickets/:ticketId/undo-move", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const orgId = requireValidId(c, "orgId");
+    const ticketId = requireTicketId(c.req.param("ticketId"));
+    member(c, projectId);
+    const body = await readJson(c);
+    const from = requireEnum(body, "status", ORG_TICKET_COLUMNS as readonly OrgTicketStatus[]);
+    return c.json(
+      await deps.orgService.undoTicketMove(projectId, orgId, ticketId, from, actorOf(c, body)),
+    );
+  });
+
   app.post("/:orgId/tickets/:ticketId/block", async (c) => {
     const projectId = requireValidId(c, "projectId");
     const orgId = requireValidId(c, "orgId");

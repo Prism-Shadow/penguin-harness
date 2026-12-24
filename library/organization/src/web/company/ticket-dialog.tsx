@@ -94,7 +94,6 @@ import {
   MetaLine,
   MetaLineItem,
   Section,
-  SectionAction,
   SectionContent,
   SectionHeader,
   SectionTitle,
@@ -178,33 +177,25 @@ import { chatPath } from "./temp-session";
 
 const PRIORITIES: readonly OrgTicketPriority[] = ["P0", "P1", "P2"];
 
-/**
- * The sheet's section heads, all one shape whether or not a head has an action or folds: the
- * title sits in a row as tall as the head's `sm` button, so it is centred on that button and a
- * head without one is no shorter; the action keeps the title's row on a phone too (the sheet is
- * the full width there, and the titles are one or two words).
- */
-const SECTION_HEAD = "max-sm:has-data-[slot=section-action]:grid-cols-[minmax(0,1fr)_auto]";
+/** As tall whether the head folds or not. */
 const SECTION_TITLE = "min-h-7";
-const SECTION_ACTION =
-  "row-span-1 flex-nowrap max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0 max-sm:justify-self-end";
 
-/** The sections that edit in place; one at a time, so a save always names what it rewrites. */
-type Section = "summary" | "goal" | "acceptance" | "result";
-/** What may be open for editing: one section, or the block form. */
-type Editing = Section | "block";
+/** What may be open: the ticket's own fields and texts, or the block form. */
+type Editing = "ticket" | "block";
 
-interface SummaryDraft {
+interface TicketDraft {
   title: string;
   owner: string;
   parent: string;
   notify: string;
   priority: OrgTicketPriority;
   due: string;
+  goal: string;
+  acceptanceCriteria: string;
+  result: string;
 }
 
-/** The summary section's fields as the ticket opens them. */
-function summaryOf(detail: OrgTicketDetail): SummaryDraft {
+function draftOf(detail: OrgTicketDetail): TicketDraft {
   return {
     title: detail.title,
     owner: detail.owner,
@@ -212,44 +203,27 @@ function summaryOf(detail: OrgTicketDetail): SummaryDraft {
     notify: detail.notify.join(", "),
     priority: detail.priority,
     due: detail.due ?? "",
+    goal: detail.goal,
+    acceptanceCriteria: detail.acceptanceCriteria,
+    result: detail.result,
   };
 }
 
-/** A text section's stored body. */
-function textOf(detail: OrgTicketDetail, section: Exclude<Section, "summary">): string {
-  return section === "goal"
-    ? detail.goal
-    : section === "acceptance"
-      ? detail.acceptanceCriteria
-      : detail.result;
-}
-
 /**
- * What the open section changed, as the update body: empty when nothing did. A ticket always
- * has an owner and a title, so an emptied one is not sent (and holds Save, see the dialog).
+ * What the draft changed, as the update body: empty when nothing did. A ticket always has an owner
+ * and a title, so an emptied one is not sent (and holds Save, see the dialog).
  */
-function sectionUpdate(
-  detail: OrgTicketDetail,
-  editing: Section,
-  summary: SummaryDraft | null,
-  text: string,
-): OrgTicketUpdateRequest {
+function draftUpdate(detail: OrgTicketDetail, d: TicketDraft): OrgTicketUpdateRequest {
   const body: OrgTicketUpdateRequest = {};
-  if (editing === "summary") {
-    if (summary === null) return body;
-    const d = summary;
-    if (d.title.trim() && d.title.trim() !== detail.title) body.title = d.title.trim();
-    if (d.owner !== "" && d.owner !== detail.owner) body.owner = d.owner;
-    if (d.parent !== (detail.parent ?? "")) body.parent = d.parent === "" ? null : d.parent;
-    const notify = splitPrincipalList(d.notify);
-    if (notify.join(",") !== detail.notify.join(",")) body.notify = notify;
-    if (d.priority !== detail.priority) body.priority = d.priority;
-    if (d.due !== (detail.due ?? "")) body.due = d.due === "" ? null : d.due;
-  } else if (text !== textOf(detail, editing)) {
-    if (editing === "goal") body.goal = text;
-    else if (editing === "acceptance") body.acceptanceCriteria = text;
-    else body.result = text;
-  }
+  if (d.title.trim() && d.title.trim() !== detail.title) body.title = d.title.trim();
+  if (d.owner !== "" && d.owner !== detail.owner) body.owner = d.owner;
+  if (d.parent !== (detail.parent ?? "")) body.parent = d.parent === "" ? null : d.parent;
+  const notify = splitPrincipalList(d.notify);
+  if (notify.join(",") !== detail.notify.join(",")) body.notify = notify;
+  if (d.priority !== detail.priority) body.priority = d.priority;
+  if (d.due !== (detail.due ?? "")) body.due = d.due === "" ? null : d.due;
+  for (const text of ["goal", "acceptanceCriteria", "result"] as const)
+    if (d[text] !== detail[text]) body[text] = d[text];
   return body;
 }
 
@@ -322,8 +296,7 @@ function TicketDialog({
    */
   const [contextOrg, setContextOrg] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [summaryDraft, setSummaryDraft] = useState<SummaryDraft | null>(null);
-  const [textDraft, setTextDraft] = useState("");
+  const [draft, setDraft] = useState<TicketDraft | null>(null);
   const [confirmUnblock, setConfirmUnblock] = useState(false);
   /** The block form's fields while it is open: why, and on whom the ticket waits. */
   const [blockDraft, setBlockDraft] = useState({ reason: "", by: "" });
@@ -337,42 +310,30 @@ function TicketDialog({
   /** Whether the board and roster on hand are this organization's, so the fields can read names. */
   const contextReady = contextOrg === `${projectId}/${orgId}`;
   const { tickets: ticketsVersion, runs: runsVersion } = company.versions;
-  /** The open section's update: what Save would send; empty while nothing changed. */
+  /** What Save would send; empty while nothing changed. */
   const pendingUpdate =
-    detail === null || editing === null || editing === "block"
-      ? {}
-      : sectionUpdate(detail, editing, summaryDraft, textDraft);
-  /**
-   * The open section holds an edit; an emptied title is one too, though it holds Save. The
-   * block form holds one once anything is typed in it.
-   */
-  const sectionDirty =
-    detail !== null &&
-    editing !== null &&
-    (editing === "block"
+    detail === null || editing !== "ticket" || draft === null ? {} : draftUpdate(detail, draft);
+  const titleEmpty = editing === "ticket" && draft?.title.trim() === "";
+  /** Something is typed that closing would lose; an emptied title is too, though it holds Save. */
+  const dirty =
+    editing === "block"
       ? blockDraft.reason.trim() !== "" || blockDraft.by.trim() !== ""
-      : Object.keys(pendingUpdate).length > 0 ||
-        (editing === "summary" && summaryDraft !== null && summaryDraft.title.trim() === ""));
-  const sectionValid = !(editing === "summary" && summaryDraft?.title.trim() === "");
-  // The open section's Save (or Block) checks it when pressed (the kit's Forms pattern); a new
-  // section starts unchecked.
-  const [sectionTried, setSectionTried] = useState(false);
-  useEffect(() => setSectionTried(false), [editing]);
-  const titleError =
-    sectionTried && editing === "summary" && summaryDraft?.title.trim() === ""
-      ? S.company.tickets.titleMissing
-      : undefined;
+      : Object.keys(pendingUpdate).length > 0 || titleEmpty;
+  // Save (or Block) checks the open form when pressed (the kit's Forms pattern).
+  const [tried, setTried] = useState(false);
+  useEffect(() => setTried(false), [editing]);
+  const titleError = tried && titleEmpty ? S.company.tickets.titleMissing : undefined;
   const blockReasonError =
-    sectionTried && editing === "block" && blockDraft.reason.trim() === ""
+    tried && editing === "block" && blockDraft.reason.trim() === ""
       ? S.company.tickets.blockReasonMissing
       : undefined;
   // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
   // open section, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
-  useUnsavedChanges(sectionDirty, { scope, discard: () => setEditing(null) });
+  useUnsavedChanges(dirty, { scope, discard: () => setEditing(null) });
   const requestClose = useGuardedClose(onClose, scope, { locked: busy });
   /** A step that would drop the open section's edits: asks first while there are any. */
-  const leaveSection = (go: () => void) => void guardLeave(go, scope);
+  const leaveForm = (go: () => void) => void guardLeave(go, scope);
 
   const load = useCallback(async () => {
     try {
@@ -435,18 +396,17 @@ function TicketDialog({
     }
   };
 
-  const startEdit = (section: Section) => {
+  const startEdit = () => {
     if (detail === null) return;
-    if (section === "summary") setSummaryDraft(summaryOf(detail));
-    else setTextDraft(textOf(detail, section));
-    setEditing(section);
+    setDraft(draftOf(detail));
+    setEditing("ticket");
   };
 
   /** Writes what the open section changed; the section closes once it landed. */
   const save = () => {
-    if (detail === null || !sectionDirty) return;
-    if (!sectionValid) {
-      setSectionTried(true);
+    if (detail === null || !dirty) return;
+    if (titleEmpty) {
+      setTried(true);
       focusFirstInvalid();
       return;
     }
@@ -467,7 +427,7 @@ function TicketDialog({
   const submitBlock = () => {
     if (detail === null || busy) return;
     if (blockDraft.reason.trim() === "") {
-      setSectionTried(true);
+      setTried(true);
       focusFirstInvalid();
       return;
     }
@@ -501,6 +461,7 @@ function TicketDialog({
         ticket: detail,
         to,
         ...(reason !== undefined ? { reason } : {}),
+        nameOf: (id) => names.get(id) ?? id,
         changed: onChanged,
       }),
     );
@@ -529,45 +490,9 @@ function TicketDialog({
       : []),
   ];
 
-  /** A section's trailing controls: an edit button at rest, cancel / save while it is open. */
-  const sectionActions = (section: Section) =>
-    editing === section ? (
-      <>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => leaveSection(() => setEditing(null))}
-        >
-          {S.common.cancel}
-        </Button>
-        <Button size="sm" disabled={busy || !sectionDirty} onClick={save}>
-          {S.common.save}
-        </Button>
-      </>
-    ) : (
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={busy || editing !== null}
-        onClick={() => startEdit(section)}
-      >
-        <PencilIcon />
-        {S.common.edit}
-      </Button>
-    );
-
-  /** A Markdown body, or its "nothing here yet" line; a textarea while the section is open. */
-  const textSection = (section: Exclude<Section, "summary">, text: string, empty: string) =>
-    editing === section ? (
-      <Textarea
-        rows={6}
-        aria-label={S.company.tickets[section]}
-        value={textDraft}
-        autoFocus
-        onChange={(e) => setTextDraft(e.target.value)}
-      />
-    ) : text.trim() === "" ? (
+  /** A Markdown body, or its "nothing here yet" line. */
+  const textBody = (text: string, empty: string) =>
+    text.trim() === "" ? (
       <QuietLine>{empty}</QuietLine>
     ) : (
       <PathMarkdown text={text} scope={{ projectId }} />
@@ -585,7 +510,7 @@ function TicketDialog({
     navigate(chatPath(session.sessionId));
   };
   /** Swaps the sheet's ticket for another, asking first while a section holds edits. */
-  const openTicket = (ticketId: string) => leaveSection(() => onOpenTicket(ticketId));
+  const openTicket = (ticketId: string) => leaveForm(() => onOpenTicket(ticketId));
 
   /** One field of the summary list. */
   const row = (label: string, value: ReactNode) => (
@@ -595,14 +520,13 @@ function TicketDialog({
     </DescriptionListItem>
   );
 
-  /** A section of the body: its title, its edit controls, what it holds. */
-  const section = (title: string, actions: ReactNode, body: ReactNode) => (
+  /** A section of the body: its title and what it holds. */
+  const section = (title: string, body: ReactNode) => (
     <Section>
-      <SectionHeader className={SECTION_HEAD}>
+      <SectionHeader>
         <SectionTitle render={<h3 />} className={SECTION_TITLE}>
           {title}
         </SectionTitle>
-        {actions !== null && <SectionAction className={SECTION_ACTION}>{actions}</SectionAction>}
       </SectionHeader>
       <SectionContent>{body}</SectionContent>
     </Section>
@@ -635,7 +559,7 @@ function TicketDialog({
               size="sm"
               variant="ghost"
               className="-ms-2 self-start"
-              onClick={() => leaveSection(onBack)}
+              onClick={() => leaveForm(onBack)}
             >
               <ArrowLeftIcon />
               {S.company.tickets.back}
@@ -681,6 +605,18 @@ function TicketDialog({
                     </MetaLineItem>
                   )}
                 </MetaLine>
+                {editing === null && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ms-auto"
+                    disabled={busy}
+                    onClick={startEdit}
+                  >
+                    <PencilIcon />
+                    {S.common.edit}
+                  </Button>
+                )}
               </div>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 {detail.ticketId}
@@ -697,7 +633,7 @@ function TicketDialog({
         {editing !== null && (
           <EscapeStep
             onEscape={() => {
-              if (!busy) leaveSection(() => setEditing(null));
+              if (!busy) leaveForm(() => setEditing(null));
             }}
           />
         )}
@@ -716,6 +652,64 @@ function TicketDialog({
               <Skeleton className="h-20" />
               <Skeleton className="h-20" />
             </div>
+          ) : editing === "ticket" && draft !== null ? (
+            <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <TicketTextField
+                  label={S.company.tickets.ticketTitle}
+                  required
+                  {...(titleError !== undefined ? { error: titleError } : {})}
+                  value={draft.title}
+                  onChange={(title) => setDraft({ ...draft, title })}
+                />
+              </div>
+              <TicketSelectField
+                label={S.company.tickets.owner}
+                value={draft.owner}
+                items={ownerOptions}
+                onChange={(owner) => setDraft({ ...draft, owner })}
+              />
+              <TicketSelectField
+                label={S.company.tickets.parent}
+                value={draft.parent}
+                items={[
+                  { value: "", label: S.company.tickets.noParent },
+                  ...tickets
+                    .filter((t) => t.ticketId !== detail.ticketId)
+                    .map((t) => ({ value: t.ticketId, label: t.title })),
+                ]}
+                onChange={(parent) => setDraft({ ...draft, parent })}
+              />
+              <PriorityField
+                value={draft.priority}
+                onChange={(priority) => setDraft({ ...draft, priority })}
+              />
+              <DueField value={draft.due} onChange={(due) => setDraft({ ...draft, due })} />
+              <div className="sm:col-span-2">
+                <NotifyField
+                  value={draft.notify}
+                  employees={employees}
+                  members={memberIds}
+                  onChange={(notify) => setDraft({ ...draft, notify })}
+                />
+              </div>
+              {(
+                [
+                  ["goal", S.company.tickets.goal],
+                  ["acceptanceCriteria", S.company.tickets.acceptance],
+                  ["result", S.company.tickets.result],
+                ] as const
+              ).map(([key, label]) => (
+                <div key={key} className="sm:col-span-2">
+                  <TicketTextField
+                    label={label}
+                    rows={5}
+                    value={draft[key]}
+                    onChange={(text) => setDraft({ ...draft, [key]: text })}
+                  />
+                </div>
+              ))}
+            </FieldGroup>
           ) : (
             <>
               {detail.invalid !== undefined && (
@@ -747,19 +741,6 @@ function TicketDialog({
               {editing === "block" &&
                 section(
                   S.company.tickets.blockTitle,
-                  <>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => leaveSection(() => setEditing(null))}
-                    >
-                      {S.common.cancel}
-                    </Button>
-                    <Button size="sm" disabled={busy} onClick={submitBlock}>
-                      {S.company.tickets.block}
-                    </Button>
-                  </>,
                   <FieldGroup className="gap-4">
                     <TicketTextField
                       label={S.company.tickets.blockedReason}
@@ -780,121 +761,62 @@ function TicketDialog({
                   </FieldGroup>,
                 )}
 
-              {/* Summary: the header fields as a description list, a form while editing. */}
               {section(
                 S.company.tickets.summary,
-                sectionActions("summary"),
-                editing === "summary" && summaryDraft !== null ? (
-                  <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
-                      <TicketTextField
-                        label={S.company.tickets.ticketTitle}
-                        required
-                        {...(titleError !== undefined ? { error: titleError } : {})}
-                        value={summaryDraft.title}
-                        onChange={(title) => setSummaryDraft({ ...summaryDraft, title })}
-                      />
-                    </div>
-                    <TicketSelectField
-                      label={S.company.tickets.owner}
-                      value={summaryDraft.owner}
-                      items={ownerOptions}
-                      onChange={(owner) => setSummaryDraft({ ...summaryDraft, owner })}
-                    />
-                    <TicketSelectField
-                      label={S.company.tickets.parent}
-                      value={summaryDraft.parent}
-                      items={[
-                        { value: "", label: S.company.tickets.noParent },
-                        ...tickets
-                          .filter((t) => t.ticketId !== detail.ticketId)
-                          .map((t) => ({ value: t.ticketId, label: t.title })),
-                      ]}
-                      onChange={(parent) => setSummaryDraft({ ...summaryDraft, parent })}
-                    />
-                    <PriorityField
-                      value={summaryDraft.priority}
-                      onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
-                    />
-                    <DueField
-                      value={summaryDraft.due}
-                      onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
-                    />
-                    <div className="sm:col-span-2">
-                      <NotifyField
-                        value={summaryDraft.notify}
-                        employees={employees}
-                        members={memberIds}
-                        onChange={(notify) => setSummaryDraft({ ...summaryDraft, notify })}
-                      />
-                    </div>
-                  </FieldGroup>
-                ) : (
-                  <DescriptionList>
-                    {row(
-                      S.company.tickets.owner,
-                      <PrincipalChip principal={detail.owner} names={names} />,
+                <DescriptionList>
+                  {row(
+                    S.company.tickets.owner,
+                    <PrincipalChip principal={detail.owner} names={names} />,
+                  )}
+                  {detail.parent !== undefined &&
+                    row(
+                      S.company.tickets.parent,
+                      <TitleButton
+                        hint={titledHint(titles.get(detail.parent), detail.parent)}
+                        className="truncate"
+                        onClick={() => openTicket(detail.parent!)}
+                      >
+                        {titles.get(detail.parent) ?? detail.parent}
+                      </TitleButton>,
                     )}
-                    {detail.parent !== undefined &&
-                      row(
-                        S.company.tickets.parent,
-                        <TitleButton
-                          hint={titledHint(titles.get(detail.parent), detail.parent)}
-                          className="truncate"
-                          onClick={() => openTicket(detail.parent!)}
-                        >
-                          {titles.get(detail.parent) ?? detail.parent}
-                        </TitleButton>,
-                      )}
-                    {detail.notify.length > 0 &&
-                      row(
-                        S.company.tickets.notify,
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                          {detail.notify.map((p) => (
-                            <PrincipalChip key={p} principal={p} names={names} />
-                          ))}
-                        </span>,
-                      )}
-                    {detail.due !== undefined &&
-                      row(
-                        S.company.tickets.due,
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono tabular-nums">{detail.due}</span>
-                          {overdue && (
-                            <Badge variant="destructive">{S.company.tickets.overdue}</Badge>
-                          )}
-                        </span>,
-                      )}
-                    {created !== null &&
-                      row(
-                        S.common.created,
-                        <span className="font-mono tabular-nums">{created}</span>,
-                      )}
-                  </DescriptionList>
-                ),
+                  {detail.notify.length > 0 &&
+                    row(
+                      S.company.tickets.notify,
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        {detail.notify.map((p) => (
+                          <PrincipalChip key={p} principal={p} names={names} />
+                        ))}
+                      </span>,
+                    )}
+                  {detail.due !== undefined &&
+                    row(
+                      S.company.tickets.due,
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono tabular-nums">{detail.due}</span>
+                        {overdue && (
+                          <Badge variant="destructive">{S.company.tickets.overdue}</Badge>
+                        )}
+                      </span>,
+                    )}
+                  {created !== null &&
+                    row(
+                      S.common.created,
+                      <span className="font-mono tabular-nums">{created}</span>,
+                    )}
+                </DescriptionList>,
               )}
 
-              {section(
-                S.company.tickets.goal,
-                sectionActions("goal"),
-                textSection("goal", detail.goal, S.company.tickets.noGoal),
-              )}
+              {section(S.company.tickets.goal, textBody(detail.goal, S.company.tickets.noGoal))}
 
               {section(
                 S.company.tickets.acceptance,
-                sectionActions("acceptance"),
-                textSection(
-                  "acceptance",
-                  detail.acceptanceCriteria,
-                  S.company.tickets.noAcceptance,
-                ),
+                textBody(detail.acceptanceCriteria, S.company.tickets.noAcceptance),
               )}
 
               {/* Progress: the sentences as written, oldest first, plus the one-line append.
                   Who wrote one and when is a history entry, not a chip on the sentence. */}
               {section(
                 S.company.tickets.progress,
-                null,
                 <div className="flex flex-col gap-3">
                   {detail.progress.length === 0 ? (
                     <QuietLine>{S.company.tickets.progressEmpty}</QuietLine>
@@ -931,8 +853,7 @@ function TicketDialog({
 
               {section(
                 S.company.tickets.result,
-                sectionActions("result"),
-                textSection("result", detail.result, S.company.tickets.noResult),
+                textBody(detail.result, S.company.tickets.noResult),
               )}
 
               {/* What hangs off the ticket, folded on every visit: each fold's label says how
@@ -1020,7 +941,7 @@ function TicketDialog({
                                 <TitleButton
                                   hint={titledHint(s.title, s.sessionId)}
                                   className="truncate"
-                                  onClick={() => leaveSection(() => openSession(s))}
+                                  onClick={() => leaveForm(() => openSession(s))}
                                 >
                                   {s.title ?? s.sessionId}
                                 </TitleButton>
@@ -1107,12 +1028,32 @@ function TicketDialog({
         {/* Footer: block / unblock at the start, the move at the end. */}
         {detail !== null && (
           <SheetFooter className="flex-row flex-wrap items-center gap-2">
-            {blocked ? (
+            {editing !== null ? (
+              <>
+                <Button
+                  variant="ghost"
+                  className="ms-auto"
+                  disabled={busy}
+                  onClick={() => leaveForm(() => setEditing(null))}
+                >
+                  {S.common.cancel}
+                </Button>
+                {editing === "block" ? (
+                  <Button disabled={busy} onClick={submitBlock}>
+                    {S.company.tickets.block}
+                  </Button>
+                ) : (
+                  <Button disabled={busy || !dirty} onClick={save}>
+                    {S.common.save}
+                  </Button>
+                )}
+              </>
+            ) : blocked ? (
               <Button variant="outline" disabled={busy} onClick={() => setConfirmUnblock(true)}>
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button variant="outline" disabled={busy || editing !== null} onClick={startBlock}>
+              <Button variant="outline" disabled={busy} onClick={startBlock}>
                 {S.company.tickets.block}
               </Button>
             )}

@@ -2188,6 +2188,79 @@ describe("organization runtime", () => {
       expect(again.ticketId).toBe("ticket-2026-09-01-launch-the-site-b");
     });
 
+    describe("undoing a move", () => {
+      const alice = { userId: "alice" };
+      const told = (agent: string) =>
+        cache.takeDeskNotices(P, ORG, agent).map((n) => [n.ticketId, n.change]);
+
+      it("leaves the ticket as it was, and tells nobody of the move or of the way back", async () => {
+        const t = await service.createTicket(
+          P,
+          ORG,
+          { title: "Write docs", owner: `agent:${HR}`, notify: [`agent:${CEO}`] },
+          alice,
+        );
+        const waiting = await service.createTicket(
+          P,
+          ORG,
+          { title: "Publish docs", owner: `agent:${HR}` },
+          alice,
+        );
+        await service.blockTicket(P, ORG, waiting.ticketId, "Needs the text", t.ticketId, alice);
+        told(HR);
+        told(CEO);
+        const before = await service.ticket(P, ORG, t.ticketId);
+        await service.moveTicket(P, ORG, t.ticketId, "rejected", "Not this year", alice);
+        const undone = await service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice);
+        expect(undone.told).toEqual([]);
+        expect(undone.ticket.body).toBe(before.body);
+        expect(undone.ticket).toMatchObject({ status: "proposed", result: "" });
+        expect(undone.ticket.history).toEqual(before.history);
+        // A pass after it finds nothing new either.
+        await service.moveTicket(P, ORG, waiting.ticketId, "in_progress", undefined, alice);
+        expect(told(HR)).toEqual([]);
+        expect(told(CEO)).toEqual([]);
+      });
+
+      it("names who had already been told", async () => {
+        const t = await service.createTicket(
+          P,
+          ORG,
+          { title: "Write docs", owner: `agent:${HR}`, notify: [`agent:${CEO}`] },
+          alice,
+        );
+        told(HR);
+        await service.moveTicket(P, ORG, t.ticketId, "done", undefined, alice);
+        // The CEO's sweep comes in between.
+        expect(told(CEO)).toEqual([[t.ticketId, "done"]]);
+        const undone = await service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice);
+        expect(undone.told).toEqual([CEO]);
+        expect(told(HR)).toEqual([]);
+      });
+
+      it("puts a rejected ticket back where it was, its reason with it", async () => {
+        const t = await service.createTicket(P, ORG, { title: "Fairy lights" }, alice);
+        await service.moveTicket(P, ORG, t.ticketId, "rejected", "Not this year", alice);
+        await service.moveTicket(P, ORG, t.ticketId, "in_progress", undefined, alice);
+        const { ticket } = await service.undoTicketMove(P, ORG, t.ticketId, "rejected", alice);
+        expect(ticket).toMatchObject({ status: "rejected", result: "Not this year" });
+        expect(ticket.closedAt).toBeDefined();
+      });
+
+      it("is refused once the ticket was written again, or to somebody else", async () => {
+        const t = await service.createTicket(P, ORG, { title: "Write docs" }, alice);
+        await service.moveTicket(P, ORG, t.ticketId, "in_progress", undefined, alice);
+        await expect(
+          service.undoTicketMove(P, ORG, t.ticketId, "proposed", { userId: "bob" }),
+        ).rejects.toMatchObject({ status: 409, code: "ticket_changed" });
+        await service.progressTicket(P, ORG, t.ticketId, "First page is there.", alice);
+        await expect(
+          service.undoTicketMove(P, ORG, t.ticketId, "proposed", alice),
+        ).rejects.toMatchObject({ status: 409, code: "ticket_changed" });
+        expect((await service.ticket(P, ORG, t.ticketId)).status).toBe("in_progress");
+      });
+    });
+
     it("blocking notices the blocker and the owner's manager; closing the blocker tells the owner", async () => {
       const longTitle = Array(6).fill("a".repeat(20)).join(" ");
       const blocker = await service.createTicket(P, ORG, { title: longTitle }, { userId: "alice" });

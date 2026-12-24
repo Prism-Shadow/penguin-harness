@@ -259,6 +259,7 @@ export function TicketsPage() {
         ticket,
         to,
         ...(reason !== undefined ? { reason } : {}),
+        nameOf: (id) => names.get(id) ?? id,
         draw: (status) =>
           setBoard((was) =>
             was === null ? was : withMoved(was, ticket.ticketId, status, new Date().toISOString()),

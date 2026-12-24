@@ -7,12 +7,13 @@ import type {
 import { toast } from "@prismshadow/penguin-kit";
 
 import { S, api, offerUndo } from "@prismshadow/penguin-web/internal";
-import { moveNeedsReason } from "./ticket-board";
 
 /**
  * Moves it and offers the way back at once, before the server has answered: the reader sees the
- * mistake then. A write that fails takes the offer away again and throws. A ticket that was rejected
- * has no Undo: going back there would need a reason of its own.
+ * mistake then. A write that fails takes the offer away again and throws.
+ *
+ * Undo leaves nothing of the move behind: not in the ticket's history, and not in what its employees
+ * are told next. When one of them knew already, or work began meanwhile, a line says so.
  */
 export async function moveTicket({
   projectId,
@@ -20,48 +21,53 @@ export async function moveTicket({
   ticket,
   to,
   reason,
+  nameOf,
   draw,
   changed,
 }: {
   projectId: string;
   orgId: string;
-  ticket: Pick<OrgTicketItem, "ticketId" | "title" | "status">;
+  ticket: Pick<OrgTicketItem, "ticketId" | "title" | "status" | "running">;
   to: OrgTicketStatus;
   /** Only for a move into `rejected`. */
   reason?: string;
+  /** An employee's name, for the line that says who knew already. */
+  nameOf: (agentId: string) => string;
   /** Shows the ticket in a column before the server has written it. */
   draw?: (status: OrgTicketStatus) => void;
   /** Something was written: read it again. */
   changed: () => void;
 }): Promise<void> {
-  const put = async (status: OrgTicketStatus, why?: string) => {
-    draw?.(status);
-    await api.moveOrgTicket(projectId, orgId, ticket.ticketId, {
-      status,
-      ...(why !== undefined ? { reason: why } : {}),
-    });
-    changed();
-  };
+  draw?.(to);
+  const written = api.moveOrgTicket(projectId, orgId, ticket.ticketId, {
+    status: to,
+    ...(reason !== undefined ? { reason } : {}),
+  });
   const said = S.company.tickets.movedTo(ticket.title, S.company.tickets.columns[to] ?? to);
-  const written = put(to, reason);
-  const back = moveNeedsReason(ticket.status)
-    ? null
-    : offerUndo(said, async () => {
-        draw?.(ticket.status);
-        await written;
-        // The board is read again either way, so a refused undo shows the ticket where it is.
-        await put(ticket.status).catch((e: unknown) => {
-          changed();
-          throw e;
-        });
+  const withdraw = offerUndo(said, async () => {
+    draw?.(ticket.status);
+    try {
+      await written;
+      const undone = await api.undoOrgTicketMove(projectId, orgId, ticket.ticketId, {
+        status: ticket.status,
       });
+      if (undone.ticket.running && !ticket.running) {
+        toast.warning(S.company.tickets.undoneRunning(ticket.title));
+      } else if (undone.told.length > 0) {
+        toast.warning(S.company.tickets.undoneTold(undone.told.map(nameOf)));
+      }
+    } finally {
+      // Read again either way: a refused undo shows the ticket where it is.
+      changed();
+    }
+  });
   try {
     await written;
+    changed();
   } catch (e) {
-    back?.();
+    withdraw();
     throw e;
   }
-  if (back === null) toast.success(said);
 }
 
 /** The board with one ticket in its new column, drawn while the server is still writing it. */
