@@ -614,8 +614,8 @@ interface PlusMenuItem {
   desc?: string;
   /** A few words at the row's end: how the model at hand takes it, or that it can't. */
   note?: string;
-  /** Whether the entry is currently engaged (rendered with a check mark; picking toggles). */
-  active: boolean;
+  /** Whether a mode is on: it has a check mark, and picking it switches it. What is added has none. */
+  active?: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
   /** Opens a list of its own, which takes the keyboard; after any other pick the text has it. */
@@ -648,9 +648,8 @@ function PlusMenu({
 }) {
   // The entry picked: closed without one, the menu gives the keyboard back to its button.
   const pickedRef = useRef<PlusMenuItem | null>(null);
-  // An entry is a toggle checked while engaged, or opens a list of its own (Skills, whose picks
-  // are the chips over the text). A pick closes the menu as it acts: an upload entry opens the file
-  // dialog, which must happen inside the click.
+  // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
+  // inside the click.
   const row = (item: PlusMenuItem) => {
     const trailing = item.trailing ?? item.note;
     const props = {
@@ -663,7 +662,10 @@ function PlusMenu({
       },
       children: (
         <>
-          <span className="flex h-lh shrink-0 items-center text-muted-foreground">{item.icon}</span>
+          {/* One width for every mark, a plugin's own too, so the names stand in one line. */}
+          <span className="flex h-lh w-4 shrink-0 items-center justify-center text-muted-foreground">
+            {item.icon}
+          </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
             {item.desc !== undefined && (
@@ -676,8 +678,12 @@ function PlusMenu({
         </>
       ),
     };
-    return item.opens ? (
-      <DropdownMenuItem key={item.key} aria-haspopup="dialog" {...props} />
+    return item.active === undefined ? (
+      <DropdownMenuItem
+        key={item.key}
+        {...(item.opens ? { "aria-haspopup": "dialog" as const } : {})}
+        {...props}
+      />
     ) : (
       <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...props} />
     );
@@ -4035,7 +4041,6 @@ export function ChatInput({
                     icon: <ImageIcon />,
                     label: S.chat.uploadImage,
                     ...(vision ? {} : { note: S.chat.imagesAsFileNote }),
-                    active: hasImages,
                     onSelect: () => imageInputRef.current?.click(),
                   },
                   {
@@ -4043,7 +4048,6 @@ export function ChatInput({
                     icon: <PaperclipIcon />,
                     label: S.chat.uploadFile,
                     ...(audio ? { note: S.chat.uploadFileAudioNote } : {}),
-                    active: hasAttachments,
                     disabled: goalOn,
                     onSelect: () => attachmentInputRef.current?.click(),
                   },
@@ -4052,7 +4056,6 @@ export function ChatInput({
                     icon: <AudioLinesIcon />,
                     label: S.chat.recordAudio,
                     ...(audio ? {} : { note: S.chat.recordAudioUnsupported }),
-                    active: false,
                     disabled: !audio || busy || capturing,
                     onSelect: () => void liveRef.current.record(),
                   },
@@ -4060,7 +4063,6 @@ export function ChatInput({
                     key: "skills",
                     icon: <BookOpenIcon />,
                     label: S.chat.skillsSelect,
-                    active: selectedSkills.length > 0,
                     disabled: running || compacting || busy,
                     opens: true,
                     onSelect: () => setSkillsOpen(true),
@@ -4091,7 +4093,6 @@ export function ChatInput({
                       icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
-                      active: false,
                       offer: true,
                       trailing: mode.installing ? (
                         <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
@@ -4171,15 +4172,11 @@ export function ChatInput({
       variant,
       vision,
       audio,
-      hasImages,
-      hasAttachments,
       goalOn,
       running,
       compacting,
       busy,
       switches,
-      steerMode,
-      uploadOriginal,
       direction,
       onItsWay,
       waitLabel,
