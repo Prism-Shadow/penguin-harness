@@ -173,7 +173,7 @@ interface CompanyStoreState {
   orgsPartial: boolean;
   /**
    * The open organization's channels, as `GET /channels` last answered them — the sidebar's
-   * list, the rail's rows and the channel view all read this one copy. Null before the first
+   * list and the channel view all read this one copy. Null before the first
    * listing of the organization now open.
    */
   channels: OrgChannelItem[] | null;

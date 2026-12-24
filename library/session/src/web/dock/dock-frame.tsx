@@ -249,7 +249,8 @@ function useFullscreenPhase(
   }, [phase, host]);
 
   // Keep the covered part of the host out of keyboard navigation until the surface rejoins the
-  // flow; the navigation and other uncovered hosts stay reachable.
+  // flow; the navigation and other uncovered hosts stay reachable, and so do the panels' switches,
+  // which stand over the surface.
   const lifted = phase !== "docked";
   useLayoutEffect(() => {
     if (!lifted) return;
@@ -257,7 +258,11 @@ function useFullscreenPhase(
     const cover = hostRef.current?.();
     if (!frame || !cover || frame.parentElement !== cover) return;
     const background = Array.from(cover.children).filter(
-      (node): node is HTMLElement => node instanceof HTMLElement && node !== frame && !node.inert,
+      (node): node is HTMLElement =>
+        node instanceof HTMLElement &&
+        node !== frame &&
+        !node.inert &&
+        !node.hasAttribute("data-panel-switches"),
     );
     for (const node of background) node.inert = true;
     return () => {

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MotionList, SidebarMenu } from "@prismshadow/penguin-kit";
 import { ListMoreRow } from "./list-parts";
@@ -77,14 +78,45 @@ export function RevealRows({
   acts: RevealActs;
 }) {
   const { listKey, hidden, agents } = shown;
+  const list = useRef<HTMLUListElement>(null);
+  /** The conversation above the reveal row while the focus is on it, as last drawn. */
+  const above = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (focused === null || !list.current!.contains(focused)) return;
+    const rows = rowsAbove(list.current!);
+    const last = above.current;
+    above.current = rows.at(-1)?.dataset.sessionId;
+    // `motion` makes a leaving row inert; the browser takes its focus only with the next frame.
+    if (!focused.matches(":focus-visible") || focused.closest("[inert]") === null) return;
+    let to = rows.at(-1);
+    const other = list.current!.querySelector<HTMLElement>("li:not([inert]) button");
+    // Opened, the rest begins where the row was. Folded, "show the rest" is back in its place. With
+    // neither row left the count has gone down to a page.
+    if (other !== null)
+      to = focused.closest("[data-reveals]")
+        ? (rows[rows.findIndex((row) => row.dataset.sessionId === last) + 1] ?? to)
+        : other;
+    to?.focus({ preventScroll: true });
+  });
   return (
     // Always there, so "Show less" fading in under the revealed rows (and the reveal row
     // fading out) animates in a list that stays, and keeps its place on screen (hold-place.ts).
-    <SidebarMenu compact data-list-more="" className="relative pt-0.5 empty:hidden">
+    // Not positioned: `motion` places a leaving row by the scale of its positioned parent, box by
+    // rounded size. This list is two pixels high once its only row leaves, and the row would slide
+    // down over the next folder as it fades.
+    <SidebarMenu
+      ref={list}
+      compact
+      data-list-more=""
+      className="pt-0.5 empty:hidden"
+      onFocus={() => (above.current = rowsAbove(list.current!).at(-1)?.dataset.sessionId)}
+    >
       <MotionList>
         {hidden > 0 && (
           <ListMoreRow
             key="more"
+            reveals
             label={
               shown.unread ? S.chat.expandRestFailed(hidden) : S.chat.expandRestSessions(hidden)
             }
@@ -103,5 +135,13 @@ export function RevealRows({
         )}
       </MotionList>
     </SidebarMenu>
+  );
+}
+
+/** The conversations drawn above `list` that are there to stay. */
+function rowsAbove(list: HTMLElement): HTMLElement[] {
+  const scope = list.closest("[data-session-group]") ?? list.parentElement!;
+  return Array.from(scope.querySelectorAll<HTMLElement>("[data-session-id]")).filter(
+    (row) => row.closest("[inert]") === null,
   );
 }

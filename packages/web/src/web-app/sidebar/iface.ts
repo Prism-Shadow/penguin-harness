@@ -21,6 +21,8 @@ export interface SidebarColumnState {
   listName: string;
   /** What waits anywhere inside, for the drawer button that covers it all; null = nothing. */
   menuNote: NavNote | null;
+  /** The same for the button of a hidden sidebar, with what waits in the current mode's list. */
+  hiddenNote: NavNote | null;
 }
 
 @Interface()

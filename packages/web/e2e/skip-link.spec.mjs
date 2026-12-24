@@ -13,7 +13,7 @@ import { standInBridge } from "./window-bridge.mjs";
 
 const BASE = process.env.BASE_URL;
 /** Where the row after the traffic lights begins (window-chrome.css). */
-const AFTER_THE_LIGHTS = 80;
+const AFTER_THE_LIGHTS = 93;
 
 for (const desktop of [false, true]) {
   test(`the skip link is readable in ${desktop ? "a macOS window" : "a browser"}`, async ({

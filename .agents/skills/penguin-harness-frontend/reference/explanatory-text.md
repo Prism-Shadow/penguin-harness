@@ -86,7 +86,7 @@ it goes in the `FieldDescription`.
   tooltip,应用中心也是,这种tooltip滥用不好」). A row, tile or nav entry whose visible text is its title
   carries none built from that title plus its Agent, its state or the click's verb, nor one repeating a
   count its previews already show. Those words go in the accessible name, which starts with the visible
-  title. The collapsed rail and icon-only controls keep their names as tooltips.
+  title. Icon-only controls keep their names as tooltips.
 - **Never a native `title` on a DOM element**: it waits a second, ignores the theme and never shows on
   keyboard focus. `packages/web/test/no-native-title.test.ts` fails on one.
 

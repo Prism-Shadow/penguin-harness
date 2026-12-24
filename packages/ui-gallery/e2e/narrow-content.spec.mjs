@@ -152,6 +152,16 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   const left = async (part) => Math.round((await part.boundingBox()).x);
   const title = header.locator("h1");
   const beside = await left(title);
+  /** How much further in the find bar starts than it ends, on the card. */
+  const uneven = async () => {
+    const card = await page.locator('[data-slot="shell-card"]').boundingBox();
+    const bar = await header.getByRole("search").boundingBox();
+    return Math.abs(bar.x - card.x - (card.x + card.width - (bar.x + bar.width)));
+  };
+  await page.locator("textarea").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  expect(await uneven(), "beside the open sidebar").toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+b");
   await expect.poll(() => left(title)).toBeLessThan(beside - 200);
   await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
@@ -165,8 +175,7 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   // That line is on the card: at its inset, as far under its edge as over the rule that ends it.
   const card = await page.locator('[data-slot="shell-card"]').boundingBox();
   const row = await header.boundingBox();
-  const inset = card.x + card.width - (bar.x + bar.width);
-  expect(Math.abs(bar.x - card.x - inset)).toBeLessThanOrEqual(1);
+  expect(await uneven()).toBeLessThanOrEqual(1);
   const below = row.y + row.height - (bar.y + bar.height);
   expect(below).toBeGreaterThan(6);
   expect(Math.abs(bar.y - card.y - below)).toBeLessThanOrEqual(1.5);

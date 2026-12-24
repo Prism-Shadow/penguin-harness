@@ -31,7 +31,10 @@ export interface ThreadData {
 export type ThreadOrder =
   { data: ThreadData } | { id: number; job: ThreadJob } | { nodeTypes: string | null };
 export type ThreadAnswer =
-  { ready: true } | { id: number; output: BuildOutput } | { id: number; error: string };
+  | { ready: true }
+  | { taken: number }
+  | { id: number; output: BuildOutput }
+  | { id: number; error: string };
 
 /** The thread did not come up: nothing was compiled, and another way may still. */
 export class ThreadUnavailable extends Error {}
@@ -101,6 +104,10 @@ function startProcess(file: string, heard: Heard): Running {
 
 interface Waiting {
   id: number;
+  /** The thread has begun with it: if it dies now, this is what it died of. */
+  taken: boolean;
+  /** How many threads it was given to. */
+  given: number;
   job: ThreadJob;
   resolve(output: BuildOutput): void;
   reject(err: Error): void;
@@ -139,7 +146,7 @@ export class CompilerThread {
   run(job: ThreadJob): Promise<BuildOutput> {
     if (this.closed) return Promise.reject(new Error("the server is stopping"));
     return new Promise((resolve, reject) => {
-      this.jobs.push({ id: this.next++, job, resolve, reject });
+      this.jobs.push({ id: this.next++, taken: false, given: 0, job, resolve, reject });
       if (this.jobs.length === 1) this.begin();
     });
   }
@@ -175,6 +182,7 @@ export class CompilerThread {
       return;
     }
     const { id, job } = first;
+    first.given++;
     try {
       this.worker ??= this.start();
       this.worker.post({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
@@ -214,8 +222,14 @@ export class CompilerThread {
           ready = true;
           return;
         }
+        const first = this.jobs[0];
+        if (this.worker !== worker || first === undefined) return;
+        if ("taken" in answer) {
+          if (first.id === answer.taken) first.taken = true;
+          return;
+        }
         // The answer of a job given up in the same moment is nobody's.
-        if (this.worker !== worker || this.jobs[0]?.id !== answer.id) return;
+        if (first.id !== answer.id) return;
         const done = this.finish();
         if ("output" in answer) done?.resolve(answer.output);
         else done?.reject(new Error(answer.error));
@@ -223,7 +237,10 @@ export class CompilerThread {
       gone: (why) => {
         if (this.worker !== worker) return;
         this.stop();
-        if (ready) {
+        const first = this.jobs[0];
+        // It died of what it did before: once more, then a thread that dies on its own is told.
+        if (ready && first !== undefined && !first.taken && first.given < 2) this.begin();
+        else if (ready) {
           this.finish()?.reject(
             new Error(`the compiler stopped before it was done: ${why}; reload to try again`),
           );
