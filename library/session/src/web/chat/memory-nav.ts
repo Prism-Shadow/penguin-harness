@@ -9,8 +9,10 @@
  * that memory's detail; entering through the panel toggle (or any entry without a target) lands
  * on the list. Back always returns to the list.
  */
+import { memorySentence } from "@prismshadow/penguin-library-agent/web/agents/memory-text";
 import type {
   SessionMemoryScope,
+  MemoryFileInfo,
   MemoryFolderFile,
 } from "@prismshadow/penguin-library-agent/types";
 import { isFolderFilePath, memoryRowKey } from "@prismshadow/penguin-web/internal";
@@ -41,9 +43,10 @@ export interface MemoryListRow {
   target: MemoryLocateTarget;
   /** `topic` — a Markdown fact; `file` — a file kept in a folder, shown by its path. */
   kind: "topic" | "file";
-  /** A topic's listing title (frontmatter `name`); a kept file's path; the file path while the listing hasn't loaded. */
+  /** The sentence a topic goes by (its description, its name without one); a kept file's path; the file path while the listing hasn't loaded. */
   title: string;
-  description?: string;
+  /** The topic as listed, for its page and its actions; absent on a file row and while the listing hasn't loaded. */
+  memory?: MemoryFileInfo;
   /** Frontmatter `updated_at` verbatim / file mtime (ISO); both absent on change-derived rows. */
   updatedAt?: string;
   modifiedAt?: string;
@@ -131,8 +134,8 @@ export function buildMemoryList(
       group.rows.push({
         target,
         kind: "topic",
-        title: f.title,
-        ...(f.description !== "" ? { description: f.description } : {}),
+        title: memorySentence(f),
+        memory: f,
         ...(f.updatedAt !== undefined ? { updatedAt: f.updatedAt } : {}),
         modifiedAt: f.modifiedAt,
         ...(changed !== undefined ? { changed } : {}),
