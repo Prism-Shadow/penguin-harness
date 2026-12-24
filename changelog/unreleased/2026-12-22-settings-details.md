@@ -1,4 +1,4 @@
-# Settings: limits checked as you leave a field, focus kept, icons that differ
+# Settings: focus kept, icons that differ
 
 - **Date:** 2026-12-22
 - **Type:** fix
@@ -10,7 +10,7 @@ A group of smaller faults on the Settings pages.
 
 ## Details
 
-- An upload or resource limit outside its range is pointed out when you leave the field, not only after Save. The step buttons stop at the ends of the range, and Save stays available.
+- The step buttons of an upload or resource limit stop at the ends of its range.
 - After you change the language, the language select keeps the focus. After Esc closes a dialog on Users & organization, the focus returns to the button that opened it.
 - Notifications is one card instead of two.
 - A plugin has the same drawing in the plugin list, in module requests and on its own page.

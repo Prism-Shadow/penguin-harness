@@ -69,10 +69,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
-  // No Session exists yet: entering the site lands on the draft page (its greeting marks the draft page).
+  // No Session exists yet: entering the site lands on the draft page (its title marks the draft page).
   const frames = await watchSocket(page);
   await page.goto(`${BASE}/chat`);
-  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
   const ta = page.locator('[data-pane] [data-slot="composer"] textarea');
 
@@ -202,7 +202,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.reload();
   const wsLabel = basename(namedWs);
   await groupCommand(wsLabel, "新建对话");
-  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
   const place = page.locator("main").getByRole("button", { name: /, 工作区$/ });
   await expect(place).toContainText(wsLabel);
 

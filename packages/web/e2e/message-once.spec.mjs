@@ -12,7 +12,9 @@
  *   the answer was lost; when the message was, it is sent with the next Enter. One conversation.
  * - Given the server hangs, so that the page gives up waiting, and works again later: the message
  *   goes once and its box is empty, whether the person stayed, went to another conversation and
- *   came back, or had sent it so late that the connection was given up first.
+ *   came back, or had sent it so late that the connection was given up first. When the server hears
+ *   first that the page has given the message up, it doesn't take it: the page says that it did not
+ *   arrive, the text stays, and the next Enter sends it, once.
  * - Given the server made the Session for a first message, but its answer was lost, the next Enter
  *   sends the message to that Session; no empty one is left.
  * - Given the same words were sent just before and still wait for the run, a second message that
@@ -44,6 +46,8 @@ async function conversation(page, name) {
   await page.waitForURL(/\/chat\/session-/);
   await expect(sentMessages(page)).toHaveText("the first message");
   await expect(page.getByText("Command finished")).toBeVisible();
+  // The next message starts a run of its own: one given to a run that ends meanwhile is refused.
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   const box = composer(page).filter({ visible: true });
   await expect(box).toBeFocused();
   return { frames, box };
@@ -210,6 +214,21 @@ test("a message a hanging server takes late goes once", async ({ page }) => {
   await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
   await expect(page.getByText(NOT_ARRIVED)).toHaveCount(0);
+});
+
+test("a message a hanging server no longer takes waits in the box", async ({ page }) => {
+  const { frames, box } = await conversation(page, "oncerefused");
+  await write(page, "alpha once");
+  const wake = frames.hang();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(CHECKING)).toBeVisible({ timeout: 90_000 });
+  wake({ refuses: true });
+  await expect(page.getByText(NOT_ARRIVED)).toBeVisible();
+  await expect(box).toHaveValue("alpha once");
+  await expect(sentMessages(page)).toHaveText("the first message");
+  await page.keyboard.press("Enter");
+  await expect(box).toHaveValue("");
+  await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
 });
 
 test("a message sent long after the server's last sign of life goes once", async ({ page }) => {
