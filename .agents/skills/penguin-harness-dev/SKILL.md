@@ -107,7 +107,8 @@ the rules and the checklist.
 
 ## Verify what you changed
 
-Node must be >= 24. In each worktree, `pnpm install --frozen-lockfile` first.
+A checkout or worktree that is not installed and built yet:
+[`penguin-harness-setup`](../penguin-harness-setup/SKILL.md) first.
 
 The full chain CI runs is `pnpm build`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
 `pnpm test`, `sh scripts/test-installer.sh`; the style job also runs `actionlint` over
@@ -136,7 +137,7 @@ pnpm --filter @prismshadow/penguin-web test                                     
 | `changelog/**` | Follow the `artspec-changelog` skill (+ `reference/changelog.md`) and run `pnpm --filter @prismshadow/penguin-landing exec artspec check-changelog --base origin/main` |
 | Markdown only — `.github/CONTRIBUTING.md`, `.agents/`, README | `git diff --check`, then read it: prettier ignores `*.md` repo-wide, so `format:check` proves nothing here |
 | `packages/docs/content/**`, blog posts under `packages/landing/content/**` | the `docs` and `landing` package tests (search index, blog fixtures) + the [site publishing checks](../penguin-harness-writing/reference/publishing.md) for the page type; prettier does not see the Markdown |
-| `plugins/**` (repo root) | that plugin's `build` (a change to `src/index.ts` reaches the library only through the `ifaces.json` it writes) and its own `test` where it has one, the server's `plugin-library.test.ts` (every shipped package reads clean), core's `goal-hooks.test.ts` / `hook-packages.test.ts` / `plugin-porting.test.ts` when those scripts changed, and `node scripts/check-plugin-versions.mjs origin/main` |
+| `plugins/**` (repo root) | that plugin's `build` (a change to `src/index.ts` reaches the library only through the `ifaces.json` it writes) and its own `test` where it has one, the server's `plugin-library.test.ts` (every shipped package reads clean), core's `goal-hooks.test.ts` / `hook-packages.test.ts` / `plugin-porting.test.ts` when those scripts changed, `node scripts/check-plugin-versions.mjs origin/main` and `node scripts/check-plugin-docs.mjs` (a new plugin, Skill or limit goes into its `docs/guide.md`) |
 | The model catalog | server `model-catalog.test.ts` and `models.test.ts`, web `model-grouping.test.ts` and `protocol-path.test.ts` |
 | The credential rule or a row's effective connection | core `model-connection.test.ts`, server `models.test.ts` and `models-balance.test.ts` |
 | Request assembly, history rebuild, compaction, the system prompt, a tool's description or schema | core's three `prompt-cache-*` suites — read the section below before you touch what they report |

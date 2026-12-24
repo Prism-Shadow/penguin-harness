@@ -5,6 +5,10 @@
  * `@Component`, `@Interface`, HTTP routes, CLI commands, Workbenches, System Apps, Session
  * Workbenches, and slot contributions from the TypeScript AST, and emits a self-contained
  * `<out>/` directory (`plugin-index.json`, `index.md`, and per-symbol `.md` pages).
+ *
+ * One page there is written by hand: `<out>/guide.md`, the plugin's doc for the Agent that uses it
+ * (when to use it, how, its limits, how to extend it). It is never written here; `index.md` names
+ * it first.
  */
 import type { Command } from "commander";
 import fs from "node:fs";
@@ -17,7 +21,7 @@ import {
   type PenguinKitIo,
 } from "../kit-context.js";
 import { extractPackageDocs } from "./extract.js";
-import { renderPackageDocs } from "./render.js";
+import { GUIDE_FILE, renderPackageDocs } from "./render.js";
 import type { GenDocsOptions } from "./types.js";
 
 export {
@@ -86,6 +90,11 @@ export function registerDocsCommand(parent: Command, io: PenguinKitIo): void {
         io.stdout(
           `penguin-kit docs: ${result.changed ? "wrote" : "unchanged"} ${result.outDir} (${result.fileCount} files for ${result.pkg})\n`,
         );
+        if (!result.guide) {
+          io.stderr(
+            `penguin-kit docs: ${result.pkg} has no ${path.join(opts.out, GUIDE_FILE)}: write one, so an Agent knows when to use the plugin, how, its limits and how to extend it\n`,
+          );
+        }
       }
     });
 }
@@ -105,6 +114,8 @@ export function runGenDocs(options: GenDocsOptions): {
   pkg: string;
   fileCount: number;
   changed: boolean;
+  /** Whether the plugin has its hand-written `guide.md`. */
+  guide: boolean;
 } {
   if (options.projects.length === 0) {
     throw new UsageError("penguin-kit docs: no --project tsconfig specified");
@@ -133,7 +144,8 @@ export function runGenDocs(options: GenDocsOptions): {
   const tsMod = loadTypeScript();
 
   const extracted = extractPackageDocs(tsMod, options, pkgRoot, pkg, pkgDesc);
-  const emitted = renderPackageDocs(extracted);
+  const guide = fs.existsSync(path.join(options.outDir, GUIDE_FILE));
+  const emitted = renderPackageDocs(extracted, guide);
 
   let changed = false;
   if (options.checkOnly) {
@@ -143,7 +155,7 @@ export function runGenDocs(options: GenDocsOptions): {
         throw new Error(`penguin-kit docs: ${full} is stale`);
       }
     }
-    return { outDir: options.outDir, pkg, fileCount: emitted.size, changed: false };
+    return { outDir: options.outDir, pkg, fileCount: emitted.size, changed: false, guide };
   }
 
   fs.mkdirSync(options.outDir, { recursive: true });
@@ -155,5 +167,5 @@ export function runGenDocs(options: GenDocsOptions): {
       changed = true;
     }
   }
-  return { outDir: options.outDir, pkg, fileCount: emitted.size, changed };
+  return { outDir: options.outDir, pkg, fileCount: emitted.size, changed, guide };
 }

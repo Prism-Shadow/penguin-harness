@@ -141,6 +141,7 @@ jobs:
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
+            scripts/test/check-plugin-docs.test.mjs
             scripts/test/nightly-report.test.mjs
             scripts/test/automated-pr-guard.test.mjs
             scripts/test/automated-pr-guard-run.test.mjs
@@ -204,6 +205,14 @@ jobs:
           fetch-depth: 0
       - name: Changed plugins carry a new version
         run: node scripts/check-plugin-versions.mjs '${{ github.event.pull_request.base.sha }}'
+      # The job also runs on an older ref (`inputs.ref`), whose tree may predate the check.
+      - name: Every plugin has a guide for the Agent that uses it
+        run: |
+          if [ -f scripts/check-plugin-docs.mjs ]; then
+            node scripts/check-plugin-docs.mjs
+          else
+            echo "Skipping plugin docs check: scripts/check-plugin-docs.mjs absent in older ref"
+          fi
       # No plugin-tree .test.mjs suites remain. Restore their strict runner when suites return.
 
   # node-pty's Linux bindings, built in a manylinux_2_28 container as the release builds them

@@ -7,6 +7,7 @@ export { probeGit, type FoundGit, type GitProgram } from "./binary.js";
 
 @Component({
   contributes: {
+    "DocsModule.entries": [{ id: "agent-state-gitcl.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "agent-state-gitcl.card",

@@ -12,6 +12,10 @@
 - Node >= 24
 - pnpm 11（`corepack enable` 或 `npm install -g pnpm`）
 
+从克隆到一份能运行、测试通过的工作副本，每一步怎么做、各系统需要什么、哪一步失败说明什么，都写在
+[`.agents/skills/penguin-harness-setup/`](../.agents/skills/penguin-harness-setup/SKILL.md)，也可以让编码 Agent
+照着做。
+
 ## 搭建与日常命令
 
 ```bash

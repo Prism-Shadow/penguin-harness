@@ -813,6 +813,8 @@ export function planCI({
         if (owner.dir === "plugins/agent-state-gitcl") {
           addGitclConsumers();
         }
+      } else if (rest === "docs/guide.md") {
+        // Prose the package carries; the plugin-versions job checks it (check-plugin-docs.mjs).
       } else if (rest.startsWith("hooks/")) {
         // Hooks are loaded at runtime; core and server suites install and execute the goal hooks' scripts.
         if (owner.dir === "plugins/goal") {
