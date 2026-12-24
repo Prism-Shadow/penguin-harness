@@ -312,13 +312,14 @@ export function TicketsPage() {
     },
   });
 
-  /** A ticket's face: what holds it up, its title, where it hangs, then whose it is and by when. */
+  /** A ticket's face: its title, what holds it up, where it hangs, then whose it is and by when. */
   const ticketFace = (t: OrgTicketItem) => {
     const open = isOpen(t.status);
     const late = open && t.due !== undefined ? daysLate(t.due, todayKey) : 0;
     const asksMe = waitsForMe(t, me);
     return (
       <>
+        <BoardCardTitle className="line-clamp-3">{t.title}</BoardCardTitle>
         {isBlocked(t) && (
           <BoardCardNotice>
             <OctagonPauseIcon aria-hidden />
@@ -341,7 +342,6 @@ export function TicketsPage() {
             <span>{S.company.tickets.invalid}</span>
           </BoardCardNotice>
         )}
-        <BoardCardTitle className="line-clamp-3">{t.title}</BoardCardTitle>
         {t.parent !== undefined && (
           <BoardCardDescription className="truncate">
             {S.company.tickets.parentLine(titles.get(t.parent) ?? t.parent)}

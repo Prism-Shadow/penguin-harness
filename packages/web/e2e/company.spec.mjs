@@ -230,7 +230,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
     })
     .toBe("in_progress");
 
-  // A ticket that waits for the reader begins with its reason, stands first and can be asked for.
+  // A ticket that waits for the reader says its reason, stands first and can be asked for.
   const asked = await page.request.post(api(`/organizations/${ORG}/tickets`), {
     data: { title: "Pick the site's name", owner: ticket.owner, priority: "P2" },
   });
