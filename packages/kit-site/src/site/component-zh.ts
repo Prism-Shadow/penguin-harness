@@ -63,6 +63,7 @@ export const componentZh: Record<string, string> = {
   "glide-highlight": "滑动高亮",
   "hotkey-input": "快捷键输入框",
   "hover-card": "悬停卡片",
+  "create-menu": "新建菜单",
   "info-popover": "说明气泡",
   "html-preview": "HTML 预览",
   icon: "图标",
