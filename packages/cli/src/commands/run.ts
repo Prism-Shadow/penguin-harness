@@ -14,7 +14,7 @@
  * - Defaults: project/agent from PENGUIN_PROJECT_ID / PENGUIN_AGENT_ID (else
  *   default_project / default_agent); Workspace = the CLI's cwd (resolved locally —
  *   server and CLI share the machine in the default flow); model = the Project default;
- *   approval mode allow-all (the historical run default).
+ *   approval mode = the Project's default, else allow-all (the server's rule).
  * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), which is
  *   archived until the user unarchives it (the Web App's Settings › Archived chats, `session ls
  *   -a`); `penguin chat` creates `user` Sessions instead.
@@ -27,6 +27,15 @@
  *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
  * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
  *   where `text` joins the main session's assistant text messages of this task.
+ * - A Session whose mode asks, the Project's own default included, asks on the terminal. Without
+ *   one, and without `--approve`, nobody here chose to be asked and nobody can answer: the run is
+ *   stopped at the first call that needs an approval, with exit 1 and a message naming
+ *   `--approve`. With `--approve` given, the answers are read from the input, whatever it is.
+ *   A new Session to be left on the server (`--background`, `--timeout 0`) is not started at all
+ *   in the Project's mode: its question would wait where nobody looks.
+ * - A run left on the server says how to answer what waits there, or may come to. Left at the end
+ *   of `--timeout` with a question open, the exit code is 3; `--background` and `--timeout 0` did
+ *   what they were asked once the Task has started, and exit 0 (unasked-approval.ts).
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -63,6 +72,8 @@ import {
   resolveWorkspace,
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
+import type { TaskEnd } from "../task-outcome.js";
+import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -171,8 +182,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } else {
         // Inside a harness agent, unspecified fields default to the CALLING session's
         // values — the run_subagent inheritance, applied to the CLI surface. Per field:
-        // explicit flag > caller value > the plain fallback (cwd / Project default /
-        // allow-all / no level).
+        // explicit flag > caller value > the plain fallback (cwd / the Project's
+        // defaults / no level).
         const caller = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
@@ -183,8 +194,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
             : caller
               ? { modelId: caller.modelId, provider: caller.provider }
               : {}),
-          // The historical run default is allow-all — also the server default; sent
-          // explicitly only when the user picked a mode (or the caller carries one).
+          // Sent only when the user picked a mode (or the caller carries one): without it the
+          // server applies the Project's default, which this command never reads.
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
             : caller
@@ -192,6 +203,24 @@ export function registerRunCommand(run: Command, t: Messages): void {
               : {}),
           source: "cli",
         });
+        // The Project's mode, which nobody here chose: nobody follows a run left on the server, and
+        // its Session is archived, so a call it has to ask about would wait unseen.
+        const left = opts.background === true || timeoutMs === 0;
+        const projectMode = opts.approve === undefined && caller === null;
+        if (left && projectMode && modeAsks(session.approvalMode)) {
+          const { sessionId } = session;
+          await client.request("DELETE", `/api/sessions/${sessionId}`).catch(() => {
+            process.stderr.write(`${dim(t.run.emptySessionLeft(sessionId))}\n`);
+          });
+          const message = t.run.approvalUnseen(session.approvalMode);
+          process.stderr.write(`${t.error(message)}\n`);
+          if (json) {
+            const error = { code: "approval_no_terminal", message };
+            process.stdout.write(`${JSON.stringify({ status: "aborted", text: "", error })}\n`);
+          }
+          process.exitCode = 1;
+          return;
+        }
         if (thinking === undefined && caller?.thinkingLevel !== undefined) {
           callerThinking = caller.thinkingLevel;
         }
@@ -210,12 +239,18 @@ export function registerRunCommand(run: Command, t: Messages): void {
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
+      const postAndLeave = async () => {
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        return leaveBehind(client, session.sessionId, t, { waited: false });
+      };
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
         // input` / `penguin session log` address later.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         process.stdout.write(
-          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${session.sessionId}\n`,
+          json
+            ? `${JSON.stringify({ sessionId: session.sessionId, ...approvals })}\n`
+            : `${session.sessionId}\n`,
         );
         return;
       }
@@ -225,10 +260,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // same return-after-POST shape `input --timeout 0` has. `--background` remains
         // the idiomatic fire-and-forget for NEW tasks (it prints the bare session id for
         // scripts); the zero timeout exists for symmetry with the wait budget.
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        const approvals = await postAndLeave();
         if (json) {
           process.stdout.write(
-            `${JSON.stringify({ sessionId: session.sessionId, status: "running" })}\n`,
+            `${JSON.stringify({ sessionId: session.sessionId, status: "running", ...approvals })}\n`,
           );
         } else {
           process.stdout.write(
@@ -282,6 +317,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
+      /** The mode asks, nobody chose it here, and there is no terminal to ask on. */
+      const cannotAsk =
+        opts.approve === undefined && modeAsks(session.approvalMode) && !hasTerminal();
+      const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
@@ -292,7 +331,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -309,12 +348,27 @@ export function registerRunCommand(run: Command, t: Messages): void {
             },
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
+          // In place of the question above, which nobody here could answer.
+          ...(cannotAsk
+            ? {
+                approvalPrompt: (toolCall) =>
+                  unasked.stop(
+                    t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode),
+                  ),
+              }
+            : {}),
         });
-        if (result.timedOut) {
+        if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
+          const approvals = await leaveBehind(client, session.sessionId, t, { waited: true });
           if (json) {
             out.write(
-              `${JSON.stringify({ sessionId: session.sessionId, status: "running", text: texts.join("\n") })}\n`,
+              `${JSON.stringify({
+                sessionId: session.sessionId,
+                status: "running",
+                text: texts.join("\n"),
+                ...approvals,
+              })}\n`,
             );
           } else {
             out.write(`${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`);
@@ -323,7 +377,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
         }
         // A run that failed (a fatal or exhausted Request, a failed compaction) is no completed
         // one: `failed`, with what its record says, and exit 1 like an aborted run.
-        const { end } = result;
+        const end: TaskEnd =
+          unasked.error === null ? result.end : { status: "aborted", error: unasked.error };
         const status = goalBudget !== null ? (result.goal?.outcome ?? "aborted") : end.status;
         if (json) {
           out.write(
@@ -331,7 +386,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
               sessionId: session.sessionId,
               status,
               text: texts.join("\n"),
-              ...(end.status === "failed" ? { error: end.error } : {}),
+              ...(end.status === "failed" || (end.status === "aborted" && unasked.error !== null)
+                ? { error: end.error }
+                : {}),
             })}\n`,
           );
         }

@@ -4,14 +4,17 @@
  * on a machine reads them from that machine's new-chat defaults, never from this server's; the
  * Project's own approval mode rides the same block, which every machine holds a copy of.
  *
- * A create request names an approval mode only when it is a choice — the person's pick, or the
- * Project's — and leaves it out otherwise: the server then starts the Session from its own
- * default preset, which is exactly the default the menu shows here. Sending that default back
- * would pin whatever this page last read, from whichever server it read it, over the default of
- * the server the Session actually runs on.
+ * A create request names an approval mode only when the person picked it. Otherwise it says which
+ * default the button showed: the server starts the Session from the Project's mode, else its own
+ * default preset, as they are by then, and never looser than what was shown. A page left open thus
+ * follows a stricter setting, and starts nothing that asks less than its button says.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { ApprovalMode, ChatDefaultsDto } from "@prismshadow/penguin-server/api";
+import type {
+  ApprovalMode,
+  ChatDefaultsDto,
+  SessionCreateRequest,
+} from "@prismshadow/penguin-server/api";
 import { api } from "@prismshadow/penguin-web/internal";
 
 /** The waits before a failed read is tried again, ms. After the last try it has failed. */
@@ -84,33 +87,34 @@ export function useTargetDefaults(
 }
 
 /**
- * The approval mode a draft's create request names: the person's pick, else the Project's (from
- * the target's block, or this server's copy while the target has not answered). Undefined lets
- * the server running the Session start it from its own default preset.
+ * What a draft's create request says about the approval mode: the person's pick, else the default
+ * the button showed. While the target has not answered the button shows none, and the Project's
+ * mode as this server knows it stands in. A machine can run a version that takes no
+ * `shownApprovalMode`, so a request to one names the mode itself; `allow-all` is left to it.
  */
 export function requestedApproval(
   pick: ApprovalMode | null,
   target: TargetDefaults,
   localPin: ApprovalMode | undefined,
-): ApprovalMode | undefined {
-  if (pick !== null) return pick;
-  return target.answer !== null ? target.answer.approvalMode : localPin;
+): Pick<SessionCreateRequest, "approvalMode" | "shownApprovalMode"> {
+  if (pick !== null) return { approvalMode: pick };
+  const shown = shownApproval(null, target) ?? localPin;
+  if (shown === undefined) return {};
+  if (target.machine === null) return { shownApprovalMode: shown };
+  return shown === "allow-all" ? {} : { approvalMode: shown };
 }
 
 /**
- * The approval mode the permission button shows: the request's, else the target's default
- * preset's, else the server's own fallback. Null until the target has answered, so the button
- * never draws a mode borrowed from another server.
+ * The approval mode the permission button shows: the person's pick, else the Project's, else the
+ * target's default preset's, else the server's own fallback. Null until the target has answered,
+ * so the button never draws a mode borrowed from another server.
  */
 export function shownApproval(
   pick: ApprovalMode | null,
   target: TargetDefaults,
-  localPin: ApprovalMode | undefined,
 ): ApprovalMode | null {
   if (target.answer === null) return null;
   return (
-    requestedApproval(pick, target, localPin) ??
-    target.answer.sandbox?.defaultApprovalMode ??
-    "allow-all"
+    pick ?? target.answer.approvalMode ?? target.answer.sandbox?.defaultApprovalMode ?? "allow-all"
   );
 }

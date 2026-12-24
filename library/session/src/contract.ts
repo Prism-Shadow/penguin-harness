@@ -138,8 +138,17 @@ export interface SessionCreateRequest {
   provider?: string;
   /** Any existing directory on the server; defaults to auto-creating a temporary Workspace. */
   workspace?: string;
-  /** Defaults to allow-all. */
+  /**
+   * Defaults to the mode the Project pins for new chats, then the default sandbox preset's, then
+   * allow-all.
+   */
   approvalMode?: ApprovalMode;
+  /**
+   * The default the creator showed the person, who left it as it was. The defaults can change
+   * between the two: the Session starts with the stricter of this mode and the default it has by
+   * then, so it never asks less than was shown. Ignored when `approvalMode` is named.
+   */
+  shownApprovalMode?: ApprovalMode;
   /**
    * The Session's sandbox policy; either half omitted takes the server's Sandbox settings.
    * A non-admin may not pick anything looser than those settings (403 `sandbox_forbidden`).

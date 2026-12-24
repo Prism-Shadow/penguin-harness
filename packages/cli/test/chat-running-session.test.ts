@@ -31,6 +31,9 @@
  *   it, its input included, and prompts again once it ends.
  * - Given another surface's run under way, when a message is sent, then it steers that run.
  * - Given the Session compacts, when a message is sent, then it waits for the compaction.
+ * - Given a new chat over a pipe in a Project that asks, when a call needs an approval, then the
+ *   run is stopped and the chat exits 1 naming --approve, though the input is over; no piped line
+ *   answers it. A run that never asks is shown to its end.
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,6 +72,8 @@ afterEach(() => {
 interface Chat {
   /** Writes to the chat's stdin. */
   type(text: string): void;
+  /** Ends the chat's stdin, as a file or a finished pipe does. */
+  end(): void;
   /** Everything the chat has printed so far. */
   printed(): string;
   /** Resolves once the chat has printed `text` after everything it had printed when called. */
@@ -111,6 +116,7 @@ function startChat(argv: string[], tty = false, language: "en" | "zh" = "en"): C
   });
   return {
     type: (text) => stdin.write(text),
+    end: () => stdin.end(),
     printed: () => printed,
     next: (text) => {
       const from = printed.length;
@@ -486,5 +492,78 @@ describe("chat: a run another surface starts", () => {
     await vi.waitFor(() => expect(chat.printed()).toContain(t.messageQueued("next question")));
     await endAndExit(chat, session);
     expect(session.tasks).toEqual([]);
+  });
+});
+
+describe("a new chat over a pipe, in a Project that asks", () => {
+  /** What the server was told about the call. */
+  let decisions: unknown[];
+  /** What the run does once its Task has started. */
+  let asks: boolean;
+  let said: string;
+  const prevExitCode = process.exitCode;
+  beforeEach(() => {
+    decisions = [];
+    asks = true;
+    said = "";
+    server.pinnedApprovalMode = "always-ask";
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      if (asks) {
+        const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" });
+        server.emitServerEvent(session.sessionId, { type: "approval_request", toolCall: call });
+      }
+      return [];
+    };
+    server.onApproval = (session, _callId, body) => {
+      decisions.push(body?.decision);
+      server.finishRun(session.sessionId);
+    };
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      said += String(chunk);
+      return true;
+    });
+  });
+  afterEach(() => {
+    process.exitCode = prevExitCode;
+  });
+  const created = () => [...server.sessions.values()][0]!;
+
+  it.each([
+    ["the input is still open", false],
+    ["the input is over", true],
+  ])("stops at the first call that needs an approval: %s", async (_name, over) => {
+    const chat = startChat([]);
+    chat.type("clean up\n");
+    if (over) chat.end();
+    await chat.done;
+    expect(said).toContain(t.run.approvalNoTerminal("exec_command", "always-ask"));
+    expect(process.exitCode).toBe(1);
+    expect(created().aborts).toBe(1);
+    expect(decisions).toEqual(["deny"]);
+  });
+
+  it("shows a run that never asks to its end, though the input is over", async () => {
+    asks = false;
+    const chat = startChat([]);
+    chat.type("say hello\n");
+    chat.end();
+    await vi.waitFor(() => expect(created()?.tasks).toHaveLength(1));
+    server.finishRun(created().sessionId, [partialText("start", "All tidy."), partialText("stop")]);
+    await chat.done;
+    expect(chat.printed()).toContain("All tidy.");
+    expect(process.exitCode).toBe(prevExitCode);
+    expect(created().aborts).toBe(0);
+  });
+
+  it("reads the answer from the input when --approve was given", async () => {
+    const chat = startChat(["--approve", "always-ask"]);
+    chat.type("clean up\n");
+    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
+    chat.type("n\n");
+    await vi.waitFor(() => expect(decisions).toEqual(["deny"]));
+    chat.end();
+    await chat.done;
+    expect(created().aborts).toBe(0);
   });
 });

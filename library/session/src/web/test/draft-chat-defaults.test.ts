@@ -8,8 +8,9 @@
  * - Given defaults still on their way, a message sent creates nothing and stays in the box, and the
  *   page says what it waits for; when they arrive, one Session is created in the Project's
  *   Workspace.
- * - Given a Project that asks, the create names its approval mode, whether the message was sent
- *   before the defaults arrived or after.
+ * - Given a Project that asks, the create says so and names no approval mode, whether the message
+ *   was sent before the defaults arrived or after: nobody picked one, so the server applies the
+ *   Project's.
  * - Given such a waiting message, editing it or opening the folder picker takes the send back:
  *   nothing goes out by itself.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
@@ -121,7 +122,7 @@ describe("a new conversation and its Project's defaults", () => {
   });
 
   it.each(["before", "after"])(
-    "asks for the Project's approval mode when sent %s they arrive",
+    "leaves the approval mode to the server when sent %s they arrive",
     async (sent) => {
       const { defaults, arrive } = late();
       const world = draftWorld({ chatDefaults: () => defaults });
@@ -130,9 +131,9 @@ describe("a new conversation and its Project's defaults", () => {
       await click(button(S.chat.send));
       if (sent === "before") await run(arrive);
       await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-      expect(world.creates().map((r) => r.body)).toEqual([
-        expect.objectContaining({ approvalMode: "always-ask" }),
-      ]);
+      expect(creates(world)).toEqual(["/srv/default"]);
+      expect(world.creates()[0]!.body).not.toHaveProperty("approvalMode");
+      expect(world.creates()[0]!.body).toHaveProperty("shownApprovalMode", "always-ask");
     },
   );
 

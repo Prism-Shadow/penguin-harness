@@ -132,6 +132,10 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
   const rl = createInterface({ input, output });
+  // Once answered, a pipe that its writer keeps open is read on behind `rl.close()`, and would
+  // hold the process past the end of the command: it counts only while a question is open.
+  const hold = input as Partial<Pick<NodeJS.ReadStream, "ref" | "unref">>;
+  hold.ref?.();
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;
     const finish = (decision: ApprovalDecision) => {
@@ -141,6 +145,7 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
       rl.close();
+      hold.unref?.();
       terminal?.release();
       resolve(decision);
     };
