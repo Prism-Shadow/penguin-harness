@@ -12,6 +12,7 @@ import {
   type PaletteItem,
   type PaletteSource,
 } from "@prismshadow/penguin-web/internal";
+import { pageTitle } from "./page-title";
 import { useSettingsModel } from "./settings-model";
 import { ResultMark } from "./settings-result-mark";
 import { useSettingsSearch } from "./settings-search-index";
@@ -34,7 +35,7 @@ function useSettingsRows(
         available: true,
         items: model.categories.map((category): PaletteItem => ({
           id: `setting:category-${category}`,
-          title: S.settingsPage.categories[category].title,
+          title: pageTitle(S, category, model.viewer.isAdmin),
           icon: <PageIconMark name={category} />,
           run: () => void navigate(settingsPath({ category })),
         })),
@@ -47,6 +48,8 @@ function useSettingsRows(
         title: result.label,
         ...(result.where !== undefined ? { detail: result.where } : {}),
         icon: <ResultMark row={result.row} />,
+        // A screen outside Settings is offered as the app or page it is, when that is found too.
+        ...(result.row.outside !== undefined ? { place: result.to } : {}),
         run: () => void navigate(result.to),
       })),
     };

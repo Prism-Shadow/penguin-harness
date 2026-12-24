@@ -229,6 +229,7 @@ import {
   rendererGoneLine,
   rendererReloadDelayMs,
   restartDelayMs,
+  showAgain,
   urlForLog,
 } from "./util.js";
 import { registerWindowsAumid } from "./win-aumid.js";
@@ -751,7 +752,7 @@ function guardOpenedWindow(child: BrowserWindow, iconPath: string | null): void 
 function armUnloadPrompt(host: BrowserWindow): void {
   host.webContents.on("will-prevent-unload", (event) => {
     if (host.isDestroyed()) return;
-    host.show();
+    showAgain(host, process.platform);
     const answer = afterUnloadAnswer(
       dialog.showMessageBoxSync(host, unloadPrompt(trayLocale, app.name)),
       quitting,
@@ -778,7 +779,7 @@ function showMainWindow(): void {
     return;
   }
   if (win.isMinimized()) win.restore();
-  win.show();
+  showAgain(win, process.platform);
   win.focus();
 }
 
@@ -1133,7 +1134,7 @@ function openAppPage(target: string): void {
 /** Shows a window New Window opened, in whatever state it is. */
 function bringToFront(target: BrowserWindow): void {
   if (target.isMinimized()) target.restore();
-  target.show();
+  showAgain(target, process.platform);
 }
 
 /**
