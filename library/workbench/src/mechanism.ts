@@ -343,6 +343,11 @@ export abstract class Workbenches {
    */
   abstract releaseAgent(projectId: string, agentId: string): Promise<void>;
   /**
+   * The same for every Agent of a Project, before the Project's folder is deleted: a later
+   * Project under the same id loads its own workbenches instead of meeting these.
+   */
+  abstract releaseProject(projectId: string): Promise<void>;
+  /**
    * Runs `work` (an Agent State import) with the Agent's workbenches released as by
    * `releaseAgent` and kept so until it settles: a request for them meanwhile waits for the end
    * instead of watching or loading the directory being replaced.

@@ -30,6 +30,7 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
 
@@ -52,6 +53,8 @@ export class ProjectServiceProvider {
   @Use() private readonly schedules!: Schedules;
   /** Company-mode caches: a destroyed Project takes its organization projections with it. */
   @Use() private readonly orgCache!: OrgCache;
+  /** The loaded workbenches and folder watchers of the Project's Agents. */
+  @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
@@ -84,6 +87,7 @@ export class ProjectServiceProvider {
       errorRecorder: this.errorRecorder,
       schedules: this.schedules,
       orgCache: this.orgCache,
+      workbenches: this.workbenches,
       projectConfig: this.projectConfig,
       manager: this.manager,
       traceIndex: this.traceIndex,
