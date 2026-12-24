@@ -709,7 +709,7 @@ export const en: BrowserStrings = {
     off: "Turn off",
     choice: {
       builtin: "Built-in browser",
-      builtinNote: "Lives in this app with its own sign-ins, and can't touch your Chrome.",
+      builtinNote: "Lives in this app, signed in separately, and can't touch your Chrome.",
       chrome: "Your Chrome",
       chromeNote:
         "Uses the sites you are signed in to, only in tabs it opens and tabs you hand it.",
