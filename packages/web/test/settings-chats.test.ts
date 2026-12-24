@@ -1,0 +1,157 @@
+// @vitest-environment jsdom
+/**
+ * Settings › Chats & notifications (settings-map.ts turned on), against the fetch fake.
+ *
+ * - The conversation on top follows the choices: how much of the work shows, the key that sends,
+ *   the round button, the short tool names. It takes neither the keyboard nor the pointer.
+ * - "Try it" shows one real notification and leaves the account's wish alone; a refusal, a prompt
+ *   without an answer and a notice the system did not show are each said on the row.
+ * - The search finds the display by its name now and by the one it had.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
+
+import { createElement as h } from "react";
+import { RouterProvider, createMemoryRouter } from "react-router";
+import { searchSettings } from "@prismshadow/penguin-library-setting/web/settings-search";
+import { readNotificationsEnabled, writeNotificationsEnabled } from "../src/lib/notification-pref";
+import { SETTINGS_PAGES } from "../src/lib/settings-map";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { adminSettingsServer } from "./helpers/admin-settings";
+import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
+
+async function open() {
+  adminSettingsServer();
+  const router = createMemoryRouter([{ path: "*", element: settingsTree() }], {
+    initialEntries: ["/settings/chat"],
+  });
+  await mount(h(RouterProvider, { router }));
+  await settle();
+  await waitFor(() => preview() !== null);
+}
+const preview = () => document.querySelector<HTMLElement>('[data-slot="chat-preview"]');
+const row = (anchor: string) =>
+  document.querySelector<HTMLElement>(`[data-settings-anchor="${anchor}"]`)!;
+const choice = (anchor: string, value: number) =>
+  row(anchor).querySelectorAll<HTMLElement>('[role="radio"]')[value]!;
+const keys = () =>
+  [...preview()!.querySelectorAll('[data-slot="kbd"]')].map((key) => key.textContent).join(" ");
+const tryIt = () =>
+  [...row("notifications").querySelectorAll("button")].find((b) => b.textContent === "Try it")!;
+
+/** A system that answers `permission`, and then shows a notice, or fails to. */
+function system(permission: NotificationPermission, then: "onshow" | "onerror" = "onshow") {
+  const shown: { title: string; body: string | undefined }[] = [];
+  class FakeNotification {
+    static permission = permission;
+    static requestPermission = async () => permission;
+    onshow: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclick: (() => void) | null = null;
+    constructor(title: string, options?: NotificationOptions) {
+      shown.push({ title, body: options?.body });
+      queueMicrotask(() => this[then]?.());
+    }
+    close() {}
+  }
+  vi.stubGlobal("Notification", FakeNotification);
+  return shown;
+}
+
+beforeEach(() => {
+  setActiveStrings(en);
+  stubMatchMedia();
+  localStorage.clear();
+});
+afterEach(async () => {
+  await unmountAll();
+  writeNotificationsEnabled(false);
+  vi.unstubAllGlobals();
+});
+
+describe("the conversation on top", () => {
+  it("shows as much of the work as chosen", async () => {
+    await open();
+    const command = () => preview()!.textContent!.includes("penguin: stable 0.3.0");
+    const thinking = () => preview()!.textContent!.includes("Homebrew has the package");
+    await click(choice("activity-display", 2));
+    await waitFor(() => command() && thinking());
+    await click(choice("activity-display", 0));
+    await waitFor(() => !command() && !thinking());
+    expect(choice("activity-display", 0).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("follows the key that sends, the round button and the short names", async () => {
+    await open();
+    await click(choice("send-shortcut", 0));
+    expect(keys()).toBe("Enter");
+    await click(choice("send-shortcut", 1));
+    expect(keys()).toMatch(/^(⌘|Ctrl) Enter$/);
+
+    const ball = () =>
+      preview()!.querySelector('[data-slot="floating-ball"]')!.closest(".opacity-0") === null;
+    const before = ball();
+    await click(row("launcher").querySelector<HTMLElement>('[role="switch"]')!);
+    expect(ball()).toBe(!before);
+
+    await click(choice("activity-display", 1));
+    const short = () => preview()!.textContent!.includes(en.chat.toolAliases["exec_command"]!);
+    const was = short();
+    await click(row("tool-aliases").querySelector<HTMLElement>('[role="switch"]')!);
+    await waitFor(() => short() === !was);
+  });
+
+  it("is a picture: nothing in it takes the keyboard or the pointer", async () => {
+    await open();
+    expect(preview()!.getAttribute("role")).toBe("img");
+    for (const control of preview()!.querySelectorAll("button, a, textarea")) {
+      expect(control.closest("[inert]")).not.toBeNull();
+    }
+  });
+});
+
+describe("trying a notification", () => {
+  it("shows the one a finished task sends and leaves the wish alone", async () => {
+    const shown = system("granted");
+    await open();
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("Sent."));
+    expect(shown).toEqual([
+      { title: en.notify.taskCompleteTitle, body: en.notify.taskCompleteBody("Install guide") },
+    ]);
+    expect(readNotificationsEnabled()).toBe(false);
+  });
+
+  for (const [what, permission, then, said] of [
+    ["the system refuses", "denied", "onshow", "Your system blocks them"],
+    ["the prompt gets no answer", "default", "onshow", "got no answer"],
+    ["the system does not show it", "granted", "onerror", "didn't show it"],
+  ] as const) {
+    it(`says so when ${what}`, async () => {
+      system(permission, then);
+      await open();
+      await click(tryIt());
+      await waitFor(() => row("notifications").textContent!.includes(said));
+    });
+  }
+});
+
+describe("the search", () => {
+  it("finds the display by its name and by the one it had", () => {
+    const context = {
+      viewer: { isAdmin: false, sessionVia: "password" as const },
+      categories: SETTINGS_PAGES.filter((page) => page !== "server"),
+    };
+    for (const query of [
+      "how much of the work",
+      "reasoning display",
+      "过程显示多少",
+      "思考显示方式",
+    ]) {
+      expect(searchSettings(query, context)[0]?.to, query).toBe("/settings/chat#activity-display");
+    }
+  });
+});

@@ -51,7 +51,7 @@ export function NoticeCard() {
 
   return (
     <SettingsCard title={T.notifications}>
-      <SettingsBlock className="p-0">
+      <SettingsBlock anchor="notification-permission" className="p-0">
         <div aria-hidden className="flex justify-end bg-muted/60 p-4">
           <Item
             size="sm"

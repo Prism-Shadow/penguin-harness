@@ -1,7 +1,7 @@
 /** The page's own texts, zh and en; what the pages share is `S.settingsPage`. Read as `T` at render time. */
 import { defineStrings } from "@prismshadow/penguin-web-plugin";
 
-const zh = {
+export const zh = {
   process: "过程显示多少",
   processNote: {
     compact: "只有当前这一步",
@@ -39,7 +39,7 @@ const zh = {
   },
 };
 
-const en: typeof zh = {
+export const en: typeof zh = {
   process: "How much of the work shows",
   processNote: {
     compact: "Only the current step",

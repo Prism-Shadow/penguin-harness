@@ -23,7 +23,9 @@ import {
 import { CircleDotIcon, WrenchIcon } from "kubai-icons-react/line";
 import { PictureChoice, PictureChoices } from "../../picture-choice";
 import { SettingsBlock, SettingsCard, SettingsSwitchRow } from "../../settings-kit";
+import { ContributedPart } from "../contributed";
 import { SettingsFold } from "../fold";
+import type { PageProps } from "../page";
 import { NoticeCard } from "./notice";
 import { ProcessPicture, SendPicture, type Process } from "./pictures";
 import { ChatPreview } from "./preview";
@@ -39,7 +41,10 @@ const processName = (value: Process): string =>
       ? S.settings.activityDisplayStandard
       : S.settings.activityDisplayExpanded;
 
-export function ChatPage() {
+/** The contributed parts this page places itself: where a conversation's web links open. */
+export const PLACES: readonly string[] = ["browserLinks"];
+
+export function ChatPage({ model }: PageProps) {
   const { toolAliases, setToolAliases, activityDisplayMode, setActivityDisplayMode } = useTheme();
   // The round button's own menu hides it too, so this row follows it.
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
@@ -109,6 +114,7 @@ export function ChatPage() {
           onChange={(shown) => writeLauncherHidden(!shown)}
         />
       </SettingsCard>
+      <ContributedPart page="chat" name="browserLinks" model={model} />
       <NoticeCard />
       <SettingsFold id="chat-more" title={S.settingsPage.more} holds={T.moreHolds}>
         <SettingsCard>
