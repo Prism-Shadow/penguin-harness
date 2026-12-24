@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2476](https://github.com/Prism-Shadow/penguin-harness/pull/2476)
 
 [English](2026-12-24-typed-words-two-windows.md)
 
