@@ -366,7 +366,7 @@ function UsageOverview({
             <Button
               size="sm"
               variant="outline"
-              className="@max-sm:order-last @max-sm:col-span-2 @max-sm:justify-self-start"
+              className="@max-xs:order-last @max-xs:col-span-2 @max-xs:justify-self-start"
               disabled={waiting || refreshing || (measured && usage.measuring)}
               // The page opens on it, and a press keeps the focus, while it measures.
               focusableWhenDisabled

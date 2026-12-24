@@ -327,7 +327,7 @@ export function FontDialog({
       onOpenChangeComplete={onOpenChangeComplete}
     >
       {/* One height, so a longer list or note moves nothing. */}
-      <DialogContent className="h-160 sm:max-w-lg">
+      <DialogContent className="h-144 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{words.title[kind]}</DialogTitle>
         </DialogHeader>

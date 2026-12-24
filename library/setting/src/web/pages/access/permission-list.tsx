@@ -166,7 +166,7 @@ export function PermissionList({
           <Table aria-labelledby={labelledBy} className="table-fixed">
             <TableHeader>
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead scope="col" className="w-1/3 ps-0 align-bottom @2xl:w-2/5">
+                <TableHead scope="col" className="w-3/10 ps-0 align-bottom @2xl:w-2/5">
                   <span className="sr-only">{T.permission}</span>
                 </TableHead>
                 {columns.map((column) => (
@@ -237,7 +237,7 @@ export function PermissionList({
           aria-labelledby={labelledBy}
           value={chosen}
           onValueChange={(next) => onPick(next as string)}
-          className="gap-2 @xs:grid-cols-2"
+          className="gap-2 @2xs:grid-cols-2"
         >
           {columns.map((column) => (
             <FieldLabel key={column.id} htmlFor={`${id}-one-${column.id}`}>

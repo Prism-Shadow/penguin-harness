@@ -115,7 +115,7 @@ const Conversation = memo(function Conversation({
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 @xl:px-22",
+        "relative flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 @xl:px-20",
         !wallpaper && "bg-background",
       )}
     >
@@ -161,7 +161,7 @@ export function ChatPreview({
   ball: boolean;
 }) {
   return (
-    <PreviewWindow label={label} slot="chat-preview" className="h-100">
+    <PreviewWindow label={label} slot="chat-preview" className="h-90">
       {(wallpaper) => <Conversation wallpaper={wallpaper} sendKey={sendKey} ball={ball} />}
     </PreviewWindow>
   );
