@@ -1,7 +1,6 @@
 /**
  * The Project's Default model settings dialog, wired to the server: a kit Dialog whose body is the
- * settings form's FieldSets, one per group, each default a responsive Field (its name and hint,
- * then its picker).
+ * kit's InsetGroups, one per group, each default an Item (its name and hint, then its picker).
  *
  * - **Chat**: the default chat model (`PUT /models/default`), a picker over the chat models.
  * - **Multimodal**: text generation, image generation, image understanding, video generation,
@@ -13,15 +12,14 @@
  *   unchanged.
  *
  * Each picker lists only the models that can serve its row, and commits its pick at once (so the
- * foot holds one button, which closes the dialog); a row nothing can serve says so and points at
- * the Models page, where a provider is connected. A member sees the same rows, read-only. What
- * the defaults are is behind a "?" beside the title; a sentence under it says why the dialog
- * opened on its own, when it did.
+ * foot holds one button, which closes the dialog); a row nothing can serve says only that, and one
+ * notice over all rows says what it needs, with the way to the Models page. A member sees the same
+ * rows, read-only. What the defaults are is behind a "?" beside the title; a sentence under it says
+ * why the dialog opened on its own, when it did.
  *
- * The rows come from one builder, `useDefaultModelRows`, and are laid out by one component,
- * `DefaultModelSections`: the dialog shows all three groups, and Project settings › Multimodal
- * models shows the multimodal and tool groups, so the two lists cannot differ in order, names,
- * candidates or empty states.
+ * The rows come from one builder, `useDefaultModelRows`: the dialog and the Models page's own pane
+ * lay out all three groups alike, and Project settings › Multimodal models shows the multimodal and
+ * tool groups, so the lists cannot differ in order, names or candidates.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
@@ -133,10 +131,8 @@ export interface DefaultModelRow {
   title: string;
   /** A line under the title: what doesn't work while nothing is chosen, or what it is used for. */
   hint?: string;
-  /** The picker. Absent: nothing can serve the row, and `empty` stands in its place. */
+  /** The picker. Absent: nothing can serve the row, which says so in its place. */
   control?: ReactNode;
-  /** What stands in for the picker when nothing can serve the row. */
-  empty?: { text: string; action?: { label: string; onClick: () => void } };
 }
 
 /** A run of rows under one legend. */
@@ -147,13 +143,20 @@ export interface DefaultModelSection {
 }
 
 /**
- * Each section as an InsetGroup, a row for each default; a section with no rows is left out. Where
- * nothing can serve any of them, that is said once in place of the rows.
+ * Each section as an InsetGroup, a row for each default; a section with no rows is left out. A row
+ * nothing can serve says so in its picker's place, and one notice over them says what it needs.
+ * Where nothing can serve any of them, that is said once in place of the rows.
  */
-export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
+function DefaultModelSections({
+  sections,
+  onOpenModels,
+}: {
+  sections: readonly DefaultModelSection[];
+  /** The way to the Models page. Absent there. */
+  onOpenModels?: (() => void) | undefined;
+}) {
   const rows = sections.flatMap((section) => section.rows);
-  if (rows.length > 0 && rows.every((row) => row.empty !== undefined)) {
-    const action = rows.find((row) => row.empty?.action)?.empty?.action;
+  if (rows.length > 0 && rows.every((row) => row.control === undefined)) {
     return (
       <InsetGroup>
         <InsetGroupContent>
@@ -161,10 +164,10 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
             <EmptyHeader>
               <EmptyTitle>{S.defaultModels.nothing}</EmptyTitle>
             </EmptyHeader>
-            {action && (
+            {onOpenModels && (
               <EmptyContent>
-                <Button size="sm" variant="outline" onClick={action.onClick}>
-                  {action.label}
+                <Button size="sm" variant="outline" onClick={onOpenModels}>
+                  {S.defaultModels.missingAction}
                 </Button>
               </EmptyContent>
             )}
@@ -175,6 +178,7 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
   }
   return (
     <div className="flex flex-col gap-6">
+      <MissingModels sections={sections} onOpenModels={onOpenModels} />
       {sections
         .filter((section) => section.rows.length > 0)
         .map((section) => (
@@ -185,19 +189,13 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
                 <Item key={row.key} data-default-row={row.key}>
                   <ItemContent>
                     <ItemTitle>{row.title}</ItemTitle>
-                    {(row.empty ?? row.hint) !== undefined && (
-                      <ItemDescription>{row.empty?.text ?? row.hint}</ItemDescription>
-                    )}
+                    {row.hint !== undefined && <ItemDescription>{row.hint}</ItemDescription>}
                   </ItemContent>
                   <ItemActions>
                     {row.control !== undefined ? (
                       <div className="w-64 max-w-full">{row.control}</div>
                     ) : (
-                      row.empty?.action && (
-                        <Button size="sm" variant="outline" onClick={row.empty.action.onClick}>
-                          {row.empty.action.label}
-                        </Button>
-                      )
+                      <span className="text-sm text-muted-foreground">{S.defaultModels.none}</span>
                     )}
                   </ItemActions>
                 </Item>
@@ -206,6 +204,33 @@ export function DefaultModelSections({ sections }: { sections: readonly DefaultM
           </InsetGroup>
         ))}
     </div>
+  );
+}
+
+/**
+ * What a row without a model needs, said once over all of them, with the way to the Models page.
+ * Nothing while every row has a picker.
+ */
+export function MissingModels({
+  sections,
+  onOpenModels,
+}: {
+  sections: readonly DefaultModelSection[];
+  /** Absent where the reader is on the Models page already. */
+  onOpenModels?: (() => void) | undefined;
+}) {
+  if (sections.every((s) => s.rows.every((row) => row.control !== undefined))) return null;
+  return (
+    <Alert>
+      <AlertDescription>{S.defaultModels.missing}</AlertDescription>
+      {onOpenModels && (
+        <AlertAction>
+          <Button size="sm" variant="outline" onClick={onOpenModels}>
+            {S.defaultModels.missingAction}
+          </Button>
+        </AlertAction>
+      )}
+    </Alert>
   );
 }
 
@@ -299,12 +324,6 @@ export function useDefaultModelRows({
 
   const models = table?.models ?? [];
   const byKey = new Map(models.map((m) => [refKey(m), m]));
-  const empty: DefaultModelRow["empty"] = {
-    text: S.defaultModels.empty,
-    ...(onOpenModels && {
-      action: { label: S.defaultModels.emptyAction, onClick: onOpenModels },
-    }),
-  };
   const pickerRow = (
     key: string,
     title: string,
@@ -327,7 +346,7 @@ export function useDefaultModelRows({
     title,
     ...(options.hint !== undefined ? { hint: options.hint } : {}),
     ...(choices.length === 0 && value === undefined && options.covered !== true
-      ? { empty }
+      ? {}
       : {
           control: (
             <ModelCatalogSelect
@@ -493,6 +512,7 @@ export function ProjectDefaultModelsDialog({
   intro,
   onClose,
   onOpenModels,
+  onModelsPage,
 }: {
   projectId: string;
   userId: string | null;
@@ -503,6 +523,8 @@ export function ProjectDefaultModelsDialog({
   onClose: () => void;
   /** Where a row nothing can serve sends the reader: the Models page. */
   onOpenModels: () => void;
+  /** The dialog stands over the Models page: the notice has no button that leads there. */
+  onModelsPage: boolean;
 }) {
   const { sections, tableError } = useDefaultModelRows({
     projectId,
@@ -514,6 +536,7 @@ export function ProjectDefaultModelsDialog({
   useEffect(() => {
     if (tableError) toastError(tableError);
   }, [tableError]);
+  const shown = sections ? [sections.chat, sections.multimodal, sections.tools] : [];
   const info = owner ? S.defaultModels.intro : S.defaultModels.introMember;
   return (
     <Dialog
@@ -531,7 +554,8 @@ export function ProjectDefaultModelsDialog({
           {intro !== undefined && <DialogDescription>{intro}</DialogDescription>}
         </DialogHeader>
         <DefaultModelSections
-          sections={sections ? [sections.chat, sections.multimodal, sections.tools] : []}
+          sections={shown}
+          onOpenModels={onModelsPage ? undefined : onOpenModels}
         />
         <DialogFooter>
           <DialogClose render={<Button />}>{S.defaultModels.done}</DialogClose>

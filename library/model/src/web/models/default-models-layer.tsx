@@ -239,6 +239,7 @@ export function DefaultModelsLayer() {
         open={phase === "dialog" && (onChat || anywhere)}
         {...(fromOnboarding ? { intro: S.defaultModels.introOnboarding } : {})}
         onClose={close}
+        onModelsPage={pathname === "/models" || pathname.startsWith("/models/")}
         onOpenModels={() => {
           close();
           void navigate("/models");

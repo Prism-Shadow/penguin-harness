@@ -244,7 +244,13 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     });
     app.stop();
     expect(err).toBe("");
-    expect(out).toMatch(/\[typing\] <textarea#note>.*empties the whole page.*value of null/);
+    // The field typed into before it may be named as well, and nothing else.
+    const typed = out.split("\n").filter((line) => line.includes("[typing]"));
+    expect(typed).toEqual([
+      expect.stringMatching(
+        /\[typing\] (<input#to>( “[^”]*”)? or )?<textarea#note>( “[^”]*”)? empties the whole page.*value of null/,
+      ),
+    ]);
   });
 
   it("names a page that one typed character empties, and lets nothing typed out of its trial", async () => {

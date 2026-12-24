@@ -7,8 +7,10 @@
  * - The dock tab's ×, the gesture that unmounts the panel, asks while a form holds edits:
  *   "keep editing" keeps the tab and the typing, "discard" lets it close. A clean panel's tab
  *   closes without a question.
- * - Save waits for an edit, never for the form to be right: pressed with an App ID alone and no
- *   secret stored, it names the missing secret under its field and sends nothing.
+ * - Connect never waits for the form to be right: pressed with an App ID alone and no secret
+ *   stored, it names the missing secret under its field and sends nothing. Pressed with both, it
+ *   stores them and turns the bot on.
+ * - A delivery switch writes itself, with the stored credentials, whatever is being typed.
  * - The dialog's Close asks while it holds edits, through the app's one prompt.
  * - The two hosts keep separate scopes: edits in the panel do not make the dialog ask.
  */
@@ -39,8 +41,13 @@ import {
 const MESSAGING_TAB = tabKey({ kind: "panel", panel: "messaging" });
 
 /** A server whose one Project has no Agents, and whose conversations have nothing bound. */
-function noBindings() {
-  return stubFetch(({ path }) => {
+function noBindings(
+  answer: (request: { path: string; method: string; body: unknown }) => Response | null = () =>
+    null,
+) {
+  return stubFetch(({ path, method, body }) => {
+    const own = answer({ path, method, body });
+    if (own !== null) return own;
     if (path === "/api/projects") {
       return json({
         projects: [
@@ -128,17 +135,117 @@ describe("the messaging dock panel", () => {
     expect(closed.ok).toBe(true);
   });
 
-  it("waits for an edit, then checks on Save: a missing secret is named and nothing is sent", async () => {
+  it("checks on Connect: a missing secret is named and nothing is sent", async () => {
     const network = await openPanel();
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
     await type(field(en.feishu.appId), "cli_a1b2");
-    expect(button(en.common.save).disabled).toBe(false);
     expect(document.body.textContent).not.toContain(en.feishu.appSecretRequired);
-    await click(button(en.common.save));
+    await click(button(en.messaging.connect));
     expect(document.body.textContent).toContain(en.feishu.appSecretRequired);
     expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
     await type(field(en.feishu.appSecret), "s3cret");
     expect(document.body.textContent).not.toContain(en.feishu.appSecretRequired);
+  });
+
+  it("stores the credentials and turns the bot on in one press, then shows the connection", async () => {
+    const binding = (enabled: boolean) => ({
+      channel: "feishu",
+      sessionId: "s1",
+      appId: "cli_a1b2",
+      appSecretMasked: "s3cr…FAKE",
+      baseDomain: "https://open.feishu.cn",
+      enabled,
+      linePerMessage: false,
+      finalReplyOnly: false,
+      renderMarkdown: true,
+      lastChatKnown: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    const network = noBindings(({ path, method }) => {
+      if (path.endsWith("/account-holders")) return json({ holders: [], unreachable: [] });
+      if (method === "PUT")
+        return json({ binding: binding(false), status: { state: "disconnected" } });
+      if (method === "POST" && path.endsWith("/feishu/state"))
+        return json({ binding: binding(true), status: { state: "connecting" } });
+      return null;
+    });
+    await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
+    await waitFor(() => hasField(en.feishu.appId));
+    await type(field(en.feishu.appId), "cli_a1b2");
+    await type(field(en.feishu.appSecret), "s3cret");
+    await click(button(en.messaging.connect));
+    await waitFor(() => document.querySelector('[role="switch"][aria-checked="true"]') !== null);
+    // Who else holds the bot is asked before it is turned on.
+    expect(
+      network.requests
+        .filter((r) => r.method !== "GET" || r.path.endsWith("/account-holders"))
+        .map((r) => `${r.method} ${r.path.split("/messaging")[1]}`),
+    ).toEqual(["PUT /feishu", "GET /account-holders", "POST /feishu/state"]);
+    // The connection has taken the steps' place, and nothing typed is left unsaved.
+    expect(document.body.textContent).toContain(en.messaging.status.connecting);
+    expect(hasButton(en.messaging.connect)).toBe(false);
+    expect(hasButton(en.common.save)).toBe(false);
+    expect((await askToCloseTab()).ok).toBe(true);
+  });
+
+  it("writes a delivery switch as it is flipped, leaving a half-typed secret alone", async () => {
+    const puts: unknown[] = [];
+    let refuse = false;
+    const binding = (finalReplyOnly: boolean) => ({
+      channel: "feishu",
+      sessionId: "s1",
+      appId: "cli_a1b2",
+      appSecretMasked: "s3cr…FAKE",
+      baseDomain: "https://open.larksuite.com",
+      enabled: false,
+      linePerMessage: true,
+      finalReplyOnly,
+      renderMarkdown: true,
+      lastChatKnown: false,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+    });
+    const status = { state: "disconnected" };
+    noBindings(({ path, method, body }) => {
+      if (!path.includes("/messaging")) return null;
+      if (method !== "PUT") return json({ bindings: [{ binding: binding(false), status }] });
+      puts.push(body);
+      if (refuse) return json({ error: { code: "internal", message: "refused" } }, 500);
+      return json({ binding: binding(true), status });
+    });
+    await mount(inProject(h(MessagingPanel, { sessionId: "s1", active: false }), h(UnsavedPrompt)));
+    const row = () => {
+      const label = [...document.querySelectorAll("label")].find((l) =>
+        l.textContent?.includes(en.messaging.finalReplyOnly),
+      );
+      return label!.closest('[data-slot="item"]')!.querySelector<HTMLElement>('[role="switch"]')!;
+    };
+    await waitFor(() => document.body.textContent!.includes(en.messaging.finalReplyOnly));
+    await click(button(en.messaging.changeCredentials));
+    await type(field(en.feishu.appSecret), "half");
+    expect(button(en.common.save).disabled).toBe(false);
+
+    await click(row());
+    await waitFor(() => puts.length === 1);
+    // The stored credentials stay: neither the typed half nor a clear goes along.
+    expect(puts[0]).toEqual({
+      appId: "cli_a1b2",
+      baseDomain: "https://open.larksuite.com",
+      linePerMessage: true,
+      finalReplyOnly: true,
+      renderMarkdown: true,
+    });
+    expect(row().getAttribute("aria-checked")).toBe("true");
+    expect(field(en.feishu.appSecret).value).toBe("half");
+
+    refuse = true;
+    await click(row());
+    await waitFor(() => puts.length === 2);
+    await waitFor(() => row().getAttribute("aria-checked") === "true");
+    // With the secret taken out again nothing is unsaved, so there is nothing to press.
+    await type(field(en.feishu.appSecret), "");
+    expect(hasButton(en.common.save)).toBe(false);
   });
 });
 

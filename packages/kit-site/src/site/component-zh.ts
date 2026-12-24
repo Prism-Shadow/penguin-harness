@@ -78,6 +78,7 @@ export const componentZh: Record<string, string> = {
   marker: "标记",
   "math-formula": "数学公式",
   menubar: "菜单栏",
+  mention: "提及",
   "message-scroller": "消息滚动区",
   message: "消息",
   "icon-text": "图标文字",
@@ -138,6 +139,7 @@ export const componentZh: Record<string, string> = {
   tree: "树",
   truncate: "截断文本",
   typography: "排版",
+  "unsaved-changes": "未保存的修改",
   "usage-bar": "用量条",
   video: "视频",
 }
