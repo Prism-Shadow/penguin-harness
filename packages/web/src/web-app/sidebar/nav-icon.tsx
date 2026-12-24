@@ -1,18 +1,20 @@
 /**
- * The sidebar's icons (DESIGN.md §Iconography, as the kit site's own sidebar draws them): Kubai,
- * in two of its styles.
+ * The sidebar's icons (DESIGN.md §Iconography): a place's own drawing, else Kubai in two of its
+ * styles.
  *
- * - Destinations (Agents, the App Center, Models, a company page…) use Kubai's layered colour
+ * - A place that has a drawing (Agents, the App Center) wears it (the kit's `AppIcon`, owner
+ *   2026-12-24), as it does in the dock and the search. `pageApp` says which pages have one.
+ * - The other destinations (a company page, a page some module adds) use Kubai's layered colour
  *   style, each in its own accent, so places read apart at a glance. A page names its icon in its
  *   data (`PageData.icon`, a name of the UI package's registry); `destinationIcon` maps that name
  *   to the Kubai drawing, and a name it does not know gets the plain app window.
  * - Controls (new chat, the last conversation, the sidebar toggle, back and forward) use Kubai's
  *   line style, in the text colour.
  *
- * Both styles take one size (lib/kubai-size.ts), so a destination and a control side by side
- * match, and both follow the reader's text size.
+ * All take one box, and Kubai's two styles one size (lib/kubai-size.ts), so a destination and a
+ * control side by side match, and all follow the reader's text size.
  *
- * Neither plays Kubai's hover motion (`trigger="none"`; lib/kubai-runtime.js stops it for every
+ * No icon plays Kubai's hover motion (`trigger="none"`; lib/kubai-runtime.js stops it for every
  * other call site too): its tween runs far outside the kit's motion tokens (DESIGN.md §Motion,
  * the motion audit's ML6). The icon takes its control's ink, which fades with the control.
  */
@@ -44,6 +46,7 @@ import {
   UsersIcon,
 } from "kubai-icons-react";
 
+import { APP_ICON_FILES, AppIcon } from "@prismshadow/penguin-kit";
 import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 
 /** A destination's drawing and its accent. */
@@ -90,12 +93,27 @@ export function destinationIcon(name: string | undefined): Destination {
   );
 }
 
+/** The app id whose drawing a main-nav page wears: its key's; undefined for a page without one. */
+export function pageApp(key: string): string | undefined {
+  const app = key === "apps" ? "app-center" : key;
+  return Object.hasOwn(APP_ICON_FILES, app) ? app : undefined;
+}
+
 /**
- * A destination icon: the page's registry name, drawn in Kubai's colour style. Drawn at the
- * control icons' size, in a layout box of `box`, so a column that mixes the two styles, as the
- * rail does, holds one icon size.
+ * A destination icon: the page's own drawing (`app`, from `pageApp`), else the page's registry
+ * name in Kubai's colour style. Drawn at the control icons' size, in a layout box of `box`, so a
+ * column that mixes the styles holds one icon size.
  */
-export function DestinationIcon({ name, box = 16 }: { name: string | undefined; box?: number }) {
+export function DestinationIcon({
+  name,
+  app,
+  box = 16,
+}: {
+  name: string | undefined;
+  app?: string | undefined;
+  box?: number;
+}) {
+  if (app !== undefined) return <AppIcon app={app} size={box} />;
   const { icon: Icon, color } = destinationIcon(name);
   return <Icon aria-hidden {...kubaiSize(box)} color={color} trigger="none" />;
 }

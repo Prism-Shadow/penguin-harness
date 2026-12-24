@@ -218,13 +218,16 @@ function PageHeaderTitle({ className, render, children, ...props }: useRender.Co
   })
 }
 
-const PageHeaderDescriptionLine = part("p", "pk-page-header-description")
-
 /** One line under the title: what the page holds, or the entity's id. */
-function PageHeaderDescription(props: React.ComponentProps<"p">) {
+function PageHeaderDescription({ className, render, ...props }: useRender.ComponentProps<"p">) {
   const intro = React.useContext(PageIntroContext)
+  const line = useRender({
+    defaultTagName: "p",
+    props: mergeProps<"p">({ className: cn("pk-page-header-description", className) }, props),
+    render,
+    state: { slot: "page-header-description" },
+  })
   if (intro === null) return null
-  const line = <PageHeaderDescriptionLine {...props} />
   return intro ? createPortal(line, intro) : line
 }
 

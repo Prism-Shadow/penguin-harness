@@ -46,6 +46,7 @@
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -141,6 +142,7 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
+          exact: r.bottom,
           // A row can stand still while the text in it moves. The labels of a diagram are its own.
           texts: [...el.querySelectorAll("p:not(svg p)")]
             .map((text) => text.getBoundingClientRect())
@@ -350,7 +352,7 @@ for (const [width, height, panels] of [
       const pane = page.locator("[data-pane]");
       await pane.getByTestId("dock-toggle-bottom").click();
       await pane.getByTestId("dock-pick-workspace").click();
-      await pane.getByTestId("dock-move").click();
+      await moveDock(pane);
       await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
       await page.goto(`${BASE}/chat/${sessions.long}`);
       await pane.getByTestId("dock-toggle-right").click();
@@ -410,14 +412,47 @@ test("a conversation left in the middle with words in its box comes back as it w
   await words.fill("half a thought");
   await watch(page, middle);
   const left = (await frames(page)).at(-1);
-  for (const visit of ["first", "second"]) {
+  // On a slow machine the rows above come in long after they were asked for.
+  const cdp = await page.context().newCDPSession(page);
+  const slowed = (rate) => cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  for (const [visit, rate] of [
+    ["first", 1],
+    ["second", 1],
+    ["slow", 4],
+    ["slowest", 12],
+  ]) {
     await open(page, other);
+    await slowed(rate);
     const back = await open(page, middle);
     const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
     expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
+    // Rounded, a row that is a fraction off passes on most screens and is drawn a pixel off on some.
+    for (const [key, { exact }] of Object.entries(left.rows)) {
+      const off = Math.abs(back.last.rows[key].exact - exact);
+      expect(off, `${key} to the fraction, ${visit} return`).toBeLessThan(1 / 16);
+    }
     expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");
+  }
+
+  // Held for the rows that come in, not against the reader: who scrolls meanwhile gets there.
+  const region = page.locator("[data-pane] [data-find-region=conversation]");
+  const line = region.locator('[data-stream-block="turn-17"]');
+  const drawn = region.locator("[data-stream-block]");
+  const bottom = async () => (await line.boundingBox()).y + (await line.boundingBox()).height;
+  const all = await drawn.count();
+  for (const by of [-60, 60]) {
+    await slowed(1);
+    await open(page, other);
+    await slowed(12);
+    await row(page, middle).click();
+    await expect(line).toBeVisible();
+    const from = await bottom();
+    await region.hover();
+    await page.mouse.wheel(0, by);
+    await expect(drawn).toHaveCount(all);
+    await expect.poll(async () => Math.abs(from - by - (await bottom()))).toBeLessThanOrEqual(1);
   }
 });
 
@@ -804,7 +839,8 @@ for (const width of [1080, 480]) {
       const tick = () => {
         const at = {};
         let said = "";
-        for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
+        const buttons = "[data-pane] :is([data-session-toolbar], [data-panel-switches]) button";
+        for (const el of document.querySelectorAll(buttons)) {
           const { left, right } = el.getBoundingClientRect();
           if (left === right) continue;
           const name = el.getAttribute("aria-label");
@@ -890,6 +926,8 @@ for (const way of ["the sidebar", "Back", "Agents"]) {
       await row(page, other).click();
       await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
     }
+    // The address changes first: until the conversation has gone, its frames are still the ones left.
+    await expect(page.locator(`[data-workspace-page="chat:${id}"][data-pane]`)).toHaveCount(0);
     const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
     await page.waitForTimeout(2500);
     if (way === "Back") await page.goBack();

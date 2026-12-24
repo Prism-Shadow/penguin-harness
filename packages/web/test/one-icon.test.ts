@@ -38,7 +38,6 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Puzzle: {
     "library/agent/src/web/agents/agent-plugins-page.tsx": "an empty plugin list",
     "library/agent/src/web/agents/agents-page.tsx": "how many plugins an Agent has",
-    "library/agent/src/web/agents/system-agent-settings.tsx": "the registry names of glyphs",
     "library/setting/src/web/settings-kit.tsx": "the Plugins category and contributed pages",
     "library/workbench/src/web/app-center/app-icon-of.tsx": "the registry names of glyphs",
     "packages/web/src/components/ui/group-list.tsx": "the registry names of glyphs",
@@ -85,12 +84,16 @@ const COLOR_ICON_READERS: Listed = {
   "packages/web/src/lib/workbench-shortcut.ts": "reads a workbench as a shortcut for TileIcon",
 };
 
-/** Who draws the kit's `AppIcon` directly. */
+/**
+ * Who draws the kit's `AppIcon` directly. No row among the line icons of a settings list: one list has
+ * one kind of icon, also where a row opens an app (the Cost Center; owner 2026-12-24).
+ */
 const APP_ICON_USERS: Listed = {
   "packages/web/src/components/ui/plugin-icon.tsx": "a plugin",
   "library/session/src/web/dock/tool-icon.tsx": "a dock tool",
   "library/workbench/src/web/app-center/app-tile.tsx": "an app",
   "library/workbench/src/web/app-center/remote-apps-folder.tsx": "the Machines app, on its folder",
+  "packages/web/src/web-app/sidebar/nav-icon.tsx": "a page of the sidebar and the search",
   "library/organization/src/web/company/org-switcher.tsx": "an organization's mark",
   "library/agent/src/web/ai-create/ai-create-panel.tsx": "an example's idea",
   "library/session/src/web/schedules/schedule-suggestions.tsx": "a suggested schedule's idea",

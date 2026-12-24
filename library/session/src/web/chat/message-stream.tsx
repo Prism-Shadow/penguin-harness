@@ -84,6 +84,7 @@ import {
   holdPlace,
   metricsOf,
   placeOf,
+  scrollToFraction,
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
@@ -143,6 +144,7 @@ const VirtualScrollContext = createContext<{
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  filledAbove: () => void;
   evenOutRef: RefObject<(() => void) | null>;
 } | null>(null);
 
@@ -685,6 +687,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
+        filledAbove={virtualCtx.filledAbove}
         evenOutRef={virtualCtx.evenOutRef}
       />
     );
@@ -733,11 +736,14 @@ export interface OlderHistoryControls {
  * tracking the live stream. It fades in and out (DESIGN.md §Motion, presence), out of reach while
  * it leaves.
  *
- * A component of its own, reading its flag itself, so coming and going (the frame the composer
+ * It is not there while an approval's answers stand where it would (`covers`): it would lie on Deny.
+ *
+ * A component of its own, reading its flags itself, so coming and going (the frame the composer
  * folds in) renders the button and not the transcript.
  */
-function JumpToLatest({ flag, onJump }: { flag: Flag; onJump: () => void }) {
-  const shown = useFlag(flag);
+function JumpToLatest({ flag, covers, onJump }: { flag: Flag; covers: Flag; onJump: () => void }) {
+  const wanted = useFlag(flag);
+  const shown = !useFlag(covers) && wanted;
   const ref = useRef<HTMLButtonElement | null>(null);
   if (!usePresence(ref, shown, false)) return null;
   return (
@@ -764,6 +770,20 @@ function JumpToLatest({ flag, onJump }: { flag: Flag; onJump: () => void }) {
       <TooltipContent>{S.chat.jumpToLatest}</TooltipContent>
     </Tooltip>
   );
+}
+
+/**
+ * Whether the answers of an approval in `view` are in sight at its foot, where the button back to the
+ * latest stands. Answers still below the foot don't count: the button is the way to them.
+ */
+function answersAtFoot(view: HTMLElement): boolean {
+  const foot = view.getBoundingClientRect().bottom;
+  return [...view.querySelectorAll("[data-slot=confirmation-actions]")].some((row) => {
+    const { top, height } = row.getBoundingClientRect();
+    const card = row.closest("[data-slot=confirmation]") ?? row;
+    // The button is as high as the answers and a quarter of that above the foot; the rest is air.
+    return top < foot && card.getBoundingClientRect().bottom > foot - height * 1.5;
+  });
 }
 
 /** Distance from the top (px) at which scrolling starts fetching the previous history window. */
@@ -810,12 +830,13 @@ export const MessageStream = memo(function MessageStream({
   // page table — a conversation, /org…, a workbench) is one the Router made, with its history
   // entry and its unsaved-form guard.
   const navigate = useNavigate();
-  // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
-  // the reader is at.
+  // The line the reader is at, held while the page changes around it: a search of this region opens
+  // its collapsed work groups (lib/find-expand.ts), or the rest of a transcript come back to is
+  // mounted above it (`filling`), slice by slice.
   // `put`: the position the view was given to hold it.
-  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges; put: number }) | null>(
-    null,
-  );
+  const heldLineRef = useRef<
+    (ReadingLine & { until: number; edges: Edges; put: number; filling?: boolean }) | null
+  >(null);
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
@@ -903,9 +924,6 @@ export const MessageStream = memo(function MessageStream({
     items.length > 0 && pendingAnchorKey !== null && !hasTopLevelBlockKey(items, pendingAnchorKey);
   const anchorMissingRef = useRef(anchorMissingInLoadedItems);
   anchorMissingRef.current = anchorMissingInLoadedItems;
-  const pendingSliceAnchorRef = useRef<{ anchorBlockKey: string; anchorOffsetPx: number } | null>(
-    null,
-  );
   const lastSavedScrollRef = useRef<SessionScrollUiState | null>(savedScrollOnMountRef.current);
   const hasPendingAnchorRestore = useCallback(
     () => pendingRestoreAnchorRef.current !== null && !anchorMissingRef.current,
@@ -935,7 +953,22 @@ export const MessageStream = memo(function MessageStream({
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
-    pendingSliceAnchorRef.current = captureAnchorBlock(el);
+    // One line for all the slices: each is drawn some time after it was asked for, and what is read
+    // in between is where the browser put the text, to a whole pixel.
+    const line = heldLineRef.current ?? readingLine(el);
+    if (line === null) return;
+    const { top, bottom } = placeRef.current ?? edgesOf(el);
+    heldLineRef.current = {
+      until: 0,
+      edges: { top, bottom },
+      put: el.scrollTop,
+      ...line,
+      filling: true,
+    };
+  }, []);
+  /** The last rows above are in: held once more, for them, and then let go. */
+  const filledAbove = useCallback(() => {
+    if (heldLineRef.current?.filling) heldLineRef.current.filling = false;
   }, []);
   /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
   const evenOutRef = useRef<(() => void) | null>(null);
@@ -955,6 +988,7 @@ export const MessageStream = memo(function MessageStream({
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
+      filledAbove,
       evenOutRef,
     }),
     [
@@ -1007,6 +1041,10 @@ export const MessageStream = memo(function MessageStream({
   // (wheel-up at the very top fires no scroll event, so syncing on scroll alone is not enough)
   // and in the version effect (content growing while unstuck fires no scroll event either).
   const [jump] = useState(() => createFlag());
+  // Beside `jump`, which also says whether the view holds its place as the content grows.
+  const [covers] = useState(() => createFlag());
+  const approvalsRef = useRef(ctx.pendingApprovals);
+  approvalsRef.current = ctx.pendingApprovals;
   /**
    * Animated-return phase (back-to-bottom clicked, glide in flight). The glide is a
    * self-driven rAF loop rather than native scrollTo({behavior:"smooth"}) for two
@@ -1048,6 +1086,7 @@ export const MessageStream = memo(function MessageStream({
         el !== null &&
         el.scrollHeight - el.scrollTop - el.clientHeight > 1,
     );
+    covers.set(jump.get() && el !== null && approvalsRef.current.size > 0 && answersAtFoot(el));
   };
 
   useOlderArriving(
@@ -1168,6 +1207,7 @@ export const MessageStream = memo(function MessageStream({
     }
   };
   const dropPendingAnchorRestore = (fallbackToBottom: boolean) => {
+    if (heldLineRef.current?.filling) heldLineRef.current = null;
     if (pendingRestoreAnchorRef.current === null) return;
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
@@ -1229,8 +1269,8 @@ export const MessageStream = memo(function MessageStream({
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
-    el.scrollTop = targetTop;
-    lastTopRef.current = targetTop;
+    scrollToFraction(el, el.firstElementChild as HTMLElement, targetTop);
+    lastTopRef.current = el.scrollTop;
     placeRef.current = placeOf(el, now);
     // Seed stream-follow's previous position and immediately keep follow paused so the async
     // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
@@ -1605,25 +1645,14 @@ export const MessageStream = memo(function MessageStream({
       if (drift === null) heldLineRef.current = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
-      } else if (pendingSliceAnchorRef.current !== null && !follow.snaps) {
-        const sliceAnchor = pendingSliceAnchorRef.current;
-        pendingSliceAnchorRef.current = null;
-        const node = el.querySelector<HTMLElement>(
-          `[data-stream-block="${CSS.escape(sliceAnchor.anchorBlockKey)}"]`,
-        );
-        if (node) {
-          const rel = measureBlockRelativeTop(el, node);
-          const drift = rel.top - sliceAnchor.anchorOffsetPx;
-          if (Math.abs(drift) >= 0.5) {
-            el.scrollTop = Math.max(0, el.scrollTop + drift);
-            lastTopRef.current = el.scrollTop;
-          }
-        }
       } else if (line !== null && drift !== null && !follow.snaps) {
         const now = performance.now();
         if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
-        if (Math.abs(drift) >= 0.5) {
-          el.scrollTop = Math.max(0, el.scrollTop + drift);
+        // Groups fold in every frame, and the last one counts. Rows come in once, and what is left
+        // over then stays: the layout itself counts in 64ths of a px.
+        if (Math.abs(drift) >= (line.filling === undefined ? 0.5 : 1 / 64)) {
+          const content = el.firstElementChild as HTMLElement;
+          scrollToFraction(el, content, Math.max(0, el.scrollTop + drift));
           follow.placed({
             scrollTop: el.scrollTop,
             scrollHeight: el.scrollHeight,
@@ -1634,7 +1663,7 @@ export const MessageStream = memo(function MessageStream({
         // Also where the browser itself has taken the view along with the text.
         lastTopRef.current = el.scrollTop;
         line.put = el.scrollTop;
-        if (now > line.until) heldLineRef.current = null;
+        if (!line.filling && now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
@@ -1859,7 +1888,7 @@ export const MessageStream = memo(function MessageStream({
           {/* Back-to-bottom (shows once the user scrolls away from content below the fold): floats
               just above the composer; clicking returns to the bottom and re-enters follow, so the
               view keeps tracking the live stream. */}
-          <JumpToLatest flag={jump} onJump={jumpToLatest} />
+          <JumpToLatest flag={jump} covers={covers} onJump={jumpToLatest} />
         </>
       }
     >

@@ -23,7 +23,10 @@ export interface SidebarModeData {
 }
 
 export interface NavBadgeData {
-  /** A page's key (its nav row), `account` (the account row and the rail's avatar), or `menu` (the phone's drawer button). */
+  /**
+   * A page's key (its nav row), `account` (the account row), `menu` (the phone's drawer button), or
+   * `sidebar`: what waits in the column itself, which the button of a hidden one says beside `menu`'s.
+   */
   anchor: string;
   order: number;
 }

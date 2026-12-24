@@ -141,9 +141,8 @@ before any request. The helpers decide, so a call site never does:
   comes with its conversation, or opens by itself, waits behind its button when the sidebar would have
   to fold for it (`keepDockBack` in `packages/web/src/web-app/app-layout.tsx`). A figure that arrives or
   grows pushes no button aside.
-- **The folded sidebar carries navigation only** (owner, 2026-10-03): the open one's own rows as their
-  icons, which never move, and one way back to the last conversation. In company mode the all-hands
-  channel stands there instead. No mode switch of its own; that is in the Project switcher's menu.
+- **A hidden sidebar is gone completely** (owner, 2026-12-24): no strip of icons. The top bar stays as it
+  is and only the card's start edge moves; a dot on the sidebar button says that something waits there.
 - **Every scroll container is a containing block** (`packages/web/src/styles.css`). Leave it so, or an
   absolute child gives the shell a second scrollbar. That bug shipped three times.
 

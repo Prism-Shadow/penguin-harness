@@ -6,7 +6,7 @@
  *
  * It is a sidebar row like the account's, outlined: an icon on the icon column (a `Spinner` while
  * something moves: a download, the restart), its short text, and the full sentence (with the
- * version) as its accessible name and, folded, its hint.
+ * version) as its accessible name.
  */
 import { SidebarMenuButton, Spinner } from "@prismshadow/penguin-kit";
 import { DownloadIcon } from "kubai-icons-react/line";

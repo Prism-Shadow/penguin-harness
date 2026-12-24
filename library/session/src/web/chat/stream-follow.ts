@@ -226,6 +226,21 @@ export function fillUpToPixel(content: HTMLElement, height: number): void {
 }
 
 /**
+ * Puts a view at `top`, a place read from the layout, to the fraction. The browser takes whole pixels
+ * of the screen, so it gets the next one, and what that is too far goes above the text: words come
+ * back on the pixels they were left on. A transcript left with a filled height is drawn anew without.
+ */
+export function scrollToFraction(el: ScrollContainer, content: HTMLElement, top: number): void {
+  // A place that is whole already may come with a rounding error.
+  const whole = Math.ceil(top * devicePixelRatio - 0.004) / devicePixelRatio;
+  const margin = (parseFloat(content.style.marginTop) || 0) + whole - top;
+  // Two fractions can make more than a pixel, which the browser can scroll.
+  const over = Math.floor(margin * devicePixelRatio + 0.004) / devicePixelRatio;
+  content.style.marginTop = `${+Math.max(0, margin - over).toFixed(4)}px`;
+  el.scrollTop = whole - over;
+}
+
+/**
  * The snap a following view takes when the transcript grows or resizes (a stream commit, a
  * resize, the selection menu letting go): the live position is judged first (`observed`), so a
  * move the browser has made but not reported yet exits follow instead of being undone, and the

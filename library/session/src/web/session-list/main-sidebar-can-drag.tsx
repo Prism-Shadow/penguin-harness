@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import { loadWorkspaceRegistry } from "./workspace-registry";
 import {
   DRAG_POINTER_QUERY,
@@ -59,7 +59,8 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
    */
   const [broughtIn, setBroughtIn] = useState(activeSessionId);
   /** Whether a row past its list's first page is shown all the same: the open conversation's is. */
-  const keepsRow = (s: SessionInfo) => s.sessionId === activeSessionId || s.sessionId === broughtIn;
+  const keepsRow = (s: LaidOutSession) =>
+    s.sessionId === activeSessionId || s.sessionId === broughtIn;
   /** A folder just added, to be scrolled to once it is drawn. */
   const [shownGroup, setShownGroup] = useState<string | null>(null);
   // Reset the Project's persisted groups before its first commit, not in an effect.

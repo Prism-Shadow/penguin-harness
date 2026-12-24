@@ -467,9 +467,8 @@
   }
 
   .pk-badge-variant-destructive {
-    /* On the deeper fill, the hover's and the one dark has at rest, the text steps 20% toward ink
-       (snow in dark) to stay above 4.5:1. */
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20 dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))];
+    /* As the button below: the deeper the fill, the further the text steps toward ink. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] [a]:hover:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] dark:bg-destructive/15 dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
@@ -573,10 +572,9 @@
   }
 
   .pk-button-variant-destructive {
-    /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1.
-       In dark the resting fill is already 20% on a card, so the label takes that step from the
-       start (4.45:1 at 15%, on a Settings card). */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
+    /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
+       4.5:1 on a page, card, dialog, muted fill and popup in every pack (packages/web/test/danger-words.test.ts). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/24 dark:hover:text-[color-mix(in_oklab,var(--destructive)_60%,var(--foreground))];
   }
 
   .pk-button-variant-link {
@@ -974,7 +972,7 @@
 
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item,
@@ -1206,7 +1204,99 @@
 
 
   .pk-drawer-popup {
-    @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64 data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:[--drawer-inset:--spacing(2)] data-[swipe-axis=x]:rounded-[calc(var(--radius)*2.4)] data-[swipe-axis=x]:border data-[swipe-axis=x]:after:hidden;
+    @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64;
+    interpolate-size: allow-keywords;
+    transition-property: transform, height, opacity, filter;
+    transform: translate3d(var(--translate-x, 0px), var(--translate-y, 0px), 0) scale(var(--stack-scale));
+
+    /* Size. A caller sets these, or a height or width of its own. */
+    --drawer-content-height: var(--drawer-height, auto);
+
+    /* The stack: drawers opened from this one push it back and make it smaller. */
+    --bleed: 3rem;
+    --peek: 1rem;
+    --stack-step: 0.05;
+    --stack-height: var(--drawer-frontmost-height, var(--drawer-height, 0px));
+    --stack-progress: clamp(0, var(--drawer-swipe-progress), 1);
+    --stack-peek-offset: max(0px, calc((var(--nested-drawers) - var(--stack-progress)) * var(--peek)));
+    --stack-scale-base: max(0, calc(1 - (var(--nested-drawers) * var(--stack-step))));
+    --stack-scale: clamp(0, calc(var(--stack-scale-base) + (var(--stack-step) * var(--stack-progress))), 1);
+    --stack-shrink: calc(1 - var(--stack-scale));
+
+    &[data-nested-drawer-open] {
+      filter: brightness(95%);
+    }
+
+    &[data-swipe-axis="y"] {
+      --drawer-content-max-height: calc(100dvh - 6rem);
+
+      &[data-snap-points] {
+        --drawer-content-height: 100dvh;
+      }
+
+      /* The bleed fills the gap behind the drawer when a swipe goes past its end. */
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: var(--bleed);
+        background-color: var(--drawer-bleed-background, var(--color-popover));
+        pointer-events: none;
+      }
+    }
+
+    &[data-swipe-axis="x"] {
+      @apply border rounded-[calc(var(--radius)*2.4)];
+      --drawer-inset: --spacing(2);
+      --drawer-content-width: 75%;
+      transition-property: transform, opacity, filter;
+
+      @variant sm {
+        --drawer-content-width: 24rem;
+      }
+    }
+
+    &[data-swipe-direction="down"] {
+      @apply rounded-t-xl border-t;
+      transform-origin: bottom;
+      --closed-transform: translate3d(0, calc(100% + var(--drawer-inset, 0px) + 2px), 0);
+      --translate-y: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y) - var(--stack-peek-offset) - (var(--stack-shrink) * var(--stack-height)));
+
+      &::after {
+        top: 100%;
+      }
+    }
+
+    &[data-swipe-direction="up"] {
+      @apply rounded-b-xl border-b;
+      transform-origin: top;
+      --closed-transform: translate3d(0, calc(-100% - var(--drawer-inset, 0px) - 2px), 0);
+      --translate-y: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y) + var(--stack-peek-offset) + (var(--stack-shrink) * var(--stack-height)));
+
+      &::after {
+        bottom: 100%;
+      }
+    }
+
+    &[data-swipe-direction="left"] {
+      transform-origin: left;
+      --closed-transform: translate3d(calc(-100% - var(--drawer-inset, 0px) - 2px), 0, 0);
+      --translate-x: calc(var(--drawer-swipe-movement-x) + var(--stack-peek-offset) + (var(--stack-shrink) * 100%));
+    }
+
+    &[data-swipe-direction="right"] {
+      transform-origin: right;
+      --closed-transform: translate3d(calc(100% + var(--drawer-inset, 0px) + 2px), 0, 0);
+      --translate-x: calc(var(--drawer-swipe-movement-x) - var(--stack-peek-offset) - (var(--stack-shrink) * 100%));
+    }
+
+    &:is([data-starting-style], [data-ending-style]) {
+      transform: var(--closed-transform);
+    }
+
+    &[data-ending-style] {
+      opacity: 0.9999;
+    }
   }
 
 
@@ -1254,7 +1344,7 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item,
@@ -1734,12 +1824,20 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
-    font-family: var(--font-sans), "PK Key Glyph";
+    @apply bg-foreground/8 text-foreground/85 in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5.5 w-fit min-w-5.5 gap-1 rounded-sm px-1 text-xs leading-none font-normal [&_svg:not([class*='size-'])]:size-3;
+    /* A picture of a key, not text of the page: the system's own face, in every theme and beside any
+       font of a person's own. Segoe UI stands before system-ui, which is a Chinese face on a Chinese
+       Windows. */
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* On a filled button the ink is the ground: the key takes the button's own ink. */
+  .pk-button-variant-default .pk-kbd {
+    @apply bg-current/16 text-current;
   }
 
   .pk-kbd-group {
-    @apply gap-1;
+    @apply gap-0.75;
   }
 
   /* MARK: Label */
@@ -1770,7 +1868,7 @@
 
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
@@ -4408,7 +4506,14 @@
      ink, so the level is a figure and not only a colour: half the hue for the warning, whose
      yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
-    @apply font-normal tabular-nums;
+    @apply font-normal tabular-nums inline-grid text-start;
+
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
+    &::after {
+      content: "00%";
+      height: 0;
+      visibility: hidden;
+    }
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
@@ -4596,10 +4701,14 @@
     @apply justify-end gap-2;
   }
 
-  /* The shortcut key inside a decision button, quieter than the label, and dimmed like a disabled
-     control while it answers nothing. */
+  /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
+     button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-30 pointer-coarse:hidden;
+    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+
+    & > .pk-kbd {
+      @apply h-4.5 min-w-4.5 bg-current/12 text-current;
+    }
   }
 
   /* MARK: Permission rule */
@@ -5028,7 +5137,7 @@
   }
 
   [data-platform="windows"] > .pk-title-bar-control-action-close {
-    @apply hover:bg-destructive hover:text-destructive-foreground active:bg-destructive/85;
+    @apply hover:bg-destructive hover:text-destructive-foreground active:bg-destructive/90;
   }
 
   /* The last caption button sits in the window's rounded corner (8px on Windows 11): its hover
@@ -5076,7 +5185,7 @@
     }
 
     :root[data-vibrancy] & .pk-app-shell {
-      background-color: var(--sidebar-vibrant);
+      background-color: var(--sidebar-tint, var(--sidebar-vibrant));
     }
 
     :root[data-vibrancy] & .pk-app-shell-body [data-slot="sidebar-container"] {
@@ -5297,8 +5406,9 @@
     @apply bg-accent;
   }
 
+  /* No wider than the strip: the only tab of a narrow dock cuts its label and keeps its close button. */
   .pk-dock-tab {
-    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply relative flex shrink-0 items-center text-muted-foreground hover:not-has-data-active:bg-muted hover:text-foreground has-data-active:text-foreground h-7 max-w-[min(--spacing(48),100%)] rounded-md text-xs has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
   }
 
   .pk-dock-tab-trigger {
@@ -5523,6 +5633,12 @@
 
   .pk-section-action {
     @apply gap-1.5;
+  }
+
+  /* Options that wrapped take the header's whole width: they are measured again as it changes, and
+     go back to one row, beside the title, once there is the room. */
+  .pk-section-action:has(> .pk-segmented[data-wrap]) {
+    flex-basis: 100%;
   }
 
   /* MARK: TabBar */

@@ -38,7 +38,8 @@ vi.mock("../src/state/project", () => {
   };
 });
 vi.mock("../src/state/sessions", () => ({
-  useSessions: () => ({
+  useSessionRowNow: () => (row: unknown) => row,
+  useSessionList: () => ({
     sessions: fixture.empty,
     byAgent: fixture.map,
     countsByAgent: fixture.map,
@@ -56,6 +57,7 @@ vi.mock("../src/state/sessions", () => ({
     isDeleted: () => false,
     machineIds: fixture.empty,
     loading: false,
+    listFailure: null,
     remove: vi.fn(),
     replace: vi.fn(),
   }),

@@ -3,10 +3,10 @@
  *
  * The shell's own windows (the main one, and each one New Window opens) carry a preload that hands
  * the page `window.penguinWindow`: minimize, maximize or restore and close, whether the window is
- * maximized and when that changes, the platform, where the traffic lights go, the page's zoom,
- * the macOS material behind the sidebar, and whether assistive technology is in use. Nothing else
- * crosses it. The last four are newer than
- * the rest, so an older shell may lack them. A browser has no such object, and neither has a
+ * maximized and when that changes, the platform, where the traffic lights go, the page's zoom, the
+ * macOS material behind the sidebar, whether the window is in full screen, and whether assistive
+ * technology is in use. Nothing else crosses it. The last five are newer than the rest, so an older
+ * shell may lack them. A browser has no such object, and neither has a
  * window of an older desktop shell, so every reader here answers "no bridge" and the page lays out
  * exactly as it does without one.
  */
@@ -21,6 +21,10 @@ export interface WindowBridge {
   isMaximized(): boolean;
   /** Calls `listener` with the new state each time the window is maximized or restored. */
   onMaximizedChange(listener: (maximized: boolean) => void): () => void;
+  /** Whether the window is in full screen, where macOS draws no traffic lights. */
+  isFullScreen?(): boolean;
+  /** Calls `listener` with the new state each time the window goes into full screen or out of it. */
+  onFullScreenChange?(listener: (fullScreen: boolean) => void): () => void;
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
@@ -63,6 +67,15 @@ export function useWindowMaximized(bridge: WindowBridge): boolean {
     [bridge],
   );
   return useSyncExternalStore(subscribe, () => bridge.isMaximized());
+}
+
+/** Whether the window is in full screen, following every change: false in an older shell. */
+export function useWindowFullScreen(bridge: WindowBridge | null): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => bridge?.onFullScreenChange?.(onChange) ?? (() => undefined),
+    [bridge],
+  );
+  return useSyncExternalStore(subscribe, () => bridge?.isFullScreen?.() === true);
 }
 
 /**

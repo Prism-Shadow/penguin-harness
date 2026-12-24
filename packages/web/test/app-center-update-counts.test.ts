@@ -8,8 +8,7 @@
  *
  * Given an Agent behind on a plugin, one unexpected error in the Cost Center's window, nothing
  * dismissed, and a folder holding the Plugins tile:
- * - the App Center's entry says "2 waiting" at its end while the sidebar is open and 2 on its
- *   icon's corner while it is folded, never a bare dot, and its hint names both trails; the Cost
+ * - the App Center's entry says "2 waiting" at its end and its name says both trails; the Cost
  *   Center tile and the folder each carry their own trail's sentence and mark, the Plugins tile
  *   inside the folder its own, and the Models tile, with nothing waiting, neither — a tile's hint
  *   is that sentence alone, never its title again;
@@ -85,7 +84,7 @@ const deps: SidebarDeps = {
 const Column = sidebarDeps.provide(deps, Sidebar);
 const Owner = badgesModule.owner;
 
-/** One page of the app with the sidebar open and folded beside it, under the badges' one owner. */
+/** One page of the app with the sidebar beside it, under the badges' one owner. */
 function shell(page: ReactElement): ReactElement {
   return h(
     ThemeProvider,
@@ -97,32 +96,23 @@ function shell(page: ReactElement): ReactElement {
         Owner,
         null,
         h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
-        h(
-          SidebarProvider,
-          { defaultOpen: false },
-          h("aside", { "aria-label": "Folded" }, h(Column)),
-        ),
         h("main", null, page),
       ),
     ),
   );
 }
 
-const appCenterEntry = (where: "Sidebar" | "Folded") =>
-  document.querySelector<HTMLAnchorElement>(`aside[aria-label="${where}"] a[href="/apps"]`)!;
+const appCenterEntry = () =>
+  document.querySelector<HTMLAnchorElement>('aside[aria-label="Sidebar"] a[href="/apps"]')!;
 const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a card says that something waits behind it. */
 const marked = (el: Element) => el.querySelector('[data-tile-badge="update"]') !== null;
-/** Whether a folded entry's icon says that something waits; how much is in the entry's name. */
-const dotted = (el: Element) => el.querySelector("[data-corner-dot]") !== null;
 /** The count and its word at the open entry's end. */
-const words = () =>
-  appCenterEntry("Sidebar").querySelector("[data-nav-count]")?.textContent ?? null;
+const words = () => appCenterEntry().querySelector("[data-nav-count]")?.textContent ?? null;
 /** What the sidebar's entry names: its label, then what waits behind its count. */
-const entryName = (where: "Sidebar" | "Folded") =>
-  appCenterEntry(where)?.getAttribute("aria-label");
+const entryName = () => appCenterEntry()?.getAttribute("aria-label");
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
@@ -149,19 +139,12 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   const plugin = en.todo.pluginUpdates(1);
   const error = en.todo.unexpectedErrors(1);
   const both = en.todo.joined([plugin, error]);
-  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${both}`, 60);
+  await waitFor(() => entryName() === `${en.appCenter.title} · ${both}`, 60);
 
-  // The entry, open and folded: one count, both trails named.
-  expect(appCenterEntry("Sidebar").getAttribute("aria-label")).toBe(
-    `${en.appCenter.title} · ${both}`,
-  );
+  // The entry: one count, both trails named.
+  expect(appCenterEntry().getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
   expect(words()).toBe(en.todo.countWaiting(2));
-  expect(dotted(appCenterEntry("Folded"))).toBe(true);
-  expect(await hint(appCenterEntry("Folded"))).toBe(`${en.appCenter.title} · ${both}`);
   expect(document.querySelector("aside [data-update-dot]")).toBeNull();
-  expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(
-    `${en.appCenter.title} · ${both}`,
-  );
 
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
@@ -190,12 +173,9 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   expect(whereIs(router)).toBe("/usage");
   await waitFor(() => hasButton(en.todo.markRead), 40);
   await click(button(en.todo.markRead));
-  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${plugin}`, 40);
-  expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(
-    `${en.appCenter.title} · ${plugin}`,
-  );
+  await waitFor(() => entryName() === `${en.appCenter.title} · ${plugin}`, 40);
   expect(words()).toBe(en.todo.countUpdates(1));
-  await click(appCenterEntry("Sidebar"));
+  await click(appCenterEntry());
   await waitFor(() => tile(USAGE) !== null, 40);
   expect(await hint(tile(USAGE))).toBeNull();
   expect(tile(USAGE).getAttribute("aria-label")).toBe(costCenter);

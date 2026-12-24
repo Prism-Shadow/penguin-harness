@@ -27,12 +27,8 @@ import { SettingsCard, SettingsRow, SettingsSwitchRow } from "./settings-kit";
 /** The host command that installs the `penguin` command. */
 const INSTALL_CLI = "install-cli";
 
-export function DevicePage() {
-  const { user } = useAuth();
-  const { locale } = useLocale();
-  const isAdmin = user?.isAdmin === true;
+export function TrayIconRow() {
   const [trayIcon, setTrayIcon] = useState(true);
-  const [cli, setCli] = useState<HostCommandOffer | null>(null);
   useEffect(() => {
     let live = true;
     void api.getDesktopTray().then(
@@ -41,54 +37,79 @@ export function DevicePage() {
       },
       () => {},
     );
-    if (isAdmin) {
-      void api.getHostCommands().then(
-        (res) => {
-          if (live) setCli(res.offers?.find((o) => o.command === INSTALL_CLI) ?? null);
-        },
-        () => {},
-      );
-    }
     return () => {
       live = false;
     };
-  }, [isAdmin]);
+  }, []);
   const tray = useInstantSetting(trayIcon, async (next: boolean) => {
     await api.setDesktopTray({ showTrayIcon: next });
     setTrayIcon(next);
   });
+  return (
+    <SettingsSwitchRow
+      anchor="tray-icon"
+      icon={DockIcon}
+      label={S.settings.trayIcon}
+      description={S.settings.trayIconInfo}
+      checked={tray.value}
+      onChange={(next) => void tray.set(next)}
+      disabled={tray.busy}
+    />
+  );
+}
 
+/** The shell's offer to install the `penguin` command; null for a member and until it is made. */
+export function useCliOffer(): HostCommandOffer | null {
+  const isAdmin = useAuth().user?.isAdmin === true;
+  const [cli, setCli] = useState<HostCommandOffer | null>(null);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let live = true;
+    void api.getHostCommands().then(
+      (res) => {
+        if (live) setCli(res.offers?.find((o) => o.command === INSTALL_CLI) ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [isAdmin]);
+  return cli;
+}
+
+export function CliRow({ offer }: { offer: HostCommandOffer }) {
+  const { locale } = useLocale();
+  return (
+    <SettingsRow
+      anchor="cli"
+      icon={TerminalIcon}
+      label={S.settingsPage.cli}
+      description={S.settingsPage.hints.cli}
+    >
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() =>
+          void api.runHostCommand(offer.command).catch((err: unknown) => toastApiError(err))
+        }
+      >
+        {locale === "zh" ? offer.labelZh : offer.label}
+      </Button>
+    </SettingsRow>
+  );
+}
+
+export function DevicePage() {
+  const cli = useCliOffer();
   return (
     <>
       <SettingsCard title={S.settingsPage.desktopCard} footnote={S.settingsPage.closeToTrayNote}>
-        <SettingsSwitchRow
-          anchor="tray-icon"
-          icon={DockIcon}
-          label={S.settings.trayIcon}
-          description={S.settings.trayIconInfo}
-          checked={tray.value}
-          onChange={(next) => void tray.set(next)}
-          disabled={tray.busy}
-        />
+        <TrayIconRow />
       </SettingsCard>
       {cli !== null && (
         <SettingsCard title={S.settingsPage.cli}>
-          <SettingsRow
-            anchor="cli"
-            icon={TerminalIcon}
-            label={S.settingsPage.cli}
-            description={S.settingsPage.hints.cli}
-          >
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void api.runHostCommand(cli.command).catch((err: unknown) => toastApiError(err))
-              }
-            >
-              {locale === "zh" ? cli.labelZh : cli.label}
-            </Button>
-          </SettingsRow>
+          <CliRow offer={cli} />
         </SettingsCard>
       )}
     </>

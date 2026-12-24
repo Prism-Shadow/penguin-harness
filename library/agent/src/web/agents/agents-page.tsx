@@ -141,6 +141,7 @@ import {
   followAgentDeletion,
   toastApiError,
   failureNode,
+  ListFailedAlert,
   MENU_KEY,
   ThingMenu,
   ThingMenuButton,
@@ -290,7 +291,8 @@ export function AgentsPage() {
   useDocumentTitle(S.nav.agents);
   const { locale } = useLocale();
   const { user } = useAuth();
-  const { currentProject, agents, agentsLoading, reloadAgents, setCurrentAgentId } = useProject();
+  const { currentProject, agents, agentsLoading, agentsFailure, reloadAgents, setCurrentAgentId } =
+    useProject();
   const avatarSrc = useAgentAvatarSrc();
   /** The system apps the viewer sees: the system Agent's card counts them. */
   const systemAppCount = useSystemApps().length;
@@ -1052,6 +1054,17 @@ export function AgentsPage() {
         )}
       </div>
 
+      {/* This server's Agents aren't known: said over whatever a machine's are. */}
+      {agentsFailure !== null && (
+        <ListFailedAlert
+          failure={{
+            of: "agents",
+            cause: agentsFailure.cause,
+            retry: () => reloadAgents().catch(() => undefined),
+          }}
+        />
+      )}
+
       {agentsLoading ? (
         /* The list's own shape while it is read: rows of an avatar and three lines. */
         <Loading className="gap-0 overflow-hidden rounded-xl border">
@@ -1067,7 +1080,7 @@ export function AgentsPage() {
             </div>
           ))}
         </Loading>
-      ) : shownAgents.length === 0 ? (
+      ) : shownAgents.length === 0 && agentsFailure !== null ? null : shownAgents.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyTitle>{query.trim() === "" ? S.common.none : S.agent.searchEmpty}</EmptyTitle>

@@ -12,7 +12,8 @@
  *
  * The rows are kit `Field`s, each a `Checkbox` and its label, inside their own capped, bordered
  * box that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
- * where they are. A row is one line: an id too long for it is cut, and shows whole on hover.
+ * where they are. A row is one line, its maker's mark before the id: an id too long for it is cut
+ * in the middle, and shows whole on hover.
  */
 import { useId, useState } from "react";
 import {
@@ -23,8 +24,10 @@ import {
   FieldLegend,
   FieldSet,
   SearchInput,
+  Truncate,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
+import { ModelMark } from "../brand-mark";
 
 /** From this many listed models on, a filter box stands above the rows. */
 const FILTER_FROM = 11;
@@ -65,7 +68,8 @@ export function ImportPickList({
   };
 
   return (
-    <FieldSet className="gap-3">
+    // A fieldset is as wide as its longest row unless told otherwise.
+    <FieldSet className="min-w-0 gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <FieldLegend variant="label" className="mb-0 flex items-baseline gap-2">
           {S.models.groupImportPickTitle}
@@ -115,16 +119,18 @@ export function ImportPickList({
             >
               <Checkbox
                 id={`${rowId}-${i}`}
+                // The cut text is two boxes, which a screen reader would join with a space.
+                aria-label={id}
                 checked={picked.has(id)}
                 disabled={disabled}
                 onCheckedChange={(on) => setOne(id, on)}
               />
-              <FieldLabel
-                htmlFor={`${rowId}-${i}`}
-                title={id}
-                className="min-w-0 font-mono font-normal"
-              >
-                <span className="truncate">{id}</span>
+              <FieldLabel htmlFor={`${rowId}-${i}`} className="min-w-0 font-mono font-normal">
+                <ModelMark provider="" modelId={id} name={id} />
+                {/* Room for a version and a size before "-instruct": "3.1-8b-instruct". */}
+                <Truncate position="middle" tail={18} className="flex-1">
+                  {id}
+                </Truncate>
               </FieldLabel>
             </Field>
           ))}

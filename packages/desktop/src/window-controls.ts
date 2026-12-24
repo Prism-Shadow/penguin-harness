@@ -11,25 +11,34 @@
  */
 import type { WindowControlAction } from "./title-bar.js";
 
-/** The channels, one per control, plus the maximized state's question and its change. */
+/** The channels, one per control, plus two states, maximized and full screen: question and change. */
 export const WINDOW_CONTROL_CHANNEL = {
   minimize: "penguin-window:minimize",
   toggleMaximize: "penguin-window:toggle-maximize",
   close: "penguin-window:close",
   isMaximized: "penguin-window:is-maximized",
   maximizedChanged: "penguin-window:maximized-changed",
-} as const satisfies Record<WindowControlAction | "isMaximized" | "maximizedChanged", string>;
+  isFullScreen: "penguin-window:is-full-screen",
+  fullScreenChanged: "penguin-window:full-screen-changed",
+} as const satisfies Record<
+  WindowControlAction | "isMaximized" | "maximizedChanged" | "isFullScreen" | "fullScreenChanged",
+  string
+>;
 
 /** The part of a BrowserWindow the bridge drives. */
 export interface ControlledWindow {
   readonly webContents: { send(channel: string, ...args: unknown[]): void };
   isDestroyed(): boolean;
   isMaximized(): boolean;
+  isFullScreen(): boolean;
   minimize(): void;
   maximize(): void;
   unmaximize(): void;
   close(): void;
-  on(event: "maximize" | "unmaximize", listener: () => void): unknown;
+  on(
+    event: "maximize" | "unmaximize" | "enter-full-screen" | "leave-full-screen",
+    listener: () => void,
+  ): unknown;
 }
 
 /** An IPC message's event, as far as the bridge reads it. */
@@ -87,14 +96,23 @@ export function installWindowControls(
     WINDOW_CONTROL_CHANNEL.isMaximized,
     (event) => ownWindow(event)?.isMaximized() ?? false,
   );
+  ipc.handle(
+    WINDOW_CONTROL_CHANNEL.isFullScreen,
+    (event) => ownWindow(event)?.isFullScreen() ?? false,
+  );
 }
 
-/** Tells the window's page each time it is maximized or restored, so its button can follow. */
-export function reportMaximized(target: ControlledWindow): void {
-  const report = (maximized: boolean) => () => {
-    if (!target.isDestroyed())
-      target.webContents.send(WINDOW_CONTROL_CHANNEL.maximizedChanged, maximized);
+/**
+ * Tells the window's page each time it is maximized or restored, so its button can follow, and
+ * each time it goes into full screen or out of it, where macOS takes the traffic lights away.
+ */
+export function reportWindowState(target: ControlledWindow): void {
+  const report = (channel: string, state: boolean) => () => {
+    if (!target.isDestroyed()) target.webContents.send(channel, state);
   };
-  target.on("maximize", report(true));
-  target.on("unmaximize", report(false));
+  const { maximizedChanged, fullScreenChanged } = WINDOW_CONTROL_CHANNEL;
+  target.on("maximize", report(maximizedChanged, true));
+  target.on("unmaximize", report(maximizedChanged, false));
+  target.on("enter-full-screen", report(fullScreenChanged, true));
+  target.on("leave-full-screen", report(fullScreenChanged, false));
 }

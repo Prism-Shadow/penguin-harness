@@ -463,7 +463,7 @@ A row below the content, such as for a Show More button.
 const lines = useHighlightedCode(code, language)
 ```
 
-Returns one React node per line, as plain text until highlighting finishes.
+Returns one React node per line, as plain text until highlighting finishes. When code is added at the end, the lines already highlighted keep their colors.
 
 | Argument   | Type     | Description                                                  |
 | ---------- | -------- | ------------------------------------------------------------ |

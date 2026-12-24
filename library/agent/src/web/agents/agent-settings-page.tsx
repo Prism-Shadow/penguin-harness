@@ -30,7 +30,15 @@
  * the Overview tab's first field changes it (agent-avatar-field.tsx), saved on its own the moment
  * a crop is confirmed rather than with the tab's Save.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type {
@@ -111,6 +119,7 @@ import {
   scopedValue,
   type Scoped,
   useLeaveOnProjectSwitch,
+  NoProjectState,
   useProject,
   useMachines,
   AgentLocationContext,
@@ -216,7 +225,7 @@ export function AgentSettingsPage() {
   const params = useParams<{ agentId: string }>();
   const agentId = params.agentId ?? "";
   useDocumentTitle(S.agent.settings);
-  const { currentProject, reloadAgents: reloadHere } = useProject();
+  const { currentProject, noProjects, agents, reloadAgents: reloadHere } = useProject();
   const projectId = currentProject?.projectId ?? null;
   // The route's Agent is one of the Project the page was opened in: a Project switch leaves for
   // the new Project's Agents, where every tab would otherwise answer "This agent no longer exists."
@@ -239,8 +248,10 @@ export function AgentSettingsPage() {
   const pageScope = scopeKey(projectId, agentId, machineId);
   const [dataRead, setDataRead] = useState<Scoped<AgentConfigResponse> | null>(null);
   const data = scopedValue(dataRead, pageScope);
+  /** What this server's list says of the Agent, for the header and the tabs until the config is read. */
+  const listed = machineId === null ? agents.find((a) => a.agentId === agentId) : undefined;
   /** The system Agent has only its read-only overview and its system apps (system-agent-settings.tsx). */
-  const system = data?.config.system === true;
+  const system = (data?.config ?? listed)?.system === true;
   const tabs = system ? TABS.filter((t) => t.key === "overview" || t.key === "plugins") : TABS;
   const tab: TabKey = resolveTabKey(searchParams.get("tab"), tabs, "overview", SUBPAGE_TABS);
   const machines = useMachines();
@@ -303,7 +314,7 @@ export function AgentSettingsPage() {
   const [missing, setMissing] = useState(false);
 
   const load = useCallback(
-    (opts?: { keepStale?: boolean }) => {
+    async (opts?: { keepStale?: boolean; keepError?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
       if (!projectId || !agentId || scope === null || !reachable) return;
       // keepStale refreshes in place: dropping data would skeleton the page, unmount the tab
@@ -312,8 +323,9 @@ export function AgentSettingsPage() {
       // answer is tagged with the Agent it was asked about, so a late one for the Agent just
       // left is never read as this one's.
       if (!opts?.keepStale) setDataRead(null);
-      setErrorRead(null);
-      api
+      // keepError: Retry stands beside the message until the answer is there.
+      if (!opts?.keepError) setErrorRead(null);
+      await api
         .getAgentConfig(projectId, agentId, machineId)
         .then((res) => setDataRead(scoped(scope, res)))
         .catch((e: unknown) => {
@@ -327,19 +339,38 @@ export function AgentSettingsPage() {
   );
 
   useEffect(() => {
-    if (!switchedAway) load();
+    if (!switchedAway) void load();
   }, [load, switchedAway]);
 
+  const [asking, setAsking] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  const retry = async () => {
+    retried.current = true;
+    setAsking(true);
+    // The same answer may come back within a frame or two: it is seen to have been asked for.
+    await Promise.all([load({ keepError: true }), new Promise((done) => setTimeout(done, 400))]);
+    setAsking(false);
+  };
+  // Retry goes as the answer comes, the Agent or that there is none: the focus it leaves on nothing
+  // goes to the page's header.
+  useLayoutEffect(() => {
+    if (data === null && !missing) return;
+    if (retried.current && document.activeElement === document.body)
+      top.current?.focus({ preventScroll: true });
+    retried.current = false;
+  }, [data, missing]);
+
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
-  const refreshConfig = useCallback(() => load({ keepStale: true }), [load]);
+  const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
 
   /** A replace from file landed (the dialog said so): it overwrote the entire Agent State, so every tab's data needs a refresh. */
-  const onImported = useCallback(() => load(), [load]);
+  const onImported = useCallback(() => void load(), [load]);
 
   /** Config reset succeeded: the whole system_config.yaml was replaced, so reload every tab's data (and the list's tool counts). */
   const onConfigReset = useCallback(() => {
     toastSuccess(S.agent.resetConfigDone);
-    load();
+    void load();
     void reloadAgents();
   }, [load, reloadAgents]);
 
@@ -350,7 +381,7 @@ export function AgentSettingsPage() {
    * the merge report.
    */
   const onKernelUpdated = useCallback(() => {
-    load({ keepStale: true });
+    void load({ keepStale: true });
     void reloadAgents();
   }, [load, reloadAgents]);
 
@@ -397,7 +428,8 @@ export function AgentSettingsPage() {
 
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
   // the navigation above takes the page to the Agents list.
-  if (!projectId || switchedAway) return null;
+  if (switchedAway) return null;
+  if (noProjects) return <NoProjectState />;
   const back = (
     <Button
       variant="ghost"
@@ -416,151 +448,173 @@ export function AgentSettingsPage() {
       {machineLabel !== null && ` ${S.chat.machineTag(machineLabel)}`}
     </PageHeaderDescription>
   );
-  // A machine that cannot be asked: say why, under the page's own header, rather than show a
-  // copy of the Agent that may no longer be what that machine holds.
-  if (link !== null && link !== "connected" && link !== "unknown") {
-    return (
-      <PageColumn width="sm">
-        <div className="flex flex-col gap-2">
-          {back}
-          <PageHeader>
-            <PageHeaderContent>
-              <PageHeaderTitle>{agentId}</PageHeaderTitle>
-              {idLine}
-            </PageHeaderContent>
-          </PageHeader>
-        </div>
-        <p className="text-sm text-muted-foreground">{remoteAgentsEmpty(link, null)}</p>
-      </PageColumn>
-    );
-  }
-  if (error && !data) {
-    // The page cannot show without the Agent: say so in the page's frame, with the way back.
-    return (
-      <PageColumn width="sm">
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BotOffIcon aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
-            <EmptyDescription className="text-foreground">{error}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={() => navigate("/agents")}>
-              <ArrowLeftIcon aria-hidden />
-              {S.agent.backToList}
-            </Button>
-          </EmptyContent>
-        </Empty>
-      </PageColumn>
-    );
-  }
-  if (!data) {
-    // The page's own frame around the wait, so the header and the tabs land where it stood.
-    return (
-      <PageColumn width="sm">
-        <Loading>
-          <Skeleton className="h-6 w-64 max-w-full" />
-          <Skeleton className="h-32 w-full" />
-        </Loading>
-      </PageColumn>
-    );
-  }
-
-  return (
+  // One frame, whatever stands in it: a header that was made anew as the config came would lose the
+  // focus, and one that came only then would push the page down.
+  const frame = (title: ReactNode, content: ReactNode) => (
     <PageColumn width="sm" className="no-scrollbar">
-      <div className="flex flex-col gap-2">
+      <div ref={top} tabIndex={-1} className="flex flex-col gap-2 outline-none">
         {back}
         <PageHeader>
           <PageHeaderMedia>
             <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
           </PageHeaderMedia>
           <PageHeaderContent>
-            <PageHeaderTitle>
-              {system ? S.agent.systemName : (data.config.name ?? agentId)}
-            </PageHeaderTitle>
+            <PageHeaderTitle>{title}</PageHeaderTitle>
             {idLine}
           </PageHeaderContent>
         </PageHeader>
       </div>
+      {content}
+    </PageColumn>
+  );
+  const facts = data?.config ?? listed;
+  /** Neither the list nor the config is read: its name and its tabs (the system Agent has few) are not known. */
+  const unknown = facts === undefined;
+  const name = unknown ? S.agent.settings : system ? S.agent.systemName : (facts.name ?? agentId);
+  /** The title's place, without a word, while something can still say the name. */
+  const unnamed = (
+    <>
+      <span className="sr-only">{S.common.loading}</span>
+      <Skeleton aria-hidden className="w-32">
+        A
+      </Skeleton>
+    </>
+  );
+  // A machine that cannot be asked: say why, under the page's own header, rather than show a
+  // copy of the Agent that may no longer be what that machine holds.
+  if (link !== null && link !== "connected" && link !== "unknown") {
+    return frame(
+      name,
+      <p className="text-sm text-muted-foreground">{remoteAgentsEmpty(link, null)}</p>,
+    );
+  }
+  if (error && !data) {
+    // The page cannot show without the Agent: say so in the page's frame, whose way back stays.
+    return frame(
+      name,
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BotOffIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
+          <EmptyDescription className="text-foreground">{error}</EmptyDescription>
+        </EmptyHeader>
+        {!missing && (
+          <EmptyContent>
+            <Button
+              variant="outline"
+              disabled={asking}
+              focusableWhenDisabled
+              onClick={() => void retry()}
+            >
+              {/* The spinner stands over the word, so the button keeps its width. */}
+              <span className={asking ? "opacity-0" : undefined}>{S.common.retry}</span>
+              {asking && <Spinner className="absolute" />}
+            </Button>
+          </EmptyContent>
+        )}
+      </Empty>,
+    );
+  }
+
+  return frame(
+    unknown ? unnamed : name,
+    <>
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
           from the Agents list has to cross the tab strip to reach it: the Overview tab says there
           is an update, and which in its name for screen readers. */}
       <div className="flex flex-col gap-4">
-        <Tabs
-          value={tab}
-          onValueChange={(next) => {
-            if (next !== tab) switchTab(next as TabKey);
-          }}
-        >
-          <TabsList variant="line" overflow="menu" className="w-full justify-start">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.key} value={t.key}>
-                {t.label}
-                {t.key === "overview" && data.config.kernelOutdated && !system && (
-                  <>
-                    <Badge aria-hidden variant="secondary">
-                      {S.todo.countUpdates(1)}
-                    </Badge>
-                    <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
-                  </>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <AgentLocationContext.Provider value={machineId}>
-          <div>
-            {tab === "overview" && system && <SystemAgentOverview data={data} />}
-            {tab === "overview" && !system && (
-              <OverviewTab
-                data={data}
-                agentId={agentId}
-                picture={picture}
-                onAvatarChanged={avatarChanged}
-                onSave={save}
-                onImported={onImported}
-                onConfigReset={onConfigReset}
-                onKernelUpdated={onKernelUpdated}
-              />
-            )}
-            {tab === "prompt" && <PromptTab data={data} onSave={save} />}
-            {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
-            {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
-            {tab === "tools" && (
-              <div className="flex flex-col gap-10">
-                <ToolsTab data={data} onSave={save} />
-                {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
+        {unknown ? (
+          <Skeleton className="w-full">
+            <Tabs value="">
+              <TabsList variant="line" className="w-full justify-start">
+                <TabsTrigger value="any">{S.agent.settings}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </Skeleton>
+        ) : (
+          <Tabs
+            value={tab}
+            onValueChange={(next) => {
+              if (next !== tab) switchTab(next as TabKey);
+            }}
+          >
+            <TabsList variant="line" overflow="menu" className="w-full justify-start">
+              {tabs.map((t) => (
+                <TabsTrigger key={t.key} value={t.key}>
+                  {t.label}
+                  {t.key === "overview" && facts.kernelOutdated && !system && (
+                    <>
+                      <Badge aria-hidden variant="secondary">
+                        {S.todo.countUpdates(1)}
+                      </Badge>
+                      <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
+                    </>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+        {!data || !projectId ? (
+          <Loading>
+            <Skeleton className="h-6 w-64 max-w-full" />
+            <Skeleton className="h-32 w-full" />
+          </Loading>
+        ) : (
+          <AgentLocationContext.Provider value={machineId}>
+            <div>
+              {tab === "overview" && system && <SystemAgentOverview data={data} />}
+              {tab === "overview" && !system && (
+                <OverviewTab
+                  data={data}
+                  agentId={agentId}
+                  picture={picture}
+                  onAvatarChanged={avatarChanged}
+                  onSave={save}
+                  onImported={onImported}
+                  onConfigReset={onConfigReset}
+                  onKernelUpdated={onKernelUpdated}
+                />
+              )}
+              {tab === "prompt" && <PromptTab data={data} onSave={save} />}
+              {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
+              {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
+              {tab === "tools" && (
+                <div className="flex flex-col gap-10">
+                  <ToolsTab data={data} onSave={save} />
+                  {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
                     builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
-                <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
-              </div>
-            )}
-            {tab === "plugins" && (
-              <PluginsTab
-                key={`${projectId}:${machineId ?? ""}:${agentId}`}
-                agentId={agentId}
-                system={system}
-                subPage={system && subPage === "hooks" ? "plugins" : subPage}
-                onSubPage={switchTab}
-                onConfigChanged={refreshConfig}
-              />
-            )}
-            {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
-            {tab === "schedules" && (
-              <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
-            )}
-            {tab === "api" && (
-              <ApiTab
-                projectId={projectId}
-                agentId={agentId}
-                isOwner={currentProject?.role === "owner"}
-              />
-            )}
-          </div>
-        </AgentLocationContext.Provider>
+                  <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+                </div>
+              )}
+              {tab === "plugins" && (
+                <PluginsTab
+                  key={`${projectId}:${machineId ?? ""}:${agentId}`}
+                  agentId={agentId}
+                  system={system}
+                  subPage={system && subPage === "hooks" ? "plugins" : subPage}
+                  onSubPage={switchTab}
+                  onConfigChanged={refreshConfig}
+                />
+              )}
+              {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
+              {tab === "schedules" && (
+                <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
+              )}
+              {tab === "api" && (
+                <ApiTab
+                  projectId={projectId}
+                  agentId={agentId}
+                  isOwner={currentProject?.role === "owner"}
+                />
+              )}
+            </div>
+          </AgentLocationContext.Provider>
+        )}
       </div>
-    </PageColumn>
+    </>,
   );
 }
 

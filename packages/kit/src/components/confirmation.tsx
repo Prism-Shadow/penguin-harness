@@ -8,7 +8,7 @@ import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
-import { Kbd } from "./kbd"
+import { Kbd, KbdGroup } from "./kbd"
 import { useKitStrings } from "./kit-provider"
 import { RadioGroup, RadioGroupItem } from "./radio-group"
 import type { ToolState } from "./tool"
@@ -365,14 +365,15 @@ function ConfirmationAction({
    */
   decision?: "allow" | "deny"
   /**
-   * The keys with which the app answers this from anywhere, as it writes them ("⌃⌘Y"), shown in
-   * place of Y or N while the confirmation's `shortcutsLive`. The app binds them.
+   * The keys with which the app answers this from anywhere, one by one as it writes them
+   * (`["⌃", "⌘", "Y"]`), shown in place of Y or N while the confirmation's `shortcutsLive`. The app
+   * binds them.
    */
-  shortcut?: string | null
+  shortcut?: readonly string[] | null
 }) {
   const { busy, run, keysLive, shortcutsLive } = useConfirmation()
   const letter = decision === "allow" ? "Y" : decision === "deny" ? "N" : undefined
-  const key = shortcut ?? (keysLive ? letter : undefined)
+  const keys = shortcut ?? (keysLive && letter ? [letter] : [])
   return (
     <Button
       data-slot="confirmation-action"
@@ -386,15 +387,17 @@ function ConfirmationAction({
       {...props}
     >
       {children}
-      {key && (
-        <Kbd
+      {keys.length > 0 && (
+        <KbdGroup
           aria-hidden="true"
           data-slot="confirmation-action-key"
           data-idle={(shortcut && !shortcutsLive) || undefined}
           className="pk-confirmation-action-key"
         >
-          {key}
-        </Kbd>
+          {keys.map((key) => (
+            <Kbd key={key}>{key}</Kbd>
+          ))}
+        </KbdGroup>
       )}
     </Button>
   )
@@ -573,9 +576,9 @@ function ConfirmationQueueNext({
       {...props}
     >
       {children ?? fill(t.approvalsWaiting, { count: lastCount.current })}
-      <Kbd aria-hidden="true" className="pk-confirmation-action-key">
-        J
-      </Kbd>
+      <KbdGroup aria-hidden="true" className="pk-confirmation-action-key">
+        <Kbd>J</Kbd>
+      </KbdGroup>
     </Button>
   )
 }

@@ -40,6 +40,7 @@ import {
   topsOf,
   type Gap,
 } from "./reply-rooms";
+import { scrollToFraction } from "./stream-follow";
 import { transcriptViewport } from "./transcript-rows";
 
 type LeftOut = NonNullable<MarkdownOptions["leftOut"]>;
@@ -84,6 +85,8 @@ const READS = ["copy", "cut", "dragstart", "contextmenu"] as const;
 export const REPLY_READ = "penguin:reply-read";
 /** The marks of Markdown that are not in the text once it is drawn, a link's address among them. */
 const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
+/** How often it is asked whether the menu that holds the view has closed. */
+const HELD_MS = 250;
 /** How long after its last move the view is at rest. */
 const REST_FRAMES_MS = 50;
 /** How long a finished reply waits before the rest of it is drawn unasked. */
@@ -299,8 +302,9 @@ export function useReplyParts({
       if (!scroller || isAtTop || !after?.isConnected || was === undefined) return;
       if (was >= scroller.getBoundingClientRect().bottom) return;
       const off = after.getBoundingClientRect().top - was;
-      if (Math.abs(off) < 1) return;
-      scroller.scrollTop += off;
+      if (Math.abs(off) < 1 / 32) return;
+      const content = scroller.firstElementChild as HTMLElement;
+      scrollToFraction(scroller, content, Math.max(0, scroller.scrollTop + off));
       following?.placed();
     },
     [host, following],
@@ -429,6 +433,7 @@ export function useReplyParts({
     if (!partly || !scroller) return;
     let frame = 0;
     let top = scroller.scrollTop;
+    let later: ReturnType<typeof setTimeout> | undefined;
     let rushed = -Infinity;
     let moved = -Infinity;
     /** Home was pressed: rooms that turn out taller on the way must not end it short of the top. */
@@ -438,7 +443,11 @@ export function useReplyParts({
     };
     const step = (now: number) => {
       frame = 0;
-      if (following?.isHeld() === true) return look();
+      if (following?.isHeld() === true) {
+        clearTimeout(later);
+        later = setTimeout(look, HELD_MS);
+        return;
+      }
       if (isAnchorOld.current && now - moved > REST_FRAMES_MS) {
         isAnchorOld.current = false;
         chooseAnchorAgain(scroller);
@@ -521,6 +530,7 @@ export function useReplyParts({
       for (const type of READS) window.removeEventListener(type, onRead, true);
       reply?.removeEventListener(REPLY_READ, drawAll);
       cancelAnimationFrame(frame);
+      clearTimeout(later);
     };
   }, [partly, host, following, draw, drawAll, isWaited]);
 

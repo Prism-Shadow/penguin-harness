@@ -10,7 +10,7 @@ description: Manage your profile, preferences, archived chats, storage and passw
 
 ## Open Settings
 
-1. At the bottom of the sidebar, select your user row, or your avatar when the sidebar is collapsed. The account menu opens.
+1. At the bottom of the sidebar, select your user row; if the sidebar is hidden, show it with its button in the top bar first. The account menu opens.
 2. Select **Settings**.
 
 ## How the dialog is organized
@@ -55,9 +55,9 @@ The **Profile** page holds your **Avatar** and **Nickname**. It is personal and 
 
 The page has no footer. Every control writes when it is used, and the button that writes a value stands next to that value.
 
-Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
+Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row and at the head of the account menu they open.
 
-Once set, your avatar and nickname replace that pair in all three places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
+Once set, your avatar and nickname replace that pair in both places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
 
 ### Change your avatar
 
@@ -222,7 +222,7 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 **Manage chats** › **Review** lists the chats of your Projects by size or by last activity. Filter by agent, by **Archived** or **Not archived**, and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
 
-**Clean up old chats** opens the same list with archived chats last active more than 30 days ago, all selected. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
+**Clean up old chats** opens the same list with the chats last active more than 30 days ago, archived or not. Nothing is ticked to begin with: tick the chats to delete, or select **Select all … listed** above the list, which leaves out running chats and the ones pinned in your sidebar. The button at the bottom names how many go and how much space they free, and a confirmation follows; for more than ten chats you type their number first. While more than ten are deleted, the dialog counts them and has a **Stop** button: what is deleted by then is gone, and the rest stays, still ticked. Deleting also goes on when you leave the page, and a message says at the end how many went and how many stayed. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
 
 ## Account
 

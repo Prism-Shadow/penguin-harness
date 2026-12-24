@@ -29,7 +29,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   benchmarksDir,
   requestBegin,
@@ -606,6 +606,59 @@ describe("the Storage page", () => {
     expect(await exists(path.join(scratchpad(), big))).toBe(false);
     expect(await exists(traceOf(small))).toBe(true);
     t.deps.manager.abortTask(running);
+  });
+
+  it("keeps a chosen Session that was used since the list was read, or is in use, and names it", async () => {
+    const client = await admin();
+    const old = await seed({ daysAgo: 40, prompt: "old" });
+    const again = await seed({ daysAgo: 40, prompt: "used again" });
+    const busy = await seed({ daysAgo: 40, prompt: "busy" });
+    const { sessions, asOf } = await list(client, "?olderThanDays=30");
+    expect(sessions.map((s) => s.sessionId).sort()).toEqual([old, again, busy].sort());
+    t.deps.sessionsRepo.touchLastActive(again, new Date(Date.parse(asOf) + 1000).toISOString());
+    await startRunning(busy);
+
+    const res = await client.post("/api/me/archived-sessions/delete", {
+      sessionIds: [old, again, busy],
+      until: asOf,
+    });
+    const answer = (await res.json()) as { done: number; missing: string[]; kept: string[] };
+    expect(answer).toMatchObject({ done: 1, missing: [] });
+    expect(answer.kept.sort()).toEqual([again, busy].sort());
+    expect(t.deps.sessionsRepo.findById(old)).toBeNull();
+    expect(t.deps.sessionsRepo.findById(again)).not.toBeNull();
+    expect(t.deps.manager.statusOf(busy)).not.toBe("idle");
+    expect(
+      (await client.post("/api/me/archived-sessions/delete", { sessionIds: [old], until: "soon" }))
+        .status,
+    ).toBe(400);
+    t.deps.manager.abortTask(busy);
+  });
+
+  it("deletes the rest when one chosen Session cannot be deleted, and names that one", async () => {
+    const client = await admin();
+    const [first, stuck, last] = [
+      await seed({ daysAgo: 40, prompt: "first" }),
+      await seed({ daysAgo: 40, prompt: "stuck" }),
+      await seed({ daysAgo: 40, prompt: "last" }),
+    ];
+    const { asOf } = await list(client);
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      if (id === stuck) throw new Error("the row would not go");
+      deleteById(id);
+    });
+    const sessionIds = [first, stuck, last];
+    const answer = await json(
+      client.post("/api/me/archived-sessions/delete", { sessionIds, until: asOf }),
+    );
+    expect(answer).toMatchObject({ done: 2, missing: [], failed: [stuck] });
+    expect(sessionIds.map((id) => sessionsRepo.findById(id) !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {

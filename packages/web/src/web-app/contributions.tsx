@@ -1,6 +1,13 @@
 import { PagesContext, type WebAppPagesValue } from "../lib/web-app-pages";
 
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import type { ContributionsResponse, RendererRef } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
@@ -303,7 +310,11 @@ export function WebAppPagesProvider({ children }: { children: ReactNode }) {
   // them (lib/module-gate.ts); until the server first answers, the list this browser last saw
   // for this viewer stands in, so a plugin's web half does not pop in after every load.
   // Signed out or in safe mode, every gate is shut.
-  useEffect(() => setRunningServerModules(runningModulesFor(userId, answer)), [userId, answer]);
+  // Before the first paint: what a gate opens is on the page from its first frame.
+  useLayoutEffect(
+    () => setRunningServerModules(runningModulesFor(userId, answer)),
+    [userId, answer],
+  );
   return (
     <RuntimeLayersContext.Provider value={runtimePlugins.layers}>
       <PagesContext.Provider value={value}>{children}</PagesContext.Provider>

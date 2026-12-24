@@ -148,7 +148,7 @@ export function ShellSpecimen() {
         <span className="gf-shell-row">{agents}</span>
         <span className="gf-shell-row">{models}</span>
       </div>
-      <div data-slot="main" className="gf-shell-main">
+      <div data-slot="main" data-shell-main="" className="gf-shell-main">
         <strong className="gf-shell-title">{specimen.heading}</strong>
         <p className="gf-shell-text">{specimen.ui}</p>
       </div>

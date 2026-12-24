@@ -370,6 +370,7 @@ export function TranscriptRows({
   hasPendingAnchorRestore,
   restoreEpoch,
   preparePrependAnchor,
+  filledAbove,
   evenOutRef,
 }: {
   blocks: readonly TranscriptRow[];
@@ -382,7 +383,10 @@ export function TranscriptRows({
   initialAnchorOffsetPx: number;
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
+  /** Before rows are asked for above the reader: from here on their line is held. */
   preparePrependAnchor: () => void;
+  /** The last of them are mounted. */
+  filledAbove: () => void;
   /** Takes the function that puts the text back on the pixels it was drawn on. */
   evenOutRef: RefObject<(() => void) | null>;
 }) {
@@ -498,6 +502,11 @@ export function TranscriptRows({
       cancelled = true;
     };
   }, [filling, listFirst, listLength, isFollowing, preparePrependAnchor]);
+
+  const above = filling && range.start > 0;
+  useLayoutEffect(() => {
+    if (!above) filledAbove();
+  }, [above, filledAbove]);
 
   // Outline jump mounts the remaining rows immediately so the target anchor exists.
   useEffect(() => {

@@ -149,7 +149,7 @@ test("the words go on in the message box after a window or list opened with the 
   const ways = [
     [workspace, escape],
     [workspace, () => popup.getByRole("button", { name: "Cancel" }).click()],
-    [sidebar(page).getByRole("button", { name: /^Search/ }), escape],
+    [page.locator('[data-slot="window-nav"]').getByRole("button", { name: /^Search/ }), escape],
     [page.locator("[data-pane]").getByRole("button", { name: /claude-4-8/ }), escape],
   ];
   await message.fill("Hello");
@@ -315,10 +315,11 @@ test("the window that crops a chosen picture has the focus, and Tab stays in it"
   page,
 }) => {
   await open(page, "focuscrop");
+  // Asked for long before the press: one that opens just after the asking is not handed over.
+  const chooser = page.waitForEvent("filechooser");
   await page.goto(`${BASE}/settings/account`);
   const change = page.getByRole("button", { name: "Change avatar" });
   await change.focus();
-  const chooser = page.waitForEvent("filechooser");
   await page.keyboard.press("Enter");
   const picture = await change.screenshot();
   await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: picture });
