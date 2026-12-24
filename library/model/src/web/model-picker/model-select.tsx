@@ -82,6 +82,7 @@ export function ModelCatalogSelect({
   disabled,
   variant = "pill",
   emptyLabel,
+  emptyModel,
   title = S.chat.chooseModel,
   purpose = "chat",
   onClear,
@@ -107,6 +108,8 @@ export function ModelCatalogSelect({
   held?: string;
   /** What the trigger reads while nothing is picked, where "nothing" is itself a choice. */
   emptyLabel?: string;
+  /** The model `emptyLabel` names (the default it follows): its mark stands before the words. */
+  emptyModel?: ModelInfo;
   title?: string;
   /** Tool callers supply the candidates for one specific operation. */
   purpose?: "chat" | "tool";
@@ -163,7 +166,16 @@ export function ModelCatalogSelect({
         />
       ) : (
         <>
-          {!unset && (
+          {unset ? (
+            emptyModel && (
+              <ModelMark
+                ink
+                provider={emptyModel.provider}
+                modelId={emptyModel.modelId}
+                name={modelLabel(emptyModel)}
+              />
+            )
+          ) : (
             <ModelMark ink provider={provider} modelId={value?.modelId ?? ""} name={label} />
           )}
           <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
