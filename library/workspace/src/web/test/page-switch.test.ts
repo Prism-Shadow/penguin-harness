@@ -6,6 +6,8 @@
  *   is unseen, until it has drawn its messages. Then they change places in that frame, with
  *   everything that moved in the arriving one at its end. No page fades.
  * - One that has to fetch its messages is there from the first frame, in one go too.
+ * - A panel of it that comes back whole is drawn in steps meanwhile (files/draw-in-steps.ts), and is
+ *   whole when it is first seen: also when the wait ends early, and where nothing stands.
  * - A press on the page ends the wait. It lasts a tenth of a second at most, and goes on for the
  *   next one when the reader goes on before that. Going back to the one that stands, or deleting
  *   it, waits for nothing. An app docked beside both stays as it is.
@@ -25,6 +27,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "r
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import { useDrawnInSteps } from "../files/draw-in-steps";
 import { HOLDING } from "../page-workspace/composer-hold";
 import {
   pageOnScreen,
@@ -57,6 +60,14 @@ function Measures({ on }: { on: boolean }) {
     if (on) found = area().dataset.pageSwitch;
   }, [on]);
   return null;
+}
+
+/** Conversations have a panel that draws what it has in two steps. */
+let panel = false;
+function Panel() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { drawn, mark } = useDrawnInSteps(ref, 2, true);
+  return h("div", { ref, ...mark, "data-drawn": drawn });
 }
 
 /** The pages dropped: a conversation that was deleted. */
@@ -101,6 +112,7 @@ function Area() {
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
         id.startsWith("chat:") && !loaded && h("div", { "data-slot": loading }),
+        panel && id.startsWith("chat:") && id !== "chat:new" && h(Panel),
         h(Measures, { on: id === current?.id }),
       ),
     ),
@@ -164,7 +176,7 @@ beforeEach(() => {
     },
   });
   [loaded, loading] = [true, "page-loading"];
-  [deleted, fades, docked, unsettled, reduced] = [[], [], false, false, false];
+  [deleted, fades, docked, unsettled, reduced, panel] = [[], [], false, false, false, false];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -225,6 +237,33 @@ describe("one conversation for another", () => {
     await visit("/chat/c");
     await visit("/chat/b");
     expect([inert("chat:b"), inert("chat:c")]).toEqual([false, true]);
+  });
+
+  const drawn = (id: string) => slot(id).querySelector<HTMLElement>("[data-drawn]")!.dataset.drawn;
+  it("stands until a panel that comes back whole is drawn, a step to a frame", async () => {
+    panel = true;
+    await mount("/chat/a");
+    expect(drawn("chat:a")).toBe("2");
+    await visit("/chat/b");
+    expect([waits(), drawn("chat:b")]).toEqual([true, "0"]);
+    await frame();
+    expect([waits(), drawn("chat:b")]).toEqual([true, "1"]);
+    await frame();
+    await frame();
+    expect([waits(), drawn("chat:b")]).toEqual([false, "2"]);
+  });
+
+  it("has that panel whole when a press ends the wait, and where no page stands", async () => {
+    panel = true;
+    await mount("/chat/a");
+    await visit("/chat/b");
+    await act(async () => {
+      slot("chat:b").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    expect([waits(), drawn("chat:b")]).toEqual([false, "2"]);
+    await visit("/apps");
+    await visit("/chat/c");
+    expect([waits(), drawn("chat:c")]).toEqual([false, "2"]);
   });
 
   it("is there from its first frame when it has nothing to load", async () => {

@@ -239,6 +239,7 @@ import {
   takePrefetchedTextPreview,
   unregisterMountedFilesScope,
 } from "./files/files-prefetch";
+import { useDrawnInSteps } from "./files/draw-in-steps";
 import { forgetPanel, keepPanel, keptPanelKey, readKeptPanel } from "./files/files-kept-panel";
 import { FileEditor } from "./files/source";
 import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
@@ -769,6 +770,8 @@ export function WorkspaceBrowser({
    */
   const { copied, copy: copyText } = useCopyToClipboard();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  /** How much of a panel that starts whole is drawn: its frame, the tree (1), the file (2). */
+  const { drawn, mark: undrawn } = useDrawnInSteps(rootRef, 2, restored !== null);
   // ----------------------------------------------------------------------- context menus
   // One menu per surface, not per row: the tree draws hundreds of rows. The row a gesture landed
   // on is resolved from the event instead, and held here for as long as its menu is up.
@@ -1721,7 +1724,7 @@ export function WorkspaceBrowser({
   }, [viewScopeKey, scopeKey, scopeSessionId, keptKey]);
 
   // Restore saved tree scroll position once the root listing arrives, before it is painted.
-  const hasRootListing = listings.has("");
+  const hasRootListing = drawn > 0 && listings.has("");
   useLayoutEffect(() => {
     const pending = pendingRestoreViewRef.current;
     if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
@@ -2531,23 +2534,25 @@ export function WorkspaceBrowser({
           </ContextMenuTrigger>
         )}
       >
-        <WorkspaceTreeView
-          rows={rows}
-          selectedPath={selectedPath}
-          currentDir={currentDir}
-          loadingDirs={loadingDirs}
-          dropTargetDir={drag.active ? drag.targetDir : null}
-          scrollTo={scrollTo}
-          markedPath={
-            treeMenuOpen && treeMenuTarget !== null && treeMenuTarget !== "blank"
-              ? treeMenuTarget.path
-              : null
-          }
-          rootEmpty={rootListing !== undefined && rootListing.length === 0}
-          filtering={filter !== ""}
-          onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
-          onOpenFile={openFile}
-        />
+        {drawn > 0 && (
+          <WorkspaceTreeView
+            rows={rows}
+            selectedPath={selectedPath}
+            currentDir={currentDir}
+            loadingDirs={loadingDirs}
+            dropTargetDir={drag.active ? drag.targetDir : null}
+            scrollTo={scrollTo}
+            markedPath={
+              treeMenuOpen && treeMenuTarget !== null && treeMenuTarget !== "blank"
+                ? treeMenuTarget.path
+                : null
+            }
+            rootEmpty={rootListing !== undefined && rootListing.length === 0}
+            filtering={filter !== ""}
+            onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
+            onOpenFile={openFile}
+          />
+        )}
       </TreePane>
       {/* The row menu, or the New menu for the blank space under the rows, at the point the
           gesture landed. */}
@@ -3035,6 +3040,7 @@ export function WorkspaceBrowser({
     <CoveredPane cover={machineCover} className="h-full min-h-0">
       <div
         ref={rootRef}
+        {...undrawn}
         className="relative flex h-full min-h-0 flex-col"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
@@ -3071,7 +3077,7 @@ export function WorkspaceBrowser({
           treeAlone={showTree}
           treeVisible={treeVisible}
           tree={tree}
-          preview={previewPane}
+          preview={drawn > 1 && previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
           onTreeCollapsed={(focused) => {
