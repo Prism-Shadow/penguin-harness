@@ -2,19 +2,18 @@
  * The messaging binding editor, rendered to static markup
  * (features/messaging/messaging-binding-editor.tsx).
  *
- * - The form opens on its fields, the explanation living in the collapsed help below; each
- *   channel's credential-source link is labelled with what it opens.
- * - A stored secret is removed through the clear checkbox, gated on screen while the channel
- *   holds the connection; the connection switch's description carries the bind/unbind
- *   sentence, and its gating reason when another channel holds the connection.
- * - A gated switch stays clickable; the gate names, per channel, what is missing and where a
- *   click sends focus to supply it.
+ * - A channel with nothing stored shows the steps of a first connection in the order one does them,
+ *   with one button and neither a switch nor a test that cannot work yet; its links are labelled
+ *   with what they open.
+ * - A channel with credentials stored shows the connection first. A stored secret is removed through
+ *   the clear checkbox, gated on screen while the channel holds the connection; the connection
+ *   switch's description carries the bind/unbind sentence, and its gating reason.
  * - A connection error gets its own line, whole, and stays on screen after the connection
  *   recovers; arrival is reported while connecting and erroring, naming the inbound stage when
  *   a message arrived but its task never started; held WeChat replies take the failure line.
- * - The delivery and Markdown options close the form, each switch rendered from its own field
+ * - The delivery and Markdown options follow the connection, each switch rendered from its own field
  *   with its explanation behind a "?"; QQ's replies-only rule is stated on screen.
- * - The help stacks three collapsed, self-titled folds with the relocated explanation, the
+ * - The help stacks collapsed, self-titled folds with the relocated explanation, the
  *   Telegram-only troubleshooting entries, and each channel's tutorial link.
  * - A Telegram test reports success with the Group Privacy caveat as a second line, nothing
  *   extra when privacy is off or unknown, and a failure as one error line.
@@ -49,17 +48,14 @@ const DARK: MessagingChannelFacts = {
   accountId: null,
 };
 
-/**
- * Where a channel's credential section starts, for the assertions that the delivery rows
- * trail it. WeChat has no credential FIELD — its token comes only from a scan — so its scan
- * button is what stands at the head of that section.
- */
-function credentialAnchor(channel: MessagingChannel): string {
-  if (channel === "telegram") return S.telegram.botToken;
-  if (channel === "qq") return S.qq.appId;
-  if (channel === "wechat") return S.wechat.scanStart;
-  return S.feishu.appId;
-}
+const STORED: MessagingChannelFacts = {
+  ...DARK,
+  secretConfigured: true,
+  secretMasked: "abcd…7890",
+  accountId: "bot-1",
+};
+
+const CHANNELS: MessagingChannel[] = ["feishu", "telegram", "qq", "wechat"];
 
 /** A state object shaped like the hook's, with the handlers stubbed (this renders, never acts). */
 function stateOf(
@@ -68,6 +64,7 @@ function stateOf(
   extra: Partial<MessagingBindingEditorState> = {},
 ): MessagingBindingEditorState {
   const noop = async () => {};
+  const channels = { feishu: DARK, telegram: DARK, qq: DARK, wechat: DARK, ...facts };
   return {
     sessionId: "session-under-test",
     location: null,
@@ -76,7 +73,9 @@ function stateOf(
     form: emptyMessagingForm(channel),
     patchForm: () => {},
     selectChannel: () => {},
-    channels: { feishu: DARK, telegram: DARK, qq: DARK, wechat: DARK, ...facts },
+    channels,
+    configured: channels[channel].secretConfigured,
+    enabledChannel: CHANNELS.find((c) => channels[c].enabled) ?? null,
     fieldErrors: {},
     dirty: false,
     valid: true,
@@ -92,6 +91,9 @@ function stateOf(
     saveButtonId: "save-under-test",
     adoptBinding: () => {},
     save: noop,
+    setDelivery: noop,
+    delivering: false,
+    connect: noop,
     toggleEnabled: noop,
     testConnection: noop,
     sendTestMessage: noop,
@@ -117,15 +119,61 @@ const render = (state: MessagingBindingEditorState) =>
   );
 
 describe("MessagingBindingBody", () => {
-  it("opens on the fields: no explanatory prose above the first input", () => {
-    const feishu = render(stateOf("feishu"));
-    expect(feishu).toContain(S.feishu.appId);
-    // The intro moved into the FAQ fold; leading the form with it is what this change undid.
-    expect(feishu).not.toContain(S.feishu.intro);
-    expect(render(stateOf("telegram"))).not.toContain(S.telegram.intro);
+  it("leads a first connection through its steps in order, with nothing that cannot work yet", () => {
+    for (const channel of CHANNELS) {
+      const html = render(stateOf(channel));
+      const words = S[channel] as {
+        setupTitle?: string;
+        connectTitle: string;
+        finishTitle: string;
+        setupSteps: readonly string[];
+        intro: string;
+      };
+      const order = [words.setupTitle, words.connectTitle, words.finishTitle]
+        .filter((title) => title !== undefined)
+        .map((title) => html.indexOf(`>${title}<`));
+      expect(order.every((at) => at >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      for (const step of words.setupSteps) expect(html).toContain(step);
+      // Neither the switch nor the probes, which would all be waiting for the steps.
+      expect(html).not.toContain('role="switch"');
+      expect(html).not.toContain(S.messaging.test);
+      expect(html).not.toContain(S.messaging.sendTestMessage);
+      expect(html).not.toContain(words.intro);
+    }
   });
 
-  it("labels that corner link with what it opens, never with a console Telegram has not got", () => {
+  it("offers Feishu and Lark by name, and an address box only for another one", () => {
+    const at = (baseDomain: string) => {
+      const form = emptyMessagingForm("feishu");
+      form.feishu.baseDomain = baseDomain;
+      return render(stateOf("feishu", {}, { form }));
+    };
+    const chosen = (html: string) =>
+      elementsOf(readMarkup(html))
+        .filter((el) => el.attrs.role === "radio" && el.attrs["aria-checked"] === "true")
+        .map(seenText);
+    expect(chosen(at("https://open.feishu.cn"))).toEqual([S.feishu.platformName.feishu]);
+    expect(chosen(at("https://open.larksuite.com"))).toEqual([S.feishu.platformName.lark]);
+    expect(at("https://open.feishu.cn")).not.toContain(S.feishu.baseDomain);
+    const own = at("https://feishu.example.com");
+    expect(chosen(own)).toEqual([S.feishu.platformName.own]);
+    expect(own).toContain('value="https://feishu.example.com"');
+  });
+
+  it("offers one press that connects, or only saves while another channel is connected", () => {
+    expect(render(stateOf("telegram"))).toContain(`>${S.messaging.connect}</button>`);
+    const taken = render(stateOf("telegram", { feishu: { ...STORED, enabled: true } }));
+    expect(taken).not.toContain(`>${S.messaging.connect}</button>`);
+    expect(taken).toContain(`>${S.common.save}</button>`);
+    expect(taken).toContain(S.messaging.otherEnabledHint(S.messaging.channelName.feishu));
+    // WeChat has nothing to type: the scan is its button.
+    const wechat = render(stateOf("wechat"));
+    expect(wechat).not.toContain(`>${S.messaging.connect}</button>`);
+    expect(wechat).toContain(S.wechat.scanStart);
+  });
+
+  it("labels the platform link with what it opens, never with a console Telegram has not got", () => {
     // The defect this pins: a link labelled "open developer console" that landed in the API
     // manual. Both dictionaries, because the label is per-locale and `S` is zh until a test
     // says otherwise — an assertion against the active dictionary alone would leave English
@@ -176,7 +224,7 @@ describe("MessagingBindingBody", () => {
     // Enabling the connection is what binds the bot to this conversation, which a label
     // reading "enable connection" does not say. The settings row says it under the label, and
     // screen readers hear it as the switch's description.
-    const html = render(stateOf("feishu"));
+    const html = render(stateOf("feishu", { feishu: STORED }));
     const toggle = /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
     const described = /aria-describedby="([^"]+)"/.exec(toggle)?.[1] ?? "";
     expect(described).not.toBe("");
@@ -219,9 +267,9 @@ describe("MessagingBindingBody", () => {
     expect(alert).not.toBeNull();
   });
 
-  it('closes the form with the delivery options, each explanation behind its label\'s "?"', () => {
-    for (const channel of ["feishu", "telegram", "qq", "wechat"] as MessagingChannel[]) {
-      const html = render(stateOf(channel));
+  it('follows the connection with the delivery options, each explanation behind its label\'s "?"', () => {
+    for (const channel of CHANNELS) {
+      const html = render(stateOf(channel, { [channel]: STORED }));
       // Every channel carries both: they are delivery preferences, not credentials.
       expect(html).toContain(S.messaging.linePerMessage);
       expect(html).toContain(S.messaging.finalReplyOnly);
@@ -230,10 +278,10 @@ describe("MessagingBindingBody", () => {
       expect(html).toContain(S.common.moreInfoAbout(S.messaging.finalReplyOnly));
       expect(html).not.toContain(S.messaging.linePerMessageHelp);
       expect(html).not.toContain(S.messaging.finalReplyOnlyHelp);
-      // After the credential fields, not among them.
-      const fieldAt = html.indexOf(credentialAnchor(channel));
-      expect(fieldAt).toBeGreaterThanOrEqual(0);
-      expect(html.indexOf(S.messaging.finalReplyOnly)).toBeGreaterThan(fieldAt);
+      // After the connection's own switch, before the credentials.
+      const at = html.indexOf(S.messaging.finalReplyOnly);
+      expect(at).toBeGreaterThan(html.indexOf(S.messaging.enabled));
+      expect(at).toBeLessThan(html.indexOf(S.messaging.changeCredentials));
       // In the order the two take effect: which messages are sent, then how each is split.
       expect(html.indexOf(S.messaging.linePerMessage)).toBeGreaterThan(
         html.indexOf(S.messaging.finalReplyOnly),
@@ -249,7 +297,7 @@ describe("MessagingBindingBody", () => {
     form.telegram.finalReplyOnly = true;
     // Markdown rendering defaults ON, so the fresh form already has two of the three rows in
     // opposite states — which is what makes each row's slice worth reading separately.
-    const html = render(stateOf("telegram", {}, { form }));
+    const html = render(stateOf("telegram", { telegram: STORED }, { form }));
     const finalAt = html.indexOf(S.messaging.finalReplyOnly);
     const lineAt = html.indexOf(S.messaging.linePerMessage);
     const markdownAt = html.indexOf(S.messaging.renderMarkdown);
@@ -262,15 +310,15 @@ describe("MessagingBindingBody", () => {
     expect(html.slice(markdownAt)).toContain('aria-checked="true"');
   });
 
-  it('closes the form with the Markdown option too, its per-channel explanation behind the "?"', () => {
+  it('has the Markdown option among them, its per-channel explanation behind the "?"', () => {
     const help = {
       feishu: S.messaging.renderMarkdownHelpFeishu,
       telegram: S.messaging.renderMarkdownHelpTelegram,
       qq: S.messaging.renderMarkdownHelpQQ,
       wechat: S.messaging.renderMarkdownHelpWeChat,
     } as const;
-    for (const channel of ["feishu", "telegram", "qq", "wechat"] as MessagingChannel[]) {
-      const html = render(stateOf(channel));
+    for (const channel of CHANNELS) {
+      const html = render(stateOf(channel, { [channel]: STORED }));
       expect(html).toContain(S.messaging.renderMarkdown);
       // Semantics disclose — the sentence is behind the label's "?", which renders closed.
       expect(html).toContain(S.common.moreInfoAbout(S.messaging.renderMarkdown));
@@ -280,9 +328,6 @@ describe("MessagingBindingBody", () => {
       for (const other of ["feishu", "telegram", "qq", "wechat"] as MessagingChannel[]) {
         if (other !== channel) expect(html).not.toContain(help[other]);
       }
-      // After the credential fields, like the other delivery preference.
-      const fieldAt = html.indexOf(credentialAnchor(channel));
-      expect(html.indexOf(S.messaging.renderMarkdown)).toBeGreaterThan(fieldAt);
     }
   });
 
@@ -290,11 +335,9 @@ describe("MessagingBindingBody", () => {
     // The one piece of channel copy that cannot wait to be unfolded. QQ delivers only
     // replies to messages sent from QQ, so a user who binds it and then works in the web app
     // sees nothing arrive and concludes the binding is broken. Every other channel's
-    // explanation stays in the FAQ; this one is a line under the fields.
-    const html = render(stateOf("qq"));
-    expect(html).toContain(S.qq.repliesOnly);
-    // Under the credential fields, so the controls above hold one height across channels.
-    expect(html.indexOf(S.qq.repliesOnly)).toBeGreaterThan(html.indexOf(S.qq.appSecret));
+    // explanation stays in the FAQ; this one is on screen before and after the first connection.
+    expect(render(stateOf("qq"))).toContain(S.qq.repliesOnly);
+    expect(render(stateOf("qq", { qq: STORED }))).toContain(S.qq.repliesOnly);
     // ...and it belongs to QQ alone.
     expect(render(stateOf("feishu"))).not.toContain(S.qq.repliesOnly);
   });
@@ -496,8 +539,8 @@ describe("MessagingBindingBody", () => {
     const html = render(
       stateOf(
         "telegram",
-        { feishu: { ...DARK, secretConfigured: true, enabled: true } },
-        { enableGate: { hint, focus: null } },
+        { telegram: STORED, feishu: { ...STORED, enabled: true } },
+        { enableGate: { hint, toSave: false } },
       ),
     );
     expect(html).toContain(hint);
@@ -510,42 +553,33 @@ describe("MessagingBindingBody", () => {
 });
 
 describe("enablePrerequisite", () => {
-  const stored = { enabled: false, secretConfigured: true };
-  const blank = { enabled: false, secretConfigured: false };
+  const off = { enabled: false };
 
-  it("names what each channel is missing and where focus goes to supply it", () => {
-    const expected = {
-      feishu: "credential",
-      telegram: "credential",
-      qq: "scan",
-      wechat: "scan",
-    } as const;
-    for (const channel of ["feishu", "telegram", "qq", "wechat"] as MessagingChannel[]) {
-      // No stored credential: the per-channel sentence, focus on the scan or the typed field.
+  it("names what keeps stored credentials from connecting, and whether Save is the way out", () => {
+    for (const channel of CHANNELS) {
       expect(
-        enablePrerequisite({ channel, facts: blank, enabledChannel: null, dirty: false }),
-      ).toEqual({ hint: S.messaging.credentialMissingHint[channel], focus: expected[channel] });
-      // Stored but edited since: save first.
-      expect(
-        enablePrerequisite({ channel, facts: stored, enabledChannel: null, dirty: true }),
-      ).toEqual({ hint: S.messaging.saveBeforeEnable, focus: "save" });
+        enablePrerequisite({ channel, facts: off, enabledChannel: null, dirty: true }),
+      ).toEqual({
+        hint: S.messaging.saveBeforeEnable,
+        toSave: true,
+      });
       // Another channel holds the connection: that outranks the rest, and its fix is not on
       // this form, so focus stays put.
       const other: MessagingChannel = channel === "feishu" ? "telegram" : "feishu";
       expect(
-        enablePrerequisite({ channel, facts: blank, enabledChannel: other, dirty: true }),
+        enablePrerequisite({ channel, facts: off, enabledChannel: other, dirty: true }),
       ).toEqual({
         hint: S.messaging.otherEnabledHint(S.messaging.channelName[other]),
-        focus: null,
+        toSave: false,
       });
       // Nothing missing; and turning a live connection off is never gated.
       expect(
-        enablePrerequisite({ channel, facts: stored, enabledChannel: null, dirty: false }),
+        enablePrerequisite({ channel, facts: off, enabledChannel: null, dirty: false }),
       ).toBeNull();
       expect(
         enablePrerequisite({
           channel,
-          facts: { enabled: true, secretConfigured: true },
+          facts: { enabled: true },
           enabledChannel: channel,
           dirty: true,
         }),
@@ -557,7 +591,7 @@ describe("enablePrerequisite", () => {
 describe("MessagingBindingHelp", () => {
   it("stacks three self-titled folds, all collapsed, carrying the relocated explanation", () => {
     const html = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "feishu" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "feishu", configured: true }),
     );
     for (const title of [
       S.messaging.faqSetupTitle,
@@ -580,9 +614,17 @@ describe("MessagingBindingHelp", () => {
     expect(html).toContain(S.feishu.setupSteps[0]);
   });
 
+  it("leaves the setup fold out while a first connection shows those steps itself", () => {
+    const html = renderToStaticMarkup(
+      createElement(MessagingBindingHelp, { channel: "feishu", configured: false }),
+    );
+    expect(html).not.toContain(S.messaging.faqSetupTitle);
+    expect(html).toContain(S.messaging.faqTroubleTitle);
+  });
+
   it("carries the Telegram-only troubleshooting entries, and neither of them on Feishu", () => {
     const telegram = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "telegram" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "telegram", configured: true }),
     );
     // Group Privacy is on by default and produces silence, not an error, so the fold is the
     // only place a user who has not run a credential test can find out about it.
@@ -590,7 +632,7 @@ describe("MessagingBindingHelp", () => {
     expect(telegram).toContain(S.messaging.troubleOnePoller);
 
     const feishu = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "feishu" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "feishu", configured: true }),
     );
     expect(feishu).not.toContain(S.messaging.troubleGroupPrivacy);
     expect(feishu).not.toContain(S.messaging.troubleOnePoller);
@@ -598,28 +640,25 @@ describe("MessagingBindingHelp", () => {
 
   it("puts each channel's tutorial link in its setup fold", () => {
     const feishu = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "feishu" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "feishu", configured: true }),
     );
     expect(feishu).toContain(
       'href="https://open.feishu.cn/document/develop-an-echo-bot/introduction"',
     );
     const telegram = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "telegram" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "telegram", configured: true }),
     );
     // The BotFather guide, not "From BotFather to 'Hello World'": the reader of this fold is
     // creating a bot to paste a token from, not writing one.
     expect(telegram).toContain('href="https://core.telegram.org/bots/features#botfather"');
     expect(telegram).toContain(S.telegram.setupSteps[0]);
     const qq = renderToStaticMarkup(
-      createElement(MessagingBindingHelp, { channel: "qq" as MessagingChannel }),
+      createElement(MessagingBindingHelp, { channel: "qq", configured: true }),
     );
     // The onboarding guide, not the API reference: this fold is read by someone creating a
     // bot and looking for its credentials.
     expect(qq).toContain('href="https://bot.q.qq.com/wiki/"');
     expect(qq).toContain(S.qq.setupSteps[0]);
-    // What the QR button spares the reader belongs beside those steps, not beside the
-    // button: it is semantics, and a control is not a title for a standing sentence.
-    expect(qq).toContain(S.qq.scanHint);
     // The reply budget is how this channel delivers a long answer, not a fault: it rides the
     // "what binding does" fold, while the passive-reply failure rides troubleshooting.
     expect(qq).toContain(S.qq.replyBudget);

@@ -1491,6 +1491,7 @@
  "Removed {0}": "已移除 {0}",
  "Rename": "重命名",
  "Rename machine": "重命名机器",
+ "Rename agent": "重命名 Agent",
  "Rename chat…": "重命名对话…",
  "Rename the settings route to preferences.": "把 settings 路由重命名为 preferences。",
  "Rendering": "渲染",
@@ -2042,6 +2043,7 @@
  "Try again": "重试",
  "Try searching for pages…": "搜索页面…",
  "Turbopack": "Turbopack",
+ "Turn 1": "第 1 轮",
  "Turns": "轮数",
  "Type": "输入",
  "Type a command or search…": "输入命令或搜索…",
@@ -2697,5 +2699,14 @@
  "3 updates": "3 个更新",
  "Requests": "请求数",
  "12 in the last hour": "最近一小时 12 次",
- "10 in the last hour": "最近一小时 10 次"
+ "10 in the last hour": "最近一小时 10 次",
+ "2,212 requests, 99% succeeded": "2,212 次请求，99% 成功",
+ "20% more than the 7 days before": "比前 7 天多 20%",
+ "@Ada": "@Ada",
+ "the September invoice is in. Can you check it with": "九月的发票到了。你能在周五之前和",
+ "@Finance": "@财务",
+ "before Friday?": "一起核对吗？",
+ "(you)": "（你）",
+ "@Ben": "@Ben",
+ ", the build is green again.": "，构建恢复正常了。"
 }

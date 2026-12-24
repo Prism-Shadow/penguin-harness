@@ -3099,6 +3099,11 @@
     @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)];
   }
 
+  /* A chip of code is muted everywhere else; on a muted bubble only its padding would show. */
+  .pk-bubble-variant-muted :not(pre) > code:not([data-slot]) {
+    @apply bg-foreground/10;
+  }
+
   .pk-bubble-variant-tinted {
     @apply *:data-[slot=bubble-content]:bg-[oklch(from_var(--primary)_0.88_calc(c*0.4)_h)] dark:*:data-[slot=bubble-content]:bg-[oklch(from_var(--primary)_0.36_calc(c*0.4)_h)] *:data-[slot=bubble-content]:text-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[oklch(from_var(--primary)_0.84_calc(c*0.5)_h)] dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-[oklch(from_var(--primary)_0.41_calc(c*0.5)_h)];
   }
@@ -6082,6 +6087,10 @@
 
   .pk-stat-variant-outline .pk-stat-value {
     @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
+  }
+
+  .pk-stat-size-lg .pk-stat-value {
+    @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
   }
 
   .pk-stat-unit {
