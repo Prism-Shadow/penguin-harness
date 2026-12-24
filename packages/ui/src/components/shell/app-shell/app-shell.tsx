@@ -86,11 +86,15 @@ export function AppShell({
         <NavColumn collapsed={navCollapsed} resize={navResize}>
           {nav}
         </NavColumn>
-        <div data-slot="main" className="flex min-w-0 flex-1 flex-col">
+        <div data-slot="main" data-shell-main="" className="flex min-w-0 flex-1 flex-col">
           {children}
         </div>
         {dock !== undefined && (
-          <div data-slot="dock" className="flex shrink-0 flex-col border-l border-line">
+          <div
+            data-slot="dock"
+            data-shell-dock=""
+            className="flex shrink-0 flex-col border-l border-line"
+          >
             {dock}
           </div>
         )}

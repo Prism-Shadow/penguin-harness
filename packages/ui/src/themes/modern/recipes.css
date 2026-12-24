@@ -49,7 +49,7 @@
   > [data-slot="head"]:has(+ [data-slot="body"]) {
   padding-bottom: var(--ui-space-unit);
 }
-:root[data-theme-base="modern"] .ui-glass[role="dialog"] > [data-slot="head"] + [data-slot="body"] {
+:root[data-theme-base="modern"] .ui-glass[role="dialog"] > [data-slot="head"] + [data-dialog-body] {
   padding-top: calc(var(--ui-space-unit) * 2);
 }
 /* A plugin or skill tile is a small clear tile in its own hue, on its host's corner. The
@@ -265,8 +265,8 @@
   box-shadow: var(--ui-shell-shadow);
   overflow: clip;
 }
-:root[data-theme-base="modern"] .ui-shell > [data-slot="nav"] + [data-slot="main"],
-:root[data-theme-base="modern"] .ui-shell > [data-slot="main"] + [data-slot="dock"] {
+:root[data-theme-base="modern"] .ui-shell > [data-slot="nav"] + [data-shell-main],
+:root[data-theme-base="modern"] .ui-shell > [data-slot="main"] + [data-shell-dock] {
   margin-inline-start: 0;
 }
 /* Decorative icons wear their glyph's hue (`data-tint`, from ICON_TINTS): a nav row's, a group
