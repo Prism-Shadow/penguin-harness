@@ -210,21 +210,14 @@ export function UserInputRow() {
   );
 }
 
-export function BrowserSection() {
-  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
+/** The paired Chromes as a card, with the row that connects another, and what each of them asks. */
+export function PairedCard() {
   const [list, setList] = useState<BrowserExtensionsResponse | null>(null);
   const [revoking, setRevoking] = useState<BrowserExtensionRecord | null>(null);
   const [pairing, setPairing] = useState(false);
-  // The server's word on the user's Chrome, and the backend as this window follows it.
+  // The server's word on the user's Chrome.
   const readNews = () => browserState().extension.seq;
-  const readBackend = () => browserState().backend;
   const news = useSyncExternalStore(subscribeBrowser, readNews, readNews);
-  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
-  const readLinks = () => browserState().links;
-  const readHostsPages = () => browserState().supported;
-  const links = useSyncExternalStore(subscribeBrowser, readLinks, readLinks);
-  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
-
   const loadList = useCallback(() => {
     api
       .getBrowserExtensions()
@@ -234,48 +227,9 @@ export function BrowserSection() {
       );
   }, []);
   useEffect(() => loadList(), [loadList, news]);
-  useEffect(() => {
-    api
-      .getBrowserBackend()
-      .then(setChoice)
-      .catch(() => setChoice(null));
-  }, [backend]);
-
-  // A link click can open in the built-in browser only in a window that shows it.
-  const linksChoosable =
-    hostsPages &&
-    choice !== null &&
-    choice.backend === "builtin" &&
-    choice.choices.includes("builtin");
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Not drawn while it holds no row yet (the switch is still being read). */}
-      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
-        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
-        <InsetGroupContent className="empty:hidden">
-          {linksChoosable && (
-            <SettingRow
-              anchor="browser-links"
-              icon={LinkIcon}
-              label={S.browserSettings.links}
-              labelId="browser-links-label"
-              description={S.browserSettings.linksInfo}
-            >
-              <Segmented
-                size="sm"
-                aria-labelledby="browser-links-label"
-                value={links}
-                onValueChange={(next) => void setBrowserLinks(next as typeof links)}
-              >
-                <SegmentedItem value="builtin">{S.browserSettings.linksBuiltin}</SegmentedItem>
-                <SegmentedItem value="system">{S.browserSettings.linksSystem}</SegmentedItem>
-              </Segmented>
-            </SettingRow>
-          )}
-          <UserInputRow />
-        </InsetGroupContent>
-      </InsetGroup>
+    <>
       <InsetGroup>
         <InsetGroupLabel>{S.browserSettings.paired}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="browser-paired">
@@ -320,6 +274,63 @@ export function BrowserSection() {
           loadList();
         }}
       />
+    </>
+  );
+}
+
+export function BrowserSection() {
+  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
+  // The backend as this window follows it.
+  const readBackend = () => browserState().backend;
+  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
+  const readLinks = () => browserState().links;
+  const readHostsPages = () => browserState().supported;
+  const links = useSyncExternalStore(subscribeBrowser, readLinks, readLinks);
+  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
+
+  useEffect(() => {
+    api
+      .getBrowserBackend()
+      .then(setChoice)
+      .catch(() => setChoice(null));
+  }, [backend]);
+
+  // A link click can open in the built-in browser only in a window that shows it.
+  const linksChoosable =
+    hostsPages &&
+    choice !== null &&
+    choice.backend === "builtin" &&
+    choice.choices.includes("builtin");
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Not drawn while it holds no row yet (the switch is still being read). */}
+      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
+        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
+        <InsetGroupContent className="empty:hidden">
+          {linksChoosable && (
+            <SettingRow
+              anchor="browser-links"
+              icon={LinkIcon}
+              label={S.browserSettings.links}
+              labelId="browser-links-label"
+              description={S.browserSettings.linksInfo}
+            >
+              <Segmented
+                size="sm"
+                aria-labelledby="browser-links-label"
+                value={links}
+                onValueChange={(next) => void setBrowserLinks(next as typeof links)}
+              >
+                <SegmentedItem value="builtin">{S.browserSettings.linksBuiltin}</SegmentedItem>
+                <SegmentedItem value="system">{S.browserSettings.linksSystem}</SegmentedItem>
+              </Segmented>
+            </SettingRow>
+          )}
+          <UserInputRow />
+        </InsetGroupContent>
+      </InsetGroup>
+      <PairedCard />
     </div>
   );
 }

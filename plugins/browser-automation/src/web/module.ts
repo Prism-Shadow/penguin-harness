@@ -20,6 +20,7 @@ import { adoptBrowserSession } from "./browser-actions";
 import { followDockScope } from "./dock-scope";
 import { browserLinkAction } from "./link-row";
 import {
+  browserAccessSettingsPage,
   browserBackendSettingsPage,
   browserSettingsPage,
   chromeExtensionSettingsPage,
@@ -66,6 +67,16 @@ import { invalidateSlotClips } from "./slot-registry";
         icon: "appWindow",
         order: 10,
       },
+      // The user's browser in one part, of the page about what Agents may do.
+      {
+        id: "builtin-browser.access",
+        key: "browserAccess",
+        group: "personal",
+        category: "access",
+        visibility: "everyone",
+        icon: "appWindow",
+        order: 10,
+      },
       {
         id: "builtin-browser.chrome-extension",
         key: "chromeExtension",
@@ -88,6 +99,7 @@ export class BuiltinBrowserModule {
   @Bind("builtin-browser.layout") layout = invalidateSlotClips;
   @Bind("builtin-browser.settings") settingsPage = browserSettingsPage;
   @Bind("builtin-browser.chrome-extension") chromeExtensionPage = chromeExtensionSettingsPage;
+  @Bind("builtin-browser.access") accessPage = browserAccessSettingsPage;
   @Bind("builtin-browser.backend") backendPage = browserBackendSettingsPage;
   @Bind("builtin-browser.handover") handover = adoptBrowserSession;
   @Bind("builtin-browser.link") link = browserLinkAction;

@@ -370,6 +370,15 @@ export const zh = {
     offBody:
       "所有用户的扩展会立即断开，整个服务器上的 Agent 都不能再使用 Chrome。配对会保留，重新开启后扩展会自行重连。",
     off: "关闭",
+    /** Settings › Agent permissions: each browser, and what choosing it means. */
+    choice: {
+      builtin: "内置浏览器",
+      builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",
+      chrome: "你的 Chrome",
+      chromeNote: "用你已经登录的网站，只操作它打开的和你交给它的标签页。",
+      /** Where there is nothing to choose. */
+      only: "这里只能用这一个。",
+    },
   },
 
   /** The two Settings pages' names on the rail, and the server page's explanation. */
@@ -698,6 +707,14 @@ export const en: BrowserStrings = {
     offBody:
       "Every user's extension disconnects at once, and no agent on this server can use a Chrome. Pairings are kept: turn it back on and the extensions reconnect.",
     off: "Turn off",
+    choice: {
+      builtin: "Built-in browser",
+      builtinNote: "Lives in this app with its own sign-ins, and can't touch your Chrome.",
+      chrome: "Your Chrome",
+      chromeNote:
+        "Uses the sites you are signed in to, only in tabs it opens and tabs you hand it.",
+      only: "It is the only one here.",
+    },
   },
 
   settings: {
