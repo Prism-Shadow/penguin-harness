@@ -279,6 +279,14 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   const codeFont = page.getByRole("radiogroup", { name: "Code font" });
   await expect(codeFont).toBeInViewport();
   await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
+  // Closed again by hand, the same row asked for a second time opens it again.
+  const fonts = page.locator("[data-settings-anchor=fonts]").getByRole("button");
+  await fonts.click();
+  await expect(codeFont).toBeHidden();
+  await page.goto(`${BASE}/settings/appearance#theme`);
+  await page.goto(`${BASE}/settings/appearance#code-font`);
+  await expect(codeFont).toBeInViewport();
+  await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
   await page.goto(`${BASE}/settings/account`);
   await page.goto(`${BASE}/settings/appearance/theme-packs`);
   await expect(page).toHaveURL(/\/settings\/appearance#theme-packs$/);
