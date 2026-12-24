@@ -72,7 +72,7 @@ function Plain({ icon: Icon, size }: { icon: RowIcon; size: number }): ReactNode
 export function LevelPicture({ areas }: { areas: readonly Area[] }) {
   const open = (key: AreaKey): Openness => areas.find((a) => a.key === key)!.open;
   return (
-    <span className="flex h-full flex-col bg-background text-muted-foreground">
+    <span className="flex h-full flex-col text-muted-foreground">
       <span
         className={cn(
           "flex min-h-0 flex-1 items-center justify-center p-2 motion-reduce:transition-none",

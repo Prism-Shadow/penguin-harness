@@ -33,13 +33,13 @@ const bar = "block rounded-full bg-muted-foreground/30";
 /** The built-in browser: a page beside the conversation, in one window. */
 function BuiltinPicture() {
   return (
-    <span className="flex h-full gap-1.5 bg-muted p-2.5">
-      <span className="flex flex-1 flex-col gap-1.5 rounded-md bg-background p-2">
+    <span className="flex h-full gap-1.5 p-2.5">
+      <span className="flex flex-1 flex-col gap-1.5 rounded-md bg-card p-2">
         <span className={`${bar} h-1.5 w-2/3`} />
         <span className={`${bar} h-1.5 w-1/2`} />
         <span className="mt-auto h-3 rounded-sm bg-muted" />
       </span>
-      <span className="flex flex-1 items-center justify-center rounded-md bg-background text-info ring-2 ring-info/40">
+      <span className="flex flex-1 items-center justify-center rounded-md bg-card text-info ring-2 ring-info/40">
         <GlobeIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
       </span>
     </span>
@@ -49,13 +49,13 @@ function BuiltinPicture() {
 /** The user's Chrome: a window of its own, with one tab among others the Agent's. */
 function ChromePicture() {
   return (
-    <span className="flex h-full flex-col bg-muted p-2.5">
+    <span className="flex h-full flex-col p-2.5">
       <span className="flex gap-1 px-1.5">
-        <span className="h-3 w-8 rounded-t-sm bg-background/50" />
-        <span className="h-3 w-8 rounded-t-sm bg-background" />
-        <span className="h-3 w-8 rounded-t-sm bg-background/50" />
+        <span className="h-3 w-8 rounded-t-sm bg-card/50" />
+        <span className="h-3 w-8 rounded-t-sm bg-card" />
+        <span className="h-3 w-8 rounded-t-sm bg-card/50" />
       </span>
-      <span className="flex flex-1 items-center justify-center rounded-md bg-background text-info ring-2 ring-info/40">
+      <span className="flex flex-1 items-center justify-center rounded-md bg-card text-info ring-2 ring-info/40">
         <ChromeIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
       </span>
     </span>
@@ -88,7 +88,7 @@ function BrowserCards({ current, labelledBy }: { current: BrowserBackend; labell
           <FieldLabel key={browser} htmlFor={`${id}-${browser}`} className="overflow-hidden">
             <Field className="h-full gap-0 p-0!">
               {/* The picture is decoration: the title names the choice. */}
-              <div aria-hidden className="h-24 border-b">
+              <div aria-hidden className="h-24 border-b bg-muted">
                 <Picture />
               </div>
               <div className="flex items-start gap-2 px-3 py-2.5">
