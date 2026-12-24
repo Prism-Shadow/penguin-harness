@@ -15,3 +15,8 @@ it("a sidebar row that fills on hover has a pressed fill after it", () => {
   expect(fills.map(([, name]) => name)).toContain(".pk-sidebar-menu-button")
   for (const [, name, body] of fills) expect(body, name).toMatch(/\sactive:bg-/)
 })
+
+it("a sidebar row keeps its fill while the menu it opened is there", () => {
+  const button = recipes.find(([, name]) => name === ".pk-sidebar-menu-button")
+  expect(button?.[2]).toMatch(/\sdata-popup-open:bg-sidebar-accent\s/)
+})

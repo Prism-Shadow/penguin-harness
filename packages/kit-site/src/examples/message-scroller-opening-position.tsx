@@ -6,11 +6,9 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   Markdown,
   Message,
   MessageContent,
@@ -84,45 +82,45 @@ export function MessageScrollerOpeningPosition() {
   >("last-anchor")
 
   return (
-    <div className="relative flex flex-col gap-4">
-      <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-        <CardHeader className="gap-1 border-b">
-          <CardTitle>Opening position</CardTitle>
-        </CardHeader>
-        <CardContent className="flex-1 overflow-hidden p-0">
-          <MessageScrollerProvider>
-            <OpeningPositionScroller
-              position={position}
-              positionKey={positionKey}
-            />
-          </MessageScrollerProvider>
-        </CardContent>
-        <CardFooter className="flex items-center justify-center border-t">
-          <Tabs
-            value={position}
-            onValueChange={(value) => {
-              if (
-                value === "start" ||
-                value === "end" ||
-                value === "last-anchor"
-              ) {
-                setPosition(value)
-                setPositionKey((key) => key + 1)
-              }
-            }}
-            className="w-full"
-          >
-            <TabsList className="w-full">
-              {positions.map((option) => (
-                <TabsTrigger key={option.value} value={option.value}>
-                  {option.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </CardFooter>
-      </Card>
-    </div>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Opening position</ChatHeaderTitle>
+        </ChatHeaderContent>
+      </ChatHeader>
+      <div className="min-h-0 flex-1">
+        <MessageScrollerProvider>
+          <OpeningPositionScroller
+            position={position}
+            positionKey={positionKey}
+          />
+        </MessageScrollerProvider>
+      </div>
+      <div className="p-4">
+        <Tabs
+          value={position}
+          onValueChange={(value) => {
+            if (
+              value === "start" ||
+              value === "end" ||
+              value === "last-anchor"
+            ) {
+              setPosition(value)
+              setPositionKey((key) => key + 1)
+            }
+          }}
+          className="w-full"
+        >
+          <TabsList className="w-full">
+            {positions.map((option) => (
+              <TabsTrigger key={option.value} value={option.value}>
+                {option.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </div>
+    </>
   )
 }
 
@@ -162,7 +160,7 @@ function OpeningPositionScroller({
   return (
     <MessageScroller>
       <MessageScrollerViewport aria-label="Messages, opening position example">
-        <MessageScrollerContent className="p-(--card-spacing)">
+        <MessageScrollerContent className="p-4">
           {messages.map((message) => {
             const isUserMessage = message.role === "user"
 

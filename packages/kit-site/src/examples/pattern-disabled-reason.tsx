@@ -1,4 +1,18 @@
-import { CopyButton, Field, FieldDescription, FieldLabel, NativeSelect, NativeSelectOption, Status, Truncate } from "@prismshadow/penguin-kit"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CopyButton,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  NativeSelect,
+  NativeSelectOption,
+  Status,
+  Truncate,
+} from "@prismshadow/penguin-kit"
 
 const workspace = "~/Developer/penguin-harness/packages/kit"
 const sessionId = "sess_01HZX8M4Q2K9WZ7RTV3B6N"
@@ -22,11 +36,14 @@ function ReadOnlyValue({ label, value, copyLabel }: { label: string; value: stri
 // What never changes (the workspace, the ID) is plain text with Copy.
 export function PatternDisabledReason() {
   return (
-    <div className="bg-card flex w-full max-w-sm flex-col gap-4 rounded-xl border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-heading text-base font-medium">Session</span>
-        <Status status="running" />
-      </div>
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <CardTitle>Session</CardTitle>
+        <CardAction>
+          <Status status="running" />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
       <Field data-disabled>
         <FieldLabel htmlFor="session-model">Model</FieldLabel>
         <NativeSelect id="session-model" disabled aria-describedby="session-model-why">
@@ -39,6 +56,7 @@ export function PatternDisabledReason() {
       </Field>
       <ReadOnlyValue label="Workspace" value={workspace} copyLabel="Copy workspace path" />
       <ReadOnlyValue label="Session ID" value={sessionId} copyLabel="Copy session ID" />
-    </div>
+      </CardContent>
+    </Card>
   )
 }

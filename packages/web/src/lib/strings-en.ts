@@ -159,8 +159,7 @@ export const en: Strings = {
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
     /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
     localTitle: "This machine",
-    noneInUse: "No machine in use yet",
-    sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
+    noneInUse: "No other machines yet.",
     host: {
       configureVerb: "Configure",
       name: "Name",
@@ -311,10 +310,7 @@ export const en: Strings = {
       /** A connected machine on another build than this server's (the update is in its sheet). */
       updateNeeded: "Update needed",
       why: {
-        stopped: "Server stopped",
         notConnected: "Not connected",
-        notInstalled: "Not installed yet",
-        failed: "The last job failed",
         windows: "Windows machines cannot be connected yet",
       },
     },
@@ -1943,7 +1939,7 @@ export const en: Strings = {
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
     /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "Build it as an app of your own, not as a separate project: settle the interface with the web-design Skill, then follow the penguin-plugin Skill to make it a plugin package with a workbench, install it on this agent, and check that it loads and has its tile in the App Center. Tell me its name when you are done.",
+      "Build it as an app of your own, not as a separate project: follow the penguin-plugin Skill to make it a plugin package with a workbench, install it on this agent, and check that it loads and has its tile in the App Center. Tell me its name when you are done.",
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
@@ -3741,6 +3737,9 @@ export const en: Strings = {
     deleteDone: "Deleted",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => (n === 1 ? "1 file" : `${n} files`),
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "Why",
+    howToApply: "How to apply",
     keptFiles: "Files",
     keptFilesHint:
       "Files this memory keeps in its folder of the same name: scripts the Agent reuses and what they need, each described in the memory with how to run it. Every later session of this Agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
@@ -6081,9 +6080,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The memory-change card header's text action: opens the Memory panel on its list (a visible label rather than a second brain glyph beside the card's own). */
     memoryOpenList: "Open memory list",
     memoryBack: "Back to the list",
-    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the agent save one",
+    memoryBackToTopic: "Back to the memory",
+    memoryEmptyAll: "No memories yet",
+    memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
-    openAgentMemory: "Manage in agent settings",
+    openAgentMemory: "Manage in Agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
     /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
@@ -7260,7 +7261,47 @@ Example: Optimize the current app's interface so complete beginners with no tech
     task: (n: number) => `Turn ${n}`,
     globalSummary: "Overall",
     tasksLabel: "Turns",
-    messages: "Messages",
+    messages: "Steps",
+    /** One step of a round, in words; the name the file gives its records is in the opened step. */
+    steps: {
+      sessionMeta: "Conversation details",
+      taskBegin: "Turn started",
+      taskEnd: "Turn ended",
+      userMessage: "User message",
+      image: "Image",
+      audio: "Audio",
+      toolOutput: "Output",
+      arguments: "Arguments",
+      approval: "Approval",
+      request: "Model request",
+      requestEnd: "Model request ended",
+      usage: "Token usage",
+      input: "Input",
+      output: "Output",
+      mcpConnect: "Connect to MCP servers",
+      toolList: "Tool list",
+      toolCount: (n: number) => (n === 1 ? "1 tool" : `${n} tools`),
+      hook: "Hook",
+      sessionId: "Conversation ID",
+      source: "Source",
+      provider: "Provider",
+      model: "Model",
+      contextWindow: "Context window",
+      agentState: "Agent data folder",
+      workspace: "Workspace",
+      thisRequest: "This request",
+      soFar: "Conversation so far",
+      total: "Total",
+      reason: "Reason",
+      noEnd: "No end recorded",
+      waited: (time: string) => `waited ${time}`,
+      asRecorded: "As recorded",
+      recordedAs: "Recorded as",
+      role: "Role",
+      toolName: "Tool name",
+      callId: "Call ID",
+      outcome: "Result",
+    },
     /** The control above the drawn round cards: how many earlier rounds are not drawn yet; a click draws the next page of them. */
     earlierRounds: (n: number) => (n === 1 ? "1 earlier turn" : `${n} earlier turns`),
     /** Spoken by an open round's placeholder while its messages are being read. */
@@ -7269,21 +7310,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
-    linkHint: "Drag across the time axis to zoom in; click a segment to open its message.",
+    linkHint: "Drag across the time axis to zoom in; click a segment to go to its step.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
     toolCalls: "Tool calls",
     cacheHit: "Cache hits",
-    /** The uncached part of the input, beside its cache hits (a round's readings). */
-    cacheMiss: "Cache misses",
     hitRate: "Hit rate",
+    /** Why a cost reads as a dash. */
+    costUnknown:
+      "No price is known for this model, so there is no cost. You can add one in the model settings.",
     avgToolCalls: "Avg tools / turn",
     inProgress: "in progress",
     systemPrompt: "System prompt",
-    toolDefs: (n: number) => `Tool definitions (${n})`,
     /** A `session_update` row's summary: what the record is, ahead of the model it names. */
-    sessionUpdate: "Session update",
+    sessionUpdate: "Conversation settings changed",
     exportFile: "Export",
     /** The round navigator the toolbar's rounds button opens: its title, and how many rounds it lists. */
     roundNav: "Turn index",
@@ -7293,7 +7334,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     jumpToRoundPlaceholder: "Turn number or prompt",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "No turn matches",
-    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
+    /** The accessible name of a round's numbers, or the file's. */
     roundReadings: "Turn readings",
   },
 

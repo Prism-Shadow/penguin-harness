@@ -29,7 +29,7 @@ export default function ButtonGroupDropdown() {
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="outline" className="pl-2!" aria-label="More options" />
+            <Button variant="outline" size="icon" aria-label="More options" />
           }
         >
           <ChevronDownIcon />
