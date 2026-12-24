@@ -263,7 +263,7 @@ const IDLE: PaletteQuery = {
 
 /** The list's box, the same before its rows are there: the panel never changes size. */
 // ui-allow hand-size: what a low window leaves for it under the field, the row and the tabs
-const LIST_BOX = "h-104 max-h-[calc(100dvh-16rem)] overflow-x-hidden overflow-y-auto no-scrollbar";
+const LIST_BOX = "h-92 max-h-[calc(100dvh-16rem)] overflow-x-hidden overflow-y-auto no-scrollbar";
 /*
  * One left edge for all that is read down the panel: 1.25rem in for headings, the meta row and the
  * marks, 3.125rem for the words beside a mark. A box around a mark or a tab's name starts further
@@ -1137,7 +1137,7 @@ const TabButton = memo(function TabButton({
       tabIndex={-1}
       pressed={pressed}
       data-palette-tab=""
-      className="pointer-coarse:h-11"
+      className="shrink-0 font-normal text-muted-foreground aria-pressed:text-foreground pointer-coarse:h-11"
       onPressedChange={() => onTab(tab)}
     >
       {S.commandPalette.tabs[tab]}
