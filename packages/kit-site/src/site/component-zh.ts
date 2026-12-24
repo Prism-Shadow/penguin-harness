@@ -78,6 +78,7 @@ export const componentZh: Record<string, string> = {
   marker: "标记",
   "math-formula": "数学公式",
   menubar: "菜单栏",
+  mention: "提及",
   "message-scroller": "消息滚动区",
   message: "消息",
   "meta-line": "元信息行",
