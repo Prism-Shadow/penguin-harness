@@ -125,15 +125,15 @@ function workspaceEntries(scope: Scope, key: string, contributed: RowExtensions)
     onTogglePin: () => scope.togglePin(key),
     onRename: () => fullPath !== null && openRenameWorkspace(fullPath, machineId),
     onCopyPath: () => void copyAndSay(fullPath ?? ""),
-    // The count the delete confirmation names is the group's whole active share, never the
-    // search-filtered rows.
+    // What the list knows of it: the group's whole active share, never the search-filtered rows.
+    // The question asks the server: the list stands still under the pointer.
     onDelete: () => {
       if (fullPath === null) return;
-      // The list stands still while a mark changes: what goes on is asked for now.
+      // A mark changes without the list: what goes on is asked for now.
       const going = group.sessions.flatMap((s) => sessionWork(scope.rowNow(s))?.kind ?? []);
       const waiting = going.filter((kind) => kind === "approvals").length;
       const active = scope.workspaceGroupCounts.get(key)?.totals.active ?? 0;
-      scope.setDeletingWorkspace({
+      void scope.askDeleteWorkspace({
         path: fullPath,
         machineId,
         label: group.label,

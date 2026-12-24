@@ -73,6 +73,7 @@
  * - The open questions are the server's at every moment, while a read is under way too: one that is
  *   asked shows at once, one settled elsewhere goes, and a re-read asked for by a disk that took
  *   the records after all closes none, for the server doesn't say them again.
+ * - Given messages that came meanwhile, however many and in whichever window, each is there once.
  *
  * Memory updates when session_meta falls before the window:
  * - Given a completed tail, loading it shows one update per topic, excluding the index.
@@ -2716,6 +2717,118 @@ describe("a transcript on screen that can't be read again", () => {
     await settle();
     expect(h.controller.unread).toBeNull();
     expect(h.errors.at(-1)).not.toBeNull();
+  });
+
+  describe("has each message that came meanwhile once", () => {
+    const second = (n: number) => new Date(Date.parse(LATER) + n * 1_000).toISOString();
+    const spoken = (h: ReturnType<typeof createHarness>) =>
+      [...h.controller.prefixItems, ...h.controller.model.items].flatMap((item) =>
+        "text" in item ? [item.text as string] : [],
+      );
+
+    it("when they are more than a window's overlap", async () => {
+      const h = await shown();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+      const many = Array.from({ length: 180 }, (_, n) => at(assistantText(`step ${n}`), second(n)));
+      many.forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+      void h.controller.retry();
+      h.resolveLoad([...HISTORY_TASK, ...many]);
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(spoken(h)).toEqual(["question", "answer", ...many.map((_, n) => `step ${n}`)]);
+    });
+
+    it("when the newest window starts after some of them", async () => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      const first = HISTORY_TASK.map((msg, n) => placed(msg, `2:${10 + n}`));
+      h.resolveLoad(first, undefined, null, pageInfo({ before: "2:10", earlierTurns: 1 }));
+      await p;
+      h.resolveOlder([at(userText("old question"), "2026-07-04T00:00:00.000Z")], pageInfo());
+      await settle();
+      h.controller.handleServer({ type: "resync_required" });
+      await refuse(h);
+
+      const task = (name: string, n: number) => [
+        at(userText(`question ${name}`), second(n)),
+        at(assistantText(`answer ${name}`), second(n + 1)),
+      ];
+      const [one, two] = [task("one", 0), task("two", 2)];
+      [...one, ...two].forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+      void h.controller.retry();
+      const tail = two.map((msg, n) => placed(msg, `3:${n}`));
+      h.resolveLoad(tail, undefined, null, pageInfo({ before: "3:0", earlierTurns: 3 }));
+      await settle();
+      const between = [...first, ...one.map((msg, n) => placed(msg, `2:${20 + n}`))];
+      h.resolveOlder(between, pageInfo({ before: "2:10", earlierTurns: 1 }));
+      await settle();
+      expect(h.controller.unread).toBeNull();
+      expect(spoken(h)).toEqual([
+        "old question",
+        "question",
+        "answer",
+        "question one",
+        "answer one",
+        "question two",
+        "answer two",
+      ]);
+    });
+
+    it.each(["the first read", "all of it read again"])(
+      "when they are in windows before the newest, after a failure of %s",
+      async (read) => {
+        const h = createHarness();
+        const p = h.controller.load();
+        h.controller.handleServer({ type: "task_state", state: "idle" });
+        const first = HISTORY_TASK.map((msg, n) => placed(msg, `2:${10 + n}`));
+        const firstPage = pageInfo({ before: "2:10", earlierTurns: 1 });
+        const older = [at(userText("old question"), "2026-07-04T00:00:00.000Z")];
+        if (read === "the first read") {
+          await refuse(h);
+        } else {
+          h.resolveLoad(first, undefined, null, firstPage);
+          await p;
+          h.resolveOlder(older, pageInfo());
+          await settle();
+          h.controller.handleServer({ type: "resync_required" });
+          await refuse(h);
+        }
+
+        const names = ["one", "two", "three"];
+        const tasks = names.map((name, n) => [
+          at(taskBegin(), second(2 * n)),
+          at(userText(`question ${name}`), second(2 * n)),
+          at(assistantText(`answer ${name}`), second(2 * n + 1)),
+        ]);
+        tasks.flat().forEach((msg, n) => h.controller.handleRecord(msg, `e2-${n + 1}`));
+        // One that came after the history was read.
+        const last = at(userText("question four"), second(9));
+        void h.controller.retry();
+        h.controller.handleRecord(last, "e2-9");
+        const tail = tasks[2]!.map((msg, n) => placed(msg, `4:${n}`));
+        h.resolveLoad(tail, undefined, null, pageInfo({ before: "4:0", earlierTurns: 4 }));
+        await settle();
+        const between = tasks.slice(0, 2).flat();
+        h.resolveOlder(
+          [...first, ...between.map((msg, n) => placed(msg, `3:${n}`))],
+          pageInfo({ before: "2:10", earlierTurns: 1 }),
+        );
+        await settle();
+        if (read === "the first read") {
+          h.resolveOlder(older, pageInfo());
+          await settle();
+        }
+        expect(spoken(h)).toEqual([
+          "old question",
+          "question",
+          "answer",
+          ...names.flatMap((name) => [`question ${name}`, `answer ${name}`]),
+          "question four",
+        ]);
+      },
+    );
   });
 });
 
