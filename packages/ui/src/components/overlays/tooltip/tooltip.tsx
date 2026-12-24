@@ -283,9 +283,10 @@ export function shortenedLines<T extends LineNode>(
   start: T,
   styleOf: (node: T) => LineStyle,
 ): LineSubject<T> | null {
+  // An owner can wrap the shortened line itself, even beyond the line search depth.
+  if (ownedWithin(start)) return null;
   let node: T | null = start;
   for (let depth = 0; node !== null && depth <= LINE_SEARCH_DEPTH; depth++) {
-    if (node.hasAttribute(TOOLTIP_OWNED_ATTR)) return null;
     if (shortensText(styleOf(node))) return { at: node, lines: [node] };
     node = node.parentElement as T | null;
   }
@@ -299,8 +300,8 @@ export function shortenedLines<T extends LineNode>(
   return lines.length === 0 ? null : { at: start, lines };
 }
 
-/** Whether `node`, or an ancestor of it up to and including `root`, is marked `data-tooltip-owned`. */
-function ownedWithin(node: LineNode, root: LineNode): boolean {
+/** Check ownership up to and including `root`, or through all ancestors if omitted. */
+function ownedWithin(node: LineNode, root?: LineNode): boolean {
   for (let at: LineNode | null = node; at !== null; at = at.parentElement) {
     if (at.hasAttribute(TOOLTIP_OWNED_ATTR)) return true;
     if (at === root) return false;
