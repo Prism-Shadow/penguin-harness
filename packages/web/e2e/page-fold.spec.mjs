@@ -703,8 +703,12 @@ const walkGrid = (page, { turnAt, oneName = false }) =>
               title: title.getBoundingClientRect(),
             };
           })
-          .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
-      const all = new Set(cards().map(({ name }) => name));
+          .filter(({ seen }) => seen > 0.02);
+      const all = new Set(
+        cards()
+          .filter(({ at }) => at.left < innerWidth)
+          .map(({ name }) => name),
+      );
       const wrong = new Set();
       let copies = 0;
       const look = () => {
@@ -726,6 +730,7 @@ const walkGrid = (page, { turnAt, oneName = false }) =>
               wrong.add(`${a.name} and ${b.name} are read in one place`);
           }
         const names = new Set(now.map(({ name }) => name));
+        // One that comes in from past the window's edge is there.
         for (const name of all) if (!names.has(name)) wrong.add(`${name} is missing`);
       };
       const go = async (to) => {
