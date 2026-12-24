@@ -666,7 +666,7 @@ export const en: BrowserStrings = {
       "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
     links: "Open links in",
     linksInfo:
-      "Where a click on a conversation's web link opens it. Ctrl- or ⌘-click always uses the system browser.",
+      "Where a click on a conversation’s web link opens it. Ctrl- or ⌘-click always uses the system browser.",
     linksBuiltin: "In-app browser",
     linksSystem: "System browser",
     linksFailed: (reason: string): string => `Could not save where links open: ${reason}`,
