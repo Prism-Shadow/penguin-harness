@@ -4,6 +4,7 @@
  *   node scripts/record-evolution.ts --run <EVOLVE.json> --traces <dir> --case <id> --out <file>
  *                                    [--checked "<how the final answer was checked>"]
  *                                    [--acceptance <passed>/<total>]
+ *                                    [--fixed-tests <first>-<final>/<total>]
  *
  * `--traces` is the Agent's `traces/` folder or any folder that holds the Session's Trace files. The
  * run's own folder `evolve/<run>/` has to lie beside its EVOLVE.json, as the mode left it.
@@ -18,7 +19,8 @@
  * A file under `src/recordings/` is on the page, so writing one there needs `--checked`: someone
  * has compared the final answer with the case's known answer. The refund bot has no single right
  * answer; its recording says instead how many of the check conversations the delivered bot passed,
- * and needs `--acceptance`.
+ * and needs `--acceptance`. A program also has to have become better on tests that the run neither
+ * wrote nor saw: `--fixed-tests` says how many the first and the final one passed.
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -264,15 +266,33 @@ export function parseAcceptance(value: string): { passed: number; total: number 
   return { passed, total };
 }
 
+/** `56-70/74`: how many of the fixed tests the first program passed, and how many the final one. */
+export function parseFixedTests(value: string): { first: number; final: number; total: number } {
+  const [, first, final, total] = (/^(\d+)-(\d+)\/(\d+)$/.exec(value) ?? []).map(Number);
+  if (first === undefined || final === undefined || !total || Math.max(first, final) > total) {
+    throw new Error(`--fixed-tests takes "<first>-<final>/<total>", not "${value}"`);
+  }
+  return { first, final, total };
+}
+
 /** Why this recording may not go onto the page, if it may not. */
 export function missingCheck(
   id: string,
   checked: string | undefined,
   acceptance: string | undefined,
+  fixedTests: string | undefined,
 ): string | undefined {
   if (!checked) return "a recording on the page needs --checked: compare its final answer first";
   if (ACCEPTANCE_CASES.includes(id) && !acceptance) {
     return `a "${id}" recording on the page needs --acceptance: run the delivered bot first`;
+  }
+  if (ACCEPTANCE_CASES.includes(id)) {
+    if (!fixedTests)
+      return `a "${id}" recording on the page needs --fixed-tests: run both bots first`;
+    const { first, final, total } = parseFixedTests(fixedTests);
+    if (final <= first) {
+      return `the final bot is no better on the fixed tests: ${first}, then ${final} of ${total}`;
+    }
   }
   return undefined;
 }
@@ -286,6 +306,7 @@ function main(): void {
       out: { type: "string" },
       checked: { type: "string" },
       acceptance: { type: "string" },
+      "fixed-tests": { type: "string" },
     },
   });
   const { run: runFile, traces, case: id, out, checked, acceptance } = values;
@@ -293,7 +314,7 @@ function main(): void {
     throw new Error("--run, --traces, --case and --out are required");
   }
   if (resolve(out).includes(`${sep}src${sep}recordings${sep}`)) {
-    const missing = missingCheck(id, checked, acceptance);
+    const missing = missingCheck(id, checked, acceptance, values["fixed-tests"]);
     if (missing) throw new Error(missing);
   }
   const run = JSON.parse(readFileSync(runFile, "utf8")) as EvolveRun;

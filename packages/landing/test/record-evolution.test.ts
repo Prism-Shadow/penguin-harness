@@ -194,10 +194,22 @@ describe("recording a run", () => {
   });
 
   it("goes onto the page only checked, and a bot only with its count of check conversations", () => {
-    expect(missingCheck("fare", undefined, undefined)).toContain("--checked");
-    expect(missingCheck("fare", "by hand", undefined)).toBeUndefined();
-    expect(missingCheck("refund-bot", "by script", undefined)).toContain("--acceptance");
-    expect(missingCheck("refund-bot", "by script", "10/12")).toBeUndefined();
+    expect(missingCheck("fare", undefined, undefined, undefined)).toContain("--checked");
+    expect(missingCheck("fare", "by hand", undefined, undefined)).toBeUndefined();
+    expect(missingCheck("refund-bot", "by script", undefined, "56-70/74")).toContain(
+      "--acceptance",
+    );
+    expect(missingCheck("refund-bot", "by script", "10/12", "56-70/74")).toBeUndefined();
+  });
+
+  it("goes onto the page with a program only when that got better on tests the run never saw", () => {
+    const bot = (tests?: string) => missingCheck("refund-bot", "by script", "10/12", tests);
+    expect(bot()).toContain("--fixed-tests");
+    expect(bot("56-56/74")).toContain("56 of 74");
+    expect(bot("60-56/74")).toContain("no better");
+    for (const wrong of ["56/74", "56-75/74", "56-70/0"]) {
+      expect(() => bot(wrong)).toThrow("--fixed-tests");
+    }
   });
 
   it("takes a count that can be true, and no other", () => {
