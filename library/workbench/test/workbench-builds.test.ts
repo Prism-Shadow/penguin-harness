@@ -9,12 +9,17 @@
  * - Given an edit after the folder was read, then the output is of the bytes that were read, and
  *   the edited folder is compiled under its own revision.
  * - Given files that were not among the bytes read, then what is compiled from them is not kept.
+ * - Given an app a plugin brought, then one Agent's build serves the others, also when they open it
+ *   at the same time; given one an Agent wrote or changed, then its output is its own; given shared
+ *   output that does not read or is of another compiler, or an app that does not compile, then each
+ *   Agent's load finds that out; given output that lies beside the server's code, as in the packed
+ *   app, then nothing is compiled.
  * - Given a server file that an upgrade replaces before the first compile, then the upgraded
  *   server compiles again; given one that is gone, then the Workbench loads and is not kept.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkbenchBuilds } from "../src/builds.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
@@ -96,6 +101,94 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     await fs.symlink(path.join(at.root, "away.ts"), path.join(at.dir, "index.ts"));
     expect(await start(at, "5.9")).toMatchObject({ said: "second", compiled: true });
     expect(await start(at, "5.9")).toMatchObject({ said: "second", compiled: true });
+  });
+
+  /** Opens the app in `at` on a server that keeps output for every Agent in `shared`. */
+  async function open(
+    builds: WorkbenchBuilds,
+    at: { root: string; dir: string },
+    shipped = true,
+    fresh = false,
+  ) {
+    const read = (await readFolderSource(at.dir, "desk"))!;
+    const build = await builds.build(at.root, read.folder, read.source, [], fresh, shipped);
+    const { said } = (await build.load()) as { said: string };
+    await build.commit();
+    return said;
+  }
+  function server(root: string, version = "5.9", codeFile?: string) {
+    const shared = path.join(root, "shared");
+    const builds = new WorkbenchBuilds(
+      hostFor(root, {
+        compiler: () => version,
+        shared: () => shared,
+        ...(codeFile === undefined ? {} : { codeFile }),
+      }),
+    );
+    const compiles = vi.spyOn(builds as unknown as { compile(): Promise<unknown> }, "compile").mock;
+    return { builds, shared, count: () => compiles.calls.length };
+  }
+
+  it("of a plugin's app is made once for all Agents, also when they open it together", async () => {
+    const [one, two, three] = [await agent("app"), await agent("app"), await agent("app")];
+    const { builds, count } = server(one.root);
+    expect(await Promise.all([open(builds, one), open(builds, two)])).toEqual(["app", "app"]);
+    expect(await open(builds, three)).toBe("app");
+    expect(count()).toBe(1);
+    // Each keeps its own copy, so nothing is asked of the shared one again.
+    await fs.rm(path.join(one.root, "shared"), { recursive: true });
+    expect(await open(builds, three)).toBe("app");
+    expect(count()).toBe(1);
+  });
+
+  it("of an app an Agent wrote or changed is its own", async () => {
+    const [one, two] = [await agent("own"), await agent("own")];
+    const { builds, shared, count } = server(one.root);
+    await open(builds, one, false);
+    await open(builds, two, false);
+    expect(count()).toBe(2);
+    await expect(fs.access(shared)).rejects.toThrow();
+    await open(builds, one, true, true);
+    await fs.writeFile(path.join(two.dir, "index.ts"), index("changed"));
+    expect(await open(builds, two)).toBe("changed");
+    expect(count()).toBe(4);
+  });
+
+  it("is made again when the shared copy is cut short, or by another compiler", async () => {
+    const [one, two, three] = [await agent("cut"), await agent("cut"), await agent("cut")];
+    const { builds, shared, count } = server(one.root);
+    await open(builds, one);
+    const [code] = await fs.readdir(shared);
+    const [file] = await fs.readdir(path.join(shared, code!));
+    await fs.writeFile(path.join(shared, code!, file!), "{");
+    expect(await open(builds, two)).toBe("cut");
+    expect(count()).toBe(2);
+    const other = server(one.root, "5.8");
+    expect(await open(other.builds, three)).toBe("cut");
+    expect(other.count()).toBe(1);
+  });
+
+  it("comes with the server for the apps it was packed with", async () => {
+    const [one, two] = [await agent("packed"), await agent("packed")];
+    const app = path.join(one.root, "app");
+    await fs.mkdir(app);
+    const codeFile = path.join(app, "server.js");
+    await fs.writeFile(codeFile, "v1");
+    const packing = server(one.root, "5.9", codeFile);
+    await open(packing.builds, one);
+    await fs.rename(packing.shared, path.join(app, "workbench-builds"));
+    const installed = server(two.root, "5.9", codeFile);
+    expect(await open(installed.builds, two)).toBe("packed");
+    expect(installed.count()).toBe(0);
+  });
+
+  it("of an app that does not compile fails for each Agent, and keeps nothing", async () => {
+    const broken = 'export const said: number = "no";';
+    const [one, two] = [await agentWith(broken, made), await agentWith(broken, made)];
+    const { builds, shared } = server(one.root);
+    const both = await Promise.allSettled([open(builds, one), open(builds, two)]);
+    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    await expect(fs.access(shared)).rejects.toThrow();
   });
 
   it("goes by the code this server started with, not by the file that replaced it", async () => {

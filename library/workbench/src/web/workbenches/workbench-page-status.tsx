@@ -1,6 +1,6 @@
 /**
  * What an app's pane shows while it has no page to draw, in the window and on the full page:
- * that it is opening, why its Agent's list could not be read, that the workbench is switched off,
+ * that it is opening (and after a few seconds that a first opening takes longer), why its Agent's list could not be read, that the workbench is switched off,
  * or that it has no page. A workbench that is listed but drew nothing says why (its load error,
  * when it has one) and offers Reload on the spot, since nothing else in the pane can.
  *
@@ -10,7 +10,7 @@
  * and the folder to the default Agent (library/agent/src/web/ai-create/workbench-repair.tsx). The full page has
  * none — it sits outside the shell, with no Project to open a chat in.
  */
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
@@ -31,6 +31,22 @@ import {
   workbenchLoadFailure,
   type FailedWorkbench,
 } from "@prismshadow/penguin-web/internal";
+
+/** From here on a wait is told to be a first opening, which compiles the app. */
+const SLOW_MS = 3000;
+
+function useSlow(loading: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!loading) return;
+    const id = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [loading]);
+  return slow;
+}
 
 export function WorkbenchPageStatus({
   projectId,
@@ -74,8 +90,11 @@ export function WorkbenchPageStatus({
           ),
     [loadError, workbenchId, machineId],
   );
+  const slow = useSlow(loading);
   const describe = loading
-    ? S.workbenches.loadingPage
+    ? slow
+      ? S.workbenches.preparingPage
+      : S.workbenches.loadingPage
     : (failure ??
       (off
         ? S.workbenches.offPage

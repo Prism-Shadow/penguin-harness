@@ -1869,6 +1869,8 @@ export const zh = {
     history: "历史",
     /** The full-page route while it is still finding out which page it should show. */
     loadingPage: "正在打开页面…",
+    /** In its place once an app takes longer than a few seconds: its first opening compiles it. */
+    preparingPage: "正在准备这个应用，首次打开会久一点…",
     noHistory: "还没有记录过版本。",
     current: "当前",
     restore: "恢复",

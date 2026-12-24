@@ -20,6 +20,17 @@
  * as in the source, which the server runs unconfined.) The code is handed on as the bytes that
  * were hashed, so what is imported is what was checked and not a file that changed since.
  *
+ * An app a plugin brought is the same source for every Agent that has it, so its output is kept
+ * for the whole server as well, by the same key: one JSON file with the output in it. The first
+ * Agent to open the app compiles it, and the others load what that made. It lies in the data
+ * root, outside every Agent's directory, and only of a plugin's apps: nobody's own code gets there.
+ *
+ *   <root>/workbench-builds/<server's code>/<key>.json   { files: { <path>: <text> }, pages }
+ *
+ * The desktop app brings such files for the apps it ships, made with that very server while it was
+ * packed (scripts/prebuild-workbenches.mjs), in a folder of the same layout beside the server's
+ * code. Nothing in the key is of the machine, so they serve wherever the app is installed.
+ *
  * Not kept: a load that failed, and output that used something outside the source, such as a
  * package the author installed (./source-host.ts): no revision covers it.
  */
@@ -39,8 +50,8 @@ import {
 } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, type BuildJob, type BuildOutput } from "./build.js";
 import { BUILD_DIR } from "./compile.js";
-import { commitPages, discardPages, hasTsxPages } from "./compile-ui.js";
-import { harnessIdentity } from "./harness-types.js";
+import { commitPages, discardPages, hasTsxPages, stagePages } from "./compile-ui.js";
+import { harnessIdentity, installHarnessTypes } from "./harness-types.js";
 import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compiler-thread.js";
 import { digest } from "./source-host.js";
 import type { SourceFile } from "./repo.js";
@@ -48,6 +59,8 @@ import { isSafeRelPath, UI_DIR, type WorkbenchFolder } from "./store.js";
 import { uiRuntimeIdentity, type WebFiles } from "./ui-runtime.js";
 
 const ENTRY_OUT = "index.js";
+/** The output the app was packed with, beside the server's code (scripts/prebuild-workbenches.mjs). */
+export const SHIPPED_BUILDS_DIR = "workbench-builds";
 
 /** Where an Agent's build records lie: no part of what its sandboxed commands may write. */
 export function buildRecordsDir(agentDir: string): string {
@@ -63,6 +76,12 @@ interface BuildRecord {
   code: string | null;
   pages: boolean;
   files: Record<string, string>;
+}
+
+/** Output that serves every Agent with the same app, bodies and all. */
+interface SharedBuild {
+  files: Record<string, string>;
+  pages: boolean;
 }
 
 /** Output ready to load. */
@@ -87,6 +106,8 @@ export interface BuildsHost {
   web(): WebFiles;
   now(): Date;
   log(line: string): void;
+  /** Where output that serves every Agent is kept; without it each Agent has its own alone. */
+  shared?(): string;
   /** The compiler as {@link compilerIdentity} names it. */
   compiler?(): string;
   /** The file with this server's code; by default the one this module runs from. */
@@ -136,13 +157,17 @@ function shippedThread(assets: string | null): string | null {
 
 export class WorkbenchBuilds {
   private readonly code: Promise<string | null>;
+  private readonly codeFile: string;
   private thread: CompilerThread | null = null;
   /** Set once this server has found that it cannot compile on a thread. */
   private here = false;
   private closed = false;
+  /** Output being made for every Agent, by its key: whoever needs the same one waits for it. */
+  private readonly sharing = new Map<string, Promise<unknown>>();
 
   constructor(private readonly host: BuildsHost) {
-    this.code = codeIdentity(host.codeFile ?? fileURLToPath(import.meta.url));
+    this.codeFile = host.codeFile ?? fileURLToPath(import.meta.url);
+    this.code = codeIdentity(this.codeFile);
   }
 
   /** Stops compiling at once: a stopping server waits for no compiler. */
@@ -153,7 +178,8 @@ export class WorkbenchBuilds {
 
   /**
    * The output of `folder`: the kept one when it is still what compiling would give, else
-   * compiled now. `fresh` compiles in any case. Throws the load's error.
+   * compiled now. `fresh` compiles in any case. `shipped`: a plugin brought the app, so output
+   * made for another Agent serves, and what is made here serves the others. Throws the load's error.
    */
   async build(
     agentDir: string,
@@ -161,6 +187,7 @@ export class WorkbenchBuilds {
     source: readonly SourceFile[],
     questions: IfaceQuestion[],
     fresh: boolean,
+    shipped = false,
   ): Promise<Build> {
     const nodeTypes = nodeTypesRoot(this.host.assets());
     const web = this.host.web();
@@ -181,16 +208,113 @@ export class WorkbenchBuilds {
       const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
       if (kept !== null) return kept;
     }
-    const output = await this.compile({
-      folder,
-      source: new Map(source.map((file) => [file.rel, file.body])),
-      questions,
-      nodeTypes,
-      web,
-      now: this.host.now(),
-    });
-    const whole = output.closed && folder.unread.length === 0;
-    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
+    const compile = async (): Promise<Build> => {
+      const output = await this.compile({
+        folder,
+        source: new Map(source.map((file) => [file.rel, file.body])),
+        questions,
+        nodeTypes,
+        web,
+        now: this.host.now(),
+      });
+      const whole = output.closed && folder.unread.length === 0;
+      const key = whole ? keyFor(output.harness) : null;
+      if (shipped && key !== null) await this.share(key, output);
+      return this.made(agentDir, folder, output, key);
+    };
+    if (!shipped || fresh || this.host.shared === undefined || folder.unread.length > 0) {
+      return compile();
+    }
+    // The types are part of the key, and a new Agent's folder has none before its first build.
+    installHarnessTypes(folder.dir, this.host.platform(), this.host.keys, this.host.now());
+    const key = keyFor(harnessIdentity(folder.dir));
+    if (key === null) return compile();
+    for (let making = this.sharing.get(key); making; making = this.sharing.get(key)) {
+      await making.catch(() => undefined);
+      const made = await this.fromShared(agentDir, folder, key);
+      if (made !== null) return made;
+    }
+    const run = this.fromShared(agentDir, folder, key).then((made) => made ?? compile());
+    this.sharing.set(key, run);
+    try {
+      return await run;
+    } finally {
+      this.sharing.delete(key);
+    }
+  }
+
+  /** Where output for every Agent lies in `base`, a folder for each version of the server. */
+  private async sharedFile(base: string | undefined, key: string): Promise<string | null> {
+    const code = await this.code;
+    return code === null || base === undefined
+      ? null
+      : path.join(base, digest(code), `${key}.json`);
+  }
+
+  /** What another Agent's build of the same source left, or the app came with, put in place here. */
+  private async fromShared(
+    agentDir: string,
+    folder: WorkbenchFolder,
+    key: string,
+  ): Promise<Build | null> {
+    const shipped = path.join(path.dirname(this.codeFile), SHIPPED_BUILDS_DIR);
+    return (
+      (await this.readShared(await this.sharedFile(shipped, key), agentDir, folder, key)) ??
+      (await this.readShared(
+        await this.sharedFile(this.host.shared?.(), key),
+        agentDir,
+        folder,
+        key,
+      ))
+    );
+  }
+
+  private async readShared(
+    file: string | null,
+    agentDir: string,
+    folder: WorkbenchFolder,
+    key: string,
+  ): Promise<Build | null> {
+    if (file === null) return null;
+    try {
+      const shared = JSON.parse(await fs.readFile(file, "utf8")) as SharedBuild;
+      const files = new Map(Object.entries(shared.files));
+      if (!files.has(ENTRY_OUT) || ![...files.keys()].every(isSafeRelPath)) return null;
+      const outDir = path.join(folder.dir, BUILD_DIR, folder.revision);
+      for (const [rel, text] of files) {
+        if (rel.startsWith(`${UI_DIR}/`)) continue;
+        const target = path.join(outDir, ...rel.split("/"));
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, text);
+      }
+      const staging = shared.pages ? stagePages(folder, files) : null;
+      return this.made(agentDir, folder, { files, staging, closed: true, harness: null }, key);
+    } catch {
+      // None yet, or one that does not read: it is compiled.
+      return null;
+    }
+  }
+
+  /** Keeps output for every Agent, and drops what another version of the server left. */
+  private async share(key: string, { files, staging }: BuildOutput): Promise<void> {
+    const file = await this.sharedFile(this.host.shared?.(), key);
+    if (file === null) return;
+    const staged = `${file}.${randomUUID()}.tmp`;
+    const body: SharedBuild = { files: Object.fromEntries(files), pages: staging !== null };
+    try {
+      const dir = path.dirname(file);
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+      await fs.writeFile(staged, JSON.stringify(body));
+      await fs.rename(staged, file);
+      for (const name of await fs.readdir(path.dirname(dir))) {
+        if (name === path.basename(dir)) continue;
+        await fs.rm(path.join(path.dirname(dir), name), { recursive: true, force: true });
+      }
+    } catch (err) {
+      await fs.rm(staged, { force: true }).catch(() => undefined);
+      const why = err instanceof Error ? err.message : String(err);
+      this.host.log(`[workbenches] a build for every Agent was not kept: ${why}`);
+    }
   }
 
   /** Drops the record of a workbench that is gone. */

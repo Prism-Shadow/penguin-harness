@@ -1716,6 +1716,8 @@ export const en: Strings = {
     history: "History",
     /** The full-page route while it is still finding out which page it should show. */
     loadingPage: "Opening the page…",
+    /** In its place once an app takes longer than a few seconds: its first opening compiles it. */
+    preparingPage: "Getting the app ready. The first opening takes a little longer…",
     noHistory: "No versions recorded yet.",
     current: "current",
     restore: "Restore",
