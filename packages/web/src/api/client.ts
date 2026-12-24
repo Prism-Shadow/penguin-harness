@@ -54,11 +54,12 @@ function detailsOf(raw: unknown): ErrorDetails | undefined {
   return entries.length > 0 ? (Object.fromEntries(entries) as ErrorDetails) : undefined;
 }
 
-/** Session-invalidation callback (registered by AuthProvider; not triggered by 401s from the login/register endpoints themselves). */
+/** Session-invalidation callback (registered by AuthProvider; not triggered by 401s from the login/register endpoints themselves). The API socket runs it too, when it finds nobody signed in any more. */
 let onUnauthorized: (() => void) | null = null;
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+  apiSocket.onSignedOut = handler;
 }
 
 /** 401/409 from auth endpoints themselves are business failures (e.g. wrong password) and must not trigger a global logout. */
