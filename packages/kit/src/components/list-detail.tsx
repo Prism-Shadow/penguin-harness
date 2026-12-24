@@ -3,6 +3,8 @@
 import * as React from "react"
 import { ChevronLeftIcon } from "lucide-react"
 import { part } from "../lib/part"
+import { useScrollFade } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
 
@@ -60,11 +62,20 @@ function ListDetail({
  * The list: 13rem beside the detail, where it stays in view while the page scrolls, and scrolls by
  * itself when it is taller than the window. Its rows are a SidebarMenu's.
  */
-const ListDetailList = part(
-  "nav",
-  "pk-list-detail-list",
-  "w-full shrink-0 group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:block! @3xl/list-detail:max-h-[calc(100dvh-6rem)] @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:scroll-fade-y @3xl/list-detail:overflow-y-auto",
-)
+function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav">) {
+  const setRef = useComposedRefs(useScrollFade<HTMLElement>("y"), ref)
+  return (
+    <nav
+      ref={setRef}
+      data-slot="list-detail-list"
+      className={cn(
+        "pk-list-detail-list w-full shrink-0 group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:block! @3xl/list-detail:max-h-[calc(100dvh-6rem)] @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:scroll-fade-y @3xl/list-detail:overflow-y-auto",
+        className,
+      )}
+      {...props}
+    />
+  )
+}
 
 /** The chosen one: what is left of the width, or all of it. */
 const ListDetailContent = part(
