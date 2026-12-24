@@ -1,0 +1,137 @@
+/**
+ * A read that a page, or a part of it, stands on fails.
+ *
+ * - Given that read fails, when the page is opened, then it names what is missing in that part's place,
+ *   with Retry, and nothing is grey for good or called empty.
+ * - Given Retry is pressed from the keyboard, when the read fails again, then the button keeps the
+ *   focus; when it succeeds, then the alert goes, the content comes and the focus stays in the page.
+ * - Given nobody presses Retry, when the server answers again, then the alert goes by itself.
+ * - Given one group of an Agent's memories can't be read, then that group says so and isn't called empty.
+ * - Given the company's employees can't be read, then the ticket board and the calendar still stand.
+ */
+import { test, expect } from "@playwright/test";
+import { ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
+import { shellPages } from "./shell-pages.mjs";
+
+const REFUSED = { status: 500, body: { error: { code: "internal", message: "out of order" } } };
+/** The longest wait between two reads in the first quarter of a minute, and some. */
+const BY_ITSELF = { timeout: 25_000 };
+const AGENT = "/agents/default_agent";
+const ORG = /\/organizations\/folding/.source;
+
+/** What each page stands on: its address (or its name in `shellPages`), the read, and what it says. */
+const PAGES = [
+  { of: "usage", read: /\/usage(\?|$)/, says: "无法加载成本数据" },
+  { of: "machines", read: /\/machines(\?|$)/, says: "无法加载机器列表" },
+  {
+    path: "/models?projectSettings=multimodal",
+    read: /\/voice-polish\/settings/,
+    says: "无法加载语音输入设置",
+  },
+  { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥保险柜" },
+  { path: `${AGENT}?tab=memory`, read: /\/default_agent\/memory(\?|$)/, says: "无法加载记忆" },
+  { path: `${AGENT}?tab=schedules`, read: /default_agent\/schedules/, says: "无法加载定时任务" },
+  { path: `${AGENT}?tab=api`, read: /\/default_agent\/api$/, says: "无法加载 API 设置" },
+  {
+    path: `${AGENT}?tab=plugins`,
+    read: /default_agent\/plugins/,
+    says: "无法加载这个 Agent 的插件",
+  },
+  { of: "company finance", read: new RegExp(`${ORG}/finance`), says: "无法加载财务数据" },
+  { of: "company chart", read: new RegExp(`${ORG}/chart`), says: "无法加载组织图" },
+  { of: "company tickets", read: new RegExp(`${ORG}/tickets`), says: "无法加载工单看板" },
+  { of: "company calendar", read: new RegExp(`${ORG}/calendar`), says: "无法加载日历" },
+  { of: "company handbook", read: new RegExp(`${ORG}/handbook/files`), says: "手册加载失败" },
+  {
+    of: "company channels/release",
+    read: new RegExp(`${ORG}/channels/release/messages`),
+    says: "无法加载这个频道的消息",
+  },
+];
+
+/** Signs in as the administrator, whose pages these all are, with the socket whose calls a case refuses. */
+async function start(page, { of, path }) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const entry = (await shellPages(page, ADMIN_ID, ADMIN_PASSWORD)).find((one) => one.name === of);
+  await setAccountPrefs(page.request, { workMode: entry?.mode ?? "dev" });
+  return { socket: await watchSocket(page), path: entry?.path ?? path };
+}
+
+const failed = (page, says) => page.locator("[data-read-failed]").filter({ hasText: says });
+const retryIn = (place) => place.getByRole("button", { name: "重试" });
+/** What is grey in the page itself or in a dialog over it. */
+const grey = (page) =>
+  page
+    .locator('main [data-slot="skeleton"], [role="dialog"] [data-slot="skeleton"]')
+    .filter({ visible: true });
+
+for (const one of PAGES) {
+  test(`${one.of ?? one.path}: a failed read is said, and Retry brings the page`, async ({
+    page,
+  }) => {
+    const { socket, path } = await start(page, one);
+    const works = socket.answer("GET", one.read, REFUSED);
+    await page.goto(path);
+    const alert = failed(page, one.says);
+    await expect(alert).toBeVisible({ timeout: 30_000 });
+    await expect(grey(page)).toHaveCount(0);
+
+    const retry = retryIn(alert);
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await expect(retry).toHaveAttribute("aria-disabled", "true");
+    await expect(retry).not.toHaveAttribute("aria-disabled", "true");
+    await expect(retry).toBeFocused();
+    works();
+    await page.keyboard.press("Enter");
+    await expect(alert).toHaveCount(0);
+    await expect(grey(page)).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.activeElement?.closest('main, [role="dialog"]') !== null),
+      "the focus is still in the page",
+    ).toBe(true);
+  });
+}
+
+test("a failed read is asked for again by itself", async ({ page }) => {
+  const { socket, path } = await start(page, { of: "usage" });
+  const works = socket.answer("GET", /\/usage(\?|$)/, REFUSED);
+  await page.goto(path);
+  const alert = failed(page, "无法加载成本数据");
+  await expect(alert).toBeVisible({ timeout: 30_000 });
+  works();
+  await expect(alert).toHaveCount(0, BY_ITSELF);
+  await expect(grey(page)).toHaveCount(0);
+});
+
+test("a group of memories that can't be read isn't called empty", async ({ page }) => {
+  const { socket, path } = await start(page, { path: `${AGENT}?tab=memory` });
+  const works = socket.answer("GET", /\/default_agent\/memory\/scopes\/[^/]+\/files/, REFUSED);
+  await page.goto(path);
+  const alert = failed(page, "无法加载这一组记忆").first();
+  await expect(alert).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("main").getByText(/还没有.*记忆/)).toHaveCount(0);
+  works();
+  await retryIn(alert).click();
+  await expect(alert).toHaveCount(0);
+  await expect(
+    page
+      .locator("main")
+      .getByText(/还没有.*记忆/)
+      .first(),
+  ).toBeVisible();
+});
+
+test("without the employees the ticket board and the calendar still stand", async ({ page }) => {
+  const { socket, path } = await start(page, { of: "company tickets" });
+  socket.answer("GET", new RegExp(`${ORG}/chart`), REFUSED);
+  await page.goto(path);
+  await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("进行中", { exact: true }).first()).toBeVisible();
+  await expect(grey(page)).toHaveCount(0);
+  await page.goto(path.replace("tickets", "calendar"));
+  await expect(failed(page, "无法加载员工列表")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-cal-week]").first()).toBeVisible();
+});
