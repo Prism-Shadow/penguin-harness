@@ -9,6 +9,8 @@
  *   left edge at every width, in both languages, and is one line wherever the counts sit beside
  *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
  *   after "Last updated");
+ * - a press beside the goal's open budget field, which saves the field, reaches the x it is on: the
+ *   goal's own and the one of a skill after it, though the budget's text changes its width;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -44,6 +46,7 @@
  *   an endpoint with its parent line), the language / theme controls work, and English sits
  *   left of 中文.
  */
+import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
@@ -950,4 +953,43 @@ test("layout: login — one form, and the language and appearance beside it", as
   await page.getByRole("combobox", { name: "Language" }).click();
   await page.getByRole("option", { name: "中文" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+});
+
+test("a press beside the open budget field reaches the x it is on", async ({ page }) => {
+  const user = `layoutgoal${randomUUID().slice(0, 8)}`;
+  await provisionAndLogin(page.request, user, P);
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/chat/new`);
+  const box = page.locator('[data-slot="composer"]').filter({ visible: true });
+  const goalX = box.getByRole("button", { name: "Exit goal mode" });
+  const skillX = box.getByRole("button", { name: "Remove skill agent-initialization" });
+  const budget = page.getByRole("textbox", { name: "Token budget" });
+
+  /** Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. */
+  const pressWith = async (words, x) => {
+    await box.getByRole("button", { name: "More input options" }).click();
+    await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+    await box.getByRole("button", { name: "Budget unlimited" }).click();
+    await budget.fill("500k");
+    await budget.press("Enter");
+    await box.getByRole("button", { name: "Budget 500k" }).click();
+    await budget.fill(words);
+    await x.hover();
+    await page.mouse.down();
+    await expect(budget).toHaveCount(0);
+    await page.mouse.up();
+  };
+  for (const words of ["", "5"]) {
+    await pressWith(words, goalX);
+    await expect(goalX, `"${words}" in the field`).toHaveCount(0);
+  }
+
+  await box.locator("textarea").fill("/agent-initialization");
+  await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
+  await pressWith("", skillX);
+  await expect(skillX).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Budget unlimited" })).toHaveText(
+    "Budget unlimited",
+  );
 });
