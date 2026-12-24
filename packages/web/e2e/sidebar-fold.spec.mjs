@@ -637,7 +637,7 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
   expect(open[3]).toBeLessThan(420);
   expect(await line(), "at the top").toBe(false);
   await frame.evaluate((el) => el.scrollTo(0, 1e6));
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(400);
   expect(await line(), "scrolled").toBe(true);
   const end = await top();
   await page.evaluate(() => window.__fold.record(null));
@@ -645,6 +645,54 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
   // the only line.
   expect((await top()).slice(0, 3)).toEqual(end.slice(0, 3));
   expect(await line(), "open").toBe(false);
+  // Back in the hidden state, a page that has become too short to scroll has nothing under the bar.
+  await page.evaluate(() => window.__fold.record(null));
+  expect(await line(), "hidden again").toBe(true);
+  await frame.evaluate((el) => el.firstElementChild.lastElementChild.remove());
+  await frame.evaluate((el) => el.firstElementChild.style.setProperty("display", "none"));
+  await page.waitForTimeout(400);
+  expect(await line(), "too short to scroll").toBe(false);
+});
+
+test("a panel's scroller under the bar draws the hairline too, and only while it is shown", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await provisionAndLogin(page.request, "fold_panel_line", P);
+  await prepare(page, { choices: { "penguin.sidebarCollapsed": "1" } });
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-right").click();
+  const dock = page.locator('.pk-dock[data-side="right"]');
+  await dock.getByRole("button", { name: "定时任务" }).click();
+  await expect(dock.getByRole("tab", { name: "定时任务" })).toBeVisible();
+  await page.waitForTimeout(800);
+  const row = await page.evaluate(() => window.__fold.sample().contentTop);
+  const line = async () => {
+    await page.waitForTimeout(400);
+    const [on, over] = await colours(page, [
+      [0, row - 0.5],
+      [0, row - 8],
+    ]);
+    return on !== over;
+  };
+  expect(await line(), "at the top").toBe(false);
+  // Whatever scrolls at the bar's edge there, by where it stands.
+  await dock.evaluate((el, row) => {
+    const scroller = [...el.querySelectorAll("[data-dock-panel] *")].find(
+      (box) =>
+        /auto|scroll/.test(getComputedStyle(box).overflowY) &&
+        Math.abs(box.getBoundingClientRect().top - row) < 2,
+    );
+    const more = document.createElement("div");
+    more.style.cssText = "height: 900px; flex: none";
+    scroller.append(more);
+    scroller.scrollTo(0, 40);
+  }, row);
+  expect(await line(), "scrolled").toBe(true);
+  await page.getByTestId("dock-toggle-right").click();
+  await page.waitForTimeout(600);
+  expect(await line(), "closed").toBe(false);
 });
 
 test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
