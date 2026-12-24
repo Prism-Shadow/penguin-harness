@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3cc3009f8241 */}
+{/* en: sha256:db7e7fb43f32 */}
 
 <ComponentPreview name="document-frame-demo" />
 
@@ -33,7 +33,7 @@ import { DocumentFrame } from "@prismshadow/penguin-kit"
 `variant="page"` 让文档显示在白底上，和浏览器标签页一样，不随主题变化。不是自己写的页面要加 `sandbox`。
 
 ```tsx showLineNumbers
-<DocumentFrame variant="page" src={url} title="report.html" sandbox="allow-scripts" />
+<DocumentFrame variant="page" src="/files/report.html" title="report.html" sandbox="allow-scripts" />
 ```
 
 ## 无障碍 \{#accessibility\}
