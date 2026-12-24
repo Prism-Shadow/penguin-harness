@@ -69,7 +69,7 @@ function ListDetailList({ className, ref, ...props }: React.ComponentProps<"nav"
       ref={setRef}
       data-slot="list-detail-list"
       className={cn(
-        "pk-list-detail-list w-full shrink-0 group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:block! @3xl/list-detail:max-h-[calc(100dvh-6rem)] @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:scroll-fade-y @3xl/list-detail:overflow-y-auto",
+        "pk-list-detail-list w-full shrink-0 @max-3xl/list-detail:group-data-open/list-detail:hidden @3xl/list-detail:sticky @3xl/list-detail:top-0 @3xl/list-detail:-m-0.5 @3xl/list-detail:w-53 @3xl/list-detail:p-0.5 @3xl/list-detail:scroll-fade-y @3xl/list-detail:overflow-y-auto",
         className,
       )}
       {...props}

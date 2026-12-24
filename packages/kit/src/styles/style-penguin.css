@@ -2265,6 +2265,14 @@
     @apply text-muted-foreground ml-auto text-sm;
   }
 
+  /* MARK: List Detail */
+  @container list-detail (width >= 48rem) {
+    .pk-list-detail-list {
+      /* The window less a page's header and its edges. */
+      max-height: calc(100dvh - --spacing(24));
+    }
+  }
+
   /* MARK: Loading Dots */
   .pk-loading-dots {
     @apply h-[1em] gap-[0.2em];
