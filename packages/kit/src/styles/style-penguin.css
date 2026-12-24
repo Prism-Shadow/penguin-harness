@@ -4049,6 +4049,10 @@
     @apply gap-1 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 
+  .pk-link-tone-destructive {
+    @apply text-destructive decoration-destructive/40 hover:decoration-destructive;
+  }
+
   .pk-link-external-icon {
     @apply text-muted-foreground ml-0.5 inline-block size-[0.9em] align-[-0.1em];
   }

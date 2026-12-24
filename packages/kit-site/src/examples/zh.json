@@ -1,4 +1,6 @@
 {
+  "Report": "报告问题",
+  "The server hit an internal error.": "服务器内部错误。",
  " \u001b[32m✓\u001b[39m {0} ({1} tests) {2}ms": " \u001b[32m✓\u001b[39m {0} ({1} tests) {2}ms",
  "   \u001b[2mExpected\u001b[22m [[0, 9]] \u001b[2mReceived\u001b[22m [[0, 3], [4, 9]]": "   \u001b[2mExpected\u001b[22m [[0, 9]] \u001b[2mReceived\u001b[22m [[0, 3], [4, 9]]",
  "      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m{0} passed\u001b[39m ({1})": "      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m{0} passed\u001b[39m ({1})",
