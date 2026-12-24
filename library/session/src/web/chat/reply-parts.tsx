@@ -336,7 +336,8 @@ export function useReplyParts({
     () => isPicked.current || performance.now() < askedUntil.current,
     [],
   );
-  /** Blocks were drawn on the screen since the view was last scrolled. */
+  /** Blocks were drawn on the screen since the browser was last made to choose. Not even a scroll ends
+   * that: it can be this page's own, told of only after more was drawn. */
   const isAnchorOld = useRef(false);
   /** Draws one step: what is missing on the screen, else within `reach` px of it. Whether it drew. */
   const draw = useCallback(
@@ -478,7 +479,6 @@ export function useReplyParts({
       if (frame === 0) frame = requestAnimationFrame(step);
     };
     const onScroll = () => {
-      isAnchorOld.current = false;
       if (Math.abs(scroller.scrollTop - top) > scroller.clientHeight / 2)
         rushed = performance.now();
       top = scroller.scrollTop;
