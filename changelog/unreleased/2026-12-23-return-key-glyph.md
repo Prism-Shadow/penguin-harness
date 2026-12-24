@@ -6,4 +6,4 @@
 
 [中文版](2026-12-23-return-key-glyph.zh.md)
 
-On macOS, the system had to look for a font with the ↩ of a shortcut the first time one was drawn, just as the search opened. The kit now names that font. The sign looks the same.
+On macOS, the system had to look for a font with the ↩ of a shortcut the first time one was drawn, just as the search opened. The kit now takes the return sign of the system's own font, which is loaded anyway.

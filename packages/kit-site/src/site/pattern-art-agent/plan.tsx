@@ -4,6 +4,7 @@ import {
   Button,
   cn,
   Kbd,
+  KbdGroup,
   Plan,
   PlanContent,
   PlanDescription,
@@ -98,7 +99,7 @@ function Approve({ plain = false, pins = false }: { plain?: boolean; pins?: bool
           <Button size="sm" variant="ghost" tabIndex={-1} className="-ms-3.25 rounded-full px-3">
             <PencilIcon data-icon="inline-start" />
             {t("Edit", "编辑")}
-            <Kbd aria-hidden="true">⌃G</Kbd>
+            <KbdGroup aria-hidden="true"><Kbd>⌃</Kbd><Kbd>G</Kbd></KbdGroup>
           </Button>
           <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
             {t("Keep planning", "继续规划")}

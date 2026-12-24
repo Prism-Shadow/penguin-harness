@@ -528,7 +528,7 @@ export const en: Strings = {
     },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:

@@ -610,7 +610,7 @@ export const zh = {
     },
     unbound: "未设置",
     /** The recorder button's tooltip. */
-    rebind: "更改快捷键",
+    rebind: "点按更改",
     record: "按下快捷键…",
     recordHint: "Esc 取消 · Backspace 清除",
     needsModifier: "需要配合 Ctrl 或 Alt（macOS 为 ⌘ 或 ⌃），Shift 只能与它们一起使用；或使用 F 键",

@@ -1734,12 +1734,20 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
-    font-family: var(--font-sans), "PK Key Glyph";
+    @apply bg-foreground/8 text-foreground/85 in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5.5 w-fit min-w-5.5 gap-1 rounded-sm px-1 text-xs leading-none font-normal [&_svg:not([class*='size-'])]:size-3;
+    /* A picture of a key, not text of the page: the system's own face, in every theme and beside any
+       font of a person's own. Segoe UI stands before system-ui, which is a Chinese face on a Chinese
+       Windows. */
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* On a filled button the ink is the ground: the key takes the button's own ink. */
+  .pk-button-variant-default .pk-kbd {
+    @apply bg-current/16 text-current;
   }
 
   .pk-kbd-group {
-    @apply gap-1;
+    @apply gap-0.75;
   }
 
   /* MARK: Label */
@@ -4603,10 +4611,14 @@
     @apply justify-end gap-2;
   }
 
-  /* The shortcut key inside a decision button, quieter than the label, and dimmed like a disabled
-     control while it answers nothing. */
+  /* The keys inside a decision button: lower than elsewhere, for a small button's height, in the
+     button's own ink on every button, and dimmed like a disabled control while they answer nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-30 pointer-coarse:hidden;
+    @apply -me-1 transition-opacity data-idle:opacity-40 pointer-coarse:hidden;
+
+    & > .pk-kbd {
+      @apply h-4.5 min-w-4.5 bg-current/12 text-current;
+    }
   }
 
   /* MARK: Permission rule */
