@@ -175,9 +175,6 @@ export function Question({
     <div className="flex h-dvh flex-col">
       <AppTitleRow
         title={ticket.title || copy.newTicket}
-        status={
-          ticket.status === "failed" && ticket.stopped ? copy.stoppedStatus : copy[ticket.status]
-        }
         back={{ id: "back", label: copy.allTickets, onPress: () => go("/") }}
         buttons={
           resolved

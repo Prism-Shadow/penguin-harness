@@ -65,7 +65,7 @@ export function Ask({
                     autoFocus={!first}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
-                    hints={[copy.hint, copy.question]}
+                    hints={[copy.hint, copy.shortHint]}
                     aria-label={copy.question}
                     maxLength={LONGEST}
                     readOnly={store.busy}

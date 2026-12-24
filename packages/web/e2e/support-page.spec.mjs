@@ -3,7 +3,7 @@
  * browser: what a page does with them is what is looked at.
  *
  * - Given no question, then the box to ask is all there is; an example fills it and has the focus.
- * - Given questions, when one is opened, then the window's row has its title, its state and the way
+ * - Given questions, when one is opened, then the window's row has its title and the way
  *   back; a reload stays on it; and on the way back its row has the focus again.
  * - And the person's words stand at the column's end, the answer at its start, and the box to go on
  *   is as wide as both and at the window's foot, at every width and at the largest text, with
@@ -92,7 +92,7 @@ test("a question opens under the window's row, stays through a reload and leads 
   await line.focus();
   await page.keyboard.press("Enter");
   await expect(row.locator("h1")).toContainText(QUESTIONS[1].title);
-  await expect(row).toContainText("未能回答");
+  await expect(frame.getByText("模型服务没有响应。")).toBeVisible();
   await expect(frame.getByRole("button", { name: "重新提问" })).toBeVisible();
   await page.reload();
   await expect(row.locator("h1")).toContainText(QUESTIONS[1].title, { timeout: 60_000 });
