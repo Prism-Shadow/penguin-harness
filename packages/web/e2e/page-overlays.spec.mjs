@@ -344,7 +344,11 @@ test("the folder chooser comes back with the keyboard, also from its menu", asyn
     .getByRole("button", { name: /, 工作区$/ })
     .click();
   const finder = page.getByRole("dialog", { name: "选择工作区文件夹" });
-  await finder.getByRole("listbox").click({ button: "right" });
+  // The server's made-up home has no folders, so there is no list: its room has the menu, once the
+  // folder has been read.
+  const room = finder.locator("[data-finder-here]");
+  await expect(room).toHaveText("此文件夹为空");
+  await room.click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible();
   await leave(page, () => page.goBack());
   await leave(page, () => page.goForward(), "dialog-content");
