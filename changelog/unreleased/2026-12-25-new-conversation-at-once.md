@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-25
 - **Type:** perf
-- **Scope:** `server`, `web`, `library/session`, `docs`
+- **Scope:** `server`, `web`, `library/session`
 
 [中文版](2026-12-25-new-conversation-at-once.zh.md)
 

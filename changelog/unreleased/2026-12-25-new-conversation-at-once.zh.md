@@ -1,8 +1,8 @@
 # 在别处新建的会话立即出现在侧边栏
 
-- **日期：** 2026-12-25
-- **类型：** perf
-- **范围：** `server`、`web`、`library/session`、`docs`
+- **Date:** 2026-12-25
+- **Type:** perf
+- **Scope:** `server`、`web`、`library/session`
 
 [English](2026-12-25-new-conversation-at-once.md)
 
