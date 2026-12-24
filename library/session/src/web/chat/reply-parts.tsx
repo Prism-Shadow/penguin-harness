@@ -48,6 +48,8 @@ type Blocks = Parameters<LeftOut>[0];
 /** How the transcript around a reply follows its end. */
 export interface TranscriptFollowing {
   isFollowing: () => boolean;
+  /** A menu is open on the text: it hangs off a point in it and closes when that moves. */
+  isHeld: () => boolean;
   /** The view was moved to keep the text on the screen still: that was not the reader. */
   placed: () => void;
 }
@@ -82,6 +84,8 @@ const READS = ["copy", "cut", "dragstart", "contextmenu"] as const;
 export const REPLY_READ = "penguin:reply-read";
 /** The marks of Markdown that are not in the text once it is drawn, a link's address among them. */
 const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
+/** How long after its last move the view is at rest. */
+const REST_FRAMES_MS = 50;
 /** How long a finished reply waits before the rest of it is drawn unasked. */
 const REST_MS = 2000;
 
@@ -92,6 +96,18 @@ const lookOf = (host: HTMLElement) => {
 
 const isTyping = (at: Node) =>
   at instanceof HTMLElement && (at.isContentEditable || at.matches("input, textarea, select"));
+
+/**
+ * The browser holds the first text that was on the screen when the view last moved. Blocks drawn
+ * above that since, on the screen, are over the line it holds: one of them that grows, for a
+ * picture that has loaded, would push out the line the reader is at. A move has it choose again.
+ */
+function chooseAnchorAgain(scroller: Element): void {
+  const { scrollTop } = scroller;
+  if (scrollTop < 1) return;
+  scroller.scrollTop = scrollTop - 1;
+  scroller.scrollTop = scrollTop;
+}
 
 /** Text that only the browser's find sees. React knows neither the value nor the event. */
 function FoundText({ text, onFound }: { text: string; onFound: () => void }) {
@@ -314,6 +330,8 @@ export function useReplyParts({
     () => isPicked.current || performance.now() < askedUntil.current,
     [],
   );
+  /** Blocks were drawn on the screen since the view was last scrolled. */
+  const isAnchorOld = useRef(false);
   /** Draws one step: what is missing on the screen, else within `reach` px of it. Whether it drew. */
   const draw = useCallback(
     (reach: number) => {
@@ -371,7 +389,10 @@ export function useReplyParts({
       if (rest !== null && after !== null)
         holdRef.current.push({ el: after, at: after.getBoundingClientRect().top - top, gap: rest });
       drawBut(next, spacers[index]);
-      if (isInView) return true;
+      if (isInView) {
+        isAnchorOld.current = true;
+        return true;
+      }
       const took = performance.now() - began;
       charsRef.current = Math.min(
         waited ? 6000 : 2000,
@@ -417,6 +438,11 @@ export function useReplyParts({
     };
     const step = (now: number) => {
       frame = 0;
+      if (following?.isHeld() === true) return look();
+      if (isAnchorOld.current && now - moved > REST_FRAMES_MS) {
+        isAnchorOld.current = false;
+        chooseAnchorAgain(scroller);
+      }
       const isRushing = now - rushed < RUSH_MS;
       const reach = isWaited()
         ? Infinity
@@ -434,13 +460,14 @@ export function useReplyParts({
           scroller.scrollTop = 0;
         }
       }
-      if (isDrawn || isRushing) look();
+      if (isDrawn || isRushing || isAnchorOld.current) look();
     };
     // From a scroll or a resize this still runs before the frame is painted.
     const look = () => {
       if (frame === 0) frame = requestAnimationFrame(step);
     };
     const onScroll = () => {
+      isAnchorOld.current = false;
       if (Math.abs(scroller.scrollTop - top) > scroller.clientHeight / 2)
         rushed = performance.now();
       top = scroller.scrollTop;
@@ -463,7 +490,6 @@ export function useReplyParts({
     // These take the selection's text as it stands when this returns, the menu's items included.
     const onRead = () => {
       if (reachesOver()) drawAll();
-      else ask();
     };
     // Select all, find, copy and print begin with the first two, the menu opens with the others.
     const onKey = ({ key, shiftKey, target }: KeyboardEvent) => {

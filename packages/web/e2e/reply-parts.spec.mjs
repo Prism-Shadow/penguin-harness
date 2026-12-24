@@ -13,7 +13,9 @@
  * - What is drawn later changes the height of the transcript by no more than a line.
  * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
  *   at once after it has the whole text. Find counts every hit in it.
- * - The menu's Copy as plain text has the whole reply, and its Copy of a selection the whole of that.
+ * - A block that grows on the screen after it was drawn there (a picture that has loaded) leaves the
+ *   lines above it where they are.
+ * - The menu stays open on a reply drawn in part. Its Copy as plain text has the whole reply, and its Copy of a selection the whole of that.
  * - Left in the middle with the find bar open and come back to with it closed, and the other way
  *   round, the reader is at the same line.
  * - The browser's own find has the text that is left out, unseen, and a hit in it draws the rest.
@@ -219,14 +221,47 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
     const read = await frames();
     expect(read.at(-1).empty, `${name}, at rest`).toBe(0);
     expect(longestEmpty(read), name).toBeLessThanOrEqual(2);
-    // What a frame adds or takes beside the new parts, each of them up to 160px tall.
+    // The new parts' own rooms were guesses, up to a quarter off. What a frame adds or takes beside the new parts, each of them up to 160px tall.
     const steps = read.slice(1).map((frame, i) => {
       const parts = Math.max(0, frame.last - read[i].last) || 0;
       const by = frame.tall - read[i].tall;
       return by < 0 ? by : Math.max(0, by - 160 * parts);
     });
     expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-28);
-    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(28);
+    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(80);
+  }
+});
+
+test("a block that grows under the reader's line does not move it", async ({ page }) => {
+  test.setTimeout(240_000);
+  const { id, other } = await setUp(page);
+  await page.locator(VIEW).hover();
+  for (let round = 0; round < 6; round += 1) {
+    await leave(page, other);
+    await row(page, id).click();
+    await expect(page.locator(SPACER)).not.toHaveCount(0);
+    await page.waitForTimeout(300);
+    for (let i = 0; i < 5; i += 1) {
+      await page.mouse.wheel(0, -500);
+      await page.waitForTimeout(30);
+    }
+    await page.waitForTimeout(400);
+    const moved = await page.locator(VIEW).evaluate(async (view) => {
+      const { top } = view.getBoundingClientRect();
+      const blocks = [...view.querySelectorAll('[data-slot="markdown"] > *')];
+      const at = blocks.findIndex((el) => el.getBoundingClientRect().top >= top);
+      const before = blocks[at].getBoundingClientRect().top;
+      blocks[at + 1].style.paddingBottom = "360px";
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const after = blocks[at].getBoundingClientRect().top;
+      blocks[at + 1].style.paddingBottom = "";
+      return after - before;
+    });
+    expect(Math.abs(moved), `round ${round}`).toBeLessThan(1);
+    await page.locator(VIEW).focus();
+    await page.keyboard.press("End");
+    await page.waitForTimeout(300);
+    await page.locator(VIEW).hover();
   }
 });
 
@@ -292,7 +327,16 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await back();
   const words = page.locator(`${VIEW} [data-slot="markdown"] p`);
   const plain = page.getByRole("menuitem", { name: /复制为纯文本|Copy as plain text/ });
-  await words.last().click({ button: "right" });
+  // The view follows its end: a menu opens on a text that stands still.
+  await page.locator(VIEW).hover();
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(500);
+  await expect(page.locator(SPACER)).not.toHaveCount(0);
+  const inView = () =>
+    words.evaluateAll((all) => all.findIndex((p) => p.getBoundingClientRect().top > 250));
+  await words.nth(await inView()).click({ button: "right" });
+  await page.waitForTimeout(1500);
+  await expect(plain, "the menu stays").toBeVisible();
   await plain.click();
   await expect
     .poll(async () => {

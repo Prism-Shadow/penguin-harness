@@ -920,6 +920,7 @@ export const MessageStream = memo(function MessageStream({
   const following = useMemo(
     () => ({
       isFollowing,
+      isHeld: () => followRef.current?.held === true,
       placed: () => {
         if (scrollRef.current) followRef.current?.placed(metricsOf(scrollRef.current));
       },
