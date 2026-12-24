@@ -341,7 +341,8 @@ function useCollecting(
     if (!moved.current) return;
     moved.current = false;
     if (document.activeElement === null || document.activeElement === document.body) {
-      control()?.focus({ preventScroll: true });
+      // The card may be below what is on screen; the header's menu needs no scrolling to.
+      control()?.focus({ preventScroll: card.current === null });
     }
   }, [collecting]);
 
