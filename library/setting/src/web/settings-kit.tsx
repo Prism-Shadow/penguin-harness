@@ -113,7 +113,7 @@ import {
   InfoIcon,
   KeyboardIcon,
   LaptopIcon,
-  MessagesSquareIcon,
+  MessageCircleIcon,
   PackageIcon,
   PaletteIcon,
   PlugIcon,
@@ -185,7 +185,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   developer: page(CodeIcon, Line.CodeIcon, "#06B6D4"),
   about: page(InfoIcon, Line.InfoIcon, "#64748B"),
   // The eight pages (settings-map.ts) not named above
-  chat: page(MessagesSquareIcon, Line.MessagesSquareIcon, "#0EA5E9"),
+  chat: page(MessageCircleIcon, Line.MessageCircleIcon, "#0EA5E9"),
   access: page(ShieldIcon, Line.ShieldIcon, "#22C55E"),
   storage: page(HardDriveIcon, Line.HardDriveIcon, "#F97316"),
   server: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
@@ -198,7 +198,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   puzzle: page(PuzzleIcon, Line.PuzzleIcon, "#F59E0B"),
   broom: page(BroomIcon, Line.BroomSparklesIcon, "#14B8A6"),
   history: page(HistoryIcon, Line.HistoryIcon, "#6366F1"),
-  messages: page(MessagesSquareIcon, Line.MessagesSquareIcon, "#0EA5E9"),
+  messages: page(MessageCircleIcon, Line.MessageCircleIcon, "#0EA5E9"),
   // Project settings
   members: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
   defaults: page(SlidersIcon, Line.SlidersIcon, "#6366F1"),
