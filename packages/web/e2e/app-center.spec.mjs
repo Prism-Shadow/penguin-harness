@@ -667,7 +667,7 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
+test("a system app's tile opens its page: its own row is lit, and not the App Center's", async ({
   page,
 }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -682,9 +682,6 @@ test("a system app's tile opens its page: its own row is lit, and folded the App
   await expect(app).toHaveAttribute("aria-current", "page");
   await expect(appCenter).not.toHaveAttribute("data-active");
   await expect(appCenter).not.toHaveAttribute("aria-current");
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(appCenter).toHaveAttribute("data-active");
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
 });
 
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
@@ -728,9 +725,12 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await newChat.click();
   await expect(rows).toHaveCount(2);
   const count = await rows.count();
-  // The heading has no search of its own: the sidebar's one Search row finds the apps too.
+  // The heading has no search of its own: the window's one Search finds the apps too.
   await expect(side.getByRole("button", { name: "Search apps", exact: true })).toHaveCount(0);
-  await side.getByRole("button", { name: /^Search/ }).click();
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: /^Search/ })
+    .click();
   const palette = page.getByRole("dialog").getByRole("combobox");
   await palette.fill("gamma");
   await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();

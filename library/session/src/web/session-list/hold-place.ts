@@ -230,6 +230,10 @@ export function holdPlace(
     }
   };
   const scrolled = () => {
+    const end = scroller.scrollHeight - scroller.clientHeight;
+    // The list got shorter, and the browser moved the view to its new end before this could make up
+    // for it: `top` is still where the view was, or the change would be made up for twice.
+    if (end < top - 0.5 && scroller.scrollTop > end - 1) return hold();
     // By the reader, not by the lines above.
     if (scroller.scrollTop !== top) {
       clicked = null;

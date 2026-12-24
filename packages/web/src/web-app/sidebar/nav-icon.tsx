@@ -102,7 +102,7 @@ export function pageApp(key: string): string | undefined {
 /**
  * A destination icon: the page's own drawing (`app`, from `pageApp`), else the page's registry
  * name in Kubai's colour style. Drawn at the control icons' size, in a layout box of `box`, so a
- * column that mixes the styles, as the rail does, holds one icon size.
+ * column that mixes the styles holds one icon size.
  */
 export function DestinationIcon({
   name,

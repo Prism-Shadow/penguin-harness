@@ -58,6 +58,8 @@ export interface SearchContext {
   categories: readonly SettingsCategoryKey[];
   /** The server has company mode on, so General offers it. */
   companyMode?: boolean;
+  /** The macOS material lies behind the sidebar, so Appearance has its slider. */
+  sidebarMaterial?: boolean;
   /** The categories contributed pages ask to join (`SettingsModel.brought`). */
   brought?: ReadonlySet<string>;
 }
@@ -341,6 +343,13 @@ const COMMON_ROWS: readonly SearchRow[] = [
     category: "appearance",
     label: (d) => d.settings.accent,
     also: ["颜色", "主题色", "color", "colour", "theme color"],
+  },
+  {
+    id: "sidebar-transparency",
+    category: "appearance",
+    label: (d) => d.settings.sidebarClarity.title,
+    also: ["侧栏", "半透明", "毛玻璃", "opacity", "translucent", "vibrancy", "material"],
+    when: (c) => c.sidebarMaterial === true,
   },
   {
     id: "background",
