@@ -708,11 +708,7 @@ export function FindBar() {
         <Tooltip>
           <TooltipTrigger
             render={
-              <FindBarExtra
-                icon={<HistoryIcon />}
-                disabled={query === ""}
-                onClick={loadMore}
-              />
+              <FindBarExtra icon={<HistoryIcon />} disabled={query === ""} onClick={loadMore} />
             }
           >
             {S.find.loadMoreAction}
