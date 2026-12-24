@@ -363,14 +363,16 @@ body {
     z-index: var(--layer-sticky);
   }
   /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
-     bands. Open, it is back on top while the last of the surface goes (web-app/fold-parts.ts), so
-     a press on a row that has come into place reaches it. */
-  .ui-shell[data-sidebar="collapsed"] > .pk-app-shell-body > [data-collapsible] {
+     bands. Opening, it is back on top while the last twentieth of the surface goes, so a press on a
+     row that has come into place reaches it. */
+  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
+    > .pk-app-shell-body
+    > [data-collapsible] {
     z-index: auto;
     isolation: isolate;
   }
-  .ui-shell[data-folding] > .pk-app-shell-body > [data-collapsible] {
-    isolation: isolate;
+  .ui-shell[data-sidebar="expanded"][data-folding] > .pk-app-shell-body > [data-collapsible] {
+    animation: sidebar-on-top var(--duration-spring-spatial-default) step-end forwards;
   }
   .ui-shell [data-slot="sidebar-container"] {
     inset-block-start: var(--shell-row);
@@ -1457,6 +1459,16 @@ body {
     & [data-head-cut="head"] > div {
       clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));
     }
+  }
+}
+/* The fold's spring has come 0.95 of its way at 48 % of its time. */
+@keyframes sidebar-on-top {
+  from {
+    z-index: auto;
+  }
+  48%,
+  to {
+    z-index: var(--layer-sticky);
   }
 }
 @keyframes head-cut {
