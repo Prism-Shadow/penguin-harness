@@ -190,6 +190,7 @@
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
 @source inline("bg-transparent");
@@ -202,7 +203,9 @@
 @source inline("border-collapse");
 @source inline("border-dashed");
 @source inline("border-l");
+@source inline("border-primary");
 @source inline("border-transparent");
+@source inline("border-x");
 @source inline("bottom-0");
 @source inline("bottom-3");
 @source inline("box-border");
@@ -584,6 +587,7 @@
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
 @source inline("max-h-(--drawer-content-max-height,none)");
+@source inline("max-h-60");
 @source inline("max-h-72");
 @source inline("max-md:me-0");
 @source inline("max-md:w-[calc(--spacing(4)+1rem)]");
@@ -610,6 +614,7 @@
 @source inline("min-h-11");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-8");
 @source inline("min-h-[1lh]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");
@@ -743,6 +748,7 @@
 @source inline("select-text");
 @source inline("selection:bg-primary");
 @source inline("selection:text-primary-foreground");
+@source inline("self-baseline");
 @source inline("self-center");
 @source inline("self-end");
 @source inline("self-start");
@@ -795,6 +801,13 @@
 @source inline("text-destructive");
 @source inline("text-end");
 @source inline("text-foreground");
+@source inline("text-kind-1");
+@source inline("text-kind-2");
+@source inline("text-kind-3");
+@source inline("text-kind-4");
+@source inline("text-kind-5");
+@source inline("text-kind-6");
+@source inline("text-kind-7");
 @source inline("text-left");
 @source inline("text-lg");
 @source inline("text-muted-foreground");

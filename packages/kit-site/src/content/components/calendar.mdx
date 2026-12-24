@@ -34,7 +34,6 @@ export function CalendarDemo() {
       mode="single"
       selected={date}
       onSelect={setDate}
-      className="rounded-lg border"
     />
   )
 }
@@ -78,7 +77,7 @@ export function JalaliCalendar() {
   name="calendar-hijri"
   title="Persian / Hijri / Jalali Calendar"
   description="A Persian calendar."
-  previewClassName="h-[400px]"
+  previewClassName="h-100"
 />
 
 ## Selected Date (With TimeZone)
@@ -111,7 +110,7 @@ export function CalendarWithTimezone() {
 
 ## Basic
 
-A basic calendar component. We used `className="rounded-lg border"` to style the calendar.
+A basic calendar component. It brings no frame: put it in a `Card` or a popover.
 
 <ComponentPreview
   name="calendar-basic"
@@ -124,7 +123,7 @@ Set `mode="range"` to pick a start and an end date.
 
 <ComponentPreview
   name="calendar-range"
-  previewClassName="h-[36rem] md:h-96"
+  previewClassName="h-144 md:h-96"
 />
 
 ## Month and Year Selector
@@ -140,14 +139,14 @@ Use `captionLayout="dropdown"` to show month and year dropdowns.
 
 <ComponentPreview
   name="calendar-presets"
-  previewClassName="h-[650px]"
+  previewClassName="h-162.5"
 />
 
 ## Date and Time Picker
 
 <ComponentPreview
   name="calendar-time"
-  previewClassName="h-[600px]"
+  previewClassName="h-150"
 />
 
 ## Booked dates
@@ -163,30 +162,10 @@ Use `captionLayout="dropdown"` to show month and year dropdowns.
   name="calendar-custom-days"
   title="Custom Cell Size"
   description="A calendar with custom cell size that's responsive."
-  className="**:[.preview]:h-[560px]"
+  previewClassName="h-140"
 />
 
-You can customize the size of calendar cells using the `--cell-size` CSS variable. You can also make it responsive by using breakpoint-specific values:
-
-```tsx showLineNumbers fragment
-<Calendar
-  mode="single"
-  selected={date}
-  onSelect={setDate}
-  className="rounded-lg border [--cell-size:--spacing(11)] md:[--cell-size:--spacing(12)]"
-/>
-```
-
-Or use fixed values:
-
-```tsx showLineNumbers fragment
-<Calendar
-  mode="single"
-  selected={date}
-  onSelect={setDate}
-  className="rounded-lg border [--cell-size:2.75rem] md:[--cell-size:3rem]"
-/>
-```
+Set the `--cell-size` CSS variable to change the size of the days, also per breakpoint.
 
 ## Week Numbers
 

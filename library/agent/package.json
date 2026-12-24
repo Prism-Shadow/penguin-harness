@@ -34,6 +34,7 @@
     "./web/agents/mcp-servers-form": "./src/web/agents/mcp-servers-form.ts",
     "./web/agents/mcp-servers-section": "./src/web/agents/mcp-servers-section.tsx",
     "./web/agents/memory-chat-prompts": "./src/web/agents/memory-chat-prompts.ts",
+    "./web/agents/memory-text": "./src/web/agents/memory-text.ts",
     "./web/agents/memory-transfer": "./src/web/agents/memory-transfer.ts",
     "./web/agents/module": "./src/web/agents/module.ts",
     "./web/agents/plugins-subpages": "./src/web/agents/plugins-subpages.ts",
