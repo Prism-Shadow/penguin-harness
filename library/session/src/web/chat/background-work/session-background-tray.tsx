@@ -115,22 +115,26 @@ export function SessionBackgroundTray({
   const summary = (): BackgroundTaskLine => {
     const working = live.filter((c) => c.state === "running" && !asksPerson(c));
     const state = live.some(asksPerson) ? "waiting" : working.length > 0 ? "running" : "queued";
+    const words = S.chat.backgroundTray;
+    const waiting = working.length > 0 ? live.length - working.length : 0;
     const titles = [...new Set((working.length > 0 ? working : live).map(titleOf))];
     const starts = live.flatMap((c) => (c.sinceMs !== undefined ? [c.sinceMs] : []));
     return {
       state,
-      stateLabel: S.chat.backgroundTray.state[state],
-      title: S.chat.backgroundTray.count(live.length),
+      stateLabel: words.state[state],
+      title: words.count(live.length),
       detail:
-        state === "waiting"
-          ? S.chat.backgroundTray.state.waiting
-          : S.chat.backgroundTray.titles(
-              titles,
-              working.length > 0 ? live.length - working.length : 0,
-            ),
+        state === "waiting" ? (
+          words.state.waiting
+        ) : (
+          <>
+            {waiting > 0 && <span className="mr-2">{words.waiting(waiting)}</span>}
+            {words.titles(titles)}
+          </>
+        ),
       ...(starts.length > 0 ? { sinceMs: Math.min(...starts) } : {}),
       onStop: () => setAsking(true),
-      stopLabel: S.chat.backgroundTray.stopAll,
+      stopLabel: words.stopAll,
       stopping: live.every((c) => stopping.has(c.sessionId)),
     };
   };

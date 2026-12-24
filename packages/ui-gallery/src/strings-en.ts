@@ -2712,7 +2712,7 @@ export const en: GalleryStrings = {
         "Background subagents sit on the composer's top edge and never scroll away: one task is one row (its state, title, latest step, time and Stop), several fold into one line that opens. Awaiting approval, waiting, done, failed and stopped each have a mark, and a row that ends keeps its place.",
       backgroundPlaceholder: "Type a message. The background tasks keep going",
       backgroundCount: "2 background tasks",
-      backgroundDetail: "1 waiting · Do the task",
+      backgroundDetail: "1 waiting",
       backgroundTitles: [
         "Do the task",
         "Work out what a right answer says, then score the first answer",

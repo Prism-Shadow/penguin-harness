@@ -2638,7 +2638,7 @@ export const zh = {
         "后台子智能体贴在输入框上沿，不随对话滚走：一个任务一行（状态、标题、最近在做的事、用时、停止），多个收成一行、点开展开；等待审批、等待中、完成、失败与已停止各有图标，结束的一行留在原位。",
       backgroundPlaceholder: "输入消息，后台任务会继续进行",
       backgroundCount: "2 个后台任务",
-      backgroundDetail: "1 个等待中 · 完成任务",
+      backgroundDetail: "1 个等待中",
       backgroundTitles: [
         "完成任务",
         "独立算出正确结论，再给第一版打分",

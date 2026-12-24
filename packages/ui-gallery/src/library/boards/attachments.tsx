@@ -128,7 +128,12 @@ function BackgroundSamples() {
   const summary = (title: string, unfolded: boolean, onToggle: () => void) => ({
     ...row(0, "running"),
     title,
-    detail: t.backgroundDetail,
+    detail: (
+      <>
+        <span className="mr-2">{t.backgroundDetail}</span>
+        {t.backgroundTitles[0]}
+      </>
+    ),
     open: unfolded,
     onToggle,
   });

@@ -4955,9 +4955,9 @@ export const zh = {
     backgroundTray: {
       label: "后台任务",
       count: (n: number): string => `${n} 个后台任务`,
-      /** Beside the count: how many wait while others run, then the titles of those that run. */
-      titles: (titles: readonly string[], waiting: number): string =>
-        `${waiting > 0 ? `${waiting} 个等待中 · ` : ""}${titles.join("、")}`,
+      /** Beside the count, before the titles of those that run: how many wait meanwhile. */
+      waiting: (n: number): string => `${n} 个等待中`,
+      titles: (titles: readonly string[]): string => titles.join("、"),
       state: {
         running: "运行中",
         waiting: "待审批",

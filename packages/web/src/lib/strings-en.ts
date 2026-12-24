@@ -4754,8 +4754,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     backgroundTray: {
       label: "Background tasks",
       count: (n: number): string => (n === 1 ? "1 background task" : `${n} background tasks`),
-      titles: (titles: readonly string[], waiting: number): string =>
-        `${waiting > 0 ? `${waiting} waiting · ` : ""}${titles.join(", ")}`,
+      waiting: (n: number): string => `${n} waiting`,
+      titles: (titles: readonly string[]): string => titles.join(", "),
       state: {
         running: "Running",
         waiting: "Awaiting approval",
