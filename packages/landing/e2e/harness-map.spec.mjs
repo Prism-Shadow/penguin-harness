@@ -426,6 +426,22 @@ test("copies the setup prompt, and the one of a repository", async ({ page, cont
   await expect.poll(copied).toContain("penguin-harness-apps");
 });
 
+test("copies the setup prompt where the browser has no Clipboard API", async ({ page }) => {
+  // A page served over plain http from another computer has none.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    document.addEventListener("copy", () => {
+      window.copiedText = document.activeElement?.value;
+    });
+  });
+  await open(page);
+  await page.getByRole("button", { name: "Copy setup prompt" }).click();
+  await expect(page.locator(".map-copy")).toContainText("Copied");
+  expect(await page.evaluate(() => window.copiedText)).toContain(
+    "https://github.com/Prism-Shadow/penguin-harness",
+  );
+});
+
 test("what is good to know is closed until it is asked for", async ({ page }) => {
   await open(page);
   const parts = page.locator("#know details");
