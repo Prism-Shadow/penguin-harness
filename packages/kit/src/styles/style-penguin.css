@@ -731,6 +731,11 @@
     @apply relative shadow-4 hover:shadow-8 active:shadow-4 has-focus-visible:ring-2 has-focus-visible:ring-ring;
   }
 
+  /* Beside the groups of a page (InsetGroup), a flat card: the wash without the shadow's step. */
+  .pk-entity-card[data-flat]:has(.pk-entity-card-link) {
+    @apply shadow-none hover:shadow-none active:shadow-none;
+  }
+
   .pk-card-header {
     @apply gap-1 rounded-t-xl px-(--card-spacing) [.border-b]:pb-(--card-spacing);
   }
@@ -1626,6 +1631,20 @@
     @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
   }
 
+  /* A row whose title is its link or button (ItemTitle `render`): one target, with the same washes.
+     The row's own controls lie above the stretched title and keep their own hover. */
+  .pk-item:has(.pk-item-link) {
+    @apply relative isolate hover:bg-accent has-[.pk-item-link:focus-visible]:ring-2 has-[.pk-item-link:focus-visible]:ring-ring has-[.pk-item-link:focus-visible]:ring-inset;
+  }
+
+  .pk-item:has(.pk-item-link:active) {
+    @apply bg-accent-pressed;
+  }
+
+  .pk-item:has(.pk-item-link) > .pk-item-actions {
+    @apply relative z-10;
+  }
+
   /* MARK: Glide Highlight */
   /* Placed by lib/indicator.ts. It travels on spatial.fast and fades on effects.fast; where it
      first appears it lands in place (`data-snap`) and only fades in. */
@@ -1735,6 +1754,11 @@
      is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
   .pk-inset-group {
     @apply flex min-w-0 flex-col gap-2;
+  }
+
+  /* The control's end stands on the line the rows' controls end on. */
+  .pk-inset-group-header {
+    @apply flex flex-wrap items-center gap-2 pe-4 *:first:me-auto;
   }
 
   :is(.pk-inset-group-label, .pk-inset-group-description, .pk-inset-group-footnote) {

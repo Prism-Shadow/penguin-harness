@@ -212,10 +212,11 @@ ItemGroup
 
 ### ItemTitle
 
-显示条目的标题。
+显示条目的标题。渲染成链接或按钮时，它覆盖整行，整行作为一个目标响应指针；`ItemActions` 仍在它上面，可以单独点按。
 
 ```tsx
 <ItemTitle>Item Title</ItemTitle>
+<ItemTitle render={<button type="button" onClick={open} />}>Item Title</ItemTitle>
 ```
 
 ### ItemDescription

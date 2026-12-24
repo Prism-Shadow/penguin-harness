@@ -72,6 +72,12 @@ InsetGroup
 
 <ComponentPreview name="inset-group-scope" />
 
+### Rows that open
+
+A row can open its details and have a control of its own: render its `ItemTitle` as a button or a link, and it covers the row. A control for the whole section stands beside the heading, in `InsetGroupHeader`.
+
+<ComponentPreview name="inset-group-links" />
+
 ### Save and Reset
 
 A group of typed fields saves together. `InsetGroupFooter` shows Reset and Save once a value changes, and is gone again when they match what is saved.
@@ -83,6 +89,10 @@ A group of typed fields saves together. `InsetGroupFooter` shows Reset and Save 
 ### InsetGroup
 
 Takes the props of a `div`.
+
+### InsetGroupHeader
+
+The heading's line when the section has a control of its own: `InsetGroupLabel` first, the control at the end.
 
 ### InsetGroupLabel
 

@@ -5,6 +5,9 @@ import { cn } from "../lib/utils"
 /** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
 const InsetGroup = part("div", "pk-inset-group")
 
+/** The heading's line when the section has a control of its own (update all, add): it stands at the line's end. */
+const InsetGroupHeader = part("div", "pk-inset-group-header")
+
 /** The section's heading over the card: an h2, the level under a settings page's h1 title. */
 const InsetGroupLabel = part("h2", "pk-inset-group-label")
 
@@ -33,4 +36,4 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
   )
 }
 
-export { InsetGroup, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
+export { InsetGroup, InsetGroupHeader, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }

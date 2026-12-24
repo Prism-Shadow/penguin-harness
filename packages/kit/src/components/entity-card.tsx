@@ -21,17 +21,20 @@ const entityCardVariants = cva("pk-entity-card group/entity-card @container/enti
  * One thing's card in a grid: a plugin, a model, an agent, a product. A lead mark, a title, a
  * description, facts and the card's own controls. The card itself is no control: render the
  * title as a link or a button (`render`) and it covers the whole card, while `EntityCardActions`
- * stay pressable above it.
+ * stay pressable above it. `flat` is for cards that stand on a page beside `InsetGroup`s: their
+ * ring and no shadow, and the wash alone under the pointer.
  */
 function EntityCard({
   className,
   orientation = "horizontal",
+  flat = false,
   ...props
-}: React.ComponentProps<"article"> & VariantProps<typeof entityCardVariants>) {
+}: React.ComponentProps<"article"> & VariantProps<typeof entityCardVariants> & { flat?: boolean }) {
   return (
     <article
       data-slot="entity-card"
       data-orientation={orientation}
+      data-flat={flat ? "" : undefined}
       className={cn(entityCardVariants({ orientation }), className)}
       {...props}
     />

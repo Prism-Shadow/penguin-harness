@@ -74,6 +74,12 @@ InsetGroup
 
 <ComponentPreview name="inset-group-scope" />
 
+### 可以打开的行 \{#rows-that-open\}
+
+一行可以打开详情，同时带自己的操作：把 `ItemTitle` 渲染成按钮或链接，它就覆盖整行。整个分区的操作放在 `InsetGroupHeader` 里，与标题同一行。
+
+<ComponentPreview name="inset-group-links" />
+
 ### 保存与重置 \{#save-and-reset\}
 
 一组需要输入的字段一起保存。值一改动，`InsetGroupFooter` 就出现「重置」和「保存」；值与已保存的一致时再消失。
@@ -85,6 +91,10 @@ InsetGroup
 ### InsetGroup
 
 接受 `div` 的 props。
+
+### InsetGroupHeader
+
+分区自带操作时的标题行：先写 `InsetGroupLabel`，操作在行尾。
 
 ### InsetGroupLabel
 
