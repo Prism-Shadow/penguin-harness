@@ -13,3 +13,4 @@ Trace 面板里，一轮的每一步现在用你的语言命名，例如“模�
 ## 细节
 
 - `TraceIcon` 新增 `kind`（1 到 7），`TraceCollapsibleTrigger` 新增 `matched`，`TimelineBar` 新增 `range` 样式，页面不再需要在组件外自己画这些状态。
+- PenguinHarness 退出时中断的轮次，用时不再算上到下次启动之间的时间。

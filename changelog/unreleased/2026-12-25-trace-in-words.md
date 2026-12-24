@@ -13,3 +13,4 @@ A step that failed, was stopped or refused, waits for approval or still runs say
 ## Details
 
 - `TraceIcon` has `kind` (1 to 7), `TraceCollapsibleTrigger` has `matched`, and `TimelineBar` has the variant `range`, so a screen no longer draws these over the parts.
+- A turn that was cut off when PenguinHarness stopped no longer counts the time until the next start.
