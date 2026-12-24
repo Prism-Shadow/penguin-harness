@@ -59,7 +59,7 @@ const el = (id: string) => host.querySelector<HTMLElement>(`#${id}`)!
 const fire = (on: EventTarget, type: string, x: number, y: number, more: PointerEventInit = {}) =>
   act(() => {
     on.dispatchEvent(
-      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", clientX: x, clientY: y, ...more })
+      new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse", buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y, ...more })
     )
   })
 const lift = () => {
@@ -151,6 +151,37 @@ describe("useDrag", () => {
     expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
     expect(picture()).toBeNull()
     expect(el("a").dataset.lifted).toBeUndefined()
+  })
+
+  it("swallows the click of a button let go long after Escape", () => {
+    vi.useFakeTimers()
+    lift()
+    act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
+    act(() => vi.advanceTimersByTime(700))
+    fire(window, "pointerup", 14, 12)
+    act(() => el("a").click())
+    expect(heard.click).not.toHaveBeenCalled()
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
+  it("puts it back when the button was let go out of hearing, and hears the next click", () => {
+    vi.useFakeTimers()
+    lift()
+    fire(window, "pointermove", 50, 60, { buttons: 0 })
+    expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
+    expect(picture()).toBeNull()
+    act(() => vi.advanceTimersByTime(700))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
+  it("hears a key's click right after a drag", () => {
+    lift()
+    act(() => void window.dispatchEvent(new Event("blur")))
+    act(() => void el("a").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
   })
 
   it("drags nothing with another button, with Control, or from a field", () => {
