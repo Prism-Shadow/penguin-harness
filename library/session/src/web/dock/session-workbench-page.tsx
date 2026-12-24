@@ -298,6 +298,8 @@ function SessionPicker({
   const [busy, setBusy] = useState(false);
   const directory = useRef<HTMLElement>(null);
   const refreshResources = useRef<() => void>(() => {});
+  /** What was asked for the rows on screen: the same again, on Back or Forward, says no "Loading…". */
+  const answered = useRef<unknown[]>([]);
   const resource = kind === "terminal" || kind === "builtin-browser" ? kind : null;
   // The conversation the sidebar would call the last one, on a machine that answers now.
   const conversations = useSessionsIfAny();
@@ -311,6 +313,7 @@ function SessionPicker({
     );
   }, [conversations?.sessions, lists]);
   useEffect(() => {
+    const asked = [sources, resource, project, needle, pages, refresh];
     let current = true;
     let reading = false;
     let requested = false;
@@ -450,6 +453,7 @@ function SessionPicker({
       setErrors(problems);
       setMore(hasMore);
       setLoading(false);
+      answered.current = asked;
       if (requested) {
         requested = false;
         void readCounts();
@@ -466,7 +470,7 @@ function SessionPicker({
     }
     timer = setTimeout(
       async () => {
-        setLoading(true);
+        if (asked.some((part, i) => part !== answered.current[i])) setLoading(true);
         if (!resource) await listHistory();
         if (!current) return;
         refreshResources.current = () => {

@@ -6,10 +6,11 @@
  *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
  *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
+ * - A directory kept off screen and shown again keeps what it showed while it reads anew.
  * - Terminal and Browser with nothing open have the button that opens one: beside the last
  *   conversation, or a new chat when there is none.
  */
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -266,4 +267,60 @@ it("offers a new chat when there is no conversation to open a terminal beside", 
   await waitFor(() => document.body.textContent?.includes("No open terminals") === true);
   const way = [...document.querySelectorAll("a")].find((a) => a.textContent === "New chat");
   expect(way?.getAttribute("href")).toBe("/chat/new");
+});
+
+it("keeps what it showed when the reader comes back to it", async () => {
+  setActiveStrings(en);
+  fixture.get.mockResolvedValue({ session: fixture.row });
+  let open: Record<string, number> = {};
+  fixture.counts.mockImplementation(async (_kind, _project, machine: string | null) =>
+    machine === null ? open : {},
+  );
+  // Back and Forward keep a page in a hidden <Activity> (lib/page-slot.tsx).
+  const page = (mode: "visible" | "hidden") =>
+    h(
+      Activity,
+      { mode },
+      h(
+        MemoryRouter,
+        { initialEntries: ["/session-tools/terminal"] },
+        h(
+          Routes,
+          null,
+          h(Route, { path: "/session-tools/:kind", element: h(SessionWorkbenchPage) }),
+        ),
+      ),
+    );
+  const shown = await mount(page("visible"));
+  const text = () => document.body.textContent ?? "";
+  await waitFor(() => text().includes("No open terminals"));
+
+  let answer = Promise.withResolvers<void>();
+  const late = () =>
+    fixture.counts.mockImplementation(async (_kind, _project, machine: string | null) => {
+      await answer.promise;
+      return machine === null ? open : {};
+    });
+  const back = async () => {
+    await shown.rerender(page("hidden"));
+    late();
+    const asked = fixture.counts.mock.calls.length;
+    await shown.rerender(page("visible"));
+    await waitFor(() => fixture.counts.mock.calls.length > asked);
+  };
+  await back();
+  expect(text()).toContain("No open terminals");
+  expect(text()).not.toContain("Loading");
+  open = { shared: 2 };
+  await run(() => answer.resolve());
+  await waitFor(() => text().includes("Notes"));
+
+  // The list too, and it takes what changed meanwhile.
+  answer = Promise.withResolvers<void>();
+  await back();
+  expect(text()).toContain("Notes");
+  expect(text()).not.toContain("Loading");
+  open = {};
+  await run(() => answer.resolve());
+  await waitFor(() => text().includes("No open terminals"));
 });
