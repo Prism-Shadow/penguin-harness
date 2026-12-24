@@ -63,8 +63,8 @@ import {
 } from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type {
-  InstalledPluginsResponse,
   PluginGroupItem,
   PluginHoldersResponse,
   PluginItem,
