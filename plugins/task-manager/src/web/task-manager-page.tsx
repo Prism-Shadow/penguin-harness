@@ -1280,13 +1280,7 @@ function RowFigures({
 /** A stacked row's last line: its state, then its figures. */
 function RowReadings({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span
-      className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground",
-        STACKED,
-        className,
-      )}
-    >
+    <span className={cn("flex min-w-0 flex-wrap items-center gap-x-3 text-xs", STACKED, className)}>
       {children}
     </span>
   );

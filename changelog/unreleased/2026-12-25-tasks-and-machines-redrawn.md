@@ -18,4 +18,4 @@ You open the Task Manager to see what is running and to stop it. The page now st
 - Rows no longer repeat the Agent, the session ID or "Started by you". The Agent shows when the list has more than one. IDs and PIDs are copied from the right-click menu.
 - An administrator turns CPU and memory collection on and off in the More menu.
 - On the Machines page, the machines share one list, and an empty list no longer repeats the Add machine button. Settings and Copy data directory are in each row's menu, for this machine too. A click on the row still opens its settings.
-- A machine whose server is off has a Start service button in place of a Use button that couldn't be pressed. While a machine reconnects, Retry now is the only button.
+- A machine whose server is off has a Start server button in place of a Use button that couldn't be pressed. While a machine reconnects, Retry now is the only button.
