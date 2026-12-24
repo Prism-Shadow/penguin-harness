@@ -429,7 +429,12 @@ describe("the archive page", () => {
     );
 
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 2, missing: [] });
+    // The count saw the running one too: it is named as kept.
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      kept: [running],
+    });
     for (const gone of [counted, byHand]) expect(t.deps.sessionsRepo.findById(gone)).toBeNull();
     expect(t.deps.manager.statusOf(running)).toBe("running");
     for (const kept of [running, arrived, laterByHand]) {
@@ -472,9 +477,11 @@ describe("the archive page", () => {
       sessionsRepo.setListing([restored!], "kept", now);
     });
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
+    const answer = await batch(w.owner, "delete", { filter });
     const left = [one, two, three].filter((id) => sessionsRepo.findById(id) !== null);
     expect(left).toEqual([one, two, three].filter((id) => id !== gone));
+    expect(answer).toMatchObject({ done: 1, missing: [] });
+    expect(answer.kept?.sort()).toEqual(left.sort());
   });
 
   it("leaves out the rows a group's batch excludes: the ones unticked after Select all", async () => {

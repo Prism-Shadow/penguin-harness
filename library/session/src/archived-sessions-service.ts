@@ -151,7 +151,10 @@ export interface ArchivedSessionsBatchResponse {
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
-  /** A delete by ids with `until` only, when there are any: the Sessions used, archived or unarchived since, left alone. */
+  /**
+   * A delete with `until` only, when there are any: the Sessions left alone because they were used,
+   * archived or unarchived since, or are in use. A filter names those its count saw.
+   */
   kept?: string[];
   /**
    * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
@@ -189,6 +192,8 @@ export interface ArchivedSessionsDeps {
    * filter, leaves it alone.
    */
   sessionInUse(sessionId: string): boolean;
+  /** The subagents deleting this Session takes with it, at every depth. */
+  subagentsBelow(row: SessionRow): Promise<string[]>;
   /** Whether a Session is being deleted already: a delete that names it waits for that one. */
   deletionUnderWay(sessionId: string): boolean;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
@@ -289,17 +294,17 @@ function archivedSourceOf(source: SessionSource | undefined): ArchivedSessionSou
 }
 
 /**
- * Whether a group's count taken at `until` saw this archived row, and nothing has happened to it
- * since: archived by then — by hand at `archivedAt`, or by the rule since it was created — and
- * neither active nor unarchived after it. One archived, created, run or unarchived after the
- * snapshot is left alone.
+ * Whether a group's count taken at `until` saw this archived row: archived by then — by hand at
+ * `archivedAt`, or by the rule since it was created. One archived or created after it is left alone.
  */
-function countedBy(row: SessionRow, until: string): boolean {
-  const at = Date.parse(until);
-  return [row.archivedAt ?? row.createdAt, row.keptAt ?? row.createdAt, row.lastActiveAt].every(
-    (time) => Date.parse(time) <= at,
+const seenBy = (row: SessionRow, until: string): boolean =>
+  Date.parse(row.archivedAt ?? row.createdAt) <= Date.parse(until);
+
+/** Whether nothing has happened to a row since a count that saw it: neither active nor unarchived. */
+const unchangedSince = (row: SessionRow, until: string): boolean =>
+  [row.keptAt ?? row.createdAt, row.lastActiveAt].every(
+    (time) => Date.parse(time) <= Date.parse(until),
   );
-}
 
 export class ArchivedSessionsService {
   constructor(private readonly deps: ArchivedSessionsDeps) {}
@@ -543,27 +548,38 @@ export class ArchivedSessionsService {
     target: ArchivedSessionsBatch,
   ): Promise<ArchivedSessionsBatchResponse> {
     if (target.machineId !== undefined) return this.onMachine(caller, target, "delete");
-    const { rows, missing } = await this.resolve(caller, target);
+    const { rows, missing, changed } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
     const counted = named ? undefined : target.filter.until;
-    const kept: string[] = [];
+    const kept = until !== null || counted !== undefined ? changed : [];
     let done = 0;
     const skipped: SkippedPath[] = [];
     for (const row of rows) {
-      const current = this.deps.sessions.findById(row.sessionId);
+      let current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
         const { sessionId } = current;
-        // One another batch is deleting was judged there: this one waits for it with deleteSession.
-        if (!this.deps.deletionUnderWay(sessionId)) {
-          if (!named && this.deps.sessionInUse(sessionId)) continue;
-          if (counted !== undefined && !countedBy(current, counted)) continue;
-          if (until !== null && this.changedSince(current, until)) {
-            kept.push(sessionId);
-            continue;
-          }
+        // One used since stays, and so does one whose subagent was: they go together.
+        const stays = (family: readonly string[]): boolean =>
+          // One another batch is deleting was judged there: this one waits for it with deleteSession.
+          !this.deps.deletionUnderWay(sessionId) &&
+          family.some((id) =>
+            named
+              ? until !== null && this.changedSince(id, until)
+              : this.changedSince(id, counted === undefined ? Infinity : Date.parse(counted)),
+          );
+        let stayed = stays([sessionId]);
+        if (!stayed && (!named || until !== null)) {
+          const family = [sessionId, ...(await this.deps.subagentsBelow(current))];
+          // Read again: what follows is one step with the start of the deletion.
+          current = this.deps.sessions.findById(sessionId);
+          stayed = current !== null && stays(family);
         }
-        skipped.push(...(await this.deps.deleteSession(current)));
+        if (stayed) {
+          if (named || counted !== undefined) kept.push(sessionId);
+          continue;
+        }
+        if (current !== null) skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
     }
@@ -576,12 +592,11 @@ export class ArchivedSessionsService {
   }
 
   /** Whether a Session is in use now, or was active, archived or unarchived after `at` (ms). */
-  private changedSince(row: SessionRow, at: number): boolean {
-    return (
-      this.deps.sessionInUse(row.sessionId) ||
-      [row.lastActiveAt, row.archivedAt, row.keptAt].some(
-        (time) => time != null && Date.parse(time) > at,
-      )
+  private changedSince(sessionId: string, at: number): boolean {
+    if (this.deps.sessionInUse(sessionId)) return true;
+    const row = this.deps.sessions.findById(sessionId);
+    return [row?.lastActiveAt, row?.archivedAt, row?.keptAt].some(
+      (time) => time != null && Date.parse(time) > at,
     );
   }
 
@@ -622,14 +637,16 @@ export class ArchivedSessionsService {
    * The rows a batch acts on. The ids form looks each one up and keeps the ones the user can
    * open, reporting the rest as missing (an id never says whether a Session the user cannot
    * open exists). The filter form expands to the archived rows it matches, as the listing
-   * shows them — as its `until` count saw them, without the ones it `exclude`s.
+   * shows them — as its `until` count saw them, without the ones it `exclude`s; `changed` names
+   * those the count saw that something has happened to since.
    */
   private async resolve(
     caller: ArchiveCaller,
     target: ArchivedSessionsBatch,
-  ): Promise<{ rows: SessionRow[]; missing: string[] }> {
+  ): Promise<{ rows: SessionRow[]; missing: string[]; changed: string[] }> {
     const rows: SessionRow[] = [];
     const missing: string[] = [];
+    const changed: string[] = [];
     if ("sessionIds" in target) {
       for (const sessionId of new Set(target.sessionIds)) {
         const row = this.deps.sessions.findById(sessionId);
@@ -637,7 +654,7 @@ export class ArchivedSessionsService {
           missing.push(sessionId);
         } else rows.push(row);
       }
-      return { rows, missing };
+      return { rows, missing, changed };
     }
     const { until } = target.filter;
     // Rows unticked after the group was chosen whole stay where they are.
@@ -645,9 +662,11 @@ export class ArchivedSessionsService {
     for (const { row: listed } of await this.matching(caller, target.filter)) {
       if (excluded.has(listed.sessionId)) continue;
       const row = this.deps.sessions.findById(listed.sessionId);
-      if (row !== null && (until === undefined || countedBy(row, until))) rows.push(row);
+      if (row === null || (until !== undefined && !seenBy(row, until))) continue;
+      if (until === undefined || unchangedSince(row, until)) rows.push(row);
+      else changed.push(row.sessionId);
     }
-    return { rows, missing };
+    return { rows, missing, changed };
   }
 
   /** Every archived Session the query matches, across the Projects it covers. */

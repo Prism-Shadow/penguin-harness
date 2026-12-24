@@ -93,6 +93,7 @@ import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal
 import {
   deleteSessionTree,
   deletionUnderWay,
+  subagentsBelow,
 } from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
@@ -2305,6 +2306,7 @@ export class SessionApiRoutes {
             } satisfies SessionServiceEvent),
           ),
         sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
+        subagentsBelow: (row) => subagentsBelow(deletion, row),
         deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
