@@ -8,6 +8,8 @@ import {
   useAuth,
   useModuleGates,
   visibleSettingsGroups,
+  NEW_SETTINGS,
+  newPlace,
   type SettingsCategoryKey,
   type SettingsContributions,
   type SettingsViewer,
@@ -21,6 +23,8 @@ export interface SettingsModel {
   /** This viewer's categories in sidebar groups, and flat. */
   groups: ReturnType<typeof visibleSettingsGroups>;
   categories: readonly SettingsCategoryKey[];
+  /** The categories contributed pages ask to join: an old name finds its page while one is there. */
+  brought: ReadonlySet<string>;
 }
 
 /** Whether a contributed page is this viewer's to see. */
@@ -43,6 +47,13 @@ export function contributionsOf(
   };
 }
 
+/** Whether a contributed page that asked for `joined` (an old category's name) is on `category`'s. */
+function joins(joined: string | undefined, category: string): boolean {
+  if (joined === undefined || !NEW_SETTINGS) return joined === category;
+  const place = newPlace({ category: joined as SettingsCategoryKey });
+  return !("outside" in place) && place.category === category;
+}
+
 /** The contributed pages a category's page draws after its own cards, in their order. */
 export function contributedIn(
   category: string,
@@ -50,7 +61,7 @@ export function contributedIn(
   viewer: SettingsViewer,
 ): ContributedSection[] {
   return sections
-    .filter((s) => s.data.category === category && contributedVisible(s, viewer))
+    .filter((s) => joins(s.data.category, category) && contributedVisible(s, viewer))
     .sort((a, b) => a.data.order - b.data.order);
 }
 
@@ -62,7 +73,14 @@ export function useSettingsModel(): SettingsModel {
   const contributed = shownSections();
   return useMemo(() => {
     const viewer: SettingsViewer = { isAdmin, sessionVia };
-    const groups = visibleSettingsGroups(viewer, contributionsOf(contributed, viewer));
-    return { viewer, contributed, groups, categories: groups.flatMap((g) => g.categories) };
+    const brings = contributionsOf(contributed, viewer);
+    const groups = visibleSettingsGroups(viewer, brings);
+    return {
+      viewer,
+      contributed,
+      groups,
+      categories: groups.flatMap((g) => g.categories),
+      brought: brings.categories,
+    };
   }, [isAdmin, sessionVia, contributed]);
 }
