@@ -104,7 +104,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, shadow-4 at rest
- * and shadow-8 with the hover wash under the pointer.
+ * and shadow-8 with the hover wash under the pointer. `data-disabled` dims its text, and
+ * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
   className,
@@ -217,7 +218,20 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+/**
+ * The row's controls, at its end. In a narrow InsetGroup they go under the text; `beside` keeps a
+ * short button at the row's end there too.
+ */
+function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"> & { beside?: boolean }) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-beside={beside ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
 
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 

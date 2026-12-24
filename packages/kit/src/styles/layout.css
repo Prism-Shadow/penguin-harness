@@ -47,6 +47,7 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
+@source inline("@xl:grid-cols-[repeat(4,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -112,6 +113,7 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[&_svg]:transition-[fill]");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -171,6 +173,7 @@
 @source inline("aria-disabled:pointer-events-none");
 @source inline("aria-expanded:opacity-100");
 @source inline("aria-invalid:border-destructive");
+@source inline("aria-pressed:[&_svg]:fill-current");
 @source inline("aria-selected:text-muted-foreground");
 @source inline("aspect-(--ratio)");
 @source inline("aspect-square");
@@ -285,6 +288,7 @@
 @source inline("data-[side=right]:top-1/2!");
 @source inline("data-[side=top]:-bottom-2.5");
 @source inline("data-[size=sm]:after:-inset-x-1");
+@source inline("data-[size=sm]:min-h-7");
 @source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:*:data-[slot=trace-icon]:text-destructive");
 @source inline("data-[status=pending]:*:data-[slot=trace-icon]:opacity-60");
@@ -344,6 +348,7 @@
 @source inline("data-vertical:items-stretch");
 @source inline("data-vertical:my-px");
 @source inline("data-vertical:self-stretch");
+@source inline("data-vertical:touch-pan-x");
 @source inline("data-vertical:w-auto");
 @source inline("data-vertical:w-full");
 @source inline("data-vertical:w-px");
@@ -420,6 +425,7 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
+@source inline("grid-cols-[repeat(2,auto)]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
 @source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
@@ -601,6 +607,7 @@
 @source inline("min-h-11");
 @source inline("min-h-16");
 @source inline("min-h-24");
+@source inline("min-h-8");
 @source inline("min-h-[1lh]");
 @source inline("min-h-dvh");
 @source inline("min-h-full");
@@ -616,6 +623,7 @@
 @source inline("min-w-32");
 @source inline("min-w-4");
 @source inline("min-w-[14ch]");
+@source inline("min-w-[8ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
@@ -800,6 +808,7 @@
 @source inline("top-full");
 @source inline("touch-manipulation");
 @source inline("touch-none");
+@source inline("touch-pan-y");
 @source inline("tracking-normal");
 @source inline("transition-[color,background-color,border-color,box-shadow]");
 @source inline("transition-[color,box-shadow,background-color]");
