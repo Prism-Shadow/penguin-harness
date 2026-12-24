@@ -626,8 +626,11 @@ test("an answer that never comes does not take the rest of the page with it", as
       history.pushState(null, "", to);
       dispatchEvent(new PopStateEvent("popstate", { state: null }));
     }, `/settings/${path}`);
-    const waiting = page.locator(`${PAGE} [data-slot=skeleton]`).first();
-    await expect(waiting, path).toBeVisible();
+    // A control that can't be used yet, or the room of what is not there.
+    const waiting = page.locator(
+      `${PAGE} :is([data-slot=skeleton], [role=switch][data-disabled], [role=switch]:disabled)`,
+    );
+    await expect(waiting.first(), path).toBeVisible();
     await expect(page.locator(PAGE).getByText(under, { exact: true }), path).toBeVisible();
   }
 });
@@ -929,7 +932,9 @@ for (const [who, looks, categories] of [
     expect(await boxes()).toEqual(before);
     if (categories !== FAILS) {
       // Folded at the end of the page: what each Project takes.
-      await page.getByRole("button", { name: "按 Project 和文件夹看" }).click();
+      await page
+        .getByRole("button", { name: /按 Project 和文件夹看|By Project and folder/ })
+        .click();
       await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
     }
   });

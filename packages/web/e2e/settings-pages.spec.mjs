@@ -87,7 +87,12 @@ for (const width of [320, 1280])
         .locator(`[data-slot="settings-hero-media"]:not(:is([inert], [data-leaving]) *) ${DRAWING}`)
         .first();
       await expect(icon).toBeVisible();
-      const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
+      // A title may be drawn again as the page's own name arrives.
+      let t, i;
+      await expect(async () => {
+        [t, i] = [await title.boundingBox(), await icon.boundingBox()];
+        expect([t === null, i === null], `${path}: its title and icon`).toEqual([false, false]);
+      }).toPass({ timeout: 10_000 });
       const [size, line] = await title.evaluate((e) => {
         const style = getComputedStyle(e);
         return [style.fontSize, parseFloat(style.lineHeight)];
