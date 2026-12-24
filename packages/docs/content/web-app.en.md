@@ -128,11 +128,11 @@ A dot on a page entry means something is waiting there:
 
 A dot on your avatar means a software update. Pointing at an entry names what is waiting.
 
-### Hiding the sidebar
+### Collapsing the sidebar
 
 The top bar stays in place on every page: the sidebar button, back, forward and search at its start, the open page's title and actions after them, and in a conversation the buttons of the side panel and the bottom panel at its end.
 
-The sidebar button hides the sidebar completely and gives the page its room; press it again to bring the sidebar back. While it is hidden, a dot on the button means something is waiting there. The choice is remembered in the browser.
+The sidebar button collapses the sidebar to a column of icons and gives the page the room; press it again to bring the sidebar back. The icons stay where they were: the Project switcher, **New chat**, the page entries, your open apps, and at the bottom help, archived chats, Settings and your avatar. In company mode the organization's pages, channels and desks stay as well. Point at an icon to see its name. A dot on an icon means something is waiting there; a dot on the sidebar button means a conversation is waiting for you. The choice is remembered in the browser.
 
 On a narrow window, the sidebar hides behind a menu button in a top bar and opens as a drawer.
 

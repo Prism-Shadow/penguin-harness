@@ -26,7 +26,7 @@ export default function AppSidebar() {
             <SidebarGroup>
               <SidebarGroupLabel
                 render={<CollapsibleTrigger />}
-                className="text-sm hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground"
+                className="text-sm hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground"
               >
                 Help
                 <ChevronDownIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />

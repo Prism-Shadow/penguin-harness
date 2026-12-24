@@ -75,7 +75,13 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
-export { SIDEBAR_ROW, RowFill, RowIcon } from "./web-app/sidebar/fold-row";
+export {
+  OpenOnly,
+  SIDEBAR_ROW,
+  RowFill,
+  RowIcon,
+  useSidebarFolded,
+} from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -362,6 +368,7 @@ export {
   withPick,
 } from "./lib/permission-level";
 export type {
+  LevelBlock,
   PermissionLevel,
   PermissionMenuRow,
   PermissionPick,

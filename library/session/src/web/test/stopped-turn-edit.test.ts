@@ -243,7 +243,8 @@ describe("Edit on a stopped run — pressing it", () => {
       await mount(createElement(RouterStream, props));
 
       await click(button(S.chat.editStopped));
-      expect(button(S.chat.editStopped).disabled).toBe(true);
+      // Off for presses, not for the focus, which stays on it.
+      expect(button(S.chat.editStopped).getAttribute("aria-disabled")).toBe("true");
       await click(button(S.chat.editStopped));
       expect(onEditStopped).toHaveBeenCalledOnce();
 
@@ -253,7 +254,7 @@ describe("Edit on a stopped run — pressing it", () => {
       });
       await click(button(S.chat.editStopped));
       expect(onEditStopped.mock.calls.map(([message]) => message.text)).toEqual(["Hi", "Hi"]);
-      expect(button(S.chat.editStopped).disabled).toBe(false);
+      expect(button(S.chat.editStopped).getAttribute("aria-disabled")).not.toBe("true");
     },
   );
 });

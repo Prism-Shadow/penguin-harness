@@ -7,6 +7,10 @@
  */
 import { useCallback, useMemo } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
+import type {
+  PluginConfigEntry,
+  PluginConfigField,
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   NEW_SETTINGS,
   en,
@@ -142,11 +146,29 @@ export function pluginRows(
       id: `field:${entry.name}.${name}`,
       ...place,
       anchor: fieldAnchor(entry.name, name),
-      label: { en: field.title ?? name, zh: field.titleZh ?? field.title ?? name },
-      also: [name],
+      ...namesOf(entry, name, field),
     }));
   });
   return { rows: [...places, ...options], marks };
+}
+
+/**
+ * What a setting is found by. The sandbox's switch goes by the sandbox's name: its own ("Enable")
+ * says nothing away from the card it heads. A plugin's result names its plugin already.
+ */
+function namesOf(
+  { name: group, configuration }: PluginConfigEntry,
+  name: string,
+  field: PluginConfigField,
+): Pick<SearchRow, "label" | "also"> {
+  const own = { en: field.title ?? name, zh: field.titleZh ?? field.title ?? name };
+  const { title } = configuration;
+  if (group !== SANDBOX_GROUP || name !== configuration.switch || title === undefined)
+    return { label: own, also: [name] };
+  return {
+    label: { en: title, zh: configuration.titleZh ?? title },
+    also: [name, own.en, own.zh],
+  };
 }
 
 /** Searches this viewer's settings; `active` once there is something to search for. */
