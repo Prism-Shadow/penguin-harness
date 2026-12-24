@@ -69,6 +69,6 @@ test("remote control: steps first, then switches that store themselves", async (
   await expect.poll(kept).toBe(was !== "true");
   await expect(save).toHaveCount(0);
   await dialog.getByRole("button", { name: "更换凭证" }).click();
-  await dialog.getByLabel("Bot Token").fill("123456:another");
+  await dialog.getByLabel(/^Bot Token/).fill("123456:another");
   await expect(save).toBeEnabled();
 });
