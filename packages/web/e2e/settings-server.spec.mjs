@@ -63,26 +63,30 @@ test.afterEach(async ({ page }) => {
   });
 });
 
-const top = async (locator) => (await locator.boundingBox()).y;
+/** How far under the picture's top the address stands: a click may scroll the page. */
+const place = async (page) => {
+  const [route, address] = await Promise.all(
+    [page.locator(ROUTE), row(page, "proxy-address")].map((part) => part.boundingBox()),
+  );
+  return address.y - route.y;
+};
 
 test("the test asks nobody before it is pressed, and moves nothing", async ({ page }) => {
   await open(page);
   expect(asked).toEqual([]);
   const button = row(page, "proxy-probe").locator("button[aria-busy]");
-  const under = row(page, "proxy-address");
-  const before = await top(under);
+  const before = await place(page);
   await button.click();
   await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
   expect(asked.sort()).toEqual(["anthropic", "bigmodel", "deepseek", "gemini", "openai", "zai"]);
   await expect(page.locator(`${ROUTE} [data-status="success"][data-slot="status"]`)).toHaveCount(5);
   await expect(page.locator(`${ROUTE} [data-status="error"][data-slot="status"]`)).toHaveCount(1);
-  expect(await top(under)).toBe(before);
+  expect(await place(page)).toBe(before);
 });
 
 test("a switch turns its line and moves nothing", async ({ page }) => {
   await open(page);
-  const under = row(page, "proxy-address");
-  const before = await top(under);
+  const before = await place(page);
   const ways = (who) =>
     page
       .locator(`${ROUTE} [data-line="${who}"][data-shown]`)
@@ -96,7 +100,7 @@ test("a switch turns its line and moves nothing", async ({ page }) => {
     await expect.poll(() => ways(who)).toBe("direct");
     expect(await ways(other)).toBe(rest);
     await expect(row(page, anchor).getByRole("switch")).toBeEnabled();
-    expect(await top(under)).toBe(before);
+    expect(await place(page)).toBe(before);
   }
 });
 
