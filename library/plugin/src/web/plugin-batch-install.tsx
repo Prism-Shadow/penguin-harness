@@ -13,15 +13,12 @@
  * - Supports `inlinePortal` rendering inside modal focus scopes (e.g. Settings) with focus
  *   restoration on close, and shows source-config recovery only when a source/download failure
  *   occurred.
- * - Cancels (06 「插件库页」, 2026-12-15): while it runs, the footer's 「全部取消」 cancels the
- *   item under way on each machine (the server rolls it back) and every item still queued; each
- *   queued or running row has its own cancel icon. Done items stay installed. A row past its
- *   commit point (the server re-assembling) says 「正在完成…」 and has no cancel; a running row on
- *   a server that never said it can cancel has none either.
+ * - Cancel all stops every queued download and asks the server to roll back each cancellable
+ *   install. A row can also be cancelled on its own. Committed installs keep running.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS, IconButton } from "@prismshadow/penguin-ui";
 import {
   ApiError,
   apiErrorText,
@@ -116,6 +113,7 @@ export interface BatchCompleteSummary {
 }
 
 const DEFAULT_MACHINE_ID = "local";
+const MAX_LOCAL_DOWNLOADS = 3;
 
 /** Stable identity key `(machineId, specifier)` for a queued plugin download. */
 export function batchItemKey(item: Pick<BatchPluginItem, "machineId" | "specifier">): string {
@@ -125,6 +123,10 @@ export function batchItemKey(item: Pick<BatchPluginItem, "machineId" | "specifie
 function reasonFingerprint(r: PluginInstallReason): string {
   if (r.kind === "update") return `update:${r.from}->${r.to}`;
   return `${r.kind}:${r.label}:${r.href ?? ""}`;
+}
+
+function isManualSelection(reason: PluginInstallReason): boolean {
+  return reason.kind === "requester" && reason.manual === true;
 }
 
 /** Deduplicates items sharing `(machineId, specifier)` by merging their structured reasons. */
@@ -223,6 +225,8 @@ export interface PluginBatchInstallModalProps {
   /** Optional fallback note when callers do not pass structured per-item reasons. */
   summaryReason?: string | undefined;
   machineLabel?: string | undefined;
+  /** Only the market's local server can download different packages in parallel. */
+  parallelMachineId?: string | undefined;
   impactNote?: string | undefined;
   items: readonly BatchPluginItem[];
   runInstall: (
@@ -403,6 +407,21 @@ function ItemReasonsLine({
 interface LockedJob {
   jobId: string | undefined;
   items: BatchPluginItem[];
+  parallelMachineId: string | undefined;
+}
+
+/** Each worker takes the next selection as soon as its own install settles. */
+async function runBatchGroup(
+  group: MachineGroup,
+  parallelMachineId: string | undefined,
+  install: (item: BatchPluginItem) => Promise<void>,
+): Promise<void> {
+  const limit = group.machineId === parallelMachineId ? MAX_LOCAL_DOWNLOADS : 1;
+  const remaining = group.items.values();
+  const worker = async () => {
+    for (const item of remaining) await install(item);
+  };
+  await Promise.all(Array.from({ length: Math.min(group.items.length, limit) }, worker));
 }
 
 export function PluginBatchInstallModal({
@@ -412,6 +431,7 @@ export function PluginBatchInstallModal({
   title,
   summaryReason,
   machineLabel,
+  parallelMachineId,
   impactNote,
   items: rawItems,
   runInstall,
@@ -432,6 +452,7 @@ export function PluginBatchInstallModal({
   const [lockedJob, setLockedJob] = useState<LockedJob | null>(null);
   const lockedJobRef = useRef<LockedJob | null>(null);
   const items = lockedJob !== null ? lockedJob.items : incomingItems;
+  const manualBatch = items.every((item) => item.reasons?.some(isManualSelection));
 
   const machineGroups = useMemo(
     () => groupByMachine(items, machineLabel ?? words.thisServer),
@@ -495,7 +516,15 @@ export function PluginBatchInstallModal({
     setDontAsk(false);
   }, [open, incomingKey]);
 
-  const rawPercent = batchOverallPercent(items, states);
+  // Drop a local market download from live totals only after cancellation is confirmed.
+  // Keep the original selection for the rows and the final summary.
+  const countsTowardsProgress = (item: BatchPluginItem) =>
+    phase !== "running" ||
+    !manualBatch ||
+    (item.machineId ?? DEFAULT_MACHINE_ID) !== lockedJob?.parallelMachineId ||
+    states[batchItemKey(item)]?.status !== "cancelled";
+  const progressItems = items.filter(countsTowardsProgress);
+  const rawPercent = batchOverallPercent(progressItems, states);
   const displayPercent =
     phase === "done" ? 100 : phase === "running" ? Math.max(furthestPct, rawPercent) : rawPercent;
 
@@ -511,29 +540,33 @@ export function PluginBatchInstallModal({
   const cancelledCount = items.filter(
     (i) => states[batchItemKey(i)]?.status === "cancelled",
   ).length;
-  const settledCount = doneCount + queuedCount + loadingCount + cancelledCount;
-
-  const failedItems: FailedPluginDownload[] = items
-    .filter((i) => states[batchItemKey(i)]?.status === "failed")
-    .map((i) => {
-      const st = states[batchItemKey(i)];
-      return {
-        specifier: i.specifier,
-        error: st?.error ?? B.statusFailed,
-        ...(i.machineId !== undefined ? { machineId: i.machineId } : {}),
-        ...(st?.failureKind !== undefined ? { kind: st.failureKind } : {}),
-      };
-    });
+  const failedDownloads = (
+    list: readonly BatchPluginItem[],
+    results: Readonly<Record<string, BatchItemState>>,
+  ): FailedPluginDownload[] =>
+    list
+      .filter((i) => results[batchItemKey(i)]?.status === "failed")
+      .map((i) => {
+        const st = results[batchItemKey(i)];
+        return {
+          specifier: i.specifier,
+          error: st?.error ?? B.statusFailed,
+          ...(i.machineId !== undefined ? { machineId: i.machineId } : {}),
+          ...(st?.failureKind !== undefined ? { kind: st.failureKind } : {}),
+        };
+      });
+  const failedItems = failedDownloads(items, states);
   const hasDownloadFailure = failedItems.some((f) => f.kind !== "load");
-
-  const currentOrdinal = Math.min(items.length, settledCount + 1);
+  const currentOrdinal = progressItems.filter(
+    (i) => states[batchItemKey(i)]?.status !== "pending",
+  ).length;
 
   const runQueue = async (targets: readonly BatchPluginItem[], isRetry: boolean) => {
     if (runningRef.current || targets.length === 0) return;
     const job: LockedJob =
       isRetry && lockedJobRef.current !== null
         ? lockedJobRef.current
-        : { jobId, items: incomingItems };
+        : { jobId, items: incomingItems, parallelMachineId };
     lockedJobRef.current = job;
     setLockedJob(job);
 
@@ -543,213 +576,107 @@ export function PluginBatchInstallModal({
     setPhase("running");
     setFurthestPct(0);
 
-    const targetKeys = new Set(targets.map(batchItemKey));
-    const snapshotStates = states;
-    setStates((prev) => {
-      const next = { ...prev };
-      for (const item of targets) {
-        next[batchItemKey(item)] = { status: "pending", stage: null, progress: null, error: null };
+    // Streams settle out of order, and React may batch their last state updates together. Keep
+    // each outcome by key so completion follows the confirmed order, including earlier retries.
+    const results = { ...states, ...initialStates(targets) };
+    setStates({ ...results });
+
+    const install = async (item: BatchPluginItem) => {
+      const key = batchItemKey(item);
+      const finish = (
+        status: Exclude<BatchItemStatus, "pending" | "running">,
+        error: string | null = null,
+        failureKind?: BatchItemState["failureKind"],
+      ) => {
+        const result = { status, stage: null, progress: null, error, failureKind };
+        results[key] = result;
+        if (mountedRef.current) setStates((prev) => ({ ...prev, [key]: result }));
+      };
+      if (!mountedRef.current || cancelledRef.current.has(key)) {
+        finish("cancelled");
+        return;
       }
-      return next;
-    });
 
-    const installed: string[] = job.items
-      .filter(
-        (i) =>
-          !targetKeys.has(batchItemKey(i)) && snapshotStates[batchItemKey(i)]?.status === "done",
-      )
-      .map((i) => i.specifier);
-    const queued: string[] = job.items
-      .filter(
-        (i) =>
-          !targetKeys.has(batchItemKey(i)) && snapshotStates[batchItemKey(i)]?.status === "queued",
-      )
-      .map((i) => i.specifier);
-    const loading: string[] = job.items
-      .filter(
-        (i) =>
-          !targetKeys.has(batchItemKey(i)) && snapshotStates[batchItemKey(i)]?.status === "loading",
-      )
-      .map((i) => i.specifier);
-    const failed: FailedPluginDownload[] = [];
-    const cancelledItems: string[] = [];
+      setStates((prev) => ({
+        ...prev,
+        [key]: {
+          status: "running",
+          stage: { stage: "checking" },
+          progress: null,
+          error: null,
+          cancellable: null,
+        },
+      }));
+      const controller = new AbortController();
+      controllersRef.current.set(key, controller);
+      const update = (patch: (cur: BatchItemState) => Partial<BatchItemState>) => {
+        if (!mountedRef.current || controllersRef.current.get(key) !== controller) return;
+        setStates((prev) => {
+          const cur = prev[key];
+          return cur?.status === "running" ? { ...prev, [key]: { ...cur, ...patch(cur) } } : prev;
+        });
+      };
+      try {
+        const res = await runInstall(item, {
+          signal: controller.signal,
+          onRun: ({ cancellable }) => {
+            // Cancel all may have arrived before this stream announced support for cancellation.
+            if (cancellable && cancelledRef.current.has(key)) controller.abort();
+            const cancelling = cancellable && controller.signal.aborted;
+            update(() => ({ cancellable, cancelling }));
+          },
+          onProgress: (received, total) => update(() => ({ progress: { received, total } })),
+          onStage: (stage) =>
+            update((cur) => ({
+              stage,
+              // Clear row bytes outside the transfer. The aggregate keeps its high-water mark.
+              progress: stage.stage === "installing" ? cur.progress : null,
+            })),
+        });
+        if (res.loadError) finish("failed", res.loadError, "load");
+        else if (res.queued) finish("queued");
+        else if (res.loading) finish("loading");
+        else finish("done");
+      } catch (err) {
+        if (isInstallCancelled(err)) {
+          finish("cancelled");
+          return;
+        }
+        const message =
+          err instanceof ApiError
+            ? apiErrorText(err)
+            : err instanceof Error && err.message.trim() !== ""
+              ? err.message
+              : apiErrorText(err);
+        finish("failed", message, "download");
+      } finally {
+        controllersRef.current.delete(key);
+      }
+    };
 
-    // Run distinct machines concurrently, and packages within each machine sequentially.
     const targetGroups = groupByMachine(targets, machineLabel ?? words.thisServer);
     await Promise.all(
-      targetGroups.map(async (group) => {
-        for (const item of group.items) {
-          if (!mountedRef.current) break;
-          const key = batchItemKey(item);
-          if (cancelledRef.current.has(key)) {
-            cancelledItems.push(item.specifier);
-            setStates((prev) => ({
-              ...prev,
-              [key]: { status: "cancelled", stage: null, progress: null, error: null },
-            }));
-            continue;
-          }
-          setStates((prev) => ({
-            ...prev,
-            [key]: {
-              status: "running",
-              stage: { stage: "checking" },
-              progress: null,
-              error: null,
-              cancellable: null,
-            },
-          }));
-          const controller = new AbortController();
-          controllersRef.current.set(key, controller);
-
-          try {
-            const res = await runInstall(item, {
-              signal: controller.signal,
-              onRun: ({ cancellable }) => {
-                if (!mountedRef.current) return;
-                setStates((prev) => {
-                  const cur = prev[key];
-                  if (!cur || cur.status !== "running") return prev;
-                  return { ...prev, [key]: { ...cur, cancellable } };
-                });
-              },
-              onProgress: (received, total) => {
-                if (!mountedRef.current) return;
-                setStates((prev) => {
-                  const cur = prev[key];
-                  if (!cur || cur.status !== "running") return prev;
-                  return { ...prev, [key]: { ...cur, progress: { received, total } } };
-                });
-              },
-              onStage: (stage) => {
-                if (!mountedRef.current) return;
-                setStates((prev) => {
-                  const cur = prev[key];
-                  if (!cur || cur.status !== "running") return prev;
-                  return {
-                    ...prev,
-                    [key]: {
-                      ...cur,
-                      stage,
-                      // Clear row-level bytes once transfer leaves the downloading stage; the
-                      // aggregate `furthestPct` retains the overall high-water mark.
-                      progress: stage.stage === "installing" ? cur.progress : null,
-                    },
-                  };
-                });
-              },
-            });
-            if (res.loadError) {
-              failed.push({
-                specifier: item.specifier,
-                error: res.loadError,
-                ...(item.machineId !== undefined ? { machineId: item.machineId } : {}),
-                kind: "load",
-              });
-              if (mountedRef.current) {
-                setStates((prev) => ({
-                  ...prev,
-                  [key]: {
-                    status: "failed",
-                    stage: null,
-                    progress: null,
-                    error: res.loadError ?? B.statusFailed,
-                    failureKind: "load",
-                  },
-                }));
-              }
-            } else if (res.queued) {
-              queued.push(item.specifier);
-              if (mountedRef.current) {
-                setStates((prev) => ({
-                  ...prev,
-                  [key]: { status: "queued", stage: null, progress: null, error: null },
-                }));
-              }
-            } else if (res.loading) {
-              loading.push(item.specifier);
-              if (mountedRef.current) {
-                setStates((prev) => ({
-                  ...prev,
-                  [key]: { status: "loading", stage: null, progress: null, error: null },
-                }));
-              }
-            } else {
-              installed.push(item.specifier);
-              if (mountedRef.current) {
-                setStates((prev) => ({
-                  ...prev,
-                  [key]: { status: "done", stage: null, progress: null, error: null },
-                }));
-              }
-            }
-          } catch (err) {
-            if (isInstallCancelled(err)) {
-              // Rolled back by its server: nothing of it stays, and nothing failed.
-              cancelledItems.push(item.specifier);
-              if (mountedRef.current) {
-                setStates((prev) => ({
-                  ...prev,
-                  [key]: { status: "cancelled", stage: null, progress: null, error: null },
-                }));
-              }
-              continue;
-            }
-            const message =
-              err instanceof ApiError
-                ? apiErrorText(err)
-                : err instanceof Error && err.message.trim() !== ""
-                  ? err.message
-                  : apiErrorText(err);
-            failed.push({
-              specifier: item.specifier,
-              error: message,
-              ...(item.machineId !== undefined ? { machineId: item.machineId } : {}),
-              kind: "download",
-            });
-            if (mountedRef.current) {
-              setStates((prev) => ({
-                ...prev,
-                [key]: {
-                  status: "failed",
-                  stage: null,
-                  progress: null,
-                  error: message,
-                  failureKind: "download",
-                },
-              }));
-            }
-          } finally {
-            controllersRef.current.delete(key);
-          }
-        }
-      }),
+      targetGroups.map((group) => runBatchGroup(group, job.parallelMachineId, install)),
     );
 
     runningRef.current = false;
     onRunningChange?.(false);
-    const summary: BatchCompleteSummary = {
+    const byStatus = (status: BatchItemStatus) =>
+      job.items.filter((i) => results[batchItemKey(i)]?.status === status).map((i) => i.specifier);
+    const failed = failedDownloads(job.items, results);
+    const queued = byStatus("queued");
+    const loading = byStatus("loading");
+    const cancelled = byStatus("cancelled");
+    if (mountedRef.current) setPhase(failed.length > 0 ? "failed" : "done");
+    // An owner still needs committed results if the dock was unmounted mid-flight.
+    onComplete?.({
       ...(job.jobId !== undefined ? { jobId: job.jobId } : {}),
-      installed,
+      installed: byStatus("done"),
       ...(queued.length > 0 ? { queued } : {}),
       ...(loading.length > 0 ? { loading } : {}),
       failed,
-      ...(cancelledItems.length > 0 ? { cancelled: cancelledItems } : {}),
-    };
-    if (mountedRef.current) {
-      setPhase(failed.length > 0 ? "failed" : "done");
-      onComplete?.(summary);
-    } else if (
-      installed.length > 0 ||
-      queued.length > 0 ||
-      loading.length > 0 ||
-      failed.length > 0 ||
-      cancelledItems.length > 0
-    ) {
-      // Unmounted mid-flight: remaining pending items were cancelled above, while any already
-      // committed results are still reported to the owner so it can refresh cleanly.
-      onComplete?.(summary);
-    }
+      ...(cancelled.length > 0 ? { cancelled } : {}),
+    });
   };
 
   /**
@@ -785,6 +712,7 @@ export function PluginBatchInstallModal({
       const st = states[key];
       if (st?.status === "pending") cancelItem(key);
       else if (st?.status === "running" && st.cancellable === true) cancelItem(key);
+      else if (st?.status === "running" && st.cancellable === null) cancelledRef.current.add(key);
     }
   };
 
@@ -824,7 +752,7 @@ export function PluginBatchInstallModal({
     phase === "review"
       ? (title ?? B.headerReview(items.length))
       : phase === "running"
-        ? B.headerRunning(currentOrdinal, items.length)
+        ? B.headerRunning(currentOrdinal, progressItems.length)
         : phase === "done"
           ? withCancelled(B.headerCompleted(doneCount, queuedCount, loadingCount, items.length))
           : withCancelled(B.headerFailed(failedItems.length));
@@ -833,7 +761,7 @@ export function PluginBatchInstallModal({
     phase === "review"
       ? B.foldedReview(items.length)
       : phase === "running"
-        ? B.foldedRunning(currentOrdinal, items.length)
+        ? B.foldedRunning(currentOrdinal, progressItems.length)
         : phase === "done"
           ? withCancelled(B.foldedCompleted(doneCount, queuedCount, loadingCount, items.length))
           : withCancelled(B.foldedFailed(failedItems.length));
@@ -870,7 +798,7 @@ export function PluginBatchInstallModal({
           /* Folded: merged into ONE single 32px integrated progress bar (`rounded-sm`). */
           <div
             role={phase !== "review" ? "progressbar" : "status"}
-            aria-label={B.progressLabel(items.length)}
+            aria-label={B.progressLabel(progressItems.length)}
             aria-valuemin={phase !== "review" ? 0 : undefined}
             aria-valuemax={phase !== "review" ? 100 : undefined}
             aria-valuenow={phase !== "review" ? displayPercent : undefined}
@@ -945,7 +873,7 @@ export function PluginBatchInstallModal({
             {phase !== "review" ? (
               <div
                 role="progressbar"
-                aria-label={B.progressLabel(items.length)}
+                aria-label={B.progressLabel(progressItems.length)}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={displayPercent}
@@ -986,7 +914,7 @@ export function PluginBatchInstallModal({
                       ? B.machineCountBadge(group.items.length)
                       : groupFailed > 0
                         ? B.machineFailedBadge(groupFailed)
-                        : `${groupSettled}/${group.items.length}`;
+                        : `${groupSettled}/${group.items.filter(countsTowardsProgress).length}`;
 
                   return (
                     <div key={group.machineId} data-testid={`batch-machine-${group.machineId}`}>
@@ -1024,6 +952,14 @@ export function PluginBatchInstallModal({
                           };
                           const itemTransfer =
                             st.status === "running" ? formatTransferAmount(st.progress) : null;
+                          const name = manualBatch ? item.title || item.specifier : item.specifier;
+                          const nameHint = {
+                            "data-tooltip": manualBatch ? item.specifier : item.title,
+                            "data-tooltip-extra":
+                              (manualBatch && name !== item.specifier) || undefined,
+                          };
+                          const nameClass = `min-w-0 truncate font-medium text-fg ${manualBatch ? "text-sm" : "font-mono text-xs"}`;
+                          const linkClass = `${nameClass} underline decoration-line underline-offset-2 hover:decoration-fg`;
 
                           const rightLabel =
                             st.status === "pending"
@@ -1070,35 +1006,30 @@ export function PluginBatchInstallModal({
                           return (
                             <li
                               key={key}
-                              className="px-2.5 py-1.5"
+                              className={manualBatch ? "px-2.5 py-1" : "px-2.5 py-1.5"}
                               data-testid={`batch-item-${item.specifier}`}
                               data-machine-id={item.machineId ?? DEFAULT_MACHINE_ID}
                               data-status={st.status}
                             >
-                              <div className="flex items-baseline justify-between gap-2">
+                              <div
+                                className={`flex justify-between gap-2 ${manualBatch ? "min-h-8 items-center" : "items-baseline"}`}
+                              >
                                 {item.onOpenPlugin !== undefined ? (
                                   <button
                                     type="button"
                                     onClick={item.onOpenPlugin}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
+                                    {...nameHint}
+                                    className={`${linkClass} cursor-pointer border-0 bg-transparent p-0 text-left`}
                                   >
-                                    {item.specifier}
+                                    {name}
                                   </button>
                                 ) : item.pluginHref !== undefined ? (
-                                  <a
-                                    href={item.pluginHref}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
+                                  <a href={item.pluginHref} {...nameHint} className={linkClass}>
+                                    {name}
                                   </a>
                                 ) : (
-                                  <span
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg"
-                                  >
-                                    {item.specifier}
+                                  <span {...nameHint} className={nameClass}>
+                                    {name}
                                   </span>
                                 )}
                                 {st.status === "done" ? (
@@ -1113,7 +1044,22 @@ export function PluginBatchInstallModal({
                                     <span className={`font-mono text-xs tabular-nums ${rightTone}`}>
                                       {rightLabel}
                                     </span>
-                                    {canCancel && (
+                                    {canCancel && manualBatch && (
+                                      <IconButton
+                                        variant="ghost"
+                                        className="size-8"
+                                        label={`${B.cancelItem} (${name})`}
+                                        title={B.cancelItem}
+                                        onClick={() => cancelItem(key)}
+                                        data-testid={`batch-item-cancel-${item.specifier}`}
+                                      >
+                                        <GlyphIcon
+                                          d={ICONS.stopCircle}
+                                          size={ICON_SIZE.iconButton}
+                                        />
+                                      </IconButton>
+                                    )}
+                                    {canCancel && !manualBatch && (
                                       <button
                                         type="button"
                                         onClick={() => cancelItem(key)}
@@ -1130,7 +1076,11 @@ export function PluginBatchInstallModal({
                               </div>
 
                               <ItemReasonsLine
-                                reasons={item.reasons}
+                                reasons={
+                                  manualBatch
+                                    ? item.reasons?.filter((reason) => !isManualSelection(reason))
+                                    : item.reasons
+                                }
                                 fallbackReason={item.reason}
                               />
 
@@ -1206,9 +1156,9 @@ export function PluginBatchInstallModal({
             {/* Flush footer */}
             {phase === "review" && (
               <div className="border-t border-line">
-                {impactNote && dontAskLabel && (
+                {impactNote && (dontAskLabel || manualBatch) && (
                   <p
-                    className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
+                    className={`border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted ${manualBatch ? "text-balance" : ""}`}
                     data-testid="batch-install-impact-note"
                   >
                     {impactNote}
@@ -1221,7 +1171,7 @@ export function PluginBatchInstallModal({
                         <Checkbox checked={dontAsk} onChange={setDontAsk} />
                         <span className="truncate">{dontAskLabel}</span>
                       </label>
-                    ) : impactNote ? (
+                    ) : impactNote && !manualBatch ? (
                       <span
                         className="block truncate text-xs text-fg-muted"
                         data-tooltip={impactNote}
@@ -1261,8 +1211,11 @@ export function PluginBatchInstallModal({
               <div className="flex items-center justify-end border-t border-line px-2.5 py-1.5">
                 <Button
                   size="sm"
-                  variant="ghost"
-                  className="rounded-xs"
+                  variant={manualBatch ? "secondary" : "ghost"}
+                  className={manualBatch ? "" : "rounded-xs"}
+                  leading={
+                    manualBatch && <GlyphIcon d={ICONS.stopCircle} size={ICON_SIZE.inlineGlyph} />
+                  }
                   data-testid="batch-install-cancel-all"
                   onClick={cancelAll}
                 >
