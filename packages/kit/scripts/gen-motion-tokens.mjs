@@ -20,6 +20,11 @@
  * sampled every millisecond, then simplified (Ramer-Douglas-Peucker, tolerance 0.001 of the
  * distance) into the fewest `linear()` stops that keep that error.
  *
+ * Over its own time a spring's curve depends on its damping ratio alone; stiffness only sets how
+ * long it takes. So a family's speeds with one ratio share the default's curve and keep their own
+ * duration. Sampled apart they differ by up to 0.011, all of it from where each is cut off as at
+ * rest (`fast` and `slow` meet REST_SPEED at another share of their time).
+ *
  *   node scripts/gen-motion-tokens.mjs           write both files
  *   node scripts/gen-motion-tokens.mjs --check   write nothing; exit 1 when either is stale
  */
@@ -129,11 +134,12 @@ function build() {
     for (const [speed, spring] of Object.entries(speeds)) {
       const { samples, ms, damping } = simulate(spring)
       const overshoot = Math.max(...samples) - 1
+      const shared = speed !== "default" && spring.dampingRatio === speeds.default.dampingRatio
       css.push(
         `  /* ${family} ${speed}: stiffness ${spring.stiffness}, damping ratio ${spring.dampingRatio}; settles in ${ms}ms` +
           (overshoot > 0.0005 ? `, overshoots ${round(overshoot * 100, 1)}%` : "") +
           ` */`,
-        `  --ease-spring-${family}-${speed}: ${linearEasing(samples)};`,
+        `  --ease-spring-${family}-${speed}: ${shared ? `var(--ease-spring-${family}-default)` : linearEasing(samples)};`,
         `  --duration-spring-${family}-${speed}: ${ms}ms;`
       )
       entries.push(
