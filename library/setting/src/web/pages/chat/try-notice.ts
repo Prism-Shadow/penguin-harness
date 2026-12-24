@@ -4,6 +4,7 @@
  */
 import {
   requestNotificationPermission,
+  tryShellNotice,
   type NotificationAccess,
 } from "@prismshadow/penguin-web/internal";
 
@@ -21,6 +22,8 @@ const ANSWER_MS = 1500;
 export async function tryNotice(title: string, body: string, icon: string): Promise<Tried> {
   const access = await requestNotificationPermission();
   if (access !== "granted") return access;
+  const shell = tryShellNotice(title, body);
+  if (shell !== null) return (await shell.catch(() => false)) ? "sent" : "failed";
   try {
     // No tag: a second try is a second notice, not a silent change of the first.
     const notice = new Notification(title, { body, icon });

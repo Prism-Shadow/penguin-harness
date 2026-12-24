@@ -132,11 +132,11 @@ describe("trying a notification", () => {
   it("offers no try while the system refuses, and says why, until it no longer does", async () => {
     system("denied");
     await open();
-    expect(tryIt().disabled).toBe(true);
+    expect(tryIt().getAttribute("aria-disabled")).toBe("true");
     expect(row("notifications").textContent).toContain("Your system blocks them");
     system("granted");
     await run(() => window.dispatchEvent(new Event("focus")));
-    expect(tryIt().disabled).toBe(false);
+    expect(tryIt().getAttribute("aria-disabled")).not.toBe("true");
   });
 
   it("drops an old answer once the system refuses", async () => {
@@ -150,25 +150,49 @@ describe("trying a notification", () => {
     expect(row("notifications").textContent).toContain("Your system blocks them");
   });
 
-  it("leads to the system's settings where the desktop app can open them", async () => {
+  it("lets the desktop app try it, which alone hears of a refusal, and leads to the system's settings", async () => {
+    const shown = system("granted");
     const openSettings = vi.fn();
-    vi.stubGlobal("penguinNotices", { finished() {}, onOpen: () => () => {}, openSettings });
-    system("denied");
+    let took = false;
+    const tryNotice = vi.fn(async () => took);
+    vi.stubGlobal("penguinNotices", {
+      finished() {},
+      onOpen: () => () => {},
+      tryNotice,
+      openSettings,
+    });
     await open();
+    // Nothing is known of the system before a try.
+    expect(row("notifications").textContent).not.toContain("This device allows");
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("didn’t show it"));
+    expect(shown).toEqual([]);
     expect(tryIt()).toBeUndefined();
-    const button = [...row("notifications").querySelectorAll("button")].find(
+    const settings = [...row("notifications").querySelectorAll("button")].find(
       (b) => b.textContent === "Open system settings",
     )!;
-    await click(button);
+    await click(settings);
     expect(openSettings).toHaveBeenCalledOnce();
+    took = true;
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("Sent."));
+  });
+
+  it("keeps the last answer until the next one, and the keyboard's place when refused", async () => {
     system("granted");
-    await run(() => window.dispatchEvent(new Event("focus")));
-    expect(tryIt().disabled).toBe(false);
+    await open();
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("Sent."));
+    system("denied");
+    tryIt().focus();
+    await click(tryIt());
+    await waitFor(() => row("notifications").textContent!.includes("blocks them"));
+    expect(document.activeElement).toBe(tryIt());
   });
 
   for (const [what, permission, then, said] of [
     ["the prompt gets no answer", "default", "onshow", "got no answer"],
-    ["the system does not show it", "granted", "onerror", "didn't show it"],
+    ["the system does not show it", "granted", "onerror", "didn’t show it"],
   ] as const) {
     it(`says so when ${what}`, async () => {
       system(permission, then);

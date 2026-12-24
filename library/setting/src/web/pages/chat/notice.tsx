@@ -15,6 +15,7 @@ import {
   notificationSettingsOpener,
   notificationsEnabledVersion,
   readNotificationsEnabled,
+  shellShowsNotices,
   subscribeNotificationsEnabled,
   writeNotificationsEnabled,
   type NotificationAccess,
@@ -30,7 +31,10 @@ function lineOf(access: NotificationAccess, asked: boolean, wanted: boolean, tri
   if (access === "granted" && (tried === "sent" || tried === "failed")) return T.notice[tried];
   const hint = notificationHintFor(access, asked, wanted);
   if (hint !== null) return T.notice[hint];
-  return access === "granted" ? T.notice[wanted ? "on" : "off"] : T.notice.offNotAsked;
+  if (access !== "granted") return T.notice.offNotAsked;
+  const does = T.notice[wanted ? "on" : "off"];
+  // In the desktop app the system says what it allows only when one is tried.
+  return shellShowsNotices() ? does : T.notice.allowed(does);
 }
 
 export function NoticeCard() {
@@ -66,7 +70,8 @@ export function NoticeCard() {
               variant="secondary"
               size="sm"
               {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
-              // Nothing would show; the line under the name says why.
+              // Nothing would show; the line under the name says why. The keyboard's place stays on it.
+              focusableWhenDisabled
               disabled={access === "unsupported" || (access === "denied" && openSettings === null)}
               onClick={() => {
                 if (openSettings !== null) {
@@ -75,7 +80,7 @@ export function NoticeCard() {
                   setTried(null);
                   return;
                 }
-                setTried(null);
+                // The last answer stands until the next: the row does not change twice for one press.
                 void tryNotice(title, body, PENGUIN_LOGO_URL).then((answer) => {
                   setAccess(notificationPermission());
                   setAsked(true);
