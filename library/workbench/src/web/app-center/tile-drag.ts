@@ -165,7 +165,10 @@ class TileDrag {
     this.mark(null);
     this.drop = { kind: "beside", targetId: id, side: zone.side };
     const passes = spot.index > room.index ? 0 : 1;
-    this.makeRoom(spot.index + (zone.side === "before" ? passes - 1 : passes), canGoInto ? DWELL : 0);
+    this.makeRoom(
+      spot.index + (zone.side === "before" ? passes - 1 : passes),
+      canGoInto ? DWELL : 0,
+    );
   }
 
   end() {

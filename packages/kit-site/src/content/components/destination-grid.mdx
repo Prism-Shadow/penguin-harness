@@ -48,6 +48,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 
@@ -61,9 +62,13 @@ A name takes two lines and is then cut with an ellipsis, in any language and als
 
 `hint` adds what the card does not show, such as why it does not open. The tooltip shows it under a cut name, or alone.
 
-## Badge
+## Words and marks
 
-`DestinationCardBadge` sits in the card’s top-end corner: an update dot, a count or a state mark. Render it only when there is something to mark, because it takes room from the name. Say what it means in the card’s accessible name too.
+`DestinationCardNote` says in a word or two what waits in the place or that it runs, beside the icon: "3 updates", "Running". Use words: a dot tells nobody what it means.
+
+`DestinationCardBadge` sits in the card’s top-end corner, for a state whose icon explains itself, such as a warning. Render it only when there is something to mark, because it takes room from the name. Say what either means in the card’s accessible name too.
+
+`DestinationCardSkeleton` holds a card’s place while it loads. Give it the size of the icons as `iconSize`.
 
 ## Keyboard
 
@@ -71,7 +76,7 @@ The arrow keys, Home and End move the focus from card to card as they are laid o
 
 ## Drag to reorder
 
-The grid draws a drag; your code runs it. Set `data-drop="before"` or `"after"` on an item for a line in the gap beside it, `"into"` for a ring round its card, and `data-lifted=""` on the item being dragged. When the drag ends, set `data-lifted="off"` on the grid until the pointer next moves, because the browser holds the card where the drag began pressed until then.
+`useDrag` drags a card by a picture of it alone, which follows the pointer. The item carries `data-lifted` meanwhile, and the grid draws its place empty. `DragRoom` moves the other cards aside, and `data-drop="into"` on an item draws a ring round a card that would take the dragged one in. Nothing renders until the drop.
 
 <ComponentPreview name="destination-grid-drag" />
 
@@ -87,17 +92,36 @@ A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop
 | `render`    | `ReactElement` | -       |
 | `className` | `string`       | -       |
 
-### DestinationGrid
-
-| Prop           | Type                              | Default |
-| -------------- | --------------------------------- | ------- |
-| `data-lifted`  | `"off"`                           | -       |
-
 ### DestinationItem
 
-| Prop           | Type                              | Default |
-| -------------- | --------------------------------- | ------- |
-| `data-drop`    | `"before" \| "after" \| "into"`   | -       |
-| `data-lifted`  | `""`                              | -       |
+| Prop           | Type       | Default |
+| -------------- | ---------- | ------- |
+| `data-drop`    | `"into"`   | -       |
+| `data-lifted`  | `""`       | -       |
 
-`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon` and `DestinationCardBadge` also take their element’s props.
+### useDrag
+
+Returns `props` for the element round everything that can be dragged, `areaRef` for the same element when fingers may drag too, and `cancel()`.
+
+| Option     | Type                                            | Description                                                                                                                                    |
+| ---------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sourceAt` | `(target) => { element, item, picture? } \| null` | What a press on `target` drags. `picture` is the part of `element` to draw, when that is not all of it.                                         |
+| `onStart`  | `(over) => void`                                | The card is in the hand. `over` holds the source, `x`, `y` and `target`, the element under the pointer.                                        |
+| `onMove`   | `(over) => void`                                | The pointer moved, or the page scrolled under it.                                                                                              |
+| `onDrop`   | `(over) => (() => element \| { into }) \| void`  | Change the order here. The function it returns says where the picture glides: to an element, or into one. Without it, to the source.           |
+| `onEnd`    | `(source, dropped) => void`                     | The drag is over, also after Escape.                                                                                                           |
+| `touch`    | `boolean`                                       | A finger that holds a card still lifts it.                                                                                                     |
+| `axis`     | `"y"`                                           | The picture moves up and down only.                                                                                                            |
+
+### DragRoom
+
+`new DragRoom(list, items, dragged)` measures the items as the drag starts.
+
+| Member         | Description                                                                          |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `at(x, y)`     | The item shown there: `{ element, index, across, down }`, the last two from 0 to 1. |
+| `open(index)`  | Makes the room at that place of the order.                                           |
+| `index`        | Where the room is. `home` is where the item came from.                               |
+| `close(glide)` | Puts the items back. Pass `false` after a drop that changed the order.               |
+
+`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardNote` and `DestinationCardBadge` also take their element’s props.

@@ -10,6 +10,9 @@
  * and a folder of many apps scrolls inside the window, its corners following its cards';
  * and hovering and pressing a card each look different from rest and from each other, and a card
  *   let go of after a drag is at rest;
+ * and a card in the hand is drawn alone, at its own size, under the pointer; its place is empty and
+ *   goes where a drop would put it, the others make room, and letting go moves none of them again;
+ *   Escape changes nothing; held at the window's lower edge the page scrolls;
  * and the header's More tooltip is gone while its menu is open;
  * and what is typed into a dialog that a menu's key opened goes into its field, also once the menu
  *   has faded, though a card behind it had the focus before.
@@ -336,6 +339,84 @@ test("a card let go of after a drag is at rest", async ({ page }) => {
       .map((el) => el.id),
   );
   expect(looks).toEqual([]);
+});
+
+/** Where every card of the arrangement stands, by its name, in the grid's order. */
+const placesOf = (page) =>
+  page.locator("[data-drop-area] li[data-arranged]").evaluateAll((items) =>
+    items.map((item) => {
+      const { left, top } = item.getBoundingClientRect();
+      const name = item.querySelector(".pk-destination-card-title").textContent;
+      return [name, Math.round(left), Math.round(top)].join(" ");
+    }),
+  );
+
+test("a card in the hand is drawn alone, and the others make room for it", async ({ page }) => {
+  await open(page);
+  const hand = page.locator(".pk-drag-picture");
+  const place = page.locator("li[data-lifted]");
+  const before = await placesOf(page);
+  const own = await rect(card(page, "e-english"));
+  const to = await rect(card(page, "a-board"));
+  const lift = async () => {
+    await page.mouse.move(own.left + 60, own.top + 30);
+    await page.mouse.down();
+    await page.mouse.move(own.left + 70, own.top + 34, { steps: 4 });
+    await expect(hand).toHaveCount(1);
+  };
+
+  await lift();
+  // One card, on its own ground, with nothing of what lies beside it, where it was taken hold of.
+  await expect(hand.locator(".pk-destination-card")).toHaveCount(1);
+  await expect.poll(async () => (await rect(hand)).width / own.width).toBeCloseTo(1.03, 2);
+  for (const x of [120, 180, 260]) {
+    await page.mouse.move(own.left + x, own.top + 60);
+    const now = await rect(hand);
+    expect(Math.abs(now.left + 60 * 1.03 - (own.left + x))).toBeLessThan(3);
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(hand).toHaveCount(0);
+  await expect(place).toHaveCount(0);
+  await page.mouse.up();
+  await expect.poll(() => placesOf(page)).toEqual(before);
+  await expect(page).toHaveURL(/\/apps$/);
+
+  await lift();
+  await page.mouse.move(to.left + 10, to.top + 40, { steps: 8 });
+  // The empty place is at the drop, and what stood there has moved on.
+  await expect
+    .poll(async () => {
+      const { left, top } = await rect(place);
+      return Math.abs(left - to.left) + Math.abs(top - to.top);
+    })
+    .toBeLessThan(1);
+  await page.waitForTimeout(600);
+  const roomy = (await placesOf(page)).toSorted();
+  expect(roomy).not.toEqual(before.toSorted());
+  await page.mouse.up();
+  // From the drop on nothing but the card itself moves: every other card stands already.
+  const standing = (places) => places.filter((line) => !line.startsWith(NAMED["e-english"]));
+  expect(standing((await placesOf(page)).toSorted())).toEqual(standing(roomy));
+  await expect(hand).toHaveCount(0);
+  expect((await placesOf(page)).toSorted()).toEqual(roomy);
+  const names = (await placesOf(page)).map((line) => line.replace(/ -?\d+ -?\d+$/, ""));
+  expect(names.indexOf(NAMED["e-english"])).toBe(names.indexOf(NAMED["a-board"]) - 1);
+  await page.getByRole("button", { name: "撤销" }).click();
+  await expect.poll(() => placesOf(page)).toEqual(before);
+});
+
+test("a card held at the window's lower edge scrolls the page", async ({ page }) => {
+  await open(page, { width: 700, height: 420 });
+  const top = () => page.locator("[data-app-center-scroll]").evaluate((el) => el.scrollTop);
+  const { left, top: at } = await rect(page.locator("[data-drop-area] li[data-arranged]").first());
+  await page.mouse.move(left + 40, at + 30);
+  await page.mouse.down();
+  await page.mouse.move(left + 60, at + 60, { steps: 3 });
+  await page.mouse.move(left + 60, 414, { steps: 5 });
+  await expect.poll(top).toBeGreaterThan(150);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
 });
 
 test("the More tooltip is gone while its menu is open", async ({ page }) => {

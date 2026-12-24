@@ -812,7 +812,9 @@ export function AppCenterPage() {
     if (app !== undefined)
       return {
         label: titleOf(app.shortcut),
-        rows: <AppMenu app={app} actions={actions} arrangeable={li?.dataset.arranged !== undefined} />,
+        rows: (
+          <AppMenu app={app} actions={actions} arrangeable={li?.dataset.arranged !== undefined} />
+        ),
       };
     if (folder !== undefined)
       return { label: folder.name, rows: <FolderMenu folder={folder} actions={actions} /> };
