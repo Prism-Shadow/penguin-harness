@@ -1623,7 +1623,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed [button]:hover:bg-accent [button]:active:bg-accent-pressed rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -4877,6 +4877,101 @@
   /* The status at the chip's end: a mark and a word. */
   .pk-subagent-chip-status {
     @apply gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+  }
+
+  /* MARK: Org Chart */
+  /* Every box takes the same share of the width, between 11.5rem (ITEM_MIN in org-chart.tsx) and
+     16rem; alone in the width, up to 28rem. A level is a row of the grid, so boxes of different
+     heights never meet; a box is moved across to its place. The lines are borders: from a box down
+     to the half of the gap below its row, and from there one elbow to each box under it. They
+     overlap where they share a way, so their colour is opaque. */
+  .pk-org-chart {
+    --org-chart-gap: --spacing(6);
+    --org-chart-drop: --spacing(4);
+    --org-chart-line: 1.5px solid color-mix(in oklab, var(--foreground) 28%, var(--background));
+    container-type: inline-size;
+  }
+
+  .pk-org-chart-grid {
+    @apply mx-auto justify-items-start gap-y-[calc(var(--org-chart-drop)*2)];
+    --org-chart-box: clamp(min(11.5rem, 100cqi), (100cqi + var(--org-chart-gap)) / var(--org-chart-width) - var(--org-chart-gap), 16rem);
+    --org-chart-step: calc(var(--org-chart-box) + var(--org-chart-gap));
+    width: calc(var(--org-chart-step) * var(--org-chart-width) - var(--org-chart-gap));
+  }
+
+  .pk-org-chart[data-single] > .pk-org-chart-grid {
+    --org-chart-box: min(100cqi, 28rem);
+  }
+
+  .pk-org-chart-place {
+    grid-column: 1;
+    width: var(--org-chart-box);
+    margin-inline-start: calc(var(--org-chart-step) * var(--org-chart-x));
+  }
+
+  .pk-org-chart-place[data-line]::before {
+    @apply pointer-events-none absolute bottom-full h-(--org-chart-drop) content-[""];
+    inset-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-parent]::after {
+    @apply pointer-events-none -mb-(--org-chart-drop) flex-[1_0_var(--org-chart-drop)] content-[""];
+    margin-inline-start: calc(50% - 0.75px);
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before, .pk-org-chart-place[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 1.5px);
+    border-block-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-place[data-line="after"]::before {
+    @apply rounded-ss-md;
+  }
+
+  .pk-org-chart-place[data-line="before"]::before {
+    @apply rounded-se-md;
+    inset-inline: auto calc(50% - 0.75px);
+    border-inline: 0 solid;
+    border-inline-end: var(--org-chart-line);
+  }
+
+  /* A list: a spine down its start side, with an elbow to each box. */
+  .pk-org-chart-list {
+    @apply ps-6;
+  }
+
+  .pk-org-chart-list > li {
+    @apply pt-2;
+  }
+
+  .pk-org-chart-list > li::before, .pk-org-chart-list > li:not(:last-child)::after {
+    @apply pointer-events-none absolute top-0 -start-3 w-3 content-[""];
+    border-inline-start: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li::before {
+    @apply h-8 rounded-es-md;
+    border-block-end: var(--org-chart-line);
+  }
+
+  .pk-org-chart-list > li:not(:last-child)::after {
+    @apply h-full;
+  }
+
+  /* A list that hangs from the rail itself: its line comes down on the spine, not in the middle. */
+  .pk-org-chart-hung[data-line]::before {
+    inset-inline-start: --spacing(3);
+  }
+
+  .pk-org-chart-hung[data-line="after"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) + 50% - --spacing(3));
+  }
+
+  .pk-org-chart-hung[data-line="before"]::before {
+    width: calc(var(--org-chart-step) * var(--org-chart-to) - 50% + --spacing(3));
+    inset-inline: auto calc(100% - --spacing(3) - 1.5px);
   }
 
   /* MARK: Subagent Tree */

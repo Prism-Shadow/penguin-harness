@@ -300,6 +300,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
 - **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has run, its final duration, or the time until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
+- **Org Chart** ([org-chart](references/data-display.md#org-chart)): Who reports to whom, as boxes joined by lines, fitted to any width.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.

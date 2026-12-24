@@ -42,6 +42,7 @@ export const componentZh: Record<string, string> = {
   "data-table": "数据表格",
   "date-picker": "日期选择器",
   "description-list": "描述列表",
+  "org-chart": "组织图",
   dialog: "对话框",
   diff: "差异",
   direction: "文字方向",

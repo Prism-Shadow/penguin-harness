@@ -694,6 +694,37 @@ Tree
 
 `TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
+## Org Chart
+
+Who reports to whom, as boxes joined by lines, fitted to any width.
+
+- Exports: `OrgChart`, `orgChartLayout`
+- Types: `OrgChartNode`, `OrgChartLayout`, `OrgChartPlace`
+- Full page, every example's source inline: `/docs/components/org-chart.md` on the kit site
+
+### Usage
+
+```tsx
+import { Item, ItemContent, ItemTitle, OrgChart } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<OrgChart
+  aria-label="Team"
+  nodes={[{ id: "lead", children: [{ id: "design" }, { id: "docs" }] }]}
+>
+  {(person) => (
+    <Item variant="outline" size="xs">
+      <ItemContent>
+        <ItemTitle>{person.id}</ItemTitle>
+      </ItemContent>
+    </Item>
+  )}
+</OrgChart>
+```
+
+Give the nodes the data your box needs: the function receives the whole node. Keep the name and the role in the box, and open the rest from it, for example in a [Popover](overlays.md#popover).
+
 ## File Icon
 
 The icon of a file or folder, picked from its name.
@@ -862,7 +893,7 @@ EntityCard
 
 The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
 
-The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text, as in an org chart card with a fixed size.
+The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text.
 
 ## Image
 
