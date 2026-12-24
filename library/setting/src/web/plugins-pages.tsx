@@ -8,7 +8,7 @@
  * The plugin pages are known once this server's plugin library (and, for an admin, its plugin
  * settings) have answered; until then a page that may be one waits rather than falling back.
  */
-import { useCallback, useMemo, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Navigate, useNavigate } from "react-router";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
@@ -20,6 +20,7 @@ import {
   settingsRequestPath,
   useSessionsIfAny,
 } from "@prismshadow/penguin-web/internal";
+import { useContributionsSettled } from "./contributions-settled";
 import { entryPlugin, isSandboxBackend, pluginPages, type PluginPage } from "./lib/plugin-pages";
 import { usePluginPagesIndex, type MarketHoldings } from "./plugin-pages-index";
 import { PluginPageBody, PluginPageIcon, pluginVersionLabel } from "./plugin-page";
@@ -54,8 +55,7 @@ export function usePluginPages(
 } {
   const locale = webLocale();
   const isAdmin = model.viewer.isAdmin;
-  const sessions = useSessionsIfAny();
-  const connected = sessions?.machineIds ?? [];
+  const connected = useSessionsIfAny()?.machineIds ?? [];
   const machineIds =
     machine == null || connected.includes(machine) ? connected : [...connected, machine];
   const index = usePluginPagesIndex(
@@ -81,9 +81,7 @@ export function usePluginPages(
       ),
     [index],
   );
-  // Which machines are connected is known with the list of conversations.
-  const listed = sessions === null || !sessions.loading || sessions.failure !== null;
-  const waiting = index === null || index.waiting || (isAdmin && !listed);
+  const waiting = index === null || index.waiting;
   return { pages, waiting, failed: index?.failed, retry: index?.retry, machines };
 }
 
@@ -145,6 +143,25 @@ function Waiting() {
   return <Skeleton className="h-40 w-full rounded-xl" />;
 }
 
+/** How long a machine may take to be connected, and with it a plugin that only it has. */
+const CONNECT_MS = 2000;
+
+/**
+ * A plugin nobody has named yet. For an administrator a machine may still bring it: one that has
+ * not answered (`waiting`), or one whose connection is not known yet, as after a reload. Then the
+ * address is given up for `to`.
+ */
+function Unknown({ waiting, model, to }: { waiting: boolean; model: SettingsModel; to: string }) {
+  const settled = useContributionsSettled();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(true), CONNECT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (waiting || !settled || (model.viewer.isAdmin && !late)) return <Waiting />;
+  return <Navigate replace to={to} />;
+}
+
 /** One plugin page, under Plugins or under the sandbox; on `machine` when the address names one. */
 function PluginSubPage({
   page,
@@ -201,9 +218,10 @@ export function PluginOptionsPage({
 }) {
   const { pages, waiting } = usePluginPages(model, undefined, machine);
   const page = pages?.find((p) => p.package === name);
-  // A plugin that only a machine has is known once that machine has answered.
-  if (page === undefined && waiting && !contributes(model, name)) return <Waiting />;
-  if (page === undefined) return <StandalonePage sectionKey={name} model={model} />;
+  if (page === undefined) {
+    if (contributes(model, name)) return <StandalonePage sectionKey={name} model={model} />;
+    return <Unknown waiting={waiting} model={model} to={settingsPath({ category: "plugins" })} />;
+  }
   if (isSandboxBackend(name)) {
     return <Navigate replace to={settingsPath({ category: "access", sub: [name] })} />;
   }
@@ -234,7 +252,7 @@ export function StandaloneCard({ model }: { model: SettingsModel }) {
   );
 }
 
-/** A sandbox backend's options, a sub-page of Agent permissions. */
+/** A sandbox backend's options, a sub-page of Agent access. */
 export function SandboxBackendPage({
   name,
   machine,
@@ -246,9 +264,9 @@ export function SandboxBackendPage({
 }) {
   const { pages, waiting } = usePluginPages(model, undefined, machine);
   const page = pages?.find((p) => p.package === name);
-  // A plugin that only a machine has is known once that machine has answered.
-  if (page === undefined && waiting && !contributes(model, name)) return <Waiting />;
-  if (page === undefined) return <Navigate replace to={settingsPath({ category: "access" })} />;
+  if (page === undefined) {
+    return <Unknown waiting={waiting} model={model} to={settingsPath({ category: "access" })} />;
+  }
   return <PluginSubPage page={page} machine={machine} model={model} />;
 }
 
