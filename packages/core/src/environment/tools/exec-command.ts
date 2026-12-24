@@ -22,7 +22,11 @@ import path from "node:path";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { DETACHED_TOOL_NOTE_PREFIX } from "../../interfaces/index.js";
-import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
+import type {
+  BackgroundTaskDoneEvent,
+  EnvironmentServices,
+  ToolDefinitionConfig,
+} from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
@@ -214,24 +218,31 @@ export function armCommandDoneReport(
   const notify = services?.backgroundDone;
   if (!notify) return;
   session.onceExited(() => {
-    const exit = session.exit;
-    const stopped = session.error === null && (session.stopRequested || isStopSignal(exit?.signal));
-    const failed =
-      !stopped &&
-      (session.error !== null || exit?.signal != null || (exit !== null && exit.code !== 0));
-    const detail = session.error
-      ? `spawn error: ${session.error.message}`
-      : exit?.signal != null
-        ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
-        : `exit code ${exit?.code ?? "unknown"}`;
     session.report = {
       kind: "command",
       id: processId,
       label: reportLabel(session.cmd),
-      status: stopped ? "stopped" : failed ? "failed" : "completed",
-      detail,
+      ...endOfCommand(session),
       output: tailForReport(session.drainPending()),
     };
     notify(session.report);
   });
+}
+
+/** How a process ended, in the words of its completion report (see armCommandDoneReport): a stop is not a failure. */
+export function endOfCommand({
+  error,
+  exit,
+  stopRequested,
+}: ManagedSession): Pick<BackgroundTaskDoneEvent, "status" | "detail"> {
+  if (error) return { status: "failed", detail: `spawn error: ${error.message}` };
+  const stopped = stopRequested || isStopSignal(exit?.signal);
+  const failed = exit !== null && exit.code !== 0;
+  return {
+    status: stopped ? "stopped" : failed ? "failed" : "completed",
+    detail:
+      exit?.signal != null
+        ? `${stopped ? "stopped by" : "terminated by signal"} ${exit.signal}`
+        : `exit code ${exit?.code ?? "unknown"}`,
+  };
 }

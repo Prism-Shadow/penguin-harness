@@ -7,7 +7,9 @@
  * approval outlet, forwarding the child session's queued approval requests one by one to the
  * Human via `approve`. The window ends on "run finished / signal abort / deadline reached", and
  * does a final drain right before ending (to catch the tail buffer at the moment the run
- * finishes). Deciding the end state and finalizing are the caller's responsibility.
+ * finishes). The run is the round in flight as the window opens: one that starts on the child
+ * right behind it is not waited for. Deciding the end state and finalizing are the caller's
+ * responsibility.
  */
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
@@ -35,6 +37,7 @@ export async function* collectWindow(
   const includeText = opts.includeText ?? true;
   const delta = (output: string): AmspRecord =>
     partialToolCallOutput({ eventType: "delta", output, toolCallId });
+  const { round } = session;
   const detach = approve ? session.attachApprovalSink(approve) : null;
   // abort only ends this window (whether to kill the child session is up to the caller);
   // wakes up a pending waitWake so it returns immediately.
@@ -44,9 +47,9 @@ export async function* collectWindow(
     const start = Date.now();
     for (;;) {
       for (const m of session.drainMessages()) yield m;
-      const text = session.drainText();
+      const text = round?.unread.drain();
       if (text && includeText) yield delta(text);
-      if (!session.running) break;
+      if (!round?.running) break;
       if (signal?.aborted) break;
       const remaining = yieldMs - (Date.now() - start);
       if (remaining <= 0) break;
@@ -57,7 +60,7 @@ export async function* collectWindow(
     }
     // Final drain: there may still be a tail buffer right when the run finishes/yields.
     for (const m of session.drainMessages()) yield m;
-    const tail = session.drainText();
+    const tail = round?.unread.drain();
     if (tail && includeText) yield delta(tail);
   } finally {
     signal?.removeEventListener("abort", onAbort);

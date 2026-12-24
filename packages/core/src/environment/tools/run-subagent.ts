@@ -181,7 +181,7 @@ export function createSubagentTool(
         // Decouple the child's lifecycle from this call (see leaveSubagentUnattended). The
         // child's abort signal is its own (ManagedSubagentSession.abortCtrl) — only
         // dispose or registry eviction ends it (and a released session can be revived).
-        leaveSubagentUnattended(session, id, prompt, services, approve);
+        leaveSubagentUnattended(session, id, services, approve);
         // Forward the child's session_meta upfront (run skips its own copy): the frontend's
         // subagents panel and the server's subagent registry learn of the child at launch,
         // not at the first input_subagent access.
@@ -210,7 +210,7 @@ export function createSubagentTool(
       signal?.addEventListener("abort", onAbort, { once: true });
       const windowSignal = collectUntil(signal, detachSignal);
       try {
-        session.startRun([userText(prompt, "parent_agent")]);
+        const round = session.startRun([userText(prompt, "parent_agent")]);
         yield* collectWindow(session, {
           yieldMs,
           toolCallId,
@@ -219,7 +219,7 @@ export function createSubagentTool(
         });
 
         if (signal?.aborted) return { status: "aborted" };
-        if (session.running) {
+        if (round.running) {
           // Still running, whether the window ran out or the user sent the call to the
           // background: register it for input_subagent, and — one path for both — leave it
           // unattended. The child now outlives this call, so it needs everything the collect
@@ -229,7 +229,7 @@ export function createSubagentTool(
           // itself, so "poll to review" would send the model after work it is not doing.
           const id = manager.register(session);
           registered = true;
-          leaveSubagentUnattended(session, id, prompt, services, approve);
+          leaveSubagentUnattended(session, id, services, approve);
           if (detachSignal?.aborted) {
             return {
               status: "completed",
@@ -255,10 +255,14 @@ export function createSubagentTool(
               (approve ? "" : approvalHint(session)),
           };
         }
-        // Finished within the window: report the terminal state; releasing the child session is
-        // handled in `finally`; retain its identity for follow-ups.
-        const completed = resultForSubagentExit(session.exit);
-        const address = manager.remember(session);
+        // Finished within the window: report the terminal state and release the child session,
+        // retaining its identity for follow-ups; a round the user has started on it meanwhile,
+        // from the subagents panel, keeps it. Released in the same tick as that is decided: a
+        // message that comes later finds the child gone and resumes it.
+        const completed = resultForSubagentExit(round.exit);
+        registered = session.running;
+        const address = registered ? manager.register(session) : manager.remember(session);
+        if (!registered) session.kill();
         const identity = `[subagent idle with subagent_id ${address}; Session ID: ${session.sessionId}]`;
         const note = completed.note ? completed.note + " " + identity : identity;
         return {
@@ -277,7 +281,8 @@ export function createSubagentTool(
  * Everything a child needs once the call that started its round returns while the round is
  * still running and nobody is going to poll for it — a run_in_background launch, a foreground
  * run promoted at its deadline or sent to the background, an input_subagent message:
- * - the completion report (see armSubagentDoneReport), labelled with this round's prompt;
+ * - the completion report (see armSubagentDoneReport), also of a round the host started: the
+ *   call tells the model that the result will arrive on its own;
  * - a standing approval sink, the call's own `approve` — without one the child's next
  *   read-write tool parks at the approval queue forever, since no collect window is
  *   attached to consult anyone;
@@ -290,11 +295,11 @@ export function createSubagentTool(
 export function leaveSubagentUnattended(
   session: ManagedSubagentSession,
   subagentId: string,
-  prompt: string,
   services?: EnvironmentServices,
   approve?: ApproveFn,
 ): void {
-  armSubagentDoneReport(session, subagentId, prompt, services);
+  session.claimRoundReport();
+  armSubagentDoneReport(session, subagentId, services);
   if (approve) session.setPersistentApprovalSink(approve);
   const forward = services?.backgroundForward;
   if (forward && !session.hasMessageTap) session.setMessageTap(forward);
@@ -302,37 +307,35 @@ export function leaveSubagentUnattended(
 
 /**
  * Arms the completion report of a subagent left running unattended: at the end of every
- * MODEL-initiated round (the launch itself and input_subagent follow-ups) the report — id,
- * terminal status, tail of the yet-undelivered answer text — goes to
+ * MODEL-initiated round (the launch itself and input_subagent follow-ups) the report — id, what
+ * the round was asked, terminal status, tail of its answer — goes to
  * `services.backgroundDone`, which the Session turns into a harness user message. Rounds the
  * HOST starts (the panel's message on an idle child) stay silent: they are the user's own
  * conversation with the child, not dispatched work awaiting a result (see
  * ManagedSubagentSession.startRun's suppressDoneReport), and so does a round ended by an
  * explicit abort (input_subagent's `abort` / the panel's stop — the aborter sees the outcome
- * directly; see abortRun). A disposed session never fires (see ManagedSubagentSession.onSettled).
+ * directly; see abortRun), unless a call has left it unattended since. A disposed session never
+ * fires (see ManagedSubagentSession.onSettled).
  */
 export function armSubagentDoneReport(
   session: ManagedSubagentSession,
   subagentId: string,
-  prompt: string,
   services?: EnvironmentServices,
 ): void {
   const notify = services?.backgroundDone;
   if (!notify) return;
-  const label = reportLabel(prompt);
-  session.onSettled(() => {
-    const exit = session.exit;
+  session.onSettled((round) => {
     // Drain the delta buffer regardless (bounded memory); the report itself carries the
-    // child's latest complete utterance — the same snapshot input_subagent returns.
-    session.drainText();
-    session.report = {
+    // round's latest complete utterance, and nothing when the round had none.
+    round.unread.drain();
+    round.report = {
       kind: "subagent",
       id: subagentId,
-      label,
-      status: exit?.status ?? "completed",
-      detail: exit?.note ?? "",
-      output: tailForReport(session.lastAssistantText ?? ""),
+      label: reportLabel(round.prompt),
+      status: round.exit?.status ?? "completed",
+      detail: round.exit?.note ?? "",
+      output: tailForReport(round.answer ?? ""),
     };
-    notify(session.report);
-  }, label);
+    notify(round.report);
+  });
 }

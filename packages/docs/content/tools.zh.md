@@ -155,7 +155,7 @@ exec_command(cmd)
      input_command(process_id, kill: true) ──► SIGTERM the process group (SIGKILL after a grace period)
 ```
 
-正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
+正常退出的命令不附加任何注记。非零退出会附加 `[exit code: N]`，因信号终止会附加 `[terminated by signal S]`；两种情况都以 `completed` 结束调用，因为退出状态是命令的结果，不是工具的失败。如果一次轮询代替了[完成回报](#后台完成回报)，它还会写明原本只有回报才会说的事：进程已正常退出（`exited (exit code 0)`），免得模型继续等一条不会再来的消息；或者进程是被主动停掉的（`was stopped on purpose`；这次轮询自己发送的 Ctrl-C 除外），免得模型又把它启动起来。`fatal` 留给工具自身的失败：超时、spawn 出错、抛出异常。
 
 工具参数（显式键）：
 
@@ -247,7 +247,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 
 `input_subagent` 覆盖四种操作：
 
-1. `prompt` 为空表示轮询：最多等待 `yield_time_ms`，返回子 Agent **最近一次完整回复**，即对它上一次发言的幂等快照，而不是增量式的逐段取回。
+1. `prompt` 为空表示轮询：最多等待 `yield_time_ms`，返回子 Agent **最近一次完整回复**，即对它上一次发言的幂等快照，而不是增量式的逐段取回。如果它等的那一轮没有给出回复就结束了，注记会说明显示的是更早一轮的回复。
 2. 子 Agent **运行中**时发送的 `prompt`，会在运行途中注入一条插话消息。这与用户在主会话中插话是同一机制：消息会在子 Agent 的下一步以 `[user_steering]` 到达，记入子 Agent 的 Trace 时发送者标记为 `parent_agent`。
 3. 子 Agent 空闲时发送的 `prompt`，会在同一 Session 中开启一轮后续对话。
 4. `abort: true` 只停止子 Agent **当前这次运行**。Session 保留下来，仍可插话和继续对话；配合 `prompt` 使用，则中断当前运行并把它引向新的方向。
@@ -305,7 +305,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 
 用户转入后台的调用，会在自己的结果里说明这一点。这条提示告诉模型不要再过问这项工作（不要轮询、不要输入），转去做别的工作或结束本轮。用户把它转入后台，正是为了让模型别再跟进；完成通知会自行送达。
 
-消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它最近一次完整回复的结尾。成功完成的子 Agent 的报告末尾附有复用提示：相关的后续工作用 `input_subagent(subagent_id="…", prompt=...)` 交给同一个 Session，以保留它的对话历史；在窗口内跑完的 `run_subagent` 结果、以及看到运行完成的轮询，也附有同样的提示。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
+消息以一个 `[background_task_done]` 标记块开头（包含 kind、id、status 和一行细节），随后是执行的内容和输出，上限 4000 字符：命令取尚未送达输出的末尾；子 Agent 则取它在这一轮里最后一次完整回复的结尾。成功完成的子 Agent 的报告末尾附有复用提示：相关的后续工作用 `input_subagent(subagent_id="…", prompt=...)` 交给同一个 Session，以保留它的对话历史；在窗口内跑完的 `run_subagent` 结果、以及看到运行完成的轮询，也附有同样的提示。Web App 把这个块显示为可折叠的通知。消息的 `text` 载荷带有 `sender: "harness"`，在 Trace 中以此与真人输入区分（参见 [AMSP 记录](/amsp-records)）。
 
 报告何时送达取决于 Session 的状态：
 
@@ -315,7 +315,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
-- 在 `input_command` 或 `input_subagent` 调用等待期间退出的命令或结束的子 Agent 轮次：那次调用会返回结局。如果结束发生在调用之前不久、报告还在等下一个轮次边界，则由那次调用返回结局，报告随之撤回。轮询在结束之前就返回、被转入后台或被中断时，报告照常送达；
+- 在 `input_command` 或 `input_subagent` 调用等待期间退出的命令或结束的子 Agent 轮次：那次调用会返回结局。如果结束发生在调用之前不久、报告还在等下一个轮次边界，则由那次调用返回结局，报告随之撤回。轮询在结束之前就返回、被转入后台或被中断时，报告照常送达。轮询只对它等的那一轮负责：它返回之前如果又开始了新的一轮，那一轮的报告不受影响；
 - 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_subagent` 的那一轮（直接在后台启动，或窗口结束时转入后台），以及 `input_subagent` 的消息开启或插话的轮次。
 

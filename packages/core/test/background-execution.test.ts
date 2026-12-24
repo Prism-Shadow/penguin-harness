@@ -6,6 +6,7 @@
  * texts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -26,6 +27,7 @@ import {
   requestEnd,
   assistantText,
   emptyTokenCounts,
+  imageUrlMessage,
   isTaskRecord,
   partialText,
   toolCall,
@@ -1680,7 +1682,9 @@ describe("moving an input_subagent wait to the background", () => {
  * result carries the outcome, and no completion report follows it.
  *
  * - Given a background command that exits while input_command waits on it, the call returns
- *   the exit status and no report arrives.
+ *   the exit status, a clean one spelled out too, and no report arrives. Given one that somebody
+ *   stops meanwhile, the call says what the report would have: stopped on purpose, not to be
+ *   restarted. The model's own Ctrl-C reads as the signal it is, when that is what ended it.
  * - Given a background command still running when the poll's window closes, the report
  *   arrives when it exits later.
  * - Given a background subagent whose round settles while input_subagent waits on it, the
@@ -1688,7 +1692,8 @@ describe("moving an input_subagent wait to the background", () => {
  * - Given a background subagent still running when the poll's window closes, the report
  *   arrives when the round settles later.
  * - Given two polls of the same work at once, one with a short window and one that waits until
- *   the end, the longer call returns the outcome and no report arrives.
+ *   the end, the longer call returns the outcome and no report arrives. Given two that both see
+ *   a clean exit, both name it.
  * - Given a caller that stops waiting after the end happened inside its wait (an interrupted
  *   poll), the report is delivered once, when the caller lets go. Given several such callers,
  *   it is delivered when the last one lets go, and not at all if one of them saw the end.
@@ -1696,6 +1701,22 @@ describe("moving an input_subagent wait to the background", () => {
  *   the call returns the outcome, a command's output included, and the report is withdrawn;
  *   a subagent's earlier round keeps its report when a later round is what the poll returns.
  * - Given a report that was delivered already, a poll withdraws nothing.
+ * - Given a subagent's round that ended and a next one that starts and ends while the poll hands
+ *   over the first one's answer, the poll returns the first round and the second is reported.
+ * - Given a next round that starts the moment the round a poll waits on has ended, the poll
+ *   returns the round it waited on, and the next one is reported.
+ * - Given work still running when the window closes, which ends while the call hands over what
+ *   there was so far, a subagent's round is reported, and a command's last output and exit are
+ *   in the call's result.
+ * - Given a round that ends without an answer, its report carries none of an earlier round's, and
+ *   a poll that shows the earlier answer says so.
+ * - Given a round that ends while the message that started it, or steered it, hands over its
+ *   acknowledgement, it is reported once, under its own prompt.
+ * - Given a round the user starts the moment a foreground launch's round ends, the launch
+ *   returns its own round and nothing the next one says, and the user's goes on unreported. To a
+ *   poll that returns the round before it, the child is idle: no report of the user's is owed.
+ * - Given a round the user starts just before the model's message steers it, the message names it.
+ * - Given an abort moved to the background before the round has stopped, no report is promised.
  */
 describe("a poll that sees the end is the only delivery", () => {
   it("a background command that exits during an input_command poll is not reported again", async () => {
@@ -1712,10 +1733,49 @@ describe("a poll that sees the end is the only delivery", () => {
       yield_time_ms: 5000,
     });
     expect(polled.status).toBe("completed");
-    expect(polled.output).toContain("finished");
-    expect(polled.output).not.toContain("still running");
+    // Said outright: a clean exit has no note of its own, and the promised message will not come.
+    expect(polled.output).toBe(`finished\n[process ${id} exited (exit code 0)]`);
+    // Nothing was promised for a command that merely outlived its window: a clean exit adds no note.
+    const outlived = await runTool(env, "exec_command", {
+      cmd: "sleep 0.5; printf finished",
+      yield_time_ms: 250,
+    });
+    const last = await runTool(env, "input_command", {
+      process_id: extractProcessId(outlived.output),
+      yield_time_ms: 5000,
+    });
+    expect(last.output).toBe("finished");
     await new Promise((r) => setTimeout(r, 300));
     expect(events).toHaveLength(0);
+  });
+
+  it("a poll of a background command that somebody stops says it was on purpose", async () => {
+    const { env, dir } = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const launch = async (cmd = "sleep 30") =>
+      extractProcessId(
+        (await runTool(env, "exec_command", { cmd, run_in_background: true })).output,
+      );
+    const id = await launch();
+    const polling = runTool(env, "input_command", { process_id: id, yield_time_ms: 5000 });
+    await new Promise((r) => setTimeout(r, 50));
+    env.killBackgroundCommand(id);
+    expect((await polling).output).toBe(
+      `[process ${id} was stopped on purpose (stopped by SIGTERM); do not restart it unless you are asked to]`,
+    );
+    const interrupt = (process_id: string) =>
+      runTool(env, "input_command", { process_id, chars: "\u0003", yield_time_ms: 5000 });
+    expect((await interrupt(await launch())).output).toBe("[terminated by signal SIGINT]");
+    // An interrupt that the command ignores is not what stopped it.
+    const deaf = await launch("trap '' INT; touch deaf; while :; do sleep 0.02; done");
+    await waitFor(() => existsSync(path.join(dir, "deaf")));
+    const interrupting = interrupt(deaf);
+    await new Promise((r) => setTimeout(r, 50));
+    env.killBackgroundCommand(deaf);
+    expect((await interrupting).output).toContain("was stopped on purpose");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toEqual([]);
   });
 
   it("a background command still running after a poll reports when it exits", async () => {
@@ -1739,8 +1799,12 @@ describe("a poll that sees the end is the only delivery", () => {
     cleanups.push(() => manager.dispose());
     const gates = new Map<string, () => void>();
     const runner = runnerOf(async function* ({ prompt }) {
+      if (prompt.startsWith("talkative")) {
+        yield withHop(partialText("delta", `working on ${prompt}`));
+        yield withHop(assistantText(`working on ${prompt}`));
+      }
       await new Promise<void>((r) => gates.set(prompt, r));
-      yield withHop(assistantText(`answer to: ${prompt}`));
+      if (!prompt.startsWith("silent")) yield withHop(assistantText(`answer to: ${prompt}`));
     });
     const events: BackgroundTaskDoneEvent[] = [];
     const services = {
@@ -1752,6 +1816,7 @@ describe("a poll that sees the end is the only delivery", () => {
     return {
       events,
       gates,
+      manager,
       run: createSubagentTool(SUB_DEF, services),
       input: createInputSubagentTool(SUB_INPUT_DEF, services),
     };
@@ -1797,6 +1862,12 @@ describe("a poll that sees the end is the only delivery", () => {
     ]);
     expect(short.output).toContain(`still running with process_id ${id}`);
     expect(long.output).toContain("finished");
+    const next = extractProcessId(
+      (await runTool(env, "exec_command", { cmd: "sleep 0.3", run_in_background: true })).output,
+    );
+    const poll = () => runTool(env, "input_command", { process_id: next, yield_time_ms: 5000 });
+    for (const { output } of await Promise.all([poll(), poll()]))
+      expect(output).toBe(`[process ${next} exited (exit code 0)]`);
     await new Promise((r) => setTimeout(r, 50));
     expect(events).toHaveLength(0);
   });
@@ -1839,11 +1910,11 @@ describe("a poll that sees the end is the only delivery", () => {
       dispose() {},
     });
     cleanups.push(() => child.kill());
-    armSubagentDoneReport(child, "abcd1234", "evaluate", {
+    armSubagentDoneReport(child, "abcd1234", {
       backgroundDone: (e) => events.push(e),
     });
     child.startRun([userText("evaluate", "parent_agent")]);
-    const releaseChild = child.holdSettleReport();
+    const releaseChild = child.round!.hold();
     await waitFor(() => gates.has("evaluate"));
     gates.get("evaluate")!();
     await waitFor(() => !child.running);
@@ -1852,6 +1923,7 @@ describe("a poll that sees the end is the only delivery", () => {
     releaseChild(false);
     expect(events[1]).toMatchObject({ kind: "subagent", id: "abcd1234", status: "completed" });
     releaseChild(false);
+    child.round!.hold()(false);
     expect(events).toHaveLength(2);
   });
 
@@ -1875,11 +1947,11 @@ describe("a poll that sees the end is the only delivery", () => {
       dispose() {},
     });
     cleanups.push(() => child.kill());
-    armSubagentDoneReport(child, "abcd1234", "evaluate", sink);
+    armSubagentDoneReport(child, "abcd1234", sink);
     child.startRun([userText("evaluate", "parent_agent")]);
     const holds = [
       [command.holdExitWatchers(), command.holdExitWatchers()],
-      [child.holdSettleReport(), child.holdSettleReport()],
+      [child.round!.hold(), child.round!.hold()],
     ];
     await waitFor(() => !command.running && !child.running);
     await new Promise((r) => setTimeout(r, 20));
@@ -1905,26 +1977,43 @@ describe("a poll that sees the end is the only delivery", () => {
   }
 
   it("a poll of a command that has just ended returns its output and withdraws the waiting report", async () => {
-    const { env } = await makeEnv();
+    const { env, dir } = await makeEnv();
     const { queue, backgroundDone, withdrawReport } = reportQueue();
     env.setBackgroundTaskListener(backgroundDone, withdrawReport);
-    const poll = async (deliver: boolean) => {
+    const poll = async (deliver: boolean, code: number) => {
+      const [go, late] = [`go${code}`, `late${code}`];
       const launched = await runTool(env, "exec_command", {
-        cmd: "printf finished; exit 3",
+        cmd:
+          `(until [ -e ${go} ]; do sleep 0.02; done; printf ', then this'; touch ${late}) & ` +
+          `printf finished; exit ${code}`,
         run_in_background: true,
       });
       await waitFor(() => queue.length === 1);
+      // The child it left behind prints after the report has gone out.
+      await writeFile(path.join(dir, go), "");
+      await waitFor(() => existsSync(path.join(dir, late)));
+      await new Promise((r) => setTimeout(r, 50));
       if (deliver) queue.splice(0);
       return runTool(env, "input_command", { process_id: extractProcessId(launched.output) });
     };
-    const polled = await poll(false);
-    expect(polled.output).toContain("finished");
-    expect(polled.output).toContain("[exit code: 3]");
+    const polled = await poll(false, 0);
+    expect(polled.output).toContain("finished, then this");
+    expect(polled.output).toContain("exited (exit code 0)]");
     expect(queue).toEqual([]);
     // Delivered already: the poll says how it ended, and nothing is repeated.
-    const later = await poll(true);
+    const later = await poll(true, 3);
     expect(later.output).not.toContain("finished");
     expect(later.output).toContain("[exit code: 3]");
+    // Two polls of one that has ended: the first has the output, and both name the exit.
+    const { output } = await runTool(env, "exec_command", {
+      cmd: "printf finished",
+      run_in_background: true,
+    });
+    await waitFor(() => queue.length === 1);
+    const both = () => runTool(env, "input_command", { process_id: extractProcessId(output) });
+    const said = (await Promise.all([both(), both()])).map((r) => r.output);
+    expect(said[0]).toMatch(/^finished\n\[process .* exited \(exit code 0\)\]$/);
+    expect(said[1]).toMatch(/^\[process .* exited \(exit code 0\)\]$/);
   });
 
   it("a poll of a subagent that has just ended withdraws the report of the round it returns, and no other", async () => {
@@ -1942,5 +2031,234 @@ describe("a poll that sees the end is the only delivery", () => {
     const polled = await drive(input, { subagent_id: id, prompt: "" });
     expect(polled.output).toContain("answer to: second");
     expect(queue.map((e) => e.output)).toEqual(["answer to: first"]);
+  });
+
+  /** A background subagent whose rounds end when the test says so, and the queue its reports wait in. */
+  async function launchedSubagent(prompt = "first") {
+    const { queue, ...sink } = reportQueue();
+    const { gates, manager, run, input } = backgroundSubagent(sink);
+    const id = extractSubagentId((await drive(run, { prompt, run_in_background: true })).note);
+    const child = manager.get(id)!;
+    const end = async (round: string) => {
+      await waitFor(() => gates.has(round));
+      gates.get(round)!();
+      await child.whenSettled();
+    };
+    await waitFor(() => gates.has(prompt));
+    return { queue, input, id, child, end };
+  }
+
+  /** Starts a call and stops at its first line, where a host takes the time to write it away; `finish` runs the rest. */
+  async function heldAtFirstLine(
+    tool: ReturnType<typeof createInputSubagentTool>,
+    args: Record<string, unknown>,
+  ) {
+    const gen = tool.execute(args, CTX);
+    for (;;) {
+      const p = ((await gen.next()).value as AmspRecord).payload as {
+        type?: string;
+        output?: string;
+      };
+      if (p.type !== "partial_tool_call_output") continue;
+      return { line: p.output, finish: () => drive({ ...tool, execute: () => gen }, args) };
+    }
+  }
+
+  it("a poll that hands over one round's answer leaves the report of the next round alone", async () => {
+    const { queue, input, id, end } = await launchedSubagent();
+    await end("first");
+    expect(queue.map((e) => e.label)).toEqual(["first"]);
+    const poll = await heldAtFirstLine(input, { subagent_id: id, prompt: "" });
+    expect(poll.line).toBe("answer to: first");
+    await drive(input, { subagent_id: id, prompt: "second" });
+    await end("second");
+    const { note } = await poll.finish();
+    // Not idle to the parent: the second round is still to be heard of.
+    expect(note).toContain(`still running with subagent_id ${id}`);
+    expect(queue).toMatchObject([{ label: "second", output: "answer to: second" }]);
+  });
+
+  it("a poll returns the round it waited on when the next one starts the moment that round ends", async () => {
+    const { queue, input, id, child, end } = await launchedSubagent();
+    const polling = drive(input, { subagent_id: id, prompt: "", yield_time_ms: 5000 });
+    await new Promise((r) => setTimeout(r, 20));
+    await end("first");
+    // It speaks at once, before the poll has woken up.
+    child.startRun([userText("talkative second", "parent_agent")]);
+    const polled = await polling;
+    expect(polled.output).toBe("answer to: first");
+    expect(polled.note).toContain(`still running with subagent_id ${id}`);
+    await end("talkative second");
+    expect(queue).toMatchObject([
+      { label: "talkative second", output: "answer to: talkative second" },
+    ]);
+  });
+
+  it("a round that ends while a poll hands over what the subagent said so far is still reported", async () => {
+    const { queue, input, id, end } = await launchedSubagent("talkative job");
+    const poll = await heldAtFirstLine(input, { subagent_id: id, prompt: "", yield_time_ms: 50 });
+    expect(poll.line).toBe("working on talkative job");
+    await end("talkative job");
+    expect((await poll.finish()).note).toContain(`still running with subagent_id ${id}`);
+    expect(queue).toMatchObject([{ label: "talkative job", output: "answer to: talkative job" }]);
+  });
+
+  it("a round without an answer is reported without the answer of the one before it", async () => {
+    const { queue, input, id, end } = await launchedSubagent();
+    await end("first");
+    queue.splice(0);
+    await drive(input, { subagent_id: id, prompt: "silent work" });
+    // A poll still shows what the subagent said last.
+    const poll = await drive(input, { subagent_id: id, prompt: "", yield_time_ms: 50 });
+    expect(poll.output).toBe("answer to: first");
+    expect(poll.note).toContain(`still running with subagent_id ${id}`);
+    await end("silent work");
+    const without = "[subagent finished without a text answer]";
+    expect(queue).toMatchObject([{ label: "silent work", detail: without, output: "" }]);
+    const last = await drive(input, { subagent_id: id, prompt: "" });
+    expect(last.output).toBe("answer to: first");
+    expect(last.note).toContain(
+      `${without} [the reply above is from an earlier round] [subagent idle with subagent_id ${id};`,
+    );
+    expect(queue).toEqual([]);
+  });
+
+  it("a round that ends before the message to it has returned is reported once, under its own prompt", async () => {
+    const { queue, input, id, child, end } = await launchedSubagent();
+    await end("first");
+    queue.splice(0);
+    const message = await heldAtFirstLine(input, { subagent_id: id, prompt: "second" });
+    expect(message.line).toContain(`follow-up run started on subagent ${id}`);
+    await end("second");
+    await message.finish();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(queue).toMatchObject([{ label: "second", output: "answer to: second" }]);
+    queue.splice(0);
+    // The user's own round is reported from the moment the model steers it.
+    child.startRun([userText("the user's own")], { suppressDoneReport: true });
+    vi.spyOn(child, "steer").mockReturnValue(true);
+    const steering = await heldAtFirstLine(input, { subagent_id: id, prompt: "and the docs" });
+    expect(steering.line).toContain(`steering message queued for subagent ${id}`);
+    await end("the user's own");
+    await steering.finish();
+    expect(queue).toMatchObject([{ label: "the user's own" }]);
+  });
+
+  it("a launch returns its own round when the user starts another the moment that one ends", async () => {
+    const { queue, ...sink } = reportQueue();
+    const { gates, manager, run } = backgroundSubagent(sink);
+    const launching = drive(run, { prompt: "first", yield_time_ms: 5000 });
+    await waitFor(() => gates.has("first"));
+    const child = manager.bySessionId(HOP)!;
+    gates.get("first")!();
+    await child.whenSettled();
+    const own = child.startRun([userText("the user's own")], { suppressDoneReport: true });
+    expect((await launching).note).toContain("subagent idle with subagent_id");
+    expect(child.disposed).toBe(false);
+    await waitFor(() => gates.has("the user's own"));
+    gates.get("the user's own")!();
+    await child.whenSettled();
+    expect(own.exit).toEqual({ status: "completed" });
+    expect(queue).toEqual([]);
+  });
+
+  it("a launch or a poll that returns one round says nothing of the user's next one", async () => {
+    const { queue, ...sink } = reportQueue();
+    const { gates, manager, run, input } = backgroundSubagent(sink);
+    const own = "talkative, the user's own";
+    // The user's round starts, and speaks, while the call hands over something of the first one.
+    const overtaken = async (call: { finish: () => ReturnType<typeof drive> }, round: string) => {
+      const child = manager.bySessionId(HOP)!;
+      gates.get(round)!();
+      await child.whenSettled();
+      child.startRun([userText(own)], { suppressDoneReport: true });
+      await waitFor(() => gates.has(own));
+      const rest = await call.finish();
+      expect(rest.note).toMatch(/^\[subagent idle with subagent_id /);
+      gates.get(own)!();
+      gates.delete(own);
+      await child.whenSettled();
+      return { output: rest.output, id: extractSubagentId(rest.note) };
+    };
+    // The launch is held at the child's first message: what it says has not been read yet.
+    const args = { prompt: "talkative first", yield_time_ms: 5000 };
+    const gen = run.execute(args, CTX);
+    await gen.next();
+    await waitFor(() => gates.has("talkative first"));
+    const launch = { finish: () => drive({ ...run, execute: () => gen }, args) };
+    const { output, id } = await overtaken(launch, "talkative first");
+    expect(output).toBe("working on talkative first");
+
+    await drive(input, { subagent_id: id, prompt: "second" });
+    await waitFor(() => gates.has("second"));
+    // The first line of this poll is the answer: the round has ended by then.
+    const polling = heldAtFirstLine(input, { subagent_id: id, prompt: "", yield_time_ms: 5000 });
+    gates.get("second")!();
+    expect((await polling).line).toBe("answer to: second");
+    expect((await overtaken(await polling, "second")).output).toBe("");
+    expect(queue).toEqual([]);
+  });
+
+  it("a message that steers a round the user has just started gives that round its name", async () => {
+    const { queue, input, id, child, end } = await launchedSubagent();
+    await end("first");
+    queue.splice(0);
+    const call = { subagent_id: id, abort: true, prompt: "look at the picture" };
+    const message = await heldAtFirstLine(input, call);
+    expect(message.line).toContain("already idle; nothing to abort");
+    child.startRun([imageUrlMessage("data:image/png;base64,aGk=")], { suppressDoneReport: true });
+    vi.spyOn(child, "steer").mockReturnValue(true);
+    await message.finish();
+    await end("");
+    expect(queue).toMatchObject([{ label: "look at the picture" }]);
+  });
+
+  it("an abort moved to the background promises no report of the round it stops", async () => {
+    const { queue, input, id, end } = await launchedSubagent();
+    const detachSignal = AbortSignal.abort();
+    const call = { subagent_id: id, abort: true, prompt: "" };
+    const { note } = await drive(input, call, { ...CTX, detachSignal });
+    expect(note).toBe(`[abort issued; the current run of subagent_id ${id} is still stopping]`);
+    await end("first");
+    expect(queue).toEqual([]);
+  });
+
+  it("a command that ends while a poll hands over its last chunk still gives the poll everything it printed", async () => {
+    const { env, dir } = await makeEnv();
+    const { queue, backgroundDone, withdrawReport } = reportQueue();
+    env.setBackgroundTaskListener(backgroundDone, withdrawReport);
+    const [file, once] = [(name: string) => path.join(dir, name), "do sleep 0.02; done"];
+    const launched = await runTool(env, "exec_command", {
+      cmd:
+        `echo one; touch one; until [ -e go2 ]; ${once}; echo two; touch two; ` +
+        `until [ -e go3 ]; ${once}; echo verdict; exit 3`,
+      run_in_background: true,
+    });
+    const id = extractProcessId(launched.output);
+    await waitFor(() => existsSync(file("one")));
+    const began = Date.now();
+    let output = "";
+    for await (const msg of env.executeTool({
+      toolCall: toolCall({
+        name: "input_command",
+        arguments: JSON.stringify({ process_id: id, yield_time_ms: 250 }),
+        toolCallId: "call_held",
+      }),
+    })) {
+      const p = msg.payload as { type?: string; output?: string };
+      if (p.type === "tool_call_output") output = p.output ?? "";
+      else if (p.output?.endsWith("one\n")) {
+        // Held past the end of the window, with more printed meanwhile: that is the last chunk.
+        await writeFile(file("go2"), "");
+        await waitFor(() => existsSync(file("two")) && Date.now() - began > 300);
+      } else if (p.output === "two\n") {
+        // The command ends while that one is handed over.
+        await writeFile(file("go3"), "");
+        await waitFor(() => env.listBackgroundCommands().every((c) => !c.running));
+      }
+    }
+    expect(output).toContain("one\ntwo\nverdict\n");
+    expect(output).toContain("[exit code: 3]");
+    expect(queue).toEqual([]);
   });
 });

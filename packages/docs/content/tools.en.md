@@ -155,7 +155,7 @@ exec_command(cmd)
      input_command(process_id, kill: true) ──► SIGTERM the process group (SIGKILL after a grace period)
 ```
 
-A command that exits cleanly adds no note. A non-zero exit adds `[exit code: N]` and a signal adds `[terminated by signal S]`; either way the call ends `completed`, because the exit status is the command's result, not the tool's failure. `fatal` is kept for the tool's own failures: a timeout, a spawn error, a throw.
+A command that exits cleanly adds no note. A non-zero exit adds `[exit code: N]` and a signal adds `[terminated by signal S]`; either way the call ends `completed`, because the exit status is the command's result, not the tool's failure. A poll that takes the place of a [completion report](#background-completion-reports) also says what only the report would have: that the process `exited (exit code 0)`, so that the model does not wait for a message that will not come, or that it `was stopped on purpose`, by anything but this poll's own Ctrl-C, so that the model does not start it again. `fatal` is kept for the tool's own failures: a timeout, a spawn error, a throw.
 
 The tools' arguments (explicit keys):
 
@@ -247,7 +247,7 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
 
 `input_subagent` covers four actions:
 
-1. An empty `prompt` polls: it waits up to `yield_time_ms` and returns the child's **most recent complete reply**, an idempotent snapshot of what it last said rather than an incremental drain.
+1. An empty `prompt` polls: it waits up to `yield_time_ms` and returns the child's **most recent complete reply**, an idempotent snapshot of what it last said rather than an incremental drain. If the round it waited on ended without a reply, the note says that the reply shown is from an earlier round.
 2. A `prompt` sent while the child **runs** is injected mid-run as a steering message. This is the same mechanism as a user interjecting in the main session: the message arrives as `[user_steering]` at the child's next step and is recorded in the child's Trace with sender `parent_agent`.
 3. A `prompt` sent while the child is idle continues the same session with a follow-up round.
 4. `abort: true` stops the child's **current run only**. The session survives for steering and follow-ups; combined with a `prompt`, it interrupts and redirects.
@@ -305,7 +305,7 @@ A task launched with `run_in_background: true`, a `run_subagent` still running w
 
 A call the user moved to the background says so in its own result. The note tells the model to leave the work alone (no polling, no input) and to move on to other work or end the turn. The user moved it precisely so the model would not follow it up, and the completion arrives on its own.
 
-The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of the child's latest complete reply. A completed subagent's report ends with a hint to reuse that session for related follow-up work, `input_subagent(subagent_id="…", prompt=...)`, which keeps its conversation history; a `run_subagent` result that finished in its window and a poll that sees a run complete carry the same hint. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
+The message opens with a `[background_task_done]` marker block (kind, id, status and a one-line detail), followed by what ran and the output, capped at 4000 characters: for a command, the tail of its not-yet-delivered output; for a subagent, the end of its last complete reply in the round. A completed subagent's report ends with a hint to reuse that session for related follow-up work, `input_subagent(subagent_id="…", prompt=...)`, which keeps its conversation history; a `run_subagent` result that finished in its window and a poll that sees a run complete carry the same hint. The Web App shows the block as a collapsible notice. The message's `text` payload carries `sender: "harness"`, which distinguishes it from human input in the Trace (see [AMSP Records](/amsp-records)).
 
 When the report is delivered depends on the Session:
 
@@ -315,7 +315,7 @@ When the report is delivered depends on the Session:
 No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
-- a command that exits, or a subagent round that ends, while an `input_command` or `input_subagent` call is waiting on it, because that call returns the outcome. If the end came just before the call and the report is still waiting for the turn boundary, the call returns the outcome and the report is withdrawn. A poll that returns before the end, is moved to the background, or is interrupted leaves the report to arrive as usual;
+- a command that exits, or a subagent round that ends, while an `input_command` or `input_subagent` call is waiting on it, because that call returns the outcome. If the end came just before the call and the report is still waiting for the turn boundary, the call returns the outcome and the report is withdrawn. A poll that returns before the end, is moved to the background, or is interrupted leaves the report to arrive as usual. A poll answers for the one round it waited on: a round that starts before the poll has returned keeps its own report;
 - a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 

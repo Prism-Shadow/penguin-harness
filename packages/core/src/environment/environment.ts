@@ -465,7 +465,7 @@ export class Environment implements EnvironmentInterface {
       work.push({
         kind: "subagent",
         id: subagentId,
-        label: session.reportedAs ?? `subagent ${subagentId}`,
+        label: reportLabel(session.round?.prompt ?? "") || `subagent ${subagentId}`,
         reports: session.reportsRound,
       });
     }
