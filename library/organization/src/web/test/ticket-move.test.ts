@@ -119,10 +119,8 @@ describe("moving a ticket", () => {
   it("is undone after a newer one of the same ticket", async () => {
     await run(move);
     await run(move);
-    await run(() => {
-      undo()!.click();
-      undo()!.click();
-    });
+    await click(undo()!);
+    await click(undo()!);
     await settle();
     expect(sent).toEqual([
       "move done",
