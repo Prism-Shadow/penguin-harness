@@ -359,8 +359,8 @@ export function PluginCard({
       // Pages showing what the card configures (the composer's permission menu) read it again.
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
     } catch (e) {
-      // The refusal names its field, and it renders under that field. A machine's older server
-      // names it only in the message, as `"field" …`.
+      // The refusal names its field, and it renders under that field. A machine's older server names
+      // it only in the message, as `"field" …`.
       const named =
         e instanceof ApiError
           ? (e.details?.field ??
