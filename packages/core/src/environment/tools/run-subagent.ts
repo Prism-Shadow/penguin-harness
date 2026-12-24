@@ -177,11 +177,6 @@ export function createSubagentTool(
       // input_subagent (abort included). The child's messages stream to the host live through the
       // forwarding tap below (its own Trace stays the durable record).
       if (background) {
-        const id = manager.register(session);
-        // Decouple the child's lifecycle from this call (see leaveSubagentUnattended). The
-        // child's abort signal is its own (ManagedSubagentSession.abortCtrl) — only
-        // dispose or registry eviction ends it (and a released session can be revived).
-        leaveSubagentUnattended(session, id, prompt, services, approve);
         // Forward the child's session_meta upfront (run skips its own copy): the frontend's
         // subagents panel and the server's subagent registry learn of the child at launch,
         // not at the first input_subagent access.
@@ -193,6 +188,13 @@ export function createSubagentTool(
           await session.whenSettled();
           return { status: "aborted" };
         }
+        // Registered and started in one step: a parallel call that needs room would take a
+        // registered child that does not run yet for an idle one and evict it.
+        const id = manager.register(session);
+        // Decouple the child's lifecycle from this call (see leaveSubagentUnattended). The
+        // child's abort signal is its own (ManagedSubagentSession.abortCtrl) — only
+        // dispose or registry eviction ends it (and a released session can be revived).
+        leaveSubagentUnattended(session, id, prompt, services, approve);
         session.startRun([userText(prompt, "parent_agent")]);
         return {
           status: "completed",

@@ -642,6 +642,33 @@ describe("run_subagent backgrounding + input_subagent", () => {
     expect(result?.status).toBe("completed");
   });
 
+  it("does not take one that is just being started for an idle one when room is short", async () => {
+    let n = 0;
+    const { services, manager } = makeServices({
+      async spawn() {
+        const sessionId = `session-parallel-0000000${n++}`;
+        return {
+          sessionId,
+          takeMeta: () => withOrigin(partialText("delta", "meta"), sessionId),
+          // eslint-disable-next-line require-yield
+          run: async function* ({ signal }): AsyncGenerator<AmspRecord> {
+            await aborted(signal);
+          },
+          dispose() {},
+        };
+      },
+    });
+    const tool = createSubagentTool(DEF, services);
+    const start = () => tool.execute({ prompt: "x", run_in_background: true }, CTX);
+    for (let i = 0; i < 7; i += 1) await collectWithReturn(start());
+    // The eighth is held between its launch and its first round while a ninth asks for room.
+    const eighth = start();
+    await eighth.next();
+    await collectWithReturn(start());
+    expect((await collectWithReturn(eighth)).result?.status).toBe("completed");
+    expect(manager.listLive().filter((s) => s.running)).toHaveLength(9);
+  });
+
   it("refuses to spawn beyond the background subagent capacity", async () => {
     const { services, manager } = makeServices(
       runnerOf(async function* ({ signal }) {
