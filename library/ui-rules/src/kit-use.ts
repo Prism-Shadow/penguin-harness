@@ -25,6 +25,8 @@ export const HAND_KINDS = {
   css: "own CSS over a part of the library",
   repeat: "the same composition in several places",
   twin: "own component with a twin in the library",
+  frame: "a ground, a line or a shadow put on a part from outside",
+  before: "the library of before: an import of it, its sheet, its classes",
 } as const;
 export type HandKind = keyof typeof HAND_KINDS;
 
@@ -47,6 +49,10 @@ export interface LibraryParts {
   readonly components: ReadonlySet<string>;
   /** The `data-slot` names its own sources give their parts. */
   readonly slots: ReadonlySet<string>;
+  /** The package it replaces; what is still drawn with that one is counted. */
+  readonly before?: string;
+  /** These files are the library: they take its parts from beside themselves, and what makes a part is no finding. */
+  readonly inside?: boolean;
 }
 
 /** What one file draws. */
@@ -94,6 +100,9 @@ const NAMED = /var\(--|--spacing\(|^--/;
 const SHAPED = /^rounded(?!-none)(-|$)/;
 const GROUND =
   /^(bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)|shadow(-|$)|ring(-|$)|border(-[trblxyse])?(-\d)?$|border-(border|input|line|muted|primary))/;
+/** What a part has from the library: a line, a shadow, a ground. How round it is, the screen may say. */
+const FRAME =
+  /^(border(-[trblxy])?(-[1-9])?|border-dashed|ring(-[1-9])?|shadow(-(?!none)\w+)?|bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)\S+)$/;
 const LOOK =
   /^(bg-(?!transparent|clip|origin)|border(-|$)|ring(-|$)|shadow(-|$)|rounded(-|$)|divide-|outline-|text-(xs|sm|base|lg|\d?xl|muted|foreground|primary|destructive|success|warning|info|secondary|accent|card|\[)|font-(medium|semibold|bold|mono)|fill-|stroke-|animate-|backdrop-|line-through|uppercase|underline$)/;
 
@@ -102,18 +111,50 @@ const short = (text: string, most = 90) => {
   return one.length > most ? `${one.slice(0, most)}…` : one;
 };
 
+/** What is made by hand wherever a library is made: its controls, their boxes and pictures, its own sheet. */
+const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
+  "raw-control",
+  "role",
+  "svg",
+  "box",
+  "css",
+  "twin",
+  "frame",
+]);
+
+/** The part a box by hand most looks like, from its tag and what it wears. */
+function nearest(tag: string, own: readonly ClassToken[]): string {
+  const wears = (pattern: RegExp) => own.some((c) => pattern.test(c.utility));
+  if (tag === "iframe") return "HtmlPreview";
+  if (tag === "video") return "Video";
+  if (tag === "img") return "Image";
+  if (tag === "pre") return "CodeBlock";
+  if (wears(/^border-dashed$/)) return wears(/^absolute$/) ? "FileUploadOverlay" : "Empty";
+  if (/^(ul|ol)$/.test(tag) || wears(/^divide-y/)) return "ItemGroup";
+  if (wears(/^overflow-(y-)?auto$/)) return "ScrollArea";
+  if (wears(/^rounded-full$/))
+    return wears(/^(size|h)-(px|[0-2](\.5)?|\[.*\])$/) ? "StatusDot" : "Badge";
+  if (wears(/^size-/) && wears(/^(items-center|place-content-center)$/)) return "ItemMedia";
+  return tag === "span" ? "Badge" : "Card";
+}
+
 /** What each file calls the library's components: `Row` for `import { Item as Row }`. */
-function imported(text: string, from: string): { names: Map<string, string>; all: Set<string> } {
+function imported(
+  text: string,
+  { from, components, inside }: Partial<LibraryParts> & { readonly from: string },
+): { names: Map<string, string>; all: Set<string> } {
   const names = new Map<string, string>();
   const all = new Set<string>();
   for (const m of text.matchAll(
     /\bimport\s+(?!type\b)(?:\*\s*as\s+([\w$]+)|\{([^}]*)\})\s*from\s*["']([^"']+)["']/g,
   )) {
-    if (m[3] !== from) continue;
+    const beside = inside === true && m[3]!.startsWith(".");
+    if (m[3] !== from && !m[3]!.startsWith(`${from}/`) && !beside) continue;
     if (m[1] !== undefined) all.add(m[1]);
     for (const one of m[2]?.replace(/\/\*.*?\*\/|\/\/.*$/gms, "").split(",") ?? []) {
       const [name, as] = one.trim().split(/\s+as\s+/);
-      if (name !== undefined && /^[A-Z]/.test(name)) names.set(as ?? name, name);
+      if (name === undefined || !/^[A-Z]/.test(name)) continue;
+      if (!beside || components?.has(name) === true) names.set(as ?? name, name);
     }
   }
   return { names, all };
@@ -143,7 +184,6 @@ const WORDS: Readonly<Record<string, string>> = {
   Chip: "Badge",
   Pill: "Badge",
   Tag: "Badge",
-  Label: "Label",
   Loader: "Spinner",
   Loading: "Spinner",
   Modal: "Dialog",
@@ -154,24 +194,47 @@ const WORDS: Readonly<Record<string, string>> = {
   Banner: "Alert",
   Callout: "Alert",
   Callouts: "Alert",
-  Bar: "Progress",
   Meter: "Progress",
   Ring: "Progress",
   Tile: "Card",
   Segments: "Segmented",
-  Picker: "Select",
   Copy: "CopyButton",
   Stats: "Stat",
   Figures: "Stat",
   Gauge: "Progress",
   Dot: "StatusDot",
   Collapse: "Collapsible",
-  Toolbar: "ButtonGroup",
-  Rows: "Item",
 };
+
+/** Words for a place on a screen, not for a part: `SecurityPolicySection` need not be a Section. */
+const PLACES = /(Section|Table|Item|Rows?|Bar|Toolbar|Select|Field|Status|Icon|Label|Input|Tree)$/;
 
 const longest = (names: ReadonlySet<string>, name: string) =>
   [...names].filter((n) => n.length > 3 && name.endsWith(n)).sort((a, b) => b.length - a.length)[0];
+
+/** Every import of the library of before, its stylesheet for plain pages and each `wb-*` class. */
+function ofBefore(source: Source, before: string | undefined) {
+  const old = before !== undefined && source.text.includes(before);
+  if (before === undefined || (!old && !/wb-|workbench-ui\.css/.test(source.text))) return [];
+  const spoken = (at: number) => source.comments.some((c) => c.at <= at && at < c.end);
+  const package_ = before.replace(/[/.]/g, "\\$&");
+  const taken = new RegExp(
+    `(?:\\b(?:import|export)\\s+(?:type\\s+)?([\\w$*{][^;"'\`]*?)\\s*from\\s*|\\bimport\\s*\\(\\s*|@import\\s+(?:url\\()?|\\bimport\\s+)["']${package_}(?:/[\\w./-]*)?["']|(?:href=|@import\\s+)["'][^"']*workbench-ui\\.css["']`,
+    "g",
+  );
+  return [
+    ...[...source.text.matchAll(taken)].map((m) => ({
+      at: m.index,
+      found: m[0],
+      names: (m[1] ?? "").match(/\b[A-Z][a-z]\w*/g) ?? [],
+    })),
+    ...source.classes.flatMap(({ classes }) =>
+      classes
+        .filter((c) => /^wb-/.test(c.utility))
+        .map((c) => ({ at: c.at, found: c.token, names: [] as string[] })),
+    ),
+  ].filter(({ at }) => !spoken(at));
+}
 
 /** Every component a file declares, with where. */
 function declared(source: Source): { name: string; at: number }[] {
@@ -200,7 +263,8 @@ export function kitUse(
   for (const source of sources) {
     let parts = 0;
     let plain = 0;
-    const put = (kind: HandKind, at: number, found: string, beside?: string) =>
+    const put = (kind: HandKind, at: number, found: string, beside?: string) => {
+      if (library.inside === true && MAKES_A_PART.has(kind)) return;
       hands.push({
         kind,
         path: source.path,
@@ -208,7 +272,8 @@ export function kitUse(
         found: short(found),
         ...(beside === undefined ? {} : { beside }),
       });
-    const { names, all } = imported(source.text, library.from);
+    };
+    const { names, all } = imported(source.text, library);
     const ofLibrary = (tag: string) => {
       const [first, rest] = tag.split(".") as [string, string?];
       return rest === undefined ? names.has(first) : all.has(first) || names.has(first);
@@ -222,7 +287,13 @@ export function kitUse(
     for (const element of source.elements) {
       if (element.tag === "") continue;
       if (!HOST.test(element.tag)) {
-        if (ofLibrary(element.tag)) parts++;
+        if (!ofLibrary(element.tag)) continue;
+        parts++;
+        const dress = (wears.get(element) ?? []).filter(
+          (c) => c.variants.length === 0 && FRAME.test(c.utility),
+        );
+        if (dress.length > 0)
+          put("frame", element.at, `<${element.tag}> ${dress.map((c) => c.token).join(" ")}`);
         continue;
       }
       const tag = bare(element.tag);
@@ -237,7 +308,12 @@ export function kitUse(
       const still = own.filter((c) => c.variants.length === 0);
       const box =
         still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility));
-      if (box) put("box", element.at, `<${element.tag}> ${own.map((c) => c.token).join(" ")}`);
+      if (box) {
+        const near = nearest(tag, own);
+        const words = own.map((c) => c.token).join(" ");
+        const known = library.components.has(near) ? near : undefined;
+        put("box", element.at, `<${element.tag}> ${words}`, known);
+      }
       if (
         looks ||
         /^(svg|button|input|select|textarea|dialog|table|img|video|hr|kbd|code|pre|progress)$/.test(
@@ -291,17 +367,28 @@ export function kitUse(
       );
       const mine = /\.(pk-[\w-]+|ui-(?!shell)[\w-]+)/.exec(rule.selector);
       // A Workbench page has the library's sheet: every rule of its own is one the library lacks.
-      if (surface !== "product" && rule.declarations.length > 0) put("css", rule.at, rule.selector);
+      // So is one a script or a page of ours carries in itself.
+      const own = surface !== "product" || source.kind !== "style";
+      if (own && rule.declarations.length > 0) put("css", rule.at, rule.selector);
       else if (rule.declarations.length > 0 && (slot !== undefined || mine !== null))
         put("css", rule.at, rule.selector, slot?.[1] ?? mine![1]);
     }
+    for (const { at, found, names: taken } of ofBefore(source, library.before))
+      put(
+        "before",
+        at,
+        found,
+        taken.filter((n) => library.components.has(n)).join(", ") || undefined,
+      );
     // Only one that draws by hand and leaves the library's part out: a dialog of ours is made of theirs.
     const own_ = declared(source);
     own_.forEach(({ name, at }, i) => {
       const last = /[A-Z][a-z]+$/.exec(name)?.[0] ?? name;
       const twin = library.components.has(name)
         ? name
-        : (longest(library.components, name) ?? WORDS[name] ?? WORDS[last]);
+        : PLACES.test(name)
+          ? undefined
+          : (longest(library.components, name) ?? WORDS[name] ?? WORDS[last]);
       if (twin === undefined) return;
       const end = own_[i + 1]?.at ?? source.text.length;
       const within = source.elements.filter((e) => e.at >= at && e.at < end);

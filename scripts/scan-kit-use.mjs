@@ -4,7 +4,9 @@
  * A place that has to stay says why on the line above it, as with the UI rules:
  * `ui-allow hand-size: the measured height of the row`.
  *
- * It reads sources only, with the reader of the UI rules (library/ui-rules), and never fails.
+ * It reads every file git knows, apart from what it names at its end with the reason. It reads
+ * sources only, with the reader of the UI rules (library/ui-rules), and never fails: the limits
+ * are held by scripts/check-ui-rules.mjs.
  *
  * Usage: node scripts/scan-kit-use.mjs [options]
  *   --kind=<a,b>      only these kinds, every place of them
@@ -15,7 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { HAND_KINDS, readKitUse } from "./lib/kit-use.mjs";
+import { countHands, HAND_KINDS, readScreens } from "./lib/kit-use.mjs";
 
 const here = resolve(import.meta.dirname, "..");
 const flag = (name) => process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -26,7 +28,8 @@ const only = value("kind")?.split(",");
 const part = value("file") ?? "";
 
 const started = performance.now();
-const results = readKitUse(root);
+const { listed, groups, left, unknown } = readScreens(root);
+const results = countHands(groups);
 if (flag("json")) {
   // A pipe would lose what is still on its way when the process ends.
   await new Promise((done) => process.stdout.write(`${JSON.stringify(results, null, 1)}\n`, done));
@@ -81,4 +84,10 @@ const reasons = Object.entries(allowed)
 console.log(`\nExceptions the UI rules allow: ${reasons.reduce((sum, r) => sum + r.n, 0)}`);
 for (const { place, reason, n } of reasons.sort((a, b) => b.n - a.n))
   console.log(`  ${String(n).padStart(5)}  ${place}: ${reason}`);
+console.log(`\nNot read, of ${listed} files:`);
+for (const { why, paths } of left) console.log(`  ${String(paths.length).padStart(5)}  ${why}`);
+if (unknown.length > 0)
+  console.log(
+    `  A kind of file nobody has decided about, see scripts/lib/kit-use.mjs: ${unknown.join(", ")}`,
+  );
 console.log(`\n${(performance.now() - started).toFixed(0)} ms`);
