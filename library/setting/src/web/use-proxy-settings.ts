@@ -203,7 +203,7 @@ export function useProxySettings() {
         const { draft, baseline } = address;
         const held = draft.password || lastPassword.current || baseline.password;
         const next = typedAddress(text, held);
-        if (next.password !== "") lastPassword.current = next.password;
+        lastPassword.current = next.password || held;
         address.setDraft(next);
         if (addressError !== null) setAddressError(null);
       },
