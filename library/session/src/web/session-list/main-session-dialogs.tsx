@@ -3,6 +3,7 @@ import {
   ConfirmModal,
   Input,
   Modal,
+  Skeleton,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
@@ -211,8 +212,8 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
       {/* Delete-workspace confirmation (shared ConfirmModal): the copy names how many active
           conversations will be archived, that the files on disk are untouched, and that
           unarchiving any of them brings the Workspace back. Busy while the archive request is
-          out; a failure keeps it open. While the group's server still counts them, the copy only
-          keeps its place and nothing can be deleted. */}
+          out; a failure keeps it open. While the group's server still counts them, a placeholder
+          keeps the copy's place and nothing can be deleted. */}
       <ConfirmModal
         open={deletingWorkspace !== null}
         title={S.chat.deleteWorkspace}
@@ -223,14 +224,16 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         onClose={() => (deletingWorkspaceBusy ? undefined : closeDeleteWorkspace())}
         onConfirm={() => void confirmDeleteWorkspace()}
       >
-        <p
-          aria-busy={deletingWorkspace?.counting}
-          className={`text-sm text-gray-600 dark:text-gray-300 ${deletingWorkspace?.counting ? "invisible" : ""}`}
-        >
-          {deletingWorkspace
-            ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
-            : ""}
-        </p>
+        <div className="relative" aria-busy={deletingWorkspace?.counting}>
+          <p
+            className={`text-sm text-gray-600 dark:text-gray-300 ${deletingWorkspace?.counting ? "invisible" : ""}`}
+          >
+            {deletingWorkspace
+              ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
+              : ""}
+          </p>
+          {deletingWorkspace?.counting && <Skeleton className="absolute inset-0" />}
+        </div>
       </ConfirmModal>
 
       {/* Delete parked-draft confirmation: purely local (localStorage entry), but the typed

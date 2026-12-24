@@ -25,7 +25,7 @@ import {
 
 import type { useMainSidebarNewEntity } from "./main-sidebar-new-entity";
 
-/** How long a question may wait for its number before it opens with its words left blank. */
+/** How long a question may wait for its number before it opens with a placeholder for its words. */
 const COUNT_WAIT_MS = 1000;
 
 /** Consecutive live main statements 125..131, called once in original hook order. */
