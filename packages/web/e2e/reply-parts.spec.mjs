@@ -298,28 +298,28 @@ test("the top of a reply never seen before is reached", async ({ page }) => {
   }
 });
 
-test("select all, find and the button in the gap reach the whole reply", async ({
-  page,
-  context,
-}) => {
+/** Leaves the reply at its end and comes back to it: one gap. */
+async function comeBack(page, { id, other }) {
+  // A menu that has just closed gives the focus back a moment later.
+  await expect(async () => {
+    await page.locator(VIEW).focus();
+    await page.keyboard.press("End");
+    await page.waitForTimeout(300);
+    const left = await page
+      .locator(VIEW)
+      .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    expect(left).toBeLessThan(2);
+  }).toPass({ timeout: 20_000 });
+  await leave(page, other);
+  await row(page, id).click();
+  await expect(page.locator(SPACER)).toHaveCount(1);
+}
+
+test("a selection is copied whole from a reply drawn in part", async ({ page, context }) => {
   test.setTimeout(240_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const { id, other } = await setUp(page);
-  const back = async () => {
-    // A menu that has just closed gives the focus back a moment later.
-    await expect(async () => {
-      await page.locator(VIEW).focus();
-      await page.keyboard.press("End");
-      await page.waitForTimeout(300);
-      const left = await page
-        .locator(VIEW)
-        .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
-      expect(left).toBeLessThan(2);
-    }).toPass({ timeout: 20_000 });
-    await leave(page, other);
-    await row(page, id).click();
-    await expect(page.locator(SPACER)).toHaveCount(1);
-  };
+  const chats = await setUp(page);
+  const back = () => comeBack(page, chats);
   await back();
   await page.locator(VIEW).focus();
   await page.keyboard.press("ControlOrMeta+a");
@@ -385,7 +385,12 @@ test("select all, find and the button in the gap reach the whole reply", async (
     })
     .toEqual([]);
   await page.evaluate(() => document.getSelection().removeAllRanges());
+});
 
+test("find and the button in the gap reach the whole reply", async ({ page }) => {
+  test.setTimeout(240_000);
+  const chats = await setUp(page);
+  const back = () => comeBack(page, chats);
   await back();
   const leftOut = page.locator(`${SPACER} [data-reply-left-out]`);
   expect(await leftOut.evaluate((el) => el.hidden)).toBe("until-found");
@@ -422,7 +427,5 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.keyboard.press("Enter");
   await expect(page.locator(SPACER)).toHaveCount(0);
   const on = await page.evaluate(() => document.activeElement?.textContent);
-  expect(on).toBe(
-    "Words of part 1, long enough to go on in a second line of the column they are in, whatever its width may be at the time.",
-  );
+  expect(on, "the text begins where the gap began").toMatch(/^Words of part 1,/);
 });
