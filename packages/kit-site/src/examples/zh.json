@@ -2060,6 +2060,7 @@
  "Try again": "重试",
  "Try searching for pages…": "搜索页面…",
  "Turbopack": "Turbopack",
+ "Turn 1": "第 1 轮",
  "Turns": "轮数",
  "Type": "输入",
  "Type a command or search…": "输入命令或搜索…",
@@ -2725,5 +2726,7 @@
  "3 files changed on the build machine.": "构建机器上有 3 个文件改动。",
  "Agents that use it": "使用它的 Agent",
  "A command rule asks before this runs.": "有一条命令规则，运行前要先询问。",
- "Homepage": "主页"
+ "Homepage": "主页",
+ "2,212 requests, 99% succeeded": "2,212 次请求，99% 成功",
+ "20% more than the 7 days before": "比前 7 天多 20%"
 }

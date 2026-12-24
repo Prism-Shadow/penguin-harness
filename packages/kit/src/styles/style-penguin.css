@@ -6213,6 +6213,10 @@
     @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
   }
 
+  .pk-stat-size-lg .pk-stat-value {
+    @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
   .pk-stat-unit {
     @apply text-muted-foreground font-sans text-sm font-normal;
   }

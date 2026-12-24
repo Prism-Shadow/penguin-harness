@@ -17,6 +17,8 @@ export const GROUP_PARAM = "group";
 /** The query parameters naming the model whose dialog the Models page opens on. */
 export const EDIT_PROVIDER_PARAM = "provider";
 export const EDIT_MODEL_PARAM = "model";
+/** Beside those two: the dialog opens on the model's price. */
+export const EDIT_PRICE_PARAM = "price";
 
 export function connectPath(providerId: string): string {
   return `/models?${CONNECT_PARAM}=${encodeURIComponent(providerId)}`;
@@ -27,6 +29,11 @@ export function setKeyPath(providerId: string): string {
   return providerInfo(providerId)?.bridgeAuth !== undefined
     ? connectPath(providerId)
     : `/models?${GROUP_PARAM}=${encodeURIComponent(providerId)}`;
+}
+
+/** Where a model's price is typed in: its dialog, with the cursor in the first price. */
+export function modelPricePath(provider: string, modelId: string): string {
+  return `${modelEditPath(provider, modelId)}&${EDIT_PRICE_PARAM}=1`;
 }
 
 export function modelEditPath(provider: string, modelId: string): string {

@@ -1,6 +1,6 @@
 /**
  * What the cost center's four charts share on the kit's Chart (Recharts plus the kit's parts):
- * the empty line, the right-hand rate axis, the axis-break marks, the legend's parts and the width
+ * the empty line, the right-hand rate axis, the axis-break marks, the tooltip's rows and the width
  * that settles. The bars and lines are in chart-marks.tsx.
  *
  * - A **rate line** (a requests chart's success rates, the Token chart's cache hit rate) is drawn
@@ -9,20 +9,29 @@
  *   with no neighbour draws as its point alone.
  * - An **axis break** (compactSeries dropped an empty interval there) is a dashed hairline at the
  *   end of the bucket before the gap.
- * - The **tooltip** and **legend** are the kit's `ChartTooltipContent` and `ChartLegendContent`:
- *   `TooltipItem` is the row a tooltip's `formatter` returns, and `dashIcon` the legend icon of a
- *   rate line.
+ * - The **tooltip** is the kit's `ChartTooltipContent`; `TooltipItem` is the row its `formatter`
+ *   returns. The **legend** is the kit's `ChartKey`, under the plot.
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { ReferenceLine, YAxis } from "recharts";
 import {
+  ChartSwatch,
+  ChartTooltipContent,
   Empty as KitEmpty,
   EmptyDescription,
   cn,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 
-import { S, formatPercent } from "@prismshadow/penguin-web/internal";
+import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
+import { S, bucketFullLabel, formatPercent, useLocale } from "@prismshadow/penguin-web/internal";
 
 /** Empty state for a chart card (defaults to "no usage records yet"; the errors panel passes its own copy). */
 export function Empty({ text }: { text?: string }) {
@@ -86,34 +95,6 @@ export function axisBreaks(buckets: readonly string[], breaks: readonly number[]
     ));
 }
 
-/** A tooltip or legend swatch: a square for bars and areas, a short dash for a rate line. */
-export function Swatch({ color, dash = false }: { color: string; dash?: boolean }) {
-  // Two drawn dashes, as the line itself is dashed: a short dashed border broke into three ticks
-  // that read as typed hyphens. Spans, not an svg: the chart's own svg stays the only one in it.
-  return dash ? (
-    <span aria-hidden data-swatch="dash" className="inline-flex shrink-0 items-center gap-1">
-      <span className="h-0.5 w-2 rounded-full" style={{ backgroundColor: color }} />
-      <span className="h-0.5 w-2 rounded-full" style={{ backgroundColor: color }} />
-    </span>
-  ) : (
-    <span
-      aria-hidden
-      className="inline-block size-2.5 shrink-0 rounded-[2px]"
-      style={{ backgroundColor: color }}
-    />
-  );
-}
-
-/**
- * The legend icon of a rate line, for a `ChartConfig` entry: `ChartLegendContent` draws a config
- * entry's `icon` in place of its square, and a line on the right-hand axis reads as a dash.
- */
-export function dashIcon(color: string) {
-  return function DashIcon() {
-    return <Swatch color={color} dash />;
-  };
-}
-
 /**
  * One row of a usage chart's tooltip, returned from `ChartTooltipContent`'s `formatter`: the
  * swatch, the series' name, and its figures (requests and rate, or one amount) at the end.
@@ -134,7 +115,11 @@ export function TooltipItem({
   return (
     <div className="flex w-full items-center gap-2">
       {color !== undefined ? (
-        <Swatch color={color} dash={dash} />
+        <ChartSwatch
+          color={color}
+          shape={dash ? "dash" : "square"}
+          className={dash ? undefined : "size-2.5"}
+        />
       ) : (
         <span aria-hidden className="inline-block size-2.5 shrink-0" />
       )}
@@ -150,6 +135,33 @@ export function TooltipItem({
         <span className="font-medium text-foreground tabular-nums">{values.join(" · ")}</span>
       </div>
     </div>
+  );
+}
+
+/** The kit's tooltip for one bucket of `series`; a bucket without a request says so in place of its rows. */
+export function BucketTooltip({
+  series,
+  payload,
+  formatter,
+  granularity,
+  ...props
+}: { series: readonly UsageSeriesPoint[]; granularity: UsageGranularity } & ComponentProps<
+  typeof ChartTooltipContent
+>) {
+  const { locale } = useLocale();
+  const bucket = (payload?.[0]?.payload as { bucket?: string } | undefined)?.bucket;
+  const idle = series.some((p) => p.bucket === bucket && p.requests === 0 && p.total === 0);
+  return (
+    <ChartTooltipContent
+      {...props}
+      labelFormatter={() =>
+        bucket === undefined ? "" : bucketFullLabel(granularity, bucket, locale)
+      }
+      payload={idle ? payload?.slice(0, 1) : payload}
+      formatter={
+        idle ? () => <span className="text-muted-foreground">{S.usage.noUse}</span> : formatter
+      }
+    />
   );
 }
 
@@ -245,8 +257,6 @@ function fitOf(box: HTMLElement): ((more: number) => void) | null {
       .filter((axis) => place(axis) > end)
       .map((el) => ({ el, share: 1 })),
   ];
-  const legend = box.querySelector<HTMLElement>(".recharts-legend-wrapper");
-  const room = parseFloat(legend?.style.width ?? "");
   return (more) => {
     const wide = 1 + more / (end - start);
     const still = more === 0;
@@ -255,8 +265,6 @@ function fitOf(box: HTMLElement): ((more: number) => void) | null {
       el.style.transform = still ? "" : `translateX(${start * (1 - wide)}px) scaleX(${wide})`;
     for (const { el, share } of words)
       el.style.transform = still ? "" : `translateX(${more * share}px)`;
-    // Text, which wraps as it does in the chart drawn anew.
-    if (legend !== null && room > 0) legend.style.width = `${room + more}px`;
   };
 }
 
