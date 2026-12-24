@@ -3,27 +3,45 @@
 import * as React from "react"
 import { OctagonXIcon, RefreshCwIcon, ServerIcon } from "lucide-react"
 
-import { Alert, AlertAction, AlertTitle, Button, cn, Spinner, Status } from "@prismshadow/penguin-kit"
+import {
+  Alert,
+  AlertAction,
+  AlertTitle,
+  Button,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Spinner,
+  Status,
+} from "@prismshadow/penguin-kit"
 
 import { machines } from "../blocks/demo-data"
 
 // The machine name with non-breaking hyphens (U+2011), so it never splits at a line end.
 const box = machines.buildBox.name.replaceAll("-", "\u2011")
 
-/** A machine's name after its icon. */
-function MachineName({ children }: { children: React.ReactNode }) {
+/** A machine: its icon and name, and what it holds at the row's end. */
+function Machine({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
-      <ServerIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
-      <span className="truncate">{children}</span>
-    </span>
+    <Item size="sm">
+      <ItemMedia>
+        <ServerIcon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{name}</ItemTitle>
+      </ItemContent>
+      <ItemContent className="flex-none text-muted-foreground">{children}</ItemContent>
+    </Item>
   )
 }
 
-const row = cn("flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0")
-
-// One line per machine: its icon and name, and what it holds at the row's end. The machine that
-// failed to load says so in its own place, with Retry; the others load as usual.
+// The machine that failed to load says so in its own place, with Retry; the others load as usual.
 export function PatternDegradedRetry() {
   const [state, setState] = React.useState<"failed" | "retrying" | "loaded">("failed")
 
@@ -33,24 +51,19 @@ export function PatternDegradedRetry() {
   }
 
   return (
-    <div className="w-full max-w-sm overflow-hidden rounded-xl border text-sm">
-      <div className="flex min-h-10 items-center border-b px-3 py-2 font-medium">Machines</div>
-      <ul>
-        <li className={row}>
-          <MachineName>This machine</MachineName>
-          <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.local.sessions} chats`}</span>
-        </li>
-        {state === "loaded" ? (
-          <li className={row}>
-            <MachineName>build-box-02</MachineName>
-            <span className="text-muted-foreground shrink-0 tabular-nums">{`${machines.buildBox.sessions} chats`}</span>
-          </li>
-        ) : (
-          <li className="flex flex-col gap-2 border-b px-3 py-2">
-            <MachineName>build-box-02</MachineName>
-            <Alert variant="destructive" className="py-2">
+    <Section className="w-full max-w-sm">
+      <SectionHeader>
+        <SectionTitle>Machines</SectionTitle>
+      </SectionHeader>
+      <SectionContent>
+        <ItemGroup>
+          <Machine name="This machine">{`${machines.local.sessions} chats`}</Machine>
+          {state === "loaded" ? (
+            <Machine name="build-box-02">{`${machines.buildBox.sessions} chats`}</Machine>
+          ) : (
+            <Alert variant="destructive">
               <OctagonXIcon />
-              <AlertTitle className="font-normal break-keep">{`Couldn’t load the chats on ${box}.`}</AlertTitle>
+              <AlertTitle className="break-keep">{`Couldn’t load the chats on ${box}.`}</AlertTitle>
               <AlertAction>
                 <Button size="xs" variant="outline" onClick={retry} disabled={state === "retrying"}>
                   {state === "retrying" ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
@@ -58,15 +71,12 @@ export function PatternDegradedRetry() {
                 </Button>
               </AlertAction>
             </Alert>
-          </li>
-        )}
-        <li className={row}>
-          <MachineName>gpu-runner</MachineName>
-          <Status status="stopped" className="text-muted-foreground shrink-0">
-            Offline
-          </Status>
-        </li>
-      </ul>
-    </div>
+          )}
+          <Machine name="gpu-runner">
+            <Status status="stopped">Offline</Status>
+          </Machine>
+        </ItemGroup>
+      </SectionContent>
+    </Section>
   )
 }

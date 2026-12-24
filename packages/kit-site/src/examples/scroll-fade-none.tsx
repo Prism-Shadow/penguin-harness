@@ -1,3 +1,5 @@
+import { Item, ItemTitle } from "@prismshadow/penguin-kit"
+
 // The newest sessions first, as in demo-data's sessionList (the Windows installer one is too long a title here).
 const sessions = [
   "Fix the flaky upload test",
@@ -14,20 +16,16 @@ export function ScrollFadeNone() {
   return (
     <div className="mx-auto flex max-w-xs min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <div className="overflow-hidden rounded-2xl border">
-          <div className="h-48 scroll-fade scrollbar-none overflow-y-auto">
-            <ScrollFadeNoneItems />
-          </div>
+        <div className="h-48 scroll-fade scrollbar-none overflow-y-auto">
+          <ScrollFadeNoneItems />
         </div>
         <p className="text-center font-mono text-xs text-muted-foreground">
           scroll-fade
         </p>
       </div>
       <div className="flex flex-col gap-3">
-        <div className="overflow-hidden rounded-2xl border">
-          <div className="h-48 scroll-fade scrollbar-none overflow-y-auto scroll-fade-none">
-            <ScrollFadeNoneItems />
-          </div>
+        <div className="h-48 scroll-fade scrollbar-none overflow-y-auto scroll-fade-none">
+          <ScrollFadeNoneItems />
         </div>
         <p className="text-center font-mono text-xs text-muted-foreground">
           scroll-fade scroll-fade-none
@@ -39,11 +37,11 @@ export function ScrollFadeNone() {
 
 function ScrollFadeNoneItems() {
   return (
-    <div className="flex flex-col gap-1.5 p-1.5">
+    <div className="flex flex-col gap-1.5">
       {sessions.map((session) => (
-        <div key={session} className="rounded-lg bg-muted px-3 py-2.5 text-sm">
-          {session}
-        </div>
+        <Item key={session} variant="muted" size="sm">
+              <ItemTitle>{session}</ItemTitle>
+            </Item>
       ))}
     </div>
   )

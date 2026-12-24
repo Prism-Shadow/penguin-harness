@@ -1,4 +1,16 @@
-import { Status, type RunStatus } from "@prismshadow/penguin-kit"
+import {
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+  type RunStatus,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Status,
+} from "@prismshadow/penguin-kit"
 
 // demo-data's sessions, one in each state: running, waiting, failed, done.
 const sessions: { name: string; status: RunStatus; word: string }[] = [
@@ -15,23 +27,25 @@ export function PatternStatusRollup() {
   const top = urgency.find((s) => sessions.some((x) => x.status === s)) ?? "idle"
   const count = sessions.filter((s) => s.status === top).length
   return (
-    <div className="w-full max-w-sm rounded-xl border text-sm">
-      <div className="flex min-h-10 items-center justify-between gap-3 border-b px-3 py-2">
-        <span className="font-medium">Chats</span>
-        <Status status={top} className="shrink-0">
-          {top === "pending" ? `${count} waiting for approval` : undefined}
-        </Status>
-      </div>
-      <ul>
-        {sessions.map((s) => (
-          <li key={s.name} className="flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0">
-            <span className="min-w-0 truncate">{s.name}</span>
-            <Status status={s.status} className="shrink-0">
-              {s.word}
-            </Status>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Section className="w-full max-w-sm">
+      <SectionHeader>
+        <SectionTitle>Chats</SectionTitle>
+        <SectionAction>
+          <Status status={top}>{top === "pending" ? `${count} waiting for approval` : undefined}</Status>
+        </SectionAction>
+      </SectionHeader>
+      <SectionContent>
+        <ItemGroup>
+          {sessions.map((s) => (
+            <Item key={s.name} size="sm">
+              <ItemContent>
+                <ItemTitle>{s.name}</ItemTitle>
+              </ItemContent>
+              <Status status={s.status}>{s.word}</Status>
+            </Item>
+          ))}
+        </ItemGroup>
+      </SectionContent>
+    </Section>
   )
 }

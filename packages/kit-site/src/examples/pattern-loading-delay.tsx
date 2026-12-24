@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Button, Skeleton } from "@prismshadow/penguin-kit"
+import { Button, Item, ItemGroup, ItemTitle, Skeleton } from "@prismshadow/penguin-kit"
 
 /** True once `active` has lasted `delay` ms: a wait shorter than that shows nothing. */
 function useDelayed(active: boolean, delay = 1000) {
@@ -37,13 +37,13 @@ export function PatternLoadingDelay() {
         </Button>
       </div>
       {/* The list keeps its height while it loads, so nothing below it moves. */}
-      <ul aria-busy={loading} className="rounded-xl border text-sm">
+      <ItemGroup aria-busy={loading}>
         {sessions.map((s) => (
-          <li key={s} className="flex h-9 items-center border-b px-3 last:border-b-0">
-            {loading && showSkeleton ? <Skeleton className="h-3 w-2/5" /> : loading ? null : s}
-          </li>
+          <Item key={s} size="sm" className="h-10">
+            {loading ? showSkeleton ? <Skeleton className="h-3 w-2/5" /> : null : <ItemTitle>{s}</ItemTitle>}
+          </Item>
         ))}
-      </ul>
+      </ItemGroup>
     </div>
   )
 }
