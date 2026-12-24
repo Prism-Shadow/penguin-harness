@@ -286,7 +286,7 @@ test("what is folded opens for a link to it, and the packs' old address leads th
   const fonts = page.locator("[data-settings-anchor=fonts]").getByRole("button");
   await fonts.click();
   await expect(codeFont).toBeHidden();
-  await page.locator('[data-sidebar] input').first().fill("Code font");
+  await page.locator("[data-sidebar] input").first().fill("Code font");
   await page.locator('a[href$="#code-font"]').first().click();
   await expect(codeFont).toBeInViewport();
   await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
