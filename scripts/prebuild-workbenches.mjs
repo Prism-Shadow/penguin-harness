@@ -55,7 +55,10 @@ const port = await new Promise((resolve, reject) => {
   });
 });
 const password = "prebuild-only";
-const server = spawn(process.execPath, [serverFile], {
+// As the desktop app runs it, in a utility process: there the compiler is a process of its own, which
+// a busy Mac does not rank last (library/workbench/src/compiler-thread.ts).
+const asInTheApp = "data:text/javascript,process.type='utility'";
+const server = spawn(process.execPath, ["--import", asInTheApp, serverFile], {
   cwd: root,
   env: {
     ...process.env,
