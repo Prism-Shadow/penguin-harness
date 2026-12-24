@@ -27,6 +27,7 @@ import {
   SETTINGS_PAGES,
   isSettingsPage,
   newPlace,
+  pageOfPart,
 } from "../src/lib/settings-map";
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -36,7 +37,9 @@ import {
   searchSettings,
   type SearchContext,
 } from "@prismshadow/penguin-library-setting/web/settings-search";
-import { rowsFor, viewer } from "./helpers/settings-search-rows";
+import { contributedIn } from "@prismshadow/penguin-library-setting/web/settings-model";
+import { contributedRows } from "@prismshadow/penguin-library-setting/web/settings-search-index";
+import { rowsFor, section, viewer } from "./helpers/settings-search-rows";
 
 const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
 const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
@@ -119,6 +122,23 @@ describe("the table of what moved", () => {
     for (const category of SETTINGS_CATEGORIES) expect(expected).toHaveProperty(category);
   });
 
+  it("carries a sub-page nobody named here to the page its old one went to", () => {
+    const at = (address: string) => settingsPath(targetOf(address));
+    expect(at("network/part/review")).toBe("/settings/server/part/review");
+    expect(at("notifications/part/review")).toBe("/settings/chat/part/review");
+    expect(at("backup/part/review")).toBe("/settings/storage/part/review");
+    // Usage & costs is no page of Settings: what a plugin added to it stands on General.
+    expect(at("usage/part/review")).toBe("/settings/general/part/review");
+    expect(newPlace(targetOf("general/part/review"))).toEqual(targetOf("general/part/review"));
+  });
+
+  it("puts a plugin's part on the page its old one went to, or on the one that names it", () => {
+    expect(pageOfPart("network", "part")).toBe("server");
+    expect(pageOfPart("usage", "part")).toBe("general");
+    expect(pageOfPart("device", "part")).toBe("general");
+    expect(pageOfPart("device", "browserBackend")).toBe("access");
+  });
+
   it("carries a machine along, outside Settings too", () => {
     expect(settingsRequestPath("sandbox", { machine: "m1" })).toBe("/settings/access?machine=m1");
     expect(settingsRequestPath("plugins", { machine: "m1" })).toBe(
@@ -143,6 +163,50 @@ describe("the table of what moved", () => {
       if ("outside" in place) continue;
       expect(isSettingsPage(place.category) || place.category === "plugins", address).toBe(true);
       expect(newPlace(place), address).toEqual(place);
+    }
+  });
+});
+
+describe("a part an unknown plugin adds", () => {
+  const Body = () => null;
+  const part = (category: string) =>
+    section(
+      "part",
+      {
+        label: () => "Gauge",
+        Body,
+        pages: { review: { label: () => "Review", Body } },
+        search: [
+          { label: { en: "Gauge", zh: "表盘" } },
+          { label: { en: "Dial review", zh: "刻度审阅" }, page: "review" },
+        ],
+      },
+      { category },
+    );
+  const on = (category: string, viewer: SettingsViewer) =>
+    pagesOf(viewer).filter((page) => contributedIn(page, [part(category)], viewer).length > 0);
+
+  it("stands on one page, whichever old page it asked for", () => {
+    for (const category of SETTINGS_CATEGORIES) {
+      if (category !== "plugins") expect(on(category, admin), category).toHaveLength(1);
+    }
+    expect(on("usage", admin)).toEqual(["general"]);
+  });
+
+  it("is no member's where its old page was not", () => {
+    for (const category of ["users", "sandbox", "network", "backup", "device", "developer"]) {
+      expect(on(category, member), category).toEqual([]);
+    }
+    expect(on("conversations", member)).toEqual(["storage"]);
+  });
+
+  it("is found with its sub-page, where the page draws it", () => {
+    for (const category of ["usage", "network", "notifications", "general"]) {
+      const rows = contributedRows({ viewer: admin, contributed: [part(category)] });
+      const [page] = on(category, admin);
+      const to = (query: string) => searchSettings(query, context(admin), rows).map((r) => r.to);
+      expect(to("Gauge"), category).toEqual([`/settings/${page}#part`]);
+      expect(to("Dial review"), category).toEqual([`/settings/${page}/part/review`]);
     }
   });
 });
