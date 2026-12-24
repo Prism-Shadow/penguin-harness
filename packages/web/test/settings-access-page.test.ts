@@ -248,6 +248,7 @@ describe("the page's own settings", () => {
             group: { ...group, machine: null, installBackend: undefined },
             fold,
             onNamed: () => {},
+            onWait: () => undefined,
           }),
       }),
       h("div", { ref: setFold }),
