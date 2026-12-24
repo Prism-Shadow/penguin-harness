@@ -141,8 +141,10 @@ before any request. The helpers decide, so a call site never does:
   comes with its conversation, or opens by itself, waits behind its button when the sidebar would have
   to fold for it (`keepDockBack` in `packages/web/src/web-app/app-layout.tsx`). A figure that arrives or
   grows pushes no button aside.
-- **A hidden sidebar is gone completely** (owner, 2026-12-24): no strip of icons. The top bar stays as it
-  is and only the card's start edge moves; a dot on the sidebar button says that something waits there.
+- **A folded sidebar keeps its column of icons** (owner, 2026-12-24, later the same day than "gone
+  completely", which it replaces). The top bar stays as it is and only the start edge of the page's
+  surface moves; a dot on an icon says that something waits there, and one on the sidebar button that
+  a conversation does.
 - **Every scroll container is a containing block** (`packages/web/src/styles.css`). Leave it so, or an
   absolute child gives the shell a second scrollbar. That bug shipped three times.
 

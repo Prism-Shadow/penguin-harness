@@ -500,9 +500,9 @@
   --radius: 0.625rem;
 
   /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
-     is a step darker than any fill on the page, so that the sidebar's current row can light up on
-     it; the main pane sheet (the content layer), cards and every floating surface are white, told
-     apart by shadow. A recessed area (a code well) is grey96. */
+     is a step darker than any fill on the page; the main pane sheet (the content layer), cards and
+     every floating surface are white, told apart by shadow. A recessed area (a code well) is
+     grey96. */
   --chrome: oklch(0.935 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
