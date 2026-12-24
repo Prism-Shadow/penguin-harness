@@ -1,0 +1,283 @@
+# PRFC-0033 Post-Deployment Evolution Freeze
+
+[中文版](PRFC-0033-evolution-freeze.zh.md)
+
+- Feature Name: `evolution-freeze`
+- Start Date: 2026-12-24
+- Category: Harness / Agent
+- Related: [PRFC-0009](./PRFC-0009-sandbox.md) "Sandbox", [PRFC-0019](./PRFC-0019-rsi-toolkits.md) "RSI Toolkits", [PRFC-0003](./PRFC-0003-plugin.md) "Plugin", [PRFC-0020](./PRFC-0020-agent-workbench.md) "Agent Workbench"
+
+## Summary
+[summary]: #summary
+
+PenguinHarness is designed for recursive self-improvement: an Agent's prompts, memory, skills, tools, hooks, schedules, and attached workbenches live on disk under `agent_state/`, and every model context open reloads that directory so improvements made during one turn or training run take effect on the next. Enterprise production deployments require the opposite guarantee once an Agent passes acceptance and enters service: **post-deployment evolution freeze**.
+
+This RFC maps the security and self-modification surfaces of PenguinHarness and defines a fail-closed, defense-in-depth **Evolution Freeze** mechanism with four parts:
+
+1. **A crisp storage boundary** separating the **Frozen State Surface** (`agent_state/` and its integrity metadata) from **Writable Runtime Ephemera** (`traces/`, `scratchpad/`, `app/`, `workspaces/`, `snapshots/`, and runtime sockets).
+2. **A canonical Freeze Seal** stored alongside the Agent (`evolution_freeze.json`) plus an append-only audit log (`evolution_freeze_audit.jsonl`), verified fail-closed on every model context open with distinct named failures for missing seals, malformed seals, and state drift.
+3. **Four layered enforcement gates** covering the server control plane (`403 human_required` for freeze transitions, `423 Locked` for state writes), context-open prompt and memory read-only shaping, core pre-IO file/hook/RSI-toolkit guards, and mandatory [PRFC-0009](./PRFC-0009-sandbox.md) OS sandbox confinement that refuses silent fallback to unconfined execution.
+4. **An explicit two-tier trust boundary** distinguishing what the harness enforces against an Agent and local API callers (Tier 1) from multi-user operator separation that requires OS account or read-only mount isolation (Tier 2).
+
+## Motivation
+[motivation]: #motivation
+
+### Self-evolution and production compliance pull in opposite directions
+
+During development and RSI optimization, mutating `agent_state/` at runtime is a core feature. Every model context opener — Session creation, post-compaction context rotation, and closed-context resume — reads `system_config.yaml`, `AGENTS.md`, installed skills, memory indexes, installed hook packages, and scheduled task names from disk so edits made during one context land cleanly in the next.
+
+In regulated or enterprise production environments, that exact reload loop becomes an unapproved change vector. Once an Agent has been audited, red-teamed, and approved for production release, operators need a verifiable guarantee that:
+
+- prompt injections or adversarial user inputs cannot rewrite `AGENTS.md`, poison `MEMORY.md`, drop executable scripts into `memory/`, or register new skills, tools, or MCP servers;
+- post-run hooks, automatic worktree memory merges, scheduled tasks, or background RSI optimization jobs cannot silently alter deployed behavior;
+- any out-of-band tampering on disk is detected before a model context opens rather than silently absorbed into the next prompt.
+
+### Security and mutation surfaces in PenguinHarness today
+
+A systematic audit of PenguinHarness identifies **seven distinct mutation and privilege-escalation surfaces** that a post-deployment lock must address together rather than piecemeal:
+
+| Surface | On-disk / Runtime Path | Why it threatens post-deployment stability |
+| --- | --- | --- |
+| 1. Prompt and config drift | `agent_state/system_config.yaml`, `agent_state/AGENTS.md` | Modifying instructions, `system_prompt` templates, tool definitions, `max_turns`, or compaction rules alters every subsequent model context on the next rotation or Session open. |
+| 2. Memory poisoning and executable topic scripts | `agent_state/memory/user/`, `agent_state/memory/<workspace_key>/` | `MEMORY.md` indexes enter every future prompt, and topic subdirectories store arbitrary scripts invoked via `exec_command` — giving memory writes the effective trust level of a self-authored Skill. Worktree memory auto-merge also writes into `memory/` automatically during Session setup. |
+| 3. Skill, tool, and MCP self-modification | `agent_state/skills/`, `agent_state/tools/`, MCP entries in `system_config.yaml` | Installing or editing skills or adding unvetted MCP servers silently expands executable capabilities for every user who invokes the Agent. |
+| 4. Host-side hooks and scheduled tasks | `agent_state/hooks/`, `agent_state/schedule/` | Installed hooks (`pre_tool_use`, `stop`, `user_prompt`) run as host-side subprocesses outside the LLM tool loop (including continual-learning hooks). Scheduled tasks run with the authority of the human who saved them until modified, turning schedule tampering into durable privilege persistence. |
+| 5. RSI evolution toolkits | Learning slots and optimizers ([PRFC-0019](./PRFC-0019-rsi-toolkits.md)) | Optimization runs deliberately mutate prompts, skills, memory, or hooks inside `agent_state/`; without an explicit freeze gate, an automated tuning job can overwrite a live production Agent. |
+| 6. Workbench and HMR drift | `agent_state/workbenches/`, plugin/HMR updates ([PRFC-0020](./PRFC-0020-agent-workbench.md), [PRFC-0003](./PRFC-0003-plugin.md), [PRFC-0002](./PRFC-0002-hmr.md)) | Attached workbench code lives under `agent_state/workbenches/` (distinct from operational data under `app/`). Uncontrolled workbench updates or hot-pushed behavior changes can drift an otherwise locked Agent. |
+| 7. Sandbox bypass, symlink escape, and local API token escalation | `danger-full-access` Sessions, file-tool symlink following, `<root>/api-token`, `<root>/web.db`, `.project_config.toml` | File tools follow symlinks when writing atomically so user-linked configs work, meaning a symlink planted in a writable Workspace can redirect writes into `agent_state/` when unconfined. Worse, an unconfined process under the same OS user can read `api-token` or `web.db`, mint a session, or mutate files directly. |
+
+### Why existing primitives alone are insufficient
+
+PenguinHarness already provides strong building blocks: [PRFC-0009](./PRFC-0009-sandbox.md) confines Sessions with OS sandboxes (`workspace-write` keeps `agent_state/` read-only by default), and sensitive server routes reject the local `api-token` with `403 human_required`. However, three gaps prevent those primitives from serving as a compliance freeze:
+
+- **Sandbox confinement is switchable and per-Session**: a Session started under `danger-full-access` ("Full Access") or on a host where the sandbox toggle is off leaves `agent_state/` writable to both shell commands and file tools.
+- **No cryptographic integrity contract exists at context open**: nothing distinguishes an intact deployed Agent from one whose `AGENTS.md`, `memory/`, or `hooks/` was altered between Sessions, and nothing prevents a host-side hook, worktree memory merge, or RSI toolkit from writing to `agent_state/`.
+- **Default prompts actively encourage self-modification**: the default memory prompt instructs the model to create and update `MEMORY.md` and topic files inside `agent_state/memory/`, which induces repeated futile write attempts when the directory is locked.
+
+## Guide-level explanation
+[guide-level-explanation]: #guide-level-explanation
+
+### Two-tier trust model: what the harness enforces vs. what the OS enforces
+
+PenguinHarness's security model starts from an honest axiom: **reading the data root is ownership**. Any process running unconfined under the same OS account as the server can read `web.db`, `api-token`, and `.project_config.toml`. Evolution Freeze does not pretend to break OS permissions within one account; instead, it defines two clear tiers:
+
+- **Tier 1 — Runtime Confinement (Harness-enforced)**: protects a frozen Agent from itself (prompt injection, tool calls, symlink escapes, subagents), from its own hooks and scheduled tasks, from RSI toolkits, and from non-human local `api-token` callers. Every write path into `agent_state/` is gated, every Session is forced into an active [PRFC-0009](./PRFC-0009-sandbox.md) sandbox, and every model context open verifies the Freeze Seal fail-closed.
+- **Tier 2 — Operator Separation (OS and deployment-enforced)**: separates hostile human operators who share a host (for example, preventing a local user from editing `evolution_freeze.json` or running `unfreeze`). Enterprises that need Tier 2 run the PenguinHarness server under a dedicated service account, keep separate data roots per environment (staging vs. production), and optionally bind-mount `agent_state/` and `evolution_freeze.json` read-only from an immutable release artifact signed by CI/KMS.
+
+### What freezes and what stays writable
+
+Freezing an Agent must lock everything that defines its **identity, instructions, memory, capabilities, and automation** without breaking ordinary task execution, observability, or workbench data persistence:
+
+```text
+<root>/projects/<projectId>/agents/<agentId>/
+├── agent_state/                     [FROZEN — sealed & write-denied]
+│   ├── system_config.yaml           (prompt template, tools, MCP, model/compaction config)
+│   ├── AGENTS.md                    (instructions & evolved policy)
+│   ├── .vault.toml                  (digest-sealed; contents never logged or exposed)
+│   ├── skills/**                    (installed & learned skills)
+│   ├── tools/**                     (tool definitions)
+│   ├── memory/**                    (user & workspace indexes, topics, topic scripts)
+│   ├── hooks/**                     (installed hook packages)
+│   ├── schedule/**                  (scheduled task definitions)
+│   └── workbenches/**               (attached workbench bundles)
+├── evolution_freeze.json            [SEAL — write-denied to Agent/tools; human-admin managed]
+├── evolution_freeze_audit.jsonl     [APPEND-ONLY AUDIT — write-denied to Agent/tools]
+├── traces/                          [WRITABLE — session audit traces]
+├── scratchpad/                      [WRITABLE — per-session scratch & handoff files]
+├── app/                             [WRITABLE — workbench operational data & cache]
+├── workspaces/                      [WRITABLE — subject to PRFC-0009 sandbox preset]
+└── snapshots/                       [WRITABLE — operator snapshots]
+```
+
+Because PenguinHarness already places workbench operational data (`app/data/<workbenchId>`, `app/cache/<workbenchId>`) beside `agent_state/` rather than inside it, freezing `agent_state/` preserves normal workbench state while preventing workbench code or Agent prompts from drifting.
+
+### Enterprise lifecycle: Train, Freeze, Serve, Re-release
+
+Evolution Freeze turns production governance into a clear four-step workflow:
+
+1. **Evolve and validate in staging**: run RSI toolkits, prompt edits, memory curation, and benchmark gates against a mutable Agent (or cloned staging Agent) until acceptance passes.
+2. **Freeze**: a signed-in human administrator freezes the Agent with a reason and optional snapshot/Git reference. The harness verifies there are no symlinks inside `agent_state/`, computes the canonical SHA-256 manifest, writes `evolution_freeze.json` atomically, records a `freeze` entry in `evolution_freeze_audit.jsonl`, and switches the Agent into **Frozen** state.
+3. **Serve under confinement**: every Session opening a model context verifies the Freeze Seal before reading `agent_state/`. Sessions refuse unconfined (`danger-full-access`) execution, suppress memory-write prompts, disable automatic worktree memory merges, guard file tools against direct and symlinked writes into frozen paths, and reject server API mutations to `agent_state/` with `423 Locked`.
+4. **Controlled update**: operators do not edit a frozen Agent in place. Either they evolve a cloned staging Agent and promote a newly sealed release, or an administrator explicitly executes `unfreeze` (requiring human sign-in and a mandatory audit reason), applies the audited change, and re-freezes with a new seal.
+
+## Reference-level explanation
+[reference-level-explanation]: #reference-level-explanation
+
+### State machine
+
+Each Agent carries a single freeze state determined by the presence and validity of `<agentDir>/evolution_freeze.json` (plus any host-level policy requiring the Agent to be frozen):
+
+- **`Mutable`**: no freeze seal exists and host policy does not require freeze. All existing PenguinHarness behaviors remain unchanged.
+- **`Frozen (Verified)`**: a valid freeze seal exists and its canonical manifest matches `agent_state/` byte-for-byte. Runtime sessions may execute under frozen confinement; all Agent State mutations are denied.
+- **`Frozen (Compromised / Unverified)`**: a seal is malformed, fails signature verification, drifts from `agent_state/`, or is missing when host/deployment policy declares the Agent frozen. The harness **fails closed**: no model context opens, no scheduled task or hook executes, and an audit entry records the exact violation.
+
+### Canonical Freeze Seal format
+
+The freeze seal lives outside `agent_state/` at `<agentDir>/evolution_freeze.json` so sealing does not mutate the directory it hashes. It is written atomically via temp-file + `fsync` + `rename` with mode `0644` (or `0600` when configured for strict single-user deployments).
+
+A v1 seal records:
+
+- `schema_version`: `1`
+- `project_id`, `agent_id`: bound identity so a seal copied from another Agent fails verification
+- `frozen_at`: ISO-8601 UTC timestamp
+- `frozen_by`: authenticated human actor identifier (never `"agent"` or `"api-token"`)
+- `reason`: non-empty human-supplied change-control reason (for example, a release ticket or audit ID)
+- `source_snapshot_ref`: optional snapshot ID or `agent_state.git` commit SHA
+- `policy`:
+  - `memory_mode`: `"read_only"` (default — inject existing `MEMORY.md` indexes read-only, suppress write instructions) or `"disabled"` (omit memory from context entirely)
+  - `hooks_policy`: `"disabled"` (default — no installed hooks run while frozen) or `"read_only_verified"` (only sealed hooks may run, confined with post-hook seal verification)
+  - `require_sandbox`: `true` (mandatory in v1; frozen Agents refuse unconfined Sessions)
+  - `allow_vault_updates`: `false` (default — `.vault.toml` is sealed; setting `true` excludes `.vault.toml` from the manifest so credential rotation does not require unfreezing while still keeping `.vault.toml` write-denied to the Agent)
+- `hash_algorithm`: `"sha256"`
+- `surface_root_digest`: SHA-256 hex digest over the canonical newline-delimited serialization of sorted entries (`<posix_rel_path>\0<entry_kind>\0<size>\0<sha256>\n`)
+- `entries`: sorted array of `{ path, sha256, size }` for every regular file under `agent_state/`
+- `signature`: optional detached enterprise signature envelope (`{ key_id, algorithm, value }`) over the canonical payload excluding `signature`, allowing CI/KMS attestation
+
+#### Canonicalization and symlink rules
+
+- Relative paths are normalized to POSIX `/` separators and sorted lexicographically by UTF-8 code point order so seals are identical across Linux, macOS, and Windows.
+- Symbolic links anywhere inside `agent_state/` are **rejected at freeze time and treated as tampering at verify time**. Allowing a symlink inside a frozen tree would let an external writable file silently change Agent behavior without altering the link itself.
+- Empty directories are excluded from `entries`; only regular files determine the canonical digest.
+- `.vault.toml` is hashed by bytes when included in the manifest, and **neither the seal nor any error message or audit log may ever include file contents or secret values**.
+
+### Verification timing and distinct failure modes
+
+Following [PRFC-0023](./PRFC-0023-harness-meta.md), every freeze failure is a distinct, typed, fail-closed error rather than a silent fallback to mutable mode:
+
+| Error | Trigger | Required Behavior |
+| --- | --- | --- |
+| `EvolutionFreezeMissingSealError` | Policy marks the Agent frozen (or caller requires verified freeze), but `evolution_freeze.json` is absent or unreadable. | Refuse context open; record `verify_failed` audit event. |
+| `EvolutionFreezeInvalidSealError` | `evolution_freeze.json` has invalid JSON, unsupported `schema_version`, mismatched `project_id`/`agent_id`, broken `surface_root_digest`, or invalid detached signature. | Refuse context open; never treat as unfrozen. |
+| `EvolutionFreezeTamperedError` | One or more files under `agent_state/` were added, removed, modified, or replaced with a symlink relative to the sealed manifest. | Refuse context open; report exact relative paths (`added`, `removed`, `modified`, `symlinks`) without leaking file content. |
+| `EvolutionFreezeUnconfinedSessionError` | Caller attempts to start or resume a Session on a frozen Agent with `danger-full-access`, sandbox disabled, or no enforceable OS sandbox backend. | Refuse Session start; never silently downgrade to unconfined execution. |
+| `EvolutionFreezeWriteDeniedError` | A file tool, hook, RSI toolkit, or Agent-scoped operation attempts to create, edit, or delete a path resolving into `agent_state/`, `evolution_freeze.json`, or `evolution_freeze_audit.jsonl`. | Refuse before any filesystem I/O; record denied write path in audit log. |
+
+Verification runs at **four lifecycle checkpoints**:
+
+1. **Before every model context open**: Session creation, post-compaction context rotation, and closed-context resume — before reading `system_config.yaml`, `AGENTS.md`, skills, memory, hooks, or schedules.
+2. **Before executing any scheduled task** targeting the Agent.
+3. **Before and after executing any hook package** when `hooks_policy` is `"read_only_verified"` (catching any side-channel mutation before the next turn).
+4. **On demand via CLI/API** (`verify`) for continuous compliance checks and fleet health probes.
+
+### Four-layer enforcement contract
+
+#### Layer 1: Control plane and privilege isolation
+
+- **Freeze and unfreeze transitions** are human-administrator operations. On the HTTP server, they require an authenticated human session with admin authority and reject the local `api-token` with **`403` `human_required`** (matching the existing boundary used for network exposure and plugin settings).
+- **Agent State mutation routes** — editing `AGENTS.md` or `system_config.yaml`, installing/removing skills, editing memory topics or `MEMORY.md`, installing/editing hooks, creating/editing/deleting schedules, attaching/removing workbenches, or importing state into the Agent — check the freeze state first and reject writes with **`423 Locked`** and machine-readable code `evolution_frozen`.
+- **Unfreeze auditing**: unfreezing removes `evolution_freeze.json` only after writing an `unfreeze` record (timestamp, human actor, mandatory reason, previous `surface_root_digest`) to `evolution_freeze_audit.jsonl`.
+
+#### Layer 2: Context-open read-only shaping
+
+When a verified frozen Agent opens a model context:
+
+- **Worktree memory auto-merge is skipped**: opening a Session in a Git worktree must not write merged memory entries back into `agent_state/memory/` while frozen.
+- **Memory prompt shaping**: if `memory_mode` is `"read_only"`, existing `MEMORY.md` indexes remain readable in context, while instructions directing the model to create, update, or reorganize memory files and topic scripts are suppressed and replaced with a concise read-only notice. If `memory_mode` is `"disabled"`, memory blocks are omitted completely.
+- **Schedule and skill rosters** remain inspectable as read-only metadata so the Agent knows its approved capabilities without attempting to edit them.
+
+#### Layer 3: Core pre-IO runtime guards (File tools, Hooks, Subagents, RSI toolkits)
+
+- **File-tool `FsPort` guard**: the Session's `ToolFs` is wrapped in a fail-closed freeze guard that intercepts every write operation (`mkdir`, `writeFileAtomic`). Before delegating to the underlying port, it resolves both the lexical normalized path and the real target along any existing ancestor and leaf symlink chain. If the target or any intermediate symlink resolves inside `agent_state/`, `evolution_freeze.json`, or `evolution_freeze_audit.jsonl`, the guard throws `EvolutionFreezeWriteDeniedError` before touching the disk.
+- **Subagent inheritance**: child Sessions spawned via `run_subagent` from a frozen parent Agent inherit frozen confinement; a subagent cannot downgrade to mutable or unconfined mode, and spawning a different mutable Agent from a frozen Agent is disallowed unless explicitly permitted by host policy.
+- **Hook execution**: under the default `hooks_policy: "disabled"`, no hook scripts from `agent_state/hooks/` execute while frozen. Under `"read_only_verified"`, hooks run under the same frozen sandbox policy and trigger a post-hook seal verification before returning control to the Session.
+- **RSI toolkit gate ([PRFC-0019](./PRFC-0019-rsi-toolkits.md))**: optimization toolkits inspect freeze status at job start and before committing any artifact; targeting a frozen Agent fails immediately with `EvolutionFreezeWriteDeniedError`, directing operators to optimize a staging clone instead.
+
+#### Layer 4: Mandatory OS sandbox confinement ([PRFC-0009](./PRFC-0009-sandbox.md))
+
+Core pre-IO guards protect `write_file` and `edit_file`, but `exec_command` and stdio MCP servers run arbitrary subprocesses that bypass JavaScript ports. Therefore, **Layer 4 is mandatory for frozen Agents**:
+
+- Opening or resuming a Session on a frozen Agent requires an active OS sandbox backend whose effective policy is `workspace-write` or `read-only` (never `danger-full-access`). If the sandbox switch is off or no OS backend is available on the host, Session creation fails closed with `EvolutionFreezeUnconfinedSessionError`.
+- The sandbox policy explicitly keeps `<agentDir>/agent_state`, `<agentDir>/evolution_freeze.json`, `<agentDir>/evolution_freeze_audit.jsonl`, and data-root credential/control paths (`<root>/web.db`, `<root>/api-token`, `<projectDir>/.project_config.toml`) non-writable (and credential paths masked/unreadable where the backend supports path masking), while permitting writes to `scratchpad/`, `traces/`, `app/`, and the task Workspace.
+- Command-policy defaults for frozen Agents do not permit privilege escalation or sandbox opt-out flags.
+
+### Audit log format
+
+`<agentDir>/evolution_freeze_audit.jsonl` is an append-only JSON Lines log outside `agent_state/`. Each line records:
+
+- `timestamp`: ISO-8601 UTC timestamp
+- `event`: `"freeze"` | `"unfreeze"` | `"verify_ok"` | `"verify_failed"` | `"write_denied"` | `"unconfined_refused"`
+- `project_id`, `agent_id`
+- `actor`: human subject ID on control-plane actions, or `"runtime"` on automated checks
+- `surface_root_digest`: sealed digest (when available)
+- `detail`: structured summary (reason on freeze/unfreeze, drifted relative paths on `verify_failed`, denied path and tool name on `write_denied` — never file contents or secrets)
+
+## Invariants
+[invariants]: #invariants
+
+### Fail-closed seal verification
+
+> Every model context open on a frozen Agent verifies the canonical Freeze Seal before loading the Frozen State Surface, and any missing, malformed, or drifted seal refuses execution rather than falling back to mutable mode.
+
+Because an Agent reloads its state directory on every Session start, compaction rotation, and closed-context resume, checking only at server boot would miss mid-run or between-Session tampering. Failing closed with distinct named errors guarantees that corruption or unauthorized modification can never silently convert a locked production Agent back into a mutable one.
+
+### No self-unfreeze or token-driven unfreeze
+
+> Neither a running Agent, its subagents, its hooks, its RSI toolkits, nor a local API token can unfreeze an Agent or alter its Freeze Seal.
+
+Allowing a local API token or any runtime tool to lift or re-seal an Evolution Freeze would reduce the lock to a polite hint that prompt injection could undo in one call. Requiring an authenticated human administrator (`403 human_required` otherwise) anchors freeze transitions outside the Agent's privilege domain, and Tier 2 OS isolation strengthens that same boundary against local OS users.
+
+### No unconfined fallback under freeze
+
+> A frozen Agent never runs an unconfined Session or starts without an active [PRFC-0009](./PRFC-0009-sandbox.md) OS sandbox backend.
+
+File-tool guards alone cannot stop a shell subprocess or a stdio MCP server from writing directly to the Frozen State Surface or the Freeze Seal. Refusing to start a Session when confinement is unavailable preserves the boundary honestly instead of offering false compliance assurance on unconfined hosts.
+
+### Writable ephemera separation
+
+> Freezing an Agent locks the Frozen State Surface and its Freeze Seal while leaving Writable Runtime Ephemera and sandbox-permitted task Workspaces writable.
+
+Production Agents still must execute tasks, write audit traces, use compaction scratchpads, and store workbench operational data. Keeping the freeze boundary strictly aligned with the Frozen State Surface prevents operational breakage and eliminates the temptation for operators to disable freeze just to keep workbenches or traces functioning.
+
+## Drawbacks
+[drawbacks]: #drawbacks
+
+- **Context-open hashing latency**: verifying every file under `agent_state/` via SHA-256 on each model context open adds filesystem I/O. For typical Agent states (tens to hundreds of small Markdown, YAML, and script files), this takes a few milliseconds, but Agents carrying large binary assets inside `agent_state/skills/` or `agent_state/workbenches/` will pay proportional read time unless large disposable artifacts stay in `app/cache/`.
+- **Stricter host prerequisites**: because frozen Agents refuse unconfined execution, enterprises deploying on hosts without a functioning [PRFC-0009](./PRFC-0009-sandbox.md) sandbox backend cannot run frozen Agents until confinement is enabled.
+- **Credential rotation friction under strict vault sealing**: sealing `.vault.toml` by default means rotating an Agent-level API key requires either unfreezing/re-freezing or opting into `allow_vault_updates: true` in the freeze policy.
+- **Operational discipline for continuous improvement**: teams accustomed to live memory accumulation must shift to an offline cycle (collect traces -> evolve in staging -> evaluate -> re-freeze and promote).
+
+## Rationale and alternatives
+[rationale-and-alternatives]: #rationale-and-alternatives
+
+### Seal outside `agent_state/` rather than inside `system_config.yaml`
+
+Storing a `frozen: true` flag inside `agent_state/system_config.yaml` creates a circular hash dependency (hashing the directory that contains its own seal) and lets an out-of-band writer who edits `system_config.yaml` simply flip `frozen: false` at the same time. Placing `evolution_freeze.json` beside `agent_state/` keeps the canonical directory manifest completely self-contained and lets Tier 2 deployments mount or chown the seal independently.
+
+### Full manifest verification vs. OS read-only permissions alone (`chmod a-w`)
+
+Using `chmod -R a-w` on `agent_state/` without a Freeze Seal fails under Tier 1 when the server and tools run under the same OS UID (the owner can still `chmod u+w`), provides no cross-platform consistency on Windows, and leaves no cryptographic proof of *which* approved snapshot is running. Combining OS sandbox confinement with a canonical SHA-256 Freeze Seal works uniformly across Linux, macOS, and Windows and gives compliance teams a single verifiable `surface_root_digest`.
+
+### Disabling Memory entirely vs. read-only Memory mode
+
+Many enterprise Agents rely on curated institutional knowledge accumulated in `MEMORY.md` during pre-deployment training. Offering `memory_mode: "read_only"` as the default preserves that trained knowledge while blocking post-deployment poisoning, and offering `"disabled"` satisfies strict stateless compliance profiles.
+
+### Rejecting symlinks inside `agent_state/` vs. hashing symlink targets
+
+Following symlinks during sealing would bind the digest to external files whose paths could change or be modified through other directories outside `agent_state/`. Rejecting symlinks inside a frozen `agent_state/` keeps the sealed boundary self-contained and eliminates an entire class of TOCTOU and path-aliasing attacks.
+
+## Prior art
+[prior-art]: #prior-art
+
+- **Container image digests and read-only root filesystems (`--read-only` + `tmpfs`/volume mounts)**: production workloads separate an immutable digest-pinned image from explicitly mounted writable runtime paths, rather than trying to blacklist individual mutations inside a mutable root.
+- **Linux dm-verity and OCI/cosign attestation**: verify cryptographic integrity of immutable trees before execution and fail closed on block or manifest mismatch, with optional detached KMS/HSM signatures.
+- **PenguinHarness [PRFC-0009](./PRFC-0009-sandbox.md) and [PRFC-0023](./PRFC-0023-harness-meta.md)**: supply the OS confinement primitive (`workspace-write` keeping `agent_state/` read-only, `fs-worker` porting file tools into the sandbox) and the repo's convention of distinct fail-closed named errors for missing vs. malformed metadata.
+
+## Unresolved questions
+[unresolved-questions]: #unresolved-questions
+
+- **Two-person approval ("four-eyes" unfreeze)**: should enterprise deployments configure an optional approval hook requiring a second signed-in administrator to countersign an `unfreeze` transition, or leave multi-party approval to external deployment pipelines?
+- **Project-level command policy and model routing freeze**: `projectDir/.project_config.toml` holds `command_policy` and model endpoints shared across Agents in a Project. Should a future seal schema version optionally pin a digest of the Agent's referenced model entry and `command_policy` snapshot, or keep Project-level governance as a separate lock?
+- **Read-only hook allowlist UX**: when an enterprise wants an observability or DLP `pre_tool_use` hook to remain active under `hooks_policy: "read_only_verified"`, what manifest declaration should distinguish read-only compliance hooks from self-evolving reflection hooks?
+
+## Future possibilities
+[future-possibilities]: #future-possibilities
+
+- **Detached KMS / Sigstore verification**: verifying `evolution_freeze.json` signatures against an enterprise public key pinned via environment or host policy so even a compromised server UID cannot forge a re-seal.
+- **Fleet compliance dashboard and drift alerts**: surfacing each Agent's freeze state, `surface_root_digest`, and recent `write_denied` / `verify_failed` audit events in the Web App and CLI status output.
+- **Automated promote-from-staging pipeline**: a first-class CLI/server workflow that runs a benchmark gate on a staging Agent, cuts a snapshot in `agent_state.git`, atomically promotes the verified tree to a production Agent, and seals it in one auditable step.
+
+## Changes
+
+### v1.0.0
+
+Initial RFC defining PenguinHarness's seven post-deployment security and self-modification surfaces, the Frozen State Surface vs. Writable Runtime Ephemera boundary, the canonical `evolution_freeze.json` Freeze Seal and audit log, the four-layer fail-closed enforcement contract, and the Tier 1 vs. Tier 2 trust model.
