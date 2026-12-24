@@ -21,7 +21,7 @@ import {
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
+import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter;
@@ -47,14 +47,37 @@ const scrollTo = (top: number) =>
     page().dispatchEvent(new Event("scroll"));
   });
 
+/**
+ * The rows landed on, in order. Each is lit as it is landed on, and the light goes out after a
+ * moment of real time: on a busy machine before a test has looked. So a lighting is written down
+ * when it happens.
+ */
+const landed: string[] = [];
+const lightings = new MutationObserver((changes) => {
+  for (const { target, oldValue } of changes) {
+    if (oldValue === null) landed.push((target as HTMLElement).dataset.settingsAnchor!);
+  }
+});
+
 describe("back and forward in Settings", () => {
   beforeAll(() => setActiveStrings(en));
-  beforeEach(stubMatchMedia);
+  beforeEach(() => {
+    stubMatchMedia();
+    landed.length = 0;
+    lightings.observe(document, {
+      subtree: true,
+      attributeFilter: ["data-highlight"],
+      attributeOldValue: true,
+    });
+  });
   afterAll(() => {
     setActiveStrings(zh);
     vi.unstubAllGlobals();
   });
-  afterEach(unmountAll);
+  afterEach(async () => {
+    lightings.disconnect();
+    await unmountAll();
+  });
 
   it("returns to where each page was left, and opens one anew at its top", async () => {
     await open("/settings/general");
@@ -72,12 +95,13 @@ describe("back and forward in Settings", () => {
 
   it("does not land on the row again on coming back to a page opened on one", async () => {
     await open("/settings/general#language");
-    expect(document.querySelector("[data-highlight]")).not.toBeNull();
+    await waitFor(() => landed.length > 0);
+    expect(landed).toEqual(["language"]);
     await scrollTo(300);
     await go("/settings/notifications");
     await go(-1);
     expect(page().scrollTop).toBe(300);
-    expect(document.querySelector("[data-highlight]")).toBeNull();
+    expect(landed).toEqual(["language"]);
   });
 
   it("lands on a row named by an address edited in the tab", async () => {
@@ -92,8 +116,8 @@ describe("back and forward in Settings", () => {
       window.history.pushState(null, "", "/settings/general#language");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    await settle();
-    expect(document.querySelector("[data-highlight]")).not.toBeNull();
+    await waitFor(() => landed.length > 0);
+    expect(landed).toEqual(["language"]);
     router.dispose();
     window.history.replaceState(null, "", "/");
   });

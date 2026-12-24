@@ -6,9 +6,13 @@
  *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
  *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
+ * - The directory of a tool whose page is built anew takes up its search and its rows, for the same
+ *   person alone; what is gone meanwhile leaves with the answer.
  * - A directory kept off screen and shown again keeps what it showed while it reads anew: without a
  *   word when the answer is quick, with "Loading…" under it when it takes its time.
  * - A row whose terminals or pages were closed since it was read still opens, and says so.
+ * - A read nobody asked for that fails on its way leaves the rows, with a word and Retry under them;
+ *   one the server refuses takes them. Retry that fails says why and leaves them too.
  * - Terminal and Browser with nothing open have the button that opens one: beside the last
  *   conversation, or a new chat when there is none.
  */
@@ -20,6 +24,7 @@ import {
   NothingOpen,
   SessionWorkbenchPage,
 } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { ApiError } from "../src/api/client";
 import { HttpStatusError } from "../src/lib/terminal-http";
 import { en } from "../src/lib/strings-en";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -51,6 +56,7 @@ const fixture = vi.hoisted(() => {
     lastActiveAt: "2026-11-23T09:00:00Z",
   };
   return {
+    reader: "ida",
     agent,
     agents: [agent],
     machines,
@@ -69,6 +75,10 @@ vi.mock("@prismshadow/penguin-ui", async (original) => ({
 }));
 vi.mock("../src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
+}));
+vi.mock("../src/state/auth", async (original) => ({
+  ...(await original<typeof import("../src/state/auth")>()),
+  useAuth: () => ({ user: { userId: fixture.reader } }),
 }));
 vi.mock("../src/lib/machine-agent-lists", async (original) => ({
   ...(await original<typeof import("../src/lib/machine-agent-lists")>()),
@@ -94,6 +104,7 @@ afterEach(async () => {
   await unmountAll();
   vi.useRealTimers();
   vi.resetAllMocks();
+  fixture.reader = "ida";
   setActiveStrings(zh);
 });
 
@@ -368,4 +379,83 @@ it.each([
   await click(row());
   await waitFor(() => fixture.told.mock.calls.length > 0);
   expect(fixture.told).toHaveBeenCalledWith(words);
+});
+
+it("takes up the search and the rows of the page that was left", async () => {
+  setActiveStrings(en);
+  const chat = (title: string) => ({ ...fixture.row, sessionId: title, title });
+  let there = ["Boat one", "Boat two", "Harbour"].map(chat);
+  let answer = Promise.resolve();
+  fixture.list.mockImplementation(async (_project, _agent, { search = "" }, machine) => {
+    await answer;
+    const sessions = there.filter(({ title }) => title.toLowerCase().includes(search));
+    return { sessions: machine === null ? sessions : [] };
+  });
+  await directory("workspace");
+  const text = () => document.body.textContent ?? "";
+  await waitFor(() => text().includes("Harbour"));
+  await type(field(en.dock.searchSessions), "boat");
+  await waitForMotion(() => text().includes("Boat two") && !text().includes("Harbour"));
+
+  await unmountAll();
+  there = [chat("Boat one")];
+  const late = Promise.withResolvers<void>();
+  answer = late.promise;
+  await directory("workspace");
+  expect(field(en.dock.searchSessions).value).toBe("boat");
+  expect(text()).toContain("Boat one");
+  expect(text()).toContain("Boat two");
+  await waitFor(() => fixture.list.mock.calls.length > 0);
+  expect(text()).not.toContain("Loading");
+  await run(() => late.resolve());
+  await waitForMotion(() => !text().includes("Boat two"));
+  expect(text()).toContain("Boat one");
+
+  await unmountAll();
+  answer = Promise.withResolvers<void>().promise;
+  fixture.reader = "bo";
+  await directory("workspace");
+  expect(field(en.dock.searchSessions).value).toBe("");
+  expect(text()).not.toContain("Boat");
+});
+
+it("keeps the rows of the page that was left when reading them again fails", async () => {
+  setActiveStrings(en);
+  fixture.reader = "cleo";
+  const chat = (title: string) => ({ ...fixture.row, sessionId: title, title });
+  let fails: Error | null = null;
+  let there = ["Boat one", "Boat two"].map(chat);
+  fixture.list.mockImplementation(async (_project, _agent, _query, machine) => {
+    if (fails) throw fails;
+    return { sessions: machine === null ? there : [] };
+  });
+  const text = () => document.body.textContent ?? "";
+  const failed = en.common.refreshFailed;
+  await directory("workspace");
+  await waitFor(() => text().includes("Boat two"));
+
+  await unmountAll();
+  fails = new ApiError(500, "internal", "The server hit an internal error");
+  await directory("workspace");
+  await waitForMotion(() => text().includes(failed));
+  expect(text()).toMatch(/Boat one.*Boat two/s);
+  expect(text()).not.toContain("internal error");
+
+  await click(button("Retry"));
+  await waitForMotion(() => text().includes("internal error"));
+  expect(text()).toMatch(/Boat one.*Boat two/s);
+  expect(text()).not.toContain(failed);
+
+  fails = null;
+  there = [chat("Boat one")];
+  await click(button("Retry"));
+  await waitForMotion(() => !text().includes("Boat two"));
+  expect(text()).toContain("Boat one");
+  expect(text()).not.toContain("internal error");
+
+  await unmountAll();
+  fails = new ApiError(403, "forbidden", "Not permitted");
+  await directory("workspace");
+  await waitForMotion(() => text().includes("Not permitted"));
+  await waitForMotion(() => !text().includes("Boat"));
 });

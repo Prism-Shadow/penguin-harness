@@ -14,9 +14,11 @@
  *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
  *   does not says so under it, and nothing is sent until it does); it sends only the fields
  *   that changed. Reset puts the stored values back. A rejected field renders under that field,
- *   which takes the focus (a list's, the line the server names); a save that fails keeps the
- *   draft. Where the group holds others, each has a Save and a Reset of
- *   its own at the foot of its card, there while something typed in that card is unsaved.
+ *   which takes the focus; of a list, at the line the server names. A save that fails keeps the
+ *   draft. After a save or a reset, whose buttons go away, the focus is where the entry was edited
+ *   last, or on the field's name when that line is gone. Where the group holds others, each has a
+ *   Save and a Reset of its own at the foot of its card, there while something typed in that card
+ *   is unsaved.
  *   Such a card stays when the group's `switch` goes off, until it is saved or reset.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
  *   finished install), a clean card follows the new values and a dirty one keeps its draft
@@ -29,7 +31,16 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as the footer of what they save.
  */
-import { useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -63,7 +74,7 @@ import {
 import { ConfigField } from "./plugin-config-field";
 import { listLinesOf } from "./plugin-config-list-editor";
 import { ConfigNotices } from "./plugin-config-heading";
-import { PluginGroupPage } from "./plugin-group-page";
+import { PluginGroupPage, type PluginGroupPageProps } from "./plugin-group-page";
 import { SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 
 /** A card's draft: each member entry's typed fields, and the secrets the next Save clears. */
@@ -155,6 +166,56 @@ function withSaved(draft: CardDraft, saved: readonly PluginConfigEntry[]): CardD
   };
 }
 
+/** The line of a list that an edit changed: -1 when it took one away, undefined for no list. */
+function editedLine(before: unknown, after: unknown): number | undefined {
+  // A table: its rows are no lines to go back to.
+  if (!Array.isArray(after)) return typeof after === "object" && after !== null ? -1 : undefined;
+  const lines = listLinesOf(before);
+  if (after.length < lines.length) return -1;
+  return after.findIndex((line, i) => line !== lines[i]);
+}
+
+/** The line a refusal is about, -1 when it names none. An older server's message ends with it. */
+function refusedLine(lines: readonly string[], e: ApiError): number {
+  const value = e.details?.value;
+  return lines.findIndex((line) => {
+    const text = line.trim();
+    return text !== "" && (value !== undefined ? text === value : e.message.endsWith(text));
+  });
+}
+
+/** What a page that lays a group out by itself is given: the group's page, and a write of its own. */
+export interface GroupLayout extends PluginGroupPageProps {
+  /**
+   * Stores `values` of the group at once, as a switch does, and puts them in the draft too, so a
+   * form beside the control isn't left behind. Resolves with whether they were stored. `named` is
+   * what was chosen, for a question about it; `onWrite` is called once it is being stored.
+   */
+  apply: (
+    values: Record<string, unknown>,
+    on?: { named?: string; onWrite?: () => void },
+  ) => Promise<boolean>;
+}
+
+/**
+ * Asked with every change before a card stores it, a switch, a Save or a page's own control alike:
+ * false leaves it unstored. A page whose settings hold something back gives it to the cards inside.
+ */
+export type AskBeforeSave = (change: {
+  entry: PluginConfigEntry;
+  values: Record<string, unknown>;
+  named?: string | undefined;
+  /** Where it is stored: null for this server. */
+  machine: string | null;
+  /** The entry as the server has it now; null when it doesn't say. */
+  read: () => Promise<PluginConfigEntry | null>;
+}) => Promise<boolean>;
+export const SaveGuard = createContext<AskBeforeSave | null>(null);
+
+/** So long the server has to say what it holds, and so long until the wait is shown. */
+const READ_MS = 5000;
+const SHOWN_MS = 300;
+
 export interface PluginCardProps {
   /** The card's own entry, then the entries drawn inside it. */
   members: readonly PluginConfigEntry[];
@@ -162,7 +223,8 @@ export interface PluginCardProps {
   machine: string | null;
   /** What on the page is mid-write (a card's save, a switch, an action); everything waits for it. */
   busy: string | null;
-  setBusy: (busy: string | null) => void;
+  /** Shared with the page: whoever marked it clears only its own mark. */
+  setBusy: Dispatch<SetStateAction<string | null>>;
   locale: Locale;
   /** One entry's stored state changed: the page takes it as the new truth. */
   onStored: (entry: PluginConfigEntry) => void;
@@ -172,8 +234,8 @@ export interface PluginCardProps {
   onAction: (entry: PluginConfigEntry, action: string) => void;
   /** An entry's `switch` was turned on (and stored). */
   onSwitchedOn: (entry: PluginConfigEntry) => void;
-  /** Kept for callers: every group is laid out as the route's sections now. */
-  layout?: "page";
+  /** Lays the group out in place of its page (plugin-group-page.tsx). */
+  layout?: ((group: GroupLayout) => ReactNode) | undefined;
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
   /** On a page: whether its options have a heading (plugin-group-page.tsx). */
@@ -181,6 +243,7 @@ export interface PluginCardProps {
 }
 
 export function PluginCard({
+  layout,
   titled = false,
   headed = true,
   members,
@@ -205,24 +268,43 @@ export function PluginCard({
   );
   /** Fields the server refused at the last save, by `<plugin>\0<field>` (a table's cells by `.row.column`). */
   const [refused, setRefused] = useState<Record<string, string>>({});
-  /** Where the focus goes once the controls are live again after a refusal. */
-  const refusedAt = useRef<{ anchor: string; line: number } | null>(null);
+  /** Which line of a refused list the server named, by the list's key. */
+  const [refusedLines, setRefusedLines] = useState<Record<string, number>>({});
+  /** Each entry's field that was edited last; `line` is a list's, -1 when that line is gone. */
+  const edited = useRef<Record<string, { name: string; line?: number }>>({});
+  /** Where the focus goes once the controls are live again after a save or a reset. */
+  const focusAt = useRef<{ entry: string; name: string; line?: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const at = refusedAt.current;
-    if (busy !== null || at === null) return;
-    refusedAt.current = null;
-    // Save let the focus go as it was held; focus that is somewhere else by now stays there.
+    const at = focusAt.current;
+    const page = root.current;
+    if (busy !== null || at === null || page === null) return;
+    focusAt.current = null;
+    // Save let the focus go as it was held or hidden; focus that is somewhere else by now stays there.
     const active = document.activeElement;
-    if (active !== null && active !== document.body && !root.current!.contains(active)) return;
-    const row = root.current!.querySelector(`[data-settings-anchor="${CSS.escape(at.anchor)}"]`);
+    if (active !== null && active !== document.body && !page.contains(active)) return;
+    const row = page.querySelector(
+      `[data-settings-anchor="${CSS.escape(fieldAnchor(at.entry, at.name))}"]`,
+    );
     const controls = (row?.closest("[data-plugin-field]") ?? row)?.querySelectorAll<HTMLElement>(
       'input:not([type="hidden"], [aria-hidden="true"]), textarea, [role="combobox"]',
     );
-    (controls?.[at.line] ?? controls?.[0])?.focus();
+    const name = row?.querySelector<HTMLElement>("[data-plugin-field-name]");
+    (at.line === undefined ? controls?.[0] : (controls?.[at.line] ?? name))?.focus();
   });
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
+
+  const guard = useContext(SaveGuard);
+  /** From the question about a change to the server's answer, nothing else is stored. */
+  const storing = useRef(false);
+  /** How many writes have begun: a reading that one overtook no longer speaks for the card. */
+  const writes = useRef(0);
+  const beginWrite = (key: string) => {
+    writes.current += 1;
+    setBusy(key);
+  };
+  const free = (key: string) => setBusy((now) => (now === key ? null : now));
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save, by entry; after the first press, as the boxes change. Reset clears it.
@@ -245,12 +327,22 @@ export function PluginCard({
     return view;
   };
 
+  /** Someone edited the field: the focus returns to it once Reset and Save are gone. */
+  const noteEdit = (entry: string, name: string, line?: number) => {
+    edited.current[entry] = { name, ...(line !== undefined ? { line } : {}) };
+  };
+
   const patch = (entry: string, name: string, value: unknown) => {
     form.setDraft((prev) => ({
       ...prev,
       drafts: { ...prev.drafts, [entry]: { ...(prev.drafts[entry] ?? {}), [name]: value } },
     }));
     setRefused((prev) => {
+      const next = { ...prev };
+      delete next[keyOf(entry, name)];
+      return next;
+    });
+    setRefusedLines((prev) => {
       const next = { ...prev };
       delete next[keyOf(entry, name)];
       return next;
@@ -263,32 +355,100 @@ export function PluginCard({
       clearing: on ? [...new Set([...prev.clearing, key])] : prev.clearing.filter((k) => k !== key),
     }));
 
-  /** A switch: its own value, to its own entry, now. */
-  const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
-    if (busy !== null) return;
-    const key = keyOf(entry.name, name);
-    setFlipping((prev) => ({ ...prev, [key]: next }));
-    setBusy(key);
+  /** Reads the entry again and shows it, for what another window or a lost answer changed. */
+  const readAgain = async (entry: PluginConfigEntry): Promise<PluginConfigEntry | null> => {
+    const begun = writes.current;
+    const overtaken = () => writes.current !== begun;
+    const mark = keyOf(entry.name, "read");
+    const shown = window.setTimeout(() => setBusy((now) => now ?? mark), SHOWN_MS);
+    let late = 0;
     try {
-      const res = await api.adminPutPluginConfig(
-        { name: entry.name, values: { [name]: next } },
-        machine,
-      );
+      const res = await Promise.race([
+        api.adminGetPluginConfig(machine),
+        new Promise<null>((done) => (late = window.setTimeout(() => done(null), READ_MS))),
+      ]);
+      const now = res?.plugins.find((e) => e.name === entry.name) ?? null;
+      if (now !== null && !overtaken() && !sameValue(now.values, entry.values)) {
+        onStored(now);
+        dispatchPluginConfigSaved({ group: entry.name, card: card.name });
+      }
+      return now;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(shown);
+      clearTimeout(late);
+      free(mark);
+    }
+  };
+
+  /** Whether `values` may be stored: the page's guard is asked, where there is one. */
+  const mayStore = async (
+    entry: PluginConfigEntry,
+    values: Record<string, unknown>,
+    named?: string,
+  ): Promise<boolean> =>
+    guard === null || guard({ entry, values, named, machine, read: () => readAgain(entry) });
+
+  /** Writes `values` to their entry now; the answer is the new truth. Whether it was stored. */
+  const write = async (
+    entry: PluginConfigEntry,
+    key: string,
+    values: Record<string, unknown>,
+    on: { named?: string; onWrite?: () => void } = {},
+  ): Promise<boolean> => {
+    if (storing.current) return false;
+    storing.current = true;
+    try {
+      if (!(await mayStore(entry, values, on.named))) return false;
+      beginWrite(key);
+      on.onWrite?.();
+      const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
       else onStoredAll(res.plugins);
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
-      if (next && name === entry.configuration.switch) onSwitchedOn(stored ?? entry);
+      const name = entry.configuration.switch;
+      if (name !== undefined && values[name] === true) onSwitchedOn(stored ?? entry);
+      return true;
     } catch (e) {
       toastApiError(e);
+      // It may have been stored all the same, and only the answer lost.
+      if (guard !== null) void readAgain(entry);
+      return false;
     } finally {
-      setFlipping((prev) => {
-        const rest = { ...prev };
-        delete rest[key];
-        return rest;
-      });
-      setBusy(null);
+      storing.current = false;
+      free(key);
     }
+  };
+
+  /** A switch: its own value, to its own entry, now. */
+  const flip = async (entry: PluginConfigEntry, name: string, next: boolean) => {
+    if (busy !== null) return;
+    const key = keyOf(entry.name, name);
+    await write(
+      entry,
+      key,
+      { [name]: next },
+      { onWrite: () => setFlipping((prev) => ({ ...prev, [key]: next })) },
+    );
+    setFlipping((prev) => {
+      const rest = { ...prev };
+      delete rest[key];
+      return rest;
+    });
+  };
+
+  /** `GroupLayout.apply`: the card's own entry, now. */
+  const apply: GroupLayout["apply"] = async (values, on) => {
+    if (busy !== null) return false;
+    const stored = await write(card, keyOf(card.name, "apply"), values, on);
+    if (stored) {
+      for (const [name, field] of typedFields(card)) {
+        if (name in values && field.type !== "secret") patch(card.name, name, values[name]);
+      }
+    }
+    return stored;
   };
 
   /** Whether something typed in the entry's own fields is unsaved. */
@@ -296,9 +456,10 @@ export function PluginCard({
 
   /** Forgets what was said about the entry's fields. */
   const clearErrors = (entry: PluginConfigEntry) => {
-    setRefused((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => !isOf(entry.name, key))),
-    );
+    const others = <V,>(prev: Record<string, V>) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => !isOf(entry.name, key)));
+    setRefused(others);
+    setRefusedLines(others);
   };
 
   /** Saves what is typed in one entry; what is typed in the card's others stays as it is. */
@@ -308,9 +469,12 @@ export function PluginCard({
     if (busy !== null || values === null) return;
     setSubmitted((prev) => [...new Set([...prev, entry.name])]);
     if (unparsed.some((key) => isOf(entry.name, key))) return;
-    setBusy(entry.name);
-    clearErrors(entry);
+    if (storing.current) return;
+    storing.current = true;
     try {
+      if (!(await mayStore(entry, values))) return;
+      beginWrite(entry.name);
+      clearErrors(entry);
       const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
       const stored = res.plugins.find((e) => e.name === entry.name);
       if (stored !== undefined) onStored(stored);
@@ -320,33 +484,48 @@ export function PluginCard({
       if (members.some((other) => other !== entry && changed(other))) {
         form.setDraft((prev) => withSaved(prev, saved));
       } else form.adopt(withSaved(draft, saved));
+      focusEdited(entry);
       toastSuccess(S.common.saved);
       // Pages showing what the card configures (the composer's permission menu) read it again.
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
     } catch (e) {
-      // A rejected field is named in the message as `"field" …`; it renders under that field.
+      // The refusal names its field, and it renders under that field. A machine's older server names
+      // it only in the message, as `"field" …`.
       const named =
-        e instanceof ApiError && e.code === "plugin_config_invalid"
-          ? /^"([^"]+)"/.exec(e.message)?.[1]
+        e instanceof ApiError
+          ? (e.details?.field ??
+            (e.code === "plugin_config_invalid" ? /^"([^"]+)"/.exec(e.message)?.[1] : undefined))
           : undefined;
       if (named !== undefined) {
-        setRefused((prev) => ({ ...prev, [keyOf(entry.name, named)]: apiErrorText(e) }));
-        // The message ends with the line it refuses.
-        const { message } = e as ApiError;
-        refusedAt.current = {
-          anchor: fieldAnchor(entry.name, named.split(".")[0]!),
-          line: listLinesOf(draft.drafts[entry.name]?.[named]).findIndex(
-            (line) => line.trim() !== "" && message.endsWith(line.trim()),
-          ),
+        const key = keyOf(entry.name, named);
+        setRefused((prev) => ({ ...prev, [key]: apiErrorText(e) }));
+        const line = refusedLine(listLinesOf(draft.drafts[entry.name]?.[named]), e as ApiError);
+        if (line >= 0) setRefusedLines((prev) => ({ ...prev, [key]: line }));
+        focusAt.current = {
+          entry: entry.name,
+          name: named.split(".")[0]!,
+          ...(line >= 0 ? { line } : {}),
         };
-      } else toastApiError(e);
+      } else {
+        toastApiError(e);
+        // A named field is a no: nothing was stored. Anything else may have been, all the same.
+        if (guard !== null) void readAgain(entry);
+      }
     } finally {
-      setBusy(null);
+      storing.current = false;
+      free(entry.name);
     }
+  };
+
+  /** Reset and Save are about to go: the focus returns to what they were for. */
+  const focusEdited = (entry: PluginConfigEntry) => {
+    const last = edited.current[entry.name];
+    if (last !== undefined) focusAt.current = { entry: entry.name, ...last };
   };
 
   /** Puts back what is stored in one entry. */
   const reset = (entry: PluginConfigEntry) => {
+    focusEdited(entry);
     form.setDraft((prev) => withSaved(prev, [entry]));
     clearErrors(entry);
     setSubmitted((prev) => prev.filter((name) => name !== entry.name));
@@ -382,6 +561,9 @@ export function PluginCard({
         field={field}
         value={isSwitch ? switchValue(entry, name) : own?.[name]}
         error={errors[key]}
+        {...(errors[key] !== undefined && refusedLines[key] !== undefined
+          ? { errorLine: refusedLines[key] }
+          : {})}
         // A refused cell is named `<field>.<row>.<column>`; the table lists them under itself.
         tableErrors={Object.entries(errors)
           .filter(([k]) => k === key || k.startsWith(`${key}.`))
@@ -389,7 +571,10 @@ export function PluginCard({
         {...(choiceField !== undefined
           ? {
               choice: own?.[choiceField],
-              onChoice: (row: string) => patch(entry.name, choiceField, row),
+              onChoice: (row: string) => {
+                noteEdit(entry.name, name, -1);
+                patch(entry.name, choiceField, row);
+              },
             }
           : {})}
         clearing={form.draft.clearing.includes(key)}
@@ -398,11 +583,15 @@ export function PluginCard({
             void flip(entry, name, value === true);
             return;
           }
+          noteEdit(entry.name, name, editedLine(own?.[name], value));
           patch(entry.name, name, value);
           // Typing a new secret is not also clearing it.
           if (field.type === "secret") setClearing(key, false);
         }}
-        onClearingChange={(on) => setClearing(key, on)}
+        onClearingChange={(on) => {
+          noteEdit(entry.name, name);
+          setClearing(key, on);
+        }}
         disabled={busy !== null}
         locale={locale}
       />
@@ -492,20 +681,19 @@ export function PluginCard({
       nestedCard(child)
     ),
   );
-  return (
-    <PluginGroupPage
-      ref={root}
-      entry={card}
-      live={live}
-      titled={titled}
-      headed={headed}
-      drawn={drawnFields(card, viewOf(card))}
-      control={(name, field) => control(card, name, field)}
-      disabled={busy !== null}
-      onAction={(action) => onAction(card, action)}
-      locale={locale}
-      nested={nested.length > 0 ? nested : null}
-      footer={footerOf(card)}
-    />
-  );
+  const page: PluginGroupPageProps = {
+    ref: root,
+    entry: card,
+    live,
+    titled,
+    headed,
+    drawn: drawnFields(card, viewOf(card)),
+    control: (name, field) => control(card, name, field),
+    disabled: busy !== null,
+    onAction: (action) => onAction(card, action),
+    locale,
+    nested: nested.length > 0 ? nested : null,
+    footer: footerOf(card),
+  };
+  return layout === undefined ? <PluginGroupPage {...page} /> : layout({ ...page, apply });
 }

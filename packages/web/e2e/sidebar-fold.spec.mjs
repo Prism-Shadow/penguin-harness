@@ -123,10 +123,6 @@ function installRecorder() {
             ),
           ),
         },
-        /** How far the page reaches below the card on the way, where the chrome still shows. */
-        past: [...document.querySelectorAll("[data-folding] .pk-page-frame")]
-          .filter(seen)
-          .map((el) => box(el).bottom - box(document.querySelector(".shell-card")).bottom),
         bar: top === undefined ? null : box(top),
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
@@ -243,6 +239,8 @@ async function holdStill(page, { expected, title = true }) {
   const moved = mostMoved(shared, rest, frames);
   for (const [name, by] of Object.entries(moved)) expect(by, name).toBeLessThanOrEqual(STILL);
 
+  // The edge's spring goes a five hundredth of its way past the end before it rests.
+  const past = STILL + (rest.card.left - folded.card.left) / 500;
   for (const frame of frames) {
     // One row: the page's title and actions are on the window's buttons' line, and the page starts
     // right under that row, at one height.
@@ -260,8 +258,8 @@ async function holdStill(page, { expected, title = true }) {
       expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
     }
     // The card: between its two places, its bottom and its end where they always are.
-    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
-    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + past);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - past);
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
@@ -1079,7 +1077,9 @@ test("the organization's row leaves out a Project's name that would be cut to a 
   }
 });
 
-test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
+test("a channel whose details do not load says so clear of the card's corners", async ({
+  page,
+}) => {
   await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_failed", P);
   await prepare(page, { prefs: { workMode: "company" } });
@@ -1089,18 +1089,17 @@ test("a channel that does not load says so clear of the card's corners", async (
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
   const socket = await watchSocket(page);
-  for (const what of ["", "/messages"])
-    socket.answer(
-      "GET",
-      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
-      { status: 500, body: { error: { code: "internal", message: "broken" } } },
-    );
+  // Its details alone: that failure is a card at the top. Unread messages are said in the middle.
+  socket.answer("GET", `/api/projects/${id}/organizations/folding/channels/default_channel`, {
+    status: 500,
+    body: { error: { code: "internal", message: "broken" } },
+  });
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
     .first()
     .click();
-  const notice = page.locator('[data-slot="page-bar"] [data-slot="alert"]').first();
+  const notice = page.locator('main [data-read-failed][data-slot="alert"]').first();
   await expect(notice).toBeVisible();
   for (const state of ["expanded", "collapsed"]) {
     if (state === "collapsed")
