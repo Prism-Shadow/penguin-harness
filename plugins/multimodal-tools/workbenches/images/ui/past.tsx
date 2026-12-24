@@ -8,6 +8,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  Spinner,
 } from "@prismshadow/penguin-kit";
 import { ImageOffIcon } from "lucide-react";
 import type { Job } from "./api.js";
@@ -27,6 +28,7 @@ export function Past({
   jobs,
   current,
   thumbs,
+  drawing,
   onOpen,
   onSeen,
 }: {
@@ -34,6 +36,8 @@ export function Past({
   current: string | null;
   /** By brief: its first picture, null where there is none, nothing while it is not known. */
   thumbs: Readonly<Record<string, string | null>>;
+  /** Whether a brief is being drawn, as far as it is known. */
+  drawing: (job: Job) => boolean;
   onOpen: (job: Job) => void;
   /** A row comes into view for the first time: only then its picture is asked for. */
   onSeen: (job: Job) => void;
@@ -46,6 +50,7 @@ export function Past({
           job={job}
           active={job.id === current}
           src={thumbs[job.id]}
+          drawing={drawing(job)}
           onOpen={() => onOpen(job)}
           onSeen={() => onSeen(job)}
         />
@@ -58,12 +63,14 @@ function Row({
   job,
   active,
   src,
+  drawing,
   onOpen,
   onSeen,
 }: {
   job: Job;
   active: boolean;
   src: string | null | undefined;
+  drawing: boolean;
   onOpen: () => void;
   onSeen: () => void;
 }) {
@@ -95,6 +102,8 @@ function Row({
         <span className="flex size-8 shrink-0 items-center justify-center">
           {src === null ? (
             <ImageOffIcon />
+          ) : drawing && !src ? (
+            <Spinner aria-label={S.running} />
           ) : (
             <Image src={src} alt="" className="size-8" loading="lazy" />
           )}

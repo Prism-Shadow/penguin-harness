@@ -358,6 +358,10 @@ function App() {
             jobs={list}
             current={current}
             thumbs={thumbs}
+            drawing={({ id }) => {
+              const known = outcomes[id];
+              return typeof known === "object" && known.working;
+            }}
             onOpen={choose}
             onSeen={(seen) => {
               if (seen.id === current || thumbs[seen.id] !== undefined) return;
