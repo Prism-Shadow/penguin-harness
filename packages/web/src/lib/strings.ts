@@ -5777,6 +5777,8 @@ export const zh = {
     openFolderFiles: "打开这个文件夹的文件",
     inputPlaceholder: "输入消息，/ 使用命令",
     inputPlaceholderShort: "输入消息",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",

@@ -5,7 +5,7 @@
  * and removes the row; deleting from the row's hover action discards it after a confirm.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -13,7 +13,7 @@ const U = "parkuser";
 const P = "password123";
 
 test("new-chat click parks typed text as a sendable draft conversation", async ({ page }) => {
-  await provisionAndLogin(page.request, U, P);
+  await provisionAndLogin(page.request, userFor(U), P);
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
