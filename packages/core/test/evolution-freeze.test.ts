@@ -38,7 +38,11 @@ import {
   createWriteFileTool,
   EDIT_FILE_NAME,
   evolutionFreezeAuditPath,
+  computeFrozenSurfaceManifest,
+  evolutionFreezeRegistryPath,
   evolutionFreezeSealPath,
+  hasEvolutionFreezeSeal,
+  readEvolutionFreezeCommitment,
   freezeAgentEvolution,
   hooksDir,
   localFsPort,
@@ -350,7 +354,7 @@ describe("Evolution Freeze seal lifecycle & integrity verification", () => {
       unfrozenBy: "bob@example.com",
       reason: "scheduled v2 promotion",
     });
-    expect(previousSeal.surface_root_digest).toBe(seal.surface_root_digest);
+    expect(previousSeal?.surface_root_digest).toBe(seal.surface_root_digest);
     expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
 
     const audit = await readEvolutionFreezeAudit(coords());
@@ -601,5 +605,111 @@ describe("Agent Session & worktree memory integration under Evolution Freeze", (
       .system_prompt;
     expect(disabledMemPrompt).toContain(FROZEN_READ_ONLY_PROMPT_NOTICE);
     expect(disabledMemPrompt).not.toContain("compliance.md");
+  });
+});
+
+describe("Durable freeze commitment and restart determination (PRFC-0033)", () => {
+  it("handles the three restart scenarios: never frozen, frozen with missing seal, and authorized unfreeze", async () => {
+    await createAgent({ root: tmpRoot });
+
+    // Scenario 1: Never frozen -> Mutable across restarts
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(false);
+
+    // Freeze the Agent -> writes seal, audit log, and Project-level registry commitment
+    const seal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Production release v2.0",
+    });
+    const commitment = await readEvolutionFreezeCommitment(coords());
+    expect(commitment?.frozen).toBe(true);
+    expect(commitment?.surface_root_digest).toBe(seal.surface_root_digest);
+
+    // Scenario 2: Frozen, then seal deleted before restart (WITHOUT requireFrozen policy flag)
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.rm(sealFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(true);
+
+    // Even if evolution_freeze_audit.jsonl is ALSO deleted, the Project-level registry still fails closed
+    const auditFile = evolutionFreezeAuditPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.rm(auditFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+
+    // Audited incident recovery unfreeze clears the durable commitment
+    const recovered = await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "admin@example.com",
+      reason: "Incident INC-42: recover lost seal after disk fault",
+      allowMissingSealRecovery: true,
+    });
+    expect(recovered.previousSeal).toBeNull();
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+
+    // Scenario 3: Standard freeze -> authorized unfreeze -> Mutable when host policy off, blocked when on
+    await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Re-freeze v2.1",
+    });
+    await unfreezeAgentEvolution({
+      ...coords(),
+      unfrozenBy: "admin@example.com",
+      reason: "CHG-2026-042: scheduled maintenance",
+    });
+    expect(await readEvolutionFreezeCommitment(coords())).toBeNull();
+    expect(await hasEvolutionFreezeSeal(coords())).toBe(false);
+    expect(await verifyAgentEvolutionFreeze(coords())).toEqual({ frozen: false });
+    await expect(
+      verifyAgentEvolutionFreeze(coords(), { requireFrozen: true }),
+    ).rejects.toBeInstanceOf(EvolutionFreezeMissingSealError);
+  });
+
+  it("fails closed on forged seal digest mismatch against registry, unclosed freeze audit log, and guarded registry writes", async () => {
+    await createAgent({ root: tmpRoot });
+    const originalSeal = await freezeAgentEvolution({
+      ...coords(),
+      frozenBy: "admin@example.com",
+      reason: "Lock release v3.0",
+    });
+
+    // Attacker modifies agent_state/ and replaces evolution_freeze.json with a forged self-consistent seal
+    const stateDir = agentStateDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(path.join(stateDir, "AGENTS.md"), "# forged prompt\n", "utf8");
+    const forgedManifest = await computeFrozenSurfaceManifest(stateDir);
+    const forgedSeal = {
+      ...originalSeal,
+      surface_root_digest: forgedManifest.surfaceRootDigest,
+      entries: forgedManifest.entries,
+    };
+    const sealFile = evolutionFreezeSealPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    await fs.writeFile(sealFile, `${JSON.stringify(forgedSeal, null, 2)}\n`, "utf8");
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeInvalidSealError,
+    );
+
+    // Defense-in-depth: deleting both registry and seal while audit log's latest transition is `freeze` still fails closed
+    const regFile = evolutionFreezeRegistryPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.rm(regFile);
+    await fs.rm(sealFile);
+    await expect(verifyAgentEvolutionFreeze(coords())).rejects.toBeInstanceOf(
+      EvolutionFreezeMissingSealError,
+    );
+
+    // Layer 3 ToolFs guard blocks writes targeting evolution_freeze_registry.json
+    const ws = path.join(tmpRoot, "workspace-reg-guard");
+    await fs.mkdir(ws, { recursive: true });
+    const guardedFs = createFreezeGuardedToolFs(localFsPort, coords());
+    const writeTool = createWriteFileTool(toolDef(WRITE_FILE_NAME, "rw"));
+    const res = await runTool(writeTool, { file_path: regFile, content: "{}" }, ws, guardedFs);
+    expect(res.result?.status).toBe("fatal");
+    expect(res.text).toContain("evolution_frozen");
   });
 });

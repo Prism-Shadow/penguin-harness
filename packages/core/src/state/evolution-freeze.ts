@@ -19,6 +19,7 @@ import {
   agentDir,
   agentStateDir,
   evolutionFreezeAuditPath,
+  evolutionFreezeRegistryPath,
   evolutionFreezeSealPath,
 } from "./paths.js";
 
@@ -147,12 +148,33 @@ export interface FreezeAgentEvolutionOptions extends EvolutionFreezeAgentCoords 
   now?: () => Date;
 }
 
+/** Durable per-Agent freeze commitment persisted in `<projectDir>/evolution_freeze_registry.json`. */
+export interface EvolutionFreezeCommitment {
+  frozen: true;
+  surface_root_digest: string;
+  frozen_at: string;
+  frozen_by: string;
+  reason: string;
+}
+
+/** On-disk Project-level durable freeze registry at `<projectDir>/evolution_freeze_registry.json`. */
+export interface EvolutionFreezeRegistry {
+  schema_version: typeof EVOLUTION_FREEZE_SCHEMA_VERSION;
+  project_id: string;
+  agents: Record<string, EvolutionFreezeCommitment>;
+}
+
 /** Options for {@link unfreezeAgentEvolution}. */
 export interface UnfreezeAgentEvolutionOptions extends EvolutionFreezeAgentCoords {
   /** Authenticated human administrator identifier; non-human actors are rejected. */
   unfrozenBy: string;
   /** Non-empty change-control reason recorded before removing the seal. */
   reason: string;
+  /**
+   * When true, allows an authenticated human administrator to clear an active durable freeze
+   * commitment even if `evolution_freeze.json` is missing or corrupted (incident recovery).
+   */
+  allowMissingSealRecovery?: boolean;
   /** Optional clock override for deterministic testing. */
   now?: () => Date;
 }
@@ -443,14 +465,269 @@ export async function readEvolutionFreezeAudit(
   return events;
 }
 
-/** Lightweight presence check for `<agentDir>/evolution_freeze.json` (never follows symlinks). */
+/**
+ * Reads and validates `<projectDir>/evolution_freeze_registry.json`.
+ * Returns `null` only when the registry does not exist (`ENOENT`). Any symlink, unreadable file,
+ * malformed JSON, or schema mismatch throws {@link EvolutionFreezeInvalidSealError}.
+ */
+async function readEvolutionFreezeRegistry(
+  root: string,
+  projectId: string,
+  agentIdForError: string,
+): Promise<EvolutionFreezeRegistry | null> {
+  const regFile = evolutionFreezeRegistryPath(root, projectId);
+  let st: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    st = await fs.lstat(regFile);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return null;
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      `failed to stat freeze registry: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      "freeze registry path must be a regular file (symbolic links and directories are forbidden).",
+    );
+  }
+  let text: string;
+  try {
+    text = await fs.readFile(regFile, "utf8");
+  } catch (err) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      `failed to read freeze registry: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      `malformed freeze registry JSON: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      "freeze registry root must be a JSON object.",
+    );
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj["schema_version"] !== EVOLUTION_FREEZE_SCHEMA_VERSION) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      `unsupported freeze registry schema_version "${String(obj["schema_version"])}".`,
+    );
+  }
+  if (obj["project_id"] !== projectId) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      `freeze registry project_id "${String(obj["project_id"])}" does not match "${projectId}".`,
+    );
+  }
+  const rawAgents = obj["agents"];
+  if (rawAgents === null || typeof rawAgents !== "object" || Array.isArray(rawAgents)) {
+    throw new EvolutionFreezeInvalidSealError(
+      projectId,
+      agentIdForError,
+      "freeze registry agents field must be an object.",
+    );
+  }
+  const agents: Record<string, EvolutionFreezeCommitment> = {};
+  for (const [aid, rawEntry] of Object.entries(rawAgents as Record<string, unknown>)) {
+    if (rawEntry === null || typeof rawEntry !== "object" || Array.isArray(rawEntry)) {
+      throw new EvolutionFreezeInvalidSealError(
+        projectId,
+        agentIdForError,
+        `invalid freeze registry entry for agent "${aid}".`,
+      );
+    }
+    const rec = rawEntry as Record<string, unknown>;
+    if (rec["frozen"] !== true) {
+      throw new EvolutionFreezeInvalidSealError(
+        projectId,
+        agentIdForError,
+        `freeze registry entry for agent "${aid}" must have frozen=true.`,
+      );
+    }
+    const digest = rec["surface_root_digest"];
+    const frozenAt = rec["frozen_at"];
+    const frozenBy = rec["frozen_by"];
+    const reason = rec["reason"];
+    if (
+      typeof digest !== "string" ||
+      !SHA256_HEX_PATTERN.test(digest) ||
+      typeof frozenAt !== "string" ||
+      frozenAt.trim().length === 0 ||
+      typeof frozenBy !== "string" ||
+      frozenBy.trim().length === 0 ||
+      FORBIDDEN_HUMAN_ACTORS.has(frozenBy.trim().toLowerCase()) ||
+      typeof reason !== "string" ||
+      reason.trim().length === 0
+    ) {
+      throw new EvolutionFreezeInvalidSealError(
+        projectId,
+        agentIdForError,
+        `malformed freeze registry commitment fields for agent "${aid}".`,
+      );
+    }
+    agents[aid] = {
+      frozen: true,
+      surface_root_digest: digest,
+      frozen_at: frozenAt,
+      frozen_by: frozenBy,
+      reason,
+    };
+  }
+  return {
+    schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
+    project_id: projectId,
+    agents,
+  };
+}
+
+/** Reads the durable Project-level freeze commitment for one Agent, or `null` if not committed. */
+export async function readEvolutionFreezeCommitment(
+  coords: EvolutionFreezeAgentCoords,
+): Promise<EvolutionFreezeCommitment | null> {
+  const reg = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
+  if (reg === null) return null;
+  return reg.agents[coords.agentId] ?? null;
+}
+
+async function writeEvolutionFreezeCommitment(
+  coords: EvolutionFreezeAgentCoords,
+  commitment: EvolutionFreezeCommitment,
+): Promise<void> {
+  const regFile = evolutionFreezeRegistryPath(coords.root, coords.projectId);
+  const existing = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
+  const next: EvolutionFreezeRegistry = {
+    schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
+    project_id: coords.projectId,
+    agents: {
+      ...(existing?.agents ?? {}),
+      [coords.agentId]: commitment,
+    },
+  };
+  await fs.mkdir(path.dirname(regFile), { recursive: true });
+  await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
+    mode: 0o600,
+    followSymlinks: false,
+  });
+}
+
+async function clearEvolutionFreezeCommitment(coords: EvolutionFreezeAgentCoords): Promise<void> {
+  const regFile = evolutionFreezeRegistryPath(coords.root, coords.projectId);
+  const existing = await readEvolutionFreezeRegistry(coords.root, coords.projectId, coords.agentId);
+  if (existing === null || !(coords.agentId in existing.agents)) return;
+  const remaining = { ...existing.agents };
+  delete remaining[coords.agentId];
+  const next: EvolutionFreezeRegistry = {
+    schema_version: EVOLUTION_FREEZE_SCHEMA_VERSION,
+    project_id: coords.projectId,
+    agents: remaining,
+  };
+  await atomicWriteFile(regFile, `${JSON.stringify(next, null, 2)}\n`, {
+    mode: 0o600,
+    followSymlinks: false,
+  });
+}
+
+/**
+ * Inspects `<agentDir>/evolution_freeze_audit.jsonl` for its latest lifecycle transition
+ * (`"freeze"` or `"unfreeze"`). Fails closed on symlinks or corrupt JSONL.
+ */
+async function readLatestFreezeAuditTransition(
+  coords: EvolutionFreezeAgentCoords,
+): Promise<"freeze" | "unfreeze" | null> {
+  const auditFile = evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId);
+  let st: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    st = await fs.lstat(auditFile);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return null;
+    throw new EvolutionFreezeInvalidSealError(
+      coords.projectId,
+      coords.agentId,
+      `failed to stat freeze audit log: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new EvolutionFreezeInvalidSealError(
+      coords.projectId,
+      coords.agentId,
+      "freeze audit log path must be a regular file (symbolic links and directories are forbidden).",
+    );
+  }
+  let raw: string;
+  try {
+    raw = await fs.readFile(auditFile, "utf8");
+  } catch (err) {
+    throw new EvolutionFreezeInvalidSealError(
+      coords.projectId,
+      coords.agentId,
+      `failed to read freeze audit log: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  let latest: "freeze" | "unfreeze" | null = null;
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      throw new EvolutionFreezeInvalidSealError(
+        coords.projectId,
+        coords.agentId,
+        `malformed freeze audit log JSONL: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new EvolutionFreezeInvalidSealError(
+        coords.projectId,
+        coords.agentId,
+        "freeze audit log entry must be a JSON object.",
+      );
+    }
+    const ev = (parsed as Record<string, unknown>)["event"];
+    if (ev === "freeze" || ev === "unfreeze") {
+      latest = ev;
+    }
+  }
+  return latest;
+}
+
+/**
+ * Checks whether an Agent is frozen or has an active durable freeze commitment (seal on disk,
+ * Project freeze registry entry, or unclosed `freeze` audit transition). Fails closed (`true`)
+ * on unexpected stat/parse errors so callers such as worktree memory merge never mutate a
+ * potentially frozen or compromised Agent.
+ */
 export async function hasEvolutionFreezeSeal(coords: EvolutionFreezeAgentCoords): Promise<boolean> {
   try {
     await fs.lstat(evolutionFreezeSealPath(coords.root, coords.projectId, coords.agentId));
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return false;
-    // Fail closed on unexpected stat errors (e.g. permission denied): treat as potentially frozen.
+    if ((err as NodeJS.ErrnoException | null)?.code !== "ENOENT") return true;
+  }
+  try {
+    const commitment = await readEvolutionFreezeCommitment(coords);
+    if (commitment !== null) return true;
+    const latestTransition = await readLatestFreezeAuditTransition(coords);
+    return latestTransition === "freeze";
+  } catch {
     return true;
   }
 }
@@ -721,6 +998,14 @@ export async function freezeAgentEvolution(
     },
   });
 
+  await writeEvolutionFreezeCommitment(opts, {
+    frozen: true,
+    surface_root_digest: seal.surface_root_digest,
+    frozen_at: nowIso,
+    frozen_by: frozenBy,
+    reason,
+  });
+
   return seal;
 }
 
@@ -734,6 +1019,25 @@ export async function verifyAgentEvolutionFreeze(
 ): Promise<EvolutionFreezeVerificationResult> {
   const actor = opts.actor ?? "runtime";
   const recordAuditFailures = opts.recordAuditFailures !== false;
+
+  let commitment: EvolutionFreezeCommitment | null;
+  let auditTransition: "freeze" | "unfreeze" | null;
+  try {
+    commitment = await readEvolutionFreezeCommitment(coords);
+    auditTransition = await readLatestFreezeAuditTransition(coords);
+  } catch (err) {
+    if (recordAuditFailures) {
+      await appendEvolutionFreezeAudit(coords, {
+        event: "verify_failed",
+        actor,
+        detail: {
+          code: err instanceof EvolutionFreezeError ? err.code : "unknown",
+          message: err instanceof Error ? err.message : String(err),
+        },
+      }).catch(() => undefined);
+    }
+    throw err;
+  }
 
   let seal: EvolutionFreezeSeal | null;
   try {
@@ -752,19 +1056,51 @@ export async function verifyAgentEvolutionFreeze(
     throw err;
   }
 
+  const mustBeFrozen =
+    opts.requireFrozen === true || commitment !== null || auditTransition === "freeze";
+
   if (seal === null) {
-    if (opts.requireFrozen === true) {
+    if (mustBeFrozen) {
       const missingErr = new EvolutionFreezeMissingSealError(coords.projectId, coords.agentId);
       if (recordAuditFailures) {
         await appendEvolutionFreezeAudit(coords, {
           event: "verify_failed",
           actor,
-          detail: { code: missingErr.code },
+          ...(commitment !== null ? { surface_root_digest: commitment.surface_root_digest } : {}),
+          detail: {
+            code: missingErr.code,
+            expected_by: {
+              host_policy: opts.requireFrozen === true,
+              registry: commitment !== null,
+              audit_log: auditTransition === "freeze",
+            },
+          },
         }).catch(() => undefined);
       }
       throw missingErr;
     }
     return { frozen: false };
+  }
+
+  if (commitment !== null && seal.surface_root_digest !== commitment.surface_root_digest) {
+    const mismatchErr = new EvolutionFreezeInvalidSealError(
+      coords.projectId,
+      coords.agentId,
+      "seal surface_root_digest does not match durable project freeze registry commitment.",
+    );
+    if (recordAuditFailures) {
+      await appendEvolutionFreezeAudit(coords, {
+        event: "verify_failed",
+        actor,
+        surface_root_digest: commitment.surface_root_digest,
+        detail: {
+          code: mismatchErr.code,
+          seal_digest: seal.surface_root_digest,
+          expected_digest: commitment.surface_root_digest,
+        },
+      }).catch(() => undefined);
+    }
+    throw mismatchErr;
   }
 
   const stateDir = agentStateDir(coords.root, coords.projectId, coords.agentId);
@@ -867,22 +1203,55 @@ export async function verifyAgentEvolutionFreeze(
  */
 export async function unfreezeAgentEvolution(
   opts: UnfreezeAgentEvolutionOptions,
-): Promise<{ previousSeal: EvolutionFreezeSeal }> {
+): Promise<{ previousSeal: EvolutionFreezeSeal | null }> {
   const unfrozenBy = validateHumanActor(opts.unfrozenBy, "unfrozenBy");
   const reason = validateReason(opts.reason);
-  const previousSeal = await readEvolutionFreezeSeal(opts);
-  if (previousSeal === null) {
-    throw new EvolutionFreezeMissingSealError(opts.projectId, opts.agentId);
+  const commitment = await readEvolutionFreezeCommitment(opts);
+  const auditTransition = await readLatestFreezeAuditTransition(opts);
+
+  let previousSeal: EvolutionFreezeSeal | null = null;
+  let sealCorruptReason: string | undefined;
+  try {
+    previousSeal = await readEvolutionFreezeSeal(opts);
+  } catch (err) {
+    if (
+      opts.allowMissingSealRecovery === true &&
+      (commitment !== null || auditTransition === "freeze")
+    ) {
+      sealCorruptReason = err instanceof Error ? err.message : String(err);
+    } else {
+      throw err;
+    }
   }
+
+  const hasDurableFreeze = commitment !== null || auditTransition === "freeze";
+  if (previousSeal === null) {
+    if (opts.allowMissingSealRecovery !== true || !hasDurableFreeze) {
+      throw new EvolutionFreezeMissingSealError(opts.projectId, opts.agentId);
+    }
+  }
+
   const nowIso = (opts.now ? opts.now() : new Date()).toISOString();
+  const prevDigest = previousSeal?.surface_root_digest ?? commitment?.surface_root_digest;
   await appendEvolutionFreezeAudit(opts, {
     timestamp: nowIso,
     event: "unfreeze",
     actor: unfrozenBy,
-    surface_root_digest: previousSeal.surface_root_digest,
-    detail: { reason },
+    ...(prevDigest !== undefined ? { surface_root_digest: prevDigest } : {}),
+    detail: {
+      reason,
+      ...(previousSeal === null
+        ? {
+            recovered_missing_seal: true,
+            ...(sealCorruptReason !== undefined ? { seal_error: sealCorruptReason } : {}),
+          }
+        : {}),
+    },
   });
-  await fs.rm(evolutionFreezeSealPath(opts.root, opts.projectId, opts.agentId), { force: false });
+  await fs.rm(evolutionFreezeSealPath(opts.root, opts.projectId, opts.agentId), {
+    force: previousSeal === null,
+  });
+  await clearEvolutionFreezeCommitment(opts);
   return { previousSeal };
 }
 
@@ -892,6 +1261,7 @@ export function frozenProtectedRoots(coords: EvolutionFreezeAgentCoords): string
     path.resolve(agentStateDir(coords.root, coords.projectId, coords.agentId)),
     path.resolve(evolutionFreezeSealPath(coords.root, coords.projectId, coords.agentId)),
     path.resolve(evolutionFreezeAuditPath(coords.root, coords.projectId, coords.agentId)),
+    path.resolve(evolutionFreezeRegistryPath(coords.root, coords.projectId)),
   ];
 }
 
