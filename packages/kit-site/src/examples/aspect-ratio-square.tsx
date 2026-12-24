@@ -5,7 +5,7 @@ export function AspectRatioSquare() {
   return (
     <AspectRatio
       ratio={1 / 1}
-      className="w-full max-w-[12rem] rounded-lg bg-muted"
+      className="w-full max-w-48 rounded-lg bg-muted"
     >
       <img
         src={`${import.meta.env.BASE_URL}images/ice-shelf.svg`}

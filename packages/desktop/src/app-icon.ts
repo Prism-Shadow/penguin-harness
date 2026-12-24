@@ -18,6 +18,12 @@ import path from "node:path";
 /** Window icon location relative to the app directory (the package dir for a source run). */
 export const WINDOW_ICON_RELPATH = ["dist", "icon.png"];
 
+/**
+ * The same icon at 256 px, for the start window's page: it shows it at 48 px and has it inside its
+ * address, where the full 1024 px would only make the page appear later.
+ */
+export const PAGE_ICON_RELPATH = ["dist", "icon-256.png"];
+
 /** The window-icon path for a platform, or null where window icons are not used (macOS). */
 export function windowIconPathFor(appPath: string, platform: NodeJS.Platform): string | null {
   if (platform === "darwin") return null;

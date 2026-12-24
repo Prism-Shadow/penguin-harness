@@ -7,12 +7,10 @@ import {
   Bubble,
   BubbleContent,
   Button,
-  Card,
-  CardAction,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
   cn,
   Empty,
   EmptyHeader,
@@ -156,8 +154,7 @@ const script: ChatMessage[] = [
 
 export function MessageScrollerAnimation() {
   const chat = useScriptedChat(script, 2)
-  // A reset starts the conversation over: the new transcript fades in where the old one was
-  // (DESIGN.md §Motion), on the box that stays.
+  // A reset starts over: the new transcript fades in where the old one was.
   const [resets, setResets] = React.useState(0)
   const contentRef = React.useRef<HTMLDivElement>(null)
   useSwapAnimation(contentRef, resets)
@@ -167,99 +164,96 @@ export function MessageScrollerAnimation() {
   const busy = chat.status !== "ready"
 
   return (
-    <div className="relative flex w-full flex-col gap-4">
-      <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
-        <CardHeader className="border-b">
-          <CardTitle>Animation</CardTitle>
-          <CardAction>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              aria-label="Reset animated messages"
-              disabled={chat.messages.length === 0 || busy}
-              onClick={() => {
-                chat.reset()
-                setResets((count) => count + 1)
-                setSentWith({})
-              }}
-            >
-              <RotateCwIcon />
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent ref={contentRef} className="min-h-0 flex-1 overflow-hidden p-0">
-          {chat.messages.length === 0 ? (
-            <Empty className="h-full">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <MessageCircleDashedIcon />
-                </EmptyMedia>
-                <EmptyTitle>No messages yet</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <MessageScrollerProvider>
-              <MessageScroller>
-                <MessageScrollerViewport aria-label="Messages, animation example">
-                  <MessageScrollerContent
-                    aria-busy={busy}
-                    className="gap-4 p-(--card-spacing)"
-                  >
-                    {chat.messages.map((message) => (
-                      <ChatRow
-                        key={message.id}
-                        message={message}
-                        scrollAnchor={message.role === "user"}
-                        className={cn(
-                          message.role === "user" &&
-                            animations[sentWith[message.id] ?? "none"].className,
-                          "motion-reduce:animate-none"
-                        )}
-                      />
-                    ))}
-                  </MessageScrollerContent>
-                </MessageScrollerViewport>
-                <MessageScrollerButton />
-              </MessageScroller>
-            </MessageScrollerProvider>
-          )}
-        </CardContent>
-        <CardFooter className="border-t">
-          <Select
-            value={animationId}
-            onValueChange={(value) => setAnimationId(value as AnimationId)}
-          >
-            <SelectTrigger aria-label="Animation preset">
-              <SelectValue>{animations[animationId].name}</SelectValue>
-            </SelectTrigger>
-            <SelectContent align="start" side="top">
-              <SelectGroup>
-                {(Object.keys(animations) as AnimationId[]).map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {animations[id].name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+    <>
+      <ChatHeader>
+        <ChatHeaderContent>
+          <ChatHeaderTitle>Animation</ChatHeaderTitle>
+        </ChatHeaderContent>
+        <ChatHeaderActions>
           <Button
             type="button"
-            size="icon"
-            className="ml-auto"
-            aria-label="Send message"
-            disabled={!chat.next || busy}
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Reset animated messages"
+            disabled={chat.messages.length === 0 || busy}
             onClick={() => {
-              if (!chat.next) return
-              setSentWith((value) => ({ ...value, [chat.next!.id]: animationId }))
-              chat.send()
+              chat.reset()
+              setResets((count) => count + 1)
+              setSentWith({})
             }}
           >
-            <ArrowUpIcon />
+            <RotateCwIcon />
           </Button>
-        </CardFooter>
-      </Card>
-    </div>
+        </ChatHeaderActions>
+      </ChatHeader>
+      <div ref={contentRef} className="min-h-0 flex-1">
+        {chat.messages.length === 0 ? (
+          <Empty className="h-full">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageCircleDashedIcon />
+              </EmptyMedia>
+              <EmptyTitle>No messages yet</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <MessageScrollerProvider>
+            <MessageScroller>
+              <MessageScrollerViewport aria-label="Messages, animation example">
+                <MessageScrollerContent aria-busy={busy} className="gap-4 p-4">
+                  {chat.messages.map((message) => (
+                    <ChatRow
+                      key={message.id}
+                      message={message}
+                      scrollAnchor={message.role === "user"}
+                      className={cn(
+                        message.role === "user" &&
+                          animations[sentWith[message.id] ?? "none"].className,
+                        "motion-reduce:animate-none"
+                      )}
+                    />
+                  ))}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton />
+            </MessageScroller>
+          </MessageScrollerProvider>
+        )}
+      </div>
+      <div className="flex items-center gap-2 p-4">
+        <Select
+          value={animationId}
+          onValueChange={(value) => setAnimationId(value as AnimationId)}
+        >
+          <SelectTrigger aria-label="Animation preset">
+            <SelectValue>{animations[animationId].name}</SelectValue>
+          </SelectTrigger>
+          <SelectContent align="start" side="top">
+            <SelectGroup>
+              {(Object.keys(animations) as AnimationId[]).map((id) => (
+                <SelectItem key={id} value={id}>
+                  {animations[id].name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          size="icon"
+          className="ml-auto"
+          aria-label="Send message"
+          disabled={!chat.next || busy}
+          onClick={() => {
+            if (!chat.next) return
+            setSentWith((value) => ({ ...value, [chat.next!.id]: animationId }))
+            chat.send()
+          }}
+        >
+          <ArrowUpIcon />
+        </Button>
+      </div>
+    </>
   )
 }
 
