@@ -1,6 +1,6 @@
 /**
- * Checks what `content/repositories.ts` and `content/skills.ts` say about other repositories against GitHub: each one is
- * public, and its folders, Skills and pages are on its default branch. Run by hand, because the
+ * Checks what `content/repositories.ts` and `content/skills.ts` say about other repositories
+ * against GitHub: each one is public, and its folders, Skills and pages are on its default branch. Run by hand, because the
  * site's build has no network: `pnpm --filter @prismshadow/penguin-docs map:check-repositories`.
  * `GITHUB_TOKEN` raises GitHub's limit of requests; it is not needed.
  */

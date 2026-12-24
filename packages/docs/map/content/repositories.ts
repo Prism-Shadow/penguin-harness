@@ -259,8 +259,8 @@ const guide = (
   github: `Prism-Shadow/${name}`,
   ...rest,
   prompt: t(
-    `我想为 PenguinHarness 的一个仓库做贡献。请在当前文件夹克隆 https://github.com/Prism-Shadow/${name} 。\n\n${start.zh}\n\n没有我的同意，不要提交、推送或开 PR。缺系统软件时，先问我再装。`,
-    `I want to contribute to one of PenguinHarness's repositories. Clone https://github.com/Prism-Shadow/${name} into the current folder.\n\n${start.en}\n\nDo not commit, push or open a pull request without my consent. If system software is missing, ask me before you install it.`,
+    `我想为 PenguinHarness 的一个仓库做贡献。请在当前文件夹里克隆 https://github.com/Prism-Shadow/${name} ，让它成为子文件夹 ${name}。\n\n${start.zh}\n\n没有我的同意，不要提交、推送或开 PR。缺系统软件时，先问我再装。`,
+    `I want to contribute to one of PenguinHarness's repositories. Clone https://github.com/Prism-Shadow/${name}, as a subfolder ${name} of the current folder.\n\n${start.en}\n\nDo not commit, push or open a pull request without my consent. If system software is missing, ask me before you install it.`,
   ),
 });
 
@@ -493,8 +493,8 @@ export const repositoryGuides: RepositoryGuide[] = [
       },
     ],
     start: t(
-      `这个仓库很大，克隆时加 --filter=blob:none --sparse，再用 git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards 取一个例子。\n\n先读 README.md，再读 https://github.com/Prism-Shadow/penguin-harness-community 的 workflow/benchmark.zh.md（提交新题）和 workflow/evaluation.zh.md（提交结果），以及它们指向的 RFC。对照例子，用几句话告诉我一个 Benchmark 由哪些文件组成。\n\n然后问我想提交新的 Benchmark，还是一次评测的结果。评测会花模型费用，先估算给我看，等我同意再跑。`,
-      `The repository is large: clone it with --filter=blob:none --sparse, then fetch one example with git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards.\n\nRead README.md, then workflow/benchmark.md (new Benchmarks) and workflow/evaluation.md (results) in https://github.com/Prism-Shadow/penguin-harness-community, and the RFCs they point to. With the example open, tell me in a few sentences which files a Benchmark is made of.\n\nThen ask me whether I want to submit a new Benchmark or the results of an evaluation. Evaluations cost model calls: show me an estimate first and wait for my consent.`,
+      `这个仓库很大，克隆时就加上 --filter=blob:none --sparse，再用 git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards 取一个例子。\n\n先读 README.md，再读 https://github.com/Prism-Shadow/penguin-harness-community 的 workflow/benchmark.zh.md（提交新题）和 workflow/evaluation.zh.md（提交结果），以及它们指向的 RFC。对照例子，用几句话告诉我一个 Benchmark 由哪些文件组成。\n\n然后问我想提交新的 Benchmark，还是一次评测的结果。评测会花模型费用，先估算给我看，等我同意再跑。`,
+      `The repository is large: give the clone --filter=blob:none --sparse, then fetch one example with git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards.\n\nRead README.md, then workflow/benchmark.md (new Benchmarks) and workflow/evaluation.md (results) in https://github.com/Prism-Shadow/penguin-harness-community, and the RFCs they point to. With the example open, tell me in a few sentences which files a Benchmark is made of.\n\nThen ask me whether I want to submit a new Benchmark or the results of an evaluation. Evaluations cost model calls: show me an estimate first and wait for my consent.`,
     ),
   }),
   guide("penguin-harness-community", {
