@@ -773,7 +773,7 @@ body {
   .ui-shell [data-shell-notices] {
     position: absolute;
     z-index: var(--layer-sticky);
-    inset-block-start: var(--pane-header-height);
+    inset-block-start: var(--shell-row);
     inset-inline: 0;
     overflow: clip;
   }
