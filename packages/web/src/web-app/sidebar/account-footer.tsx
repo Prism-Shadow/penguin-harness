@@ -148,7 +148,7 @@ function HelpMenu({ rail }: { rail: boolean }) {
 /** Help, the archived chats and Settings, in this order in both states. */
 function footButtons(rail: boolean, waiting: number) {
   const mark = rail ? (
-    <CornerDot tone="attention" />
+    <CornerDot row tone="attention" />
   ) : (
     // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
     <CornerCount count={waiting} most={9} tone="attention" className="-end-1.5 -top-0.5" />

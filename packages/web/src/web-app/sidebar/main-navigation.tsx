@@ -236,7 +236,7 @@ export function createMainSidebarNavigation(
                 <DestinationIcon name={icon} app={app} />
                 {note !== null && (
                   <span data-only="rail" className="absolute inset-0">
-                    <CornerDot />
+                    <CornerDot row />
                   </span>
                 )}
               </>
