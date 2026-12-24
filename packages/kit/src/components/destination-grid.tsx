@@ -4,6 +4,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { moveFocusInGrid } from "../lib/grid-focus"
 import { part } from "../lib/part"
 import { cn } from "../lib/utils"
+import { Skeleton } from "./skeleton"
 import { useTooltipArea } from "./tooltip"
 
 // A grid of places to go (apps, tools, sections), as a phone's app library draws them: large
@@ -17,12 +18,9 @@ import { useTooltipArea } from "./tooltip"
 // carries that one tooltip for all its cards. The arrow keys, Home and End walk the cards as they are
 // laid out.
 //
-// A DestinationItem is the list item. It marks a drag over it with `data-drop`: "before" or
-// "after" draws a line in the gap beside it, "into" a ring round its card; `data-lifted=""` dims the
-// one being dragged. Once it is let go, `data-lifted="off"` on the grid holds every card at rest
-// until the pointer moves (the browser keeps the card where the drag began pressed until then). The
-// caller runs the drag (HTML drag and drop, a sortable list) and only sets these, so nothing moves
-// while a drag is under way.
+// A DestinationItem is the list item. For a grid whose cards are dragged (`useDrag`, `DragRoom`)
+// `data-drop="into"` on it draws a ring round the card that would take the dragged one in, and
+// `data-lifted`, which `useDrag` sets, makes it the empty place of the card in the hand.
 
 const cardOf = (target: Element) => target.closest<HTMLElement>(".pk-destination-card")
 
@@ -52,8 +50,10 @@ function DestinationGrid({ className, children, ...props }: React.ComponentProps
 const DestinationItem = part("li", "pk-destination-item")
 const DestinationCardTitle = part("span", "pk-destination-card-title")
 const DestinationCardIcon = part("span", "pk-destination-card-icon")
-/** The card's top-end corner: an update dot, a count, a state mark. */
+/** The card's top-end corner: a state's mark, an icon with a shape of its own. */
 const DestinationCardBadge = part("span", "pk-destination-card-badge")
+/** A word or two beside the icon, at the card's bottom end: what waits in it, that it runs. */
+const DestinationCardNote = part("span", "pk-destination-card-note")
 
 /**
  * The card: a button, or what `render` gives (a link). `hint` says what the card does not show: why
@@ -72,6 +72,23 @@ function DestinationCard({ render, className, hint, ...props }: useRender.Compon
   })
 }
 
+/** A card that is still being asked for: the card itself, with grey where its name and icon will be. */
+function DestinationCardSkeleton({ iconSize = 40 }: { iconSize?: number }) {
+  const edge = `${iconSize / 16}rem`
+  return (
+    <DestinationItem>
+      <DestinationCard render={<div />} inert>
+        <DestinationCardTitle>
+          <Skeleton className="pk-destination-card-skeleton" />
+        </DestinationCardTitle>
+        <DestinationCardIcon>
+          <Skeleton className="pk-destination-card-skeleton" style={{ width: edge, height: edge }} />
+        </DestinationCardIcon>
+      </DestinationCard>
+    </DestinationItem>
+  )
+}
+
 export {
   DestinationGrid,
   DestinationItem,
@@ -79,4 +96,6 @@ export {
   DestinationCardTitle,
   DestinationCardIcon,
   DestinationCardBadge,
+  DestinationCardNote,
+  DestinationCardSkeleton,
 }
