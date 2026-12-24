@@ -8,7 +8,7 @@
  * is already loaded (the cache, a warm-up) the surface stays as it was drawn, and is not drawn a
  * second time; otherwise it is held until the last one loads or fails, or for `capMs`, whichever
  * is first, so a slow or a broken file never holds the surface for long. Once settled it stays settled: images that come
- * later (a new app, a search) draw as they arrive, over their tile's own colour.
+ * later (a new app, a search) draw as they arrive.
  */
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 

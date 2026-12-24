@@ -238,10 +238,10 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.goto("/");
 
   // First wait for the initial Project's sidebar to settle: during this time it fetches the
-  // Agent list and lands on the draft page (its greeting heading marks it); operating
+  // Agent list and lands on the draft page (its heading marks it); operating
   // the dropdown midway through would get closed by a subsequent re-render.
   const generalAgent = page.getByText("General Agent").first();
-  const draftTitle = page.getByRole("heading", { name: /今天要做什么|What's next/ });
+  const draftTitle = page.getByRole("heading", { name: "PenguinHarness" });
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
@@ -406,7 +406,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   // A new chat in B starts from its remembered draft, which names A's Agent.
   await page.getByRole("button", { name: "新建对话" }).first().click();
   await expect(page).toHaveURL(/\/chat\/new$/);
-  await expect(page.getByRole("heading", { name: /今天要做什么|What's next/ })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible({
     timeout: 30_000,
   });
   await page.waitForTimeout(3_000);

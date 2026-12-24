@@ -437,6 +437,7 @@ function ModelField({
         disabled={disabled || loading}
         variant="form"
         emptyLabel={loading ? S.common.loading : defaultLabel}
+        {...(defaultInfo !== undefined ? { emptyModel: defaultInfo } : {})}
       />
       {loadError !== null ? (
         <FieldError>{loadError}</FieldError>
