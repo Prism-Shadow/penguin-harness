@@ -2944,12 +2944,12 @@ export const zh = {
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
     tabOverview: "概览",
-    tabPrompt: "系统提示词",
+    tabPrompt: "指令",
     tabMemory: "记忆",
     tabRuntime: "运行参数",
     tabTools: "工具",
     tabPlugins: "插件",
-    tabVault: "密钥保险柜",
+    tabVault: "密钥",
     tabSchedules: "定时任务",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
@@ -3177,6 +3177,78 @@ export const zh = {
     /** A removal that stopped short: the operating system's reason, and when the rest goes. */
     deleteRetryOnRestart: (error: string): string =>
       `${error}。其余文件会在服务端下次启动时再删除。`,
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "编辑资料",
+      editTitle: "编辑资料",
+      updateTitle: "默认配置有新版本",
+      updateHint: (from: string | null, to: string): string =>
+        `${from ?? "很早的版本"} 更新到 ${to}；你改过的部分保持不变。`,
+      update: "更新",
+      updated: "默认配置已更新",
+      keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
+      can: "能力",
+      instructionsHint: "AGENTS.md 和系统提示词",
+      toolsHint: (n: number, writing: number, mcp: number): string =>
+        `${n} 个，其中 ${writing} 个可以改动内容${mcp > 0 ? `；${mcp} 个 MCP Server` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
+        [
+          p === undefined ? "" : `${p} 个插件`,
+          `${s} 个技能`,
+          h > 0 ? `${h} 个钩子包` : "",
+          w > 0 ? `${w} 个工作台` : "",
+        ]
+          .filter(Boolean)
+          .join("、"),
+      limits: "运行参数",
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `思考等级 ${thinking}` : "",
+          turns === undefined || turns < 0 ? "轮数不限" : `单次任务最多 ${turns} 轮`,
+        ]
+          .filter(Boolean)
+          .join("，"),
+      holds: "记忆与密钥",
+      memoryHint: (n: number): string => (n === 0 ? "还没有记忆" : `${n} 条`),
+      off: "已关闭",
+      keysHint: (n: number): string => (n === 0 ? "还没有密钥" : `${n} 个`),
+      runs: "自动运行与外部访问",
+      schedulesHint: (n: number): string => (n === 0 ? "还没有定时任务" : `${n} 个`),
+      apiOn: "已开启，外部程序可以调用",
+      apiOff: "已关闭",
+      recent: "对话与费用",
+      noRecent: "还没有对话",
+      cost: "费用",
+      costHint: (n: number): string => `近 30 天 ${n} 次请求`,
+      advancedHolds: "作者、导出、还原",
+      authorHint: "Agent 列表可以按作者分组",
+      exportTitle: (v: number): string => `导出这个 Agent（版本 ${v}）`,
+      exportHint: "存成一个 zip，可以导入到别处",
+      replaceTitle: "从文件替换",
+      replaceHint: "对话、密钥和 API 密钥保留；替换前先自动备份",
+      replace: "选择文件…",
+      folder: "文件夹",
+      copyFolder: "复制路径",
+      copyId: "复制 id",
+      builtinTools: "内置工具",
+      noTools: "没有内置工具",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "不限时" : `最长 ${ms / 1000} 秒`,
+          max === undefined ? "" : max < 0 ? "输出不限" : `输出最多 ${max} 个字符`,
+        ]
+          .filter(Boolean)
+          .join("，") || undefined,
+      toolEdit: "限制与说明…",
+      task: "每次任务",
+      agentsMdLabel: "这个 Agent 该怎么做",
+      systemPromptLabel: "发给模型的模板，占位符在开始对话时填入",
+      systemPromptHolds: "模板和占位符",
+      placeholders: "占位符",
+      reset: "还原为默认配置",
+      resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
+      resetAction: "还原…",
+    },
     /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
     stateTitle: "Agent State",
     stateVersion: "Agent State 版本",

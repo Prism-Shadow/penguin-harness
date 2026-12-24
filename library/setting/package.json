@@ -195,6 +195,7 @@
     "./web/lib/unsaved/scopes": "./src/web/lib/unsaved/scopes.ts",
     "./web/module-requests-page": "./src/web/module-requests-page.tsx",
     "./web/notifications-page": "./src/web/notifications-page.tsx",
+    "./web/pages/fold": "./src/web/pages/fold.tsx",
     "./web/plugin-config-card": "./src/web/plugin-config-card.tsx",
     "./web/plugin-config-draft": "./src/web/plugin-config-draft.ts",
     "./web/plugin-config-field": "./src/web/plugin-config-field.tsx",

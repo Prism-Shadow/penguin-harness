@@ -2753,12 +2753,12 @@ export const en: Strings = {
     notFoundTitle: "Agent not found",
     openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
-    tabPrompt: "System Prompt",
+    tabPrompt: "Instructions",
     tabMemory: "Memory",
     tabRuntime: "Runtime",
     tabTools: "Tools",
     tabPlugins: "Plugins",
-    tabVault: "Vault",
+    tabVault: "Keys",
     tabSchedules: "Schedules",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
@@ -2952,6 +2952,80 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "Edit profile",
+      editTitle: "Edit profile",
+      updateTitle: "New default configuration",
+      updateHint: (from: string | null, to: string): string =>
+        `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
+      update: "Update",
+      updated: "Default configuration updated",
+      keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      can: "Abilities",
+      instructionsHint: "AGENTS.md and the system prompt",
+      toolsHint: (n: number, writing: number, mcp: number): string =>
+        `${n}, of which ${writing} can make changes${mcp > 0 ? `; ${mcp} MCP servers` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
+        [
+          p === undefined ? "" : `${p} plugins`,
+          `${s} Skills`,
+          h > 0 ? `${h} hook packages` : "",
+          w > 0 ? `${w} workbenches` : "",
+        ]
+          .filter(Boolean)
+          .join(", "),
+      limits: "Runtime",
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `Thinking level ${thinking}` : "",
+          turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      holds: "Memory and keys",
+      memoryHint: (n: number): string => (n === 0 ? "No memories yet" : `${n}`),
+      off: "Off",
+      keysHint: (n: number): string => (n === 0 ? "No keys yet" : `${n}`),
+      runs: "Automatic runs and access",
+      schedulesHint: (n: number): string => (n === 0 ? "No schedules yet" : `${n}`),
+      apiOn: "On, other programs can call it",
+      apiOff: "Off",
+      recent: "Conversations and cost",
+      noRecent: "No conversations yet",
+      cost: "Cost",
+      costHint: (n: number): string => `${n} requests in the last 30 days`,
+      advancedHolds: "Author, export, restore",
+      authorHint: "The Agent list can group by author",
+      exportTitle: (v: number): string => `Export this Agent (version ${v})`,
+      exportHint: "One zip that can be imported elsewhere",
+      replaceTitle: "Replace from a file",
+      replaceHint: "Conversations, keys and API keys stay; a backup is made first",
+      replace: "Choose file…",
+      folder: "Folder",
+      copyFolder: "Copy path",
+      copyId: "Copy id",
+      builtinTools: "Built-in tools",
+      noTools: "No built-in tools",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "No time limit" : `Up to ${ms / 1000} s`,
+          max === undefined ? "" : max < 0 ? "any output" : `up to ${max} characters of output`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
+      toolEdit: "Limits and description…",
+      task: "Each task",
+      agentsMdLabel: "How this Agent should work",
+      systemPromptLabel:
+        "The template the model gets; placeholders are filled when a conversation starts",
+      systemPromptHolds: "The template and its placeholders",
+      placeholders: "Placeholders",
+      reset: "Restore the default configuration",
+      resetHint:
+        "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
+      resetAction: "Restore…",
+    },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
     builtinUndeletable: "Built-in Agents cannot be deleted",
