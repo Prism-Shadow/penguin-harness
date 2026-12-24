@@ -181,7 +181,7 @@ const zh = {
           o.kept > 0 ? `${o.kept} 个又有了新活动，已保留` : "",
           o.gone > 0 ? `${o.gone} 个之前已被删除` : "",
           o.failed > 0 ? `${o.failed} 个没能删除，还在` : "",
-          o.unsure > 0 ? `${o.unsure} 个没有回应，可能已删除` : "",
+          o.unsure > 0 ? `${o.unsure} 个结果不明，可能已删除` : "",
           o.left > 0 ? `${o.left} 个没有动` : "",
         ]
           .filter((part) => part !== "")
@@ -359,7 +359,7 @@ const en: typeof zh = {
           o.failed > 0
             ? `${o.failed} could not be deleted and ${o.failed === 1 ? "is" : "are"} still there`
             : "",
-          o.unsure > 0 ? `No answer for ${o.unsure}, maybe gone` : "",
+          o.unsure > 0 ? `${o.unsure} unclear, maybe gone` : "",
           o.left > 0 ? `${o.left} left alone` : "",
         ]
           .filter((part) => part !== "")

@@ -54,7 +54,7 @@ import {
 import { useStore } from "zustand/react";
 import type { StorageFreeable, StorageUsage } from "../types";
 import { FolderBreakdown, ProjectBreakdown } from "./storage-breakdown";
-import { categorySegments, formatSize, widestSegments } from "./storage-format";
+import { categorySegments, formatSize } from "./storage-format";
 import { useSharedUsageStore, useUsageStore } from "./storage-kept";
 import type { StorageState } from "./storage-state";
 import { S } from "./strings";
@@ -300,18 +300,14 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
   );
 }
 
-/** Empty places that stood this long have been seen: what fills them moves nothing. */
-const SEEN_MS = 300;
-
 /**
  * The space used, when it was measured, Measure again, and the bar by category. The page's title is
  * its heading; the group is named for a screen reader.
  *
  * It keeps its height as the numbers come. The card's width alone says what shares a line: under
- * 36rem the status has its own, under 22rem the button too, however wide the figure is. Opened
- * while a measurement runs, or once the wait for the first answer was long enough to be read, the
- * legend keeps the room of every category at its widest size, whatever is found; opened with the
- * numbers there, it takes only what it needs.
+ * 36rem the status has its own, under 22rem the button too, however wide the figure is. The legend
+ * names every category from the start, those without a byte too, and each has room for the widest
+ * size: the numbers come into their places.
  */
 function UsageOverview({
   usage,
@@ -329,11 +325,17 @@ function UsageOverview({
   const server = usage?.server;
   const measured = usage !== null && usage.measuredAt !== null;
   const waiting = !measured && problem === null;
-  // Decided once, by the first answer: null until then.
-  const [keepsRoom, setKeepsRoom] = useState<boolean | null>(null);
-  const [openedAt] = useState(() => performance.now());
-  if (usage !== null && keepsRoom === null)
-    setKeepsRoom(!measured || usage.measuring || performance.now() - openedAt > SEEN_MS);
+  const bar = (
+    <UsageBar
+      items={categorySegments(measured ? (server?.categories ?? usage.categories) : null)}
+      label={S.storage.usageLabel}
+      // The reason there is no number stands in its room.
+      {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
+    >
+      <UsageBarTrack />
+      <UsageBarLegend showEmpty className="[&>li>span:last-child]:min-w-[9ch]" />
+    </UsageBar>
+  );
   return (
     <InsetGroup role="group" aria-label={S.storage.usageLabel} aria-busy={waiting || undefined}>
       <InsetGroupContent>
@@ -366,39 +368,11 @@ function UsageOverview({
             </Button>
           </div>
           <div className="grid grid-cols-1 *:[grid-area:1/1]">
-            {keepsRoom !== false && (
-              <UsageBar
-                aria-hidden
-                inert
-                className="invisible"
-                items={widestSegments()}
-                label={S.storage.usageLabel}
-              >
-                <UsageBarTrack />
-                <UsageBarLegend />
-              </UsageBar>
-            )}
-            {measured ? (
-              <UsageBar
-                items={categorySegments(server?.categories ?? usage.categories)}
-                label={S.storage.usageLabel}
-              >
-                <UsageBarTrack />
-                <UsageBarLegend />
-              </UsageBar>
-            ) : problem !== null ? (
+            {bar}
+            {problem !== null && !measured && (
               <p role="alert" className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                 {problem}
               </p>
-            ) : (
-              <div aria-hidden className="flex flex-col gap-3">
-                <Skeleton className="h-2.5 w-full rounded-full" />
-                <div className="flex flex-wrap gap-x-4 gap-y-2">
-                  {["w-24", "w-28", "w-20", "w-24", "w-16"].map((width, i) => (
-                    <Skeleton key={i} className={`h-4 ${width}`} />
-                  ))}
-                </div>
-              </div>
             )}
           </div>
           {measured && usage.error !== undefined && (

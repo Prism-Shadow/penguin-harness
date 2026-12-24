@@ -18,7 +18,7 @@
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h, type ReactNode } from "react";
 import type { StorageFreeable, StorageUsage } from "../../src/types";
 import { StorageByProject, StorageSection } from "../../src/web/storage-section";
@@ -136,9 +136,11 @@ const text = (container: HTMLElement) => container.textContent ?? "";
 /** How many bars stand for something that is on its way. */
 const loading = (container: HTMLElement) =>
   container.querySelectorAll('[data-slot="skeleton"]').length;
-/** The unseen legend that keeps the room of every kind while a measurement is awaited. */
-const legendRoom = (container: HTMLElement) =>
-  container.querySelector('.invisible[data-slot="usage-bar"]');
+/** The legend's kinds by name, which stand there with and without a size. */
+const kinds = (container: HTMLElement) =>
+  [...container.querySelectorAll('[data-slot="usage-bar-legend-item"]')].map(
+    (item) => item.querySelector("[title]")!.textContent,
+  );
 
 afterEach(async () => {
   await unmountAll();
@@ -186,40 +188,32 @@ describe("the Storage page", () => {
     await waitFor(() => headings(container).includes(S.storage.free.title));
     const before = headings(container);
     const last = [...container.querySelectorAll(SECTION_HEADING)].at(-1);
-    expect(legendRoom(container)).not.toBeNull();
+    const named = kinds(container);
+    expect(named).toEqual(Object.values(S.storage.categories));
     expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
     // Two Projects and the row of the others, which is known by its count alone.
     expect(text(container)).toContain(S.storage.otherProjects(2));
     sizes.resolve(ADMIN);
     await waitFor(() => text(container).includes("docs"));
     expect(headings(container)).toEqual(before);
-    expect(legendRoom(container)).not.toBeNull();
+    expect(kinds(container)).toEqual(named);
     expect([...container.querySelectorAll(SECTION_HEADING)].at(-1)).toBe(last);
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
     expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
   });
 
-  it("keeps no room for a legend that is there from the first answer on", async () => {
-    // The answer comes at once, however busy the machine is.
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
-    const { container } = await open(MEMBER);
-    expect(legendRoom(container)).toBeNull();
-    clock.mockRestore();
-  });
-
-  it("keeps the room when the first answer was waited for, so nothing below moves", async () => {
+  it("names every kind before the first answer and after it, so the numbers move nothing", async () => {
     const first = Promise.withResolvers<StorageUsage>();
     fetch = stubFetch(async (request) => {
       if (request.path === "/api/me") return json({ sessionVia: "password" });
       return json(request.path.endsWith("/freeable") ? FREEABLE : await first.promise);
     });
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
     const { container } = await mount(page());
-    clock.mockReturnValue(2000);
+    const named = kinds(container);
+    expect(named).toEqual(Object.values(S.storage.categories));
     first.resolve(MEMBER);
     await waitFor(() => text(container).includes("docs"));
-    expect(legendRoom(container)).not.toBeNull();
-    clock.mockRestore();
+    expect(kinds(container)).toEqual(named);
   });
 
   it("says why there is no number in the place of the numbers, and measures again on Refresh", async () => {
