@@ -166,13 +166,16 @@ export function planCI({
   full = false,
   event = "push",
   platforms = "",
+  // The tests ask for a hundred plans of one workspace and keep pnpm's answers.
+  pnpm = (args, cwd) =>
+    execFileSync("pnpm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const list = (filters = []) =>
-    JSON.parse(run("pnpm", [...filters, "list", "--recursive", "--depth", "-1", "--json"]));
+    JSON.parse(pnpm([...filters, "list", "--recursive", "--depth", "-1", "--json"], cwd));
   const projects = list().filter((project) => resolve(project.path) !== resolve(cwd));
   for (const project of projects) {
     project.dir = relative(cwd, project.path).replaceAll("\\", "/");
