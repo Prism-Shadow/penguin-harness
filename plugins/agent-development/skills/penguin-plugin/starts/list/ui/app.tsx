@@ -416,7 +416,10 @@ function OrderForm(props: {
   const [asking, setAsking] = useState(false);
   const name = useRef<HTMLInputElement>(null);
   const amount = useRef<HTMLInputElement>(null);
-  const set = (part: Partial<Draft>) => setDraft((now) => ({ ...now, ...part }));
+  /** Nothing is taken while it saves: the form closes then, and would lose it. */
+  const set = (part: Partial<Draft>) => {
+    if (!busy) setDraft((now) => ({ ...now, ...part }));
+  };
 
   /** Closes the form, and asks first when something typed would be lost. */
   function leave() {
