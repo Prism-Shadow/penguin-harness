@@ -4038,7 +4038,7 @@ export const en: Strings = {
     suggestions: {
       dailyBrief: {
         name: "Daily brief",
-        hint: "Weekdays at 08:00",
+        hint: "Every weekday at 8:00 AM",
         description: "Yesterday's progress and today's to-dos, summarized",
         prompt:
           "Every weekday at 8:00 AM, give me a brief: yesterday's progress in this conversation and today's to-dos",
@@ -4047,7 +4047,7 @@ export const en: Strings = {
       },
       weeklyReview: {
         name: "Weekly review",
-        hint: "Fridays at 16:00",
+        hint: "Every Friday at 4:00 PM",
         description: "Turn the week's work into a status update",
         prompt: "Every Friday at 16:00, turn this week's work into a status update",
         agentPrompt: "Every Friday at 16:00, turn this week's work into a status update",

@@ -4317,7 +4317,7 @@ export const zh = {
     suggestions: {
       dailyBrief: {
         name: "每日简报",
-        hint: "每个工作日 08:00",
+        hint: "每个工作日 8:00",
         description: "汇总昨天的进展与今天的待办",
         prompt: "每个工作日早上 8 点给我一份简报：昨天这段对话里的进展与今天的待办",
         agentPrompt: "每个工作日早上 8 点生成一份简报：昨天的进展与今天的待办",

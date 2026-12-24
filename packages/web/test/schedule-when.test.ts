@@ -122,7 +122,7 @@ describe("the next run", () => {
 describe("the sentence", () => {
   const says = (period: string | undefined, days?: When["days"], locale: "zh" | "en" = "zh") => {
     setActiveStrings(locale === "zh" ? zh : en);
-    return describeRepeat(
+    const line = describeRepeat(
       {
         startAt: toInstant("2026-08-31T09:00"),
         ...(period !== undefined ? { period } : {}),
@@ -131,22 +131,24 @@ describe("the sentence", () => {
       locale,
       NOW,
     );
+    // English puts a narrow no-break space before AM.
+    return line.replace("\u202f", " ");
   };
   it("folds a period into everyday words", () => {
-    expect(says("1d")).toBe("每天 09:00");
-    expect(says("7d")).toBe("每周一 09:00");
-    expect(says("3d")).toBe("每 3 天 09:00");
+    expect(says("1d")).toBe("每天 9:00");
+    expect(says("7d")).toBe("每周一 9:00");
+    expect(says("3d")).toBe("每 3 天 9:00");
     expect(says("6h")).toBe("每 6 小时");
     expect(says("1h")).toBe("每小时");
     expect(says("90m")).toBe("每 90 分钟");
     expect(says("fortnightly")).toBe("fortnightly");
-    expect(says(undefined)).toBe("一次性 · 8月31日 09:00");
+    expect(says(undefined)).toBe("一次性 · 8月31日 9:00");
   });
   it("names the days a task is kept to", () => {
-    expect(says("1d", ["mon", "tue", "wed", "thu", "fri"])).toBe("每个工作日 09:00");
-    expect(says("1d", ["mon", "fri"])).toBe("每周一、周五 09:00");
-    expect(says("1d", ["mon", "tue", "wed", "thu", "fri"], "en")).toBe("Every weekday at 09:00");
-    expect(says("1d", ["mon", "fri"], "en")).toBe("Every Monday and Friday at 09:00");
+    expect(says("1d", ["mon", "tue", "wed", "thu", "fri"])).toBe("每个工作日 9:00");
+    expect(says("1d", ["mon", "fri"])).toBe("每周一、周五 9:00");
+    expect(says("1d", ["mon", "tue", "wed", "thu", "fri"], "en")).toBe("Every weekday at 9:00 AM");
+    expect(says("1d", ["mon", "fri"], "en")).toBe("Every Monday and Friday at 9:00 AM");
   });
 });
 
@@ -160,7 +162,7 @@ describe("periodMinutes", () => {
 describe("describeInstant", () => {
   it("names today and tomorrow, then dates, adding the year only when it differs", () => {
     const zhOf = (local: string) => describeInstant(toInstant(local), "zh", NOW);
-    expect(zhOf("2026-09-02T08:00")).toBe("今天 08:00");
+    expect(zhOf("2026-09-02T08:00")).toBe("今天 8:00");
     expect(zhOf("2026-09-03T10:00")).toBe("明天 10:00");
     expect(zhOf("2026-09-05T10:00")).toBe("9月5日 10:00");
     expect(zhOf("2027-01-03T10:00")).toBe("2027 年 1月3日 10:00");
