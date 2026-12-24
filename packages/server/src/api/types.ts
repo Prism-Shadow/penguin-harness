@@ -630,6 +630,12 @@ type HostServerEvent =
    */
   | { type: "themes_changed" }
   /**
+   * Unsent drafts of this user changed on the account: `drafts` names each by its key with the
+   * `draftMark` of what is stored now. A page that shows one, and does not know that state, reads
+   * it (`GET /api/me/drafts?key=`). On that user's channel alone.
+   */
+  | { type: "drafts_changed"; drafts: Record<string, string> }
+  /**
    * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
    * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
    * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
@@ -1082,6 +1088,7 @@ export type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   MeResponse,
   PasswordChangeRequest,
@@ -1311,6 +1318,8 @@ export {
   DRAFTS_PATCH_MAX_ENTRIES,
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,
+  NO_DRAFT_MARK,
+  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 
 /**

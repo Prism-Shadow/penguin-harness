@@ -18,6 +18,7 @@ export {
   draftKey,
   loadDraft,
   saveDraft,
+  storedDraft,
 } from "./draft-cache";
 export { onPageLeave } from "./on-page-leave";
 export type { DraftCache, DraftStorage } from "./draft-cache";
