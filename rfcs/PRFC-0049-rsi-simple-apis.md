@@ -5,7 +5,7 @@
 - Feature Name: `rsi-simple-apis`
 - Start Date: 2026-12-21
 - Category: Harness / Agent
-- Related: PRFC-0019 "RSI Toolkits", PRFC-0028 "RSI API"
+- Related: PRFC-0019 "RSI Toolkits", PRFC-0028 "RSI API" (draft)
 
 ## Summary
 [summary]: #summary
@@ -24,7 +24,7 @@ one wire vocabulary and one set of frozen conformance vectors.
 
 PRFC-0019 defines the RSI toolkit contract — benchmarks, the verbatim `evaluation.md`
 result, learning slots with monotonic versions — and deliberately defers the executor.
-PRFC-0028 defines the Unified Evolution Protocol between a harness adapter and an evolution
+The PRFC-0028 draft proposes the Unified Evolution Protocol between a harness adapter and an evolution
 platform, including the canonical hashes and the `VerificationProof` gate. What is missing
 is the small, embeddable middle: the in-process primitives a Skill, a workbench handler, a
 CLI command, or a research script calls to actually run a loop against its own harness.
@@ -56,19 +56,19 @@ an evaluation record: aggregated metrics, per-case spread, the `rsi-state-v1` ha
 evaluated file set sealed before any cell runs, and a canonical evaluation ID —
 or, if any cell is missing, a void record with a failure code. **update** compares a
 challenger's record against a baseline's under a gate policy, and on approval rolls the tree
-forward and seals a `VerificationProof`; on refusal it rejects the challenger's version.
+forward and seals a `VerificationProof`. A policy rejection retires that version.
 
 ```text
 root v1 --sample--> v2 --evaluate--> record --update(approved)--> current = v2, proof
-                    v3 --evaluate--> record --update(refused)----> v3 rejected, never reused
+                    v3 --evaluate--> record --update(policy fails)----> v3 rejected, never reused
 ```
 
-A complete loop is then a few lines: evaluate the current candidate, reflect a lesson into
-the bank, sample a child that reads the bank, evaluate it, update. The two reference
-algorithms package exactly this shape — the OPRO-style search proposes several candidates
-per round from the score history, the Reflexion loop proposes one child per round from a
-fresh lesson — and a host can replace them with its own strategy without touching the
-primitives.
+OPRO proposes several candidates from score history and can read existing lessons.
+It compares each candidate with the best approved result so far. It never invokes the
+reflector or adds a lesson. Reflexion reflects on a complete current evaluation, adds
+the lesson to the bank and proposes one child per round. Both use the same ports for
+sampling and grading. The strategy or host writes lessons. `update` moves the active
+pointer on approval and does no file merging or bank writes.
 
 The candidate tree and the bank persist as plain JSON, so a loop can pause, resume, and be
 audited after the fact: every version, its parent, its rejection reason, its evaluation, the
@@ -92,44 +92,70 @@ an in-memory `{id, cases}` value with no file tree behind it. One domain must ne
 two incompatible payloads, so the cases hash carries its own versioned name. Publication
 status is metadata, not content, so publishing a benchmark never changes its hash.
 
-**The proof is a subset.** A direct rollout has no session-coverage domains, no adapter
-connection and no skill bundles, so the proof the Simple APIs seal carries the identity,
-metrics, delta, gate policy, regressions, decision and override of PRFC-0028's proof without
-the coverage and asset sections. Its integrity hash and gate vocabulary are unchanged, so a
-UEP adapter can verify the subset with the same steps that apply; the sections a direct
-rollout cannot attest to are simply absent rather than fabricated.
+**Scope of the proof.** A UEP adapter can recompute the evaluation IDs and integrity
+hash of this subset using the draft formulas. It still needs independent evidence for
+session coverage, the active connection and asset hashes before full verification.
+A direct comparison omits the draft's time, evaluator and evaluation environment fields.
+The host must ensure that both sides used the declared runtime and comparable conditions.
 
-**The gate.** `update` first resolves the challenger's `agent_state_version` against the
-tree: an unknown or malformed version refuses with `unknown_version`, an already-rejected
-version with `version_rejected`, neither touching the tree. Both records must then belong
-to this tree: each must name a version the tree holds and carry the state hash of exactly
-that version's files, or the gate refuses with `candidate_mismatch` — again without
-touching the tree, since a record evaluated against another tree's same-numbered candidate
-does not implicate the candidate it names here. Then it checks, in order: both
-records complete — no failure code and no failed runs, or the gate refuses with
-`incomplete_matrix`; one benchmark content hash on both sides, matching the published
-benchmark passed in; symmetric `runs_per_case >= 2`; both evaluation IDs intact under
-recomputation; complete per-case evidence on both sides — every benchmark case present
-exactly once, one score per run — or the gate refuses with `incomplete_evidence`, since
-the evaluation ID seals the metrics, not the evidence. Every individual run score must
-then be finite and within 0–100, or the gate refuses with `invalid_score`. The evidence
-must also agree with the metrics it summarizes: every per-case mean and the overall score
-are recomputed from the individual runs, in benchmark order and left to right, and a
-record that contradicts its own runs refuses with `inconsistent_evidence`. Then the
-policy: `score_strict` requires a positive score delta and no
-per-case regression; `pareto` requires no comparable metric to regress and at least one to
-strictly improve, again with no per-case regression; a complete user override (approver,
-time, reason, acknowledged regressions) decides instead of the policy. The override is
-stricter than PRFC-0028's completeness-only rule by design: it must acknowledge every
-per-case regression it waives, or the gate refuses with `override_unacknowledged` — an
-override speaks only for the regressions it names. Approval rolls the tree's current
-pointer to the challenger and seals the proof; refusal marks the challenger's version
-rejected with the reasons, except the root, which is never rejected — even when it is no
-longer current — as it is the fallback every retreat depends on. A rejection validates its
-retreat before mutating the tree, so
-it can never leave the tree without a current version. Promotion is internal to that approval path: neither SDK
-exposes a public method that moves the current pointer, so no candidate becomes current
-without passing the gate.
+**Ownership.** Entry means the start of execution, which in Python occurs when the
+coroutine runs. Callers own their inputs. Each operation captures the values it needs
+before yielding or invoking a port. The tree and bank remain live.
+
+- `sample` copies the parent, lessons and score history at entry. Each proposal gets
+  separate inputs. The SDK copies each returned file map immediately and commits in
+  proposal order only after all proposals succeed.
+- `evaluate` captures the candidate version and files, benchmark ID, status and ordered
+  cases at entry. It reads each output, cost, duration and both token counts as soon as
+  the rollout returns, before invoking the judge. Costs, durations and token counts are
+  sums over all runs. Omitting the run count selects two. Explicit null is invalid.
+- Ports may reuse a result or nested token buffer on a later serial call. Concurrent
+  calls must keep each result stable until the SDK receives it. A value overwritten
+  before the awaiting consumer resumes cannot be recovered.
+- `update` uses one comparison throughout validation, decision, proof and promotion.
+  TypeScript copies both records, benchmark, policy, runtime and override before its
+  first await. Python performs the comparison without yielding. The returned proof owns
+  its nested values independently of the inputs, tree and separate regression list.
+
+**Trust and baseline selection.** The host protects the tree, records and association
+between each evaluation and its file set. The state hash detects accidental substitution
+of another tree's same-numbered version. Neither the v1 evaluation ID nor the subset proof
+contains that state hash. A writer able to relabel the record can defeat the association.
+Integrity verification alone cannot authenticate the archive or the reviewer.
+
+The caller selects the baseline. An improvement against an older version can score
+below the current version. Hosts requiring monotonic improvement must serialize changes
+and compare against the current approved version.
+
+**The gate.** An unknown or malformed challenger version returns `unknown_version`.
+A withdrawn challenger returns `version_rejected`. Each record must name a version in
+the tree and match its file hash or the gate returns `candidate_mismatch`.
+
+Both records must match the published benchmark by ID and content hash, with equal
+integer run counts of at least two. A complete matrix requires explicit
+`failure_code: null`, an empty `failed_runs` list and finite metrics. A failed evaluation
+returns `incomplete_matrix`. The gate recomputes both evaluation IDs. Since those IDs
+omit per-case evidence, it also checks each case appears exactly once with one score
+per run (`incomplete_evidence`). Scores must be finite numbers in 0–100
+(`invalid_score`). Holes and booleans cannot supply a score. The gate recomputes numeric
+means and the overall score left to right in benchmark order (`inconsistent_evidence`).
+
+`score_strict` requires a positive score delta. `pareto` requires at least one strict
+improvement and no worse score, cost, duration or token count. Both disallow per-case
+regressions. A user override supplies approver, time, reason and acknowledged regressions.
+It must name every regression it waives (`override_unacknowledged`), a stricter rule
+than the draft's completeness check.
+
+**Tree transitions.** Invalid comparison inputs and malformed evidence leave the tree
+unchanged. A failed evaluation or a policy rejection retires the challenger and records
+the reasons, except that the root can never be rejected. The gate seals the proof before
+promotion and checks that the challenger remains eligible. Serialization failure leaves
+the comparison retryable. Only approval can activate a new version.
+
+`rollbackTo` / `rollback_to` can select the root or any previously approved version
+that has not been rejected. Attaching an evaluation alone gives no rollback rights.
+Rejecting the current version first locates the nearest approved ancestor still eligible,
+then moves the pointer there. Restoring a trusted tree preserves these restrictions.
 
 **Determinism.** Every random choice a loop makes comes from one seeded stream
 (mulberry32, implemented bit-for-bit in both SDKs; a fractional seed truncates toward zero
@@ -149,24 +175,18 @@ rubric is whatever the evaluator port was built with; it is not a field any othe
 receives. A mutation sees files, lessons and score history; a rollout sees files and the
 case; neither can read what it is graded on, because the data never reaches it.
 
-**Review and trace stay with the host.** Community #95 asks that evaluation pair benchmark
-judges with anti-reward-hacking reviewers and surface execution traces. The Simple APIs
-keep both in the ports, not in the primitives: the rollout port drives the real Session
-and therefore owns the execution Trace, and the evaluator port owns the rubric and the
-anti-cheat review of each output. The Trace is not copied into the evaluation record. The
-rollout reports the Session it ran (`session_id`), and the host keeps a mapping from each
-evaluation cell — a `(case_id, run_index)` coordinate within one evaluation — to that
-Session; the caller resolves a cell from the record's `per_case` or `failed_runs` and reads
-the Trace from the host. The mapping is built fresh for each `evaluate` call, so repeated or
-concurrent evaluations of a candidate never cross-number, and a failed run that already
-opened a Session stays resolvable because the rollout records it before the judge runs. Both
-SDKs ship a runnable example and a regression test for this resolution, and the server
-end-to-end test reads real Session traces back through the host's trace service. A review
-that fails must void the record (failure code, null metrics and evaluation ID) or reject the
-challenger's version before `update` runs; either way the gate refuses, so a failed review
-can never promote a candidate. The proof seals what was measured, not whether it was
-honestly earned — honesty is the reviewer's judgement, expressed through the records it
-allows to exist.
+**Review and Trace.** The evaluator owns the rubric and performs anti-reward-hacking
+review. A failed review must void the evaluation (failure code, null metrics and null
+evaluation ID) or cause the host to reject the challenger before calling `update`.
+The gate cannot detect a reviewer that silently accepts an invalid output.
+
+When a rollout opens a Session, the host immediately saves its ID under
+`(case_id, run_index)` in a separate map for this invocation of `evaluate`. Retain the map
+alongside the evaluation even for repeated or concurrent calls on the same version.
+Returning the optional `session_id` alone is insufficient. The record contains neither
+that map nor the Trace. On partial failure `per_case` is empty. Enumerate all coordinates
+from the original benchmark and run count, use `failed_runs` to identify failures and
+look up each opened Session in that call's map to retrieve its Trace.
 
 **Diagnostics stay with the host, out of the lesson path.** A void evaluation keeps its raw
 judge diagnostics in `failed_runs[].reason` for the host to read from the record and the
@@ -209,12 +229,9 @@ list.
 
 > An approval requires records bound to this tree's candidate snapshots, complete matrices with no failed runs and every run score finite and in 0–100, one published benchmark on both sides, symmetric runs of at least two, intact evaluation IDs, complete per-case evidence consistent with its individual runs on both sides, and the gate policy satisfied or a complete user override that acknowledges every regression it waives; every approval is sealed by a proof whose integrity hash covers all of its other fields.
 
-The gate is the only path that promotes a challenger to current, and the proof is the
-auditable record of why it moved. A rollback only retreats the pointer to the root or to a
-version the gate previously approved — a complete evaluation alone never qualifies a
-candidate — and the approved set persists with the tree, so a restore cannot widen it. If
-the gate were advisory or the proof mutable, a loop could promote a regression and still
-present a clean history.
+The gate records why a challenger became current. The approved set persists with the
+tree. A rejected version remains ineligible for rollback even if it once passed the gate.
+A host can detect later edits to a proof by checking its digest against a trusted copy.
 
 ### One seed, one trajectory, both SDKs
 
@@ -235,10 +252,8 @@ cross-language audit trail breaks.
   direct rollout attests to, but it is a second proof shape to reason about.
 - Two SDKs and a frozen vector file are a standing maintenance cost: every wire change must
   land in both languages and re-freeze the vectors in the same change.
-- `@prismshadow/rsi` is a new npm package. npm trusted publishing (OIDC) can only be
-  configured for a package that already exists, so the very first publish needs a human
-  maintainer to publish once and then enable trusted publishing; CI cannot bootstrap a
-  never-published package on its own.
+- Copying each proposal and evaluation costs memory proportional to the data retained
+  while the operation is in flight.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
@@ -275,8 +290,8 @@ cross-language audit trail breaks.
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- Whether the proof subset should grow a coverage section once the Simple APIs can roll out
-  through traced Sessions rather than direct calls, or whether that belongs to the UEP
+- Whether the proof subset should grow a coverage section for rollouts through
+  traced Sessions, or whether that belongs to the UEP
   adapter alone.
 - Whether the gate should accept a sequential probability-ratio test over runs as an
   alternative to the fixed `runs_per_case >= 2` floor, and what that would mean for the
