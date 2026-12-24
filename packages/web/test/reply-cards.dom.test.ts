@@ -234,6 +234,7 @@ describe("what can't be drawn", () => {
     expect(host.textContent).toBe(words().notDrawn);
     await press(words().notDrawn);
     expect(host.textContent).toContain("a lot");
+    expect(host.textContent).toContain(words().notDrawnWhy);
   });
 
   it("waits as a line while the reply streams", async () => {

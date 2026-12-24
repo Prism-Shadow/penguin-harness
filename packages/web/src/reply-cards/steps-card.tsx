@@ -6,7 +6,9 @@ import {
   CodeBlockActions,
   CodeBlockContent,
   CodeBlockCopyButton,
+  CodeBlockHeader,
   CodeBlockLine,
+  CodeBlockTitle,
   StatusIcon,
   Stepper,
   StepperContent,
@@ -32,13 +34,17 @@ function Remark({ tone, text }: { tone: Tone; text: string }) {
   );
 }
 
+/** The command as code stands elsewhere in a reply: its copy button is always in sight. */
 function StepCode({ code, lang }: { code: string; lang: string }) {
   const lines = useHighlightedCode(code, lang);
   return (
     <CodeBlock size="sm">
-      <CodeBlockActions>
-        <CodeBlockCopyButton value={code} />
-      </CodeBlockActions>
+      <CodeBlockHeader>
+        <CodeBlockTitle>{lang}</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={code} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
       <CodeBlockContent>
         {lines.map((line, i) => (
           <CodeBlockLine key={i}>{line}</CodeBlockLine>

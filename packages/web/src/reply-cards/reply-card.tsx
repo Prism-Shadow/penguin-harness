@@ -56,17 +56,18 @@ class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { fa
 
 function NotDrawn({ source, reason }: { source: string; reason?: string }) {
   const words = useWords();
+  // The checker's own words are English and for the agent: they stand under what it wrote.
+  const lines = [...source.split("\n"), ...(reason === undefined ? [] : ["", reason])];
   return (
-    <Fold data-a2ui="invalid" className="my-3">
+    <Fold data-a2ui="invalid" className="not-prose my-3">
       <FoldTrigger>{words.notDrawn}</FoldTrigger>
-      <FoldContent>
+      <FoldContent className="flex flex-col gap-2 text-sm">
+        <p>{words.notDrawnWhy}</p>
         <CodeBlock size="sm">
           <CodeBlockContent wrap>
-            {[...(reason === undefined ? [] : [reason, ""]), ...source.split("\n")].map(
-              (line, i) => (
-                <CodeBlockLine key={i}>{line}</CodeBlockLine>
-              ),
-            )}
+            {lines.map((line, i) => (
+              <CodeBlockLine key={i}>{line}</CodeBlockLine>
+            ))}
           </CodeBlockContent>
         </CodeBlock>
       </FoldContent>

@@ -6707,6 +6707,7 @@ export const zh = {
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
       /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
       notDrawn: "这张卡片画不出来，查看原文",
+      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
       /** A form's errors: a field that needs an answer, and a form with none at all. */
       fillThis: "请填写这一项",
       fillOne: "至少填写一项",

@@ -6343,6 +6343,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       warning: "Warning",
       composing: "Composing…",
       notDrawn: "This card can't be drawn. View what was written",
+      notDrawnWhy:
+        "It doesn't follow the format of a card. You can ask the agent to write it again.",
       fillThis: "Answer this one",
       fillOne: "Answer at least one",
       pickOne: "Pick at least one",
