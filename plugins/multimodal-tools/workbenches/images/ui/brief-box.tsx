@@ -153,7 +153,8 @@ export function BriefBox({
           />
         </PromptInputBody>
         <PromptInputFooter>
-          <PromptInputTools>
+          {/* Where there is little room the model's name is cut short, never the ratio. */}
+          <PromptInputTools className="shrink-0 basis-auto">
             <AddReference allowed={takesReferences} />
             <PromptInputSelect
               items={RATIOS.map((value) => ({ value, label: value }))}
@@ -173,7 +174,12 @@ export function BriefBox({
             </PromptInputSelect>
           </PromptInputTools>
           {model && (
-            <PromptInputButton size="sm" title={S.model} onClick={onModel}>
+            <PromptInputButton
+              size="sm"
+              title={S.model}
+              className="min-w-0 shrink"
+              onClick={onModel}
+            >
               <ModelSelectorLogo provider={model.provider} mark={model.mark} />
               <ModelSelectorName>{model.label}</ModelSelectorName>
             </PromptInputButton>

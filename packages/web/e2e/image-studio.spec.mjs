@@ -10,7 +10,8 @@
  * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus,
  *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
- * - And at every width nothing hangs over the page's edge.
+ * - And at every width, in the largest text too, nothing hangs over the page's edge, and the ratio
+ *   and the send button are there whole.
  *
  * What the server knows is made up here: no image model is asked for anything.
  */
@@ -62,10 +63,22 @@ const briefOf = (n, more) => ({
 
 /** The page with a server of its own: `world` is what that server knows, and may change meanwhile. */
 async function open(page, world) {
-  Object.assign(world, { jobs: [], model: true, pictures: {}, refuse: false, sent: [], ...world });
+  Object.assign(world, {
+    textSize: "m",
+    jobs: [],
+    model: true,
+    pictures: {},
+    refuse: false,
+    sent: [],
+    ...world,
+  });
   await page.addInitScript(standInBridge, "darwin");
   await provisionAndLogin(page.request, "image_studio", "password123");
-  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "zh" });
+  await setAccountPrefs(page.request, {
+    initialPasswordBannerDismissed: true,
+    lang: "zh",
+    textSize: world.textSize,
+  });
   await page.route("**/models/tool-bindings", (route) =>
     route.fulfill({
       json: {
@@ -309,30 +322,37 @@ test("the history begins with the second brief and says which has no picture", a
   await expect(words(frame)).toBeFocused();
 });
 
-test("nothing hangs over the page's edge at any width", async ({ page }) => {
-  const long = "一座灯塔".repeat(60);
-  const frame = await open(page, {
-    jobs: [briefOf(1, { prompt: long }), briefOf(2, { prompt: long })],
-    pictures: { s1: 4 },
+for (const textSize of ["m", "xl"])
+  test(`nothing hangs over the page's edge at any width, text ${textSize}`, async ({ page }) => {
+    const long = "一座灯塔".repeat(60);
+    const frame = await open(page, {
+      textSize,
+      jobs: [briefOf(1, { prompt: long }), briefOf(2, { prompt: long })],
+      pictures: { s1: 4 },
+    });
+    await expect(frame.getByRole("img", { name: long }).first()).toBeVisible({ timeout: 60_000 });
+    for (const width of [1440, 1180, 1000, 860, 700, 560, 390]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect
+        .poll(
+          () =>
+            frame.locator("main").evaluate((main) => {
+              const edge = document.documentElement.clientWidth + 0.5;
+              const over = [...document.body.querySelectorAll("main button, main img, nav button")]
+                .filter((el) => !el.closest(".overflow-x-auto"))
+                .filter((el) => {
+                  const { left, right, width } = el.getBoundingClientRect();
+                  return width > 0 && (left < -0.5 || right > edge);
+                });
+              return [over.length, main.scrollWidth - main.clientWidth];
+            }),
+          { message: `at ${width} px` },
+        )
+        .toEqual([0, 0]);
+      for (const part of [
+        frame.getByRole("combobox", { name: "画幅比例" }),
+        frame.getByRole("button", { name: "生成图像" }),
+      ])
+        await expect(part, `at ${width} px`).toBeInViewport({ ratio: 1 });
+    }
   });
-  await expect(frame.getByRole("img", { name: long }).first()).toBeVisible({ timeout: 60_000 });
-  for (const width of [1440, 1180, 1000, 860, 700, 560, 390]) {
-    await page.setViewportSize({ width, height: 700 });
-    await expect
-      .poll(
-        () =>
-          frame.locator("main").evaluate((main) => {
-            const edge = document.documentElement.clientWidth + 0.5;
-            const over = [...document.body.querySelectorAll("main button, main img, nav button")]
-              .filter((el) => !el.closest(".overflow-x-auto"))
-              .filter((el) => {
-                const { left, right, width } = el.getBoundingClientRect();
-                return width > 0 && (left < -0.5 || right > edge);
-              });
-            return [over.length, main.scrollWidth - main.clientWidth];
-          }),
-        { message: `at ${width} px` },
-      )
-      .toEqual([0, 0]);
-  }
-});

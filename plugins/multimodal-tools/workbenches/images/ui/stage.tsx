@@ -54,7 +54,7 @@ export function Stage({
   const rows = Math.max(1, Math.ceil(pictures.length / columns));
   const each = alone && own?.url === alone.url ? own.ratio : ratio;
   return (
-    <div className="@container-[size] grid min-h-50 w-full flex-1 place-content-center justify-items-center gap-2">
+    <div className="@container-[size] grid min-h-32 w-full flex-1 place-content-center justify-items-center gap-2">
       {pictures.length === 0 ? (
         <div className="relative" style={boxOf(each)}>
           {/* An Image without a source is the kit's own waiting frame. */}
