@@ -297,11 +297,12 @@ function FileUploadOverlay({
     title?: React.ReactNode
     /** The veil's line under the title: what is accepted. */
     description?: React.ReactNode
-    /** Shows or hides it whatever the drag: a drag you track yourself, or a still picture of it. */
+    /** Shows or hides it whatever the drag: a drag you track yourself, with no FileUpload around it. */
     open?: boolean
   }) {
   const t = useKitStrings()
-  const { dragging } = useFileUpload()
+  // A drag tracked by the caller needs no FileUpload around it.
+  const dragging = React.useContext(FileUploadContext)?.dragging
   if (!(open ?? dragging)) return null
   return (
     <div
