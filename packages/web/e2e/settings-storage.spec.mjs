@@ -31,7 +31,7 @@ test("the numbers arrive without moving the page, and the old chats open unselec
 }) => {
   const socket = await watchSocket(page);
   const { promise: held, resolve: release } = Promise.withResolvers();
-  // The answer that says whose data it is comes at once; what was measured waits.
+  // Every answer about storage waits.
   let measured = false;
   socket.answerLate(
     ({ path }) => /^\/api\/me\/storage(\/freeable|\?wait.*)?$/.test(path),
@@ -53,6 +53,8 @@ test("the numbers arrive without moving the page, and the old chats open unselec
   await expect(
     page.locator('[data-settings-anchor="storage"] [data-slot="skeleton"]'),
   ).not.toHaveCount(0);
+  // Long enough for the empty places to have been seen.
+  await page.waitForTimeout(500);
   const before = await places();
   release();
   await expect(rows[0]).toContainText(/最多可腾出|没有可腾出的|Frees up to|Nothing to free/);

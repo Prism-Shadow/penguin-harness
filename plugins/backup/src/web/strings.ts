@@ -27,8 +27,7 @@ const zh = {
       traces: { title: "对话记录", hint: "恢复后放进「已归档对话」。" },
     } satisfies Record<BackupPart, { title: string; hint: string }>,
     notIn: "账号、密钥、消息机器人、用量记录和工作区里的文件不在备份里。",
-    keepSafe:
-      "备份文件里有对话内容，请像对待对话本身一样妥善保管。恢复时，本机已有的内容默认保留。",
+    keepSafe: "备份文件里可能有对话与 Agent 的记忆，请妥善保管。恢复时，本机已有的内容默认保留。",
     backUpAll: "备份全部",
     backUpSome: (n: number): string => (n === 0 ? "备份所选" : `备份所选 ${n} 项`),
     restore: "从文件恢复…",
@@ -141,7 +140,7 @@ const en: typeof zh = {
     notIn:
       "Accounts, keys, messaging bots, usage history and the files in Workspaces are not in a backup.",
     keepSafe:
-      "A backup file holds your conversations: keep it as private as they are. A restore keeps what is already here unless you choose otherwise.",
+      "A backup file can hold conversations and your Agents' memory: keep it private. A restore keeps what is already here unless you choose otherwise.",
     backUpAll: "Back up everything",
     backUpSome: (n: number): string =>
       n === 0 ? "Back up selected" : `Back up ${n} ${n === 1 ? "part" : "parts"}`,

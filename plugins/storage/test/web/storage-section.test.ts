@@ -18,7 +18,7 @@
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, type ReactNode } from "react";
 import type { StorageFreeable, StorageUsage } from "../../src/types";
 import { StorageByProject, StorageSection } from "../../src/web/storage-section";
@@ -200,8 +200,26 @@ describe("the Storage page", () => {
   });
 
   it("keeps no room for a legend that is there from the first answer on", async () => {
+    // The answer comes at once, however busy the machine is.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
     const { container } = await open(MEMBER);
     expect(legendRoom(container)).toBeNull();
+    clock.mockRestore();
+  });
+
+  it("keeps the room when the first answer was waited for, so nothing below moves", async () => {
+    const first = Promise.withResolvers<StorageUsage>();
+    fetch = stubFetch(async (request) => {
+      if (request.path === "/api/me") return json({ sessionVia: "password" });
+      return json(request.path.endsWith("/freeable") ? FREEABLE : await first.promise);
+    });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const { container } = await mount(page());
+    clock.mockReturnValue(2000);
+    first.resolve(MEMBER);
+    await waitFor(() => text(container).includes("docs"));
+    expect(legendRoom(container)).not.toBeNull();
+    clock.mockRestore();
   });
 
   it("says why there is no number in the place of the numbers, and measures again on Refresh", async () => {

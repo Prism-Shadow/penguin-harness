@@ -300,14 +300,18 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
   );
 }
 
+/** Empty places that stood this long have been seen: what fills them moves nothing. */
+const SEEN_MS = 300;
+
 /**
  * The space used, when it was measured, Measure again, and the bar by category. The page's title is
  * its heading; the group is named for a screen reader.
  *
  * It keeps its height as the numbers come. The card's width alone says what shares a line: under
- * 36rem the status has its own, under 22rem the button too, however wide the figure is. Opened while a measurement runs, the legend keeps the
- * room of every category at its widest size, whatever is found; opened with the numbers there, it
- * takes only what it needs.
+ * 36rem the status has its own, under 22rem the button too, however wide the figure is. Opened
+ * while a measurement runs, or once the wait for the first answer was long enough to be read, the
+ * legend keeps the room of every category at its widest size, whatever is found; opened with the
+ * numbers there, it takes only what it needs.
  */
 function UsageOverview({
   usage,
@@ -327,7 +331,9 @@ function UsageOverview({
   const waiting = !measured && problem === null;
   // Decided once, by the first answer: null until then.
   const [keepsRoom, setKeepsRoom] = useState<boolean | null>(null);
-  if (usage !== null && keepsRoom === null) setKeepsRoom(!measured || usage.measuring);
+  const [openedAt] = useState(() => performance.now());
+  if (usage !== null && keepsRoom === null)
+    setKeepsRoom(!measured || usage.measuring || performance.now() - openedAt > SEEN_MS);
   return (
     <InsetGroup role="group" aria-label={S.storage.usageLabel} aria-busy={waiting || undefined}>
       <InsetGroupContent>
