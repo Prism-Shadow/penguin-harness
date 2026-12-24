@@ -8,6 +8,8 @@
  * - Given one whose messages take long to load, the one on screen does not wait for them: the other
  *   is there with its message box and the caret in it, which takes what is typed, and the messages
  *   come in above it once, at full strength, moving nothing.
+ * - Given somebody who types on from the press without a pause, every letter is in the new
+ *   conversation's message box, in order, also one typed in the frame in which the page changes.
  * - Given a conversation opened for the first time, on a phone as on a wide window, its message box
  *   is where it stays from its first frame: while its messages are read, once they are there, and
  *   when they cannot be read. What is sent under messages that could not be read asks for them again.
@@ -235,6 +237,28 @@ test("a conversation slow to load is there at once with its message box, and its
   const carets = frames.slice(at, at + 2).map(({ pages }) => pages[0].caret);
   expect(carets, "the caret, by the frame after").toContain(true);
   await expect(box).toHaveValue("typed while it loads");
+});
+
+test("what is typed without a pause while the page changes is in the new message box, every letter", async ({
+  page,
+}) => {
+  const [a, b] = await seed(page, "switchtyped");
+  await page.goto(`/chat/${a}`);
+  await expect(lastRow(page, a)).toBeVisible();
+  const words = "every letter arrives where it was meant to go, in its order; ".repeat(3);
+  // The first visit, back, and there again.
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+    [a, b],
+  ]) {
+    await page.waitForTimeout(600);
+    await row(page, to).click();
+    await page.keyboard.type(words, { delay: 2 });
+    const box = page.locator(`[data-workspace-page="chat:${to}"][data-pane] textarea`).first();
+    await expect(box, `typed on the way from ${from}`).toHaveValue(words);
+    await box.fill("");
+  }
 });
 
 for (const [width, height] of [

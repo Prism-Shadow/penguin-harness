@@ -10,7 +10,7 @@ import { Button } from "./button"
 import { Input } from "./input"
 import { Textarea } from "./textarea"
 
-const INPUT_GROUP_SLOTS = ["input-group", "prompt-input-group", "search-input"]
+const INPUT_GROUP_SLOTS = ["input-group", "prompt-input-group", "search-input", "password-input"]
 const INPUT_GROUP_HOST = INPUT_GROUP_SLOTS.map((slot) => `[data-slot="${slot}"]`).join(", ")
 
 function isInputGroupEl(el: HTMLElement | null | undefined): el is HTMLElement {

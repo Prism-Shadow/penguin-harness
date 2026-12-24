@@ -5,7 +5,7 @@
  * The reader's own stays in the account while another shows, until they remove it. Each gesture
  * applies at once; a write the browser refuses keeps what was there and says so under the pictures.
  */
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   Button,
   FileUpload,
@@ -49,18 +49,32 @@ async function loaded(url: string): Promise<void> {
 export function BackgroundControls({
   setImage,
   setSettings,
-}: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings">) {
+  undone,
+}: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings"> & {
+  /** Another number each time the page is put back as it was. */
+  undone: number;
+}) {
   const { image, own, settings } = useBackground();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Chosen, and still loading. */
   const [next, setNext] = useState<BackgroundPicture | null>(null);
-  const newest = useRef<BackgroundPicture | null>(null);
+  /** Counts what was asked for: a picture that is ready after something newer does not show. */
+  const turn = useRef(0);
+  const undoneNow = useRef(undone);
+  const tiles = useRef<HTMLDivElement>(null);
   const placed = useRef(settings);
   placed.current = settings;
   const ids = { title: useId(), info: useId() };
   const words = S.settings.background;
   const shown = settings.picture === "own" && own === null ? "none" : settings.picture;
+
+  useLayoutEffect(() => {
+    if (undoneNow.current === undone) return;
+    undoneNow.current = undone;
+    turn.current += 1;
+    setNext(null);
+  }, [undone]);
 
   function commit(write: () => void) {
     try {
@@ -72,11 +86,11 @@ export function BackgroundControls({
   }
 
   async function show(picture: BackgroundPicture) {
-    newest.current = picture;
+    const mine = ++turn.current;
     if (picture !== "own" && picture !== "none") {
       setNext(picture);
       await loaded(builtinBackgroundUrl(picture, "whole"));
-      if (newest.current !== picture) return;
+      if (turn.current !== mine) return;
     }
     setNext(null);
     commit(() => setSettings({ ...placed.current, picture }));
@@ -89,13 +103,17 @@ export function BackgroundControls({
     }
     setBusy(true);
     setError(null);
-    newest.current = "own";
+    const mine = ++turn.current;
+    const before = undoneNow.current;
     setNext(null);
     try {
       const data = await backgroundImageFromFile(file);
+      if (undoneNow.current !== before) return;
       commit(() => {
         setImage(data);
-        if (placed.current.picture !== "own") setSettings({ ...placed.current, picture: "own" });
+        // Another picture chosen while this one was read shows; this one is kept beside it.
+        if (turn.current === mine && placed.current.picture !== "own")
+          setSettings({ ...placed.current, picture: "own" });
       });
     } catch {
       setError(words.readError);
@@ -120,7 +138,10 @@ export function BackgroundControls({
     >
       <SettingsCard title={<span id={ids.title}>{words.title}</span>}>
         <SettingsBlock anchor="background" className="py-4">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,40%),1fr))] gap-3">
+          <div
+            ref={tiles}
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,40%),1fr))] gap-3"
+          >
             <PictureChoices<BackgroundPicture>
               value={next ?? shown}
               onChange={(picture) => void show(picture)}
@@ -181,7 +202,15 @@ export function BackgroundControls({
                 // Under the text, its words start where the text does.
                 className="-ms-2.5"
                 disabled={busy}
-                onClick={() => commit(() => setImage(null))}
+                onClick={() => {
+                  commit(() => setImage(null));
+                  // The button goes with the picture; the choice that shows now takes the focus.
+                  requestAnimationFrame(() =>
+                    tiles.current
+                      ?.querySelector<HTMLElement>("[role=radio][data-checked]")
+                      ?.focus(),
+                  );
+                }}
               >
                 {words.remove}
               </Button>

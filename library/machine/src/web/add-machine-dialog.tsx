@@ -286,7 +286,10 @@ export function AddMachineFooter({
 }: AddMachineFooterProps) {
   return (
     <DialogFooter className="sm:items-center">
-      <Field orientation="horizontal" className="w-auto max-sm:order-last sm:mr-auto">
+      <Field
+        orientation="horizontal"
+        className="w-auto max-sm:order-last sm:mr-auto in-data-stacked:order-last"
+      >
         <Checkbox
           id="add-machine-install-now"
           data-option="install-now"

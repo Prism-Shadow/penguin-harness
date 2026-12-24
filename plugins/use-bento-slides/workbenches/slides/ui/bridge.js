@@ -39,10 +39,16 @@ export function captureSave(event) {
 // The App's own toolbar can hold focus while its workbench is open: its shortcut counts while this
 // page is visible and the user is in this workbench's app or window. A key pressed in an app's page
 // reaches the App as a copy on its window, inside no element. Its page has seen it already.
-export function pressedAround(event, frame, host) {
+// `onRow`: this page's title and buttons stand on the App's top row, outside the window. A menu there
+// that was used by mouse leaves the focus on nothing, which is the body.
+export function pressedAround(event, frame, host, onRow = false) {
   if (!frame?.getClientRects().length) return false;
   if (host.location.pathname.startsWith("/app/")) return true;
   if (event.target === host) return false;
+  if (onRow) {
+    if (event.target === host.document.body) return true;
+    if (event.target.closest?.('[data-slot="page-bar-row"]')) return true;
+  }
   return !!frame.closest('[role="dialog"], section[aria-label]')?.contains(event.target);
 }
 

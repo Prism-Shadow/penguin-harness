@@ -122,6 +122,7 @@ export function GroupBlock({
   menuLabel,
   header,
   dropEdge = null,
+  rows,
   children,
 }: {
   /** The group's root, for a caller that fades the whole group in and out. */
@@ -151,6 +152,8 @@ export function GroupBlock({
   header?: GroupHeaderDrag;
   /** Which edge of this group a drop would land on while a group drag hovers it. */
   dropEdge?: "above" | "below" | null;
+  /** How many rows it has, those still to come with them. */
+  rows: number;
   /** The rows, rendered only while the group is open (and while it closes). */
   children: () => ReactNode;
 }) {
@@ -253,7 +256,7 @@ export function GroupBlock({
           </HeadCut>
         </div>
         <CollapsibleContent>
-          <HeadCut of="rows">
+          <HeadCut of="rows" rows={rows}>
             {/* Clear of both pinned headings when the keyboard goes up to a row under them. */}
             <SidebarGroupContent className="pt-0.5 [&_button]:scroll-mt-15 pointer-coarse:[&_button]:scroll-mt-22">
               <GroupRows>{children}</GroupRows>

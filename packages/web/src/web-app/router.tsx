@@ -60,13 +60,18 @@ import { setActiveNavigator, withPageTransitions } from "./page-transitions";
 import { AppLayout } from "./app-layout";
 import { LoginPage } from "../pages/login";
 import { webAppDeps } from "./deps";
+/** One for all renders, so that a page whose address stands is not rendered for the shell's. */
+const renderRoute = (location: string | import("react-router").Location) => (
+  <ShellRoutes location={location} />
+);
+
 function AuthenticatedShell() {
   const location = useLocation();
   const { sessionProviders, userEvents } = webAppDeps.useDeps();
   // The contributed providers nest outermost first, inside the session list they may read.
   const layout = sessionProviders.reduceRight<React.ReactNode>(
     (inner, { id, Component }) => <Component key={id}>{inner}</Component>,
-    <AppLayout renderRoute={(location) => <ShellRoutes location={location} />} />,
+    <AppLayout renderRoute={renderRoute} />,
   );
   const draftProject = location.pathname === "/chat/new" ? location.state?.projectId : undefined;
   return (

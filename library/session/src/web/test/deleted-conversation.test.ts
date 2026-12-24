@@ -6,6 +6,9 @@
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
  *   a reload too, and nothing is sent.
+ * - The deletion is announced, and the list read again without the conversation: whichever the page
+ *   hears first, it says that the conversation was deleted. Also where the page was opened by its
+ *   address, and has read its conversation itself.
  * - Messages a stopped run left: one that came back into the box is there once, one that is not this
  *   person's is not offered, and one that could not be read yet is there with the words.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft. The page
@@ -26,6 +29,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
+import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
 import { GoneConversation } from "@prismshadow/penguin-library-session/web/chat/gone-conversation";
 import { deleteConversation } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
@@ -197,6 +201,44 @@ beforeEach(async () => {
 afterEach(unmountAll);
 
 describe("a conversation that goes while it is open", () => {
+  /** Both halves of one deletion, as this window hears of them. */
+  const news = {
+    "the list": () => run(() => place.store!.getState().reload()),
+    "the notice": async (sessionId: string) => {
+      const event = { type: "session_deleted", projectId: PROJECT_ID, sessionId };
+      await run(() => socketWorld.push("/api/events", event as ServerEvent));
+    },
+  };
+  for (const [opened, sessionId] of [
+    ["from the list", "session-1"],
+    ["by its address", "session-2"],
+  ] as const) {
+    for (const order of [
+      ["the list", "the notice"],
+      ["the notice", "the list"],
+    ] as const) {
+      it(`says so, opened ${opened}, when ${order[0]} comes before ${order[1]}`, async () => {
+        if (sessionId === "session-2") {
+          await unmountAll();
+          await open(sessionId);
+          await waitFor(() => box() !== null && place.store!.getState().sessions.length === 2);
+        }
+        await type(box()!, TYPED);
+        world.lose(sessionId, "deleted");
+        for (const which of order) {
+          await news[which](sessionId);
+          // Whatever the page makes of the first is over before the second comes.
+          await run(() => new Promise((resolve) => setTimeout(resolve, 120)));
+        }
+        expect(place.store!.getState().deletedSessionIds.has(sessionId)).toBe(true);
+        await waitForMotion(() => says(S.chat.sessionDeleted));
+        expect(address()).toBe(`/chat/${sessionId}`);
+        expect(kept()).toBe(TYPED);
+        expect(world.tasks()).toHaveLength(0);
+      });
+    }
+  }
+
   it("stays and says so when another window deletes it, with what was typed", async () => {
     await type(box()!, TYPED);
     await run(() => inOtherWindow("session-1"));

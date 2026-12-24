@@ -78,11 +78,8 @@ export function ConfirmDialog({
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel size="sm" disabled={busy}>
-            {cancelLabel}
-          </AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
           <Button
-            size="sm"
             variant={tone === "danger" ? "destructive" : "default"}
             disabled={confirmDisabled || busy}
             onClick={onConfirm}

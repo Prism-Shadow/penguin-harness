@@ -19,22 +19,18 @@ import { useKitStrings } from "./kit-provider"
  * close button, a cluster of actions in its header, and the shown tab's body.
  *
  * Closed, the dock stays mounted at size 0 and inert, so a terminal's scrollback or an editor's
- * draft survives a close. Its tab panels stay mounted too. While it opens and closes, the inside is
- * laid out at the dock's full size and uncovered, so nothing in it reflows mid-motion. The reader
- * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root. What the dock
- * holds does not inherit it, so a drag restyles the dock's box and not its content.
+ * draft survives a close. Its tab panels stay mounted too. The reader sizes it with a
+ * `DockResizeHandle`; the size lives in `--dock-size` on the root, and what the dock holds does not
+ * inherit it.
  *
  * A dock that gives way as its parent shrinks also takes `--dock-box`: the size of its box as a
  * share of the parent, such as `min(640px, calc(100% - 486px))`. The box then follows the window in
- * the same layout, and its motion is left to opening, closing and a size chosen on purpose.
- * `--dock-size` stays the size in px the inside is laid out at; writing a size that follows the
- * window there alone would start the motion again on every step.
+ * the same layout. `--dock-size` stays the size in px the inside is laid out at; never write a size
+ * that follows the window there.
  *
- * In a window narrower than 38rem a right dock lies over the main column instead of beside it, the
- * way the sidebar becomes a sheet on a phone: beside it, the main column would have no room. It
- * lies in its parent, never over the page: the kit makes the dock's parent its containing block
- * (`position: relative`, at zero specificity, so a parent's own positioning wins) and caps the dock
- * at the parent's width. In an `AppShell` that box is `AppShellBody`.
+ * In a window narrower than 38rem a right dock lies over the main column instead of beside it. It
+ * lies in its parent (made `position: relative` at zero specificity), never over the page, and is
+ * no wider than it. In an `AppShell` that box is `AppShellBody`.
  *
  * Inside, everything keeps one gutter, `--dock-gutter` (`--spacing(3)`): a `DockSubBar` pads to
  * it, and a panel's body pads to it too (`px-(--dock-gutter)`), so switching tabs moves no text

@@ -29,6 +29,7 @@ import {
   createStreamController,
   createStreamModel,
   getGoal,
+  keepEqual,
   machineForSession,
   openHistoryStream,
   openSessionStream,
@@ -132,6 +133,8 @@ export interface SessionStreamState {
   subagents: SubagentRuntimeInfo[];
   /** approvalKey(origin, toolCallId) → pending approval. */
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
+  /** Moves on with every change of `pendingApprovals`, which is changed in place. */
+  approvalsVersion: number;
   /** Recorded when this client clicks an approval decision (marks it as "manual"). */
   markLocalDecision: (toolCallId: string) => void;
   /** The answer marked by `markLocalDecision` did not count: another came first, or it never arrived. */
@@ -785,8 +788,12 @@ export function useSessionStream(
       },
       onTaskState: setTaskState,
       onQueuedFollowUps: setQueuedFollowUps,
-      onReturnedSteering: setReturnedSteering,
-      onSubagents: setSubagents,
+      // Told whole with every state of the run, also when nothing in them changed.
+      // A new list of these asks again for what did not get through (chat-input.tsx), an equal
+      // one too: only an empty one stays.
+      onReturnedSteering: (items) =>
+        setReturnedSteering((held) => (held.length + items.length === 0 ? held : items)),
+      onSubagents: (items) => setSubagents((held) => keepEqual(held, items)),
       onLoading: (value) => {
         loadingRef.current = value;
         setLoading(value);
@@ -1196,9 +1203,6 @@ export function useSessionStream(
     load: (item) => controllerRef.current?.loadBodies(item),
   });
 
-  // pendingTick participates in the render dependencies, ensuring pending-table changes trigger a re-render.
-  void pendingTick;
-
   // On a return, render runs once before useEffect reclaims the parked controller; peek it
   // read-only here so the transcript never flashes empty.
   const activeController =
@@ -1233,6 +1237,7 @@ export function useSessionStream(
     pendingFollowUps: activeController?.pendingFollowUps ?? NO_FOLLOW_UPS,
     subagents,
     pendingApprovals: activeController?.pendingApprovals ?? EMPTY_PENDING,
+    approvalsVersion: pendingTick,
     markLocalDecision,
     forgetLocalDecision,
     resolveApproval,

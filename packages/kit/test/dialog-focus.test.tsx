@@ -34,7 +34,16 @@ describe("initialFocusOutsideFooter", () => {
 
   it("never lands on a footer action", () => {
     const el = popup(`<p>Sure?</p><button data-slot="dialog-close" id="x">Close</button><div data-slot="dialog-footer"><button>Delete</button></div>`)
-    expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("x")
+    el.tabIndex = -1
+    expect(initialFocusOutsideFooter(el)).toBe(el)
+  })
+
+  it("starts on the window itself, not on the corner X, and on a close button of the content before either", () => {
+    const el = popup(`<p id="text">Loading</p><button data-slot="dialog-close" id="x">Close</button>`)
+    el.tabIndex = -1
+    expect(initialFocusOutsideFooter(el)).toBe(el)
+    el.querySelector("#text")!.innerHTML = `<button data-slot="dialog-close" id="done">Done</button>`
+    expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("done")
   })
 
   it("skips getClientRects on nav and close buttons when a main control is visible", () => {

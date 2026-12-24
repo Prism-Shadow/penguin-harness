@@ -13,7 +13,7 @@
  * `QueuedMessageLine` is the one row both queues draw: the steers here and the composer's queued
  * follow-ups (chat-input.tsx).
  */
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Clock3Icon, Undo2Icon } from "lucide-react";
 import {
   Button,
@@ -28,7 +28,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
   useSwapAnimation,
+  watchScrollFade,
 } from "@prismshadow/penguin-kit";
 import { S, parseSkillsMessage } from "@prismshadow/penguin-web/internal";
 import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
@@ -57,13 +59,6 @@ function attachmentCounts(p: { images: number; audio?: number; files: number }):
   return parts.join(" · ");
 }
 
-/** One-line summary of a queued follow-up: its text, then what the text cannot show. */
-export function queuedSummary(
-  p: { text: string } & Parameters<typeof attachmentCounts>[0],
-): string {
-  return [oneLine(p.text), attachmentCounts(p)].filter((part) => part !== "").join(" · ");
-}
-
 /** A steer's words: the Skills it picked as their slash commands, then what was written. */
 function steerText(text: string): { line: string; written: string } {
   const skills = parseSkillsMessage(text);
@@ -73,6 +68,11 @@ function steerText(text: string): { line: string; written: string } {
     line: oneLine(skills.rest ? `${commands} ${skills.rest}` : commands),
     written: skills.rest,
   };
+}
+
+/** What a queued message's row says of it: its text on one line, and what that cannot show. */
+export function queuedWords(p: { text: string } & Parameters<typeof attachmentCounts>[0]) {
+  return { text: steerText(p.text).line, meta: attachmentCounts(p) };
 }
 
 /**
@@ -95,7 +95,7 @@ export function QueuedMessageLine({
   copyText,
   disabled,
 }: {
-  /** A word ahead of the line (a steer's 「排队中」). */
+  /** A word or two ahead of the line (a steer's 「排队中」). */
   status?: string;
   text: string;
   /** What the text cannot show (image and file counts). */
@@ -113,9 +113,12 @@ export function QueuedMessageLine({
         <Clock3Icon />
       </ItemMedia>
       <ItemContent>
-        <ItemDescription className="flex min-w-0 items-baseline gap-1.5">
-          {status !== undefined && <span className="shrink-0 font-medium">{status}</span>}
-          <span className="min-w-0 truncate">{text}</span>
+        {/* On a phone the status has a line of its own: beside it no letter of the message is left. */}
+        <ItemDescription className="flex min-w-0 items-baseline gap-x-1.5 @max-sm/queued:flex-wrap">
+          {status !== undefined && (
+            <span className="shrink-0 font-medium @max-sm/queued:basis-full">{status}</span>
+          )}
+          <span className="min-w-0 truncate @max-sm/queued:flex-1">{text}</span>
           {meta !== undefined && meta !== "" && <span className="shrink-0">{meta}</span>}
         </ItemDescription>
       </ItemContent>
@@ -160,22 +163,103 @@ export function QueuedMessageLine({
   );
 }
 
-/** The rows of one queue. A row more or less, and it glides to its new height with the transcript. */
-export function QueuedRows({
-  items,
+/** A row and the gap under it, as the list measured it; until then, a row of the usual text size. */
+const ROW = "var(--row, 3.2rem)";
+/**
+ * The most of the queue that shows: whole rows up to three tenths of the room, four at the most, and
+ * most of one more, which says that there are others.
+ */
+const MOST = `calc(clamp(${ROW}, round(down, 30cqh, ${ROW}), ${ROW} * 4) + ${ROW} * 0.65)`;
+
+/** Keyed list rows, one kind of queued message: `QueuedSteering`'s, or the follow-ups'. */
+export function QueuedList({
   label,
+  className,
   children,
 }: {
-  items: readonly { id: string }[];
   label?: string;
+  className?: string;
   children: ReactNode;
 }) {
-  const list = useRef<HTMLUListElement>(null);
-  useSwapAnimation(list, items.map((item) => item.id).join(), { height: true, fade: false });
   return (
-    <ul ref={list} aria-label={label} className="relative mb-2 flex flex-col gap-1">
+    <ul
+      aria-label={label}
+      className={cn("relative flex flex-col gap-1 *:shrink-0 empty:hidden", className)}
+    >
       <MotionList>{children}</MotionList>
     </ul>
+  );
+}
+
+/**
+ * Everything that waits, both kinds under one limit. A row more or less, and it glides to its new
+ * height with the transcript. Past its greatest height it scrolls: a queue of sixteen would push the
+ * message box out of the window. A row that was just queued is brought into view.
+ */
+export function QueuedMessages({
+  ids,
+  children,
+}: {
+  /** Every row's id, in the order they stand. */
+  ids: readonly string[];
+  children: ReactNode;
+}) {
+  const glide = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const all = ids.join();
+  const seen = useRef<readonly string[]>([]);
+  /** The newest row, until it has been brought into view. */
+  const fresh = useRef<string | undefined>(undefined);
+  useSwapAnimation(glide, all, { height: true, fade: false });
+  useLayoutEffect(() => (list.current ? watchScrollFade(list.current, "y") : undefined), []);
+  // Measured once the layout stands, never in the commit: a layout read there finds the transcript
+  // short of rows that are still to be measured, the browser clamps the view to that, and it is off
+  // its end afterwards. By the number of rows: what the list says of its content has the rows in it
+  // that are still on their way out or to another place.
+  useLayoutEffect(() => {
+    const el = list.current;
+    const first = el?.querySelector("li");
+    if (!el || !first || typeof ResizeObserver === "undefined") return;
+    const now = all.split(",");
+    fresh.current = now.findLast((id) => !seen.current.includes(id)) ?? fresh.current;
+    seen.current = now;
+    const size = new ResizeObserver(() => {
+      const row = first.getBoundingClientRect().height;
+      if (row === 0) return;
+      const gap = parseFloat(getComputedStyle(first.parentElement!).rowGap) || 0;
+      const pitch = row + gap;
+      el.style.setProperty("--row", `${pitch}px`);
+      const { maxHeight, scrollPaddingBottom } = getComputedStyle(el);
+      const most = parseFloat(maxHeight) || Infinity;
+      el.toggleAttribute("data-over", now.length * pitch - gap > most + 1);
+      const added = fresh.current === undefined ? -1 : now.indexOf(fresh.current);
+      if (added === now.length - 1) el.scrollTop = el.scrollHeight;
+      else if (added >= 0) {
+        // A steer stands ahead of the follow-ups: its row by its number, as rows still glide.
+        const pad = parseFloat(scrollPaddingBottom) || 0;
+        const least = (added + 1) * pitch + pad - el.clientHeight;
+        el.scrollTop = Math.min(Math.max(el.scrollTop, least), Math.max(0, added * pitch - pad));
+      }
+      fresh.current = undefined;
+    });
+    // The first row too, for another text size: a list that scrolls keeps its height then.
+    size.observe(el);
+    size.observe(first);
+    return () => size.disconnect();
+  }, [all]);
+  return (
+    <div ref={glide} className="mb-2">
+      {/* Where every row fits it cuts none: a row that glides to its place may be outside it. The
+          scroll padding keeps a button reached by Tab, and its focus ring, clear of the fade. The browser
+          scrolls whole pixels: one to spare under the last row, or its lower edge is cut. */}
+      <div
+        ref={list}
+        style={{ maxHeight: MOST }}
+        className="@container/queued relative data-over:pb-px data-over:scroll-py-4 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -186,9 +270,8 @@ export function QueuedSteering({
   onRecall,
   disabled = false,
 }: { items: readonly PendingSteeringInfo[] } & QueuedSteeringActions) {
-  if (items.length === 0) return null;
   return (
-    <QueuedRows items={items} label={S.chat.steerQueuedList}>
+    <QueuedList label={S.chat.steerQueuedList}>
       {items.map((p) => {
         const { line, written } = steerText(p.text);
         return (
@@ -205,6 +288,6 @@ export function QueuedSteering({
           </MotionItem>
         );
       })}
-    </QueuedRows>
+    </QueuedList>
   );
 }

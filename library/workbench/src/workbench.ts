@@ -6,6 +6,13 @@
  * mechanism implements the reads and writes these name.
  */
 
+/** A workbench this server process has given a page id (see {@link WorkbenchInfo.pageId}). */
+export interface KnownWorkbench {
+  id: string;
+  name: string;
+  pageId: string;
+}
+
 /**
  * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
  * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
@@ -84,6 +91,8 @@ export type WorkbenchTabRenderer = {
     src: string;
     /** Let a user gesture capture relative mouse movement in this tab. */
     pointerLock?: boolean;
+    /** The page says what stands on the window's top row, and puts its own header away there. */
+    titleRow?: boolean;
   };
 };
 

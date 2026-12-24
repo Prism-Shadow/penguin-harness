@@ -5,6 +5,7 @@
  * Given a budget of 500k and its field open:
  * - when the page is left by Back or ⌘K, whatever the field holds, then the budget is 500k still,
  *   the field is closed on the return, and the keyboard was handed to nobody;
+ * - the same when a press in the command palette, over the page, leads away;
  * - when a press beside the field leaves the page, then a finished value counts, as with any press
  *   beside it, and an emptied field does not turn the budget into "unlimited";
  * - when the page stays, then Enter and a press beside it save, the empty field too. (Escape, which
@@ -99,7 +100,8 @@ async function open(words: string) {
     "x",
   );
   const beside = h("button", { id: "beside" }, "y");
-  const app = h(SignedIn, null, h(LocaleProvider, null, input, elsewhere, beside));
+  const palette = h("div", { "data-slot": "dialog-content" }, h("button", { id: "entry" }, "z"));
+  const app = h(SignedIn, null, h(LocaleProvider, null, input, elsewhere, beside, palette));
   await mount(h(MemoryRouter, null, h(AuthProvider, null, app)));
   await waitForMotion(() => budget("Budget unlimited") !== undefined);
   await click(budget("Budget unlimited")!);
@@ -128,6 +130,14 @@ for (const words of ["", "5", "abc"])
     await waitForMotion(() => field() === null);
     expect(budget("Budget 500k")).toBeDefined();
   });
+
+it("keeps the budget when a press in the command palette leaves the page", async () => {
+  const overlays = await open("5");
+  await click(document.querySelector("#entry")!);
+  await leaveAndReturn(overlays);
+  await waitForMotion(() => field() === null);
+  expect(budget("Budget 500k")).toBeDefined();
+});
 
 for (const [words, after] of [
   ["", "Budget 500k"],

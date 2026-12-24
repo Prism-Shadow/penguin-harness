@@ -861,9 +861,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // Task ended (or the snapshot confirms idle): finalize the current Task's stats.
           // The main session's approvals converged server-side with the run; a subagent
           // child's stay pending — and rendered — until the user decides.
-          notifyTaskIdle(model);
+          // Said again to every conversation that comes back on screen: with no Task open there is
+          // nothing new to draw.
+          if (notifyTaskIdle(model)) deps.onModelChange();
           clearMainPending();
-          deps.onModelChange();
         }
         return;
       }

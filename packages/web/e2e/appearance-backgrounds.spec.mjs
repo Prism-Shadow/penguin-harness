@@ -5,6 +5,8 @@
  *   and its file is really served.
  * - Given a picture of one's own, it stays in the account while another shows, can be chosen again,
  *   and Undo puts back what showed when the page was opened.
+ * - Given a picture still on its way, Undo stands: it does not show when it arrives.
+ * - Given one's own picture is removed, or a link names the pictures, the focus is on the chosen one.
  * - Given a file that is no picture under a picture's name, nothing changes and the page says so.
  */
 import { test, expect } from "@playwright/test";
@@ -86,4 +88,38 @@ test("a file that is no picture changes nothing and is named as such", async ({ 
   });
   await expect(card(page).getByRole("alert")).toBeVisible();
   await expect(page.locator(LAYER)).toHaveCount(0);
+});
+
+test("a picture that arrives after Undo does not show", async ({ page }) => {
+  await open(page);
+  let arrived = () => {};
+  const held = new Promise((resolve) => (arrived = resolve));
+  await page.route("**/backgrounds/sail.webp", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("radio", { name: "Dunes" }).click();
+  await expect.poll(() => shown(page)).toContain("/backgrounds/dunes.webp");
+  await page.getByRole("radio", { name: "Night sail" }).click();
+  await page.getByRole("button", { name: "Undo changes" }).click();
+  await expect(page.locator(LAYER)).toHaveCount(0);
+  const file = page.waitForResponse((r) => r.url().endsWith("/backgrounds/sail.webp"));
+  arrived();
+  await file;
+  await page.waitForTimeout(500);
+  await expect(page.locator(LAYER)).toHaveCount(0);
+  await expect(card(page).getByRole("radio", { name: "None" })).toBeChecked();
+});
+
+test("the focus is on the chosen picture after a removal and after a link", async ({ page }) => {
+  await open(page);
+  await bring(page, { name: "mine.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("radio", { name: "My picture" })).toBeChecked();
+  await card(page)
+    .getByRole("button", { name: /Remove/ })
+    .click();
+  await expect(card(page).getByRole("radio", { name: "None" })).toBeFocused();
+  await page.goto("about:blank");
+  await page.goto(`${BASE}/settings/appearance#background`);
+  await expect(card(page).getByRole("radio", { name: "None" })).toBeFocused({ timeout: 60_000 });
 });

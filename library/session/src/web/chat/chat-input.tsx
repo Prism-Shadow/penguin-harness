@@ -309,7 +309,13 @@ import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedSummary } from "./queued-steering";
+import {
+  QueuedList,
+  QueuedMessageLine,
+  QueuedMessages,
+  QueuedSteering,
+  queuedWords,
+} from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
@@ -3419,6 +3425,9 @@ export function ChatInput({
           textareaRef.current?.focus();
           return;
         }
+        // A press in the command palette over the page is none beside the field: what it leads to closes it.
+        const target = details.event?.target;
+        if (target instanceof Element && target.closest('[data-slot="dialog-content"]')) return;
         rememberEmptiedGoalBudget();
         setGoalBudgetEditorOpen(false);
       }}
@@ -3546,14 +3555,15 @@ export function ChatInput({
 
   // The hints, longest first: the box shows the first that fits its line whole. None names the keys
   // (Enter, Shift+Enter): they are the Send button's tooltip.
-  const hints =
+  const mode =
     running && interruptMode
       ? [S.chat.interruptPlaceholder, S.chat.interruptPlaceholderShort]
       : running && followUpMode
         ? [S.chat.followUpPlaceholder, S.chat.followUpPlaceholderShort]
         : running && onSteer
-          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort, S.chat.inputPlaceholderShort]
-          : [S.chat.inputPlaceholder, S.chat.inputPlaceholderShort];
+          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
+          : [S.chat.inputPlaceholder];
+  const hints = [...mode, S.chat.inputPlaceholderShort];
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -3756,27 +3766,60 @@ export function ChatInput({
         {/* Steering not delivered yet: one row per message with Interrupt, Recall and Copy in
             view. Its rows come from the stream controller, which removes a row in the same
             update that adds its delivered bubble to the transcript. */}
-        <Presence show={pendingSteering.length > 0} className="flow-root">
-          <QueuedSteering
-            items={pendingSteering}
-            disabled={recallingId !== null || leaving}
-            {...(hasRecallSteering
-              ? {
-                  onRecall: (id: string) => {
-                    const fn = liveRef.current.onRecallSteering;
-                    if (fn) void liveRef.current.recallQueued(id, fn);
-                  },
-                }
-              : {})}
-            {...(hasInterruptSteering
-              ? {
-                  onInterrupt: (id: string) => {
-                    const fn = liveRef.current.onInterruptSteering;
-                    if (fn) void liveRef.current.interruptQueued(id, fn);
-                  },
-                }
-              : {})}
-          />
+        <Presence show={pendingSteering.length + pendingFollowUps.length > 0} className="flow-root">
+          <QueuedMessages ids={[...pendingSteering, ...pendingFollowUps].map((p) => p.id)}>
+            <QueuedSteering
+              items={pendingSteering}
+              disabled={recallingId !== null || leaving}
+              {...(hasRecallSteering
+                ? {
+                    onRecall: (id: string) => {
+                      const fn = liveRef.current.onRecallSteering;
+                      if (fn) void liveRef.current.recallQueued(id, fn);
+                    },
+                  }
+                : {})}
+              {...(hasInterruptSteering
+                ? {
+                    onInterrupt: (id: string) => {
+                      const fn = liveRef.current.onInterruptSteering;
+                      if (fn) void liveRef.current.interruptQueued(id, fn);
+                    },
+                  }
+                : {})}
+            />
+            <QueuedList
+              className={cn(pendingSteering.length > 0 && pendingFollowUps.length > 0 && "mt-1")}
+            >
+              {pendingFollowUps.map((p) => (
+                <MotionItem key={p.id} render={<li />}>
+                  <QueuedMessageLine
+                    status={
+                      p.interrupt ? S.chat.interruptQueuedStatus : S.chat.followUpQueuedStatus
+                    }
+                    {...queuedWords(p)}
+                    disabled={recallingId !== null || leaving || p.starting === true}
+                    {...(hasRecallFollowUp
+                      ? {
+                          onRecall: () => {
+                            const fn = liveRef.current.onRecallFollowUp;
+                            if (fn) void liveRef.current.recallQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                    {...(hasInterruptFollowUp && !p.interrupt
+                      ? {
+                          onInterrupt: () => {
+                            const fn = liveRef.current.onInterruptFollowUp;
+                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                          },
+                        }
+                      : {})}
+                  />
+                </MotionItem>
+              ))}
+            </QueuedList>
+          </QueuedMessages>
         </Presence>
         {/* The subagent panel's steer, queued until the child's stream shows it (the main
             conversation lists its queued steering in the rows above). */}
@@ -3784,38 +3827,6 @@ export function ChatInput({
           <BoxHint>{S.chat.steerQueuedIndicator}</BoxHint>
         </Presence>
 
-        <Presence show={pendingFollowUps.length > 0} className="flow-root">
-          <QueuedRows items={pendingFollowUps}>
-            {pendingFollowUps.map((p) => (
-              <MotionItem key={p.id} render={<li />}>
-                <QueuedMessageLine
-                  text={
-                    p.interrupt
-                      ? S.chat.interruptQueuedItem(queuedSummary(p))
-                      : S.chat.followUpQueuedItem(queuedSummary(p))
-                  }
-                  disabled={recallingId !== null || leaving || p.starting === true}
-                  {...(hasRecallFollowUp
-                    ? {
-                        onRecall: () => {
-                          const fn = liveRef.current.onRecallFollowUp;
-                          if (fn) void liveRef.current.recallQueued(p.id, fn);
-                        },
-                      }
-                    : {})}
-                  {...(hasInterruptFollowUp && !p.interrupt
-                    ? {
-                        onInterrupt: () => {
-                          const fn = liveRef.current.onInterruptFollowUp;
-                          if (fn) void liveRef.current.interruptQueued(p.id, fn);
-                        },
-                      }
-                    : {})}
-                />
-              </MotionItem>
-            ))}
-          </QueuedRows>
-        </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
           <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
         </Presence>
@@ -4514,6 +4525,7 @@ export function ChatInput({
               inline={!dictation.active && !tallDraft}
               expanded={expanded}
               onExpandedChange={setExpanded}
+              defaultHasText={text.trim() !== ""}
             >
               {commandLists}
               {headerChipsNode}

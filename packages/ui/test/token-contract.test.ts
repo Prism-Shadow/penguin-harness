@@ -61,6 +61,13 @@ import {
 import type { SourceFile, ThemeFileAnalysis } from "../src/testing";
 import { REPO_ROOT, SRC_DIR, WEB_DIR } from "./helpers/paths";
 
+/**
+ * The design a stack's family belongs to, which is what a manifest names and a person reads:
+ * "MiSans Latin" is the files of MiSans again, declared for Latin alone, so that another Chinese
+ * face can stand behind it.
+ */
+const designFamily = (family: string) => (family === "MiSans Latin" ? "MiSans" : family);
+
 type ThemeState =
   | {
       id: ThemeId;
@@ -205,7 +212,7 @@ function manifestProblems(pack: ThemePackManifest): string[] {
     ["cjk", "--ui-font-cjk"],
     ["display", "--ui-font-display"],
   ] as const) {
-    const first = firstFamily(resolveThemeValue(token, "light", theme, base));
+    const first = designFamily(firstFamily(resolveThemeValue(token, "light", theme, base)));
     if (pack.fonts[role] !== first) {
       problems.push(`fonts.${role} is ${pack.fonts[role]}; ${token} names ${first} first`);
     }
@@ -903,7 +910,7 @@ describe("the themes' own faces (round 6)", () => {
       if (theme.status !== "filled") continue;
       for (const [role, token] of Object.entries(STACKS)) {
         const name = THEME_FONTS[theme.id][role as keyof typeof STACKS];
-        const first = firstFamily(theme.values.modes.light.get(token));
+        const first = designFamily(firstFamily(theme.values.modes.light.get(token)));
         if (name === SYSTEM_FONT) {
           expect(bundled.has(first), `${theme.id} ${role}: ${first} is a bundled face`).toBe(false);
         } else {
@@ -911,6 +918,22 @@ describe("the themes' own faces (round 6)", () => {
         }
       }
     }
+  });
+
+  it("draws MiSans Latin from the files of MiSans, and from no others", () => {
+    const faces = [...read("fonts/misans/misans.css").matchAll(/@font-face\s*\{([^}]*)\}/g)].map(
+      ([, face]) => ({
+        family: /font-family:\s*"([^"]+)"/.exec(face!)?.[1],
+        weight: /font-weight:\s*(\d+)/.exec(face!)?.[1],
+        file: /url\(([^)]+)\)/.exec(face!)?.[1],
+      }),
+    );
+    const filesOf = (family: string) =>
+      new Set(faces.filter((f) => f.family === family).map((f) => `${f.weight} ${f.file}`));
+    const whole = filesOf("MiSans");
+    const latin = [...filesOf("MiSans Latin")];
+    expect(latin.length).toBeGreaterThan(0);
+    expect(latin.filter((file) => !whole.has(file))).toEqual([]);
   });
 
   it("sets Console in Plex Sans, and the mono face only on code and technical marks", () => {

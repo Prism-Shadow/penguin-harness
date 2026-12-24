@@ -7,6 +7,10 @@ body {
   margin: 0;
   padding: 0;
 }
+/* On the window's top row (title-row.js). */
+:root[data-title-row] body > header {
+  display: none;
+}
 header {
   min-height: 68px;
   padding: 14px clamp(14px, 3vw, 40px);

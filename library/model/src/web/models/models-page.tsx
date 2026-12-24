@@ -200,6 +200,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   Truncate,
+  cn,
   formatTokenCount,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -1925,9 +1926,7 @@ export function ModelsPage() {
             owner, Restore defaults in the "…" menu, where what does not fit goes too. A member
             reads why nothing here is editable behind the title's "?". The groups scroll under the
             header, which stands on the window's top row; on a phone it scrolls with them, as its
-            two rows would take too much of the screen. The notices sit under it. In a
-            page too narrow for the search and all the buttons on one line, in either language,
-            the search has a line of its own and the buttons stay in sight on the next. */}
+            two rows would take too much of the screen. The notices sit under it. */}
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>
@@ -1940,7 +1939,6 @@ export function ModelsPage() {
         <PageHeaderActions>
           <SearchInput
             size="sm"
-            className="@max-4xl/page-frame:max-w-none @max-4xl/page-frame:basis-full"
             value={query}
             onValueChange={setQuery}
             placeholder={S.models.searchPlaceholder}
@@ -3177,7 +3175,7 @@ export function ModelCard({
   // choices (default, in use) filled, the rest outlined.
   const tagVariant = (tone: (typeof tags)[number]["tone"]) =>
     tone === "info" ? ("secondary" as const) : ("outline" as const);
-  /** A speed reading's tone as the kit's status ink. */
+  /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
   const toneText: Record<SpeedTone, string> = {
     green: "text-success",
     yellow: "text-warning",
@@ -3234,19 +3232,19 @@ export function ModelCard({
             reading(
               S.models.ttftTitle,
               <>
-                <ClockIcon className="size-3" />
+                <ClockIcon className={cn("size-3", toneText[ttftTone(speed.ttftMs)])} />
                 {Math.round(speed.ttftMs)}ms
               </>,
-              toneText[ttftTone(speed.ttftMs)],
+              "text-muted-foreground",
             )}
           {speed.tps !== undefined &&
             reading(
               S.models.tpsTitle,
               <>
-                <ZapIcon className="size-3" />
+                <ZapIcon className={cn("size-3", toneText[tpsTone(speed.tps)])} />
                 {speed.tps} tok/s
               </>,
-              toneText[tpsTone(speed.tps)],
+              "text-muted-foreground",
             )}
         </span>
       ) : (
@@ -4380,6 +4378,8 @@ function ModelDialog({
                   type="button"
                   variant="outline"
                   size="xs"
+                  // Taller than the label's line, which it stands on with the switch.
+                  className="-my-1"
                   aria-label={vision ? S.models.detectVision : S.models.detectAudio}
                   disabled={saving || detecting || detectingInput !== null}
                   focusableWhenDisabled

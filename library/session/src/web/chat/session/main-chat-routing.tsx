@@ -44,11 +44,10 @@ import {
 import {
   currentDockScope,
   setDockConversation,
-  dockVersion,
   isPanelOpen,
   openPanel,
   panelDock,
-  subscribeDock,
+  useDockChanges,
 } from "../../dock";
 import {
   ensureSessionUiSnapshot,
@@ -66,7 +65,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     agentId,
     routeSessionId,
     listRows,
-    isSessionDeleted,
+    routeSessionDeleted,
     permissionPick,
   } = scope;
 
@@ -87,7 +86,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // effect), and each resets on a Session switch because it pointed into the old session's
   // stream. The tabs themselves deliberately survive the switch — the panels re-bind to
   // the conversation on screen.
-  useSyncExternalStore(subscribeDock, dockVersion);
+  useDockChanges();
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
@@ -349,7 +348,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    */
   const [fetchedSession, setFetchedSession] = useState<SessionInfo | null>(null);
   // A Session this page deleted, or heard was deleted, is not shown from a stale lookup either.
-  const deleted = !draft && routeSessionId !== null && isSessionDeleted(routeSessionId);
+  const deleted = !draft && routeSessionDeleted;
   const listed =
     draft || deleted
       ? null

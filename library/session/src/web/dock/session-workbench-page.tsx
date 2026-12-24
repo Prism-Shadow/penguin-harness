@@ -114,8 +114,9 @@ export function SessionWorkbenchPage() {
 }
 
 /**
- * A tool page that cannot be shown: the tool's title where it is known, the reason as the kit's
- * empty state, and the one way on — the tool's list of conversations, or the conversations.
+ * A tool page that cannot be shown: the tool's title, the reason as the kit's empty state, and the
+ * one way on — the tool's list of conversations, or the conversations. For a tool that is not there
+ * (its plugin is off) the reason is the title, so the window's top row is never empty.
  */
 function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
   return (
@@ -123,19 +124,17 @@ function ToolUnavailable({ title, pick }: { title?: string; pick?: string }) {
       aria-label={title ?? S.dock.toolUnavailableTitle}
       className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
-      {title !== undefined && (
-        <PageHeader>
-          <PageHeaderContent>
-            <PageHeaderTitle>{title}</PageHeaderTitle>
-          </PageHeaderContent>
-        </PageHeader>
-      )}
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{title ?? S.dock.toolUnavailableTitle}</PageHeaderTitle>
+        </PageHeaderContent>
+      </PageHeader>
       <Empty role="status" className="flex-1 border border-dashed">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <MessagesSquareIcon />
           </EmptyMedia>
-          <EmptyTitle>{S.dock.toolUnavailableTitle}</EmptyTitle>
+          {title !== undefined && <EmptyTitle>{S.dock.toolUnavailableTitle}</EmptyTitle>}
           <EmptyDescription>{S.dock.toolUnavailableHint}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
