@@ -6,7 +6,8 @@
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description.
- * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus.
+ * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus,
+ *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
  * - And at every width nothing hangs over the page's edge.
  *
@@ -205,6 +206,27 @@ test("one of several pictures is taken with the mouse or the keyboard", async ({
   await words(frame).press("Enter");
   await expect.poll(() => world.sent.length).toBe(1);
   expect(world.sent[0].references).toHaveLength(1);
+});
+
+test.describe("touch", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("every one of several pictures shows its buttons", async ({ page }) => {
+    const world = { jobs: [briefOf(1)], pictures: { s1: 4 } };
+    const frame = await open(page, world);
+    const cells = frame.locator('[data-slot="image-grid"] > div');
+    await expect(cells).toHaveCount(4, { timeout: 60_000 });
+    for (const cell of await cells.all()) {
+      await expect(cell.getByRole("link", { name: "下载" }).locator("xpath=..")).toHaveCSS(
+        "opacity",
+        "1",
+      );
+      await expect(cell.getByRole("button", { name: "用作参考图" })).toBeInViewport({ ratio: 1 });
+    }
+    await cells.nth(2).getByRole("button", { name: "用作参考图" }).tap();
+    await expect(words(frame)).toHaveValue("");
+    await expect(frame.getByText("第 1 张参考图")).toBeVisible();
+  });
 });
 
 test("the history begins with the second brief and says which has no picture", async ({ page }) => {
