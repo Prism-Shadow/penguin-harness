@@ -38,7 +38,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
    `docs/ui-rewrite/p4.md` lists them.
 4. Use a part as it is: nothing reaches into it (`[&…]`, `!`, CSS over it). What the kit lacks, a part
    or a prop, is added to the kit first, with its page and test, in a commit of its own; a feature
-   never draws it by hand. The same composition in two places is such a part.
+   never draws it by hand. The same composition in two places is such a part. `AGENTS.md`, "Two
+   component libraries", names what a screen may set itself.
 5. A comment explains a constraint, not the history, and never cites a design doc: it states the
    constraint itself.
 
