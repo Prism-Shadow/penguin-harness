@@ -1,25 +1,32 @@
 import { useNavigate } from "react-router";
 import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  Button,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldTitle,
-  Skeleton,
-} from "@prismshadow/penguin-kit";
-import { useSaving, type DefaultModelSection } from "@prismshadow/penguin-ui";
+  EyeIcon,
+  GlobeIcon,
+  ImageIcon,
+  MicIcon,
+  PuzzleIcon,
+  SearchIcon,
+  TypeIcon,
+  VideoIcon,
+  Volume2Icon,
+} from "kubai-icons-react/line";
+import { Alert, AlertAction, AlertDescription, Button, Skeleton } from "@prismshadow/penguin-kit";
+import { useSaving } from "@prismshadow/penguin-ui";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
   sameModelRef,
   S,
   modelLabel,
+  MissingModels,
+  VISION_ROW,
+  type DefaultModelSection,
   useDefaultModelRows,
 } from "@prismshadow/penguin-web/internal";
-import { SettingsGroup } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import {
+  SettingsCard,
+  SettingsRow,
+  type RowIcon,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { DictationPolishSettings } from "./dictation-polish-settings";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 
@@ -27,8 +34,8 @@ import { PROJECT_SETTINGS_SCOPE } from "./shared";
  * The Project's multimodal models: the rows of the Models page's Default models dialog without
  * its chat group — the multimodal defaults, then the tool defaults — built by the same hook the
  * dialog uses, so the page and the dialog list the same rows in the same order with the same
- * candidates and empty states. Each row is a responsive field: its name and what it is used for,
- * then its picker (each picker commits its own pick). Dictation's polish follows, when the
+ * candidates. Each group is a card of rows: an icon, its name, then its picker (each picker commits
+ * its own pick) or that no model can serve it; what to do about that is said once, on top. Dictation's polish follows, when the
  * multimodal tools plugin declares speech recognition. What the page is for is the pane
  * heading's "?".
  */
@@ -40,14 +47,15 @@ export function MultimodalModelsSection({
   owner: boolean;
 }) {
   const navigate = useNavigate();
+  // Leaving for the Models page closes Project settings: the dialog lives in the search.
+  const openModels = () => void navigate("/models");
   const { table, bindings, sections, tableError, toolsError, saving, reload } = useDefaultModelRows(
     {
       projectId,
       userId: null,
       owner,
       active: true,
-      // Leaving for the Models page closes Project settings: the dialog lives in the search.
-      onOpenModels: () => void navigate("/models"),
+      onOpenModels: openModels,
     },
   );
   useSaving(saving, PROJECT_SETTINGS_SCOPE);
@@ -83,73 +91,55 @@ export function MultimodalModelsSection({
   return (
     <div className="flex flex-col gap-10">
       {loadError}
+      <MissingModels sections={shown} onOpenModels={openModels} />
       {shown.map((section) => (
         <ModelRows key={section.key} section={section} />
       ))}
       {dictation && (
-        <>
-          <DictationPolishSettings
-            projectId={projectId}
-            owner={owner}
-            refreshKey={bindings}
-            labelOf={(ref) => {
-              const row = table.models.find((m) => sameModelRef(m, ref));
-              return row ? modelLabel(row) : ref.modelId;
-            }}
-          />
-        </>
+        <DictationPolishSettings
+          projectId={projectId}
+          owner={owner}
+          refreshKey={bindings}
+          labelOf={(ref) => {
+            const row = table.models.find((m) => sameModelRef(m, ref));
+            return row ? modelLabel(row) : ref.modelId;
+          }}
+        />
       )}
     </div>
   );
 }
 
-/**
- * One section's rows, as fields: the row's name and the line kept under it, beside its picker —
- * or, when nothing can serve the row, the sentence that says why and the action that would make
- * a candidate appear.
- */
+/** Each row's drawing by its key; a tool another plugin adds takes the puzzle piece. */
+const ROW_ICONS: Readonly<Record<string, RowIcon>> = {
+  t2t: TypeIcon,
+  t2i: ImageIcon,
+  [VISION_ROW]: EyeIcon,
+  t2v: VideoIcon,
+  s2t: MicIcon,
+  t2s: Volume2Icon,
+  search: SearchIcon,
+  fetch: GlobeIcon,
+};
+
+/** One section as a card of rows: what the model is for, then its picker, or that there is none. */
 function ModelRows({ section }: { section: DefaultModelSection }) {
-  const rows = (
-    <FieldGroup>
-      {section.rows.map((row) => (
-        <Field key={row.key} orientation="responsive" data-default-row={row.key}>
-          <FieldContent>
-            <FieldTitle>{row.title}</FieldTitle>
-            {row.hint !== undefined && <FieldDescription>{row.hint}</FieldDescription>}
-          </FieldContent>
-          <div className="w-full min-w-0 sm:w-64 sm:shrink-0">
-            {row.control ??
-              (row.empty && (
-                <FieldDescription>
-                  {row.empty.text}
-                  {row.empty.action && (
-                    <>
-                      {" "}
-                      <Button
-                        variant="link"
-                        size="sm"
-                        className="h-auto p-0"
-                        onClick={row.empty.action.onClick}
-                      >
-                        {row.empty.action.label}
-                      </Button>
-                    </>
-                  )}
-                </FieldDescription>
-              ))}
-          </div>
-        </Field>
-      ))}
-    </FieldGroup>
-  );
-  // A titled section is a group under the page's one section heading; the first has no title.
   return (
     <div data-default-section={section.key}>
-      {section.title !== undefined ? (
-        <SettingsGroup title={section.title}>{rows}</SettingsGroup>
-      ) : (
-        rows
-      )}
+      <SettingsCard title={section.title}>
+        {section.rows.map((row) => (
+          <SettingsRow
+            key={row.key}
+            icon={ROW_ICONS[row.key] ?? PuzzleIcon}
+            label={row.title}
+            description={row.hint}
+          >
+            {row.control ?? (
+              <span className="text-sm text-muted-foreground">{S.defaultModels.none}</span>
+            )}
+          </SettingsRow>
+        ))}
+      </SettingsCard>
     </div>
   );
 }

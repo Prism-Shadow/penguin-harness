@@ -75,7 +75,7 @@ function ways({
     ],
     // Rows both states show: as long as the edge leaves them.
     [
-      "[data-fold-rows] .sidebar-row",
+      "[data-fold-rows] [data-icon-cell]",
       {
         at: (fold) => ({
           width: `calc(100% * ${fold} + ${(hidden - gap * 2) * (1 - fold)}px)`,

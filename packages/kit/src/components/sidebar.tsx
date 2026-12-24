@@ -676,14 +676,50 @@ function SidebarMenuTooltip(props: React.ComponentProps<typeof TooltipContent>) 
   return <TooltipContent side="right" align="center" hidden={state !== "collapsed" || isMobile} {...props} />
 }
 
+/**
+ * A row's icon in a cell of its own, as `SidebarMenuButton icon` draws it: as wide as the sidebar
+ * folded to its icons leaves, so the icon stands in the same place in both. On its own beside what
+ * is no such button, a search field's magnifier.
+ */
+function SidebarMenuIcon({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="sidebar-menu-icon"
+      className={cn(
+        "relative grid h-full w-6.5 flex-none place-items-center max-md:w-[calc(--spacing(4)+1rem)]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function SidebarMenuButton(
   allProps: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
       isActive?: boolean
       tooltip?: string | React.ComponentProps<typeof TooltipContent>
+      /**
+       * The row's icon, for a sidebar that keeps its layout while it folds (`layout="expanded"`):
+       * it stands in a cell that is there in both states, and what the row holds beside it is laid
+       * out once at the open width and cut at the row's end.
+       */
+      icon?: React.ReactNode
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
-  let { render, isActive = false, variant = "default", size = "default", tooltip, className, ...props } = allProps
+  let { render, isActive = false, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
+  if (icon !== undefined) {
+    const label = props.children
+    props.children = (
+      <span
+        data-slot="sidebar-menu-fill"
+        className="flex h-full min-w-0 flex-[1_0_max(100%,var(--sidebar-row-width,0px))] items-center pe-2 group-data-[has-action]/menu-item:pe-7 group-data-[has-badge]/menu-item:pe-[max(--spacing(7),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))]"
+      >
+        <SidebarMenuIcon className="me-1 max-md:me-0">{icon}</SidebarMenuIcon>
+        {label}
+      </span>
+    )
+  }
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
   // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
   // native title would only show a second one: asked as the pointer arrives, so that collapsing
@@ -700,7 +736,14 @@ function SidebarMenuButton(
     ref: titleRef,
     props: mergeProps<"button">(
       {
-        className: cn(sidebarMenuButtonVariants({ variant, size }), className),
+        className: cn(
+          sidebarMenuButtonVariants({ variant, size }),
+          // Cut, but for a mark that hangs over the icon's corner. A right-click on a Mac selects the
+          // word under it.
+          icon !== undefined &&
+            "overflow-clip [overflow-clip-margin:--spacing(0.5)] p-0 select-none",
+          className
+        ),
       },
       props
     ),
@@ -710,6 +753,7 @@ function SidebarMenuButton(
       sidebar: "menu-button",
       size,
       active: isActive,
+      "icon-cell": icon !== undefined,
     },
   })
 
@@ -1087,6 +1131,7 @@ export {
   SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
+  SidebarMenuIcon,
   SidebarMenuItem,
   SidebarMenuSkeleton,
   SidebarMenuSub,

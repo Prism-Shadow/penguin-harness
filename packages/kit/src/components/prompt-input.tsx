@@ -383,7 +383,7 @@ function PromptInput({
             event.target.value = ""
           }}
         />
-        <InputGroup ref={surfaceRef} data-slot="prompt-input-group" className="pk-prompt-input-group">
+        <InputGroup ref={surfaceRef} data-slot="prompt-input-group" className="pk-prompt-input-group h-auto">
           {children}
           {inline && <span aria-hidden="true" className="pk-prompt-input-surface" />}
         </InputGroup>
