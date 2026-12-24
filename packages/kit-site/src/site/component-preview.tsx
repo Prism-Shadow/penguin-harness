@@ -133,10 +133,23 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
   )
 }
 
+/**
+ * A small window for a demo that is a piece of one (a dock, a title bar, a conversation). The site
+ * draws it, so the demo's code holds only the parts that people copy. The demo is laid out in a
+ * column and fills it; what it pins to the window with `fixed` is pinned to this frame.
+ */
+const frames = {
+  window: "h-96 max-w-3xl",
+  phone: "h-120 max-w-sm",
+  /** As high as the demo: one bar and what stands under it. */
+  strip: "max-w-3xl",
+}
+
 export function ComponentPreview({
   name,
   className,
   previewClassName,
+  frame,
   align = "center",
   type,
   direction,
@@ -148,6 +161,8 @@ export function ComponentPreview({
   name: string
   className?: string
   previewClassName?: string
+  /** Draws a small window round the demo. */
+  frame?: keyof typeof frames
   align?: "center" | "start" | "end"
   /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
   type?: "block"
@@ -171,6 +186,13 @@ export function ComponentPreview({
   // A demo speaks the site language: its copy (registry.ts `loadExample`) and its kit strings (Close,
   // Loading, sr-only labels) alike, and the stage says so in `lang`, so a screen reader reads a demo
   // in one voice. Component names and the source under View Code stay English.
+  const demo = frame ? (
+    <div className={cn("bg-background relative isolate flex w-full flex-col overflow-hidden rounded-xl border contain-layout", frames[frame])} data-preview-window={frame}>
+      <ExampleView name={name} />
+    </div>
+  ) : (
+    <ExampleView name={name} />
+  )
   const stage = block ? (
     <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
       <BlockFrame name={name} className={frameClassName} />
@@ -187,11 +209,9 @@ export function ComponentPreview({
       )}
     >
       {direction ? (
-        <DirectionProvider direction={direction}>
-          <ExampleView name={name} />
-        </DirectionProvider>
+        <DirectionProvider direction={direction}>{demo}</DirectionProvider>
       ) : (
-        <ExampleView name={name} />
+        demo
       )}
     </div>
   )

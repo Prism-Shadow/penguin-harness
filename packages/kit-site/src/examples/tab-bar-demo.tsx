@@ -3,7 +3,7 @@
 import * as React from "react"
 import { BotIcon, MessageSquareIcon, ServerIcon, SettingsIcon } from "lucide-react"
 
-import { Badge, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
+import { Badge, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
 
 import { agentMonthSpend, models, usd, waitingSessions } from "../blocks/demo-data"
 
@@ -60,17 +60,19 @@ export default function TabBarDemo() {
   const [active, setActive] = React.useState("sessions")
   const current = items.find((item) => item.value === active) ?? items[0]
   return (
-    <div className="bg-background flex h-[28rem] w-full max-w-sm flex-col overflow-hidden rounded-xl border">
-      <div className="min-h-0 flex-1 overflow-auto px-4 pt-4">
-        <h3 className="text-base font-semibold">{current.label}</h3>
-        <ul className="divide-y text-sm">
+    <>
+      <div className="min-h-0 flex-1 overflow-auto px-1 pt-4">
+        <h3 className="px-3 text-base font-semibold">{current.label}</h3>
+        <ItemGroup>
           {current.rows.map((row) => (
-            <li key={row.title} className="flex min-w-0 flex-col gap-0.5 py-2.5">
-              <span className="truncate font-medium">{row.title}</span>
-              {row.meta && <span className="text-muted-foreground text-xs">{row.meta}</span>}
-            </li>
+            <Item key={row.title}>
+              <ItemContent>
+                <ItemTitle>{row.title}</ItemTitle>
+                {row.meta && <ItemDescription>{row.meta}</ItemDescription>}
+              </ItemContent>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       </div>
       <TabBar aria-label="App">
         {items.map((item) => (
@@ -81,10 +83,10 @@ export default function TabBarDemo() {
           >
             <item.icon />
             <span>{item.label}</span>
-            {item.badge > 0 && <Badge className="h-4 min-w-4 px-1 text-[10px]">{item.badge}</Badge>}
+            {item.badge > 0 && <Badge>{item.badge}</Badge>}
           </TabBarItem>
         ))}
       </TabBar>
-    </div>
+    </>
   )
 }
