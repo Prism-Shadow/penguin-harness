@@ -357,13 +357,36 @@ const add = (state, key, text) => {
   problems.set(kind, known);
 };
 
-async function look() {
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+/** In a trial load the page can't send anything: sockets and workers are deaf, and stay closed. */
+const DEAF = `(() => {
+  const deaf = () => class extends EventTarget {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    readyState = 3; bufferedAmount = 0; port = new EventTarget();
+    send() {} postMessage() {} close() {} terminate() {}
+  };
+  for (const name of ["WebSocket", "WebSocketStream", "WebTransport", "Worker", "SharedWorker"])
+    if (name in window) window[name] = deaf();
+  Navigator.prototype.sendBeacon = () => false;
+})()`;
+
+/**
+ * Opens the page and waits until it stands. `trial` is a load to type in, thrown away afterwards:
+ * it has a storage of its own, whatever isn't a plain read is refused in it, and once it is sealed,
+ * before the first key, so is every other host.
+ */
+async function open(trial = false) {
+  const { browserContextId } = trial ? await browser.send("Target.createBrowserContext") : {};
+  const { targetId } = await browser.send("Target.createTarget", {
+    url: "about:blank",
+    ...(trial ? { browserContextId } : {}),
+  });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
   const errors = [];
   let refused;
-  let typing = false;
+  let sealed = false;
+  let heldBack = 0;
+  const home = new URL(plainUrl ?? base).origin;
   browser.listen((message) => {
     if (message.sessionId !== sessionId) return;
     if (message.method === "Runtime.exceptionThrown") {
@@ -377,8 +400,13 @@ async function look() {
       const url = new URL(request.url);
       const writes = !/^(GET|HEAD|OPTIONS)$/.test(request.method);
       const ours = !plainUrl && url.origin === new URL(base).origin;
-      // Looking changes no setting of the user's, and what is typed as a trial is saved nowhere.
-      const kept = writes && (typing || (ours && /^\/api\/me\b/.test(url.pathname)));
+      if (trial && (writes || (sealed && url.origin !== home))) {
+        heldBack++;
+        page("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
+        return;
+      }
+      // Looking changes no setting of the user's.
+      const kept = writes && ours && /^\/api\/me\b/.test(url.pathname);
       // Only this server gets the token.
       const step = kept
         ? page("Fetch.fulfillRequest", {
@@ -408,6 +436,10 @@ async function look() {
     await page("Page.addScriptToEvaluateOnNewDocument", {
       source: "if (window === top) delete window.WebSocket;",
     });
+  if (trial) {
+    await page("Page.addScriptToEvaluateOnNewDocument", { source: DEAF });
+    await page("Network.setBypassServiceWorker", { bypass: true });
+  }
   await page("Fetch.enable", {
     patterns: [{ urlPattern: "http://*" }, { urlPattern: "https://*" }],
   });
@@ -432,29 +464,6 @@ async function look() {
   const frame = plainUrl ? "window" : 'document.querySelector("iframe").contentWindow';
   const inFrame = (expression) =>
     evaluate(`${frame}.eval(${JSON.stringify(`(async () => (${expression}))()`)})`);
-  const capture = async (clip) => {
-    const { data } = await page("Page.captureScreenshot", { format: "png", clip });
-    return Buffer.from(data, "base64");
-  };
-  /** Saves a state for the Agent to open. A wide page is made smaller; a phone's stays as it is. */
-  const save = async (name, width, height) => {
-    if (!pictures) return;
-    fs.mkdirSync(pictures, { recursive: true });
-    const scale = width > 1000 ? 0.75 : 1;
-    const file = path.join(pictures, `${name}.png`);
-    fs.writeFileSync(file, await capture({ x: 0, y: 0, width, height, scale }));
-    saved.push(file);
-  };
-  const dark = async (on) => {
-    await page("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }],
-    });
-    // The app gives its look to the page it frames, as it does when the user switches.
-    if (!plainUrl)
-      await evaluate(`document.documentElement.classList.toggle("dark", ${on}),
-        document.documentElement.classList.toggle("light", ${!on}), 0`);
-  };
-
   await size(1440, 900);
   const { errorText } = await page("Page.navigate", {
     url:
@@ -482,7 +491,7 @@ async function look() {
         "empty",
         `The page shows nothing 15 seconds after it loaded, so no other size was looked at.${errors[0] ? ` ${errors[0]}` : ""}`,
       );
-      return;
+      return null;
     }
     if (now - since.any > 90_000) throw new Error("the page did not open within 90 seconds");
     await wait(500);
@@ -504,6 +513,46 @@ async function look() {
     if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
     await wait(800);
   };
+  return {
+    page,
+    size,
+    evaluate,
+    frame,
+    inFrame,
+    run,
+    errors,
+    heldBack: () => heldBack,
+    seal: () => (sealed = true),
+  };
+}
+
+async function look() {
+  const opened = await open();
+  if (opened === null) return;
+  const { page, size, evaluate, inFrame, run, errors } = opened;
+  const capture = async (clip) => {
+    const { data } = await page("Page.captureScreenshot", { format: "png", clip });
+    return Buffer.from(data, "base64");
+  };
+  /** Saves a state for the Agent to open. A wide page is made smaller; a phone's stays as it is. */
+  const save = async (name, width, height) => {
+    if (!pictures) return;
+    fs.mkdirSync(pictures, { recursive: true });
+    const scale = width > 1000 ? 0.75 : 1;
+    const file = path.join(pictures, `${name}.png`);
+    fs.writeFileSync(file, await capture({ x: 0, y: 0, width, height, scale }));
+    saved.push(file);
+  };
+  const dark = async (on) => {
+    await page("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-color-scheme", value: on ? "dark" : "light" }],
+    });
+    // The app gives its look to the page it frames, as it does when the user switches.
+    if (!plainUrl)
+      await evaluate(`document.documentElement.classList.toggle("dark", ${on}),
+        document.documentElement.classList.toggle("light", ${!on}), 0`);
+  };
+
   if (script) await run(script);
 
   await inFrame("__look.atOnce()");
@@ -625,50 +674,103 @@ async function look() {
       );
   }
   if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
-  // What is typed must stay as typed, or the page must say why not.
-  const type = async () => {
-    typing = true;
-    for (let i = 0; i < 24; i++) {
-      const typed = await inFrame(`__look.typeInto(${i})`);
-      if (typed === null) break;
-      if (!typed) continue;
-      await page("Input.insertText", { text: typed });
-      await wait(200);
-      const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
-      if (!problem) continue;
-      const thrown = errors.length > 0 && problem.gone ? ` The error: ${errors.at(-1)}` : "";
-      add("typing", problem.key, `${problem.text}${thrown.slice(0, 220)}`);
-      if (problem.gone) return false;
-    }
-    return true;
-  };
-  if (!(await type())) {
-    noDialog = "a character typed before had emptied the page";
-    return;
-  }
   // The app's main form comes last: nothing has to close it again.
-  if (!dialogScript) return;
-  try {
-    // A page that saves a moment after the last change must not save the trial's.
-    await wait(1200);
-    typing = false;
-    await run(dialogScript);
-    await inFrame("__look.still()");
-    if (!(await inFrame("__look.dialogOpen()")))
-      note =
-        'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
-  } catch (e) {
-    noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
-    return;
+  if (dialogScript) {
+    try {
+      await run(dialogScript);
+      await inFrame("__look.still()");
+      if (!(await inFrame("__look.dialogOpen()")))
+        note =
+          'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
+      await save("dialog", 1440, 900);
+      for (const { key, text } of await inFrame('__look.layout("dialog")'))
+        add("dialog", key, text);
+      await paint("dialog");
+    } catch (e) {
+      noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
+    }
   }
-  await save("dialog", 1440, 900);
-  for (const { key, text } of await inFrame('__look.layout("dialog")')) add("dialog", key, text);
-  await paint("dialog");
-  await type();
+  await tryTyping();
+  if (dialogScript && !noDialog) await tryTyping(dialogScript);
+}
+
+/** How long the fields that are like one tried before may take. */
+const REST_MS = 10_000;
+
+/**
+ * What is typed must stay as typed, or the page must say why not; and the page must stand it.
+ * `opener` opens the form to type into first.
+ */
+async function tryTyping(opener) {
+  let trial;
+  let who = "";
+  try {
+    trial = await open(true);
+    if (trial === null) return;
+    // Its own saves are refused here; what it leaves on the screen is enough to type into.
+    if (script) await trial.run(script).catch(() => {});
+    if (opener) await trial.run(opener);
+    const { page, inFrame, errors } = trial;
+    const fields = await inFrame("__look.fields()");
+    typing.fields += fields.length;
+    trial.seal();
+    let held = 0;
+    let thrown = 0;
+    /** The page is gone, and still so after a second; a save that only this trial refused excuses it. */
+    const emptied = async () => {
+      const gone = () => inFrame(`__look.emptied(${errors.length > thrown})`);
+      if (!(await gone())) return false;
+      await wait(1000);
+      return (await gone()) && trial.heldBack() === held;
+    };
+    const blame = (which) =>
+      add(
+        "typing",
+        `emptied ${which}`,
+        `${which} empties the whole page as soon as one character is typed, so nothing on it can be used any more. In React this is mostly an event read inside a state update: take \`event.target.value\` before it.${
+          errors.length > thrown ? ` The error: ${errors[thrown]}`.slice(0, 220) : ""
+        }`,
+      );
+    let until = Infinity;
+    let last = [];
+    for (const field of fields) {
+      if (!field.first) until = Math.min(until, Date.now() + REST_MS);
+      if (Date.now() > until) break;
+      held = trial.heldBack();
+      thrown = errors.length;
+      who = field.who;
+      const typed = await inFrame(`__look.typeInto(${field.n})`);
+      if (typed) {
+        await page("Input.insertText", { text: typed });
+        await wait(200);
+        typing.tried++;
+        if (await emptied()) return blame(who);
+        const problem = await inFrame(`__look.typed(${JSON.stringify(typed)})`);
+        if (problem) add("typing", problem.key, problem.text);
+      } else typing.tried++;
+      last = [...last.slice(-1), who];
+    }
+    // A page may fall a moment after the key.
+    if (last.length === 0) return;
+    await wait(800);
+    if (await emptied()) blame(last.join(" or "));
+  } catch (e) {
+    const left =
+      trial && !(await trial.inFrame("typeof __look").catch(() => null))?.match(/object/);
+    typing.notes.push(
+      left && who
+        ? `The page went to another address after typing into ${who}.`
+        : `Typing ended early: ${e instanceof Error ? e.message.split("\n")[0] : e}.`,
+    );
+  } finally {
+    // Ended without a farewell: a page that is closed may send what was typed.
+    if (trial) await Promise.race([trial.page("Page.crash").catch(() => {}), wait(300)]);
+  }
 }
 
 const saved = [];
 let note = "";
+const typing = { tried: 0, fields: 0, notes: [] };
 let noDialog = dialogScript
   ? ""
   : "no --dialog <open.js> was given, a script that opens the app's main form";
@@ -679,9 +781,14 @@ try {
     throw new Error("it took more than 5 minutes; the page or the machine is stuck");
   const found = [...problems.values()];
   const name = plainUrl ?? workbenchId;
+  const missed = typing.tried < typing.fields || typing.notes.length > 0;
   console.log(
     `Looked at ${name}: ${problems.has("empty") ? "1440 only" : "1440, 390 and 1200×560, largest text, light and dark, under the pointer, with Tab"}. ${
-      found.length === 0 ? "Nothing wrong found." : `${found.length} to repair:`
+      found.length === 0
+        ? missed
+          ? "No problem so far, but not every field was tried."
+          : "Nothing wrong found."
+        : `${found.length} to repair:`
     }`,
   );
   found.forEach(({ text, states, all }, i) =>
@@ -690,6 +797,9 @@ try {
     ),
   );
   if (note) console.log(note);
+  for (const said of typing.notes) console.log(said);
+  if (typing.tried < typing.fields)
+    console.log(`Typed into ${typing.tried} of ${typing.fields} fields; try the others yourself.`);
   if (noDialog && dialogScript) console.log(`The dialog was not looked at: ${noDialog}.`);
   if (pictures)
     console.log(
