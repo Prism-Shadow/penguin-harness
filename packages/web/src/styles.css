@@ -81,6 +81,10 @@
    guards this). */
 @source "../../../plugins/*/src/web/**/*.{ts,tsx}";
 @source "../../../library/*/src/web/**/*.{ts,tsx}";
+/* No tests: a class that only a test names is no part of the app. */
+@source not "../test";
+@source not "../e2e";
+@source not "../../../library/*/src/web/test";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
