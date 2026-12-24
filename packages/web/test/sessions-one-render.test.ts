@@ -16,6 +16,7 @@
  * - A list (useSessionList) is not drawn for a request that waits or a task in the background, nor
  *   for a list read again that says the same; the row it holds (useSessionRow) is, with the mark, and
  *   the other rows are not. A run's start and its end draw the list with the row, in one render.
+ *   Ten conversations created elsewhere within a moment are one draw of it, without a request.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, memo, useRef } from "react";
@@ -54,7 +55,7 @@ import {
   waitFor,
   waitForMotion,
 } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 import { socketWorld } from "./helpers/api-socket-world";
 
 vi.mock("./socket-stand-in", async (importActual) => {
@@ -89,6 +90,7 @@ let listed: SessionInfo[];
 let frames: Map<number, () => void>;
 let finished: { sessionId: string; body: string }[];
 let renders: SessionInfo[][];
+let fetch: FakeFetch;
 
 const frame = () =>
   run(() => {
@@ -249,7 +251,7 @@ beforeEach(() => {
     finished: (notice: { sessionId: string; body: string }) => finished.push(notice),
     onOpen: () => () => undefined,
   });
-  stubFetch((request) => {
+  fetch = stubFetch((request) => {
     if (request.path === "/api/me") return json(ADMIN_ME);
     if (request.path === "/api/me/prefs") return json({ prefs: {} });
     if (request.path === "/api/projects")
@@ -415,6 +417,40 @@ describe("a list of the conversations", () => {
     await says(state("b", "idle", 2));
     await frame();
     expect(drawn).toEqual(["list", "b idle 0"]);
+  });
+
+  it("is drawn once for ten conversations that others start in a moment, and reads nothing", async () => {
+    await open();
+    const asked = fetch.requests.length;
+    const starts = (from: number) => {
+      for (let i = from; i < from + 5; i += 1) {
+        const made = session(`new-${i}`, {
+          source: "user",
+          lastActiveAt: "2026-12-23T11:00:00.000Z",
+        });
+        socketWorld.push("/api/events", {
+          type: "session_created",
+          projectId: P,
+          agentId: made.agentId,
+          sessionId: made.sessionId,
+          source: "user",
+          session: made,
+        });
+      }
+      const due = [...frames.values()];
+      frames.clear();
+      for (const go of due) go();
+    };
+    // Over two frames, in less time than the list gathers them for.
+    await run(() => {
+      starts(0);
+      starts(5);
+    });
+    await waitForMotion(() => last().length === 13);
+    await frame();
+    expect(drawn.filter((what) => what === "list")).toHaveLength(1);
+    expect(drawn).toHaveLength(11);
+    expect(fetch.requests).toHaveLength(asked);
   });
 
   it("is not drawn for a list read again that says the same", async () => {
