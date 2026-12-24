@@ -28,6 +28,7 @@ import {
   cardPresets,
   chosenPreset,
   refusal,
+  startBlock,
   startOf,
   startWith,
   type Preset,
@@ -76,7 +77,7 @@ export function RefusedWarning({
       <AlertTitle>{T.refused.title}</AlertTitle>
       <AlertDescription>
         {text}
-        {editing === null && <> {T.refused.member}</>}
+        {editing === null && `${T.gap}${T.refused.member}`}
       </AlertDescription>
       {act !== null && (
         <AlertAction>
@@ -189,6 +190,17 @@ export function StartCard({
   const notes: ReactNode[] = alsoOf(starts.map((s) => s.start)).map((key) => (
     <span key={key}>{T.also[key]}</span>
   ));
+  /** The columns that stand for more than this machine can hold yet. */
+  const backendless = starts.flatMap(({ preset }) =>
+    editing !== null &&
+    preset !== null &&
+    startBlock(sandbox, preset, extras.hidesPaths) === "no-backend"
+      ? [nameOf(preset)]
+      : [],
+  );
+  if (backendless.length > 0) {
+    notes.unshift(<span key="backend">{T.needsBackend(backendless)}</span>);
+  }
   if (pin !== undefined && pin !== start.approval) {
     notes.push(
       <span key="pin">

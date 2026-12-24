@@ -188,10 +188,19 @@ export function PermissionList({
                         id={`${id}-${column.id}`}
                         value={column.id}
                         disabled={column.disabled ?? false}
+                        aria-labelledby={`${id}-${column.id}-name`}
+                        aria-describedby={
+                          column.note === undefined ? undefined : `${id}-${column.id}-note`
+                        }
                       />
-                      <span className="text-pretty">{column.name}</span>
+                      <span id={`${id}-${column.id}-name`} className="text-pretty">
+                        {column.name}
+                      </span>
                       {column.note !== undefined && (
-                        <span className="text-xs font-normal text-muted-foreground">
+                        <span
+                          id={`${id}-${column.id}-note`}
+                          className="text-xs font-normal text-muted-foreground"
+                        >
                           {column.note}
                         </span>
                       )}
@@ -203,18 +212,23 @@ export function PermissionList({
             <Rows
               columns={columns}
               cell={(column, mark, last) => (
-                // ui-allow clickable-box: the head's radio is the control, the column a larger target for it
                 <TableCell
                   key={column.id}
-                  onClick={column.disabled === true ? undefined : () => onPick(column.id)}
                   className={cn(
-                    "text-center",
-                    column.disabled !== true && "cursor-pointer",
+                    "relative text-center",
                     column.id === chosen && "bg-muted",
                     last && "rounded-b-lg",
                   )}
                 >
                   {mark}
+                  {/* The whole column is the radio's label, so a click anywhere in it chooses. */}
+                  {column.disabled !== true && (
+                    <label
+                      aria-hidden
+                      htmlFor={`${id}-${column.id}`}
+                      className="absolute inset-0 cursor-pointer"
+                    />
+                  )}
                 </TableCell>
               )}
             />

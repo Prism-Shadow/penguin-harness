@@ -39,6 +39,9 @@ export const zh = {
   recommended: "推荐",
   /** The column of a default that is no preset. */
   own: "现在的设置",
+  /** Presets only a backend can hold, where none is there yet. */
+  needsBackend: (names: readonly string[]): string =>
+    `${names.map((n) => `「${n}」`).join("")}要装了沙箱后端才能用。`,
   /** Under a preset that can't be chosen on this machine. */
   blocked: {
     unavailable: "沙箱后端没有通过检查",
@@ -129,6 +132,7 @@ export const en: typeof zh = {
   level: "Default permission",
   recommended: "Recommended",
   own: "Current setting",
+  needsBackend: (names) => `Needs a sandbox backend first: ${names.join(", ")}.`,
   blocked: {
     unavailable: "The sandbox backend failed its check",
     "local-unsupported": "The sandbox here can't limit the network",
