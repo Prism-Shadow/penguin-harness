@@ -416,7 +416,8 @@ describe("a conversation that goes while it is open", () => {
   it("keeps the words when another window clears the draft before the page hears of the deletion", async () => {
     const key = sessionDraftKey(USER, "session-1");
     await type(box()!, TYPED);
-    await waitFor(() => loadDraft(key).text === TYPED);
+    // The box saves a moment after the last key: real time, not a number of rounds.
+    await waitForMotion(() => loadDraft(key).text === TYPED);
     // What the other window's deletion does to this browser (session-list/conversation-acts.tsx).
     await run(() => {
       forgetDraft(key);
