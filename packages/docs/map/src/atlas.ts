@@ -54,7 +54,9 @@ export interface AtlasResult {
 }
 
 const LINE_LIMIT = { zh: 30, en: 80 } as const;
-const NOTE_LIMIT = { zh: 18, en: 44 } as const;
+/** In columns of a tree; a Chinese character takes two. */
+const NOTE_LIMIT = { command: 36, file: 36, other: 24 } as const;
+const columns = (text: string) => [...text].length + (text.match(/[\u2e80-\uffef]/g)?.length ?? 0);
 /** Code pages one place links to; its other files stay a path beside their role. */
 const MAX_CODE_LINKS = 8;
 
@@ -389,11 +391,11 @@ function checkShape(
         );
     }
     for (const language of ["zh", "en"] as const) {
-      const length = [...(node.note?.[language] ?? "")].length;
-      if (length > NOTE_LIMIT[language])
-        errors.push(
-          `${id}: the ${language} note has ${length} characters, not up to ${NOTE_LIMIT[language]}`,
-        );
+      const width = columns(node.note?.[language] ?? "");
+      const limit =
+        NOTE_LIMIT[node.kind === "command" || node.kind === "file" ? node.kind : "other"];
+      if (width > limit)
+        errors.push(`${id}: the ${language} note is ${width} columns wide, not up to ${limit}`);
     }
     for (const { href } of node.links ?? []) {
       const page = href.replace(/[#?].*$/, "");
