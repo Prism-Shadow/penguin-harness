@@ -65,6 +65,7 @@ export function GlyphPath({
   className?: string;
 }) {
   return (
+    // ui-allow hand-svg: the drawing is data, a path that a contribution hands over
     <svg
       viewBox="0 0 24 24"
       fill="none"

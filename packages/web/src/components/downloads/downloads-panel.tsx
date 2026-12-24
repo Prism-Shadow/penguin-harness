@@ -291,12 +291,12 @@ export function DownloadsPanel() {
   return (
     <Card
       size="sm"
+      variant="floating"
       role="region"
       aria-labelledby={headingId}
       data-download-panel=""
       className={cn(
-        "pointer-events-auto min-h-0 w-full gap-0 bg-popover py-0 text-popover-foreground shadow-8 sm:w-80",
-        "max-h-[min(40dvh,14rem)] sm:max-h-[40dvh]",
+        "pointer-events-auto max-h-56 min-h-0 w-full sm:max-h-80 sm:w-80",
         "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0",
       )}
     >

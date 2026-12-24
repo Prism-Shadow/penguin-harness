@@ -46,6 +46,7 @@ export function RescuePanel({
   return (
     // ui-allow page-background: an error has to be readable whatever the page behind it became
     <div className="flex h-dvh w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
+      {/* ui-allow hand-role: the whole panel is what is announced; the kit's Alert in it is the message */}
       <section role="alert" aria-labelledby="rescue-title" className="w-full max-w-xl">
         <h1 id="rescue-title" className="text-lg font-semibold">
           {t.title}
