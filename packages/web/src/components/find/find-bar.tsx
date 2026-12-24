@@ -711,7 +711,6 @@ export function FindBar() {
               <FindBarExtra
                 icon={<HistoryIcon />}
                 disabled={query === ""}
-                aria-label={S.find.loadMoreAction}
                 onClick={loadMore}
               />
             }
