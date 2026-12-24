@@ -281,6 +281,18 @@ describe("useDrag", () => {
     expect(picture()).not.toBeNull()
     fire(window, "pointercancel", 10, 10, touch)
   })
+
+  it("swallows the click of a finger's release, which a browser makes in a later task", () => {
+    vi.useFakeTimers()
+    const touch = { pointerType: "touch" }
+    act(() => root.render(<Area touch />))
+    fire(el("a"), "pointerdown", 10, 10, touch)
+    act(() => vi.advanceTimersByTime(400))
+    fire(window, "pointerup", 10, 10, touch)
+    act(() => vi.advanceTimersByTime(50))
+    act(() => el("a").click())
+    expect(heard.click).not.toHaveBeenCalled()
+  })
 })
 
 it("scrolls faster the nearer the edge, and not at all in a box too low for it", () => {

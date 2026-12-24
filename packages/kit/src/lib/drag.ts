@@ -25,6 +25,8 @@ import { prefersReducedMotion, timingOf } from "./presence"
 const SLOP = 6
 /** How long, in ms, a finger holds a thing still before it lifts. */
 const HOLD = 350
+/** How long, in ms, the click of a finger's release may take. A mouse's comes in the release's own task. */
+const TAP = 600
 /** The band along a scroller's edge that scrolls it, and the most it scrolls in a frame, in px. */
 const BAND = 48
 const STEP = 16
@@ -227,6 +229,7 @@ class Drag<T> {
   private start = { x: 0, y: 0 }
   private at = { x: 0, y: 0 }
   private pointer = -1
+  private mouse = true
   private hold: ReturnType<typeof setTimeout> | undefined
   private frame = 0
   private stop: (() => void) | null = null
@@ -255,6 +258,7 @@ class Drag<T> {
     if (!source) return
     this.source = source
     this.pointer = event.pointerId
+    this.mouse = pointerType === "mouse"
     this.start = this.at = { x: event.clientX, y: event.clientY }
     if (touch) this.hold = setTimeout(this.lift, HOLD)
     const hear = new AbortController()
@@ -424,13 +428,12 @@ class Drag<T> {
 
   /**
    * The click the browser makes of the release is no click on what lies there, however late the
-   * release is. It comes in the release's own task, so any later one is meant, also one that no
-   * press or key goes before: a screen reader's.
+   * release is. Any later one is meant, also one that no press or key goes before: a screen reader's.
    */
   private swallowClick(released: boolean) {
     const hear = new AbortController()
     const quiet = { capture: true, signal: hear.signal }
-    const release = () => setTimeout(() => hear.abort())
+    const release = () => setTimeout(() => hear.abort(), this.mouse ? 0 : TAP)
     window.addEventListener("click", (e) => (e.preventDefault(), e.stopPropagation(), hear.abort()), quiet)
     window.addEventListener("pointerdown", () => hear.abort(), quiet)
     // A key's click is meant, but Escape, held down, still belongs to the drag it ended.
