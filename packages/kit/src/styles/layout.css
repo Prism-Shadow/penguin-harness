@@ -711,6 +711,7 @@
 @source inline("rotate-45");
 @source inline("rotate-90");
 @source inline("rounded-(--cell-radius)");
+@source inline("rounded-3xl");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");

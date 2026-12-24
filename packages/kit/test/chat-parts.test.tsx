@@ -16,6 +16,7 @@ import {
   DockTabAction,
   DockTabList,
   ItemMedia,
+  PromptInputCover,
 } from "../src"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -97,4 +98,22 @@ it("an item that is never checked has no check mark", () => {
 it("media can keep to the middle of a row", () => {
   draw(<ItemMedia align="center" />)
   expect(get("[data-slot=item-media]").dataset.align).toBe("center")
+})
+
+it("a cover over the composer keeps what was typed and goes when there is none", () => {
+  const box = (cover: ReactNode) => (
+    <PromptInputCover data-slot="composer" cover={cover}>
+      <textarea defaultValue="a draft" />
+    </PromptInputCover>
+  )
+  draw(box(null))
+  const text = get("textarea") as HTMLTextAreaElement
+  draw(box(<p>Offline</p>))
+  expect(get("[data-slot=composer]").dataset.covered).toBe("")
+  expect(text.closest("[inert]")).not.toBeNull()
+  expect(get("[data-slot=cover]").textContent).toBe("Offline")
+  draw(box(null))
+  expect(get("textarea")).toBe(text)
+  expect(text.value).toBe("a draft")
+  expect(text.closest("[inert]")).toBeNull()
 })

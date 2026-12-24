@@ -42,6 +42,7 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "./input-group"
+import { CoveredPane } from "./covered-pane"
 import { useKitStrings } from "./kit-provider"
 import { PopupAnchorProvider } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
@@ -1008,8 +1009,17 @@ function PromptInputMicrophoneMeter({
   )
 }
 
+/**
+ * What stands in the composer's place while it takes no input: a question to answer, a machine that
+ * is away. The composer inside stays mounted with what was typed. Goes around the PromptInput.
+ */
+function PromptInputCover(props: Omit<React.ComponentProps<typeof CoveredPane>, "variant" | "coverClassName">) {
+  return <CoveredPane variant="fit" coverClassName="rounded-3xl bg-muted px-4 py-3" {...props} />
+}
+
 export {
   PromptInput,
+  PromptInputCover,
   PromptInputDock,
   PromptInputDetails,
   PromptInputDetailsHint,

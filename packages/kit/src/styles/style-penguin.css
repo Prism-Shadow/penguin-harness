@@ -588,7 +588,7 @@
   }
 
   .pk-button-variant-ghost {
-    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground;
+    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground;
   }
 
   /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
@@ -1629,7 +1629,7 @@
   /* MARK: Item */
   /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
   .pk-item {
-    @apply [a]:hover:bg-accent [a]:active:bg-accent-pressed rounded-lg border text-sm;
+    @apply [a,button:not([data-interactive])]:hover:bg-accent [a,button:not([data-interactive])]:active:bg-accent-pressed [button]:text-start rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
@@ -2503,7 +2503,7 @@
   }
 
   .pk-sidebar-group-label {
-    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring [button]:hover:bg-sidebar-accent/50 [button]:hover:text-sidebar-accent-foreground h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-group-action {
@@ -2861,7 +2861,7 @@
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground data-highlighted:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-variant-default {

@@ -211,6 +211,10 @@ It keeps 12px under the box, and more on a phone with a home indicator.
 
 In a low pane, set `--prompt-input-details-display: none` on the room to drop the row under the box, and `--prompt-input-idle-display: none` to hide the whole dock until somebody types in it.
 
+### PromptInputCover
+
+Stands around the `PromptInput` and lays `cover` over it while there is one: a question to answer, or why nothing can be sent. What was typed stays. Takes the props of [Covered Pane](/docs/components/covered-pane).
+
 ### PromptInputDetails
 
 The row under the box. Takes the props of a `div`.
