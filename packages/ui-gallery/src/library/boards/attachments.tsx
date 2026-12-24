@@ -182,7 +182,7 @@ function BackgroundSamples() {
         </QueuedTray>
         {card}
       </div>
-      <div className="lib-stack">
+      <div className="min-w-0 space-y-3">
         {BACKGROUND_STATES.map((state, at) => (
           <SubagentChip
             key={state}

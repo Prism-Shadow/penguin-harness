@@ -108,6 +108,8 @@ function stoppedAtMs(sub: StreamModel): number | undefined {
     else closedBy ??= record;
   }
   if (!closedBy || !isEventMessage(closedBy) || closedBy.payload.type !== "abort") return undefined;
+  // The next start of the server writes this one for a Task its last exit cut off.
+  if (closedBy.payload.error_code === "server_shutdown") return undefined;
   const ms = Date.parse(closedBy.timestamp ?? "");
   return Number.isNaN(ms) ? undefined : ms;
 }
