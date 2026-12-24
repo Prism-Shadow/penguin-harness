@@ -29,6 +29,7 @@ import {
 import { RotateCcwIcon } from "kubai-icons-react/line";
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import {
+  COARSE_POINTER_QUERY,
   COMMAND_ICONS,
   S,
   currentHost,
@@ -185,17 +186,28 @@ function KeyRow({
   icon,
   children,
   keys,
+  onTap,
 }: {
   anchor: string;
   icon: RowIcon;
   children: ReactNode;
   keys: ReactNode;
+  /**
+   * A finger on the row, beside its own controls. There is no pointer to show that the keys are a
+   * button, so the row does what they do.
+   */
+  onTap?: () => void;
 }) {
   return (
     <Item
       size="sm"
+      onClick={(event) => {
+        const own = (event.target as Element).closest("button, [tabindex]");
+        if (own !== null && event.currentTarget.contains(own)) return;
+        if (window.matchMedia(COARSE_POINTER_QUERY).matches) onTap?.();
+      }}
       data-settings-anchor={anchor}
-      className="relative scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
       <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
@@ -231,12 +243,16 @@ function ShortcutRow({
     <KeyRow
       anchor={`shortcut-${cmd.id}`}
       icon={COMMAND_ICONS[cmd.id]}
+      onTap={() => {
+        recorder.current?.focus();
+        recorder.current?.click();
+      }}
       keys={
         <>
           {overridden ? (
             <IconAction
               // Under the text the keys stay at the start, and it follows them.
-              className="relative z-1 order-last @xs:order-none"
+              className="order-last @xs:order-none"
               label={`${S.shortcuts.resetRow}: ${name}`}
               onClick={() => {
                 resetBinding(cmd.id);
@@ -281,7 +297,7 @@ function ShortcutRow({
                       role="img"
                       aria-label={hint.text}
                       tabIndex={0}
-                      className="relative z-1 inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   }
                 >
