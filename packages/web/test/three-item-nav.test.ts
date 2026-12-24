@@ -8,6 +8,8 @@
  *   Folded, the same rows stand in the same order, and the way back to the last conversation
  *   comes after them, in the lists' place, then the foot's help, archived chats and Settings. The
  *   system apps are not among them, though an administrator may open every one.
+ * - Agents and the App Center wear their own drawings in both; New chat and Search are controls and
+ *   keep line icons, and an organization's pages, which have no drawings, their glyphs.
  * - Given company mode, the organization's rows are plain links in the same fixed block,
  *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
@@ -155,6 +157,23 @@ it("shows New chat, Agents, the App Center and Search, and folded the same rows 
     en.nav.archivedChats,
     en.settings.title,
   ]);
+});
+
+it("draws Agents and the App Center by their own drawings, open and folded, and company's pages by their glyphs", async () => {
+  const drawings = (where: "Sidebar" | "Folded") =>
+    [...document.querySelectorAll(`aside[aria-label="${where}"] nav a`)].map((a) => [
+      a.getAttribute("href"),
+      /([\w-]+)\.svg/.exec(a.querySelector("img")?.getAttribute("src") ?? "")?.[1],
+    ]);
+  await open();
+  for (const where of ["Sidebar", "Folded"] as const)
+    expect(drawings(where)).toEqual([
+      ["/agents", "agents"],
+      ["/apps", "app-center"],
+    ]);
+  await unmountAll();
+  await open(COMPANY, CHANNELS);
+  expect(drawings("Sidebar").map(([, drawing]) => drawing)).toEqual([undefined, undefined]);
 });
 
 it("names an entry on hover only while folded, where it is an icon: the open rows show their names", async () => {

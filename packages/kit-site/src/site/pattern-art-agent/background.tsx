@@ -11,6 +11,7 @@ import {
   ChangesTitle,
   cn,
   Kbd,
+  KbdGroup,
   Status,
   Trace,
 } from "@prismshadow/penguin-kit"
@@ -229,7 +230,7 @@ export function BackgroundHero() {
               <Button size="xs" variant="outline" tabIndex={-1}>
                 <PanelBottomIcon data-icon="inline-start" />
                 {t("Run in background", "转到后台")}
-                <Kbd aria-hidden="true">⌃B</Kbd>
+                <KbdGroup aria-hidden="true"><Kbd>⌃</Kbd><Kbd>B</Kbd></KbdGroup>
               </Button>
             </Pane>
             <Sessions rows={[running, ...others]} />

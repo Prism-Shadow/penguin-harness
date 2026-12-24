@@ -28,7 +28,7 @@ import {
   sayEarly,
   sayReaderJump,
   usePaneFocus,
-  useShortcutLabel,
+  chordKeys,
 } from "@prismshadow/penguin-web/internal";
 
 /** How closely a card is looked over, down its side. */
@@ -329,14 +329,14 @@ export function useApprovalKeys(ref: RefObject<HTMLElement | null>): boolean {
 export function useApprovalKey(decision: "allow" | "deny", live: boolean) {
   const id = `approval.${decision}` as const;
   const chord = useDisplayedBinding(id);
-  const shortcut = useShortcutLabel(id);
   const letter = decision === "allow" ? "Y" : "N";
+  const layout = keyboardLayout() ?? undefined;
   return {
-    shortcut,
+    shortcut: chord && chordKeys(chord, currentPlatform(), layout),
     "aria-keyshortcuts": !live
       ? undefined
       : chord
-        ? `${ariaChord(chord, currentPlatform(), keyboardLayout() ?? undefined)} ${letter}`
+        ? `${ariaChord(chord, currentPlatform(), layout)} ${letter}`
         : letter,
   };
 }

@@ -64,6 +64,7 @@ import {
   ItemMedia,
   ItemTitle,
   Kbd,
+  KbdGroup,
   Label,
   Progress,
   ProgressLabel,
@@ -241,7 +242,7 @@ function Composer() {
           </InputGroupAddon>
         </InputGroup>
         <p className="text-muted-foreground mt-2 text-xs">
-          <Kbd>⏎</Kbd> {c.composer.hintSend} · <Kbd>⇧⏎</Kbd> {c.composer.hintNewline}
+          <Kbd>⏎</Kbd> {c.composer.hintSend} · <KbdGroup><Kbd>⇧</Kbd><Kbd>⏎</Kbd></KbdGroup> {c.composer.hintNewline}
         </p>
       </CardContent>
     </Card>

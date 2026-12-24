@@ -13,6 +13,8 @@
  * - Given a row that explains itself behind a mark before its control, then the control is focused,
  *   not the mark.
  * - Given a control that takes no focus (its part not on screen), then the next one is focused.
+ * - Given a picker that is invisible while its choices are on their way, when they are there, then
+ *   it is focused.
  * - Given a page that grows once the setting has landed (its fold is still opening), then the
  *   setting is placed again though it has not moved.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
@@ -142,6 +144,32 @@ it("goes on to the next control when one takes no focus", async () => {
   }
   await mount(h(Row));
   expect(document.activeElement?.textContent).toBe("Shown");
+});
+
+it("takes it when a picker is shown whose choices were on their way", async () => {
+  // What is invisible takes no focus in a browser; jsdom does not know that.
+  const asShown = (el: HTMLElement | null) => {
+    if (el === null) return;
+    el.focus = () => {
+      if (!el.classList.contains("invisible")) HTMLElement.prototype.focus.call(el);
+    };
+  };
+  function Row({ choices }: { choices: boolean }) {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h("button", { ref: asShown, ...(choices ? {} : { className: "invisible" }) }, "Auto"),
+      ),
+    );
+  }
+  const row = await mount(h(Row, { choices: false }));
+  expect(document.activeElement).toBe(document.body);
+  await row.rerender(h(Row, { choices: true }));
+  await waitFor(() => focused() === "BUTTON");
 });
 
 it("leaves focus in a field that stays on screen", async () => {
