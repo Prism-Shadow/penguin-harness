@@ -7131,8 +7131,8 @@
     @apply gap-0.5 pointer-coarse:gap-0 pointer-coarse:py-0;
   }
 
-  .pk-find-bar-match-case {
-    @apply aria-pressed:bg-accent aria-pressed:text-foreground;
+  .pk-find-bar-toggle {
+    @apply aria-pressed:bg-accent aria-pressed:text-foreground data-active:bg-accent data-active:text-foreground;
   }
 
   /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
