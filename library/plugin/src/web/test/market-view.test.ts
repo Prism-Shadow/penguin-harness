@@ -33,6 +33,7 @@ import {
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
+  hasButton,
   button,
   click,
   field,
@@ -201,11 +202,9 @@ describe("the market's sub-pages", () => {
 
   it("says how many requests wait and opens them", async () => {
     const router = await open("/plugins");
-    await waitFor(
-      () => document.body.textContent!.includes(en.plugins.moduleRequestsNotice(1)),
-      40,
-    );
-    await click(button(en.plugins.moduleRequestsView));
+    const waiting = en.plugins.moduleRequestsNotice(1);
+    await waitFor(() => hasButton(waiting), 40);
+    await click(button(waiting));
     expect(whereIs(router)).toBe("/plugins?view=requests");
   });
 });
@@ -236,7 +235,7 @@ describe("a plugin's own options", () => {
 });
 
 it("has the options of a plugin as soon as it is installed", async () => {
-  const entry: PluginIndexEntry = {
+  const maps: PluginIndexEntry = {
     name: "@acme/maps",
     version: "1.0.0",
     title: "Maps",
@@ -248,7 +247,7 @@ it("has the options of a plugin as soon as it is installed", async () => {
   const pluginSettings: PluginConfigEntry[] = [];
   agentServer(undefined, {
     admin: true,
-    registry: [entry],
+    registry: [maps],
     serverInstalls: { "@acme/maps": { ...plugin("maps", "Maps"), package: "@acme/maps" } },
     pluginSettings,
   });

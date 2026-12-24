@@ -51,7 +51,11 @@ export interface PluginStateBadge {
 /** A plugin's state as a Badge (never a button), its meaning on hover when there is more to say. */
 export function StateBadge({ label, tone, hint }: PluginStateBadge) {
   const badge = (
-    <Badge variant={tone} data-testid="plugin-state">
+    <Badge
+      variant={tone}
+      data-testid="plugin-state"
+      {...(hint !== undefined && hint !== "" ? { "aria-description": hint } : {})}
+    >
       {label}
     </Badge>
   );

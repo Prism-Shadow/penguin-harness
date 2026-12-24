@@ -46,7 +46,7 @@ describe("the market's groups", () => {
     });
   });
 
-  it("keeps a plugin where it was shown once it is installed, and lets a late one join the offers", () => {
+  it("keeps a plugin where it was shown once it is installed, and puts a late offer at the end", () => {
     const shown = marketGroups([row("a", { selected: true }), row("b"), row("c")], {
       featured: true,
     });
@@ -63,7 +63,7 @@ describe("the market's groups", () => {
       a: "featured",
       b: "offers",
       c: "offers",
-      late: "offers",
+      late: "later",
     });
     expect(stableGroups(null, next).get("a")).toBe("installed");
   });

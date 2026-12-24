@@ -142,7 +142,13 @@ import {
   prepareNewChatDraft,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
-import { MARKET_GROUPS, marketGroups, offersLast, useStableGroups } from "./market-groups";
+import {
+  MARKET_GROUPS,
+  marketGroups,
+  offersLast,
+  useStableGroups,
+  type MarketGroupId,
+} from "./market-groups";
 import {
   S,
   PluginIcon,
@@ -1968,6 +1974,51 @@ function Market({
           : "none",
   );
 
+  /** One group with its heading, or nothing while it has no row. */
+  const groupOf = (id: MarketGroupId) => {
+    const own = visible.filter(
+      (row) => row.origin === undefined && groupsOf.get(rowIdentity(row)) === id,
+    );
+    const list = id === "offers" ? offersLast(own, cannotRunHere) : own;
+    if (list.length === 0) return null;
+    return (
+      <InsetGroup key={id} data-market-group={id}>
+        <InsetGroupHeader>
+          <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
+          {id === "updates" && todo && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={bulkRunning}
+                onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
+              >
+                {S.todo.dismiss}
+              </Button>
+              {/* With one row, its own button is this one. */}
+              {list.length > 1 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkRunning}
+                  onClick={() => setPendingBulk(pluginUpdatePlan(agents))}
+                >
+                  {bulkRunning && <Spinner />}
+                  {S.plugins.market.updateAll}
+                </Button>
+              )}
+            </>
+          )}
+        </InsetGroupHeader>
+        {id === "featured" ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{cards(list)}</div>
+        ) : (
+          <InsetGroupContent>{cards(list)}</InsetGroupContent>
+        )}
+      </InsetGroup>
+    );
+  };
+
   // The kit's page frame: the scroller with its gutter reserved (a search that shortens the page
   // moves nothing sideways), and the one column every top-level page shares.
   return (
@@ -2014,46 +2065,6 @@ function Market({
             />
           </PageHeader>
         )}
-        {/* The page's notices, one stack: what waits, what is degraded, what cannot run. */}
-        <div className="flex flex-col gap-3 empty:hidden">
-          {indexPending > 0 && (
-            <PageNotice>{S.pluginRegistry.sourcePending(indexPending)}</PageNotice>
-          )}
-          {/* While searching, sources still loading mean the results — and especially an empty
-            result — are not yet final: say so rather than let noMatch read as "does not exist". */}
-          {searching && (indexPending > 0 || (registry.reading && index === null)) && (
-            <PageNotice>{S.pluginRegistry.searchWhileDownloading}</PageNotice>
-          )}
-          {/* A machine whose cards stand as last answered: out of reach, or a read failed. */}
-          {offlineMarkets.length > 0 && (
-            <PageNotice
-              {...(offlineMarkets.some((m) => m.retryable)
-                ? {
-                    action: {
-                      label: S.common.retry,
-                      onClick: () =>
-                        offlineMarkets.filter((m) => m.retryable).forEach((m) => m.refresh()),
-                    },
-                  }
-                : {})}
-            >
-              {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
-            </PageNotice>
-          )}
-          {/* Only while there is no answer to show: a failed re-read changes nothing on screen. */}
-          {fallbackKey !== null &&
-            viewMachine !== undefined &&
-            fallback.value === null &&
-            fallback.error !== null && (
-              <PageNotice>
-                {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
-              </PageNotice>
-            )}
-          {deployment !== null && viewingHere && deployment.restartPending && (
-            <PageNotice>{S.plugins.restartPending}</PageNotice>
-          )}
-          <ModuleRequestsNotice waiting={waitingRequests} onView={() => openView("requests")} />
-        </div>
         {isAdmin && projectId !== null && (
           // The import goes into the library of the machine in view; "All machines" and "This
           // server" are this server's own library.
@@ -2267,49 +2278,7 @@ function Market({
             </div>
           ) : visible.length > 0 ? (
             <div className="flex flex-col gap-8">
-              {MARKET_GROUPS.map((id) => {
-                const own = visible.filter(
-                  (row) => row.origin === undefined && groupsOf.get(rowIdentity(row)) === id,
-                );
-                const list = id === "offers" ? offersLast(own, cannotRunHere) : own;
-                if (list.length === 0) return null;
-                return (
-                  <InsetGroup key={id} data-market-group={id}>
-                    <InsetGroupHeader>
-                      <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
-                      {id === "updates" && todo && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={bulkRunning}
-                            onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
-                          >
-                            {S.todo.dismiss}
-                          </Button>
-                          {/* With one row, its own button is this one. */}
-                          {list.length > 1 && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={bulkRunning}
-                              onClick={() => setPendingBulk(pluginUpdatePlan(agents))}
-                            >
-                              {bulkRunning && <Spinner />}
-                              {S.plugins.market.updateAll}
-                            </Button>
-                          )}
-                        </>
-                      )}
-                    </InsetGroupHeader>
-                    {id === "featured" ? (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{cards(list)}</div>
-                    ) : (
-                      <InsetGroupContent>{cards(list)}</InsetGroupContent>
-                    )}
-                  </InsetGroup>
-                );
-              })}
+              {MARKET_GROUPS.filter((id) => id !== "later").map(groupOf)}
               {/* Another machine's plugins that say something this server's do not, under its name. */}
               {machineSections(visible.filter((row) => row.origin !== undefined)).map((section) => (
                 <InsetGroup
@@ -2320,6 +2289,7 @@ function Market({
                   <InsetGroupContent>{cards(section.rows)}</InsetGroupContent>
                 </InsetGroup>
               ))}
+              {groupOf("later")}
             </div>
           ) : tab.elsewhere > 0 ? (
             <NoResults
@@ -2353,11 +2323,48 @@ function Market({
           )}
         </div>
 
-        {/* What the list may miss, after what it has. */}
-        {indexFailures.length > 0 && visible.length > 0 && (
-          <SourceFailuresNotice failures={indexFailures} onRetry={retrySources} />
-        )}
-
+        {/* What the list may miss and what is degraded, after what it has: a line that comes or goes
+            by itself moves nothing the reader looks at. */}
+        <div className="flex flex-col gap-3 empty:hidden">
+          {indexPending > 0 && (
+            <PageNotice>
+              {searching
+                ? S.pluginRegistry.searchWhileDownloading
+                : S.pluginRegistry.sourcePending(indexPending)}
+            </PageNotice>
+          )}
+          {indexFailures.length > 0 && visible.length > 0 && (
+            <SourceFailuresNotice failures={indexFailures} onRetry={retrySources} />
+          )}
+          {/* A machine whose cards stand as last answered: out of reach, or a read failed. */}
+          {offlineMarkets.length > 0 && (
+            <PageNotice
+              {...(offlineMarkets.some((m) => m.retryable)
+                ? {
+                    action: {
+                      label: S.common.retry,
+                      onClick: () =>
+                        offlineMarkets.filter((m) => m.retryable).forEach((m) => m.refresh()),
+                    },
+                  }
+                : {})}
+            >
+              {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
+            </PageNotice>
+          )}
+          {/* Only while there is no answer to show: a failed re-read changes nothing on screen. */}
+          {fallbackKey !== null &&
+            viewMachine !== undefined &&
+            fallback.value === null &&
+            fallback.error !== null && (
+              <PageNotice>
+                {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
+              </PageNotice>
+            )}
+          {deployment !== null && viewingHere && deployment.restartPending && (
+            <PageNotice>{S.plugins.restartPending}</PageNotice>
+          )}
+        </div>
         {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
         {openRow !== undefined && openVisibleRow === undefined && (
           <PluginCard
@@ -2828,28 +2835,8 @@ export function PluginsListControls({
 }
 
 /**
- * The administrator's notice beside the incompatible-plugins one, while members' requests to run a
- * plugin's server module wait on this server: how many, and the way to the requests, where they are
- * decided. Nothing while none waits.
- */
-export function ModuleRequestsNotice({
-  waiting,
-  onView,
-}: {
-  /** How many requests wait for a decision. */
-  waiting: number;
-  onView: () => void;
-}) {
-  if (waiting === 0) return null;
-  return (
-    <PageNotice action={{ label: S.plugins.moduleRequestsView, onClick: onView }}>
-      {S.plugins.moduleRequestsNotice(waiting)}
-    </PageNotice>
-  );
-}
-
-/**
- * The page header's actions, an administrator's: the machine whose catalog is on show, Import, and
+ * The page header's actions, an administrator's: the requests that wait for a decision while there
+ * are some, the machine whose catalog is on show, Import, and
  * a More menu with the plugin sources, the members' module requests (with the count waiting) and,
  * when there is something to download, batch download.
  * A member sees none: installing on the server is an administrator's.
@@ -2878,6 +2865,12 @@ export function PluginsHeaderActions({
   if (!isAdmin) return null;
   return (
     <PageHeaderActions>
+      {waiting > 0 && (
+        <Button size="sm" variant="ghost" onClick={onOpenRequests}>
+          <HandIcon />
+          {S.plugins.moduleRequestsNotice(waiting)}
+        </Button>
+      )}
       {machinePicker}
       <Button size="sm" variant="outline" onClick={onImport}>
         <UploadIcon />

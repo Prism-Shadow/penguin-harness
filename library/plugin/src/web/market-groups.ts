@@ -7,6 +7,8 @@
  *   not looking for something (All, no search) and there are more offers than those.
  * - **offers**: what can be installed, the ones that cannot run here last.
  * - **installed**: everything else that is here.
+ * - **later**: what is offered since a slow source answered, or was just imported. At the end, since
+ *   nothing may push down what the reader looks at; with the reader's next choice it is an offer.
  *
  * A plugin keeps the group it was first shown in until the reader changes the tab, the search or a
  * filter: installing one answers in its own row, and the install dialog over it stays open
@@ -14,7 +16,7 @@
  */
 import { useRef } from "react";
 
-export const MARKET_GROUPS = ["updates", "featured", "offers", "installed"] as const;
+export const MARKET_GROUPS = ["updates", "featured", "offers", "installed", "later"] as const;
 export type MarketGroupId = (typeof MARKET_GROUPS)[number];
 
 /** How many the featured group shows: one line of cards. */
@@ -71,8 +73,10 @@ export function stableGroups(
     [...next].map(([key, group]) => {
       const held = shown?.get(key);
       if (held !== undefined) return [key, held];
-      // What arrives later joins the offers: the featured line is full or decided.
-      return [key, shown !== null && group === "featured" ? "offers" : group];
+      return [
+        key,
+        shown !== null && (group === "featured" || group === "offers") ? "later" : group,
+      ];
     }),
   );
 }

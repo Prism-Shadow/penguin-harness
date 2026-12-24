@@ -134,8 +134,11 @@ const buttonNamed = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name);
 const buttonWithText = (text: string, scope: ParentNode = document) =>
   [...scope.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
-/** The market card's install control: its words, then the card's title. */
-const installControl = (label: string) => buttonNamed(`${label} · computer-use`);
+/** The row's one action, while it reads `label`. */
+const installControl = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button[data-market-action]")].find(
+    (b) => b.textContent?.trim() === label,
+  );
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
 /** The dialog on top's accessible name: its `aria-label`, else the element it is labelled by. */
@@ -944,7 +947,7 @@ describe("the detail of a plugin an admin put on the server", () => {
     const onServerUninstall = vi.fn();
     await show(props({ row: installedRow, status: "installed", onServerUninstall }));
     await click(opener());
-    await click(buttonNamed(en.plugins.moreFor("Computer Use"))!);
+    await click(buttonNamed(en.plugins.moreFor("computer-use"))!);
     await click(menuItem(en.plugins.uninstallRun.fromServer)!);
     expect(onServerUninstall).toHaveBeenCalledTimes(1);
   });

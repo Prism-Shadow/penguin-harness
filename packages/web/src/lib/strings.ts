@@ -4345,8 +4345,6 @@ export const zh = {
     runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "查看",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4359,7 +4357,13 @@ export const zh = {
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
       /** The page's groups, in their order. */
-      groups: { updates: "有更新", featured: "精选", offers: "可以安装", installed: "已安装" },
+      groups: {
+        updates: "有更新",
+        featured: "精选",
+        offers: "可以安装",
+        installed: "已安装",
+        later: "刚加入的",
+      },
       updateAll: "全部更新",
       /** In place of a plugin's line, on a machine it can't run on: `on` names the systems. */
       onlyOn: (on: string) => cjk`只能在 ${on} 上使用`,

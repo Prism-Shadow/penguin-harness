@@ -4078,8 +4078,6 @@ export const en: Strings = {
       n === 1
         ? "1 server module is waiting to be enabled"
         : `${n} server modules are waiting to be enabled`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "View",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4097,6 +4095,7 @@ export const en: Strings = {
         featured: "Featured",
         offers: "Available",
         installed: "Installed",
+        later: "Just added",
       },
       updateAll: "Update all",
       onlyOn: (on: string) => `Runs only on ${on}`,

@@ -212,19 +212,13 @@ it("keeps a plugin's own mark in the kit status on both card layouts", () => {
 
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
+    const details = (library: Partial<typeof LIBRARY>) =>
+      sections({ ...libraryRow, library: { ...LIBRARY, ...library } }, { kind: "none" });
     for (const source of ["builtin", "installed"] as const) {
-      const html = card(
-        {
-          ...libraryRow,
-          library: { ...LIBRARY, source, workbenches: [{ name: "sample", version: "1.0.0" }] },
-        },
-        true,
-      );
+      const html = details({ source, workbenches: [{ name: "sample", version: "1.0.0" }] });
       expect(html).not.toContain(en.plugins.builtin);
     }
-    expect(card({ ...libraryRow, library: { ...LIBRARY, source: "builtin" } }, true)).toContain(
-      en.plugins.builtin,
-    );
+    expect(details({ source: "builtin" })).toContain(en.plugins.builtin);
   });
 });
 
@@ -271,8 +265,9 @@ describe("a server module's card", () => {
     for (const state of ["none", "active"] as const) {
       const html = card(moduleRow(state), false);
       expect(buttonText(html, `${fromProject} · sandbox-bwrap`)).toBeUndefined();
+      // Installed is a state; what is not there yet is offered.
       expect(text(html)).toContain(
-        state === "active" ? en.plugins.status.installed : en.plugins.status.available,
+        state === "active" ? en.plugins.status.installed : en.skills.install,
       );
     }
     // It reads as every other: the short description. The version is in its detail.
@@ -457,11 +452,9 @@ describe("a plugin with no description", () => {
 
   it("shows the placeholder on its card, which still opens its dialog, and in the dialog", () => {
     const html = card(bare, false);
-    // The placeholder sits in the card's body; the title is the button that opens the dialog.
+    // The placeholder is the row's line; the title is the button that opens the dialog.
     expect(text(html)).toContain(en.plugins.noDescription);
-    expect(html).toMatch(
-      /<button[^>]*data-slot="entity-card-title"|<button[^>]*pk-entity-card-link/,
-    );
+    expect(html).toMatch(/<button[^>]*data-store-open/);
     const dialog = sections(bare, { kind: "none" });
     expect(dialog).toContain(en.plugins.noDescription);
     expect(dialog).toContain("FILE-BROWSER");
@@ -501,7 +494,7 @@ describe("a plugin's display name", () => {
     },
   };
 
-  it("shows on the card and as the dialog's title, with the package name beneath it", () => {
+  it("shows on the card and as the dialog's title, the package among its facts", () => {
     const onCard = text(card(titled, false));
     expect(onCard).toContain("Notes Pro");
     expect(onCard).not.toMatch(/\bnotes\b/);
@@ -509,10 +502,8 @@ describe("a plugin's display name", () => {
     expect(rowTitle(titled, "zh")).toBe("笔记专业版");
     // Counted as the name reads: the facts row lets a line break after the scope's slash.
     const times = (text: string, part: string) => text.replace(/\/ /g, "/").split(part).length - 1;
-    // The package is the line under a display name, and a row of the facts column.
-    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(2);
-    // Without a display name the plugin's name stands, and no package line joins it: the
-    // package is named in the facts column alone.
+    expect(times(sections(titled, { kind: "none" }), "@acme/notes")).toBe(1);
+    // Without a display name the plugin's name stands.
     expect(rowTitle(libraryRow, "en")).toBe("data-analysis");
     expect(times(sections(libraryRow, { kind: "none" }), LIBRARY.package)).toBe(1);
   });
