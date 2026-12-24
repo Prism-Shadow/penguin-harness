@@ -9,8 +9,12 @@
  *   draws the blocks on the screen instead, all of them.
  * - A screen reader finds a button in the spacer that draws the rest. Where the app knows that one is
  *   in use (the desktop shell says so), nothing is left out.
- * - What needs the whole text gets it first: find, a jump to a prompt, select all, a copy that
- *   reaches over a spacer, print. A finished reply is drawn whole as soon as the page rests.
+ * - What needs the whole text gets it: find, a jump to a prompt, print and a copy that reaches over a
+ *   spacer before they go on; select all, whose rest joins the selection in steps. The steps begin
+ *   as Ctrl or Command goes down. A finished reply is drawn whole as soon as the page rests.
+ * - The browser's own find gets the left out text as it was written, unseen in the spacer. A hit in
+ *   it draws the rest, and the browser goes to the line. Words with a mark inside them (`a**b**`)
+ *   are not found that way until the reader has been there.
  * - What is drawn takes its true room from the spacer it stood in for, before the frame is painted:
  *   the text after it stays where it is, and so does the scrollbar.
  */
@@ -46,6 +50,8 @@ const VIEWPORT = '[data-slot="message-scroller-viewport"]';
 const OPENING = 1.25;
 /** What a step may take, its style and layout included, and the characters it starts with. */
 const STEP_MS = 4;
+/** The same where somebody is waiting for the whole text. */
+const WAITED_STEP_MS = 8;
 const STEP_CHARS = 400;
 /** How long after a move of more than half a screen nothing is drawn ahead. */
 const RUSH_MS = 100;
@@ -60,8 +66,28 @@ const lookOf = (host: HTMLElement) => {
   return [host.clientWidth, fontSize, lineHeight, fontFamily].join("|");
 };
 
+/** Text that only the browser's find sees. React knows neither the value nor the event. */
+function FoundText({ text, onFound }: { text: string; onFound: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const found = useRef(onFound);
+  found.current = onFound;
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const onMatch = () => found.current();
+    el.setAttribute("hidden", "until-found");
+    el.addEventListener("beforematch", onMatch);
+    return () => el.removeEventListener("beforematch", onMatch);
+  }, []);
+  return (
+    <div ref={ref} data-reply-left-out="" className="absolute inset-x-0 top-0">
+      {text}
+    </div>
+  );
+}
+
 export function useReplyParts({
   host,
+  text,
   opening: there,
   streaming,
   following,
@@ -69,6 +95,7 @@ export function useReplyParts({
   leave,
 }: {
   host: RefObject<HTMLElement | null>;
+  text: string;
   /** Whether the reply was there already and may be drawn in part. */
   opening: boolean;
   streaming: boolean;
@@ -135,6 +162,9 @@ export function useReplyParts({
     return out;
   }, [following, left, roomOf, roomFrom]);
 
+  const textRef = useRef(text);
+  textRef.current = text;
+  const drawAllRef = useRef((): void => undefined);
   /** Draws the rest, and goes on reading where the gap began. */
   const showRef = useRef((_gap: Gap): void => undefined);
   const leftOut = useCallback<LeftOut>(
@@ -154,6 +184,10 @@ export function useReplyParts({
             className="relative bg-[repeating-linear-gradient(transparent_0_9px,var(--muted)_9px_17px,transparent_17px_28px)]"
             style={{ height: gap.px, overflowAnchor: "none" }}
           >
+            <FoundText
+              text={textRef.current.slice(blocks[gap.from]![0], blocks[gap.to - 1]![1])}
+              onFound={() => drawAllRef.current()}
+            />
             {/* Out of sight until the keyboard is on it, beside the text it goes on from. */}
             <Button
               variant="outline"
@@ -192,6 +226,7 @@ export function useReplyParts({
     flushSync(() => setGaps([]));
   }, []);
 
+  drawAllRef.current = drawAll;
   showRef.current = (gap) => {
     const el = host.current;
     const spacer = el?.querySelectorAll(`:scope > ${SPACER}`)[gapsRef.current.indexOf(gap)];
@@ -204,6 +239,8 @@ export function useReplyParts({
   };
 
   const charsRef = useRef(STEP_CHARS);
+  /** Somebody has asked for the whole text, or is about to. */
+  const isWaited = useRef(false);
   /** Draws one step: what is missing on the screen, else within `reach` px of it. Whether it drew. */
   const draw = useCallback(
     (reach: number) => {
@@ -258,7 +295,10 @@ export function useReplyParts({
       flushSync(() => setGaps(next));
       if (isInView) return true;
       const took = performance.now() - began;
-      charsRef.current = Math.min(2000, Math.max(100, (chars * STEP_MS) / Math.max(1, took)));
+      charsRef.current = Math.min(
+        2000,
+        Math.max(100, (chars * (isWaited.current ? WAITED_STEP_MS : STEP_MS)) / Math.max(1, took)),
+      );
       return true;
     },
     [host, roomOf],
@@ -275,7 +315,11 @@ export function useReplyParts({
     const step = (now: number) => {
       frame = 0;
       const isRushing = now - rushed < RUSH_MS;
-      const reach = isRushing || following?.() === true ? 0 : scroller.clientHeight;
+      const reach = isWaited.current
+        ? Infinity
+        : isRushing || following?.() === true
+          ? 0
+          : scroller.clientHeight;
       if (draw(reach) || isRushing) look();
     };
     // From a scroll or a resize this still runs before the frame is painted.
@@ -289,14 +333,41 @@ export function useReplyParts({
       look();
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    const wait = () => {
+      isWaited.current = true;
+      look();
+    };
+    const reachesOver = () => {
+      const picked = document.getSelection();
+      const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
+      return picked !== null && [...spacers].some((spacer) => picked.containsNode(spacer, true));
+    };
+    // Select all, find, copy and print begin with this key.
+    const onKey = ({ key }: KeyboardEvent) => {
+      if (key === "Meta" || key === "Control") wait();
+    };
+    // The selection shows at once on what is drawn, and takes in the rest as it comes.
+    const onPicked = () => {
+      if (reachesOver()) wait();
+    };
+    // A copy takes the text as it stands when this returns.
+    const onCopy = () => {
+      if (reachesOver()) drawAll();
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("selectionchange", onPicked);
+    document.addEventListener("copy", onCopy, true);
     const sized = new ResizeObserver(look);
     sized.observe(scroller);
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       sized.disconnect();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("selectionchange", onPicked);
+      document.removeEventListener("copy", onCopy, true);
       cancelAnimationFrame(frame);
     };
-  }, [partly, host, following, draw]);
+  }, [partly, host, following, draw, drawAll]);
 
   // What needs the whole text.
   const finding = useContext(FindRevealContext) || isRead;
@@ -309,20 +380,9 @@ export function useReplyParts({
   useEffect(() => {
     const scroller = host.current?.closest(VIEWPORT);
     if (!partly || !scroller) return;
-    // Select all (its key, the Edit menu), a selection drawn over the gap, and a copy of either.
-    const onPicked = () => {
-      const picked = document.getSelection();
-      const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
-      if (picked !== null && [...spacers].some((spacer) => picked.containsNode(spacer, true)))
-        drawAll();
-    };
-    document.addEventListener("selectionchange", onPicked);
-    document.addEventListener("copy", onPicked, true);
     window.addEventListener("beforeprint", drawAll);
     scroller.addEventListener("penguin:outline-jump", drawAll, true);
     return () => {
-      document.removeEventListener("selectionchange", onPicked);
-      document.removeEventListener("copy", onPicked, true);
       window.removeEventListener("beforeprint", drawAll);
       scroller.removeEventListener("penguin:outline-jump", drawAll, true);
     };
