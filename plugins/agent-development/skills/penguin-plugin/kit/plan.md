@@ -7,6 +7,8 @@ Import from `@prismshadow/penguin-kit`: `Plan`, `PlanHeader`, `PlanAction`, `Pla
 ## Props
 
 - **Plan** `disabled?: boolean`, `onOpenChange?: (open: boolean) => void`, `defaultOpen?: boolean`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `isStreaming?: boolean`
+- **PlanHeader** `matched?: boolean`
+- **PlanTrigger** `matched?: boolean`
 - **PlanProgress** `done: number`, `total: number`
 - **PlanContent** `hiddenUntilFound?: boolean`, `keepMounted?: boolean`
 - **PlanStep** `status?: "done" | "error" | "pending" | "running"`

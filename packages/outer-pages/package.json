@@ -1,0 +1,34 @@
+{
+  "name": "@prismshadow/penguin-outer-pages",
+  "version": "0.2.23",
+  "private": true,
+  "type": "module",
+  "description": "The pages a person sees while the Web App can't draw: the desktop app's start window, the server's page while it starts, the page a model sign-in ends on. Written with the kit's parts and turned into plain HTML and one small sheet at development time; nothing here runs in the product.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "packages/outer-pages"
+  },
+  "scripts": {
+    "gen": "node scripts/generate.mjs",
+    "check": "node scripts/generate.mjs --check",
+    "typecheck": "node ../web/scripts/gen-kit-types.mjs && tsc --noEmit -p tsconfig.json",
+    "test": "vitest run && node scripts/generate.mjs --check"
+  },
+  "devDependencies": {
+    "@tailwindcss/node": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.1",
+    "jsdom": "^30.1.2",
+    "lucide-react": "^1.0.0",
+    "postcss": "^8.5.23",
+    "postcss-selector-parser": "^7.2.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

@@ -7,7 +7,7 @@ const files = sessions.windowsInstaller.files!
 
 export function PatternLongPaths() {
   return (
-    <div className="flex w-full max-w-xs flex-col gap-3 rounded-xl border p-3 text-sm">
+    <div className="flex w-full max-w-xs flex-col gap-3 text-sm">
       <Truncate className="font-medium">
         Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18
       </Truncate>

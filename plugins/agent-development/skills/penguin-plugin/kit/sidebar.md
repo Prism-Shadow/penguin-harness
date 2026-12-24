@@ -2,14 +2,14 @@
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`.
+Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`.
 
 ## Props
 
 - **Sidebar** `side?: "left" | "right"`, `variant?: "floating" | "inset" | "sidebar"`, `collapsible?: "icon" | "none" | "offcanvas"`, `layout?: "expanded" | "state"`
 - **SidebarMenu** `indicator?: boolean`, `compact?: boolean`
 - **SidebarMenuAction** `showOnHover?: boolean`
-- **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
+- **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `icon?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
 - **SidebarMenuSkeleton** `showIcon?: boolean`
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
 - **SidebarProvider** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `keyboardShortcut?: false | string`

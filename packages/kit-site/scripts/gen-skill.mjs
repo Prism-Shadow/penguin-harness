@@ -67,11 +67,14 @@ function componentEntry(p) {
   const values = exports.filter((e) => !e.type).map((e) => e.name)
   const types = exports.filter((e) => e.type).map((e) => e.name)
   const all = sections(body)
+  let shown
   let kept = all.filter((s) => KEEP.has(s.heading) || DIFFERS.test(s.text))
-  // A page with no Usage section (Chart, Data Table, Typography): its first section with code.
+  // A page with no Usage section (Chart, Data Table, Typography): its first section with code, and
+  // the source of the examples in it, since no other code on the page says how the parts are used.
   if (!kept.some((s) => s.heading === "Usage")) {
     const first = all.find((s) => s.heading && /```(tsx|ts)/.test(s.text) && !kept.includes(s))
     if (first) kept = [first, ...kept]
+    shown = first
   }
   const lines = [`## ${p.title}`, "", p.description, ""]
   if (values.length) lines.push(`- Exports: ${values.map((v) => `\`${v}\``).join(", ")}`)
@@ -82,7 +85,7 @@ function componentEntry(p) {
     // A same-page link (`see [Basic](#basic)`) points at a section the skill may have left out, in
     // a file that holds a whole group: keep its text, drop the link.
     const text = s.text.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1")
-    const md = mdxToMarkdown(text, { examples: "omit", kitStrings, link })
+    const md = mdxToMarkdown(text, { examples: s === shown ? "inline" : "omit", kitStrings, link })
       .replace(/^(#{2,5}) /gm, "$1# ")
     if (md) lines.push(`### ${s.heading}`, "", md, "")
   }

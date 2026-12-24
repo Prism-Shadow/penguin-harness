@@ -69,7 +69,7 @@ function installRecorder() {
     for (const button of document.querySelectorAll('[data-slot="window-nav"] button'))
       add(`top row: ${button.getAttribute("aria-label")}`, drawing(button));
     for (const cell of document.querySelectorAll(
-      '[data-slot="sidebar-container"] .sidebar-row-icon',
+      '[data-slot="sidebar-container"] [data-slot="sidebar-menu-icon"]',
     ))
       add(`sidebar: ${cell.closest("a, button, .sidebar-search")?.textContent}`, drawing(cell));
     for (const control of bar()?.querySelectorAll(
@@ -849,7 +849,7 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
   await provisionAndLogin(page.request, "fold_focus", P);
   await prepare(page, {});
   await page.goto(`${BASE}/agents`);
-  const rows = page.locator('[data-slot="sidebar-container"] .sidebar-row');
+  const rows = page.locator('[data-slot="sidebar-container"] [data-icon-cell]');
   await expect(rows.last()).toContainText("fold_focus");
   for (let i = 0; i < (await rows.count()); i += 1) {
     const row = rows.nth(i);
@@ -970,7 +970,7 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   const seen = await row.evaluate((el) => {
     const shown = (part) =>
       part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-    const icon = el.querySelector(".sidebar-row-icon");
+    const icon = el.querySelector('[data-slot="sidebar-menu-icon"]');
     const drawing = icon.querySelector("svg").getBoundingClientRect();
     const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
@@ -1027,7 +1027,7 @@ test("the organization's row leaves out a Project's name that would be cut to a 
   const body = { channels: channels.map((channel) => ({ ...channel, unread: 3 })) };
   (await watchSocket(page)).answer("GET", path, { status: 200, body });
   await page.goto(`${BASE}/org`);
-  const row = page.locator('[data-slot="sidebar-container"] .sidebar-row').first();
+  const row = page.locator('[data-slot="sidebar-container"] [data-icon-cell]').first();
   /** What the row shows of a text: its width on screen and the width it would like. */
   const shown = (text) =>
     row.evaluate((el, text) => {
@@ -1091,7 +1091,7 @@ test("in a low window a company's lists take the room of the foot's icons", asyn
     await setAccountPrefs(page.request, { textSize: size });
     await page.setViewportSize({ width: 1280, height: 480 });
     await page.goto(`${BASE}/org`);
-    const channel = page.locator(".main-lists .sidebar-row").first();
+    const channel = page.locator(".main-lists [data-icon-cell]").first();
     await expect(channel).toBeVisible();
     if ((await page.locator('.ui-shell[data-sidebar="collapsed"]').count()) === 0)
       await page.locator('[data-slot="window-nav"] button').first().click();
@@ -1099,14 +1099,14 @@ test("in a low window a company's lists take the room of the foot's icons", asyn
     await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
     await expect(icons, size).toBeHidden();
     const [list, row, account] = await Promise.all(
-      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > .sidebar-row")].map(
+      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > [data-icon-cell]")].map(
         (part) => part.boundingBox(),
       ),
     );
     expect(list.height, size).toBeGreaterThan(row.height * 2.5);
     expect(list.y + list.height, size).toBeLessThanOrEqual(account.y + 1);
     // What the icons open is in the account's menu.
-    await page.locator(".sidebar-foot > .sidebar-row").click();
+    await page.locator(".sidebar-foot > [data-icon-cell]").click();
     for (const name of ["帮助", "已归档对话", "设置"])
       await expect(page.getByRole("menuitem", { name }).first(), size).toBeVisible();
     await page.keyboard.press("Escape");

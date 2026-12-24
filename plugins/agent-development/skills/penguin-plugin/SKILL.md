@@ -159,6 +159,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 
 **Working with an Agent**
 
+- a person or an Agent named inside a text: mention
 - a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`
 - the Agent asks something: questionnaire; flow `asking-the-user`

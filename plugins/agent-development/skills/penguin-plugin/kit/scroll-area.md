@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `ScrollArea`, `ScrollBar`.
 
 ## Props
 
-- **ScrollArea** `overflowEdgeThreshold?: Partial<{ xStart: number; xEnd: number; yStart: number; yEnd: number; }> | number`
+- **ScrollArea** `overflowEdgeThreshold?: Partial<{ xStart: number; xEnd: number; yStart: number; yEnd: number; }> | number`, `fade?: boolean`
 - **ScrollBar** `orientation?: "horizontal" | "vertical"`, `keepMounted?: boolean`
 
 ## Usage
@@ -16,7 +16,7 @@ import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+<ScrollArea className="h-48">
   Your scrollable content here.
 </ScrollArea>
 ```
@@ -57,8 +57,8 @@ const sessions = [
 
 export function ScrollAreaDemo() {
   return (
-    <ScrollArea className="h-72 w-48 rounded-md border">
-      <div className="p-4">
+    <ScrollArea className="h-72 w-48">
+      <div className="pe-4">
         <h3 className="mb-4 text-sm leading-none font-medium">Chats</h3>
         {sessions.map((session) => (
           <React.Fragment key={session}>

@@ -49,7 +49,7 @@ Match case shows when the bar has `onMatchCaseChange`, and close when it has `on
 
 ```tsx
 import * as React from "react"
-import { FindBar, FindBarControls, FindBarInput, Markdown, useFind } from "@prismshadow/penguin-kit"
+import { FindBar, FindBarControls, FindBarInput, Markdown, ScrollArea, useFind } from "@prismshadow/penguin-kit"
 
 const handbook = `## Approvals
 
@@ -74,21 +74,17 @@ export function FindBarDemo() {
   React.useEffect(() => onQueryChange("Budget"), [onQueryChange])
 
   return (
-    <div className="flex w-full max-w-xl flex-col gap-3">
+    <>
       <FindBar {...find} aria-label="Find in the log">
         <FindBarInput />
         <FindBarControls />
       </FindBar>
-      <div
-        ref={content}
-        tabIndex={0}
-        role="region"
-        aria-label="Log"
-        className="h-72 overflow-y-auto rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Markdown size="sm">{handbook}</Markdown>
-      </div>
-    </div>
+      <ScrollArea aria-label="Log" role="region" className="min-h-0 flex-1">
+        <div ref={content} className="p-4">
+          <Markdown size="sm">{handbook}</Markdown>
+        </div>
+      </ScrollArea>
+    </>
   )
 }
 ```

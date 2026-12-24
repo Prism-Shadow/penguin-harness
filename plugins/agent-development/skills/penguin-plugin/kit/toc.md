@@ -50,13 +50,13 @@ export function TocDemo() {
   const scroller = React.useRef<HTMLDivElement>(null)
   const container = React.useCallback(() => scroller.current, [])
   return (
-    <div className="flex w-full max-w-xl flex-col-reverse gap-4 sm:h-72 sm:flex-row sm:gap-6">
+    <div className="flex min-h-0 flex-1 flex-col-reverse gap-4 p-4 sm:flex-row sm:gap-6">
       <div
         ref={scroller}
         tabIndex={0}
         role="region"
         aria-label="Guide"
-        className="h-56 overflow-y-auto sm:h-auto sm:flex-1 rounded-lg border p-4 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="min-h-0 flex-1 overflow-y-auto text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         {sections.map((section) => (
           <section key={section.id} className="flex flex-col gap-2 pb-16">

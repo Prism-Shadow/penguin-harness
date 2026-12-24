@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Timeline`, `TimelineItem`, `TimelineInd
 
 ## Props
 
-- **TimelineBar** `variant?: "default" | "destructive" | "live" | "secondary" | "success" | "warning"`, `start: number`, `end: number`
+- **TimelineBar** `variant?: "default" | "destructive" | "live" | "range" | "secondary" | "success" | "warning"`, `start: number`, `end: number`
 - **TimelineTick** `at: number`
 
 ## Usage

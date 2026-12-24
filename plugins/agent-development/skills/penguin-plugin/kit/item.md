@@ -9,6 +9,7 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemMedia`, `ItemContent`, `Ite
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
+- **ItemTitle** `lines?: 1 | 2`
 
 ## Usage
 

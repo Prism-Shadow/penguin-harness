@@ -9,7 +9,7 @@
  * a consumer's `workspace:*` dependency is linked to this directory.
  *
  * With `workbenchRuntime: true` (the Web App's config, and only it) it also copies the package's
- * built runtime, `dist/workbench/`, into the dist as `workbench-runtime/`. The server reads it from
+ * built runtime, `dist/workbench/`, and the component kit's half of it into the dist as `workbench-runtime/`. The server reads it from
  * wherever it reads the Web App's files, so every form of the server carries the runtime that
  * answers its Workbench pages. That directory is the one output of this package anything in the
  * repository reads, so a build without it fails rather than shipping a server whose TSX pages
@@ -144,6 +144,39 @@ export function themePackAssets(
 export const workbenchRuntimeDir = (): string =>
   fileURLToPath(new URL("../dist/workbench/", import.meta.url));
 
+/** `packages/kit/dist/workbench/`, which the Web App's build writes first (its `build` script). */
+export const kitRuntimeDir = (): string =>
+  fileURLToPath(new URL("../../kit/dist/workbench/", import.meta.url));
+
+/**
+ * The runtime with the component kit's half in it: the kit's files beside the UI package's, its
+ * manifest as the `kit` of theirs. The two halves name their files apart, so one name in both is a
+ * mistake, and fails the build.
+ */
+export function wholeRuntimeAssets(
+  uiDir: string,
+  kitDir: string,
+): { fileName: string; source: Uint8Array }[] {
+  const manifestName = `${WORKBENCH_RUNTIME_DIR}/manifest.json`;
+  const ui = workbenchRuntimeAssets(uiDir);
+  const names = new Set(ui.map((asset) => asset.fileName));
+  const json = (dir: string) => JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  const manifest = { ...json(uiDir), kit: json(kitDir) };
+  const kit = workbenchRuntimeAssets(kitDir).filter((asset) => asset.fileName !== manifestName);
+  const twice = kit.filter((asset) => names.has(asset.fileName));
+  if (twice.length > 0) {
+    throw new Error(`penguinUi: both halves of the Workbench runtime have ${twice[0]!.fileName}`);
+  }
+  return [
+    ...ui.filter((asset) => asset.fileName !== manifestName),
+    ...kit,
+    {
+      fileName: manifestName,
+      source: new TextEncoder().encode(`${JSON.stringify(manifest, null, 2)}\n`),
+    },
+  ];
+}
+
 /** Every file of the built runtime, as `{ fileName, source }` under {@link WORKBENCH_RUNTIME_DIR}. */
 function workbenchRuntimeAssets(dir: string): { fileName: string; source: Uint8Array }[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -157,6 +190,12 @@ function workbenchRuntimeAssets(dir: string): { fileName: string; source: Uint8A
 }
 
 function assertWorkbenchRuntime(dir: string): void {
+  if (!existsSync(join(kitRuntimeDir(), "manifest.json"))) {
+    throw new Error(
+      `penguinUi: no Workbench runtime of the component kit at ${kitRuntimeDir()}. Build it first: ` +
+        "pnpm --filter @prismshadow/penguin-kit build:workbench",
+    );
+  }
   if (existsSync(join(dir, "manifest.json"))) return;
   throw new Error(
     `penguinUi: no Workbench runtime at ${dir}. The Web App's build carries it, and the ` +
@@ -203,7 +242,7 @@ export function penguinUi(options: PenguinUiOptions = {}): PenguinUiPlugin {
       for (const asset of themePackAssets(root, bundle)) this.emitFile({ type: "asset", ...asset });
       if (runtime === null) return;
       assertWorkbenchRuntime(runtime);
-      for (const asset of workbenchRuntimeAssets(runtime)) {
+      for (const asset of wholeRuntimeAssets(runtime, kitRuntimeDir())) {
         this.emitFile({ type: "asset", ...asset });
       }
     },

@@ -69,7 +69,7 @@ import {
 export default function TitleBarDemo() {
   const [maximized, setMaximized] = React.useState(false)
   return (
-    <div className="w-full max-w-3xl overflow-hidden rounded-xl border">
+    <>
       <TitleBar platform="windows">
         <Button variant="ghost" size="icon-sm" aria-label="Toggle sidebar">
           <PanelLeftIcon />
@@ -91,7 +91,7 @@ export default function TitleBarDemo() {
         </TitleBarControls>
       </TitleBar>
       <div className="bg-background h-40 border-t" />
-    </div>
+    </>
   )
 }
 ```

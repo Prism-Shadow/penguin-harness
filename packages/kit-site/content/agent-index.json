@@ -90,6 +90,7 @@
     {
       "title": "Working with an Agent",
       "rows": [
+        { "meet": "a person or an Agent named inside a text", "parts": ["mention"] },
         { "meet": "a chat: messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
         { "meet": "first ideas what to ask", "parts": ["suggestions"], "flow": "onboarding" },
         { "meet": "the Agent asks something", "parts": ["questionnaire"], "flow": "asking-the-user" },
