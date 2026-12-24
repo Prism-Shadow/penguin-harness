@@ -724,12 +724,7 @@ export function AppearancePage() {
     themePackFailed === null ? undefined : (
       <p role="alert" className="pt-3 text-sm text-destructive">
         {S.settings.themePackFailed(themeName(chosen, locale), themeName(theme, locale))}{" "}
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto p-0 align-baseline"
-          onClick={retryThemePack}
-        >
+        <Button variant="link" size="xs" className="align-baseline" onClick={retryThemePack}>
           {S.common.retry}
         </Button>
       </p>

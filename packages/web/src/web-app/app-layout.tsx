@@ -459,12 +459,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
                   {S.account.initialPasswordBanner}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => setChangePasswordOpen(true)}
-                  >
+                  <Button variant="link" size="sm" onClick={() => setChangePasswordOpen(true)}>
                     {S.account.changeNow}
                   </Button>
                 </AlertDescription>

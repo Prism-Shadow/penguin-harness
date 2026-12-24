@@ -226,7 +226,7 @@ export const OwnThemeRow = memo(function OwnThemeRow({
                 <Button
                   variant="link"
                   size="xs"
-                  className="h-auto p-0 align-baseline"
+                  className="align-baseline"
                   onClick={() => mend(own, look)}
                 >
                   {words.adjust}

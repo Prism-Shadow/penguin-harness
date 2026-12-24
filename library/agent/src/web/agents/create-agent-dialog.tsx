@@ -400,7 +400,7 @@ function CreateAgentForm({
             {onImport !== undefined && (
               <DialogDescription className="flex flex-wrap items-center gap-x-2">
                 <span>{S.agent.createFromFileHint}</span>
-                <Button variant="link" className="h-auto px-0" onClick={requestImport}>
+                <Button variant="link" onClick={requestImport}>
                   {S.agent.importAgent}
                 </Button>
               </DialogDescription>
