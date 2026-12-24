@@ -1,0 +1,132 @@
+/**
+ * The page's live preview: a conversation at work, drawn by the transcript's own parts from made-up
+ * items, so it follows the choices the way every conversation does and needs nothing of its own for
+ * it. The run is still going on: a finished one is folded in two of the three displays, and there
+ * the choice would not show.
+ *
+ * Like the preview in Appearance it is one picture, of one height whatever is chosen; the
+ * transcript stands at its end, and what does not fit is above the edge.
+ */
+import { memo } from "react";
+import {
+  FloatingBall,
+  FloatingBallTrigger,
+  Kbd,
+  PromptInput,
+  PromptInputBody,
+  PromptInputButton,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { S, type ChatItem, type SendShortcut } from "@prismshadow/penguin-web/internal";
+import {
+  MessageItems,
+  type StreamRenderContext,
+} from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { LayoutGridIcon, PlusIcon } from "lucide-react";
+import { PreviewWindow } from "../../appearance-preview";
+import { SendKeys } from "./pictures";
+import { T } from "./strings";
+
+/** The conversation at rest between two steps: it goes on, and no clock runs. */
+const AT_WORK: StreamRenderContext = {
+  origin: [],
+  pendingApprovals: new Map(),
+  onApprove: async () => {},
+  taskRunning: true,
+};
+
+const step = (
+  id: number,
+  name: string,
+  args: Record<string, string>,
+  output: string,
+  durationMs: number,
+): ChatItem => ({
+  kind: "tool_call",
+  id,
+  toolCallId: `preview-${id}`,
+  name,
+  argumentsText: JSON.stringify(args),
+  callStreaming: false,
+  callComplete: true,
+  output,
+  outputStreaming: false,
+  outputComplete: true,
+  durationMs,
+});
+
+function exchange(): ChatItem[] {
+  const words = T.preview;
+  return [
+    { kind: "user_text", id: 1, text: words.message },
+    { kind: "assistant_text", id: 2, text: words.reply, streaming: false },
+    { kind: "thinking", id: 3, thinking: words.thinking, streaming: false, durationMs: 3000 },
+    step(4, "exec_command", { cmd: "brew info penguin" }, words.info, 4600),
+  ];
+}
+
+const Transcript = memo(function Transcript() {
+  return <MessageItems items={exchange()} ctx={AT_WORK} />;
+});
+
+export const ChatPreview = memo(function ChatPreview({
+  label,
+  sendKey,
+  ball,
+}: {
+  label: string;
+  sendKey: SendShortcut;
+  /** Whether the round button at the conversation's edge is shown. */
+  ball: boolean;
+}) {
+  return (
+    <PreviewWindow label={label} slot="chat-preview" className="h-[25rem]">
+      {(wallpaper) => (
+        <div
+          className={cn(
+            "relative flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 @[34rem]:px-[5.5rem]",
+            !wallpaper && "bg-background",
+          )}
+        >
+          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
+            <div className="flex shrink-0 flex-col gap-4 pt-4">
+              <Transcript />
+            </div>
+          </div>
+          <PromptInput variant="raised" inline>
+            <PromptInputBody>
+              <PromptInputTextarea defaultValue={T.preview.draft} className="text-base" />
+            </PromptInputBody>
+            <PromptInputFooter>
+              <PromptInputTools>
+                <PromptInputButton size="icon-sm" aria-label={S.chat.plusMenu}>
+                  <PlusIcon />
+                </PromptInputButton>
+              </PromptInputTools>
+              <span className="ms-auto flex items-center gap-2">
+                <SendKeys value={sendKey} />
+                <PromptInputSubmit disabled={false} aria-label={S.chat.send} />
+              </span>
+            </PromptInputFooter>
+          </PromptInput>
+          <div
+            className={cn(
+              "transition-opacity duration-(--duration-state) ease-(--ease-out)",
+              !ball && "opacity-0",
+            )}
+          >
+            <FloatingBall defaultValue={{ side: "right", y: 0.42, tucked: false }}>
+              <FloatingBallTrigger aria-label={S.dock.launcher}>
+                <LayoutGridIcon />
+              </FloatingBallTrigger>
+            </FloatingBall>
+          </div>
+        </div>
+      )}
+    </PreviewWindow>
+  );
+});
