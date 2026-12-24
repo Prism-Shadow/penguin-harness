@@ -217,10 +217,14 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
     const read = await frames();
     expect(read.at(-1).empty, `${name}, at rest`).toBe(0);
     expect(longestEmpty(read), name).toBeLessThanOrEqual(2);
-    const steps = read.slice(1).map(({ tall }, i) => tall - read[i].tall);
-    // A new part of the reply is up to 110px tall.
+    // What a frame adds or takes beside the new parts, each of them up to 160px tall.
+    const steps = read.slice(1).map((frame, i) => {
+      const parts = Math.max(0, frame.last - read[i].last) || 0;
+      const by = frame.tall - read[i].tall;
+      return by < 0 ? by : Math.max(0, by - 160 * parts);
+    });
     expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-28);
-    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(160);
+    expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(28);
   }
 });
 
