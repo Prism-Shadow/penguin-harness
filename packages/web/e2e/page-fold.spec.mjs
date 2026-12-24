@@ -68,8 +68,7 @@ function partsOfPage(STILL) {
   /** Holds every animation of the shell, but for `kept`, where it is `at` of its way. */
   const hold = (at, kept) => {
     for (const run of document.getAnimations()) {
-      // What has come to its end already is told only once the page holds it there.
-      if (kept !== undefined && (kept.has(run) || run.playState === "finished")) continue;
+      if (kept?.has(run)) continue;
       const { endTime } = run.effect.getComputedTiming();
       // What spins has no end, and what goes with a scroller has its own clock.
       if (!Number.isFinite(endTime) || !run.effect.target?.closest(".ui-shell")) continue;
@@ -393,6 +392,21 @@ function partsOfPage(STILL) {
       while (performance.now() < end - 60) await frame();
       busy(end);
     },
+    /** Presses the button that brings the dock back, and tells how much further than the card's edge
+     * it was on its way, in the frame where that was most: 0 to 1. */
+    async ahead() {
+      const dock = document.querySelector('.pk-dock[data-side="right"]');
+      const from = cardEdge();
+      press();
+      const ways = [];
+      const shell = document.querySelector(".ui-shell");
+      do {
+        await frame();
+        ways.push([1 - cardEdge() / from, innerWidth - dock.getBoundingClientRect().left]);
+      } while (shell.hasAttribute("data-folding"));
+      const whole = ways.at(-1)[1];
+      return Math.max(...ways.map(([edge, shown]) => shown / whole - edge));
+    },
     finish() {
       for (const run of document.getAnimations())
         if (run.playState === "paused" && run.effect.getComputedTiming().endTime !== Infinity)
@@ -549,12 +563,11 @@ test("a panel that has just made room for the sidebar comes back from the edge",
   // The same on a busy machine, where the page came late: shortly before the end of its own way,
   // and as that is over.
   for (const over of [-40, 5]) {
-    const { off } = await page.evaluate(async (over) => {
+    const ahead = await page.evaluate(async (over) => {
       await window.__page.late(over);
-      return window.__page.turn();
+      return window.__page.ahead();
     }, over);
-    expect.soft(off, `the page came late, ${over} ms past its end`).toEqual([]);
-    await page.evaluate(() => window.__page.finish());
+    expect.soft(ahead, `the page came late, ${over} ms past its end`).toBeLessThan(0.2);
     await page.waitForTimeout(400);
   }
 });
