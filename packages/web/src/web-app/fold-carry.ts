@@ -301,7 +301,9 @@ function compare(
       was.text === null &&
       Math.abs(was.x - startWas) < 1 &&
       Math.abs(now.x - startNow) < 1 &&
-      Math.abs(farSide) < Math.abs(startNow - startWas) / 2;
+      Math.abs(farSide) < Math.abs(startNow - startWas) / 2 &&
+      // A bottom dock beside a right one ends where that one starts, all the way.
+      (Math.abs(farSide) < STILL || !el.matches(MEASURES));
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
     let more = 0;
@@ -318,12 +320,12 @@ function compare(
         live &&
         !el.matches(DRAWN) &&
         !tables.has(el) &&
-        // A dock beside a conversation is cut by a path and has no ground of its own.
+        // An open dock is cut by a path and has no ground of its own.
         (clips ||
           painted(style) ||
           style.display === "table" ||
           el.matches(WORDS) ||
-          el.matches(BESIDE)) &&
+          el.matches(MEASURES)) &&
         light(el)
       ) {
         resizes.push({ el, was, now });
