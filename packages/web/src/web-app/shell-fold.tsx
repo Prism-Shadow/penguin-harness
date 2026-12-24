@@ -34,6 +34,8 @@ class Fold {
   private carried: Carried | null = null;
   /** The page came late and is on a clock of its own. */
   private late = false;
+  /** The page stands, and the fold is let go of in a moment. */
+  private arrived = false;
   /** Where everything on the page stood when the press was answered. */
   private before: Snapshot | null = null;
   /** How wide the window was then. */
@@ -70,8 +72,14 @@ class Fold {
   /** The state has turned (`data-sidebar`), and the card and the sidebar with it: the page is next. */
   turn(folded: boolean): void {
     const turn = ++this.turns;
-    this.folded = folded;
     this.stop();
+    // The attribute goes before any style is read: what holds the page's parts still would put a
+    // dock that comes back with this turn in its place at once.
+    if (this.arrived) {
+      this.shell.removeAttribute("data-page-folding");
+      this.rest();
+    }
+    this.folded = folded;
     if (!folded) this.listPlace();
     // At once with the page that brings the sidebar back (app-layout.tsx), too.
     const atOnce = this.shell.hasAttribute("data-column-at-once");
@@ -125,7 +133,11 @@ class Fold {
     this.carried = carry(before, way);
     void way.animation.finished.then(
       // Everything stands where it belongs; the frame after next has the time to let go of it.
-      () => this.turns === turn && this.later(() => this.rest()),
+      () => {
+        if (this.turns !== turn) return;
+        this.arrived = true;
+        this.later(() => this.rest());
+      },
       // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
       () => undefined,
     );
@@ -224,6 +236,7 @@ class Fold {
     this.carried?.end();
     this.carried = null;
     this.late = false;
+    this.arrived = false;
   }
 
   /** The card is gone, and the fold with it. */

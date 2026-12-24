@@ -1110,7 +1110,9 @@ export function dockViews(): DockView[] {
  * node mounted on this, so hiding costs no panel state: the file preview, the editor draft
  * and the shell on screen are all still there on the way back. Null when there is nothing
  * to keep — the dock is open (dockViews() lists it then), it has no tabs, or it is the
- * narrow layout's right dock, whose tabs the merged bottom view carries.
+ * narrow layout's right dock, whose tabs the merged bottom view carries. A dock that is only
+ * kept back stays with its start page, too: the sidebar can turn back while the dock is still
+ * on its way out, and one that is new then would stand in its place at once.
  */
 export function closedDockView(position: DockPosition): DockView | null {
   if (narrow) {
@@ -1119,9 +1121,10 @@ export function closedDockView(position: DockPosition): DockView | null {
     if (tabs.length === 0) return null;
     return { position: "bottom", merged: true, tabs, activeKey: mergedActiveKey(hasTabs) };
   }
-  if (isDockVisible(position) || !hasTabs(position)) return null;
+  if (isDockVisible(position)) return null;
   const view = projectedView(position);
-  return view.tabs.length ? view : null;
+  const stays = !hasTabs(position) && position === "right" && isDockKeptBack();
+  return view.tabs.length || stays ? view : null;
 }
 
 /** Whether a tab is the one actually on screen (narrow-aware — what a toggle closes). */
