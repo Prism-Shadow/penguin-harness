@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feature
 - **Scope:** `web`, `ui`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2474](https://github.com/Prism-Shadow/penguin-harness/pull/2474)
 
 [English](2026-12-23-chat-background-status.md)
 
