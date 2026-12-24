@@ -459,8 +459,8 @@ import { Skeleton } from "@prismshadow/penguin-kit"
 
 Charts built on Recharts, styled by the kit.
 
-- Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`, `useChartTween`
-- Types: `ChartConfig`
+- Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`
+- Types: `ChartConfig`, `ChartKeyItem`
 - Full page, every example's source inline: `/docs/components/chart.md` on the kit site
 
 ### Component
