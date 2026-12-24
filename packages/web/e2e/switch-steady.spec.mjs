@@ -1300,6 +1300,55 @@ test("closing find near the end leaves the reader at the group they were in", as
   expect(head, "the group's head stands for the line").toBeGreaterThan(-5);
   // Where it was on screen: the view starts higher without the find bar.
   expect(head).toBeLessThan(60);
+
+  const findAgain = async () => {
+    await page.keyboard.press("ControlOrMeta+f");
+    await field.fill("words");
+    await expect(opened.first()).toBeAttached();
+    await page.waitForTimeout(1500);
+    await pane.evaluate((el, by) => (el.scrollTop += by), (await places()).end - 320);
+    await page.waitForTimeout(500);
+    expect((await places()).head).toBeLessThan(1);
+  };
+  // The reader goes up while the group still folds: from its head, not from what comes after it.
+  for (const by of ["the wheel", "the scrollbar"]) {
+    await findAgain();
+    await pane.evaluate(async (el, by) => {
+      const group = [...el.querySelectorAll('[data-slot="trace-collapsible"]')].at(-1);
+      const full = group.offsetHeight;
+      const drawn = () => new Promise((done) => requestAnimationFrame(done));
+      document
+        .querySelector('[role="search"] input')
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      while (group.offsetHeight === full) await drawn();
+      el.dispatchEvent(
+        by === "the wheel"
+          ? new WheelEvent("wheel", { deltaY: -40, bubbles: true })
+          : new PointerEvent("pointerdown", { bubbles: true }),
+      );
+      el.scrollTop -= 40;
+      el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    }, by);
+    await page.waitForTimeout(1500);
+    const { head, end } = await places();
+    expect(head, `up with ${by}`).toBeGreaterThan(0);
+    expect(end - head, "the group is folded").toBeLessThan(100);
+  }
+  // On a slow machine the group folds in a few big steps, and the browser pulls the view up between
+  // them: no reader has done that.
+  const cdp = await page.context().newCDPSession(page);
+  for (let i = 0; i < 2; i += 1) {
+    await findAgain();
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 7 });
+    await field.press("Escape");
+    await expect(opened).toHaveCount(0);
+    await page.waitForTimeout(3000);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await page.waitForTimeout(500);
+    const { head } = await places();
+    expect(head, "on a slow machine").toBeGreaterThan(-5);
+    expect(head).toBeLessThan(60);
+  }
 });
 
 test("the files a reply names are listed from the first frame", async ({ page }) => {

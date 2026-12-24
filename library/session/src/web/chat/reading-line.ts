@@ -7,6 +7,8 @@
  *   reader last saw it: at the top edge if it was above, since an open group's head sticks there.
  *   With the group's end on screen it gets there as the group folds, and until then what comes
  *   after the group stands still.
+ * - A reader who scrolls before the group has folded goes on from its head: the view is still at the
+ *   group's end, and the group would go away over it.
  * - A head that sticks says nothing about where the text is, so it is never the line itself.
  */
 
@@ -84,6 +86,12 @@ export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): 
     return drift < 0 ? Math.max(drift, bottomIn(scroller, fold) - bottom) : drift;
   }
   return line.isConnected ? topIn(scroller, line) - top : null;
+}
+
+/** How far above its place the head of a folding group still is that stands for the line; 0 or less. */
+export function headShort(scroller: Element, { groups }: ReadingLine): number {
+  const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
+  return folded === undefined ? 0 : Math.min(0, topIn(scroller, folded.head) - folded.top);
 }
 
 /** A line that is found again in a row drawn anew. */
