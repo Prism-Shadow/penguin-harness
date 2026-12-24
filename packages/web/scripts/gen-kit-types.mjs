@@ -9,7 +9,9 @@
  * stricter. So the app's `paths` name the kit's declarations instead, emitted here with the kit's
  * own tsconfig into packages/kit/node_modules/.cache/penguin-kit-types — inside the kit's tree,
  * so the declarations resolve the kit's own dependencies (Base UI, Lucide) as the source does.
- * Emitted again only when a file under packages/kit/src is newer than the last emit.
+ * Emitted again only when a file under packages/kit/src is newer than the last emit, and without
+ * checking the kit's code, which takes most of the time: `pnpm --filter @prismshadow/penguin-kit
+ * typecheck` does that.
  *
  *   node scripts/gen-kit-types.mjs [--force]
  */
@@ -51,6 +53,7 @@ if (!fresh) {
       "--noEmit",
       "false",
       "--emitDeclarationOnly",
+      "--noCheck",
       "--declaration",
       "--declarationMap",
       "false",

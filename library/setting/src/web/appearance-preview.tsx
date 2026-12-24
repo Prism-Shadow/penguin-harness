@@ -75,6 +75,7 @@ const KIT_TOKENS: Readonly<Record<string, string>> = {
 export function AppearancePreview({
   label,
   stage,
+  card,
   values,
 }: {
   label: string;
@@ -82,12 +83,15 @@ export function AppearancePreview({
   values?: Readonly<Record<string, string>> | undefined;
   /** What the window is drawn on. While the text size is dragged, the page sets its `zoom`. */
   stage: RefObject<HTMLDivElement | null>;
+  /** What wears `values`: the page sets one of them on it while its slider is held. */
+  card?: RefObject<HTMLDivElement | null>;
 }) {
   const { image, settings } = useBackground();
   const share = PART[settings.position.split(" ")[1] ?? "center"] ?? "50%";
   return (
     <div role="img" aria-label={label} data-slot="appearance-preview" className="@container">
       <div
+        ref={card}
         inert
         {...(values !== undefined ? { style: { ...values, ...KIT_TOKENS } as CSSProperties } : {})}
         className="text-foreground relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]"

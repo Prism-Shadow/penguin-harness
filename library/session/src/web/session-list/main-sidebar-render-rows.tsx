@@ -9,12 +9,13 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
   SESSION_DRAG_MIME,
   saysTheSame,
   sessionBackgroundTasks,
   sessionRowActivity,
+  useSessionRow,
 } from "@prismshadow/penguin-web/internal";
 
 import type { SidebarActiveSessionStore } from "./active-session-store";
@@ -25,10 +26,13 @@ import type { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-i
 
 type RowBaseProps = Omit<
   ComponentProps<typeof SidebarSessionRow>,
-  "active" | "activity" | "inPlace"
->;
+  "s" | "active" | "activity" | "background" | "inPlace"
+> & { s: LaidOutSession };
 
 /**
+ * A row reads its conversation as it is now: the list gives it the one it was laid out with, which
+ * stays the same while only a mark in it changes (`useSessionList`).
+ *
  * Per-row active subscription bridge: clicking a row flips only the two affected rows'
  * `useSyncExternalStore` boolean without re-rendering MainSidebar, groups, MotionList, or
  * sibling rows. In a long list that just opened it keeps its place until its turn to be drawn
@@ -37,12 +41,13 @@ type RowBaseProps = Omit<
 const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   activeSessionStore,
   sessionSeen,
-  s,
+  s: laidOut,
   ...rest
 }: RowBaseProps & {
   activeSessionStore: SidebarActiveSessionStore;
   sessionSeen: Parameters<typeof sessionRowActivity>[1];
 }) {
+  const s = useSessionRow(laidOut);
   const active = useSyncExternalStore(
     activeSessionStore.subscribe,
     () => activeSessionStore.isActive(s.sessionId),
@@ -53,7 +58,16 @@ const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   const activity = sessionRowActivity(s, sessionSeen, active ? s.sessionId : null);
   const { drawn, waited } = useDrawn();
   if (!drawn) return <WaitingRow />;
-  return <SidebarSessionRow s={s} active={active} activity={activity} inPlace={waited} {...rest} />;
+  return (
+    <SidebarSessionRow
+      s={s}
+      active={active}
+      activity={activity}
+      background={sessionBackgroundTasks(s)}
+      inPlace={waited}
+      {...rest}
+    />
+  );
 });
 
 /**
@@ -72,7 +86,7 @@ function RowPlace({
 /** Manual sort only: the drag scope (the group's key) and the group's FULL ordered list. A drop commits every loaded row of the partition, not the display-capped slice the user happens to see. */
 export interface DragRowScope {
   scope: string;
-  fullRows: SessionInfo[];
+  fullRows: LaidOutSession[];
 }
 
 /** What the rows of every list are drawn from beside their conversations: the same object until one of these changes. */
@@ -93,7 +107,7 @@ export interface RowsFrom {
 
 /** The rows of one list, in their order. */
 export interface RowsShown {
-  rows: SessionInfo[];
+  rows: LaidOutSession[];
   /** Names each row's Agent in its accessible name (workspace and time modes, where the group does not name the Agent). */
   withAgentHint: boolean;
   drag?: DragRowScope;
@@ -136,7 +150,6 @@ export const SessionRows = memo(
               activeSessionStore={from.activeSessionStore}
               sessionSeen={from.sessionSeen}
               s={s}
-              background={sessionBackgroundTasks(s)}
               pinned={pinnedSessions.has(s.sessionId)}
               gone={from.gone.has(s.sessionId)}
               {...(withAgentHint

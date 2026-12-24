@@ -1251,6 +1251,8 @@ export default defineConfig({
     // stylesheet references would then ride inside the one render-blocking CSS file for every
     // session, whatever its theme. As its own file it is fetched only when some text needs it.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    // Compressing some three thousand files only to print their sizes takes seconds of every build.
+    reportCompressedSize: false,
   },
   // The highlighting worker loads its themes and each grammar with a dynamic import, so its
   // bundle has to be code-split — and Vite's default worker format, IIFE, cannot be. Without this
