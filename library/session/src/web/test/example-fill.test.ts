@@ -5,6 +5,8 @@
  *
  * - The text body becomes the plain prompt, verbatim, replacing whatever was there — never a
  *   `[use_skills]` block, which the send path builds and a user cannot sensibly edit.
+ * - Given a prompt with a blank to fill in (a line of its own such as `<Enter your idea>`), the
+ *   blank is selected, so what the user types takes its place; given none, the caret is at the top.
  * - Given a selected example, switching to another replaces its skills, including an equally
  *   sized selection; absent skills are filtered and repeated names selected only once.
  * - Given an example with skills, selecting an example with none clears the selection.
@@ -37,6 +39,26 @@ describe("buildExampleFill — what lands in the text body", () => {
     expect(f.text).toBe(PROMPT);
     expect(f.text).not.toContain("use_skills");
     expect(f.text).not.toBe(buildSkillsMessage(["web-design"], PROMPT));
+  });
+});
+
+describe("buildExampleFill — where the user starts typing", () => {
+  /** The body after the user types over what the fill selected. */
+  const typeInto = (prompt: string, typed: string) => {
+    const { text, selection } = fill({ prompt });
+    return text.slice(0, selection.start) + typed + text.slice(selection.end);
+  };
+
+  it("typing replaces the prompt's blank, in either language", () => {
+    expect(typeInto("Build an app:\n<Enter your idea>\n\nExample: a list.", "An expense log")).toBe(
+      "Build an app:\nAn expense log\n\nExample: a list.",
+    );
+    expect(typeInto("构建一个应用：\n<输入你的想法>", "记账本")).toBe("构建一个应用：\n记账本");
+  });
+
+  it("without a blank, typing goes in at the top and replaces nothing", () => {
+    for (const prompt of [PROMPT, "Keep this markup:\n<div>\n<br />\n<a href=x y>", "If a <b c> d"])
+      expect(typeInto(prompt, "Now: ")).toBe("Now: " + prompt);
   });
 });
 
