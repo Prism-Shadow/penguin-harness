@@ -163,7 +163,9 @@ describe("the Appearance page", () => {
 
   it("sets the sidebar's transparency on this device, only over the macOS material", async () => {
     const root = document.documentElement;
-    const painted = () => document.querySelector("style[data-sidebar-clarity]")?.textContent;
+    const shell = document.body.appendChild(document.createElement("div"));
+    shell.className = "pk-app-shell";
+    const painted = () => shell.style.getPropertyValue("--sidebar-held");
     const range = () =>
       document.querySelector<HTMLInputElement>(
         `[data-settings-anchor=sidebar-transparency] input[type=range]`,
@@ -173,17 +175,17 @@ describe("the Appearance page", () => {
     await run(() => root.setAttribute("data-vibrancy", ""));
     expect(range()!.getAttribute("aria-label")).toBe(T.sidebarClarity.title);
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
-    expect(painted()).toBeUndefined();
+    expect(painted()).toBe("");
     await run(() =>
       range()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })),
     );
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.opaque);
     await waitForMotion(() => localStorage.getItem("penguin.sidebarClarity") !== null);
-    expect(painted()).toContain(".pk-app-shell{--sidebar-held:-1}");
+    expect(painted()).toBe("-1");
     expect(localStorage.getItem("penguin.sidebarClarity")).toBe("0");
     await click(undo());
     expect(range()!.getAttribute("aria-valuetext")).toBe(T.sidebarClarity.default);
-    expect(painted()).toContain(".pk-app-shell{--sidebar-held:0}");
+    expect(painted()).toBe("0");
     expect(localStorage.getItem("penguin.sidebarClarity")).toBeNull();
     // Under a picture, or in a theme that keeps the sidebar opaque, the mark goes, and the row.
     await run(() => root.removeAttribute("data-vibrancy"));

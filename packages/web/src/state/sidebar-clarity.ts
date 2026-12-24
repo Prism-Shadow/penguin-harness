@@ -3,8 +3,7 @@
  * and never in the account (what is behind the window differs by computer). The pre-paint script
  * puts it on <html> before the first frame; the kit's theme-pack.css mixes the sidebar's tint and
  * quiet ink by it. A value on <html> restyles the whole page, which takes longer than a frame has,
- * so what is changed later goes to the two elements that wear it, through a stylesheet of its own:
- * they may be drawn anew. It is not the background picture's transparency (state/background.tsx),
+ * so what is changed later goes to the two elements that wear it. It is not the background picture's transparency (state/background.tsx),
  * and never on together with a picture.
  */
 import { useSyncExternalStore } from "react";
@@ -33,32 +32,35 @@ const now = () => (current ??= stored());
 const listeners = new Set<() => void>();
 const settings = new Set<() => void>();
 
-let sheet: HTMLStyleElement | undefined;
 let inkTimer: ReturnType<typeof setTimeout> | undefined;
 /** How long after the last change the ink follows: a held arrow key changes it many times. */
 const INK_REST_MS = 150;
 
 const HELD = "--sidebar-held";
 const INK = "--sidebar-clarity";
-let sheetInk: number | undefined;
-let inkRule = "";
+const SIDEBAR = '[data-slot="sidebar"]';
+const SHELL = ".pk-app-shell";
 
-/** Tint and ink as the stylesheet has them. */
-function paint(tint: number, ink: number): void {
+function wear(selector: string, name: string, clarity: number): void {
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+    el.style.setProperty(name, sidebarClarityValue(clarity));
+  }
+}
+
+let sheet: HTMLStyleElement | undefined;
+
+/** The same value for a shell or a sidebar that is drawn anew. It costs a frame of its own. */
+function keepForLater(clarity: number): void {
   if (sheet === undefined) {
     sheet = document.createElement("style");
     sheet.setAttribute("data-sidebar-clarity", "");
   }
-  // Until the ink changes the sidebar has the root's: naming the same one here restyles it all.
-  sheetInk ??= ink;
-  if (ink !== sheetInk) inkRule = `[data-slot="sidebar"]{${INK}:${sidebarClarityValue(ink)}}`;
-  sheetInk = ink;
-  sheet.textContent = `.pk-app-shell{${HELD}:${sidebarClarityValue(tint)}}${inkRule}`;
+  const value = sidebarClarityValue(clarity);
+  sheet.textContent = `${SHELL}{${HELD}:${value}}${SIDEBAR}{${INK}:${value}}`;
   if (!sheet.isConnected) document.head.append(sheet);
 }
 
 const PART = "data-ink-part";
-const SIDEBAR = '[data-slot="sidebar"]';
 /** Elements restyled in one frame: 50 take about a millisecond. */
 const PER_FRAME = 50;
 
@@ -68,13 +70,15 @@ function inkInView(): HTMLElement[] {
   const colour = (el: Element) => getComputedStyle(el).color;
   const look = (el: Element, around: string) => {
     for (const child of el.children) {
+      // First, and with nothing asked of what lies inside: a long list has its styles worked out
+      // only for the rows near the window.
+      const { top, bottom } = child.getBoundingClientRect();
+      if (bottom < 0 || top >= innerHeight) continue;
       const own = colour(child);
       if (own === around || child.querySelectorAll("*").length >= PER_FRAME / 2) {
         look(child, own);
         continue;
       }
-      const { top, bottom } = child.getBoundingClientRect();
-      if (bottom <= 0 || top >= innerHeight) continue;
       // The current row mixes its ink itself.
       const row = child.closest<HTMLElement>("[data-sidebar=menu-button][data-active]");
       if (row !== null) seen.add(row);
@@ -104,7 +108,9 @@ function inkGroups(): HTMLElement[][] {
       room -= size;
     }
   };
-  for (const sidebar of document.querySelectorAll(SIDEBAR)) cut(sidebar);
+  for (const sidebar of document.querySelectorAll(SIDEBAR)) {
+    for (const child of sidebar.children) cut(child);
+  }
   return groups;
 }
 
@@ -127,14 +133,22 @@ function unmark(): void {
  */
 function ink(clarity: number): void {
   cancelAnimationFrame(walk);
-  const groups = document.hidden ? [] : [inkInView(), ...inkGroups()];
+  if (document.hidden) {
+    // No frame comes, and nobody sees a long one.
+    wear(SIDEBAR, INK, clarity);
+    unmark();
+    keepForLater(clarity);
+    return;
+  }
+  const groups = [inkInView(), ...inkGroups()];
   const step = () => {
     const group = groups.shift();
     if (group === undefined) {
-      inked = clarity;
-      // The tint may have been set anew meanwhile; its ink follows with a walk of its own.
-      paint(now(), clarity);
-      walk = requestAnimationFrame(unmark);
+      wear(SIDEBAR, INK, clarity);
+      walk = requestAnimationFrame(() => {
+        unmark();
+        walk = requestAnimationFrame(() => keepForLater(clarity));
+      });
       return;
     }
     for (const el of group) {
@@ -148,13 +162,10 @@ function ink(clarity: number): void {
   walk = requestAnimationFrame(step);
 }
 
-let inked: number | undefined;
-
 function take(clarity: number): void {
-  inked ??= now();
   if (clarity === now()) return;
   current = clarity;
-  paint(clarity, inked);
+  wear(SHELL, HELD, clarity);
   clearTimeout(inkTimer);
   inkTimer = setTimeout(() => ink(clarity), INK_REST_MS);
   for (const listener of listeners) listener();
@@ -206,9 +217,7 @@ export function setSidebarClarity(clarity: number): void {
  * quiet ink follows once the value is set.
  */
 export function showSidebarClarity(clarity: number | null): void {
-  const shell = document.querySelector<HTMLElement>(".pk-app-shell");
-  if (clarity === null) shell?.style.removeProperty(HELD);
-  else shell?.style.setProperty(HELD, sidebarClarityValue(clarity));
+  wear(SHELL, HELD, clarity ?? now());
 }
 
 const MARK = "data-vibrancy";

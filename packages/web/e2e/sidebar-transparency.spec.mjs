@@ -165,6 +165,14 @@ test("the quiet text follows the clear end once the value is set", async ({ page
   await expect.poll(quiet).toBeGreaterThan(rest + 0.04);
   // It came in parts, and none of them is left with a value of its own.
   await expect(page.locator("[data-ink-part]")).toHaveCount(0);
+  // A shell and a sidebar drawn anew have it as well.
+  await expect(page.locator("style[data-sidebar-clarity]")).toHaveCount(1);
+  const [clear, ink] = [await tint(page), await quiet()];
+  await page.evaluate(() => {
+    document.querySelector(".pk-app-shell").style.removeProperty("--sidebar-held");
+    document.querySelector('[data-slot="sidebar"]').style.removeProperty("--sidebar-clarity");
+  });
+  expect([await tint(page), await quiet()]).toEqual([clear, ink]);
   await page.getByRole("slider", { name: "Sidebar transparency" }).press("Home");
   await expect.poll(quiet).toBeCloseTo(rest, 3);
 });
