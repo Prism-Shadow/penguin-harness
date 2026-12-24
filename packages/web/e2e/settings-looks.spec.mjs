@@ -523,7 +523,7 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
   ]) {
     await open(page, path, { width, lang: "en" });
     const field = await page
-      .locator(`${PAGE} [data-slot=item] input:not([aria-hidden])[placeholder]`)
+      .locator(`${PAGE} [data-slot=item] input[data-slot=input]`)
       .first()
       .evaluate((input) => {
         const { box } = window.look;
