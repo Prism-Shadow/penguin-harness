@@ -787,7 +787,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 对话与通知 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -1612,7 +1612,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "打开后，侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，侧栏顶部 Project 菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「账户与用户」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -2242,9 +2242,9 @@ export const zh = {
     openReleases: "打开 Releases 页面",
     /** What "download and update" does, per backend. */
     availableBodyRelease:
-      "将下载最新版本并安装到服务器上的安装目录（数据目录不受影响）。下载期间可以关闭本窗口，安装完成后重启服务即可生效。",
+      "将下载最新版本并安装到服务器上的安装目录（数据目录不受影响）。下载期间可以离开本页，安装完成后重启服务即可生效。",
     availableBodyClient:
-      "将下载新版本。下载期间可以关闭本窗口继续使用，下载完成后重启应用即可完成更新。",
+      "将下载新版本。下载期间可以离开本页继续使用，下载完成后重启应用即可完成更新。",
     /** Shown to non-admins in place of the body above (they can read the notes but cannot run the update). */
     adminOnly: "只有管理员可以在这里执行更新。",
     downloadAndInstall: "下载并更新",
@@ -2284,18 +2284,18 @@ export const zh = {
     unsupportedNotViaCli: "当前服务不是通过 penguin web 或 penguin server 启动的，无法从这里更新",
     unsupportedCli: "当前安装方式不支持在线更新",
     // —— toasts: outcomes that land while the dialog is closed ——
-    foundNew: (v: string) => `发现新版本 v${v}，打开应用信息即可下载`,
-    foundNewUnnamed: "发现新版本，打开应用信息即可下载",
+    foundNew: (v: string) => `发现新版本 v${v}，可在 设置 › 通用与更新 中下载`,
+    foundNewUnnamed: "发现新版本，可在 设置 › 通用与更新 中下载",
     readyToast: (v: string | null) =>
       v !== null ? `v${v} 已就绪，可重启更新` : "更新已就绪，可重启更新",
-    failedToast: "更新失败，打开应用信息查看详情",
+    failedToast: "更新失败，详情见 设置 › 通用与更新",
     unsupportedToast: "当前安装方式不支持在线更新",
     /** The shell's own updater failure text — a failed download or signature check, not only a failed lookup. */
     clientUpdateFailed: (detail: string) => `客户端更新失败：${detail}`,
     /** A download / restart request failed before the backend could act; `detail` is apiErrorText output. */
     requestFailed: (detail: string) => `无法执行更新操作：${detail}`,
     restartTimedOut: "服务迟迟没有回来，请查看终端里 penguin web 的输出后手动刷新页面",
-    restartTimedOutClient: "PenguinHarness 没有重启，打开应用信息重试",
+    restartTimedOutClient: "PenguinHarness 没有重启，请在 设置 › 通用与更新 中重试",
   },
 
   /**
@@ -3272,7 +3272,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 存储与备份 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -5727,17 +5727,18 @@ export const zh = {
       noNetworkUnsupported: (backends?: string) =>
         `本机的沙箱只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
       maskUnsupported: (backends?: string) =>
-        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙箱后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里的沙箱卡片清空屏蔽路径。`,
+        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙箱后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里清空屏蔽路径。`,
       notAvailable: "不可用",
       adminOnly: "仅管理员",
       aboveCeiling: "超出了本服务器的沙箱上限：只有管理员可以给会话这么大的权限。",
       backendUnavailable: (name: string, reason: string) =>
-        `沙箱后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里的沙箱卡片处理。`,
+        `沙箱后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里处理。`,
       more: "更多…",
       approval: "审批",
       custom: "自定义",
       advancedActive: "高级设置生效中",
-      advancedHint: "本会话另有屏蔽路径或只读的临时文件夹，来自沙箱卡片；选择预设会保留它们。",
+      advancedHint:
+        "本会话另有屏蔽路径或只读的临时文件夹，来自「Agent 权限」里的设置；选择预设会保留它们。",
       /** A preset row's one line: what happens under it, each effect a short consequence (or, unenforceable here, why). */
       blocksLine: (effects: string[]): string => effects.join("；"),
       blocksNothing: "不拦截任何操作",

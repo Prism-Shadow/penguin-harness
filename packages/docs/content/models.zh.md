@@ -35,7 +35,7 @@ description: 为 Project 添加模型，设置 API key 和默认模型，选择�
 | **免费** | 三项价格都是 0 |
 | **省 N%** | 当前有促销价或空闲时段价生效；见[价格与促销](#价格与促销) |
 
-价格按每百万 Token 显示，顺序为缓存命中 / 缓存未命中 / 输出。币种在设置里**币种**下选择：**美元 $** 或 **人民币 ¥**，按固定汇率 7 换算。
+价格按每百万 Token 显示，顺序为缓存命中 / 缓存未命中 / 输出。币种在[成本中心](/usage)里选择：**美元 $** 或 **人民币 ¥**，按固定汇率 7 换算。
 
 点击卡片即可打开**模型配置**。其中的链接分别打开供应商的模型列表（**获取模型 id**）、模型的主页（**模型主页**），以及和分组设置弹窗一样，打开供应商的密钥控制台（**前往密钥管理**）。
 
@@ -278,7 +278,7 @@ ModelScope 有三处不同：
 
 ### 账户余额
 
-TokenDance、Penguin Go 和 DeepSeek 可以查询 key 所属账户的余额。这些分组有 key 之后，标题栏上会显示余额，币种跟随设置里的**币种**，与价格一样按固定汇率 7 换算。余额始终用**分组密钥**查询：单个模型上设置的 key 一概不算，组内模型的 key 各不相同也不影响余额。没有分组密钥时，DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，即它的模型本来就会使用的环境变量（见[设置 API key](#设置-api-key)），仅限分组不带 base URL 或带的是 DeepSeek 自己的 `https://api.deepseek.com` 时，设置其他 base URL 即取消；TokenDance 与 Penguin Go 需要存到分组上的密钥。密钥只发往分组所连接的服务商：分组通过自己的 base URL 或服务端的 `DEEPSEEK_BASE_URL` 改用其他地址时，不会查询余额。账户持有多种货币时显示合计：¥110 加 $5 显示为 `¥145`，或 `$20.71`。查询由服务端用密钥发起，key 不会到达浏览器。
+TokenDance、Penguin Go 和 DeepSeek 可以查询 key 所属账户的余额。这些分组有 key 之后，标题栏上会显示余额，币种与[成本中心](/usage)里选择的相同，与价格一样按固定汇率 7 换算。余额始终用**分组密钥**查询：单个模型上设置的 key 一概不算，组内模型的 key 各不相同也不影响余额。没有分组密钥时，DeepSeek 使用服务端的 `DEEPSEEK_API_KEY`，即它的模型本来就会使用的环境变量（见[设置 API key](#设置-api-key)），仅限分组不带 base URL 或带的是 DeepSeek 自己的 `https://api.deepseek.com` 时，设置其他 base URL 即取消；TokenDance 与 Penguin Go 需要存到分组上的密钥。密钥只发往分组所连接的服务商：分组通过自己的 base URL 或服务端的 `DEEPSEEK_BASE_URL` 改用其他地址时，不会查询余额。账户持有多种货币时显示合计：¥110 加 $5 显示为 `¥145`，或 `$20.71`。查询由服务端用密钥发起，key 不会到达浏览器。
 
 Penguin Go 在分组 base URL 所在的源上调用 `/api/me/by-key`：`https://go.penguin.ooo`、次域名 `https://token.penguin.ooo`，或授权所用的 `PENGUIN_GO_ORIGIN`。请求不会自动切换域名。它的 CNY 账本余额由 PenguinHarness 换算为显示币种。分组标题栏在加载时查询一次；未置顶时不定时刷新。
 

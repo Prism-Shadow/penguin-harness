@@ -1,0 +1,12 @@
+# Directions name the pages of the new Settings
+
+- **Date:** 2026-12-24
+- **Type:** docs
+- **Scope:** `docs`, `web`, `library/setting`, `library/session`, `plugins`, `browser-extension`
+
+[中文版](2026-12-24-settings-new-names.zh.md)
+
+- The documentation's Settings page follows the eight pages, and says where the options that left Settings are now. Its page on updates follows the app of today.
+- Messages of the app, the `penguin` command and the plugins, their Skills and the other documentation pages lead to the place a setting has now.
+- `node scripts/check-settings-names.mjs` fails when a text leads to a page or a card that Settings does not have. The tests of the Web App and of the documentation run it.
+- The Settings search names a plugin only where the setting is on that plugin's own page, and no longer offers the system's notification permission as a setting of its own: its words find the notifications switch.

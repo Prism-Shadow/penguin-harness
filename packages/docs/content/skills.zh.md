@@ -176,7 +176,7 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 - **内置插件**只在所选机器的当前 Project 中关闭服务。内置文件和 Agent 上的内容会保留，其他 Project 不受影响。
 - **管理员安装的插件**会从这台机器上的所有 Project 和 Agent 卸载。确认前请查看[受影响的 Agent 和工作台数据](#导入与导出插件)。
 
-随 PenguinHarness 发布、提供应用中心系统应用的插件不能移除，也不能停用。在[设置 › 插件](/settings#插件)的**服务端模块请求**中，它的一行显示为**系统应用，内置**，没有**停用**。它在每个 Project 中运行；某个 Project 的配置里丢了它，服务器下次启动时会补回。
+随 PenguinHarness 发布、提供应用中心系统应用的插件不能移除，也不能停用。在[插件市场 › 模块请求](/settings#不在设置里的选项)中，它的一行显示为**系统应用，内置**，没有**停用**。它在每个 Project 中运行；某个 Project 的配置里丢了它，服务器下次启动时会补回。
 
 只有管理员可以安装或卸载服务端模块。卡片上的状态显示为**已安装**；服务器无法免重启应用改动时显示**待重启**；加载失败时显示**加载失败**，指向状态可看到原因。
 
@@ -259,7 +259,7 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `use-keenable` | 通过 Keenable 搜索网页、以 markdown 读取页面：无需 key 的 MCP 服务器加一个 curl Skill，可选在 Vault 中放 key 以提高限额（不预装：由 [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps) 仓库发布，需要时从插件市场安装） |
 | | `multimodal-tools` | 把项目的模型当作工具使用，包含两个 Skill：`multimodal-tools`（用 `penguin tools` 生成文字、理解图片、搜索网页、读取网页、生成图像、视频或语音，以及转写录音）和 `deep-research`（深入调研一个问题：子问题交给子 Agent，按来源本身的语言搜索，用 `penguin tools fetch` 阅读一手来源，记录来源日志，并在工作区保存附编号来源的 Markdown 报告）。只要答案取决于网上的信息，Agent 就先用它搜索、读取网页，而不是凭记忆回答。预装：它的服务端模块为每个 Project 提供 `penguin tools`，每个工具使用项目设置 › 多模态模型中为它绑定的模型 |
 | | `browser-automation` | 用 `penguin browser` 驱动 Agent 浏览器，即桌面应用的[内置浏览器](/builtin-browser)或[你自己的 Chrome](/builtin-browser#使用你自己的-chrome)：以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击和输入操作页面，提取亚马逊订单这样的数据，登录用的是你自己的账号。你要求 Agent 在浏览器或某个网站上操作，或者任务离不开你的登录状态时，Agent 才使用它；查资料走网页搜索。预装；浏览器本身也由它提供——每个 Project 都列入的服务端模块、应用里的面板与设置，以及 `penguin browser` 命令 |
-| | `storage` | [设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
+| | `storage` | [设置 › 存储与备份](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
 | | `use-bento-slides` | Bento 幻灯片，含 `bento-slides` Skill 与幻灯片[工作台](#workbench-插件)（AI PPT）：你在 Bento 编辑器里修改文稿的同时，Agent 修改同一份文稿，双方的修改都会保留。该 Skill 也编写单文件 `.bento.html` 文稿，支持素材到图表的映射、morph 过渡和状态幻灯片（预装） |
 | | `humanizer` | 去除任何语言文字中的 AI 写作痕迹，改写成书籍、报纸和百科全书的语体（不预装：需要时从插件库安装） |
 | | `goal` | [目标模式](/goal-mode)背后的 stop 钩子：让 Session 持续朝着目标推进，直到完成、受阻或 Token 预算耗尽（新初始化的 `default_agent` 预装；已有的 Agent 从插件库安装） |
@@ -503,7 +503,7 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其历史版本，此前的版本不再列出；数据文件夹默认保留，重新安装该插件即可找回。
 
-工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由[服务端插件](#服务端插件) `agent-state-gix` 通过进程内 gitoxide 写入与读回（没有对应平台 gitoxide 的构建，由使用本机 `git` 的 `agent-state-gitcl` 接替）。管理员可以在**设置 › 开发者**里选定其中一个，或保持**自动**，并看到正在使用的版本。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。
+工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由[服务端插件](#服务端插件) `agent-state-gix` 通过进程内 gitoxide 写入与读回（没有对应平台 gitoxide 的构建，由使用本机 `git` 的 `agent-state-gitcl` 接替）。管理员可以在**设置 › 服务端 › 高级**里选定其中一个，或保持**自动**，并看到正在使用的版本。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。
 
 工作台有三个自己的文件夹，`host.dataPaths()` 建好后以 `{ dataDir, cacheDir, stateDir }` 返回。`dataDir` 即 `<agent>/app/data/<id>/`，与 Agent 的 `agent_state/` 并列，存放工作台与其 Agent 共同读写的文件：处理器用 Node 自带的 `node:fs` 读写（工作台的服务端代码可以直接使用带类型的 Node 模块），页面需要什么由它自己的路由提供；Agent 用自己的文件工具编辑处理器给出的路径。`cacheDir` 即 `<agent>/app/cache/<id>/`，存放可重新生成的文件。`stateDir` 存放 Unix socket、管道、锁等只在运行时有意义的文件，位于数据根目录 `run/` 下的短路径，因为 Unix socket 的路径至多 103 字节；`host.socketPath(name)` 给出要监听的路径，超长时报错并说明上限，在 Windows 上则给出命名管道（`\\.\pipe\…`）。在这些文件夹中写入不触发加载，也不记录版本。在 `workspace-write` 沙盒下，Agent 的命令可以写入这三个文件夹，因此处理器不跟随 Agent 可能留下的链接。导出 Agent 时勾选**含其数据**才带上 `dataDir`，另两个从不导出；移除工作台时三者一并删除。以上是缺省的 Agent 级。从插件安装的应用还可以用 `host.dataPaths("server")`，由本服务器上同一插件工作台的所有副本跨 Project 共用（如 TTS 模型的权重、本地语言模型），或 `host.dataPaths("machine")`，由这台电脑上本 OS 用户的所有 PenguinHarness 共用（如一个精简的本地服务）。这两级只由处理器写入，Agent 的沙盒命令可以读、不能写；它们从不导出，不随工作台删除，也不存放任何一个 Project 不应让另一个看到的内容。
 

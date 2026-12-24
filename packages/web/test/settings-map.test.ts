@@ -283,6 +283,26 @@ describe("the search", () => {
     expect(stray).toEqual([]);
   });
 
+  it("names the plugin only where the setting is on the plugin's own page", () => {
+    const here = viewer(true, "desktop");
+    const where = (id: string) => {
+      const row = rowsFor(here).find((r) => r.id === id)!;
+      const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
+      return searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === id)?.where;
+    };
+    expect(where("browser:browser-input")).toBe(zh.settingsPage.pages.access);
+    expect(where("chromeExtension:chrome-extension")).toBe(zh.settingsPage.pages.access);
+    expect(where("field:computer-use.capture")).toMatch(/ › 电脑操作$/);
+  });
+
+  it("finds the notification's one row by the system permission's words", () => {
+    const found = (query: string) => searchSettings(query, context(member)).map((r) => r.to);
+    for (const query of ["系统权限", "System permission", "blocked"]) {
+      expect(found(query), query).toContain("/settings/chat#notifications");
+    }
+    expect(SEARCH_ROWS.map((row) => row.id)).not.toContain("notification-permission");
+  });
+
   it("names an old page only where the page that has its settings now is not found", () => {
     const here = viewer(true);
     const pages = (query: string) =>

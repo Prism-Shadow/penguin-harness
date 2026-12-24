@@ -32,7 +32,7 @@ The initial account is `admin`, and it starts with no password of its own. Until
 1. Start the server with `penguin web`.
 2. Find the framed notice in the server output. It contains the first-login link.
 3. Open the link in your browser. You are signed in as `admin`.
-4. Set a password: select **Change now** on the banner that appears, or go to **Settings** › **Account**. This first session needs no current password.
+4. Set a password: select **Change now** on the banner that appears, or go to **Settings › Account & users**. This first session needs no current password.
 
 > [!NOTE]
 > The link can be opened again. It lasts 30 days, or until a password is set. A restart prints a new link and the old one stops working. A link that no longer works lands on the login page with an explanation.
@@ -43,7 +43,7 @@ The desktop app does not print the notice. The server also skips it while a pass
 
 The login page asks for a **Username** and a **Password**, and has language and theme switches in its corner.
 
-There is no self-registration. An admin creates accounts on the **Users** page of Settings. Every new user automatically gets an independent initial Project named `<userId>-default_project`.
+There is no self-registration. An admin creates accounts under **Users** in **Settings › Account & users**. Every new user automatically gets an independent initial Project named `<userId>-default_project`.
 
 While the initial password is still in use, a banner prompts the user to change it, with a **Change now** link. Closing the banner hides it for good.
 
@@ -51,7 +51,7 @@ After five failed sign-in attempts, the server makes you wait. The wait starts a
 
 ### Passwords
 
-A forgotten password is reset by the admin on the **Users** page, with **Reset password**.
+A forgotten password is reset by the admin under **Users** in **Settings › Account & users**, with **Reset password**.
 
 A forgotten **admin** password is reset offline:
 
@@ -74,7 +74,7 @@ An admin password reset invalidates all of that user's login sessions. Changing 
 **Sign out** is in the account menu and asks for confirmation first. It ends the session in this browser. Conversations that are running keep going on the server.
 
 > [!NOTE]
-> The desktop app signs its own window in by itself as the admin, with no password. That window has no **Sign out**, no initial-password banner, no **Account** page and no user management.
+> The desktop app signs its own window in by itself as the admin, with no password. That window has no **Sign out**, no initial-password banner and no **Change password**.
 
 ## The app layout
 
@@ -101,7 +101,7 @@ From top to bottom, the sidebar holds:
 - The conversation list, with search and grouping by Workspace, agent or time. See [Chat](/chat).
 - Your user row at the bottom. It opens the account menu:
   - **Settings**. See [Settings](/settings).
-  - **About**, which shows the running version and opens the About dialog: the homepage and GitHub links, the release notes, the credits, and the software update where this session can update. See [Updates](/updates).
+  - **About**, which shows the running version and opens **Settings › General & updates**: the homepage and GitHub links, the release notes, the credits, and the software update where this session can update. See [Updates](/updates).
   - **Sign out**.
 
 ### Favorite and collapsible entries
@@ -142,7 +142,7 @@ On a narrow window, the sidebar hides behind a menu button in a top bar and open
 
 ### Language and theme
 
-The interface language (English / 中文 / System) and the theme (Light / Dark / System) can be switched at any time in [Settings](/settings), and on the login page. Both are saved with your account, so every browser you sign in from uses them; a choice made on the login page is saved to the account that signs in next.
+The interface language (English / 中文 / System) can be switched at any time in [Settings › General & updates](/settings#general-updates), and light or dark in [Settings › Appearance](/settings#appearance); both also on the login page. Both are saved with your account, so every browser you sign in from uses them; a choice made on the login page is saved to the account that signs in next.
 
 ## The App Center
 

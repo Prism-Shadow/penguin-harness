@@ -16,6 +16,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { check } from "../../../scripts/check-settings-names.mjs";
 import { DOCS_NAV, DOC_SLUGS, pagerFor } from "../src/lib/nav";
 import { extractToc, hashTargetId, parseFrontmatter } from "@prismshadow/penguin-ui/site";
 
@@ -113,6 +114,10 @@ describe("docs navigation / content integrity", () => {
       expect(dangling, `links to non-existent doc pages in ${file}`).toEqual([]);
     }
   });
+
+  it("leads readers to pages Settings has (scripts/check-settings-names.mjs)", () => {
+    expect(check().filter((fault) => fault.includes("packages/docs/"))).toEqual([]);
+  }, 60_000);
 
   it("resolves every cross-page anchor to a heading of the target page in the same language", () => {
     for (const file of files) {

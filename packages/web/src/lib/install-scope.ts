@@ -489,7 +489,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sandboxBackendPromptDismissed",
     scope: "install",
-    why: "The machines whose Sandbox card no longer offers to install a backend — machine ids of this root.",
+    why: "The machines whose sandbox settings no longer offer to install a backend — machine ids of this root.",
   },
   {
     kind: "family",

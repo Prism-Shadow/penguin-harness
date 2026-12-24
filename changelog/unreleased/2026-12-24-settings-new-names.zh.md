@@ -1,0 +1,12 @@
+# 各处的指引改用新设置的页面名称
+
+- **Date:** 2026-12-24
+- **Type:** docs
+- **Scope:** `docs`, `web`, `library/setting`, `library/session`, `plugins`, `browser-extension`
+
+[English](2026-12-24-settings-new-names.md)
+
+- 文档的「设置」一页按八个页面重写，并写明已经不在设置里的选项现在在哪里；「更新」一页也按现在的应用改写。
+- 应用、`penguin` 命令和插件的提示，以及插件的 Skill 和其他文档页，都指向设置现在所在的位置。
+- 文字把人指向设置里不存在的页面或卡片时，`node scripts/check-settings-names.mjs` 会失败；Web App 和文档的测试都会运行它。
+- 设置的搜索只在选项确实位于插件自己的页面时才写出插件名称；「系统权限」不再单独列为一项设置，搜它会找到通知开关。

@@ -288,7 +288,7 @@ describe("status and tabs", () => {
       expect(out()).toBe("");
       const line = stderr.join("");
       expect(line).toContain("browser_unavailable");
-      expect(line).toContain("Settings › Plugins");
+      expect(line).toContain("Plugins › Module requests");
     },
   );
 
@@ -297,7 +297,7 @@ describe("status and tabs", () => {
     expect(await cli(["browser", "status"])).toBe(1);
     const line = stderr.join("");
     expect(line).toContain("browser_unavailable");
-    expect(line).not.toContain("Settings › Plugins");
+    expect(line).not.toContain("Plugins › Module requests");
     expect(line).toContain("update PenguinHarness");
   });
 
