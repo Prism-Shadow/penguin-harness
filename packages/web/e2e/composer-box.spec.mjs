@@ -111,11 +111,12 @@ const fromEnd = (page) =>
     return el.querySelector("[data-stream-block]") ? 0 : Infinity;
   });
 
-/** The box's height on every painted frame until `stop`, each value once. */
+/** The box's height before `act` and on every painted frame until it is done, each value once. */
 async function heights(page, act) {
   await page.evaluate(() => {
     const box = document.querySelector("[data-pane] .pk-prompt-input-group");
-    const seen = (window.__heights = []);
+    // Read at once: `act` can change the box before the first frame is painted.
+    const seen = (window.__heights = [box.offsetHeight]);
     const tick = () => {
       if (window.__heights !== seen) return;
       const after = new ResizeObserver(() => {

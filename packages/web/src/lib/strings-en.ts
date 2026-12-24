@@ -1032,6 +1032,8 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo: "Server-global, like the plugins themselves; a save applies at once, no restart.",
+    pluginSourcesInfo:
+      "The npm registry, the plugin indexes and the mirrors this whole server installs plugins from; a save applies at once.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -4480,8 +4482,10 @@ export const en: Strings = {
     machineOutOfReach: (machine: string) => `${machine} (out of reach)`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "Settings",
+    backToMarket: "Back to Plugins",
+    cardMenu: (title) => `Actions for ${title}`,
+    details: "Details",
+    options: "Options",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -7096,6 +7100,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   usage: {
     title: "Cost Center",
+    currencyInfo: "Every price is shown in it. Prices are stored in US dollars.",
+    currencyByLanguage: (sign) => `Follow language ${sign}`,
     today: "Today",
     last7d: "Last 7 days",
     total: "Total",

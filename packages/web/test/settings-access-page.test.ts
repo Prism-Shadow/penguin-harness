@@ -278,6 +278,10 @@ describe("the page's own settings", () => {
         const { values: update } = request.body as { values: Values };
         puts.push(update);
         if (refuseSave) return apiError(500, "internal");
+        const relative = (update.maskPaths as string[] | undefined)?.find((p) => p[0] !== "/");
+        if (relative !== undefined) {
+          return apiError(400, "plugin_config_invalid", `"maskPaths" is not absolute: ${relative}`);
+        }
         await holdSave;
         stored = { ...stored, ...update };
         if (loseAnswer) return apiError(502, "gateway");
@@ -350,6 +354,15 @@ describe("the page's own settings", () => {
       await settle();
       expect(puts).toEqual([{ maskPaths: left }]);
     }
+  });
+
+  it("takes the focus to the hidden path the server refuses, and keeps the draft", async () => {
+    await open({ defaultPreset: "workspace-write", maskPaths: PATHS });
+    await mask([...PATHS, "made-up/c"]);
+    expect(puts).toHaveLength(1);
+    expect(document.activeElement).toBe(boxes()[2]);
+    expect(boxes().map((box) => box.value)).toEqual([...PATHS, "made-up/c"]);
+    expect(stored.maskPaths).toEqual(PATHS);
   });
 
   it("keeps a switch where it is while it asks", async () => {
