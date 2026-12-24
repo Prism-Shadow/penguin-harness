@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2477](https://github.com/Prism-Shadow/penguin-harness/pull/2477)
 
 [English](2026-12-24-parallel-subagent-start.md)
 
