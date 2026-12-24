@@ -263,7 +263,7 @@ const en: typeof zh = {
       selectShown: (n: number): string =>
         n === 1 ? "Select the 1 listed" : `Select all ${n} listed`,
       chooseFirst: "Tick the chats to delete",
-      chosen: (n: number, of: number): string => `${n} of ${of} listed chosen`,
+      chosen: (n: number, of: number): string => `${n} of ${of} chosen`,
       deleteChosen: (n: number, size: string): string =>
         n === 0 ? "Delete chats" : `Delete ${n === 1 ? "1 chat" : `${n} chats`} (${size})`,
       confirmDelete: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
