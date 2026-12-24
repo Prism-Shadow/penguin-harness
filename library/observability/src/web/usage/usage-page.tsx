@@ -28,6 +28,7 @@ import {
   CardContent,
   DatePicker,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -323,7 +324,13 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
     (s) => agentFilter === "" || s.agentId === agentFilter,
   );
   const modelSeries = (data?.byModelSeries ?? []).filter(isFiltered);
-  const unpriced = modelSeries.filter((s) => s.hasUncosted).map(modelLabel);
+  const unpriced = modelSeries
+    .filter((s) => s.hasUncosted)
+    .map(({ provider, modelId }) => ({
+      provider,
+      modelId,
+      name: modelLabel({ provider, modelId }),
+    }));
 
   // One list for the chart and for the ranking, most first by what is counted. A named entity's
   // colour slot comes from the Project-wide lists (never filtered), so a filter that removes one
@@ -385,6 +392,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
       name: e.label,
       mark: e.mark,
       color: entityColor({ slot: slots[i], other: i >= slots.length }, i),
+      rest: i >= slots.length,
       value: e.amount ?? 0,
       figures: [formatRate(rate), ...order.map((m) => figure[m]), figure[measure]],
     };
@@ -445,7 +453,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
         }
       }}
     >
-      <SelectTrigger size="sm" className="w-36 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
+      <SelectTrigger size="sm" className="w-32 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -492,7 +500,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
         >
           <SelectTrigger
             size="sm"
-            className="w-40 max-sm:flex-1"
+            className="w-36 max-sm:flex-1"
             aria-label={S.usage.filterAllAgents}
           >
             <SelectValue />
@@ -514,7 +522,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
         >
           <SelectTrigger
             size="sm"
-            className="w-44 max-sm:flex-1"
+            className="w-40 max-sm:flex-1"
             aria-label={S.usage.filterAllModels}
           >
             <SelectValue>
@@ -581,19 +589,17 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
       )}
 
       {data !== null && data.summary.total.requests === 0 ? (
-        <Card>
-          <CardContent>
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <ChartColumnIcon />
-                </EmptyMedia>
-                <EmptyTitle>{S.usage.emptyRangeTitle}</EmptyTitle>
-                <EmptyDescription>{S.usage.emptyRangeBody}</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </CardContent>
-        </Card>
+        <NoUsage
+          ever={data.models.length > 0}
+          onClearFilters={
+            agentFilter || modelFilter
+              ? () => {
+                  setAgentFilter("");
+                  setModelFilter(null);
+                }
+              : undefined
+          }
+        />
       ) : data !== null ? (
         <>
           <Card className="min-w-0">
@@ -601,7 +607,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
               {/* Its figures rewrap as the page widens or narrows (a sidebar fold): the block
                   follows its height, so the chart under it glides. */}
               <SettledHeight swapKey="answer">
-                <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-col gap-4 @4xl/main:flex-row @4xl/main:items-start">
                   <CostAnswer
                     range={
                       loaded.preset === "custom"
@@ -677,6 +683,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
             head={splitName[split]}
             columns={split === "kind" ? kinds.columns : rankedColumns}
             rows={split === "kind" ? kinds.rows : ranked}
+            restLabel={S.usage.legendOther(ranked.length - slots.length)}
           />
         </>
       ) : failed === null ? (
@@ -715,21 +722,50 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
   );
 }
 
+/**
+ * No request to show. A filter may be what hides them, so the way out is to clear it; without one it
+ * is the range, or nothing was ever used.
+ */
+function NoUsage({ ever, onClearFilters }: { ever: boolean; onClearFilters?: () => void }) {
+  const [title, body] = onClearFilters
+    ? [S.usage.emptyFilteredTitle, undefined]
+    : ever
+      ? [S.usage.emptyRangeTitle, S.usage.emptyRangeBody]
+      : [S.usage.emptyEverTitle, S.usage.emptyEverBody];
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ChartColumnIcon />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        {body !== undefined && <EmptyDescription>{body}</EmptyDescription>}
+      </EmptyHeader>
+      {onClearFilters && (
+        <EmptyContent>
+          <Button variant="outline" size="sm" onClick={onClearFilters}>
+            {S.usage.clearFilters}
+          </Button>
+        </EmptyContent>
+      )}
+    </Empty>
+  );
+}
+
 export function UsagePage() {
   useDocumentTitle(S.usage.title);
   return (
     // The dashboard block's frame: the page scrolls (its rows keep their height), and they
     // answer the width they are given.
-    <div
-      data-pane-scroller
-      className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6"
-    >
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
-        </PageHeaderContent>
-      </PageHeader>
-      <UsageOverview />
+    <div data-pane-scroller className="@container/main h-full overflow-y-auto">
+      <div className="flex flex-col gap-4 p-4 md:gap-6 lg:p-6">
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+        <UsageOverview />
+      </div>
     </div>
   );
 }
