@@ -93,16 +93,26 @@ export function stopRecordingAt(id: CommandId, place: RecordingPlace): void {
   if (current?.id === id && current.place === place) stopRecording();
 }
 
-/** A key chosen on the drawing while a recording runs: taken, or refused as its press would be. */
+/**
+ * A key chosen on the drawing while a recording runs: taken, or refused as its press would be. Esc
+ * and Backspace alone cancel and clear, as they do pressed.
+ */
 export function recordChord(chord: Chord): void {
   if (current === null) return;
+  const { commit } = current;
+  if (!chord.mod && !chord.ctrl && !chord.alt && !chord.shift) {
+    if (chord.code === "Escape") return stopRecording();
+    if (chord.code === "Backspace") {
+      stopRecording();
+      return commit(null);
+    }
+  }
   if (!isBindableChord(chord, currentPlatform())) {
     return set({
       ...current,
       state: { phase: "recording", preview: null, notice: "needsModifier" },
     });
   }
-  const { commit } = current;
   stopRecording();
   commit(chord);
 }

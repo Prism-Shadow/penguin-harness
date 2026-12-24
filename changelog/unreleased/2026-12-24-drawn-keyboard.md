@@ -1,7 +1,7 @@
 # Settings: a drawn keyboard shows which shortcuts are taken
 
 - **Date:** 2026-12-24
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `library/setting`, `web`
 
 [中文版](2026-12-24-drawn-keyboard.zh.md)

@@ -44,7 +44,7 @@ test("the keys show what they run with the modifiers held", async ({ page }) => 
   await open(page);
   await expect(key(page, "KeyK")).toHaveAttribute("data-look", "command");
   // The layout's own letters, on its own form of keyboard.
-  await expect(key(page, "KeyY")).toHaveText("Z");
+  await expect(key(page, "KeyY")).toHaveText(/^Z/);
   await expect(key(page, "Minus")).toHaveText("ß");
   await expect(key(page, "IntlBackslash")).toBeVisible();
 
@@ -67,6 +67,10 @@ test("a free key clicked is the command's new key, and Undo changes takes it bac
   await line(page)
     .getByRole("button", { name: /^Change: Search$/ })
     .click();
+  // Its modifiers come from the drawing or from the sets over it.
+  await page.getByRole("button", { name: /^⇧⌘: / }).click();
+  await expect(line(page)).toContainText("⇧⌘…");
+  await page.getByRole("button", { name: /^⌘: / }).click();
   await key(page, "AltLeft").click();
   await key(page, "KeyL").click();
   await expect(line(page)).toContainText("⌥⌘L");

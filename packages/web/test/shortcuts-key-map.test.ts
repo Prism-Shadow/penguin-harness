@@ -18,7 +18,8 @@ import {
 } from "@prismshadow/penguin-library-setting/web/lib/shortcuts/key-map";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { parseChord } from "../src/lib/shortcuts/chord";
+import { normalizeChord, parseChord } from "../src/lib/shortcuts/chord";
+import { relocateChord } from "../src/lib/shortcuts/match";
 import { SHORTCUT_COMMANDS, defaultChord } from "../src/lib/shortcuts/registry";
 import { browserReserved, systemReserved } from "../src/lib/shortcuts/reserved";
 import type { Chord, CommandId, HostKind, Platform } from "../src/lib/shortcuts/types";
@@ -30,18 +31,23 @@ function use(
   platform: Platform = "mac",
   host: HostKind = "browser",
   own: Partial<Record<CommandId, string | null>> = {},
+  layout: ReadonlyMap<string, string> | null = null,
 ) {
   const keymap = new Map<CommandId, Chord | null>(
-    SHORTCUT_COMMANDS.map((cmd) => [cmd.id, defaultChord(cmd, platform, host)]),
+    SHORTCUT_COMMANDS.map((cmd) => {
+      const chord = defaultChord(cmd, platform, host);
+      return [cmd.id, chord === null || layout === null ? chord : relocateChord(chord, layout)];
+    }),
   );
   for (const [id, text] of Object.entries(own)) {
     keymap.set(id as CommandId, text === null ? null : parseChord(text));
   }
-  return keyUse(parseChord(chord)!, {
+  return keyUse(normalizeChord(parseChord(chord)!, platform), {
     keymap,
     commands: SHORTCUT_COMMANDS,
     platform,
     host,
+    layout,
     isOverride: (id) => id in own,
   });
 }
@@ -76,6 +82,42 @@ describe("what a key does", () => {
     }
     expect(use("Mod+KeyD", "mac", "browser").kind).toBe("shared");
     expect(use("Mod+KeyD", "mac", "desktop").kind).toBe("free");
+  });
+
+  it("goes by what the keys type: on a French keyboard Q, W and M stand elsewhere", () => {
+    const french = new Map(
+      Object.entries({
+        ...{ KeyQ: "a", KeyA: "q", KeyW: "z", KeyZ: "w", Semicolon: "m", KeyM: "," },
+        ...{ Comma: ";", Digit1: "&", Digit2: "é", KeyT: "t", KeyP: "p" },
+      }),
+    );
+    const on = (chord: string, host: HostKind = "browser") =>
+      use(chord, "mac", host, {}, french).kind;
+    for (const kept of ["Mod+KeyA", "Mod+KeyZ", "Mod+Semicolon", "Mod+KeyT"]) {
+      expect(on(kept), kept).toBe("reserved");
+    }
+    expect(on("Mod+KeyQ")).toBe("shared"); // select all
+    expect(on("Mod+KeyM")).toBe("shared"); // the browser's settings, on the comma
+    expect(on("Mod+KeyA", "desktop")).toBe("shared"); // the menu's Quit
+    expect(on("Mod+Shift+KeyA", "desktop")).toBe("reserved"); // the system's Log Out
+    // Tabs are chosen by the digit's place, whatever it types without Shift.
+    expect(on("Mod+Digit1")).toBe("reserved");
+  });
+
+  it("calls no key free that the system takes as it comes", () => {
+    const taken: [Platform, string[]][] = [
+      ["mac", ["Mod+Shift+Digit3", "Mod+Shift+Digit4", "Mod+Shift+Digit5", "Mod+Shift+KeyQ"]],
+      ["mac", ["Mod+Alt+Escape", "Mod+Ctrl+KeyQ", "Mod+Ctrl+Space", "Mod+Alt+KeyD", "Mod+Tab"]],
+      ["windows", ["Alt+Tab", "Alt+Escape", "Alt+Space", "Ctrl+Escape", "Ctrl+Shift+Escape"]],
+      ["linux", ["Alt+Tab", "Alt+Space"]],
+    ];
+    for (const [platform, chords] of taken) {
+      for (const chord of chords) {
+        for (const host of ["browser", "desktop"] as const) {
+          expect(use(chord, platform, host).kind, `${platform} ${host} ${chord}`).toBe("reserved");
+        }
+      }
+    }
   });
 
   it("is typing without a modifier that a shortcut needs, a function key aside", () => {

@@ -52,12 +52,15 @@ export function keyUse(
     commands,
     platform,
     host,
+    layout,
     isOverride,
   }: {
     keymap: Keymap;
     commands: readonly ShortcutCommand[];
     platform: Platform;
     host: HostKind;
+    /** What the keys type, where the browser tells: the others' keys go by it. */
+    layout: ReadonlyMap<string, string> | null;
     isOverride?: (id: CommandId) => boolean;
   },
 ): KeyUse {
@@ -66,11 +69,11 @@ export function keyUse(
   if (first !== undefined) return { kind: "command", id: first.id };
   if (!isBindableChord(chord, platform)) return { kind: "typing" };
   if (host === "browser") {
-    if (browserReserved(chord, platform)) return { kind: "reserved" };
-    return { kind: browserCommon(chord, platform) ? "shared" : "free" };
+    if (browserReserved(chord, platform, layout)) return { kind: "reserved" };
+    return { kind: browserCommon(chord, platform, layout) ? "shared" : "free" };
   }
-  if (systemReserved(chord, platform)) return { kind: "reserved" };
-  return { kind: desktopReserved(chord, platform) === null ? "free" : "shared" };
+  if (systemReserved(chord, platform, layout)) return { kind: "reserved" };
+  return { kind: desktopReserved(chord, platform, layout) === null ? "free" : "shared" };
 }
 
 /** How many commands each set of modifiers holds: the fewest modifiers first, ⌘ or Ctrl leading. */

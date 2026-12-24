@@ -14,6 +14,7 @@ import {
   desktopReserved,
   firesFirst,
   isOverridden,
+  keyboardLayout,
   systemReserved,
   type Chord,
   type CommandId,
@@ -82,18 +83,19 @@ export function rowHint(
 /** What the system, the browser or the desktop menu does with a chord, whoever it is bound to. */
 export function claimOn(chord: Chord): RowHint | null {
   const platform = currentPlatform();
+  const layout = keyboardLayout();
+  if (systemReserved(chord, platform, layout)) {
+    return { text: S.shortcuts.systemReserved, tone: "attention", mark: "reserved" };
+  }
   if (currentHost() === "desktop") {
-    if (systemReserved(chord, platform)) {
-      return { text: S.shortcuts.systemReserved, tone: "attention", mark: "reserved" };
-    }
-    return desktopReserved(chord, platform) === "menu"
+    return desktopReserved(chord, platform, layout) === "menu"
       ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }
-  if (browserReserved(chord, platform)) {
+  if (browserReserved(chord, platform, layout)) {
     return { text: S.shortcuts.browserReserved, tone: "attention", mark: "reserved" };
   }
-  return browserCommon(chord, platform)
+  return browserCommon(chord, platform, layout)
     ? { text: S.shortcuts.browserCommon, mark: "browserCommon" }
     : null;
 }

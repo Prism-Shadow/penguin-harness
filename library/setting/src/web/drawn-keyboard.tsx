@@ -8,7 +8,8 @@
  * the modifiers over it and the line under it are controls like any other. Its keys carry what the
  * person's keyboard types where the browser says so, in the American or the European form.
  *
- * A held key draws again only the keys whose use it changes: each is a `memo` over plain values. The
+ * A held key draws again only the keys whose use it changes: each is a `memo` over plain values and
+ * a layout of its own (`contain`), so a name that comes or goes measures nothing beside its key. The
  * sizes inside are shares of the drawing's own width, as in any picture: larger text makes the line
  * under it larger, and the list. In a card too narrow for it the page has the list alone.
  */
@@ -57,6 +58,7 @@ import {
 import type { Conflict } from "./lib/shortcuts/conflicts";
 import {
   NO_MODIFIERS,
+  ROW_SPAN,
   drawnRows,
   keyUse,
   layerKey,
@@ -157,8 +159,8 @@ const PRINT: Readonly<Record<Look, string>> = {
   command: "text-foreground",
   free: "text-foreground",
   shared: "text-muted-foreground",
-  reserved: "text-muted-foreground/45",
-  typing: "text-muted-foreground/45",
+  reserved: "text-muted-foreground",
+  typing: "text-muted-foreground",
   inert: "text-muted-foreground/45",
   modifier: "text-foreground",
   held: "text-background",
@@ -166,6 +168,13 @@ const PRINT: Readonly<Record<Look, string>> = {
 
 /** Half the gap between two keys. */
 const GAP = "[--gap:0.28cqi]";
+
+/**
+ * Where a row starts and how high it is, in hundredths of the drawing's width. The keys stand at
+ * their places by themselves: a grid of sixty columns measured all of them again for each held key.
+ */
+const placeOf = (row: number) =>
+  row === 0 ? { top: 0, height: 4.2 } : { top: 4.2 + (row - 1) * 7.1, height: 7.1 };
 
 function Cap({ className, tall }: { className: string; tall: boolean }) {
   if (!tall) {
@@ -209,7 +218,7 @@ const Key = memo(function Key({
   look: Look;
   /** Its command is in the line under the drawing. */
   chosen: boolean;
-  /** Its place in the grid, in quarters of a letter key. */
+  /** Its row from the top, and its start and width in quarters of a letter key. */
   row: number;
   at: number;
   span: number;
@@ -217,6 +226,8 @@ const Key = memo(function Key({
   tall: boolean;
 }) {
   const small = half !== undefined;
+  const { top, height } = placeOf(row);
+  const share = small ? height / 2 : tall ? height * 2 : height;
   return (
     // ui-allow raw-control: a key in a drawing, sixty of them over one listener; no control's look
     <button
@@ -227,11 +238,16 @@ const Key = memo(function Key({
       data-look={look}
       data-chosen={chosen || undefined}
       className={cn(
-        "group/key relative min-w-0",
-        half === "up" && "h-1/2 self-start [&>:first-child]:bottom-[0.5px]",
-        half === "down" && "h-1/2 self-end [&>:first-child]:top-[0.5px]",
+        "group/key absolute [contain:strict]",
+        half === "up" && "[&>:first-child]:bottom-[0.5px]",
+        half === "down" && "[&>:first-child]:top-[0.5px]",
       )}
-      style={{ gridRow: tall ? `${row} / span 2` : row, gridColumn: `${at} / span ${span}` }}
+      style={{
+        left: `${(at / ROW_SPAN) * 100}%`,
+        width: `${(span / ROW_SPAN) * 100}%`,
+        top: `${half === "down" ? top + share : top}cqi`,
+        height: `${share}cqi`,
+      }}
     >
       <Cap
         tall={tall}
@@ -246,7 +262,7 @@ const Key = memo(function Key({
         className={cn(
           "relative flex size-full flex-col items-center justify-center text-center leading-none",
           PRINT[look],
-          small ? "text-[1.3cqi]" : row === 1 ? "text-[1.6cqi]" : "text-[1.95cqi]",
+          small ? "text-[1.3cqi]" : row === 0 ? "text-[1.6cqi]" : "text-[1.95cqi]",
         )}
       >
         {print}
@@ -280,6 +296,7 @@ const whatRuns = (chord: Chord, keymap: Keymap): KeyUse =>
     commands: SHORTCUT_COMMANDS,
     platform: currentPlatform(),
     host: currentHost(),
+    layout: keyboardLayout(),
     isOverride: isOverridden,
   });
 
@@ -319,10 +336,7 @@ const Keys = memo(function Keys({
       <div
         data-slot="drawn-keyboard"
         dir="ltr"
-        className={cn(
-          "grid grid-cols-[repeat(60,minmax(0,1fr))] grid-rows-[4.2cqi_repeat(5,7.1cqi)] select-none [contain:layout_style]",
-          GAP,
-        )}
+        className={cn("relative h-[39.7cqi] select-none [contain:strict]", GAP)}
         // The focus stays on the control that a recording began at.
         onMouseDown={(event) => event.preventDefault()}
         onClick={press}
@@ -335,7 +349,7 @@ const Keys = memo(function Keys({
         }}
       >
         {rows.flatMap((keys, row) => {
-          let at = 1;
+          let at = 0;
           return keys.map((key) => {
             const chord = { ...layer, code: key.code };
             const use = whatRuns(chord, keymap);
@@ -358,7 +372,7 @@ const Keys = memo(function Keys({
                 name={use.kind === "command" ? S.shortcuts.keyNames[use.id] : undefined}
                 look={look}
                 chosen={chordEquals(chord, chosen)}
-                row={row + 1}
+                row={row}
                 at={place}
                 span={key.span}
                 half={key.half === undefined ? undefined : key.code === "ArrowUp" ? "up" : "down"}
@@ -374,23 +388,17 @@ const Keys = memo(function Keys({
 
 /** One of these is in every shortcut but the function keys'. */
 const NEEDED = { mac: ["⌘", "⌃"], windows: ["Ctrl", "Alt"], linux: ["Ctrl", "Alt"] } as const;
+const needed = () => S.shortcuts.drawing.needs(NEEDED[currentPlatform()]);
 
 /** What the keys' looks mean, under them. `typing`: the letters write with these modifiers. */
-function Legend({ typing }: { typing: boolean }) {
+const Legend = memo(function Legend({ typing }: { typing: boolean }) {
   const { drawing } = S.shortcuts;
   const browser = currentHost() === "browser";
   const entries: [Look, string][] = [
     ["command", drawing.taken],
     ["free", drawing.free],
     ["shared", browser ? drawing.sharedBrowser : drawing.sharedMenu],
-    [
-      "reserved",
-      typing
-        ? drawing.needs(NEEDED[currentPlatform()])
-        : browser
-          ? drawing.reservedBrowser
-          : drawing.reservedSystem,
-    ],
+    ["reserved", typing ? needed() : browser ? drawing.reservedEither : drawing.reservedSystem],
   ];
   return (
     <div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -402,7 +410,7 @@ function Legend({ typing }: { typing: boolean }) {
       ))}
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------------------------
 // The section
@@ -429,7 +437,7 @@ export function DrawnKeyboard({
 }) {
   const { drawing } = S.shortcuts;
   const held = useHeld();
-  const [kept, setKept] = useState(COMMAND_LAYER);
+  const [kept, setKept] = useState(() => layerOf(keymap.get("search.open") ?? COMMAND_LAYER));
   const layer = held ?? kept;
   const [subject, setSubject] = useState<Subject>({ id: "search.open" });
   const recorded = useRecordedCommand();
@@ -456,13 +464,14 @@ export function DrawnKeyboard({
       : whatRuns({ ...layer, code: pointed }, keymap);
   const line: Subject = under?.kind === "command" ? { id: under.id } : subject;
 
-  const live = useRef({ layer, keymap, recorded });
-  live.current = { layer, keymap, recorded };
+  const live = useRef({ layer, keymap, recorded, holding: held !== null });
+  live.current = { layer, keymap, recorded, holding: held !== null };
   const onKey = useCallback((key: DrawnKey) => {
     const now = live.current;
     const { holds } = key;
     if (holds !== undefined) {
-      setKept({ ...now.layer, [holds]: !now.layer[holds] });
+      // Keys really held are what counts; one added by a click would show only when they are let go.
+      if (!now.holding) setKept({ ...now.layer, [holds]: !now.layer[holds] });
       return;
     }
     const chord = { ...now.layer, code: key.code };
@@ -490,6 +499,12 @@ export function DrawnKeyboard({
           spacing={1}
           aria-label={drawing.layers}
           className="-mx-1 flex-wrap"
+          // They choose modifiers for the key being recorded too: neither the press nor the focus
+          // it would take ends the recording.
+          {...{ [KEEPS_RECORDING]: "" }}
+          onMouseDown={(event) => {
+            if (recorded !== null) event.preventDefault();
+          }}
           value={[layerKey(layer)]}
           onValueChange={([next]) =>
             setKept(layers.find((one) => layerKey(one.layer) === next)?.layer ?? NO_MODIFIERS)
@@ -516,7 +531,7 @@ export function DrawnKeyboard({
         <CommandLine
           id={line.id}
           chord={keymap.get(line.id) ?? null}
-          layer={layer}
+          held={recorded === null ? "" : modifiersWritten(layer)}
           conflicts={conflicts}
           onCommit={onCommit}
         />
@@ -532,19 +547,20 @@ export function DrawnKeyboard({
  * another key moves nothing below it.
  */
 function Words({ warning = false, children }: { warning?: boolean; children: string }) {
-  const { drawing, needsModifier, browserReserved, systemReserved } = S.shortcuts;
+  const { drawing, browserReserved, systemReserved } = S.shortcuts;
+  const browser = currentHost() === "browser";
   const longest = (texts: string[]) => texts.reduce((a, b) => (b.length > a.length ? b : a));
   return (
     <div className="grid *:col-start-1 *:row-start-1">
       <Room
         of={longest([
           ...Object.values(S.settingsPage.commandHints),
-          ...[needsModifier, drawing.pickHint, drawing.freeHint],
-          ...[drawing.sharedHintBrowser, drawing.sharedHintMenu],
+          ...[needed(), drawing.pickHint, drawing.freeHint],
+          browser ? drawing.sharedHintBrowser : drawing.sharedHintMenu,
         ])}
       />
       <Room
-        of={longest([...longestWarnings(), browserReserved, systemReserved])}
+        of={longest([...longestWarnings(), systemReserved, ...(browser ? [browserReserved] : [])])}
         className="indent-4.5"
       />
       <ItemDescription className="line-clamp-none">
@@ -561,21 +577,21 @@ function Words({ warning = false, children }: { warning?: boolean; children: str
 }
 
 /** The command of the key that was clicked: what it does, its keys, and Change. */
-function CommandLine({
+const CommandLine = memo(function CommandLine({
   id,
   chord,
-  layer,
+  held,
   conflicts,
   onCommit,
 }: {
   id: CommandId;
   chord: Chord | null;
-  /** The modifiers a click on the drawing would take now. */
-  layer: Layer;
+  /** The modifiers a click on the drawing would take now, while keys are recorded. */
+  held: string;
   conflicts: readonly Conflict[];
   onCommit: (id: CommandId, chord: Chord | null) => void;
 }) {
-  const { drawing, commands, needsModifier, record, unbound } = S.shortcuts;
+  const { drawing, commands, record, unbound } = S.shortcuts;
   const state = useRecorderState(id, "drawing");
   const recording = state.phase === "recording";
   useEffect(() => () => stopRecordingAt(id, "drawing"), [id]);
@@ -585,9 +601,8 @@ function CommandLine({
     state.phase !== "recording"
       ? null
       : state.notice === "needsModifier"
-        ? needsModifier
+        ? needed()
         : drawing.pickHint;
-  const held = modifiersWritten(layer);
   return (
     <Item size="sm" data-slot="drawn-keyboard-line">
       <RowMedia icon={COMMAND_ICONS[id]} />
@@ -626,26 +641,31 @@ function CommandLine({
       </ItemActions>
     </Item>
   );
-}
+});
 
 /** A key that runs nothing: whether it is free, or who has it. */
 function FreeLine({ chord }: { chord: Chord }) {
-  const { drawing, needsModifier } = S.shortcuts;
+  const { drawing, systemReserved } = S.shortcuts;
   const claim = claimOn(chord);
   const reserved = claim?.tone === "attention";
   const [name, says] = !isBindableChord(chord, currentPlatform())
-    ? [drawing.types, needsModifier]
+    ? [drawing.types, needed()]
     : claim === null
       ? [drawing.free, drawing.freeHint]
-      : currentHost() === "browser"
-        ? [reserved ? drawing.reservedBrowser : drawing.sharedBrowser, drawing.sharedHintBrowser]
-        : [reserved ? drawing.reservedSystem : drawing.sharedMenu, drawing.sharedHintMenu];
+      : reserved
+        ? [
+            claim.text === systemReserved ? drawing.reservedSystem : drawing.reservedBrowser,
+            claim.text,
+          ]
+        : currentHost() === "browser"
+          ? [drawing.sharedBrowser, drawing.sharedHintBrowser]
+          : [drawing.sharedMenu, drawing.sharedHintMenu];
   return (
     <Item size="sm" data-slot="drawn-keyboard-line">
       <RowMedia icon={KeyboardIcon} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
-        <Words warning={reserved}>{reserved ? claim.text : says}</Words>
+        <Words warning={reserved}>{says}</Words>
       </ItemContent>
       <ItemActions>
         <ChordKbd chord={chord} />

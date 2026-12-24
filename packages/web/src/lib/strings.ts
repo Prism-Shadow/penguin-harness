@@ -645,6 +645,8 @@ export const zh = {
       sharedMenu: "菜单也在用",
       reservedBrowser: "浏览器保留",
       reservedSystem: "系统保留",
+      /** The two in one, in the legend of a browser tab. */
+      reservedEither: "浏览器或系统保留",
       /** Under the drawing, for a key that runs nothing. */
       sharedHintBrowser: "可以拿来用，在浏览器里会取代它原来的功能。",
       sharedHintMenu: "可以拿来用，会取代菜单里的同一个快捷键。",
@@ -653,7 +655,7 @@ export const zh = {
       types: "不能单独用作快捷键",
       freeHint: "想用这个键：选一个命令，点「更改」，再点这个键。",
       change: "更改",
-      pickHint: "按下新的组合，或点图中空着的键。Esc 取消，Backspace 清除。",
+      pickHint: "按下新组合，或点空着的键。Esc 取消，Backspace 清除。",
       /** Where the browser does not say what the keys type. */
       usLayout: "图中是美式键盘。这个浏览器不提供键盘布局，你的键盘可能不同。",
     },

@@ -560,6 +560,7 @@ export const en: Strings = {
       sharedMenu: "Menu uses it too",
       reservedBrowser: "Browser keeps it",
       reservedSystem: "System keeps it",
+      reservedEither: "Browser or system keeps it",
       sharedHintBrowser: "You can use it; the browser’s own function then gives way.",
       sharedHintMenu: "You can use it; the menu’s own shortcut then gives way.",
       needs: ([one, other]: readonly [string, string]): string => `Needs ${one} or ${other} too`,
