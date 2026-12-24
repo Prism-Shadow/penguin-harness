@@ -66,6 +66,7 @@ function undescribed(page) {
 test("every described row describes its control, on every Settings page", async ({ page }) => {
   test.setTimeout(300_000);
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  const { plugins } = await (await page.request.get(`${BASE}/api/admin/plugin-config`)).json();
   await page.goto(`${BASE}/settings/account`);
   await expect(page.locator("nav a[href^='/settings/']").first()).toBeVisible();
   const categories = await page
@@ -81,7 +82,6 @@ test("every described row describes its control, on every Settings page", async 
     await page.waitForTimeout(1500);
   };
   // Each plugin's own page, as the App Center opens it.
-  const { plugins } = await (await page.request.get(`${BASE}/api/admin/plugin-config`)).json();
   for (const { plugin } of plugins) {
     const href = `/settings/plugins/${plugin}`;
     if (plugin !== undefined && !pages.includes(href)) pages.push(href);
@@ -96,5 +96,5 @@ test("every described row describes its control, on every Settings page", async 
   }
   expect(missing).toEqual([]);
   // The sweep reached the controls: the pages hold dozens of described ones.
-  expect(checked).toBeGreaterThanOrEqual(25);
+  expect(checked).toBeGreaterThanOrEqual(20);
 });

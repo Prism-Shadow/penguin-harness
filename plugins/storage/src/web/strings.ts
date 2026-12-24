@@ -70,6 +70,8 @@ const zh = {
       review: "查看并清理",
       amount: (size: string): string => `最多可腾出 ${size}`,
       nothing: "没有可腾出的空间",
+      noOldChats: "没有闲置的对话",
+      unknown: "大小未知",
       /** The button's words before the count of those chats. */
       oldChats: "30 天没动的",
       allChats: "全部",
@@ -243,6 +245,8 @@ const en: typeof zh = {
       review: "Review",
       amount: (size: string): string => `Frees up to ${size}`,
       nothing: "Nothing to free",
+      noOldChats: "No idle chats",
+      unknown: "Size unknown",
       oldChats: "Idle 30 days",
       allChats: "All",
       allChatsLabel: "Manage all chats",

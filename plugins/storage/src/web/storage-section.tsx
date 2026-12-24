@@ -182,11 +182,11 @@ function FreeUp({
           icon={MessageSquareTextIcon}
           title={S.storage.manageSessions}
           hint={S.storage.manageSessionsHint}
-          // Without an old chat the button's own count says it.
           amount={
             <Amount
-              bytes={freeable?.oldChats.bytes || undefined}
-              waiting={waiting && freeable === null}
+              bytes={freeable?.oldChats.bytes}
+              waiting={waiting}
+              nothing={S.storage.free.noOldChats}
             />
           }
         >
@@ -261,22 +261,31 @@ function FreeRow({
 const WIDEST = 888.8 * 1024 ** 2;
 
 /**
- * What a row can give back. Its room is kept from the start, so the row's text stays where it is
- * when the amount arrives; once it is known that there is none to say, a row whose buttons stand
- * under its text keeps no empty line over them.
+ * What a row can give back. Its room is kept from the start, so nothing moves when
+ * the amount arrives, and it always ends in words, also when there is none or it could not be read.
  */
-function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
+function Amount({
+  bytes,
+  waiting,
+  nothing = S.storage.free.nothing,
+}: {
+  bytes: number | undefined;
+  waiting: boolean;
+  /** Said of 0 bytes. */
+  nothing?: string;
+}) {
   const f = S.storage.free;
-  if (bytes === undefined && !waiting) return null;
   return (
     <span className="grid items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:justify-items-end">
       <span aria-hidden className="invisible">
         {f.amount(formatSize(WIDEST))}
       </span>
       {bytes !== undefined ? (
-        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : f.nothing}</span>
-      ) : (
+        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : nothing}</span>
+      ) : waiting ? (
         <Skeleton aria-hidden className="h-4 w-24" />
+      ) : (
+        <span>{f.unknown}</span>
       )}
     </span>
   );
@@ -341,12 +350,7 @@ function UsageOverview({
       {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
-      {/* A column on a phone, up to three beside each other: a name stands under a name, and
-          no column is narrower than its longest word. */}
-      <UsageBarLegend
-        showEmpty
-        className="grid grid-cols-1 @sm:grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(3,auto)] [&>li]:min-w-min [&>li>span:last-child]:min-w-[8ch] [&>li>span:nth-child(2)]:min-w-min [&>li>span:nth-child(2)]:whitespace-normal"
-      />
+      <UsageBarLegend showEmpty columns />
     </UsageBar>
   );
   return (

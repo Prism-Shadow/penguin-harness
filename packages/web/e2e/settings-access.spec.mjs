@@ -8,6 +8,8 @@
  * - Given a member, the list has the one column that holds for them and nothing to choose.
  */
 import { test, expect, request } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionUser } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -47,6 +49,7 @@ test.afterAll(async () => {
 
 async function open(page, as = ADMIN_ID, password = ADMIN_PASSWORD) {
   await login(page.request, as, password);
+  await setAccountPrefs(page.request, { lang: "zh" });
   await page.goto(`${BASE}/settings/access`);
   await expect(page.locator("h1").first()).toBeVisible();
 }
@@ -83,6 +86,25 @@ test("a default is chosen by its column, and by the arrow keys", async ({ page }
   await ask.getByRole("button", { name: "改为完全访问" }).click();
   await expect(level(page, "完全访问")).toBeChecked();
   await expect.poll(async () => (await sandboxOf()).defaultPreset).toBe("full-access");
+});
+
+test("a link to a row under the permissions waits until that row is shown", async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "zh" });
+  const socket = await watchSocket(page);
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  socket.answerLate(
+    (call) => call.method === "GET" && call.path.startsWith("/api/admin/plugin-config"),
+    () => held,
+  );
+  await page.goto(`${BASE}/settings/access#browser-paired`);
+  const row = page.locator('[data-settings-anchor="browser-paired"]');
+  await expect(row).toBeAttached();
+  await expect(row).toBeHidden();
+  await expect(row).not.toHaveAttribute("data-highlight");
+  release();
+  await expect(row.getByRole("button", { name: "连接" })).toBeFocused();
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 test("the list on a phone shows the chosen default alone", async ({ page }) => {

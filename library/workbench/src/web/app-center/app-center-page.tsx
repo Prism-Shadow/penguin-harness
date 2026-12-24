@@ -131,13 +131,14 @@ import {
   toastApiError,
   useAgentAvatarSrc,
   useAuth,
-  useCoarsePointer,
   useImagesSettled,
   useLocale,
   usePageWorkspace,
   useProject,
   useRunningApps,
-  useSystemAppNotes,
+  joinedNote,
+  noteLabel,
+  useSystemAppNavNotes,
   useSystemApps,
   windowEntryState,
 } from "@prismshadow/penguin-web/internal";
@@ -319,7 +320,6 @@ export function AppCenterPage() {
   const workspace = usePageWorkspace();
   const pair = workspace && sessionAppPair(workspace.layout);
   const docked = workspace != null && panelHost(workspace.layout) !== null;
-  const coarse = useCoarsePointer();
   const gridRoot = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
@@ -388,14 +388,16 @@ export function AppCenterPage() {
   const [newFolderPicked, setNewFolderPicked] = useState<string[] | null>(null);
 
   const systemApps = useSystemApps();
-  /** What waits on each system app's page, by its key: its tile's dot (lib/system-app-notes.ts). */
-  const notes = useSystemAppNotes();
-  /** The sentence on an app's dot: a system app's trail; a workbench has none. */
-  const noteOf = (app: GridApp): string | null =>
-    app.shortcut.system === undefined ? null : (notes.get(app.shortcut.workbenchId) ?? null);
-  const notesOf = (folder: GridFolder): string | null => {
-    const waiting = folder.apps.flatMap((app) => noteOf(app) ?? []);
-    return waiting.length === 0 ? null : S.todo.joined(waiting);
+  /** What waits on each system app's page, by its key: its tile's words (lib/system-app-notes.ts). */
+  const notes = useSystemAppNavNotes();
+  /** What waits in a tile, a system app's or a folder's with one: the sentence, and in a word. */
+  const noteOf = (...apps: readonly GridApp[]) => {
+    const note = joinedNote(
+      apps.flatMap(({ shortcut }) =>
+        shortcut.system === undefined ? [] : (notes.get(shortcut.workbenchId) ?? []),
+      ),
+    );
+    return { note: note?.text ?? null, waiting: note && noteLabel(note) };
   };
   /**
    * The system apps' shortcuts, the same objects from one render to the next as the server's are:
@@ -508,37 +510,38 @@ export function AppCenterPage() {
     );
   };
 
-  const onDrop = (dragged: Dragged, drop: Drop) => {
+  /** Carries out a drop, and names the folder the dragged item went into, if it went into one. */
+  const onDrop = (dragged: Dragged, drop: Drop): string | null => {
     const item = grid === null ? null : findItem(grid, dragged.id);
-    if (grid === null || item === null) return;
+    if (grid === null || item === null) return null;
     const moved = S.appCenter.done.moved(nameOf(item));
     switch (drop.kind) {
       case "beside":
         commit(moveBeside(grid, item.id, drop.targetId, drop.side), moved, item);
-        return;
+        return null;
       case "into": {
         const target = findItem(grid, drop.targetId);
         const name = S.appCenter.newFolder;
-        if (target?.type === "folder")
-          commit(
-            moveIntoFolder(grid, item.id, target.id),
-            S.appCenter.done.movedInto(nameOf(item), target.name),
-            item,
-          );
-        else if (target?.type === "app")
-          commit(
-            makeFolder(grid, item.id, target.id, { id: newFolderId(grid), name }),
-            S.appCenter.done.grouped(name),
-            item,
-          );
-        return;
+        if (target?.type === "folder") {
+          const done = S.appCenter.done.movedInto(nameOf(item), target.name);
+          commit(moveIntoFolder(grid, item.id, target.id), done, item);
+          return target.id;
+        }
+        if (target?.type !== "app") return null;
+        const id = newFolderId(grid);
+        commit(
+          makeFolder(grid, item.id, target.id, { id, name }),
+          S.appCenter.done.grouped(name),
+          item,
+        );
+        return id;
       }
       case "end":
         commit(moveToEnd(grid, item.id), moved, item);
-        return;
+        return null;
       case "outOfFolder":
         commit(takeOutOfFolder(grid, item.id), moved, item, true);
-        return;
+        return null;
     }
   };
   const dragProps = useTileDrag(onDrop);
@@ -641,10 +644,19 @@ export function AppCenterPage() {
           },
           open: launch,
           isRunning: (app) => runningIds.has(app.id),
-          openFullScreen: (app) =>
-            openFullPage(navigate, app.shortcut.path, workspace?.address ?? appCenterPath(params), {
-              fromWindow: false,
-            }),
+          // The app runs in its window from the start, and leaving full screen leads there.
+          openFullScreen: (app) => {
+            const path = appWindowPath(app.id);
+            if (!workspace) {
+              openFullPage(navigate, app.shortcut.path, path, { fromWindow: false });
+              return;
+            }
+            launchApp({ key: app.id, projectId, shortcut: app.shortcut });
+            workspace.fullScreen(
+              { id: "app:" + app.id, kind: "window", title: titleOf(app.shortcut), path },
+              app.shortcut.path,
+            );
+          },
           showError: setErrorOf,
           viewInSettings: (app) =>
             void navigate(
@@ -740,7 +752,7 @@ export function AppCenterPage() {
       title={titleOf(app.shortcut)}
       owner={ownerOf(app)}
       running={runningIds.has(app.id)}
-      note={noteOf(app)}
+      {...noteOf(app)}
       onOpen={openTile}
       {...place}
     />
@@ -809,7 +821,9 @@ export function AppCenterPage() {
     if (app !== undefined)
       return {
         label: titleOf(app.shortcut),
-        rows: <AppMenu app={app} actions={actions} arrangeable={li?.draggable === true} />,
+        rows: (
+          <AppMenu app={app} actions={actions} arrangeable={li?.dataset.arranged !== undefined} />
+        ),
       };
     if (folder !== undefined)
       return { label: folder.name, rows: <FolderMenu folder={folder} actions={actions} /> };
@@ -1037,7 +1051,7 @@ export function AppCenterPage() {
                           folder={item}
                           ownerOf={ownerOf}
                           running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                          note={notesOf(item)}
+                          {...noteOf(...item.apps)}
                           expanded={openFolderId === item.id && !searching}
                           onExpandedChange={expandFolder}
                           panel={
@@ -1063,13 +1077,6 @@ export function AppCenterPage() {
                       )
                     }
                   >
-                    {/* The gestures a card does not show, once there is something to arrange: a
-                        drag and a right-click with a mouse, a long press with a finger. */}
-                    {grid.length > 1 && (
-                      <p className="pt-3 text-center text-sm text-muted-foreground text-pretty">
-                        {coarse ? S.appCenter.arrangeHintTouch : S.appCenter.arrangeHint}
-                      </p>
-                    )}
                     {!hasWorkbench &&
                       error === null &&
                       emptyState(S.appCenter.workbenchesEmptyTitle)}

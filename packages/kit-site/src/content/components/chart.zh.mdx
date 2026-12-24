@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:269f2c36828d */}
+{/* en: sha256:4d441db624ba */}
 
 <ComponentPreview
   name="chart-demo"
@@ -521,6 +521,20 @@ const chartConfig = {
 ```
 
 这样图例名称会显示 `This machine` 和 `build-box-02`。
+
+### 放在绘图区外 \{#outside-the-plot\}
+
+`ChartKey` 是单独成列表的图例。图表不是用 Recharts 画的，或图例可能换行时用它：需要多少空间就占多少，不挤占绘图区。
+
+<ComponentPreview name="chart-key" />
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `items` | `{ key, label, color, shape? }[]` | - | 图例条目。`shape: "dash"` 表示虚线。 |
+| `activeKey` | `string \| null` | - | 高亮的条目，其余条目变淡。 |
+| `onItemEnter`、`onItemLeave` | `(key: string) => void` | - | 悬停和聚焦时调用。 |
+
+`ChartSwatch` 只是条目前的标记，用在自己写的工具提示行里。
 
 ## 迷你图 \{#sparklines\}
 

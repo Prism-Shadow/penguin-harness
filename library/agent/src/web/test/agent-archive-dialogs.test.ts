@@ -49,7 +49,11 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { pressCardMenu } from "@prismshadow/penguin-web/test-helpers/agent-card";
+import {
+  openMenuItem,
+  pressAll,
+  pressCardMenu,
+} from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const IMPORT = `/api/projects/${PROJECT_ID}/agents/import`;
 const PLUGINS = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/plugins`;
@@ -76,7 +80,8 @@ async function openList(options: Parameters<typeof agentServer>[1] = {}) {
 }
 
 async function openImport() {
-  await click(button(en.agent.importAgent));
+  await pressAll(button(en.agent.newAgent));
+  await pressAll(openMenuItem(en.agent.ways.import)!);
   await waitFor(() => dialogs().length === 1);
 }
 
@@ -255,7 +260,7 @@ describe("the Agent export and import dialogs", () => {
     expect(server.skillsOn(null, AGENT_ID)).toContain("agent-porting");
 
     await run(() => router.navigate("/list"));
-    await waitFor(() => hasButton(en.agent.importAgent));
+    await waitFor(() => hasButton(en.agent.newAgent));
     await openMigration();
     await click(buttonIn(topDialog(), en.skills.importOpenChat));
     await waitFor(() => whereIs(router) === "/chat/new");

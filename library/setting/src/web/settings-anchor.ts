@@ -187,7 +187,8 @@ export function useSettingsAnchor(anchor: string, key: string) {
       const target = scroller.querySelector<HTMLElement>(
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
       );
-      if (target === null) return false;
+      // In a part that is in the page and not shown yet, it would be placed and lit unseen.
+      if (target === null || target.closest("[data-arriving]") !== null) return false;
       openFold(target);
       place(target, scroller);
       release = holdInView(target, scroller);
@@ -208,7 +209,11 @@ export function useSettingsAnchor(anchor: string, key: string) {
     const observer = new MutationObserver(() => {
       if (land()) observer.disconnect();
     });
-    observer.observe(scroller, { childList: true, subtree: true });
+    observer.observe(scroller, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-arriving"],
+    });
     const giveUp = window.setTimeout(() => observer.disconnect(), WAIT_MS);
     return () => {
       release?.();
