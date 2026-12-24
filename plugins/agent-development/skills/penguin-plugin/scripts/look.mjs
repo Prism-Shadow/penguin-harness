@@ -83,6 +83,22 @@ function profileFolder() {
   throw new Error("no folder to write a browser profile in");
 }
 
+/** Removes the profile, and the folder beside it in which the browser keeps its socket. */
+function removeProfile(tmp, profile) {
+  let socket = "";
+  try {
+    socket = path.dirname(fs.readlinkSync(path.join(profile, "SingletonSocket")));
+  } catch {
+    // It never came as far as a socket.
+  }
+  const own =
+    /^\.?(com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.Edge\w*)\.\w+$/.test(
+      path.basename(socket),
+    ) && path.resolve(path.dirname(socket)) === path.resolve(tmp);
+  for (const dir of own ? [socket, profile] : [profile])
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}
+
 /** The browser, spoken to over file descriptors 3 and 4. */
 function openBrowser(file, options = []) {
   const [tmp, profile] = profileFolder();
@@ -162,14 +178,14 @@ function openBrowser(file, options = []) {
     await Promise.race([send("Browser.close").catch(() => {}), limit(3000)]);
     if (!gone) child.kill("SIGKILL");
     await wait(100);
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    removeProfile(tmp, profile);
   };
   // Stopped from outside, it leaves neither the browser nor its profile behind.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.once(signal, () => {
       child.kill("SIGKILL");
       child.once("exit", () => {
-        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+        removeProfile(tmp, profile);
         process.exit(2);
       });
     });

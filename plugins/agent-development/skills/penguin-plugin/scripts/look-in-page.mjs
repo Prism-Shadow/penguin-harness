@@ -102,6 +102,11 @@ export function inPage() {
     Math.min(innerWidth, l.r),
     Math.min(innerHeight, l.b),
   ];
+  /** Words drawn inside a small icon that is hidden from readers, such as a calendar's day. */
+  const inIcon = (el) => {
+    const svg = el.closest('svg[aria-hidden="true"]');
+    return svg && Math.max(svg.clientWidth, svg.clientHeight) <= 32;
+  };
   const lines = function* () {
     const walk = document.createTreeWalker(top(), NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
@@ -112,7 +117,7 @@ export function inPage() {
         /^(script|style|noscript|option)$/i.test(el.tagName)
       )
         continue;
-      if (!shown(el) || forReaders(el)) continue;
+      if (!shown(el) || forReaders(el) || inIcon(el)) continue;
       const range = document.createRange();
       range.selectNodeContents(walk.currentNode);
       for (const box of range.getClientRects())
