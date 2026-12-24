@@ -1,25 +1,14 @@
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@prismshadow/penguin-kit"
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@prismshadow/penguin-kit"
 
 export function ResizableVertical() {
   return (
-    <ResizablePanelGroup
-      orientation="vertical"
-      className="min-h-[200px] max-w-sm rounded-lg border"
-    >
-      <ResizablePanel defaultSize="25%">
-        <div className="flex h-full items-center justify-center p-6">
-          <span className="font-semibold">Header</span>
-        </div>
+    <ResizablePanelGroup orientation="vertical">
+      <ResizablePanel defaultSize="25%" className="flex items-center justify-center text-sm">
+        Header
       </ResizablePanel>
       <ResizableHandle />
-      <ResizablePanel defaultSize="75%">
-        <div className="flex h-full items-center justify-center p-6">
-          <span className="font-semibold">Content</span>
-        </div>
+      <ResizablePanel defaultSize="75%" className="flex items-center justify-center text-sm">
+        Content
       </ResizablePanel>
     </ResizablePanelGroup>
   )

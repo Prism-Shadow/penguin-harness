@@ -51,6 +51,8 @@ export interface UiRuntimeKit {
   imports: Record<string, string>;
   /** The file that has a name of the kit by itself, so that a page loads only what it uses. */
   parts: Record<string, string>;
+  /** The files each of those brings along, so that a page can name all it loads at once. */
+  needs: Record<string, string[]>;
   /** The file whose `createLucideIcon` makes an icon of a drawing. */
   icons: string;
   stylesheet: string;
@@ -107,11 +109,15 @@ function parseManifest(text: string): UiRuntimeManifest {
       !file(kit.icons) ||
       typeof kit.parts !== "object" ||
       !Object.values(kit.parts).every(file) ||
+      typeof kit.needs !== "object" ||
+      !Object.values(kit.needs).flat().every(file) ||
       typeof kit.hash !== "string" ||
       typeof kit.imports !== "object" ||
       !Object.values(kit.imports).every(file))
   ) {
-    throw new Error("its kit is not { imports, parts, icons, stylesheet, types, classes, hash }");
+    throw new Error(
+      "its kit is not { imports, parts, needs, icons, stylesheet, types, classes, hash }",
+    );
   }
   return raw as UiRuntimeManifest;
 }

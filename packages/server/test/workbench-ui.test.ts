@@ -282,7 +282,7 @@ import { PlusIcon as Add } from "lucide-react";
 
 const props: CardProps = { title: "Orders" };
 createRoot(document.getElementById("root")!).render(
-  <Card {...props} className="flex max-w-3xl md:w-64 text-quiet"><Add size={16} /></Card>,
+  <Card {...props} className="flex max-w-3xl w-1/2 sm:w-full md:w-64 2xl:w-96 text-quiet"><Add size={16} /></Card>,
 );
 `;
 
@@ -326,6 +326,18 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     });
   });
 
+  it("names every module it will load, after the map and each once", async () => {
+    const { text } = await get("ui/index.html");
+    const named = [...text.matchAll(/<link rel="modulepreload" href="..\/sdk\/ui\/([^"]+)">/g)];
+    expect(named.map((link) => link[1]).sort()).toEqual([
+      "kit-chunks/chunk-ABCD1234.js",
+      "kit-parts/core.js",
+      "kit-parts/make-icon.js",
+      "page-root.js",
+    ]);
+    expect(text.indexOf("importmap")).toBeLessThan(text.indexOf("modulepreload"));
+  });
+
   it("loads the parts and the icons it names, and no more", async () => {
     const app = (await get("ui/app.js")).text;
     expect(app).toContain('import { Card } from "penguin-runtime/kit-parts/core.js"');
@@ -339,13 +351,17 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     ]);
   });
 
-  it("serves the classes the kit's sheet lacks, and not those it has", async () => {
+  it("serves the page's classes and the kit's in one order, a variant after what it changes", async () => {
     const { status, text } = await get("ui/__page__.css");
     expect(status).toBe(200);
     expect(text).toContain(".max-w-3xl");
     expect(text).toContain(".md\\:w-64");
     expect(text).toContain("var(--quiet)");
-    expect(text).not.toContain(".flex");
+    const order = [".flex", ".w-1\\/2", ".sm\\:w-full", ".md\\:w-64", ".\\32 xl\\:w-96"].map(
+      (name) => text.indexOf(name),
+    );
+    expect(order).not.toContain(-1);
+    expect(order.slice(1)).toEqual(order.slice(1).toSorted((a, b) => a - b));
   });
 
   it("serves the kit's files, and none of the compiler's", async () => {

@@ -1,32 +1,32 @@
 import * as React from "react"
 import { BotIcon, FileCodeIcon, FolderIcon, TerminalIcon } from "lucide-react"
 // PenguinHarness's own sidebar draws Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
-import { HourglassIcon, LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
+import { HourglassIcon, LoaderCircleIcon, PlusIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 
 import {
   Bubble,
+  BubbleContent,
+  Button,
   ChatHeader,
   ChatHeaderContent,
   ChatHeaderDescription,
   ChatHeaderTitle,
-  BubbleContent,
-  Button,
   CodeBlock,
   CodeBlockContent,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-  Marker,
-  MarkerContent,
-  MarkerIcon,
-  Message,
   Diff,
   DiffContent,
   DiffHeader,
   DiffStat,
   DiffTitle,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
   Markdown,
+  Marker,
+  MarkerContent,
+  MarkerIcon,
+  Message,
   MessageContent,
   MessageScroller,
   MessageScrollerButton,
@@ -40,6 +40,9 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
+  PromptInputDetails,
+  PromptInputDetailsHint,
+  PromptInputExpand,
   PromptInputFooter,
   PromptInputSelect,
   PromptInputSelectContent,
@@ -49,9 +52,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  PromptInputDetails,
-  PromptInputDetailsHint,
-  PromptInputExpand,
+  SearchInput,
   Separator,
   Sidebar,
   SidebarContent,
@@ -118,6 +119,7 @@ const copy = {
   en: {
     newSession: "New chat",
     search: "Search chats",
+    none: (query: string) => `No chats match “${query}”`,
     today: "Today",
     yesterday: "Yesterday",
     earlier: "Earlier",
@@ -147,6 +149,7 @@ const copy = {
   zh: {
     newSession: "新建对话",
     search: "搜索对话",
+    none: (query: string) => `没有对话匹配「${query}」`,
     today: "今天",
     yesterday: "昨天",
     earlier: "更早",
@@ -193,7 +196,7 @@ const after = `test("uploads a file", async ({ page }) => {
 function withCode(text: string) {
   return text.split("`").map((part, i) =>
     i % 2 ? (
-      <code key={i} className="font-mono text-[0.92em]">
+      <code key={i} className="font-mono">
         {part}
       </code>
     ) : (
@@ -204,7 +207,7 @@ function withCode(text: string) {
 
 /**
  * A tool row's verb and what it acted on: "Ran `cmd`" is the title "Ran" and a code TraceTarget, so
- * the row stays on one line and the command is what gives way (ruling DE). Other copy stays the title.
+ * the row stays on one line and the command is what gives way. Other copy stays the title.
  */
 function ToolTitle({ text }: { text: string }) {
   const m = /^([^`]*?)\s*`([^`]+)`$/.exec(text)
@@ -247,7 +250,7 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
         <SidebarMenu>
           {items.map((s) => (
             <SidebarMenuItem key={s.title}>
-              <SidebarMenuButton isActive={s.active} className="h-auto items-start py-2">
+              <SidebarMenuButton isActive={Boolean(s.active)} className="h-auto items-start py-2">
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate">{s.title}</span>
                   <span className="text-muted-foreground truncate text-xs">{s.meta}</span>
@@ -331,8 +334,7 @@ type Turn = { id: number; role: "user" | "assistant"; text: string }
 
 /**
  * What the person sends is appended and a scripted reply streams in under it: the new turn enters
- * on the spatial spring and the scroller keeps the end in view as the reply grows (DESIGN.md
- * §Motion).
+ * and the scroller keeps the end in view as the reply grows.
  */
 function useScriptedTurns(reply: string) {
   const [turns, setTurns] = React.useState<Turn[]>([])
@@ -359,12 +361,21 @@ function useScriptedTurns(reply: string) {
 export default function ChatBlock() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   const { turns, send } = useScriptedTurns(t.streamed)
+  const [query, setQuery] = React.useState("")
+  const search = query.trim()
+  const groups = [
+    { label: t.today, items: t.todayItems },
+    { label: t.yesterday, items: t.yesterdayItems },
+    { label: t.earlier, items: t.earlierItems },
+  ]
+    .map((g) => ({ ...g, items: g.items.filter((s) => s.title.toLowerCase().includes(search.toLowerCase())) }))
+    .filter((g) => g.items.length > 0)
   return (
     <SidebarProvider className="h-svh min-h-0">
       <Sidebar variant="inset">
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 py-1">
-            <img src="/penguin-logo.svg" alt="" className="size-5 rounded-[5px]" />
+            <img src="/penguin-logo.svg" alt="" className="size-5" />
             <span lang="en" className="font-heading text-sm font-semibold">
               PenguinHarness
             </span>
@@ -373,23 +384,25 @@ export default function ChatBlock() {
             <NavIcon icon={PlusIcon} />
             {t.newSession}
           </Button>
-          <InputGroup>
-            <InputGroupAddon>
-              <NavIcon icon={SearchIcon} />
-            </InputGroupAddon>
-            <InputGroupInput placeholder={t.search} aria-label={t.search} />
-          </InputGroup>
+          <SearchInput value={query} onValueChange={setQuery} placeholder={t.search} aria-label={t.search} />
         </SidebarHeader>
         <SidebarContent>
-          <SessionList label={t.today} items={t.todayItems} running={t.running} waiting={t.waiting} />
-          <SessionList label={t.yesterday} items={t.yesterdayItems} running={t.running} waiting={t.waiting} />
-          <SessionList label={t.earlier} items={t.earlierItems} running={t.running} waiting={t.waiting} />
+          {groups.map((g) => (
+            <SessionList key={g.label} label={g.label} items={g.items} running={t.running} waiting={t.waiting} />
+          ))}
+          {groups.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{t.none(search)}</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
+          ) : null}
         </SidebarContent>
       </Sidebar>
       <SidebarInset className="min-h-0">
         <ChatHeader>
           <SidebarTrigger className="-ms-1">
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
           <ChatHeaderContent>
@@ -399,7 +412,7 @@ export default function ChatBlock() {
         </ChatHeader>
         <MessageScrollerProvider>
           <MessageScroller className="min-h-0 flex-1">
-            <MessageScrollerViewport className="[scrollbar-gutter:stable_both-edges]!">
+            <MessageScrollerViewport className="[scrollbar-gutter:stable_both-edges]">
               <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6">
                 <MessageScrollerItem>
                   <Message align="end">

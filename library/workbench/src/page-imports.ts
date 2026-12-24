@@ -29,12 +29,13 @@ export function partSpecifiers(kit: { parts: Record<string, string>; icons: stri
 }
 
 export function pageImports(ts: TypeScript, runtime: UiRuntime) {
-  const { parts, icons: makeIcon } = runtime.manifest.kit!;
+  const { imports, parts, icons: makeIcon } = runtime.manifest.kit!;
   const { names, drawings } = JSON.parse(runtime.classSource("icons.json")) as {
     names: Record<string, string>;
     drawings: Record<string, unknown>;
   };
   const used = new Set<string>();
+  const files = new Set<string>();
   const f = ts.factory;
 
   const nameOf = (one: ImportSpecifier) => (one.propertyName ?? one.name).text;
@@ -43,17 +44,24 @@ export function pageImports(ts: TypeScript, runtime: UiRuntime) {
     const from = (node.moduleSpecifier as Expression & { text?: string }).text;
     const clause = node.importClause;
     const named = clause?.namedBindings;
-    if ((from !== KIT && from !== LUCIDE) || clause?.name !== undefined) return node;
-    if (named === undefined || !ts.isNamedImports(named)) return node;
+    const whole = () => {
+      if (from !== undefined && Object.hasOwn(imports, from)) files.add(imports[from]!);
+      return node;
+    };
+    if ((from !== KIT && from !== LUCIDE) || clause?.name !== undefined) return whole();
+    if (named === undefined || !ts.isNamedImports(named)) return whole();
     const byFile = new Map<string, ImportSpecifier[]>();
     for (const one of named.elements) {
       const name = nameOf(one);
       let file = from;
-      if (from === KIT && Object.hasOwn(parts, name)) file = RUNTIME + parts[name];
-      if (from === LUCIDE && Object.hasOwn(names, name)) {
+      if (from === KIT && Object.hasOwn(parts, name)) {
+        file = RUNTIME + parts[name];
+        files.add(parts[name]!);
+      } else if (from === LUCIDE && Object.hasOwn(names, name)) {
         file = icons;
         used.add(name);
-      }
+        files.add(makeIcon);
+      } else files.add(imports[from]!);
       byFile.set(file, [...(byFile.get(file) ?? []), one]);
     }
     return [...byFile].map(([file, names]) =>
@@ -78,6 +86,8 @@ export function pageImports(ts: TypeScript, runtime: UiRuntime) {
         );
         return f.updateSourceFile(source, statements);
       },
+    /** The runtime's files the emitted pages import, once every page is emitted. */
+    files: () => [...files].sort(),
     /** The text of {@link PAGE_ICONS_FILE}, once every page is emitted. */
     icons: () =>
       [

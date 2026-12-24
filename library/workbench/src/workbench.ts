@@ -243,6 +243,8 @@ export interface WorkbenchUiRuntime {
   stylesheets: string[];
   /** The sheet of the pages' own classes, by its path under `ui/`; null when they have none. */
   classes: string | null;
+  /** The runtime's modules the pages load, named so the browser needn't find them one by one. */
+  preload: string[];
 }
 
 /** A file of this server's page runtime, with a strong validator of its bytes. */
