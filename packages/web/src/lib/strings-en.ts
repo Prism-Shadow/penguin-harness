@@ -108,8 +108,6 @@ export const en: Strings = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last chat",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
@@ -123,7 +121,7 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -526,9 +524,17 @@ export const en: Strings = {
       terminal: "the terminal",
       editor: "the editor",
     },
+    /** What keeps some keys for itself, for `kept`. */
+    keptNames: {
+      copy: "Copy",
+      cut: "Cut",
+      paste: "Paste",
+      selectAll: "Select all",
+      quit: "Quit",
+    },
     unbound: "Not set",
     /** The recorder button's tooltip. */
-    rebind: "Change shortcut",
+    rebind: "Click to change",
     record: "Press keys…",
     recordHint: "Esc cancels · Backspace clears",
     needsModifier:
@@ -541,12 +547,15 @@ export const en: Strings = {
     conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
       `Taken by "${other}" in ${surface}`,
+    groupConflict: (n: number): string => `${n}, some keys are taken twice`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
       "The browser also uses this combination; in a browser tab it takes over that browser function",
     browserCommonLegend:
       "The browser uses the marked combinations too: pressed in a browser tab, they run the command listed here.",
+    systemReserved: "The system keeps this combination for itself; no app receives it",
+    kept: (name: string): string => `Kept for ${name}, so no command can use these keys`,
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
   },
@@ -623,12 +632,14 @@ export const en: Strings = {
             : `A new one starts in ${folder}, beside your last conversation.`,
         noConversation: "A terminal opens beside a conversation. Start one first.",
         open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
       },
       "builtin-browser": {
         title: "No open browser pages",
         beside: () => "A new one opens beside your last conversation.",
         noConversation: "A browser page opens beside a conversation. Start one first.",
         open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
       },
     },
     emptySessions: "No matching Sessions.",
@@ -651,9 +662,11 @@ export const en: Strings = {
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
+    moveAllToRight: "Move whole panel to the right",
+    moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
-    rightDockKept: "open here, hidden while the window is narrow",
+    rightDockKept: "Open in this chat, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -810,7 +823,7 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset":
-        "Theme, accent and fonts go back to the default. Your own themes are kept.",
+        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
@@ -939,8 +952,9 @@ export const en: Strings = {
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "Saved per account and per platform. Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
+    shortcutsInfo: "Saved per account and per platform.",
+    shortcutsBrowserInfo:
+      "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
@@ -1168,6 +1182,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it on another browser and in the desktop app.",
@@ -1179,7 +1200,7 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      transparency: "Transparency",
+      transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
       position: "Alignment",
@@ -7445,7 +7466,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
       temporary: "Temporary",
-      temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
       agentMissing: "Agent deleted; its desk cannot be opened",

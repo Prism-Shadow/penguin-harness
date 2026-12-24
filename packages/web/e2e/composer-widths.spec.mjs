@@ -8,6 +8,7 @@
  *   is whole, or shortened with an ellipsis after some eight letters, or left to its mark. The
  *   gauge's figure is whole at every width, and so is a model's name of ordinary length wherever
  *   the column is at least 320 px.
+ * - As the gauge goes from 0% to 24%, the model beside it stays where it is.
  * - The hint in the empty box is whole, in one of its lengths, never cut in a word.
  * - A name the row shortened or left out is read whole on hover, and a machine out of reach says
  *   so in words at every width.
@@ -102,6 +103,8 @@ async function conversation(page, lang, { displayName } = {}) {
   await page.goto("/chat/new");
   await page.locator(`button[data-session-id="${sessionId}"]:visible`).click();
   await expect(page.locator(ROW)).toContainText(MACHINE);
+  // The model comes a moment after the machine.
+  await expect(page.locator(`${ROW} [data-slot="model-selector-logo"]`)).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   return {
     loseMachine() {
@@ -174,9 +177,11 @@ const look = (page, gauges) =>
     };
 
     const label = [...row.lastElementChild.querySelectorAll("*")].find(
-      (el) => /^\d+%$|^—$/.test(el.textContent.trim()) && el.children.length === 0,
+      (el) => /^\d+%$|^–$/.test(el.textContent.trim()) && el.children.length === 0,
     );
     const before = label?.textContent;
+    const beside = row.lastElementChild.previousElementSibling;
+    let stood;
     for (const figure of gauges) {
       // The words alone decide the row's width, so the figure is set as it would be drawn.
       label.firstChild.data = figure;
@@ -185,6 +190,11 @@ const look = (page, gauges) =>
       check(figure);
       if (!shown(label) || label.scrollWidth > label.clientWidth + 1)
         faults.push(`${figure}: the figure is cut`);
+      // Up to 99% the figure has its room from the start.
+      const at = [beside.getBoundingClientRect().left, wide(label.firstChild, 0, 1).left];
+      stood ??= at;
+      if (figure.length <= 3 && at.some((left, i) => Math.abs(left - stood[i]) > 0.5))
+        faults.push(`${figure}: "${said(beside)}" or the figure moves as it grows`);
     }
     if (label) label.firstChild.data = before;
 
@@ -219,7 +229,7 @@ const look = (page, gauges) =>
     };
   }, gauges);
 
-const FIGURES = ["9%", "19%", "100%"];
+const FIGURES = ["–", "0%", "9%", "24%", "100%"];
 
 function judge(seen, name, narrowest) {
   const wrong = seen
@@ -358,7 +368,8 @@ test("the row gives way in the frame that first narrows it, when the panel opens
             window.widths.push(width);
             const items = entries.filter((e) => e.target !== row && e.boundingClientRect.width > 1);
             const over = Math.max(...items.map((e) => e.boundingClientRect.right)) - right;
-            if (over > 0.5) window.cut.push([width, over]);
+            // A row without a word in it would be cut nowhere.
+            if (items.length === 0 || over > 0.5) window.cut.push([width, over]);
             ready();
           });
           for (const el of [row, ...row.children]) painted.observe(el);
@@ -380,15 +391,21 @@ test("the row gives way in the frame that first narrows it, when the panel opens
 
   // How much has room at first is a matter of the system's font.
   const before = await gone();
+  const toggle = page.getByTestId("dock-toggle-right").filter({ visible: true });
   await watch();
-  await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
+  await toggle.click();
   expect(await seen()).toEqual([]);
 
+  // Without the panel, or the row has given way already and the window takes nothing more from it.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await page.reload();
   await page.setViewportSize({ width: 1600, height: 800 });
   await expect(page.locator(ROW)).toContainText(MACHINE);
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(await gone(), "the row has its room again").toBe(before);
   await watch();
-  await page.setViewportSize({ width: 860, height: 800 });
+  await page.setViewportSize({ width: 700, height: 800 });
   expect(await seen()).toEqual([]);
   expect(await gone(), "more gave way").toBeGreaterThan(before);
 });

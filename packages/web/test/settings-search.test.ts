@@ -58,6 +58,15 @@ describe("settings search", () => {
     expect(first?.where).toBe(zh.settingsPage.categories.network.title);
   });
 
+  it("finds the sidebar's transparency only where its row is, and never as the picture's", () => {
+    const ids = (context: SearchContext) =>
+      searchSettings("sidebar transparency", context).map((r) => r.row.id);
+    expect(ids(admin)).not.toContain("sidebar-transparency");
+    expect(ids({ ...admin, sidebarMaterial: true })[0]).toBe("sidebar-transparency");
+    expect(en.settings.background.transparency).not.toBe(en.settings.sidebarClarity.title);
+    expect(zh.settings.background.transparency).not.toBe(zh.settings.sidebarClarity.title);
+  });
+
   it("finds a row by the pinyin initials of its Chinese name", () => {
     expect(pinyinInitials("公司模式")).toBe("gsms");
     expect(searchSettings("gsms", admin).map((r) => r.row.id)).toContain("company-mode");

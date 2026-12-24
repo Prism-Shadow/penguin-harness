@@ -52,7 +52,7 @@ async function fixture(page) {
   });
   for (const address of [path, detail])
     socket.answer("GET", address, { status: 200, body: { workbenches: [workbench] } });
-  socket.answer("GET", `/api/projects/${project}/app-center`, {
+  socket.answer("GET", new RegExp(`^/api/projects/${project}/app-center(\\?opening)?$`), {
     status: 200,
     body: {
       layout: null,

@@ -1,31 +1,24 @@
 /**
- * The app's sidebar, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering), one column open
- * and folded (fold-row.tsx):
+ * The app's sidebar, the kit's sidebar block (sidebar-07 in shadcn/ui's numbering), one column of
+ * rows (fold-row.tsx) that stays mounted while it is hidden:
  *
  *   SidebarHeader   the switcher, one row naming the current Project (company mode: the
  *                   organization), its menu ending with the work mode
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
- *                   (Agents, the App Center, and whatever a module contributes), Search — whose
- *                   current row is one light fill sliding between them (`indicator`)
- *   SidebarContent  the Session list, and folded the way back to the last conversation in its
- *                   place (rail.tsx); or company mode's lists, whose rows stay as their icons
+ *                   (Agents, the App Center, and whatever a module contributes), and in the
+ *                   phone's sheet Search — whose current row is one light fill sliding between them
+ *                   (`indicator`)
+ *   SidebarContent  the Session list, or company mode's lists
  *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu, then help,
- *                   the archived chats and Settings; folded, these three stand above the picture
+ *                   the archived chats and Settings
  *
- * The header, the nav and the account's row are in both states, and their icons never move: what
- * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
+ * The header, the nav and the account's row never scroll, and no entry in them
  * can be starred, dragged or folded away (PRFC-0033). Company mode has no New chat or Search — a
  * channel is made rarely, from the channel list's own header. The scroll area is one find-in-page
  * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
  * phone, the kit's sheet) does.
  */
-import {
-  cloneElement,
-  useLayoutEffect,
-  type ComponentProps,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { cloneElement, useLayoutEffect, type ReactNode, type RefObject } from "react";
 import {
   ContextMenuTrigger,
   DropdownMenuGroup,
@@ -57,8 +50,7 @@ import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/ses
 import { opensInOwnWindow } from "../../lib/account-menu";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
-import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
-import { SidebarRail } from "./rail";
+import { SIDEBAR_ROW, RowFill } from "./fold-row";
 
 /** The New chat page. */
 const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
@@ -102,16 +94,6 @@ function ModeFrame({
     <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
       {children}
     </div>
-  );
-}
-
-/**
- * The lists' scroll area. It keeps its place and its state folded: gone, or, where the lists fold
- * in place (`rows`), showing their rows' icons.
- */
-function Lists({ rows, ...props }: ComponentProps<typeof SidebarContent> & { rows: boolean }) {
-  return (
-    <SidebarContent {...(rows ? { "data-fold-rows": "" } : { "data-only": "open" })} {...props} />
   );
 }
 
@@ -209,7 +191,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               },
             )}
           {navEntries.map(renderNavEntry)}
+          {/* From `md` up the search is a button on the window's top row (window-chrome.tsx). */}
           {!inCompany &&
+            onNavigate !== undefined &&
             controlRow(
               "search",
               SearchIcon,
@@ -218,7 +202,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               () => {
                 // Opens the search palette on All; a second click leaves it open (never a toggle).
                 openPalette();
-                onNavigate?.();
+                onNavigate();
               },
               { opensWindow: true },
             )}
@@ -261,15 +245,9 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
 
   const headerSections = sectionsIn(sections, modeKey, "header");
   const bodySections = sectionsIn(sections, modeKey, "body");
-  const foldsInPlace = bodySections.some(({ section }) => section.foldsInPlace === true);
-  const lists = bodySections.map(({ id, section }) => {
-    const list = <section.Full key={id} {...(onNavigate ? { onNavigate } : {})} />;
-    return foldsInPlace && section.foldsInPlace !== true ? (
-      <OpenOnly key={id}>{list}</OpenOnly>
-    ) : (
-      list
-    );
-  });
+  const lists = bodySections.map(({ id, section }) => (
+    <section.Full key={id} {...(onNavigate ? { onNavigate } : {})} />
+  ));
   const frame = (
     <ModeFrame rootRef={rootRef} modeKey={modeKey}>
       {headerSections.length > 0 && (
@@ -285,8 +263,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       )}
       {fixedNav}
       <div className="relative mt-1.5 flex min-h-0 flex-1 flex-col">
-        <Lists
-          rows={foldsInPlace}
+        <SidebarContent
           data-find-region="sessions"
           className="main-lists relative overflow-x-clip px-2 pb-2"
         >
@@ -297,8 +274,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               {lists}
             </MainSidebarFragments.Provider>
           )}
-        </Lists>
-        {!foldsInPlace && <SidebarRail />}
+        </SidebarContent>
       </div>
       <SidebarAccountFooter {...footer} />
       {dialogs}

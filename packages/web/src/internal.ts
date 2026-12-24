@@ -74,14 +74,8 @@ export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
-export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
-export {
-  OpenOnly,
-  SIDEBAR_ROW,
-  RowFill,
-  RowIcon,
-  useSidebarFolded,
-} from "./web-app/sidebar/fold-row";
+export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
+export { SIDEBAR_ROW, RowFill, RowIcon } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -488,6 +482,7 @@ export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
+export * from "./state/sidebar-clarity";
 export * from "./state/theme-entries";
 export * from "./lib/own-theme";
 export { anchorSave } from "./lib/downloads/download-sinks";

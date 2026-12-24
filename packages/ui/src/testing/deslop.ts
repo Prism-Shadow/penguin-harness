@@ -1191,12 +1191,15 @@ const declarations = (analysis: FileAnalysis) =>
 const VEIL_TRANSITION = { property: "--_stream-veil", selector: /\.ui-stream\b/ } as const;
 
 /**
- * Rule 1's other custom property: `--fold`, how far the app window's sidebar is open. The card,
- * the sidebar and the page's columns are all placed from it, so one transition drives the whole
- * fold and turning back continues from where it is. Only in a layout-motion home; `visibility`
- * passes beside it, as it does beside `opacity`, for the parts that are gone at one end.
+ * Rule 1's other custom properties: `--fold`, how far the app window's sidebar is open, and
+ * `--switches-share`, how much of the panels' switches' room the bar keeps. The card, the sidebar,
+ * the page's columns and the bar's figures are placed from them, so one transition drives the whole
+ * fold and turning back continues from where it is. Only in a layout-motion home. `visibility`
+ * passes beside one, as it does beside `opacity`, for the parts that are gone at one end, and
+ * `clip-path` for a panel's header, which is cut before the switches while the panel slides.
  */
-const FOLD_PROPERTY = "--fold";
+const FOLD_PROPERTIES = ["--fold", "--switches-share"];
+const BESIDE_FOLD = ["visibility", "clip-path"];
 
 /** Rule 1: `transition` / `transition-property` naming `all` (or nothing) or a property off the set. */
 const cssTransitionCheck: Check = (analysis, policy) =>
@@ -1217,13 +1220,13 @@ const cssTransitionCheck: Check = (analysis, policy) =>
     const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
     const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
     const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
-    const folds = layout && properties.includes(FOLD_PROPERTY);
+    const folds = layout && properties.some((property) => FOLD_PROPERTIES.includes(property));
     const refused = refusedTransitionProperties(
       properties.filter(
         (property) =>
           !(sharedBounds && property === "clip-path") &&
           !(sharedArtwork && property === "transform") &&
-          !(folds && (property === FOLD_PROPERTY || property === "visibility")),
+          !(folds && [...FOLD_PROPERTIES, ...BESIDE_FOLD].includes(property)),
       ),
       inPolicy(analysis.file, policy.transformMotion),
       layout,

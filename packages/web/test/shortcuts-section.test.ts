@@ -76,9 +76,10 @@ describe("ShortcutsSection", () => {
     setPlatformForTests("mac");
     configureKeybindingsStoreForTests({});
     const mac = render();
-    expect(mac).toContain("⇧⌘P");
-    expect(mac).toContain("⌃⌥`");
-    expect(mac).toContain("⌘S");
+    // A square for each, and one shortcut to a screen reader.
+    for (const sign of ["⇧", "⌥", "⌘", "P", "S"]) expect(mac).toMatch(key(sign));
+    expect(mac).toContain('role="img" aria-label="⇧⌘P"');
+    expect(mac).not.toMatch(key("⇧⌘P"));
     expect(mac).not.toContain("Ctrl");
   });
 
@@ -196,7 +197,8 @@ describe("ShortcutsSection", () => {
 
   it("keeps the place of the browser's mark after every name that has none", () => {
     const html = render();
-    const marks = count(html, 'role="img"');
+    // The keys of a row are a picture to a screen reader too.
+    const marks = count(html, 'role="img"') - count(html, 'data-slot="kbd-group"');
     expect(marks).toBeGreaterThan(0);
     expect(marks + count(html, "inline-block size-3.5")).toBe(SHORTCUT_COMMANDS.length);
   });
@@ -216,5 +218,31 @@ describe("ShortcutsSection", () => {
     expect(html).toContain(room("terminal.toggle"));
     expect(html).toContain(room("palette.toggle"));
     expect(html).not.toContain(room("chat.new"));
+  });
+
+  it("on a German keyboard names the keys as they are written there, and marks no default", () => {
+    setPlatformForTests("mac");
+    setHostForTests("desktop");
+    configureKeybindingsStoreForTests({
+      storage: keybindings(),
+      layout: new Map([
+        ["KeyY", "z"],
+        ["KeyZ", "y"],
+      ]),
+    });
+    const html = render();
+    expect(html).toContain(`aria-label="${S.shortcuts.commands["notice.undo"]}: ⌘Z"`);
+    expect(html).not.toContain(S.shortcuts.desktopMenuReserved);
+  });
+
+  it("says on a folded group that keys are taken twice only when a row in it says so", () => {
+    const { groupConflict } = S.shortcuts;
+    const editor = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "editor").length;
+    const terminal = SHORTCUT_COMMANDS.filter((cmd) => cmd.group === "terminal").length;
+    // The editor keeps its Save, so the row of New chat says it.
+    setBinding("chat.new", parseChord("Mod+KeyS"));
+    expect(render()).not.toContain(groupConflict(editor));
+    setBinding("chat.new", parseChord("Ctrl+Backquote"));
+    expect(render()).toContain(groupConflict(terminal));
   });
 });

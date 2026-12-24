@@ -28,16 +28,20 @@ import {
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
-import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon } from "kubai-icons-react/line";
+import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon, SearchIcon } from "kubai-icons-react/line";
 import { S } from "../lib/strings";
 import {
   useHistoryReach,
+  useWindowFullScreen,
   useWindowMaximized,
   useWindowZoom,
   windowBridge,
 } from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
 import { CommandKbd } from "../components/ui/chord-kbd";
+import { CornerDot } from "../components/ui/corner-mark";
+import { openPalette } from "../lib/palette/palette-store";
+import type { NavNote } from "../lib/nav-note";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The kit's name for the platform the bridge reports. */
@@ -52,20 +56,21 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
 const TRAFFIC_LIGHTS_END = 76;
 
 /**
- * The gap after them: as many of the window's points, and never fewer of the page's pixels than
- * the first button's focus ring takes (2 and its offset of 2), which grows with the page.
+ * The gap after them: as many of the window's points, and never fewer of the page's pixels. The
+ * first button's drawing then stands some 22 from the last light, as in the system's own windows.
  */
-const TRAFFIC_LIGHTS_GAP = 4;
+const TRAFFIC_LIGHTS_GAP = 17;
 
 /**
  * The room the row leaves them at its start, in the page's own pixels: the system draws the lights
  * at one size whatever the page's zoom, so a page at half its size leaves them twice as many. 0
- * where there are none.
+ * where there are none, as in full screen, where the row starts as it does in a browser.
  */
 export function useTrafficLightsRoom(): number {
   const bridge = windowBridge();
   const zoom = useWindowZoom(bridge);
-  if (bridge?.platform !== "darwin") return 0;
+  const fullScreen = useWindowFullScreen(bridge);
+  if (bridge?.platform !== "darwin" || fullScreen) return 0;
   return TRAFFIC_LIGHTS_END / zoom + TRAFFIC_LIGHTS_GAP * Math.max(1, 1 / zoom);
 }
 
@@ -132,36 +137,31 @@ export function WindowChrome() {
 
 /**
  * Minimize, maximize or restore, and close, pinned to the window's corner above every page, their
- * glyphs on the content header's line. On Windows each box runs from the window's top edge down the
- * whole row; on Linux each is a round button on that line.
+ * glyphs on the content header's line. On Windows each box is as tall as the row; on Linux
+ * each is a round button on its line.
  */
 function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   const maximized = useWindowMaximized(bridge);
   const middle = maximized ? "restore" : "maximize";
   const platform = kitPlatform(bridge.platform);
-  const belowGap = "pt-(--window-top-gap)";
-  const tall = platform === "windows" ? belowGap : undefined;
   return (
     <TitleBarControls
       platform={platform}
-      className={`fixed end-0 top-0 z-window-controls h-(--window-top-row) ${tall ? "" : belowGap}`}
+      className="fixed end-0 top-0 z-window-controls h-(--window-top-row)"
     >
       <TitleBarControl
-        className={tall}
         action="minimize"
         aria-label={S.window.minimize}
         title={S.window.minimize}
         onClick={() => bridge.minimize()}
       />
       <TitleBarControl
-        className={tall}
         action={middle}
         aria-label={S.window[middle]}
         title={S.window[middle]}
         onClick={() => bridge.toggleMaximize()}
       />
       <TitleBarControl
-        className={tall}
         action="close"
         aria-label={S.window.close}
         title={S.window.close}
@@ -207,20 +207,27 @@ function HistoryButton({
  * The sidebar's one fold control: the kit's `SidebarTrigger`, named for what it will do, its
  * shortcut beside the name in the tooltip. Its drawing is the same in both states.
  */
-function SidebarToggle() {
+function SidebarToggle({ note }: { note: NavNote | null }) {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
-  const label = collapsed ? S.nav.expandSidebar : S.nav.collapseSidebar;
+  const waits = collapsed ? note : null;
+  const action = collapsed ? S.nav.expandSidebar : S.nav.collapseSidebar;
+  const label = waits === null ? action : `${action} · ${waits.text}`;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           // A toggle, not an open menu: no fill at rest while the sidebar is open.
-          <SidebarTrigger aria-label={label} className="not-hover:aria-expanded:bg-transparent" />
+          <SidebarTrigger
+            aria-label={label}
+            data-sidebar-toggle=""
+            className="relative not-hover:aria-expanded:bg-transparent"
+          />
         }
       >
         {/* The set has the plain panel on the right only: mirrored, it is the sidebar's. */}
         <ControlIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
+        {waits !== null && <CornerDot />}
       </TooltipTrigger>
       <TooltipContent side="bottom">
         {label} <CommandKbd id="sidebar.toggle" />
@@ -229,7 +236,32 @@ function SidebarToggle() {
   );
 }
 
-export function WindowNav() {
+/** The app's one search: the palette, open on everything. */
+function SearchButton() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={S.nav.search}
+            aria-haspopup="dialog"
+            onClick={() => openPalette()}
+          />
+        }
+      >
+        <ControlIcon icon={SearchIcon} />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {S.nav.search} <CommandKbd id="search.open" />
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** `note`: what waits in the sidebar, which its button says while the sidebar is hidden. */
+export function WindowNav({ note }: { note: NavNote | null }) {
   const bridge = windowBridge();
   const navigate = useNavigate();
   const reach = useHistoryReach();
@@ -239,8 +271,8 @@ export function WindowNav() {
       className="shell-nav"
       {...(bridge === null ? {} : { "data-window-drag": "" })}
     >
-      <div className="shell-nav-line flex items-center gap-1">
-        <SidebarToggle />
+      <div className="shell-nav-line">
+        <SidebarToggle note={note} />
         {bridge !== null && (
           <>
             <HistoryButton
@@ -257,6 +289,7 @@ export function WindowNav() {
             />
           </>
         )}
+        <SearchButton />
       </div>
     </div>
   );

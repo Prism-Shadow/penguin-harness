@@ -23,7 +23,8 @@
  * window-overlay  what floats over a window's content and belongs to it (the dock launcher, a
  *                 drop veil, the full-page workbench's exit, a site's header)
  * dock            a dock surface lifted to fullscreen over its row or area
- * dock-handle     the resize handle on a lifted surface's leading edge
+ * dock-handle     the resize handle on a lifted surface's leading edge, and the panels' two switches,
+ *                 which close it
  * menu            an in-place menu and a floating panel a dialog must cover (the find bar, and
  *                 a portaled panel that stays open under a dialog it opens: the context panel
  *                 and its threshold confirmation)
