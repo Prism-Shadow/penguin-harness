@@ -16,6 +16,7 @@ import type {
   PendingFollowUpInfo,
   SubagentRuntimeInfo,
 } from "./session.js";
+import type { GoalStateView } from "./contract.js";
 import type { SessionRow } from "./repos/sessions.js";
 
 /**
@@ -71,7 +72,14 @@ export type GoalServerEvent =
       outcome: "complete" | "blocked" | "budget_limited" | "aborted";
       rounds: number;
       used: number;
-    };
+    }
+  /**
+   * A persistent goal (PRFC-0032) moved: it started, began a round, spent tokens, reached a
+   * limit, came to rest, woke or ended. `goal` is what `GET /api/sessions/:id/goal` answers at
+   * that moment, so a page that followed the channel and one that has just loaded show the
+   * same. Its Session publishes this one event in place of the three above.
+   */
+  | { type: "goal_state"; sessionId: string; goal: GoalStateView };
 
 export type SessionServerEvent =
   /**

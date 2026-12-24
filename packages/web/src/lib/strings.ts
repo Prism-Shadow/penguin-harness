@@ -5840,6 +5840,18 @@ export const zh = {
     goalBudgetInvalid: "无效预算：应为正数，可带 k/m 后缀（500k、2m）",
     goalBudgetSave: "保存预算",
     goalRemove: "退出目标模式",
+    /** The goal chip's persistent-goal setting (PRFC-0032) and its time limit. */
+    goalPersistent: "持续",
+    goalPersistentInfo:
+      "目标在多次运行之间保持有效。只剩等待后台工作时，目标进入休眠，不发任何模型请求，直到后台工作回报、你发来消息或时长上限到期。",
+    /** The goal chip's summary of a persistent goal: the budget summary, then the persistence and its time limit. */
+    goalPersistentValue: (budget: string, limit: string | null): string =>
+      limit ? `${budget}，持续 ${limit}` : `${budget}，持续`,
+    goalTimeLimitLabel: "时长上限",
+    goalTimeLimitPlaceholder: "例如 2h",
+    goalTimeLimitHint: "填写小时和分钟（1h30m）；留空表示不限时长",
+    goalTimeLimitInvalid: "无效时长：请填写小时和分钟，例如 45m、2h",
+    goalTimeLimitSave: "保存时长上限",
     /** The remove label of a composer switch's chip (a plugin's mode, e.g. Plan mode). */
     switchOff: (title: string): string => `关闭${title}`,
     /** The end of a "+" menu row for a composer mode the Agent lacks: picking it installs the plugin on the Agent, then turns the mode on. */
@@ -5855,11 +5867,21 @@ export const zh = {
     goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,
     goalStatus: {
       active: "进行中",
+      resting: "休眠中",
       complete: "已完成",
       blocked: "受阻",
       budget_limited: "预算耗尽",
+      time_limited: "时长耗尽",
+      cancelled: "已取消",
       aborted: "已中断",
     } as Record<string, string>,
+    /** A persistent goal's line: what a rest waits for, the time it has run against its limit, and its stop button. */
+    goalWaitingFor: (what: string): string => `等待 ${what}`,
+    /** The state of a persistent goal that has reached a limit and is finishing its last turn. */
+    goalWrappingUp: "收尾中",
+    goalElapsed: (elapsed: string, limit: string | null): string =>
+      limit ? `已用 ${elapsed} / ${limit}` : `已用 ${elapsed}`,
+    goalStop: "停止目标",
     /**
      * The conversation's menu for a web link: a secondary click on it, or Shift+F10 / the Menu
      * key while it has focus. Rows other modules contribute (`ChatModule.linkActions`) come
@@ -7419,6 +7441,8 @@ export const zh = {
       system_app_module_locked: "该插件为应用中心里的系统应用提供服务，不能停用或移除。",
       goal_plugin_not_installed:
         "目标模式需要 goal 插件——请先在插件库中为该 Agent 安装，并确认其钩子包已启用。",
+      goal_plugin_outdated: "此 Agent 的 goal 插件版本较旧，不支持持续目标：请先更新该插件。",
+      no_goal: "当前没有可停止的目标，它可能刚刚结束。",
       prompt_hook_not_installed:
         "这个 Agent 已没有该开关所需的钩子包，或钩子已关闭。请关闭这个开关，或重新安装对应插件。",
       skill_too_large: "该技能目录过大，超出了导入限制。",

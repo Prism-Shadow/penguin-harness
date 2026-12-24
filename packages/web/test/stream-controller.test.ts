@@ -304,6 +304,7 @@ describe("the running Task's live anchor is back-dated from the server's clock a
  *   exactly once after every event, and the delivered copy knows it replaced the queued row.
  * - Given a server that sends the record first, the same.
  * - Given two delivered at one boundary, they hand over one at a time.
+ * - Given the harness telling the Task something meanwhile, the queued row stays: that was not it.
  * - Given it taken back in another tab, it leaves with the next record; taken back on this page,
  *   at once.
  * - Given the run ending, it leaves at once (the composer takes it back).
@@ -358,6 +359,15 @@ describe("a queued steering message gives way to its delivery in one update", ()
     expect(copies(h, "hold on")).toEqual(["delivered"]);
     h.controller.handleServer(running());
     expect(copies(h, "hold on")).toEqual(["delivered"]);
+  });
+
+  it("stays queued while the harness tells the Task something of its own", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    const note = userText("[user_steering]\nThe goal's deadline has passed.\n[/user_steering]");
+    h.controller.handleRecord({ ...note, payload: { ...note.payload, sender: "harness" } });
+    expect(copies(h, "hold on")).toEqual(["pending"]);
+    // Drawn as a notice inside the Task, not as the person's message.
+    expect(h.controller.model.items.at(-1)?.kind).toBe("background_notice");
   });
 
   it("hands over two delivered at one boundary one at a time", async () => {

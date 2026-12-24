@@ -461,7 +461,8 @@ export function MessageItem({
       // stats row still arrives once, at task end.
       const done = parseBackgroundTaskDoneMessage(item.text);
       if (done) return <BackgroundDoneBanner done={done.done} body={done.rest} />;
-      return null; // unreachable: the reducer only creates this kind from a parsed notice
+      // Anything else the harness told the running Task: the card of any harness-injected input.
+      return <HarnessInjectedBanner text={item.text} />;
     }
     case "user_steering":
       // Mid-run steering ([user_steering]-wrapped user text delivered between turns): the

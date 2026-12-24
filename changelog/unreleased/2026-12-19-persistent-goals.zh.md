@@ -1,0 +1,15 @@
+# 持续目标
+
+- **Date:** 2026-12-19
+- **Type:** feature
+- **Scope:** `plugins/goal`, `core`, `library/platform`, `web`, `docs`
+- **PR:** [#2324](https://github.com/Prism-Shadow/penguin-harness/pull/2324)
+- **Issue:** penguin-harness-community [#170](https://github.com/Prism-Shadow/penguin-harness-community/issues/170)
+
+[English](2026-12-19-persistent-goals.md)
+
+新增持续目标，作为目标模式的可选设置。持续目标在多次运行之间保持有效。只剩等待后台工作时，模型把目标设为 `resting`，在其中某项工作结束、用户发来消息或时长上限到期之前，目标不发任何模型请求。目标有效期间收到的消息会原样保存，并在每一轮复述；上下文在一轮中途被压缩时，还会再复述一次。时长或 Token 上限在目标的下一步生效：正在运行的 Task 会被告知收尾，继续往下做则会被中断。持续目标还可能以 `time_limited` 或 `cancelled` 结束；结束之后，它等待的工作不再回报。
+
+目标 chip 增加了**持续**开关和时长上限。目标行会显示休眠中的目标在等什么、已用时间，以及一个休眠时也能用的停止按钮；目标结束后，目标行会一直显示结束方式，直到用户发出下一条消息。`POST /tasks` 接受 `goal.persistent` 和 `goal.timeLimit`，`POST /api/sessions/:id/goal/stop` 用于停止目标，持续目标通过 `goal_state` 事件推送状态。持续目标要求 goal 插件钩子包的版本为 `2026.12.22.1`；Agent 上装的是旧版本时，启动会以 `409 goal_plugin_outdated` 拒绝。
+
+stop 钩子现在会通过 `background_work` 收到 Session 上正在运行的后台工作，宿主也可以决定指定的后台工作结束时是否回报。正在被停止的命令，在进程真正结束之前仍算作会回报的工作。

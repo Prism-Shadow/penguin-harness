@@ -5,8 +5,10 @@
  * process: a script that hangs is killed at its timeout, one that crashes or prints
  * something that is not JSON is recorded as a failed hook, and neither touches the run.
  *
- * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
- *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
+ * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl",
+ *         "background_work": [{ "kind", "id", "label", "reports" }] }` for a stop hook
+ *         (`trace_path` absent for a Trace-less Session, `background_work` for an Environment
+ *         that tracks none); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
@@ -344,7 +346,17 @@ export function scriptStopHook(
     async run(input: StopHookInput): Promise<StopHookResult | undefined> {
       return parseStopHookResult(
         await run(
-          { hook: "stop", session_id: input.sessionId, trace_path: input.tracePath },
+          {
+            hook: "stop",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            background_work: input.backgroundWork?.map((work) => ({
+              kind: work.kind,
+              id: work.id,
+              label: work.label,
+              reports: work.reports,
+            })),
+          },
           input.signal,
         ),
       );

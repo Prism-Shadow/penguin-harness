@@ -3,7 +3,7 @@
 // find its GOAL.json and this round's token usage, then either injects the next round's
 // protocol message (the host stamps it `sender: "harness"`) or ends the goal.
 //
-// stdin:  { "hook": "stop", "session_id", "trace_path" }
+// stdin:  { "hook": "stop", "session_id", "trace_path", "background_work" }
 // stdout: nothing when no goal is live on this Session; otherwise
 //         { "decision": "continue", "input": "<next round>", "reason", "output": {…} } or
 //         { "decision": "stop", "reason", "output": { status, round, tokens_used, budget } }
@@ -16,6 +16,10 @@
 // flag is what tells a goal this run just ended from one that ended on an earlier run (the
 // hook stays silent for those). A file that no longer parses ends the goal as blocked and is
 // moved aside as GOAL.json.broken.
+//
+// A persistent goal (a record beside the file; see record.mjs) is decided by persistent.mjs
+// instead: it can also rest between runs, end as time_limited or cancelled, and keeps the
+// user's updates.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -32,6 +36,8 @@ import {
   wrapUpMessage,
   writeGoal,
 } from "./lib.mjs";
+import { backgroundWorkOf, decide, readTaskRecords } from "./persistent.mjs";
+import { closeBroken, readAskedStatus, readRecord, saveBetweenTasks } from "./record.mjs";
 
 const input = readInput();
 const sessionId = String(input.session_id || "");
@@ -42,10 +48,35 @@ const records = readTrace(tracePath);
 const scratchpad = scratchpadDirOf(records, sessionId);
 if (!scratchpad) process.exit(0);
 const goalFile = path.join(scratchpad, GOAL_FILE);
+const emit = (result) => process.stdout.write(`${JSON.stringify(result)}\n`);
+
+const persistent = readRecord(scratchpad);
+if (persistent !== null) {
+  if (persistent === "broken") {
+    closeBroken(scratchpad);
+    const output = { status: "blocked", round: 0, tokens_used: 0, budget: -1, persistent: true };
+    emit({
+      decision: "stop",
+      reason: "blocked · the goal's record is missing or does not parse",
+      output,
+    });
+  } else if (!persistent.ended) {
+    const taskRecords = readTaskRecords(tracePath, sessionId, records);
+    persistent.tokens_used += taskRecords.reduce((n, r) => n + uncachedTokens(r), 0);
+    const result = decide(persistent, goalFile, new Date(), {
+      asked: readAskedStatus(scratchpad),
+      taskRecords,
+      work: backgroundWorkOf(input.background_work),
+    });
+    saveBetweenTasks(scratchpad, persistent);
+    emit(result);
+  }
+  process.exit(0);
+}
+
 const goal = readGoal(goalFile);
 if (goal === null) process.exit(0);
 
-const emit = (result) => process.stdout.write(`${JSON.stringify(result)}\n`);
 const record = (g) => ({
   status: g.status,
   round: g.round,

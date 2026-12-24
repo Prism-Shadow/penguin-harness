@@ -1,0 +1,304 @@
+// Persistent goals (PRFC-0032): a goal that outlives the run that started it. The decisions —
+// at the end of a Task (stop.mjs), when a Task is about to start on a resting goal, and while a
+// Task runs (start.mjs, for the host). Each changes the goal's record in place and answers with
+// what to tell the model; reading and writing the files is record.mjs's, the texts are
+// persistent-messages.mjs's. A goal that is not persistent never reaches this module.
+import { MAX_ROUNDS, isRoundInput, readRoundRecords, stopReasonOf } from "./lib.mjs";
+import {
+  NOTES,
+  interjectionMessage,
+  isGoalMessage,
+  roundMessage,
+  wakeNote,
+  wrapUpMessage,
+} from "./persistent-messages.mjs";
+
+/** What the model may leave in `status` while the goal goes on; `wrapping_up` is what it was shown in a wrap-up. */
+const LIVE = new Set(["active", "resting", "wrapping_up"]);
+
+/** The endings the model may claim. */
+const VERDICTS = new Set(["complete", "blocked"]);
+
+/** Rounds in a row without a single tool call after which a goal with work running rests by itself. */
+const IDLE_ROUNDS = 3;
+
+const workKey = (w) => `${w.kind}:${w.id}`;
+
+/** The host's background work list from hook input: an array, or a JSON string of one (user_prompt extras are scalars). */
+export function backgroundWorkOf(value) {
+  let work = value;
+  if (typeof value === "string") {
+    try {
+      work = JSON.parse(value);
+    } catch {
+      work = [];
+    }
+  }
+  if (!Array.isArray(work)) return [];
+  return work
+    .filter((w) => w && typeof w.id === "string")
+    .map((w) => ({
+      kind: w.kind === "subagent" ? "subagent" : "command",
+      id: w.id,
+      label: typeof w.label === "string" ? w.label : w.id,
+      reports: w.reports === true,
+    }));
+}
+
+/**
+ * The work a goal can wait for: every running command — the host makes one that would end
+ * silently report once the goal rests on it — and every subagent whose round reports. A round
+ * the user started in a subagent's own conversation does not, and is not the goal's.
+ */
+function awaitable(work) {
+  return work
+    .filter((w) => w.kind === "command" || w.reports)
+    .map(({ kind, id, label }) => ({ kind, id, label }));
+}
+
+/** The limit the goal has reached, if any. The deadline is asked first: it is the one that cannot move back. */
+function limitReached(goal, now) {
+  if (goal.deadline !== null && now.getTime() >= Date.parse(goal.deadline)) return "time";
+  if (goal.budget > 0 && goal.tokens_used >= goal.budget) return "budget";
+  return null;
+}
+
+const isMainRecord = (r) => r && !(r.origin && r.origin.length);
+
+/**
+ * The records of the Task in progress, or the one that has just ended: everything since the
+ * Session's last `task_begin`. The stop hook is consulted once per Task, so what it counts and
+ * reads here is counted and read once, also when the Task began without a message of the goal's
+ * (the script that writes it had failed).
+ */
+export const readTaskRecords = (file, sessionId, records) =>
+  readRoundRecords(
+    file,
+    sessionId,
+    records,
+    (r) => isMainRecord(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
+  );
+
+/** Leading `[tag]…[/tag]` marker blocks stripped, as the goal start strips the objective's. */
+function stripLeadingBlocks(text) {
+  let rest = text.trimStart();
+  for (;;) {
+    const m = /^\[([a-z_]+)\][\s\S]*?\[\/\1\]\s*/.exec(rest);
+    if (!m) return rest;
+    rest = rest.slice(m[0].length);
+  }
+}
+
+const STEERING_RE = /^\[user_steering\]\n([\s\S]*?)\n\[\/user_steering\]\s*$/;
+
+/**
+ * Adds the messages the user sent into the Task to the goal's updates, read off the Task's
+ * Trace records. Safe to repeat: a message is known by the instant its record carries, so what
+ * a compaction inside the Task already took in is not added again when the Task ends.
+ *
+ * The message a Task began with was recorded as the goal was woken for it (see wake). A Task with
+ * no message of the goal's was never announced, so there the user's own is taken in as well.
+ */
+export function recordUpdates(goal, taskRecords) {
+  const announced = taskRecords.some((r) => isRoundInput(r) && isGoalMessage(r.payload.text));
+  for (const r of taskRecords) {
+    if (!isMainRecord(r) || r.type !== "model_msg") continue;
+    const p = r.payload;
+    if (!p || p.type !== "text" || p.role !== "user" || typeof p.text !== "string") continue;
+    if (p.sender !== undefined && p.sender !== "user") continue;
+    const words = STEERING_RE.exec(p.text)?.[1] ?? (announced ? "" : p.text);
+    const text = stripLeadingBlocks(words).trim();
+    if (!text) continue;
+    const at = typeof r.timestamp === "string" ? r.timestamp : "";
+    if (at && goal.updates.some((u) => u.at === at && u.text === text)) continue;
+    goal.updates.push({ at, text });
+  }
+}
+
+/** The abort causes that are the user's stop; a server shutdown, the turn cap and a failure are not. */
+const USER_STOPS = new Set(["user_abort", "backoff_interrupted", "compaction_interrupted"]);
+
+/** How the Task was cut off: the user's stop → `cancelled`; a server shutdown, a failure or the turn cap → `aborted`; null = it completed. */
+function cutoffOf(taskRecords) {
+  for (const r of taskRecords) {
+    if (!isMainRecord(r) || r.type !== "event_msg") continue;
+    const p = r.payload || {};
+    if (p.type === "abort") return USER_STOPS.has(p.error_code) ? "cancelled" : "aborted";
+  }
+  return stopReasonOf(taskRecords) === "completed" ? null : "aborted";
+}
+
+/** Whether the Task called any tool. */
+const acted = (taskRecords) =>
+  taskRecords.some(
+    (r) => isMainRecord(r) && r.type === "model_msg" && r.payload?.type === "tool_call",
+  );
+
+/** Ends the goal. Its record keeps when, so a page opened later can say how long it ran. */
+export function endGoal(goal, outcome, now) {
+  goal.status = outcome;
+  goal.ended = true;
+  goal.ended_at = now.toISOString();
+  goal.awaiting = [];
+}
+
+/** The hook record's scalars for a persistent goal (hosts render progress from them). */
+export function hookRecord(goal) {
+  return {
+    status: goal.status,
+    round: goal.round,
+    tokens_used: goal.tokens_used,
+    budget: goal.budget,
+    persistent: true,
+    started_at: goal.started_at,
+    deadline: goal.deadline ?? "",
+    awaiting: goal.awaiting.map((w) => w.label).join("\n"),
+    awaiting_ids: goal.awaiting.map(workKey).join("\n"),
+  };
+}
+
+const spend = (goal) => `tokens ${goal.tokens_used}${goal.budget > 0 ? ` / ${goal.budget}` : ""}`;
+
+const stopAnswer = (goal, reason) => ({ decision: "stop", reason, output: hookRecord(goal) });
+
+/** Opens the wrap-up round: the goal's last, whatever the model leaves in its file. */
+function wrapUpRound(goal, goalFile, now, limit) {
+  goal.round += 1;
+  goal.wrap_up = limit;
+  goal.status = "wrapping_up";
+  goal.awaiting = [];
+  return wrapUpMessage(goal, goalFile, now);
+}
+
+/** Opens the next working round. */
+function nextRound(goal, goalFile, now, note) {
+  goal.round += 1;
+  goal.status = "active";
+  goal.awaiting = [];
+  return roundMessage(goal, goalFile, now, { note });
+}
+
+/** What the next round is told first, by what the model asked for and what is running. */
+function roundNote(goal, asked, running) {
+  if (asked === "resting") return goal.awaiting.length > 0 ? NOTES.restEnded : NOTES.restRefused;
+  return [
+    ...(LIVE.has(asked) ? [] : NOTES.statusReset),
+    ...(goal.idle_rounds >= IDLE_ROUNDS ? NOTES.idle(goal.idle_rounds) : []),
+    ...(running.length > 0 ? NOTES.stillRunning(running) : []),
+  ];
+}
+
+/**
+ * The decision at the end of a Task (PRFC-0032, first match wins): the model's `complete` or
+ * `blocked` → that ending; the user's stop → cancelled; a wrap-up just ran → the limit's ending;
+ * any other cutoff → aborted; the round cap → aborted; a limit reached → one wrap-up round;
+ * work running and the model resting (or idle for IDLE_ROUNDS) → rest; otherwise the next round.
+ *
+ * `asked` is the `status` the model left in GOAL.json (null = nothing readable), `taskRecords`
+ * the Task's Trace records, `work` the Session's live background work. Returns the hook's answer.
+ */
+export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
+  recordUpdates(goal, taskRecords);
+  const end = (outcome) => {
+    endGoal(goal, outcome, now);
+    const rounds = `${goal.round} round${goal.round === 1 ? "" : "s"}`;
+    return stopAnswer(goal, `${outcome} · ${rounds} · ${spend(goal)}`);
+  };
+  if (VERDICTS.has(asked)) return end(asked);
+  const cutoff = cutoffOf(taskRecords);
+  // The host stops a Task that goes on past its wrap-up allowance the way a user would; the
+  // record says which it was.
+  if (cutoff === "cancelled" && !goal.cut_off) return end("cancelled");
+  if (goal.wrap_up) return end(goal.wrap_up === "time" ? "time_limited" : "budget_limited");
+  if (cutoff) return end("aborted");
+  if (goal.round >= MAX_ROUNDS) return end("aborted");
+
+  const limit = limitReached(goal, now);
+  if (limit) {
+    const input = wrapUpRound(goal, goalFile, now, limit);
+    const why = limit === "time" ? "deadline passed" : "budget reached";
+    return {
+      decision: "continue",
+      input,
+      reason: `round ${goal.round} (wrap-up: ${why}) · ${spend(goal)}`,
+      output: hookRecord(goal),
+    };
+  }
+
+  goal.idle_rounds = asked === "resting" || acted(taskRecords) ? 0 : goal.idle_rounds + 1;
+  const running = awaitable(work);
+  if (running.length > 0 && (asked === "resting" || goal.idle_rounds >= IDLE_ROUNDS)) {
+    goal.status = "resting";
+    goal.awaiting = running;
+    return stopAnswer(goal, `resting · waiting for ${running.length} · round ${goal.round}`);
+  }
+
+  const input = nextRound(goal, goalFile, now, roundNote(goal, asked, running));
+  return {
+    decision: "continue",
+    input,
+    reason: `round ${goal.round} · ${spend(goal)}`,
+    output: hookRecord(goal),
+  };
+}
+
+/**
+ * Re-entry of a resting goal: a Task is about to start on its Session. Returns the goal's message
+ * for it; null when the goal has ended instead, and the Task runs as an ordinary one.
+ *
+ * - `deadline`, or any cause once a limit was reached → the wrap-up round.
+ * - `report` → a new round. Every report is a new outcome: the Session's report queue delivers
+ *   each one once, and one piece of work can report more than once (a subagent sent a
+ *   follow-up reports again under the same id).
+ * - `lost` → a new round too: the awaited work ended and no report of it will come. The user's
+ *   message may have been what found it so: it is an update, and the round answers it.
+ * - `user` → the message is an update; the goal stays resting and answers it. When nothing it
+ *   waits for is left and no report is pending (the server restarted), the rest cannot end: the
+ *   goal ends as `aborted` and the user's message runs as an ordinary Task.
+ */
+export function wake(goal, goalFile, now, { cause, text, work, reportsPending }) {
+  if (text) goal.updates.push({ at: now.toISOString(), text });
+  const limit = cause === "deadline" ? "time" : limitReached(goal, now);
+  if (limit) return wrapUpRound(goal, goalFile, now, limit);
+  const live = awaitable(work);
+  if (cause === "report" || cause === "lost") {
+    const note = wakeNote({
+      cause,
+      awaited: goal.awaiting,
+      stillRunning: live,
+      idle: goal.idle_rounds >= IDLE_ROUNDS,
+      answer: Boolean(text),
+    });
+    goal.idle_rounds = 0;
+    return nextRound(goal, goalFile, now, note);
+  }
+  const keys = new Set(live.map(workKey));
+  const waiting = goal.awaiting.filter((w) => keys.has(workKey(w)));
+  if (waiting.length === 0 && !reportsPending) {
+    endGoal(goal, "aborted", now);
+    return null;
+  }
+  // With none left running, a report of what ended is on its way into this Task.
+  return interjectionMessage(goal, goalFile, now, waiting.length > 0 ? waiting : goal.awaiting);
+}
+
+/** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
+function taskMessage(goal, goalFile, now, used) {
+  const current = { ...goal, tokens_used: used };
+  return goal.wrap_up
+    ? wrapUpMessage(current, goalFile, now, { duringTask: true })
+    : roundMessage(current, goalFile, now, { note: NOTES.compacted });
+}
+
+/** A limit was reached while a Task runs: the rest of that Task is the wrap-up. Returns what to tell it. */
+export function limitDuringTask(goal, goalFile, now, used, limit) {
+  goal.wrap_up = limit;
+  goal.status = "wrapping_up";
+  return taskMessage(goal, goalFile, now, used);
+}
+
+/** A compaction inside a Task took the goal's message, and the user's, out of the context: what to tell the Task again. */
+export function restate(goal, goalFile, now, used, taskRecords) {
+  recordUpdates(goal, taskRecords);
+  return taskMessage(goal, goalFile, now, used);
+}

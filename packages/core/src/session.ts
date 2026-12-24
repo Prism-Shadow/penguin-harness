@@ -57,6 +57,8 @@ import type {
   ApproveFn,
   RunCutoff,
   BackgroundCommandInfo,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
   SubagentMessageOutcome,
@@ -561,7 +563,10 @@ export class Session {
     };
     // Completion events of run_in_background launches flow from the Environment into the
     // notice queue (events fired before this attach are buffered by the Environment).
-    config.environment.setBackgroundTaskListener?.((event) => this.handleBackgroundDone(event));
+    config.environment.setBackgroundTaskListener?.(
+      (event) => this.handleBackgroundDone(event),
+      (event) => this.withdrawBackgroundDone(event),
+    );
     // Background-state pings: the host's listener (onBackgroundState) and a waiting
     // runUntilQuiescent both hear them, so the Session holds the Environment's single slot.
     config.environment.setBackgroundStateListener?.(() => {
@@ -789,11 +794,13 @@ export class Session {
         if (this.stopHooks.length > 0) {
           const tracePath = this.trace?.currentPath?.();
           const spawn = this.spawnSubagent;
+          const backgroundWork = this.environment.listBackgroundWork?.();
           const outcome = await runStopHooks(
             this.stopHooks,
             {
               sessionId: this.sessionId,
               ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(backgroundWork !== undefined ? { backgroundWork } : {}),
               ...(opts?.signal ? { signal: opts.signal } : {}),
             },
             spawn ? (request) => spawn(request, approve) : undefined,
@@ -1576,6 +1583,31 @@ export class Session {
     return this.environment.killBackgroundCommand?.(processId) ?? false;
   }
 
+  /** The background work running on this Session and whether each piece reports its end — what a stop hook is told (see EnvironmentInterface.listBackgroundWork). Empty for environments that don't track any. */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    return this.environment.listBackgroundWork?.() ?? [];
+  }
+
+  /** Makes the named commands report their end, where they would have ended in silence (see EnvironmentInterface.reportBackgroundWork). */
+  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    this.environment.reportBackgroundWork?.(refs);
+  }
+
+  /**
+   * Stops the named background work from reporting (see EnvironmentInterface.silenceBackgroundWork),
+   * and drops the reports from it already queued for delivery, so none reaches a later Task. The
+   * work keeps running and stays listed.
+   */
+  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    if (refs.length === 0) return;
+    this.environment.silenceBackgroundWork?.(refs);
+    const named = new Set(refs.map((ref) => `${ref.kind}:${ref.id}`));
+    for (let i = this.pendingNotices.length - 1; i >= 0; i--) {
+      const event = this.pendingNotices[i]!;
+      if (named.has(`${event.kind}:${event.id}`)) this.pendingNotices.splice(i, 1);
+    }
+  }
+
   /**
    * Asks one of this Session's EXECUTING tool calls to continue as a background task, so the
    * turn can close (see EnvironmentInterface.detachToolCall). Not an abort: the call ends
@@ -1685,6 +1717,13 @@ export class Session {
     this.pendingNotices.push(event);
     if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
     this.quiescenceWait?.poke();
+  }
+
+  /** Takes a completion event back out of the queue, for a tool call that returns the outcome itself; false once it was delivered or taken (see EnvironmentServices.withdrawReport). */
+  private withdrawBackgroundDone(event: BackgroundTaskDoneEvent): boolean {
+    const at = this.pendingNotices.indexOf(event);
+    if (at >= 0) this.pendingNotices.splice(at, 1);
+    return at >= 0;
   }
 
   /**

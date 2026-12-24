@@ -140,7 +140,8 @@ Session 咨询的钩子，就是安装在 Agent 的 `agent_state/hooks/` 目录�
 ### Stop hook
 
 ```text
-stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl",
+          "background_work": [ { "kind": "command" | "subagent", "id": "…", "label": "…", "reports": true } ] }
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
@@ -151,6 +152,8 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 ```
 
 `trace_path` 是正在写入的 Trace 文件，即当前的上下文分段；压缩会换到新文件。没有 Trace 的 Session 不带这个字段。
+
+`background_work` 列出 Task 结束时 Session 上仍在运行的后台工作：命令以 `process_id` 标识，子 Agent 的一轮以 `subagent_id` 标识，各带一个便于阅读的标签。`reports` 表示它结束时会不会自行以[后台完成回报](/tools#后台完成回报)送达。模型用 `run_in_background` 启动的工作、用户转入后台的工作会回报；只是超出前台等待窗口的命令只能轮询，结束时没有回报。这份清单来自 Session 登记运行中工作的注册表，而不是 Trace，所以已经结束、或没有回报就丢失的工作不在其中。Session 的环境不维护这类注册表时，没有这个字段。
 
 规则如下：
 

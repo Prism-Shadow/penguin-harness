@@ -47,6 +47,7 @@ import type {
   ToolCallItem,
 } from "@prismshadow/penguin-web/internal";
 
+import { goalOnLoad, showsGoal } from "./goal-use";
 import type { GoalBannerState } from "./goal-use";
 
 export type {
@@ -145,7 +146,9 @@ export interface SessionStreamState {
   /**
    * Goal-banner state: an in-flight goal restored from the Session's GOAL.json on load (only
    * when still active), then kept live by goal_* server events; terminal states reached during this
-   * page's lifetime stay visible until the session changes. Null = no banner.
+   * page's lifetime stay visible until the session changes. A persistent goal (PRFC-0032) is
+   * restored at rest and ended as well, and its ending leaves with the person's next message.
+   * Null = no banner.
    */
   goal: GoalBannerState | null;
 }
@@ -214,9 +217,14 @@ export function useSessionStream(
    */
   const SLOW_HISTORY_MS = 15_000;
 
+  /** Counts the goal events, so that an answer read before one of them does not undo it. */
+  const goalEventsRef = useRef(0);
   /** Fold one goal_* event into the banner state (a mid-goal join without goal_started keeps prior fields where known). */
   const onGoalEvent = useCallback((ev: GoalServerEvent) => {
+    goalEventsRef.current += 1;
     setGoal((prev) => {
+      // A persistent goal's whole state, as the server gives it on load too.
+      if (ev.type === "goal_state") return ev.goal;
       if (ev.type === "goal_started") {
         return { objective: ev.objective, status: "active", budget: ev.budget, used: 0, rounds: 0 };
       }
@@ -330,10 +338,13 @@ export function useSessionStream(
     // we connected, and anything finishing after arrives live on the stream.
     let goalFetchStale = false;
     const hydrateGoal = () => {
+      const seen = goalEventsRef.current;
       void getGoal(sessionId)
         .then((res) => {
-          if (goalFetchStale || !res.goal || res.goal.status !== "active") return;
-          setGoal((prev) => prev ?? res.goal);
+          const { goal: loaded } = res;
+          if (goalFetchStale || !loaded) return;
+          const overtaken = goalEventsRef.current !== seen;
+          setGoal((prev) => goalOnLoad(prev, loaded, overtaken));
         })
         .catch(() => undefined);
     };
@@ -459,6 +470,7 @@ export function useSessionStream(
 
   // pendingTick participates in the render dependencies, ensuring pending-table changes trigger a re-render.
   void pendingTick;
+  const model = controllerRef.current?.model ?? placeholderRef.current;
 
   return {
     subscriptionGeneration,
@@ -467,7 +479,7 @@ export function useSessionStream(
       historyOwner && historyOwner.sessionId === sessionId && historyOwner.source === source
         ? historyOwner.machineId
         : null,
-    model: controllerRef.current?.model ?? placeholderRef.current,
+    model,
     prefixItems: controllerRef.current?.prefixItems ?? EMPTY_PREFIX,
     prefixSubagents: controllerRef.current?.prefixSubagents ?? EMPTY_SUBAGENTS,
     outlineOffset: controllerRef.current?.outlineOffset ?? 0,
@@ -495,6 +507,6 @@ export function useSessionStream(
     transfer,
     retryNow,
     bodies: bodiesRef.current,
-    goal,
+    goal: goal !== null && showsGoal(goal, model.items) ? goal : null,
   };
 }

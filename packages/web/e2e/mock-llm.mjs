@@ -444,6 +444,33 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Persistent goal (persistent-goal.spec): round 1 starts a long evaluation in the
+    // background, sets the goal file's status to `resting` the way a model edits it, and ends
+    // its turn; the goal then rests on the running command.
+    if (flat.includes("persistent goal test")) {
+      const results = (flat.match(/"tool_result"/g) || []).length;
+      const goalFile = /Goal file: (\S+?GOAL\.json)/.exec(flat)?.[1];
+      if (results < 2) {
+        const input =
+          results === 0
+            ? { cmd: "sleep 30", run_in_background: true }
+            : { cmd: `perl -pi -e 's/"status": "active"/"status": "resting"/' '${goalFile}'` };
+        block(
+          res,
+          0,
+          { type: "tool_use", id: `toolu_pg_${results}`, name: "exec_command", input: {} },
+          [{ type: "input_json_delta", partial_json: JSON.stringify(input) }],
+        );
+        messageStop(res, "tool_use", 12);
+        return;
+      }
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Resting until the evaluation reports." },
+      ]);
+      messageStop(res, "end_turn", 8);
+      return;
+    }
+
     if (flat.includes("background notify test")) {
       if (!hasToolResult) {
         block(res, 0, { type: "tool_use", id: "toolu_bgn_1", name: "exec_command", input: {} }, [

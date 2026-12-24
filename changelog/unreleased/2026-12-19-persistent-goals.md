@@ -1,0 +1,15 @@
+# Persistent goals
+
+- **Date:** 2026-12-19
+- **Type:** feature
+- **Scope:** `plugins/goal`, `core`, `library/platform`, `web`, `docs`
+- **PR:** [#2324](https://github.com/Prism-Shadow/penguin-harness/pull/2324)
+- **Issue:** penguin-harness-community [#170](https://github.com/Prism-Shadow/penguin-harness-community/issues/170)
+
+[中文版](2026-12-19-persistent-goals.zh.md)
+
+Added persistent goals, an opt-in setting on goal mode. A persistent goal stays live between runs. When all that is left is to wait for background work, the model sets the goal to `resting`, and the goal makes no model request until some of that work ends, the user writes, or the goal's time limit passes. Messages sent while the goal is live are kept word for word and restated in every round, and again when the context is compacted in the middle of one. A time or Token limit takes effect at the goal's next step: the running Task is told to wrap up, and is cut off if it goes on. A persistent goal can also end as `time_limited` or `cancelled`, and once it ends, the work it waited for no longer reports.
+
+The goal chip has a **Persistent** switch and a time limit. The goal line shows what a resting goal waits for, the time used, and a stop button that also works at rest, and it keeps showing how the goal ended until the next message. `POST /tasks` takes `goal.persistent` and `goal.timeLimit`, `POST /api/sessions/:id/goal/stop` stops a goal, and a persistent goal publishes `goal_state` events. Persistent goals need version `2026.12.22.1` of the goal plugin's hook package; on an agent with an older one, starting one is refused with `409 goal_plugin_outdated`.
+
+Stop hooks now receive the Session's running background work as `background_work`, and a host can decide whether named background work reports its end. A command that is being stopped counts as work that still reports until its process has ended.

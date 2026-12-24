@@ -11,6 +11,8 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -309,8 +311,34 @@ export interface QueuedFollowUp {
    * waiting on and starts first. Interrupts keep their own order at the head of the queue.
    */
   interrupt?: true;
+  /**
+   * The message as steering, for one that meant to steer a persistent goal's run and came while
+   * core took none (between two of its Tasks): it is handed to the run as soon as core does, and
+   * waits its turn like any other follow-up only when the run ends first.
+   */
+  steer?: AmspRecord[];
   /** The signed-in person who queued it: the driver of the run it becomes (RuntimeEntry.runDriver). */
   driver?: string;
+}
+
+/** A Session's persistent goal (PRFC-0032) as the goal plugin's record last said. */
+export interface PersistentGoalState {
+  objective: string;
+  /** `active`, `wrapping_up` or `resting` while the goal is live, its ending afterwards. */
+  status: string;
+  ended: boolean;
+  /** Token budget; -1 = none. */
+  budget: number;
+  round: number;
+  /** Tokens the goal's finished Tasks used; the one in progress adds `RuntimeEntry.goalRun`. */
+  tokensUsed: number;
+  startedAt: string;
+  deadline: string | null;
+  endedAt: string | null;
+  /** The limit it reached, once it is wrapping up for one. */
+  wrapUp: "time" | "budget" | null;
+  /** The background work a rest waits for. */
+  awaiting: Array<BackgroundWorkRef & { label: string }>;
 }
 
 /** One undelivered steering entry: the display info broadcast on task_state, plus what a recall needs — the exact input list core queued (its unsteer handle) and the original content. */
@@ -572,6 +600,12 @@ export interface RuntimeSession {
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process (core `Session.killBackgroundCommand`); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
+  /** The background work still running and whether each piece reports its end (core `Session.listBackgroundWork`). Optional, like listBackgroundCommands. */
+  listBackgroundWork?(): BackgroundWorkInfo[];
+  /** Makes the named commands report their end (core `Session.reportBackgroundWork`). Optional, like listBackgroundCommands. */
+  reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  /** Stops the named background work from reporting and drops its queued reports (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
+  silenceBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
@@ -754,6 +788,17 @@ export interface RuntimeEntry {
    * idle eviction — removes one.
    */
   returnedSteering: PendingSteeringEntry[];
+  /**
+   * The Session's live persistent goal (PRFC-0032); null = none, absent = its record has not been
+   * read yet. Kept here, where every generation sees it, so that a hot update in the middle of a
+   * round leaves none with a view of its own.
+   */
+  goal?: PersistentGoalState | null;
+  /**
+   * Set while the run in progress carries a goal at work, persistent or not: what `POST
+   * /goal/stop` may interrupt. `used` counts the Tokens of a persistent goal's Task in progress.
+   */
+  goalRun?: { used: number };
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

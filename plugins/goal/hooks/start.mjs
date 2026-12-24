@@ -4,10 +4,11 @@
 // `trigger: "host"`: it runs when the host starts a goal, never on an ordinary prompt.
 //
 // stdin:  { "hook": "user_prompt", "session_id", "trace_path", "scratchpad_dir", "prompt",
-//           "budget" }
+//           "budget", "persistent", "time_limit" }
 //         prompt = the user's text with leading marker blocks stripped (the objective later
 //         rounds restate and the file records); budget = tokens for the whole goal, -1 or
-//         absent = none.
+//         absent = none; persistent = true starts a persistent goal (PRFC-0032), which may
+//         also carry time_limit = seconds until its deadline.
 // stdout: { "context": "<round-1 protocol message>" } — the host sends it right AFTER the
 //         user's own message (and any images), stamped `sender: "harness"`; the protocol
 //         text points back at that message as the objective.
@@ -15,20 +16,135 @@
 // The host runs this when a user submits the prompt that starts a goal (the harness server
 // does so for the `goal` field of POST /tasks); the stop hook (stop.mjs) drives every
 // later round.
+//
+// The same flow carries what the host has to tell a persistent goal between its Tasks and
+// during them, told apart by `action` (absent = start). None does anything to a Session
+// without a live persistent goal.
+//
+// Between Tasks, on a resting goal:
+//   "wake"    — a Task is about to start. `cause` says why (`report`, `lost`, `user`,
+//               `deadline`), `prompt` is the text of the user's message if one is what starts
+//               it, `background_work` is the
+//               Session's live background work (JSON) and `reports_pending` whether reports are
+//               queued. The answer's `context` is the goal's message for that Task; none = the
+//               goal ended and the Task runs as an ordinary one.
+//   "cancel"  — the user stopped the goal: it ends as `cancelled`; no context.
+//   "abandon" — the run that carried the goal is gone without a word (the server crashed): it
+//               ends as `aborted`; no context.
+// While its Task runs (the record alone is written — GOAL.json may be under the model's hands):
+//   "limit"   — a limit was reached: `limit` is `time` or `budget`. `context` tells the Task to
+//               wrap up; none = the model has already ended the goal.
+//   "cut_off" — the host is about to stop a Task that went on past its wrap-up for `limit`; no
+//               context.
+//   "restate" — the context was compacted. `context` is the goal again, the user's messages of
+//               this Task included.
+//   With "limit" and "restate", `tokens_used` is what the goal has used by now, this Task included.
 import path from "node:path";
-import { GOAL_FILE, readInput, roundMessage, writeGoal } from "./lib.mjs";
+import {
+  GOAL_FILE,
+  readInput,
+  readTrace,
+  roundMessage as goalRoundMessage,
+  writeGoal,
+} from "./lib.mjs";
+import {
+  backgroundWorkOf,
+  endGoal,
+  limitDuringTask,
+  readTaskRecords,
+  restate,
+  wake,
+} from "./persistent.mjs";
+import { roundMessage } from "./persistent-messages.mjs";
+import {
+  dropRecord,
+  newRecord,
+  readAskedStatus,
+  readRecord,
+  saveBetweenTasks,
+  saveRecord,
+} from "./record.mjs";
 
 const input = readInput();
 const scratchpadDir = String(input.scratchpad_dir || "");
+const action = typeof input.action === "string" ? input.action : "start";
 const objective = String(input.prompt || "").trim();
-if (!scratchpadDir || !objective) {
+if (!scratchpadDir || (action === "start" && !objective)) {
   process.stderr.write("start.mjs: scratchpad_dir and a non-empty prompt are required\n");
   process.exit(1);
 }
-const budget = Number.isFinite(input.budget) && input.budget > 0 ? Math.round(input.budget) : -1;
 const goalFile = path.join(scratchpadDir, GOAL_FILE);
-const goal = { objective, status: "active", budget, round: 1, tokens_used: 0 };
-writeGoal(goalFile, goal);
-process.stdout.write(
-  `${JSON.stringify({ context: roundMessage(goal, goalFile, { firstRound: true }) })}\n`,
-);
+const now = new Date();
+const answer = (context) => process.stdout.write(`${JSON.stringify(context ? { context } : {})}\n`);
+
+if (action === "start") {
+  const budget = Number.isFinite(input.budget) && input.budget > 0 ? Math.round(input.budget) : -1;
+  if (input.persistent === true) {
+    const timeLimitS =
+      Number.isFinite(input.time_limit) && input.time_limit > 0 ? Math.round(input.time_limit) : 0;
+    const goal = newRecord({ objective, budget, timeLimitS, now });
+    saveBetweenTasks(scratchpadDir, goal);
+    answer(roundMessage(goal, goalFile, now, { firstRound: true }));
+  } else {
+    dropRecord(scratchpadDir);
+    const goal = { objective, status: "active", budget, round: 1, tokens_used: 0 };
+    writeGoal(goalFile, goal);
+    answer(goalRoundMessage(goal, goalFile, { firstRound: true }));
+  }
+} else {
+  const goal = readRecord(scratchpadDir);
+  if (goal === null || goal === "broken" || goal.ended) answer("");
+  else answer(tell(goal));
+}
+
+/** Does what `action` says to a live persistent goal and returns the message for the model, if any. */
+function tell(goal) {
+  const used = Number.isFinite(input.tokens_used) ? input.tokens_used : goal.tokens_used;
+  switch (action) {
+    case "wake": {
+      if (goal.status !== "resting") return null;
+      const message = wake(goal, goalFile, now, {
+        cause: ["report", "lost", "deadline"].includes(input.cause) ? input.cause : "user",
+        text: objective,
+        work: backgroundWorkOf(input.background_work),
+        reportsPending: input.reports_pending === true,
+      });
+      saveBetweenTasks(scratchpadDir, goal);
+      return message;
+    }
+    case "cancel":
+    case "abandon":
+      endGoal(goal, action === "cancel" ? "cancelled" : "aborted", now);
+      saveBetweenTasks(scratchpadDir, goal);
+      return null;
+    case "limit": {
+      const asked = readAskedStatus(scratchpadDir);
+      if (goal.wrap_up || asked === "complete" || asked === "blocked") return null;
+      const message = limitDuringTask(
+        goal,
+        goalFile,
+        now,
+        used,
+        input.limit === "budget" ? "budget" : "time",
+      );
+      saveRecord(scratchpadDir, goal);
+      return message;
+    }
+    case "cut_off":
+      goal.cut_off = true;
+      // Never told of the limit, if the script failed then: the ending is the limit's all the same.
+      goal.wrap_up ??= input.limit === "budget" ? "budget" : "time";
+      saveRecord(scratchpadDir, goal);
+      return null;
+    case "restate": {
+      const trace = String(input.trace_path || "");
+      const sessionId = String(input.session_id || "");
+      const records = trace ? readTaskRecords(trace, sessionId, readTrace(trace)) : [];
+      const message = restate(goal, goalFile, now, used, records);
+      saveRecord(scratchpadDir, goal);
+      return message;
+    }
+    default:
+      return null;
+  }
+}

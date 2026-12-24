@@ -1688,6 +1688,10 @@ router
     return json({ sessionId } satisfies TaskCreateResponse, 202);
   })
   .get("/api/sessions/:sessionId/goal", (): GoalResponse => ({ goal: null }))
+  // The demo never runs a goal, so there is none to stop, as the server answers then.
+  .post("/api/sessions/:sessionId/goal/stop", (): never =>
+    fail(409, "no_goal", "This Session has no goal in progress to stop."),
+  )
   // The Agent API's approvals resource on the cookie door, which the API tab's Try it reads
   // through the SDK: the demo's runs decide their calls themselves, so a look with `wait` holds a
   // moment, as the server's would, and finds nothing.

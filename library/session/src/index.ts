@@ -49,6 +49,7 @@ export type {
   RecallableFile,
   RunOpts,
   RunStart,
+  PersistentGoalState,
   RuntimeEntry,
   RuntimeSession,
   SessionBackgroundTasks,

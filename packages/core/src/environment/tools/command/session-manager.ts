@@ -240,6 +240,9 @@ export class CommandSessionManager {
   /** The Session's scratchpad, bound into every confiner call as `opts.scratchpadDir`: writable beside the Workspace under a workspace-write policy. */
   private readonly scratchpadDir: string | undefined;
 
+  /** The registered sessions whose process has not ended, by id: one removed while it ran stays until it has (see listAlive). */
+  private readonly alive = new Map<string, ManagedSession>();
+
   constructor(opts?: {
     vault?: Record<string, string>;
     proxyEnv?: () => ProxyEnvPolicy | null;
@@ -341,15 +344,41 @@ export class CommandSessionManager {
   register(session: ManagedSession): string {
     this.registry.makeRoom(true);
     const id = this.registry.register(session);
+    this.alive.set(id, session);
     // A registered process that exits on its own leaves the running set without leaving the
     // registry (its row stays listed as exited until removed), so the exit itself is reported.
-    session.setExitListener(() => this.changeListener?.());
+    session.setExitListener(() => {
+      this.alive.delete(id);
+      this.changeListener?.();
+    });
     return id;
+  }
+
+  /**
+   * The commands whose end is still to come: the registered ones that run, and one that was
+   * removed while it ran, as long as it will report its end. A stop still reports (see
+   * armCommandDoneReport), and the process outlives its row by as long as it takes to end.
+   */
+  listAlive(): Array<{ processId: string; session: ManagedSession }> {
+    const registered = new Set(this.registry.list().map(({ id }) => id));
+    return [...this.alive]
+      .filter(([id, session]) => registered.has(id) || session.hasExitReport)
+      .map(([processId, session]) => ({ processId, session }));
+  }
+
+  /** Whether a command that reports its end has not ended yet (see listAlive). */
+  hasReporting(): boolean {
+    return this.listAlive().some(({ session }) => session.hasExitReport);
   }
 
   /** Looks up a session by process_id and refreshes its access time; returns undefined if it doesn't exist. */
   get(processId: string): ManagedSession | undefined {
     return this.registry.get(processId);
+  }
+
+  /** Looks up a session as `get` does, also one that was removed and has not ended yet. */
+  find(processId: string): ManagedSession | undefined {
+    return this.registry.get(processId) ?? this.alive.get(processId);
   }
 
   /** Removes from the registry and cleans up the process group (called after the session exits). */

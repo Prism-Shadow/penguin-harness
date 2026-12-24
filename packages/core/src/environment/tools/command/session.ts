@@ -27,7 +27,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import type { ToolResult } from "../types.js";
-import type { ConfinedSpawn } from "../../../interfaces/index.js";
+import type { BackgroundTaskDoneEvent, ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
@@ -274,11 +274,40 @@ export class ManagedSession {
   private exitWatchers: Array<() => void> = [];
   /** Persistent exit listener (see setExitListener); null until the registry subscribes. */
   private exitListener: (() => void) | null = null;
+  /** The completion report sent for the exit, if one was (see armCommandDoneReport): a call that returns the exit itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
+  /** Callers waiting on the process itself (see holdExitWatchers): while there is one, an exit leaves the one-shot watchers armed. */
+  private exitHolds = 0;
   private fireExitWatchers(): void {
+    if (this.exitHolds === 0) this.fireOneShotWatchers();
+    this.exitListener?.();
+  }
+  private fireOneShotWatchers(): void {
     const watchers = this.exitWatchers;
     this.exitWatchers = [];
     for (const cb of watchers) cb();
-    this.exitListener?.();
+  }
+
+  /**
+   * Holds back the one-shot exit watchers while a caller waits on the process itself
+   * (input_command's poll): an exit inside the hold does not fire them. The returned release
+   * takes whether the caller saw the exit: if it did, its own result carries the outcome and
+   * the watchers are dropped, as a kill drops them; if it did not (it gave up first), an exit
+   * that happened inside the hold fires them now, unless another caller still waits — several
+   * polls of one process can run at once, and the last of them answers for the exit. A process
+   * still running at the release keeps them armed.
+   */
+  holdExitWatchers(): (sawExit: boolean) => void {
+    this.exitHolds += 1;
+    let held = true;
+    return (sawExit) => {
+      if (!held) return;
+      held = false;
+      this.exitHolds -= 1;
+      if (!this.exited) return;
+      if (sawExit) this.exitWatchers = [];
+      else if (this.exitHolds === 0) this.fireOneShotWatchers();
+    };
   }
 
   /** Registers a one-shot callback for the foreground process's terminal state (exit or spawn failure); fires immediately (microtask) when already terminal. */

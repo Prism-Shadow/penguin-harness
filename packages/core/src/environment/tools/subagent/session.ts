@@ -39,6 +39,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  BackgroundTaskDoneEvent,
   RunCutoff,
   SubagentHandle,
   ThinkingLevelName,
@@ -178,6 +179,8 @@ export class ManagedSubagentSession {
     if (this.isRunning) throw new Error("subagent is still running");
     this.isRunning = true;
     this.exitInfo = null;
+    // The last round's report is on its own from here: what a call returns is this round's.
+    this.report = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
@@ -326,9 +329,13 @@ export class ManagedSubagentSession {
   // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
   private settleWatcher: (() => void) | null = null;
 
-  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
-  onSettled(cb: () => void): void {
+  /** What the armed report names the work by (the dispatched prompt's first line); null while none is armed. */
+  private settleLabel: string | null = null;
+
+  /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. `label` names the work for listings (see reportLabel). */
+  onSettled(cb: () => void, label?: string): void {
     this.settleWatcher = cb;
+    this.settleLabel = label ?? null;
     if (!this.isRunning && this.exitInfo !== null) queueMicrotask(() => this.fireSettleWatcher());
   }
 
@@ -344,6 +351,11 @@ export class ManagedSubagentSession {
    */
   get reportsRound(): boolean {
     return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
+  }
+
+  /** The label the armed report names the work by; null when none is armed. */
+  get reportedAs(): string | null {
+    return this.settleWatcher !== null ? this.settleLabel : null;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
@@ -387,9 +399,43 @@ export class ManagedSubagentSession {
   /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
   private reportCurrentRun = true;
 
+  /** The completion report sent for the last round, if one was (see armSubagentDoneReport): a call that returns the round's end itself withdraws it. */
+  report: BackgroundTaskDoneEvent | null = null;
+  /** Callers waiting on the round itself (see holdSettleReport); while there is one, a settle is due, not fired. */
+  private reportHolds = 0;
+  private reportDue = false;
+
   private fireSettleWatcher(): void {
     const cb = this.settleWatcher;
-    if (cb && !this.killed && this.reportCurrentRun) cb();
+    if (!cb || this.killed || !this.reportCurrentRun) return;
+    if (this.reportHolds > 0) {
+      this.reportDue = true;
+      return;
+    }
+    cb();
+  }
+
+  /**
+   * Holds back the completion report while a caller waits on the child itself
+   * (input_subagent's poll window): a round that settles inside the hold does not fire the
+   * settle watcher. The returned release takes whether the caller saw the round end: if it
+   * did, its own result carries the outcome and the report is dropped; if it did not (it gave
+   * up first), a report that came due inside the hold fires now, unless another caller still
+   * waits. A round still running at the release reports on settle as usual.
+   */
+  holdSettleReport(): (sawSettle: boolean) => void {
+    this.reportHolds += 1;
+    let held = true;
+    return (sawSettle) => {
+      if (!held) return;
+      held = false;
+      this.reportHolds -= 1;
+      if (sawSettle) this.reportDue = false;
+      else if (this.reportDue && this.reportHolds === 0) {
+        this.reportDue = false;
+        this.fireSettleWatcher();
+      }
+    };
   }
 
   /** Waits for "woken up" or `ms` to expire, whichever comes first. */

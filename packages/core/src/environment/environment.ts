@@ -35,6 +35,8 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
+  BackgroundWorkInfo,
+  BackgroundWorkRef,
   EnvironmentConfig,
   EnvironmentInterface,
   EnvironmentServices,
@@ -59,6 +61,8 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
+import { reportLabel } from "./tools/background/limits.js";
+import { armCommandDoneReport } from "./tools/exec-command.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -248,6 +252,7 @@ export class Environment implements EnvironmentInterface {
       // Completion reports of run_in_background launches converge here; the Session attaches
       // the single consumer via setBackgroundTaskListener (events before that are buffered).
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
+      withdrawReport: (event: BackgroundTaskDoneEvent) => this.bgWithdraw?.(event) ?? false,
       // Live-forwarded background-subagent messages, same single-consumer pattern.
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
@@ -381,6 +386,7 @@ export class Environment implements EnvironmentInterface {
   // Background completion reports: a single listener (the owning Session), with events fired
   // before the attach buffered so a fast completion is never lost between construction and wiring.
   private bgListener: ((event: BackgroundTaskDoneEvent) => void) | null = null;
+  private bgWithdraw: ((event: BackgroundTaskDoneEvent) => boolean) | null = null;
   private bgBuffer: BackgroundTaskDoneEvent[] = [];
   private bgDisposed = false;
   /** Host subagent run-state listener (see setSubagentStateListener); null until a host subscribes. */
@@ -400,8 +406,12 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** Attaches the single background-completion listener, flushing buffered events (see EnvironmentInterface). */
-  setBackgroundTaskListener(listener: (event: BackgroundTaskDoneEvent) => void): void {
+  setBackgroundTaskListener(
+    listener: (event: BackgroundTaskDoneEvent) => void,
+    withdraw?: (event: BackgroundTaskDoneEvent) => boolean,
+  ): void {
     this.bgListener = listener;
+    this.bgWithdraw = withdraw ?? null;
     const buffered = this.bgBuffer;
     this.bgBuffer = [];
     for (const event of buffered) this.emitBackgroundDone(event);
@@ -439,6 +449,51 @@ export class Environment implements EnvironmentInterface {
     }));
   }
 
+  /** Running background work from both registries, and whether each piece reports its end (see EnvironmentInterface.listBackgroundWork). */
+  listBackgroundWork(): BackgroundWorkInfo[] {
+    const work: BackgroundWorkInfo[] = [];
+    for (const { processId, session } of this.commandSessions.listAlive()) {
+      work.push({
+        kind: "command",
+        id: processId,
+        label: reportLabel(session.cmd),
+        reports: session.hasExitReport,
+      });
+    }
+    for (const { subagentId, session } of this.subagentSessions.listRegistered()) {
+      if (!session.running || session.disposed) continue;
+      work.push({
+        kind: "subagent",
+        id: subagentId,
+        label: session.reportedAs ?? `subagent ${subagentId}`,
+        reports: session.reportsRound,
+      });
+    }
+    return work;
+  }
+
+  /** Arms the completion reports of the named commands that have none (see EnvironmentInterface.reportBackgroundWork). */
+  reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    for (const ref of refs) {
+      if (ref.kind !== "command") continue;
+      const session = this.commandSessions.find(ref.id);
+      if (session && !session.hasExitReport) armCommandDoneReport(session, ref.id, this.services);
+    }
+  }
+
+  /** Disarms the completion reports of the named work, leaving it running (see EnvironmentInterface.silenceBackgroundWork). */
+  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
+    const subagents = new Map(
+      this.subagentSessions
+        .listRegistered()
+        .map(({ subagentId, session }) => [subagentId, session]),
+    );
+    for (const ref of refs) {
+      if (ref.kind === "command") this.commandSessions.find(ref.id)?.clearExitWatchers();
+      else subagents.get(ref.id)?.clearSettleWatcher();
+    }
+  }
+
   /** Refreshes the listen-port probes behind serviceUrl (running sessions only; each internally TTL-cached and time-bounded — see EnvironmentInterface). */
   async probeBackgroundCommandServices(): Promise<void> {
     await Promise.all(
@@ -456,10 +511,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Whether a command or child that will report its completion is still running (see EnvironmentInterface.hasReportingBackgroundWork). */
   hasReportingBackgroundWork(): boolean {
-    const command = this.commandSessions
-      .list()
-      .some(({ session }) => session.running && session.hasExitReport);
-    return command || this.subagentSessions.hasReportingRound();
+    return this.commandSessions.hasReporting() || this.subagentSessions.hasReportingRound();
   }
 
   /** All live subagent child sessions, foreground-window ones included (see EnvironmentInterface.listBackgroundSubagents). */

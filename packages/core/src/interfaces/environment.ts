@@ -272,6 +272,12 @@ export interface EnvironmentServices {
    */
   backgroundDone?: (event: BackgroundTaskDoneEvent) => void;
   /**
+   * Withdraws a report given to `backgroundDone` that still waits to be delivered, for a call
+   * that returns the same outcome itself. False when it was delivered already. Injected
+   * internally by Environment.
+   */
+  withdrawReport?: (event: BackgroundTaskDoneEvent) => boolean;
+  /**
    * Live forwarding sink for background-launched subagents: the child's origin-tagged
    * messages flow here the moment its pump produces them, so hosts can stream them to the
    * frontend past the launching turn's end (display copies only — the child's own Trace is
@@ -501,6 +507,27 @@ export interface BackgroundCommandInfo {
 }
 
 /**
+ * One piece of background work still running on a Session, as a stop hook and a host see it
+ * (see EnvironmentInterface.listBackgroundWork): a command registered under a `process_id`, or
+ * a subagent round under a `subagent_id`.
+ */
+export interface BackgroundWorkInfo {
+  kind: "command" | "subagent";
+  /** The registry handle the model holds: `process_id` or `subagent_id`. */
+  id: string;
+  /** What runs: the command, or the subagent prompt's first line (display only, truncated). */
+  label: string;
+  /**
+   * Whether its end arrives on its own as a completion report. False for work the model only
+   * polls: a command that outlived its foreground window, a subagent nobody left unattended.
+   */
+  reports: boolean;
+}
+
+/** Names one piece of background work (see EnvironmentInterface.reportBackgroundWork). */
+export type BackgroundWorkRef = Pick<BackgroundWorkInfo, "kind" | "id">;
+
+/**
  * One live subagent child session owned by the environment: the child Session id (the origin
  * hop the frontend already correlates by), the registry handle when the session was promoted
  * to the background (null while it only lives inside a foreground collect window), and
@@ -571,6 +598,29 @@ export interface EnvironmentInterface {
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */
   killBackgroundCommand?(processId: string): boolean;
+  /**
+   * The background work running right now, commands and subagent rounds alike, and whether
+   * each piece reports its end (see BackgroundWorkInfo). The registries are the authority on
+   * what is alive: work that ended or was lost is simply absent, and a command somebody
+   * stopped is present until its process is gone, as long as it will report that. Optional,
+   * like listBackgroundCommands.
+   */
+  listBackgroundWork?(): BackgroundWorkInfo[];
+  /**
+   * Makes the named commands report their end, as a `run_in_background` launch does. A command
+   * that merely outlived its foreground window otherwise ends in silence, which a host that
+   * waits for it would never hear. One that has ended since it was listed reports at once.
+   * Commands that report already are left alone, and so are subagents, which report on their
+   * own. Unknown names are ignored. Optional, like listBackgroundCommands.
+   */
+  reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  /**
+   * Stops the named background work from reporting: its end produces no completion report,
+   * as a kill through `input_command` produces none. Nothing is stopped — the work keeps
+   * running and stays listed, so it can still be polled or ended. Unknown names are ignored.
+   * Optional, like listBackgroundCommands.
+   */
+  silenceBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
   /**
    * Asks one EXECUTING tool call to hand its work back as a background task, so the turn can
    * close and the conversation carry on (the Web App's per-card button). Addressed by
@@ -680,9 +730,14 @@ export interface EnvironmentInterface {
   /**
    * Attaches the single listener for background-task completion reports (`run_in_background`
    * launches). Events fired before a listener exists are buffered and flushed on attach; after
-   * `dispose()` no further events fire. Optional — environments without background tools omit it.
+   * `dispose()` no further events fire. `withdraw` takes an event back that the listener holds
+   * and has not delivered (see EnvironmentServices.withdrawReport). Optional — environments
+   * without background tools omit it.
    */
-  setBackgroundTaskListener?(listener: (event: BackgroundTaskDoneEvent) => void): void;
+  setBackgroundTaskListener?(
+    listener: (event: BackgroundTaskDoneEvent) => void,
+    withdraw?: (event: BackgroundTaskDoneEvent) => boolean,
+  ): void;
   /**
    * Attaches the single listener for live-forwarded background-subagent messages (see
    * EnvironmentServices.backgroundForward). Same buffering and dispose semantics as
