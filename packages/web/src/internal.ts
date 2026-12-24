@@ -269,7 +269,7 @@ export {
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
-  ImageQuality,
+  IntakeContext,
   IntakeRefusal,
   TrayFile,
   TrayImage,

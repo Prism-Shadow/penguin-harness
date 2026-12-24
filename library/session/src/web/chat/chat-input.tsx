@@ -253,6 +253,7 @@ import type {
   Chord,
   ComposerReference,
   DraftUploads,
+  IntakeContext,
   IntakeRefusal,
   PermissionPick,
   TrayFile,
@@ -3110,10 +3111,10 @@ export function ChatInput({
    * What the tray needs from this composer at intake: where it uploads, the limits, the toast,
    * and how the images are sent ("Upload original images" as it stands now).
    */
-  const intake = () => ({
+  const intake = (): IntakeContext => ({
     server: machineId,
     limits: uploadLimits,
-    refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+    refuse: (refusal) => toastError(refusalText(refusal)),
     quality: uploadOriginal ? "original" : "normalized",
   });
 
