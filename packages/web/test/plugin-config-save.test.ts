@@ -16,6 +16,8 @@
  * - A field the server refuses is named under that field, and the card keeps its draft.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
+ * - Each entry drawn as a card has its own Reset and Save: saving one keeps what is typed in
+ *   another, refused fields stay named under their own card, and leaving still asks.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -269,6 +271,9 @@ describe("a plugin settings card", () => {
     const fetch = stubFetch((request) => {
       if (request.path === "/api/admin/plugin-config" && request.method === "PUT") {
         const body = request.body as { name: string; values: Record<string, unknown> };
+        if (JSON.stringify(body).includes("not a url")) {
+          return apiError(400, "plugin_config_invalid", '"sources" must be an http(s) URL');
+        }
         const updated = members.map((m) =>
           m.name === body.name ? { ...m, values: { ...m.values, ...body.values } } : m,
         );
@@ -302,13 +307,54 @@ describe("a plugin settings card", () => {
       (b) => b.textContent?.trim() === "Add",
     );
     expect(addButtons).toHaveLength(2);
-    // Adding to the empty mirrors list picks the first available option and enables Save.
+    const own = (entry: string, name: string) => {
+      const all = root.container.querySelectorAll<HTMLButtonElement>(
+        `[data-plugin-config="${entry}"] [data-slot="inset-group-footer"]:not([hidden]) button`,
+      );
+      const found = [...all].filter(
+        (b) => b.closest("[data-plugin-config]")!.getAttribute("data-plugin-config") === entry,
+      );
+      return found.find((b) => b.textContent === name);
+    };
+    const NAMES = ["plugin-sources", "plugin-index", "plugin-mirrors"];
+    const offered = () => NAMES.filter((entry) => own(entry, "Save") !== undefined);
+    expect(offered()).toEqual([]);
+
+    // Adding to the empty mirrors list picks the first available option; Save shows in its card.
     await click(addButtons[1]!);
-    expect(button("Save").disabled).toBe(false);
-    await click(button("Save"));
-    expect(puts(fetch)).toEqual([
-      { name: "plugin-mirrors", values: { mirrors: ["npm-registry"] } },
-    ]);
+    expect(offered()).toEqual(["plugin-mirrors"]);
+    const address = root.container.querySelector<HTMLInputElement>(
+      '[data-plugin-config="plugin-index"] input',
+    )!;
+    await type(address, "not a url");
+    expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
+
+    // Refused: named in its own card, and the mirrors wait untouched.
+    await click(own("plugin-index", "Save")!);
+    const alerts = () =>
+      [...root.container.querySelectorAll('[role="alert"]')].map((a) =>
+        a.closest("[data-plugin-config]")!.getAttribute("data-plugin-config"),
+      );
+    expect(alerts()).toEqual(["plugin-index"]);
+    expect(offered()).toEqual(["plugin-index", "plugin-mirrors"]);
+
+    // The mirrors are saved alone; the address stays typed and named, and leaving would ask.
+    await click(own("plugin-mirrors", "Save")!);
+    expect(puts(fetch).at(-1)).toEqual({
+      name: "plugin-mirrors",
+      values: { mirrors: ["npm-registry"] },
+    });
+    expect(offered()).toEqual(["plugin-index"]);
+    expect(address.value).toBe("not a url");
+    expect(alerts()).toEqual(["plugin-index"]);
+    expect(hasUnsaved()).toBe(true);
+
+    await click(own("plugin-index", "Reset")!);
+    expect(address.value).toBe("https://one.example/index.json");
+    expect(alerts()).toEqual([]);
+    expect(offered()).toEqual([]);
+    expect(hasUnsaved()).toBe(false);
+    expect(puts(fetch)).toHaveLength(2);
   });
 });
 
