@@ -22,8 +22,9 @@ It is a **package**, not a copy-paste registry. Import every part from `@prismsh
 2. **Look for a whole screen** to start from in [Blocks](#blocks).
 3. **Find the components** in the [catalogue](#catalogue). Prefer the obvious composition a shadcn/ui user would write.
 4. **Read each one's entry** in `references/<group>.md`: exports, usage, composition, and where it differs from shadcn/ui. Search the file for `## <Component>`; don't read the whole group. Every example is in `packages/kit-site/src/content/components/<name>.mdx` in this repo, and at `/docs/components/<slug>.md` on the kit site.
-5. **Write the code** with the [conventions](#api-conventions) and the [design rules](#design-rules) below.
-6. **Check it.** Type-check: most Radix habits fail there, and the three that do not are in [Common mistakes](#common-mistakes). In this repo, also run `node scripts/check-ui-rules.mjs`.
+5. **Use each part as it is.** Lay parts out with `className` (`flex`, `gap`, `w-full`); choose their look with `variant` and `size`. No `[&…]` into a part, no `!`, no CSS over a `.pk-` class, no `<button>` or `<input>` of your own, no one-off size or color such as `text-[13px]`. Only a value that is measured, follows the hand or follows the data is yours to set, and a variable that the part's page names, such as `--stat-gap`. **When a part or a prop is missing, add it to the kit first**: `packages/kit/AGENTS.md`, in a commit of its own, with its page and test. Never draw it in the screen, not for one place and not for now.
+6. **Write the code** with the [conventions](#api-conventions) and the [design rules](#design-rules) below.
+7. **Check it.** Type-check: most Radix habits fail there, and the three that do not are in [Common mistakes](#common-mistakes). In this repo, also run `node scripts/check-ui-rules.mjs`.
 
 ## Install and set up
 
