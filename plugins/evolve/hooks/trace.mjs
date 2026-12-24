@@ -157,6 +157,14 @@ export function toolCalls(records) {
   return [...calls.values()];
 }
 
+/** What a start tells the subagent, or undefined when its arguments cannot be read. */
+const promptIn = (args) => {
+  try {
+    return JSON.parse(args).prompt;
+  } catch {
+    return undefined;
+  }
+};
 /** The subagents `records` started: the prompt they got, their ids. A refused start is left out. */
 export function startedSubagents(records) {
   const started = [];
@@ -167,6 +175,7 @@ export function startedSubagents(records) {
     const id = /subagent_id ([\w.-]+)/.exec(call.output);
     started.push({
       prompt: call.args,
+      said: promptIn(call.args),
       session: session[1].replace(/\.$/, ""),
       id: id ? id[1].replace(/\.$/, "") : null,
       // A start in the foreground that ended inside its window reports nothing later.

@@ -239,5 +239,5 @@ export const textOf = (c) => `${c.task.request}\n${c.task.context ?? ""}`;
 /** The key conclusions nobody but the judges may read out. */
 export const secretsOf = (c) => (c.key?.conclusions ?? []).map((k) => k.value ?? "").join("\n");
 /** The trials the rounds of a case are chosen by. */
-export const setOf = (run, c) =>
-  readJson(trialsFile(runDir(run), `${c.sets_at ?? c.at}trials`))?.trials ?? [];
+export const setOf = (run, c) => trialsNamed(run, `${c.sets_at ?? c.at}trials`);
+export const trialsNamed = (run, name) => readJson(trialsFile(runDir(run), name))?.trials ?? [];

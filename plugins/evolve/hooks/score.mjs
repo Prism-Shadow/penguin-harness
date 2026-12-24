@@ -192,6 +192,13 @@ export function score(criteria, verdicts, open = []) {
 }
 
 /** How many of a criterion's trials its points stand for. */
+/** How much of what is measured is still lost, from 0 to 1. */
+export function measuredLoss(criteria, { points }) {
+  const of = criteria.reduce((n, k) => n + (k.trials ? k.points : 0), 0);
+  const got = criteria.reduce((n, k, i) => n + (k.trials ? points[i] : 0), 0);
+  return of > 0 ? (of - got) / of : 0;
+}
+
 export const trialsPassed = (c, points) => Math.round((points / c.points) * c.trials.length);
 
 /** The mean of the scores several judges gave the same work. */

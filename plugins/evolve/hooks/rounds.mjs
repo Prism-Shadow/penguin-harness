@@ -9,14 +9,15 @@ import { measureOf, textOf } from "./cases.mjs";
 import {
   asGoodAsRefuted,
   confirm,
+  mended,
   moreConfirmations,
   usedUp,
   worthConfirming,
 } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, holdAnswers, roomFor } from "./jobs.mjs";
-import { answerOf, judge, missing, names, sameWork, taskOf } from "./judges.mjs";
-import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
+import { answerOf, judge, lossesOf, missing, names, sameWork, taskOf } from "./judges.mjs";
+import { checkList, FULL, gained, LITTLE, mean, score, trialsPassed } from "./score.mjs";
 import { doneJob, frozenWork, need, pending, resultOf, shuffled, want } from "./steps.mjs";
 
 /** The most rounds on one task before the user is asked whether to go on. */
@@ -146,10 +147,11 @@ function wantRound(run, c, round) {
     run,
     round.step,
     "optimize",
-    { first_length, task_text: textOf(c) },
+    { first_length, task_text: textOf(c), ...guards(c) },
     (dir, check, real) => {
       const best = frozenWork(run, round.from);
       copyWork(best, path.join(real, "best"));
+      if (round.from !== c.base) copyWork(frozenWork(run, c.base), path.join(real, "first"));
       copyWork(best, real);
       writeJson(path.join(real, "faults.json"), faultsOf(c));
       for (const r of helped) {
@@ -172,10 +174,49 @@ function wantRound(run, c, round) {
   );
 }
 
-/** What the best result so far lost points for, the most costly criterion first. */
+/**
+ * What the check command holds the work of a round against: the open trials, and once a result was
+ * refused for what it had lost of the kept ones, those too. The count says only what is worse than
+ * before, never how the rest of them ends.
+ */
+function guards(c) {
+  const { trials } = measureOf(c);
+  if (!trials) return {};
+  const lost = c.confirmations?.some((x) => x.lost > 0);
+  return { guards: [trials, ...(lost ? [measureOf(c, true).trials] : [])] };
+}
+
+/** What was measured and came out wrong: how much, and what kinds of input it was. */
+const measuredFaults = (c, points, kinds) =>
+  c.standard.flatMap((k, i) => {
+    if (!k.trials || points[i] >= k.points) return [];
+    const passed = trialsPassed(k, points[i]);
+    const of = k.trials.length;
+    return [
+      {
+        criterion: k.name,
+        points: `${points[i]} of ${k.points}`,
+        to_win: Math.round((k.points - points[i]) * 10) / 10,
+        failed: `${of - passed} of ${of} tests`,
+        kinds_of_input: [...new Set(kinds.flatMap((x) => (x.criterion === i ? x.kinds : [])))],
+      },
+    ];
+  });
+
+/** What the best result so far lost points for: what was measured first, then the most costly. */
 function faultsOf(c) {
+  const lost_since_first = c.confirmations?.findLast((x) => x.step === c.best.step)?.lost;
   const { score: got, missing: lost, improve, spare = [], unsupported = [], causes } = c.best;
+  const measured = measuredFaults(c, got.points, c.best.kinds ?? []).sort(
+    (a, b) => b.to_win - a.to_win,
+  );
   return {
+    ...(lost_since_first > 0
+      ? {
+          lost: `This result fails ${lost_since_first} of the tests that were kept back and that the first result (first/) passes. That is why it was not taken.`,
+        }
+      : {}),
+    ...(measured.length > 0 ? { measured } : {}),
     criteria: c.standard
       .map((k, i) => ({
         criterion: k.name,
@@ -194,7 +235,7 @@ function faultsOf(c) {
           .filter((m) => m.criterion === i)
           .map(({ part, wrong, why }) => ({ part, wrong, why })),
       }))
-      .filter((row) => row.to_win > 0)
+      .filter((row, i) => row.to_win > 0 && !c.standard[i].trials)
       .sort((a, b) => b.to_win - a.to_win),
     ...(c.best.steps === false
       ? { steps: "The reader cannot follow line by line how the main figure comes about." }
@@ -222,10 +263,15 @@ function scoreRound(run, c, round) {
   const sheets = judge(run, c, `${c.at}score-${round.n}`, steps, { count: 1, causes: true });
   if (!sheets) return false;
   const [{ scores, of, unsure }] = sheets;
+  // The check has sent back what it knew of; files changed after it are caught here.
+  const lost = lossesOf(run, c, sheets, round.step, [c.base, c.best.step]);
   const better =
-    gained(c.standard, scores[c.best.step], scores[round.step]).better ||
-    asGoodAsRefuted(c, scores, round.step);
+    lost === 0 &&
+    (gained(c.standard, scores[c.best.step], scores[round.step]).better ||
+      asGoodAsRefuted(c, scores, round.step) ||
+      mended(c, scores, round.step));
   Object.assign(round, {
+    ...(lost > 0 ? { lost_trials: lost } : {}),
     scored: true,
     helped: better,
     from_total: scores[c.best.step].total,

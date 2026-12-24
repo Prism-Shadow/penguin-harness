@@ -2,7 +2,7 @@
 // subagents itself; what it says and starts is here, as finished facts. It is called only when
 // there is something to tell: the start, the first result, a new score, the report.
 import path from "node:path";
-import { allHome, hire, leaveOff, lostWork } from "./crew.mjs";
+import { allHome, hire, leaveOff, lostWork, wordsIn } from "./crew.mjs";
 import { visiblePath } from "./files.mjs";
 import {
   answerText,
@@ -58,7 +58,6 @@ const TITLES = {
  */
 const PARTS = {
   en: {
-    work: "Do the task",
     trials: "Write tests for the result",
     solve: "Work the tests out again",
     key: "Work out what the answer has to conclude",
@@ -70,7 +69,6 @@ const PARTS = {
     lesson: "Write down what worked",
   },
   zh: {
-    work: "完成任务",
     trials: "为结果编写测试",
     solve: "重新核算测试答案",
     key: "独立算出关键结论",
@@ -85,6 +83,11 @@ const PARTS = {
 const SEE = {
   en: (file) => `What to do is written here: ${file}`,
   zh: (file) => `具体要求见：${file}`,
+};
+
+const ASKED = {
+  en: (file) => `The user's message is in ${file}. Read it and do what he asks, as you always do.`,
+  zh: (file) => `用户的消息在 ${file} 里。读完后像平时一样完成他要的事。`,
 };
 
 /** What somebody is there for: the job he has, or the first one he waits for. */
@@ -121,16 +124,23 @@ function titleOf(run, w) {
     : `${first}, then ${second[0].toLowerCase()}${second.slice(1)}`;
 }
 
-/** The arguments that start one subagent. */
-function startOf(run, w) {
-  const [name] = partOf(w.for);
-  const stop = run.language === "zh" ? "。" : ". ";
-  return {
-    description: titleOf(run, w),
-    prompt: `${PARTS[run.language][KINDS[name] ?? name]}${stop}${SEE[run.language](w.brief)}`,
-    run_in_background: true,
-  };
+/**
+ * What the subagent of a step is told. One that does the task gets the user's words as its message,
+ * as the Agent does with the mode off: a model that reads them in a file thinks about them less.
+ */
+export function promptOf(language, step, brief, byFile = false) {
+  const [name] = partOf(step);
+  const kind = KINDS[name] ?? name;
+  if (kind === "work") return (!byFile && wordsIn(brief)) || ASKED[language](brief);
+  return `${PARTS[language][kind]}${language === "zh" ? "。" : ". "}${SEE[language](brief)}`;
 }
+
+/** The arguments that start one subagent. */
+const startOf = (run, w) => ({
+  description: titleOf(run, w),
+  prompt: w.job ? promptOf(run.language, w.for, w.brief, run.by_file) : SEE[run.language](w.brief),
+  run_in_background: true,
+});
 
 /** How often a subagent is asked for before the run gives up on it. */
 const MOST_ASKED = 3;

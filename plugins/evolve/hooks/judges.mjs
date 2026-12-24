@@ -2,9 +2,10 @@
 // scores, and what of it an optimiser may read.
 import path from "node:path";
 import { judgeBrief } from "./briefs.mjs";
-import { measureOf, secretsOf, setOf, textOf } from "./cases.mjs";
+import { measureOf, secretsOf, setOf, textOf, trialsNamed } from "./cases.mjs";
 import { hashTree, lengthOf, readText, sha256, visiblePath } from "./files.mjs";
 import { copyWork, holdAnswers, keyPages, liveData, pagesOf } from "./jobs.mjs";
+import { lostBetween, valued } from "./losses.mjs";
 import { checkList, score } from "./score.mjs";
 import { doneJob, frozenWork, LETTERS, need, neutral, resultOf, shuffled } from "./steps.mjs";
 import { leaked, tells } from "./trials.mjs";
@@ -47,9 +48,20 @@ export function missing(run, c, criteria, sheets, whyOf, found) {
     unsupported: found
       .flatMap((f) => f.unsupported ?? [])
       .filter((s) => safe(`${s.part} ${s.why ?? ""}`)),
+    // Checked when they were handed in; what the open half fails is no secret, which trial it is stays one.
+    kinds: found.flatMap((f) => f.kinds ?? []),
     // One reviewer who finds the way to the main figure is enough.
     steps: !found.every((f) => f.steps === false),
   };
+}
+
+/** How many trials `step` fails that one of the `earlier` results passes, by the sheets of one set of judges. */
+export function lossesOf(run, c, sheets, step, earlier, confirming) {
+  const { trials } = measureOf(c, confirming);
+  if (!trials) return 0;
+  const ids = valued(trialsNamed(run, trials)).map((t) => t.id);
+  const [{ passed }] = sheets;
+  return new Set(earlier.flatMap((was) => lostBetween(ids, passed(was), passed(step)))).size;
 }
 
 /** The criteria with a check that nobody could hold against anything, by name. */
@@ -117,6 +129,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
         },
       ]),
     ),
+    passed,
     unsure: s.open,
     ...(ranking
       ? { ranking: s.ranking.map((l) => placed(sheets.indexOf(s))[LETTERS.indexOf(l)]) }
@@ -137,6 +150,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
                   spare: s.spare?.[s.at(step)],
                   unsupported: s.unsupported?.[s.at(step)],
                   steps: s.steps?.[s.at(step)],
+                  kinds: s.kinds?.[s.at(step)],
                 },
               ],
             ),

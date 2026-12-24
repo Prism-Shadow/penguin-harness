@@ -6,7 +6,16 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Chat, criteria, factual, skillLesson, Stage, type Script, type Trial } from "./stage";
+import {
+  KIND,
+  type Chat,
+  criteria,
+  factual,
+  skillLesson,
+  Stage,
+  type Script,
+  type Trial,
+} from "./stage";
 
 const TASK = "A customer sends three items back. What do we refund?";
 const SKILL = "skills/refund-dates/SKILL.md";
@@ -292,6 +301,7 @@ describe("the better result", () => {
     upToHandover(chat);
     chat.send("Thanks! What is the capital of France?");
     chat.endTurn("Paris.");
+    chat.until(() => [...chat.working.values()].some((w) => !w.waits), BETTER);
     chat.loseThoseWhoWait();
     chat.play(BETTER);
     expect(chat.said.filter((text) => text.includes('phase="verify"'))).toHaveLength(1);
@@ -508,18 +518,27 @@ describe("the first result", () => {
 });
 
 describe("an improved answer", () => {
-  it("tells where its files are, and is refused when it names the folder they were handed in with", () => {
+  it("tells where its files are, and not the folder they were handed in with", () => {
+    const chat = stage.session();
     const files = () => ({ "note.txt": "better" });
-    const report = stage.session().evolve(TASK, { ...BETTER, files, adds: "See note.txt." });
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      files,
+      adds: "See files/note.txt.",
+      act: ({ kind, dir }) => {
+        if (kind !== "work") return;
+        fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "files", "note.txt"), "first");
+        chat.childSays(dir, `The answer, quality 8. It is in ${dir}/files/note.txt.`);
+        return true;
+      },
+    });
+    expect(chat.heard).toContain("The answer, quality 8. It is in note.txt.");
+    expect(report).toContain("See note.txt.");
     expect(report).toContain("In your Workspace now: note.txt.");
-    const refused = elsewhere((chat) =>
-      chat.evolve(TASK, { ...BETTER, files, adds: "See files/note.txt." }),
-    );
-    expect(prop(refused, "outcome")).toBe("rolled_back");
   });
 
   const long = `Aside: ${"what would hold in another case. ".repeat(20)}`;
-
   it("that grew well beyond the first is refused until every new passage is accounted for", () => {
     const refused = stage.session().evolve(TASK, { ...BETTER, adds: long });
     expect(prop(refused, "outcome")).toBe("rolled_back");
@@ -891,6 +910,76 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     });
     expect(chat.current().cases[0].confirmations).toHaveLength(1);
     expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  /** What the optimiser's check says to his files, before he hands in what the script has for him. */
+  const refusedFirst = (files: Record<string, string>, told: string[]): Script["act"] => {
+    return ({ kind, dir }) => {
+      if (kind !== "optimize") return;
+      const text = "The answer, quality 16 improved. It is in calc.mjs.";
+      fs.writeFileSync(path.join(dir, "answer.md"), text);
+      fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
+      for (const [name, code] of Object.entries(files))
+        fs.writeFileSync(path.join(dir, "files", name), code);
+      told.push(stage.check(dir).text);
+    };
+  };
+
+  it("goes back when it fails at something that worked before, and its author hears how much and not what", () => {
+    const told: string[] = [];
+    // From ten on it is right now, but 1 and 1.5 come out wrong.
+    const { report } = evolve({ with: 16, act: refusedFirst(program("n > 2 && n < 10"), told) });
+    expect(told[0]).toContain("2 tests that an earlier result passes fail with yours");
+    expect(told[0]).not.toMatch(/\bt\d+\b|1\.5/);
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("is not handed over with a loss that only the tests kept back show, but once it is mended", () => {
+    const told: string[] = [];
+    // The number 2 is only among the tests that no round is chosen by.
+    const broken = program("n !== 2 && n < 10");
+    let round = 0;
+    const again = refusedFirst(broken, told);
+    const { chat, report } = evolve({
+      with: 16,
+      act: (job, cast) => (job.kind === "optimize" && round++ > 0 ? again!(job, cast) : undefined),
+      files: (kind) =>
+        kind === "work" ? program("true") : round === 1 ? broken : program("n < 10"),
+    });
+    const { confirmations } = chat.current().cases[0];
+    expect(confirmations.map((c: { passed: boolean }) => c.passed)).toEqual([false, true]);
+    expect(confirmations[0]).toMatchObject({ lost: 1 });
+    expect(told[0]).toContain("one test that an earlier result passes fails with yours");
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("is worked on by what was measured first: how much failed and on what kinds of input", () => {
+    const seen: any[] = [];
+    evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "optimize") return;
+        seen.push(JSON.parse(fs.readFileSync(path.join(dir, "faults.json"), "utf8")));
+      },
+    });
+    expect(Object.keys(seen[0])[0]).toBe("measured");
+    expect(seen[0].measured).toEqual([
+      expect.objectContaining({
+        criterion: "Amount",
+        failed: "6 of 12 tests",
+        kinds_of_input: [KIND],
+      }),
+    ]);
+  });
+
+  it("gets a second round before anybody confirms the gain while much of what is measured is lost", () => {
+    let round = 0;
+    const { chat } = evolve({
+      first: 8,
+      files: (kind) => program(kind === "work" ? "true" : round++ === 0 ? "n < 18" : "n < 12"),
+    });
+    const [{ rounds, confirmations }] = chat.current().cases;
+    expect(rounds).toHaveLength(2);
+    expect(confirmations[0].scores).toHaveProperty("round-2");
   });
 
   it("is worth the share of trials it passes, whatever the judges think", () => {
@@ -1479,6 +1568,7 @@ describe("the main Agent's part in a run", () => {
     });
     const base = workers.find((w) => !w.waits)!;
     stage.perform(base.dir, BETTER);
+    chat.childSays(base.dir, stage.answer);
     chat.childEnds(base.session);
     const brief = /written here: (.*)/.exec(await heard)![1]!;
     expect(fs.readFileSync(brief, "utf8")).toContain(TASK);
@@ -1492,14 +1582,39 @@ describe("the main Agent's part in a run", () => {
   });
 
   it.each([
-    [TASK, "Do the task", "What to do is written here: /"],
-    ["顾客退三件商品，一共退多少钱？", "完成任务", "具体要求见：/"],
-  ])("is to start subagents the user can tell apart, in his language: %s", (task, name, more) => {
+    [TASK, "Do the task"],
+    ["顾客退三件商品，一共退多少钱？", "完成任务"],
+  ])("is to start subagents the user can tell apart, in his language: %s", (task, name) => {
     const chat = stage.session();
     chat.evolve(task, BETTER);
     expect(chat.started[0]).toBe(name);
-    expect(chat.briefed[0]!.startsWith(name)).toBe(true);
-    expect(chat.briefed[0]).toContain(more);
+  });
+
+  it("gives whoever does the task the user's own words for a message, as with the mode off", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, BETTER);
+    expect(chat.briefed[0]!.startsWith(TASK)).toBe(true);
+  });
+
+  it("has him read very long words in their file, so that nobody copies them", () => {
+    const task = `${TASK}\n${"One more line of the order. ".repeat(200)}`;
+    const chat = stage.session();
+    chat.evolve(task, BETTER);
+    expect(chat.briefed[0]!.length).toBeLessThan(400);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("does the task over when the main Agent gave him other words than the user's", () => {
+    const chat = stage.session();
+    let changed = 0;
+    chat.retells = (prompt) =>
+      prompt.startsWith(TASK) && changed++ === 0
+        ? prompt.replace(TASK, "Work out a refund.")
+        : prompt;
+    chat.evolve(TASK, BETTER);
+    const tries = chat.current().jobs.filter((j: { step: string }) => j.step === "base");
+    expect(tries.map((j: { state: string }) => j.state)).toEqual(["void", "done"]);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
   it("names each subagent for the user by its part, but does not tell a judge which result is new", () => {
@@ -1634,23 +1749,6 @@ describe("what weaker models get wrong", () => {
       },
     });
     expect(prop(report, "lesson").summary).toBe('Work out "due" dates\nwith a command.');
-  });
-
-  it("does not cost an answer that was said and not written down", () => {
-    const chat = stage.session();
-    const answer = `The answer, quality 8. ${"It follows from the invoice and the rule. ".repeat(6)}`;
-    let lost = 0;
-    chat.evolve(TASK, {
-      ...BETTER,
-      act: ({ kind, dir }) => {
-        if (kind !== "work" || lost++ > 0) return;
-        chat.childSays(dir, answer);
-        return true;
-      },
-    });
-    const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base");
-    expect(works).toHaveLength(1);
-    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 });
 
@@ -1909,6 +2007,40 @@ describe("subagents that do not do their part", () => {
     chat.step(BETTER);
     const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base");
     expect(works.map((j: { state: string }) => j.state)).toEqual(["void", "started"]);
+  });
+
+  it("nor does the work of one that looked into a folder of an earlier run", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, BETTER);
+    const old = chat.current().jobs[0].dir;
+    chat.send(TASK);
+    chat.start();
+    const [, job] = [...chat.working].find(([id]) => chat.kindOf(id) === "work")!;
+    chat.childTrace(job.session, `cat ${old}/answer.md`);
+    chat.step(BETTER);
+    const states = chat
+      .current()
+      .jobs.filter((j: { session: string }) => j.session === job.session)
+      .map((j: { state: string }) => j.state);
+    expect(states).toEqual(["void"]);
+  });
+
+  it("nor does a try at another task by one that read the finished result in the Workspace", () => {
+    const rules = Array.from(
+      { length: 8 },
+      (_, i) => `Rule ${i} of its own, which nobody else would write like that.`,
+    );
+    const script = { ...BETTER, files: () => ({ "rules.txt": rules.join("\n") }) };
+    const chat = stage.session();
+    const trying = () => [...chat.working].find(([id]) => chat.kindOf(id) === "work")?.[1];
+    chat.send(TASK);
+    chat.start();
+    chat.until(() => Boolean(chat.current().delivered && trying()), script);
+    chat.childTrace(trying()!.session, "cat rules.txt", rules.join("\n"));
+    chat.play(script);
+    const voided = chat.current().jobs.filter((j: { state: string }) => j.state === "void");
+    expect(voided.map((j: { why: string }) => j.why)).toEqual(["opened what was closed to it"]);
+    expect(chat.event).toMatchObject({ status: "done" });
   });
 
   it("the work of one that mistyped its own folder's name counts", () => {

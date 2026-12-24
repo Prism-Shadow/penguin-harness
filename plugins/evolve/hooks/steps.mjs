@@ -5,6 +5,7 @@ import path from "node:path";
 import { createJob, copyWork, passedResult, unverified } from "./jobs.mjs";
 import {
   hashTree,
+  listFiles,
   randomId,
   readJson,
   readText,
@@ -14,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { lastSaid, lastWrite, readSession, toolCalls } from "./trace.mjs";
+import { trespassed } from "./trespass.mjs";
 
 export class RunError extends Error {}
 
@@ -62,43 +64,24 @@ export function need(run, step, ...rest) {
   }
 }
 
-/**
- * Whether a subagent opened what it was told to leave alone: another job's folder, the run's
- * state, or the exams kept beside the snapshots. Read off its Trace, so asking is not needed.
- */
-function trespassed(run, job) {
-  if (!job.session) return false;
-  // What the same subagent did before this job was his own, too.
-  const ids = new Set(
-    run.jobs
-      .filter((j) => j.id !== job.id && !(job.worker && j.worker === job.worker))
-      .map((j) => j.id),
-  );
-  return toolCalls(readSession(run.agent_dir, job.session)).some(({ args }) => {
-    const text = args.replace(/\\+/g, "/");
-    if (/evolve\/jobs\/+\w+\/+\.\.|\.\.\/+(\*|[0-9a-f]{8}\b)/.test(text)) return true;
-    // The run's own folder holds the trials, too.
-    if (/EVOLVE\.json|snapshots\/evolve-/.test(text) || text.includes(`evolve/${run.run}`))
-      return true;
-    // A bare listing of the jobs shows names only; a search through them reads what is inside.
-    const deep = /\b(find|grep|rg|tar|cp|cat|xargs)\b|\s-\w*[rR]/.test(text);
-    return [...text.matchAll(/evolve\/jobs(?:\/+([\w*?.[\]-]*)|(?=["'\s;]))/g)].some(
-      // A mistyped id is no job's folder, and nothing can be read there.
-      ([, id]) => (id ? /\W/.test(id) || ids.has(id) : deep),
-    );
-  });
-}
+/** The files this run has put into the Workspace, as it froze them. */
+const deliveredFiles = (run) =>
+  run.best && run.best !== "base" && run.delivered
+    ? run.delivered.files.map((rel) => path.join(frozenWork(run, run.best), "files", rel))
+    : [];
 
-/** A last message this long is a result, not a word about one. */
-const LONG = 200;
-
-/** An answer its author has only said and not written down is still his answer. */
+/** Whoever does the task answers as he always does: with his last message. */
 function keepLastWords(run, job) {
-  const file = path.join(job.dir, "answer.md");
-  if (readText(file)?.trim()) return;
   const said = lastSaid(readSession(run.agent_dir, job.session));
-  if (said.length > LONG) writeText(file, `${said}\n`);
+  if (said) writeText(path.join(job.dir, "answer.md"), `${said}\n`);
 }
+
+/** An answer without the folder its files were handed in with, which its reader never sees. */
+const outside = (job) => (text) =>
+  listFiles(path.join(job.dir, "files")).reduce(
+    (clean, file) => clean.replaceAll(`files/${file}`, file),
+    [job.dir, visiblePath(job.dir)].reduce((clean, dir) => clean.replaceAll(`${dir}/`, ""), text),
+  );
 
 /** Takes over what passed its check, and sorts out what ended without a result. */
 export function collect(run) {
@@ -110,14 +93,14 @@ export function collect(run) {
     const final = job.ended || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
     if (passed && !final) continue;
     if (passed && job.state === "started") {
-      if (trespassed(run, job)) {
-        Object.assign(job, { state: "void", why: "opened a folder that was closed to it" });
+      if (trespassed(run, job, jobsDir(run), deliveredFiles(run))) {
+        Object.assign(job, { state: "void", why: "opened what was closed to it" });
         continue;
       }
       job.state = "done";
       job.done_at = passed.at;
       if (job.kind === "work" || job.kind === "optimize") {
-        copyWork(job.dir, frozenDir(run, job.step));
+        copyWork(job.dir, frozenDir(run, job.step), outside(job));
         job.hash = hashTree(frozenDir(run, job.step));
       }
       if (job.kind !== "work") {

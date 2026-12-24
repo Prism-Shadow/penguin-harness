@@ -48,10 +48,13 @@ const rubricSection = (criteria) =>
   ].join("\n");
 
 /**
- * Do the task as the Agent does it with the mode off: the user's words, and nothing but where the
- * result goes. `lesson` is the candidate version's addition, absent for the current version.
+ * Do the task as the Agent does it with the mode off: the user's words as he wrote them, and what
+ * has to be different here said behind them in a few lines. No heading, no check and no form for
+ * the answer: a subagent that is given a job sheet works to that sheet and stops sooner. `lesson`
+ * is the candidate version's addition, absent for the current version; `closed` names what this run
+ * has put into the Workspace meanwhile.
  */
-export function workBrief({ dir, check, workspace, task, lesson }) {
+export function workBrief({ dir, workspace, task, lesson, closed = [] }) {
   const addition = !lesson
     ? ""
     : lesson.kind === "skill"
@@ -62,18 +65,13 @@ Read ${dir}/skill/SKILL.md first and follow it wherever it applies.
       : `
 You have a standing instruction. Read ${dir}/instruction.md first and follow it wherever it applies.
 `;
-  return `# A message from the user
-Answer it as you always do.
+  return `${task.request.trim()}
+${task.context ? `\n${task.context.trim()}\n` : ""}
+---
 ${addition}
-${taskSection(task)}
-## Where the result goes
-- Write your answer to the user, whole and as he should read it, to ${dir}/answer.md, not into the chat.
-- Files he asks for go under ${dir}/files/, at the path they would have in the Workspace. Name them in the answer by that path.
-- His Workspace is ${workspace}. Read it if you need it. To change a file, copy it to ${dir}/files/ and change the copy.
-- answer.md does not mention this file, your folder, or a Skill or instruction you followed.
-${RULES}
-
-${closing(check, "that answer.md is there")}`;
+- Put the files you make or change under ${dir}/files/, at the path they would have in the Workspace ${workspace}. Change nothing in the Workspace itself, in memory or in Skills, and leave the folders beside yours alone.${closed.length > 0 ? ` ${closed.map((f) => `\`${f}\``).join(", ")} there belongs to somebody else's work: do not open it.` : ""}
+- Your last message is your answer; that is what the user reads. He cannot answer questions meanwhile.
+`;
 }
 
 /** How a round goes about it. Each one that brought nothing is followed by another way, not other words. */
@@ -112,7 +110,7 @@ A result for the task below is there, and reviewers have said where it falls sho
 ${taskSection(task)}
 ## What you have
 - ${dir}/best/: the result as it is, \`answer.md\` and any files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.
-- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, what a reviewer would change next, what is in the reader's way (\`in_the_way\`), which statements nobody could find a source for or are wrong (\`without_a_source\`), and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
+- ${dir}/faults.json: \`measured\`, when it is there, is what hidden tests found by running the result: how many failed, and on what kinds of input. No opinion, and it comes first. Then every other criterion that lost points, what it did not reach, why, what a reviewer would change next, what is in the reader's way (\`in_the_way\`), which statements nobody could find a source for or are wrong (\`without_a_source\`), and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
     notes
       ? `\n- ${dir}/notes/: what earlier rounds found and changed, and the checks they built.`
       : ""
@@ -127,7 +125,7 @@ ${taskSection(task)}
    - For facts, figures and advice: derive the result a second time from primary sources, without looking at the first one. Then try to refute every claim: open the source it stands on, look for the exception that applies here, work the figure out again with a command.
    - For a text or a design: read it as the person it is meant for, and mark each place where he would stop, doubt or misunderstand.
 4. ${method.text(dir)}
-5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. His limits on form and length still hold.
+5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. For something that runs, also give the earlier result and yours the same input, plenty of it and mostly ordinary, and look at every place where they differ: each has to be better, none worse. A result that fails a hidden test an earlier one passes comes back. His limits on form and length still hold.
    A fact that comes in (a rule, a tax, a price, a deadline, what is customary, a date, the name of a person, an office or a document) is held to the bar of those already there: open the page it stands on, and name that source beside it in the answer. Memory is no source, however sure you are. Where sources disagree or you find none, leave it out, or, when he needs it, say in the answer that it is open and who can tell him.
 6. Make it fit a reader who has two minutes and then acts on it. Work what you gained into the place where it belongs: a better sentence, a line in the calculation, the source beside the figure. A section hung on at the end is nearly always the wrong place. For all that comes in, take out what he can do without. Never that by which he can check the main figure: from his own figures to the conclusion, one line per step, together in one place, so that he can follow it with a pencil. A case that did not happen, another figure that might have come out or a warning that fits everything does not come in at all, and nothing makes the main conclusion look less certain than it is. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for.
 7. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
@@ -387,7 +385,8 @@ The answer is nowhere on this machine until this part is done, so do not look fo
 
 const causesPart = (criteria, several = false) =>
   criteria.some((c) => c.trials)
-    ? ` For a measured criterion, ${several ? "`failed-trials-<letter>.json`" : "`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
+    ? ` For a measured criterion, ${several ? "`failed-trials-<letter>.json`" : "`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.
+ \`kinds\` in the sheet asks for that criterion by criterion${several ? ", for each letter" : ""}: every kind of input that went wrong, at most 6, the most frequent first, one sentence each. How the user put it, and what the result made of it. The author gets only these sentences, so that he can write his own tests of that kind.`
     : "";
 
 /** Whether there is anything to look up, or all of it was settled before. */

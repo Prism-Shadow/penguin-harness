@@ -183,6 +183,8 @@ export class Stage {
 
   /** What a check command said last. */
   lastCheck = "";
+  /** The answer of a subagent that did the task: it hands it in as its last message. */
+  answer = "";
   /** The order a judge puts the letters in, in place of the one the answers deserve. */
   ranks: string[] | null = null;
 
@@ -240,6 +242,7 @@ export class Stage {
   /** Plays one subagent: reads its folder, writes its result, runs its own check command. */
   perform(dir: string, script: Script) {
     this.lastCheck = "";
+    this.answer = "";
     this.ranks = null;
     const brief = fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8");
     const { kind } = JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8"));
@@ -268,10 +271,9 @@ export class Stage {
     const nth = this.counts.written++;
     const conclusion = script.concludes ? ` It is ${script.concludes(kind, nth)}.` : "";
     const by = kind === "optimize" ? " improved" : "";
-    write(
-      path.join(dir, "answer.md"),
-      `The answer, quality ${quality}${by}.${conclusion}\n${kind === "optimize" ? (script.adds ?? "") : ""}`,
-    );
+    const text = `The answer, quality ${quality}${by}.${conclusion}\n${kind === "optimize" ? (script.adds ?? "") : ""}`;
+    if (kind === "work") this.answer = text;
+    else write(path.join(dir, "answer.md"), text);
     for (const [name, text] of Object.entries(script.files?.(kind, nth) ?? {}))
       write(path.join(dir, "files", name), text);
   }
@@ -340,6 +342,7 @@ export class Stage {
       const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
       const lost = Object.values<any>(sheet.checks).some((row) => !row.pass);
       sheet.causes = lost || missed ? ["The dates were worked out in the head."] : [];
+      for (const name of Object.keys(sheet.kinds ?? {})) sheet.kinds[name] = [KIND];
       if (sheet.improve) {
         Object.assign(sheet.improve, this.improve(q));
         sheet.spare = this.spare(path.join(dir, "work"));
@@ -373,6 +376,8 @@ export class Stage {
         }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
+      for (const row of Object.values<any>(sheet.kinds ?? {}))
+        for (const name of Object.keys(row)) row[name] = [KIND];
       if (sheet.ranking) {
         const worth = (letter: string) =>
           Object.values<any>(sheet.checks).filter((row) => row[letter] === true).length;
@@ -518,6 +523,13 @@ interface Worker {
   waits: string | null;
 }
 
+/** What a reader says of the trials that failed. */
+export const KIND = "Large orders are worked out by the rule for small ones.";
+
+/** The folder a subagent works in: where its written job lies, or where the user's words ask for its files. */
+const folderIn = (text: string) =>
+  /((?:[A-Za-z]:)?\/[^\s：]*)\/(?:BRIEF\.md|files\/)/.exec(text)?.[1];
+
 /** One conversation: its Trace, the harness that keeps it, and the main Agent. */
 export class Chat {
   readonly scratchpad: string;
@@ -637,26 +649,27 @@ export class Chat {
   run(...args: string[]): string {
     const res = spawnSync(this.command, args, { encoding: "utf8", cwd: this.stage.workspace });
     if (res.stderr) throw new Error(res.stderr);
-    this.toolCall("exec_command", `${this.command} ${args.join(" ")}`, res.stdout);
+    this.toolCall("exec_command", { cmd: `${this.command} ${args.join(" ")}` }, res.stdout);
     return res.stdout;
   }
 
-  private toolCall(name: string, args: string, output: string) {
+  private toolCall(name: string, input: object, output: string) {
+    const args = JSON.stringify(input);
     const tool_call_id = `call-${++this.callId}`;
-    this.message({ type: "tool_call", tool_call_id, name, arguments: JSON.stringify({ args }) });
+    this.message({ type: "tool_call", tool_call_id, name, arguments: args });
     this.message({ type: "tool_call_output", tool_call_id, output });
   }
 
   private startSubagent(prompt: string) {
     const full = this.working.size - this.settled.length >= this.room;
     const no = full ? "[run_subagent error: too many background subagents]" : this.refusal;
-    if (no) return this.toolCall("run_subagent", prompt, no);
-    const dir = /((?:[A-Za-z]:)?\/[^\s：]*)\/BRIEF\.md/.exec(prompt)![1]!;
+    if (no) return this.toolCall("run_subagent", { prompt }, no);
+    const dir = folderIn(prompt)!;
     const n = this.stage.nextId();
     const [id, session] = [`sub-${n}`, `${this.id}-child-${n}`];
     this.toolCall(
       "run_subagent",
-      prompt,
+      { prompt },
       `[subagent started in background with subagent_id ${id}; Session ID: ${session}]`,
     );
     this.childTrace(session, `cat ${dir}/BRIEF.md`);
@@ -707,7 +720,7 @@ export class Chat {
         },
       });
       worker.waits = null;
-      const dir = /written here: (.*)\/BRIEF\.md/.exec(stdout)?.[1];
+      const dir = folderIn(stdout);
       if (!dir) {
         this.childEnds(worker.session);
         this.settled.push(id);
@@ -717,6 +730,7 @@ export class Chat {
       this.childTrace(worker.session, `cat ${dir}/BRIEF.md`);
     }
     this.stage.perform(worker.dir, script);
+    if (this.stage.answer) this.childSays(worker.dir, this.stage.answer);
     const then = this.stage.lastCheck.includes("one more for you")
       ? JSON.parse(read(path.join(worker.dir, "then.json"))!).next
       : null;
@@ -792,6 +806,8 @@ export class Chat {
 
   /** The descriptions of the subagents started so far, as the user reads them. */
   readonly started: string[] = [];
+  /** What the main Agent makes of the words it is to pass on; as a rule it copies them. */
+  retells = (prompt: string) => prompt;
   /** What each of them was told in the call that started him. */
   readonly briefed: string[] = [];
 
@@ -801,8 +817,9 @@ export class Chat {
     for (const [line] of text.matchAll(/^\{"description".*\}$/gm)) {
       const call = JSON.parse(line);
       this.started.push(call.description);
-      this.briefed.push(call.prompt);
-      this.startSubagent(call.prompt);
+      const prompt = this.retells(call.prompt);
+      this.briefed.push(prompt);
+      this.startSubagent(prompt);
     }
   }
 

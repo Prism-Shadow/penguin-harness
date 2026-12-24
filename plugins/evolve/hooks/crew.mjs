@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { needsKey } from "./cases.mjs";
-import { randomId, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
+import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
 import { newsOf } from "./report.mjs";
 import { doneJob, givenUp } from "./steps.mjs";
@@ -239,12 +239,14 @@ export function observe(run, records) {
   const notices = doneNotices(records);
   for (const w of crewOf(run)) {
     if (w.state === "called") {
-      const found = started.findLast((s) => s.prompt.includes(w.brief));
+      const mine = path.dirname(w.brief);
+      const found = started.findLast((s) => s.prompt.includes(mine));
       if (found) {
         Object.assign(w, { state: "started", session: found.session, subagent: found.id });
         if (w.job) begun(w, jobOf(run, w));
         if (found.ended) ended(run, w);
-      } else w.refused = refused.find((r) => r.prompt.includes(w.brief))?.why;
+        if (w.job) retold(run, jobOf(run, w), found.said);
+      } else w.refused = refused.find((r) => r.prompt.includes(mine))?.why;
       // The user has subagents of his own at work: this one has to wait for the next turn.
       if (NO_ROOM.test(w.refused) && crewOf(run).some((x) => x.subagent && !x.over)) putOff(run, w);
     }
@@ -253,6 +255,22 @@ export function observe(run, records) {
     if (notice.status === "stopped") w.stopped = true;
     ended(run, w);
   }
+}
+/** Words longer than this are not copied by a model: the subagent reads them in their file. */
+const COPIED = 4000;
+/** The user's words with what belongs to them, when they are short enough to be the message itself. */
+export function wordsIn(file) {
+  const text = readText(file)?.trim();
+  return text && text.length <= COPIED ? text : null;
+}
+/** The user's words have to reach whoever does the task as he wrote them; if not, he reads them himself. */
+function retold(run, job, prompt) {
+  if (job.kind !== "work" || job.state !== "started" || !prompt) return;
+  const flat = (text) => (text ?? "").replace(/\s+/g, "");
+  if (prompt.includes("BRIEF.md")) return;
+  if (flat(prompt).includes(flat(readText(path.join(job.dir, "BRIEF.md"))))) return;
+  run.by_file = true;
+  Object.assign(job, { state: "void", why: "was given other words than the user's" });
 }
 function ended(run, w) {
   Object.assign(w, { over: true, told: true });
@@ -365,7 +383,11 @@ export function nextFor(run, id) {
   if (!turn.job || w.state !== "started") return null;
   give(run, w, turn);
   run.quits = 0;
-  return `Your part has come. What to do is written here: ${visiblePath(path.join(turn.job.dir, "BRIEF.md"))}\nRead it and do it. What you did before has nothing to do with it.`;
+  const file = visiblePath(path.join(turn.job.dir, "BRIEF.md"));
+  if (turn.job.kind !== "work")
+    return `Your part has come. What to do is written here: ${file}\nRead it and do it. What you did before has nothing to do with it.`;
+  const words = wordsIn(file);
+  return `Your part has come: a user's message. Do what he asks, as you always do. What you did before has nothing to do with it.\n\n${words ?? `It is in ${file}; read it there.`}`;
 }
 
 /**

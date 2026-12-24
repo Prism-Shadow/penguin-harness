@@ -20,11 +20,12 @@ const skillText = (run, name) => readText(skillPath(run, name));
 
 /** A try at a task, by the current version or with a lesson. */
 export function wantWork(run, step, task, lesson) {
-  need(run, step, "work", {}, (dir, check, real) => {
+  need(run, step, "work", {}, (dir, _check, real) => {
     if (lesson?.kind === "skill")
       writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
     else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);
-    return workBrief({ dir, check, workspace: visiblePath(run.workspace), task, lesson });
+    const closed = run.best && run.best !== "base" ? (run.delivered?.files ?? []) : [];
+    return workBrief({ dir, workspace: visiblePath(run.workspace), task, lesson, closed });
   });
 }
 
