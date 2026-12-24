@@ -122,6 +122,10 @@ function openBrowser(file, options = []) {
       "--disable-features=AutofillServerCommunication,OptimizationHints,OptimizationGuideModelDownloading,Translate,MediaRouter,InterestFeedContentSuggestions,ChromeWhatsNewUI",
       "--hide-scrollbars=false",
       "--mute-audio",
+      // It asks the Mac's Keychain before the first page over HTTP, and where there is none it waits
+      // for ever. Its own key store will do for a profile that is thrown away.
+      "--use-mock-keychain",
+      "--password-store=basic",
       ...options,
       "about:blank",
     ],
