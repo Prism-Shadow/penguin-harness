@@ -49,7 +49,12 @@ async function open(page, prefs = {}) {
 // The other specs use the same account.
 test.afterEach(async ({ page }) => {
   await page.goto("about:blank");
-  await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+  await setAccountPrefs(page.request, {
+    themeId: "modern",
+    textSize: "m",
+    ownThemes: null,
+    ownTheme: null,
+  });
 });
 const themes = (page) => page.getByRole("radiogroup", { name: "Theme", exact: true });
 const value = (page, name) =>
@@ -188,27 +193,30 @@ test("Esc lets go of held corners with nothing changed", async ({ page }) => {
   await rests();
 });
 
-test("the corners' slider is long enough to aim with in every window", async ({ page }) => {
-  test.setTimeout(120_000);
-  await open(page);
-  await customize(page);
-  const input = page.getByRole("slider", { name: "Corners" });
-  const slider = page.locator("[data-slot=slider]").filter({ has: input });
-  const short = [];
-  for (const changed of [false, true]) {
-    if (changed) {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await input.press("ArrowRight");
+for (const textSize of ["m", "xl"])
+  test(`the corners' slider is long enough to aim with in every window at ${textSize}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await open(page, { textSize });
+    await customize(page);
+    const input = page.getByRole("slider", { name: "Corners" });
+    const slider = page.locator("[data-slot=slider]").filter({ has: input });
+    const short = [];
+    for (const changed of [false, true]) {
+      if (changed) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await input.press("ArrowRight");
+      }
+      for (let width = 1440; width >= 390; width -= 14) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        const long = (await slider.boundingBox()).width;
+        if (long < 110) short.push([changed, width, Math.round(long)]);
+      }
     }
-    for (let width = 1440; width >= 390; width -= 14) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
-      const long = (await slider.boundingBox()).width;
-      if (long < 110) short.push([changed, width, Math.round(long)]);
-    }
-  }
-  expect(short).toEqual([]);
-});
+    expect(short).toEqual([]);
+  });
 
 test("text nobody could read stays in the preview", async ({ page }) => {
   await open(page);
@@ -392,7 +400,12 @@ async function importPack(page) {
   });
   expect(imported.status()).toBe(201);
   return async () => {
-    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+    await setAccountPrefs(page.request, {
+      themeId: "modern",
+      textSize: "m",
+      ownThemes: null,
+      ownTheme: null,
+    });
     await page.request.delete(`${BASE}/api/themes/e2e-pack`);
   };
 }
