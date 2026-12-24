@@ -1,7 +1,8 @@
 /**
  * The compiler on a thread of its own (./compile-worker.ts), started when something has to be
  * compiled and ended once nothing has been for a while: its memory is the compiler and every
- * declaration it parsed. Jobs run one after another, in the order they were asked for.
+ * declaration it parsed. Jobs run one after another, in the order they were asked for. One that
+ * takes the thread down with it, or never ends, fails alone; the others go on on a new thread.
  */
 import { Worker } from "node:worker_threads";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
@@ -26,15 +27,27 @@ export class ThreadUnavailable extends Error {}
 
 const IDLE_MS = 60_000;
 
+/**
+ * How long one job may take before it is given up: far above what a big first compile needs on a
+ * busy machine, so that only one that never ends reaches it.
+ */
+const LIMIT_MS = 5 * 60_000;
+/** The limit is counted in steps, so that a machine that slept in between does not use it up. */
+const LIMIT_STEPS = 60;
+
 interface Waiting {
+  id: number;
+  job: ThreadJob;
   resolve(output: BuildOutput): void;
   reject(err: Error): void;
 }
 
 export class CompilerThread {
   private worker: Worker | null = null;
-  private readonly waiting = new Map<number, Waiting>();
+  /** In the order they were asked for; the thread has the first alone, so only that one is lost with it. */
+  private readonly jobs: Waiting[] = [];
   private idle: NodeJS.Timeout | null = null;
+  private limit: NodeJS.Timeout | null = null;
   private next = 0;
   private closed = false;
 
@@ -42,29 +55,62 @@ export class CompilerThread {
     private readonly file: string,
     private readonly data: () => ThreadData,
     private readonly idleMs = IDLE_MS,
+    private readonly limitMs = LIMIT_MS,
   ) {}
 
   run(job: ThreadJob): Promise<BuildOutput> {
     if (this.closed) return Promise.reject(new Error("the server is stopping"));
-    if (this.idle !== null) clearTimeout(this.idle);
-    this.idle = null;
-    const id = this.next++;
     return new Promise((resolve, reject) => {
-      this.waiting.set(id, { resolve, reject });
-      try {
-        this.worker ??= this.start();
-        this.worker.postMessage({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
-      } catch (err) {
-        this.waiting.delete(id);
-        reject(new ThreadUnavailable(err instanceof Error ? err.message : String(err)));
-      }
+      this.jobs.push({ id: this.next++, job, resolve, reject });
+      if (this.jobs.length === 1) this.begin();
     });
   }
 
-  /** Ends the thread at once; what it was compiling fails. */
+  /** Ends the thread at once; what was asked of it fails. */
   close(): void {
     this.closed = true;
-    this.end(new Error("the server is stopping"));
+    this.stop();
+    this.failAll(new Error("the server is stopping"));
+  }
+
+  /** Gives the first job to the thread, started if there is none. */
+  private begin(): void {
+    clearTimeout(this.idle ?? undefined);
+    const first = this.jobs[0];
+    if (first === undefined) {
+      if (this.worker === null) return;
+      this.idle = setTimeout(() => this.stop(), this.idleMs);
+      this.idle.unref();
+      return;
+    }
+    const { id, job } = first;
+    try {
+      this.worker ??= this.start();
+      this.worker.postMessage({ id, job: { ...job, web: pageRuntimeOf(job.web) } });
+    } catch (err) {
+      this.stop();
+      this.failAll(new ThreadUnavailable(err instanceof Error ? err.message : String(err)));
+      return;
+    }
+    let steps = 0;
+    this.limit = setInterval(() => {
+      if (++steps < LIMIT_STEPS) return;
+      this.stop();
+      this.finish()?.reject(
+        new Error(
+          `compiling took longer than ${Math.round(this.limitMs / 60_000)} minutes and was stopped; reload to try again`,
+        ),
+      );
+    }, this.limitMs / LIMIT_STEPS);
+    this.limit.unref();
+  }
+
+  /** Takes the first job off the thread, and the next one goes to it. */
+  private finish(): Waiting | undefined {
+    clearInterval(this.limit ?? undefined);
+    const done = this.jobs.shift();
+    this.begin();
+    return done;
   }
 
   private start(): Worker {
@@ -77,39 +123,36 @@ export class CompilerThread {
         ready = true;
         return;
       }
-      const waiting = this.waiting.get(answer.id);
-      this.waiting.delete(answer.id);
-      if (this.waiting.size === 0 && this.worker === worker) this.rest();
-      if ("output" in answer) waiting?.resolve(answer.output);
-      else waiting?.reject(new Error(answer.error));
+      // The answer of a job given up in the same moment is nobody's.
+      if (this.worker !== worker || this.jobs[0]?.id !== answer.id) return;
+      const done = this.finish();
+      if ("output" in answer) done?.resolve(answer.output);
+      else done?.reject(new Error(answer.error));
     });
     const gone = (why: string) => {
       if (this.worker !== worker) return;
-      this.end(
-        ready
-          ? new Error(`the compiler stopped before it was done: ${why}`)
-          : new ThreadUnavailable(why),
-      );
+      this.stop();
+      if (ready) {
+        this.finish()?.reject(
+          new Error(`the compiler stopped before it was done: ${why}; reload to try again`),
+        );
+      } else this.failAll(new ThreadUnavailable(why));
     };
     worker.on("error", (err: unknown) => gone(err instanceof Error ? err.message : String(err)));
     worker.on("exit", (code) => gone(`it ended with ${code}`));
     return worker;
   }
 
-  private rest(): void {
-    this.idle = setTimeout(() => this.end(null), this.idleMs);
-    this.idle.unref();
-  }
-
-  private end(err: Error | null): void {
-    if (this.idle !== null) clearTimeout(this.idle);
-    this.idle = null;
+  private stop(): void {
+    clearTimeout(this.idle ?? undefined);
+    clearInterval(this.limit ?? undefined);
     const { worker } = this;
     this.worker = null;
     void worker?.terminate();
-    const failed = [...this.waiting.values()];
-    this.waiting.clear();
-    for (const { reject } of failed) reject(err ?? new Error("the compiler was ended"));
+  }
+
+  private failAll(err: Error): void {
+    for (const { reject } of this.jobs.splice(0)) reject(err);
   }
 }
 

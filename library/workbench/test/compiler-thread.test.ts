@@ -7,6 +7,9 @@
  * - Given a server that stops during a compile, then the compile ends at once and keeps nothing.
  * - Given no thread file, or one that does not start, then it is compiled here, and the log says so.
  * - Given a thread that dies at work, then that load fails, and the next one gets a new thread.
+ * - Given several jobs, when one of them kills the thread or never ends, then it fails alone and
+ *   says so, and the others are done on a new thread, in the order they were asked for.
+ * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -14,7 +17,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
 import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
-import { COMPILE_WORKER_FILE } from "../src/compiler-thread.js";
+import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
 import { readFolderSource } from "../src/store.js";
 import { agentWith, hostFor, index } from "./builds-fixture.js";
 
@@ -115,5 +118,77 @@ else {
     const { build } = await bench(index("again"), { thread: () => file });
     await expect(build()).rejects.toThrow("the compiler stopped before it was done");
     expect(((await (await build()).load()) as { said: string }).said).toBe("again");
+  });
+});
+
+describe("the compile thread's jobs", { timeout: 120_000 }, () => {
+  let dir = "";
+  let threads: CompilerThread[] = [];
+
+  /** Stands for the compiler: a job's name says what becomes of it, the answer who did it. */
+  const FAKE = `import { parentPort, threadId } from "node:worker_threads";
+parentPort.on("message", ({ id, job }) => {
+  if (job.folder === "dies") process.exit(3);
+  if (job.folder === "hangs") for (;;);
+  parentPort.postMessage({ id, output: { name: job.folder, threadId } });
+});
+parentPort.postMessage({ ready: true });
+`;
+
+  beforeAll(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-jobs-"));
+    await fs.writeFile(path.join(dir, "fake.mjs"), FAKE);
+  });
+  afterEach(() => {
+    for (const thread of threads) thread.close();
+    threads = [];
+  });
+  afterAll(() => fs.rm(dir, { recursive: true, force: true }));
+
+  function compiler(idleMs?: number, limitMs?: number) {
+    const data = () => ({ compiler: "", platform: {}, keys: [] }) as never;
+    const thread = new CompilerThread(path.join(dir, "fake.mjs"), data, idleMs, limitMs);
+    threads.push(thread);
+    const order: string[] = [];
+    const run = async (name: string) => {
+      const job = { folder: name, web: { kind: "dir", dir } } as unknown as ThreadJob;
+      try {
+        const output = (await thread.run(job)) as unknown as { name: string; threadId: number };
+        return output;
+      } catch (err) {
+        return (err as Error).message;
+      } finally {
+        order.push(name);
+      }
+    };
+    return { run, order };
+  }
+
+  it("loses only the job that kills it", async () => {
+    const { run, order } = compiler();
+    const [a, dies, b, c] = await Promise.all(["a", "dies", "b", "c"].map(run));
+    expect(dies).toBe(
+      "the compiler stopped before it was done: it ended with 3; reload to try again",
+    );
+    expect([a, b, c]).toMatchObject([{ name: "a" }, { name: "b" }, { name: "c" }]);
+    expect(order).toEqual(["a", "dies", "b", "c"]);
+  });
+
+  it("gives up only the job that never ends", async () => {
+    const { run, order } = compiler(undefined, 5_000);
+    const [hangs, b, c] = await Promise.all(["hangs", "b", "c"].map(run));
+    expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
+    expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
+    expect(order).toEqual(["hangs", "b", "c"]);
+  });
+
+  it("ends after a while without work", async () => {
+    const { run } = compiler(300);
+    const [a, b] = await Promise.all(["a", "b"].map(run));
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const c = await run("c");
+    const id = (done: typeof a) => (done as { threadId: number }).threadId;
+    expect(id(b)).toBe(id(a));
+    expect(id(c)).not.toBe(id(a));
   });
 });
