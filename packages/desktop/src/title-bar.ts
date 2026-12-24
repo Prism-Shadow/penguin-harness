@@ -29,7 +29,6 @@ export const TITLE_BAR_HEIGHT = 36;
  * The page's top row before any page has said otherwise, in Frost, the theme a browser starts in,
  * at its text size: 7 spacing units of 4.48px, with everything on its middle line.
  */
-const DEFAULT_TOP_ROW_HEIGHT = 31;
 const DEFAULT_ROW_CENTER = 15.68;
 
 /** The traffic lights' left edge, in points from the window's left, whatever the page's zoom. */
@@ -50,7 +49,7 @@ export function trafficLightPosition(centerY: number): { x: number; y: number } 
 export type TitleBarWindowOptions =
   | {
       titleBarStyle: "hiddenInset";
-      titleBarOverlay: { height: number };
+      titleBarOverlay: true;
       trafficLightPosition: { x: number; y: number };
     }
   | { titleBarStyle: "hidden" };
@@ -63,7 +62,9 @@ export function titleBarWindowOptions(
   if (platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
-      titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
+      // Never with a height of its own: Electron 43 then moves the lights three points for each one
+      // they are asked to move, until the window is next resized.
+      titleBarOverlay: true,
       trafficLightPosition: trafficLightPosition(rowCenter),
     };
   }
