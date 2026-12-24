@@ -51,7 +51,7 @@ import { useArchivedWaiting } from "../../state/sessions";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AccountAvatar } from "./account-avatar";
 import { ControlIcon } from "./nav-icon";
-import { CommandKbd } from "../../components/ui/chord-kbd";
+import { useShortcutLabel } from "../../lib/shortcuts/use-keymap";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 /** The product's documentation, opened in a new tab (in the desktop window, the browser). */
@@ -76,6 +76,7 @@ export function UserMenu({
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const downloadsListed = useDownloadsListed();
+  const settingsKeys = useShortcutLabel("settings.open");
   const { currentVersion } = useUpdateFlow();
   const waiting = useArchivedWaiting();
   const signOut = !isDesktopShellWindow({ sessionVia });
@@ -120,7 +121,7 @@ export function UserMenu({
             <DropdownMenuItem onClick={() => requestSettings()}>
               <ControlIcon icon={SettingsIcon} />
               <span className="min-w-0 flex-1">{S.settings.title}</span>
-              <CommandKbd id="settings.open" />
+              {settingsKeys !== null && <DropdownMenuShortcut>{settingsKeys}</DropdownMenuShortcut>}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => requestSettings({ section: "archived" })}>
               <ControlIcon icon={ArchiveIcon} />
