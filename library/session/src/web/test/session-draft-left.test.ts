@@ -82,11 +82,7 @@ describe("a message on its way out of a conversation's draft", () => {
     expect(stored()).toMatchObject({ text: "fix", sending: { sentAt: sent.sentAt, body: "fix" } });
     draft().onTextChange("fix and more");
     draft().discard(sent);
-    expect(stored()).toEqual({
-      id: expect.any(String),
-      text: "and more",
-      v: expect.any(Object),
-    });
+    expect(stored()).toEqual({ id: expect.any(String), text: "and more" });
   });
 
   it.each<[string, (draft: Draft) => void, DraftCache]>([
@@ -183,7 +179,7 @@ describe("a message another window sent out of the same draft", () => {
     expect(draft().unanswered).toEqual(mark);
     draft().discard(message(sent.sentAt, "fix"));
     await waitFor(() => draft().unanswered === null);
-    expect(stored()).toMatchObject({ id: "two", text: "next" });
+    expect(stored()).toEqual({ id: "two", text: "next" });
   });
 
   it("is nothing to this page when it was refused, or another draft is written here", async () => {

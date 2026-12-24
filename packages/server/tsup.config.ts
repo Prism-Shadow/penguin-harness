@@ -6,6 +6,7 @@ import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
+import { buildWorkbenchCompiler } from "../../scripts/workbench-compiler.mjs";
 import {
   APP_PLUGINS_DIR,
   buildLibraryPlugin,
@@ -174,6 +175,8 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    // The thread workbenches are compiled on, beside the bundle that starts it.
+    await buildWorkbenchCompiler(path.join(here, "dist"));
     // Ship the generated interface table beside the published declarations (`./ifaces.json`)
     // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
