@@ -336,11 +336,11 @@
     pointer-events: none;
   }
 
-  /* A third party's mark, white over its tile. */
+  /* A third party's mark, white over its tile, at its own size where a row sizes the icons in it. */
   .pk-app-icon > :not(img) {
     position: relative;
-    width: 58%;
-    height: 58%;
+    width: 58% !important;
+    height: 58% !important;
   }
 
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */

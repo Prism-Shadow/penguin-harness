@@ -116,6 +116,11 @@ it("keeps a mark white on its tile inside a menu row, whose focus recolours all 
   expect(css).toMatch(/\.pk-app-icon,\s*\.pk-app-icon \* \{\s*color: white !important;/)
 })
 
+it("keeps a mark inside its tile in a sidebar row, which sizes the icons it holds", () => {
+  const css = readFileSync(join(import.meta.dirname, "../src/styles/style-penguin.css"), "utf8")
+  expect(css).toMatch(/\.pk-app-icon > :not\(img\) \{[^}]*width: 58% !important;\s*height: 58% !important;/)
+})
+
 it("lays destination cards in a list, marks a drag, and opens on a press", () => {
   let opened = 0
   show(
