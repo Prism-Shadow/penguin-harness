@@ -11,15 +11,19 @@
  * Keyed by the machine's address, module-level, so every caller in the process shares the
  * same lane whichever App it lives in.
  */
-const lanes = new Map<string, Promise<unknown>>();
+const lanes = new Map<string, Promise<void>>();
 
 /** Runs `work` after everything already queued for that machine has finished. */
 export function inLane<T>(address: string, work: () => Promise<T>): Promise<T> {
   const next = (lanes.get(address) ?? Promise.resolve()).then(work);
-  // The lane must survive a rejection, or one failure would stall every later command.
-  lanes.set(
-    address,
-    next.catch(() => undefined),
-  );
+  const release = () => {
+    // A later caller may already have installed a new tail for this address.
+    if (lanes.get(address) === tail) {
+      lanes.delete(address);
+    }
+  };
+  // Keep the queue moving after either outcome while returning work's result to its caller.
+  const tail = next.then(release, release);
+  lanes.set(address, tail);
   return next;
 }

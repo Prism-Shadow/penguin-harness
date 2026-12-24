@@ -5,11 +5,52 @@
  * stub `ssh` — a shell-script stub cannot be executed without a shell on Windows, and the
  * lane is the same code there.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { run } from "@prismshadow/penguin-library-machine/transport/exec";
 import { inLane } from "@prismshadow/penguin-library-machine/transport/lane";
 
 describe("the per-machine lane", () => {
+  it("removes idle addresses after successful and failed work", async () => {
+    const remove = vi.spyOn(Map.prototype, "delete");
+    try {
+      await expect(inLane("ssh:lane-cleanup-success", async () => "done")).resolves.toBe("done");
+      await expect(
+        inLane("ssh:lane-cleanup-failure", async () => {
+          throw new Error("boom");
+        }),
+      ).rejects.toThrow("boom");
+
+      expect(remove).toHaveBeenCalledWith("ssh:lane-cleanup-success");
+      expect(remove).toHaveBeenCalledWith("ssh:lane-cleanup-failure");
+    } finally {
+      remove.mockRestore();
+    }
+  });
+
+  it("keeps newer same-address work queued when an older operation settles", async () => {
+    const address = "ssh:lane-queued";
+    const firstGate = Promise.withResolvers<void>();
+    const secondGate = Promise.withResolvers<void>();
+    const first = inLane(address, () => firstGate.promise);
+    const second = inLane(address, () => secondGate.promise);
+    firstGate.resolve();
+    await first;
+
+    const thirdWork = vi.fn(async () => "third");
+    const third = inLane(address, thirdWork);
+    try {
+      await expect(inLane("ssh:lane-independent", async () => "independent")).resolves.toBe(
+        "independent",
+      );
+      expect(thirdWork).not.toHaveBeenCalled();
+    } finally {
+      secondGate.resolve();
+      await second;
+      await third;
+    }
+    expect(thirdWork).toHaveBeenCalledTimes(1);
+  });
+
   it("serialises commands to one machine and lets different machines proceed together", async () => {
     const sleep = (address: string) =>
       inLane(address, () => run(process.execPath, ["-e", "setTimeout(() => {}, 200)"]));
