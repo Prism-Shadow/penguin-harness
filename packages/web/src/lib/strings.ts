@@ -8282,7 +8282,7 @@ export const zh = {
       thisPeriod: "本周期",
       prevPeriod: "上周期",
       total: "合计",
-      unpriced: "* 部分用量使用了未配置价格的模型，成本为下限",
+      unpriced: "部分模型没有配置价格，实际支出更高。",
       budget: "预算",
       editBudget: "编辑预算",
       budgetPlaceholder: "不限",
@@ -8290,36 +8290,25 @@ export const zh = {
       budgetSaved: "预算已更新",
       own: "本人支出",
       cumulative: "累计支出",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "累计成本 / 预算",
       ratio: "占比",
       warned: "已告警",
       paused: "预算已暂停",
       spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
-      ticketsEmpty: "本周期没有工单支出",
       rolledUp: "总成本",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "展开子工单",
       collapseChildren: "收起子工单",
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
-      alerts: "告警与暂停",
-      alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "合计支出",
-      orgBudget: "组织预算（CEO）",
-      kpiEmployees: "员工",
-      budgetsSet: (n: number): string => `${n} 人设了预算`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
       thresholds: (warn: string, pause: string): string =>
-        cjk`达到 ${warn} 告警，达到 ${pause} 暂停`,
-      kpiAlerts: "告警与暂停",
-      alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
+        cjk`员工及其下属的支出达到预算的 ${warn} 时告警，达到 ${pause} 时暂停他们的自动触发。`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo: "本人加全部下属的支出之和；预算与占比按这个口径。",
       rolledUpInfo: "本工单与子工单的成本之和。",
@@ -8331,14 +8320,10 @@ export const zh = {
       editBudgetOf: (name: string): string => `编辑 ${name} 的预算`,
       /** The trend section. */
       trendInfo: "组织全部会话每天的成本合计，按组织时区分日；只画有支出的日子。",
-      trendEmpty: "本周期还没有支出记录",
-      /** The alert list. */
-      alertsInfo:
-        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
-      pausedGroup: "已暂停自动触发",
-      warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到预警比例`,
-      pausedAt: (at: string): string => `${at} 达到暂停比例`,
+      listOf: (names: readonly string[]): string => names.join("、"),
+      withReports: "含全部下属",
+      warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
+      pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
       /** A refetch failed while the last good data is still on screen. */
     },
     /**

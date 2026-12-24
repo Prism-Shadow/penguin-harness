@@ -186,6 +186,7 @@ export function RequestsChart({
   breaks,
   measure = "requests",
   currency = "USD",
+  showKey = true,
 }: {
   /** The chart's accessible name. */
   label: string;
@@ -198,6 +199,8 @@ export function RequestsChart({
   measure?: UsageMeasure;
   /** The currency a cost reads in; amounts are USD. */
   currency?: Currency;
+  /** Off for a single series that the heading over the chart already names. */
+  showKey?: boolean;
 }) {
   const { locale } = useLocale();
   const otherLabel = S.usage.legendOther;
@@ -400,12 +403,14 @@ export function RequestsChart({
           </ComposedChart>
         </ChartContainer>
       </SettledWidth>
-      <ChartKey
-        items={legend}
-        activeKey={activeKey}
-        onItemEnter={handleEnter}
-        onItemLeave={handleLeave}
-      />
+      {showKey && (
+        <ChartKey
+          items={legend}
+          activeKey={activeKey}
+          onItemEnter={handleEnter}
+          onItemLeave={handleLeave}
+        />
+      )}
     </div>
   );
 }
