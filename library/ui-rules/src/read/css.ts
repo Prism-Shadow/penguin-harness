@@ -69,9 +69,14 @@ export function splitTop(text: string, separator: "," | " "): { text: string; at
   return parts;
 }
 
+/** A string is matched first and passed over: a glob in it may spell the marks of a comment. */
+const STRING_OR_COMMENT =
+  /"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|\/\*[\s\S]*?(?:\*\/|$)/g;
+
 export function readCss(input: string, base = 0): Stylesheet {
   const comments: Comment[] = [];
-  const css = input.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, (text, at: number) => {
+  const css = input.replace(STRING_OR_COMMENT, (text, at: number) => {
+    if (!text.startsWith("/*")) return text;
     comments.push({ at: base + at, end: base + at + text.length, text });
     return blank(text);
   });

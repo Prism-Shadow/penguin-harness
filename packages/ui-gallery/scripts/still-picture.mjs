@@ -217,5 +217,9 @@ export async function takePicture(page) {
     document.body.style.opacity = "";
     await drawn();
   });
-  return page.screenshot({ animations: "disabled", timeout: PATIENCE_MS });
+  const shoot = () => page.screenshot({ animations: "disabled", timeout: PATIENCE_MS });
+  // On Linux the first one after that lacks a part of the App Center's cards, every other time: the
+  // browser has not painted them again yet. The next one had them 120 times of 120. (24 December 2026)
+  await shoot();
+  return shoot();
 }
