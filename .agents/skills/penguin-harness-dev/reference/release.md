@@ -233,6 +233,9 @@ in the PR body:
   published, so nothing ships wrong either way, and a package inside `packages/*` sitting three
   releases behind is a puzzle for the next reader.
 
+`node scripts/check-plugin-lists.mjs` names every plugin that stayed behind the repository's
+version. The ones behind on purpose are in its `BEHIND`, each with the reason.
+
 What is not acceptable is a blanket bump that catches one of these silently.
 
 The lockfile does not record workspace versions, so a pure version bump leaves `pnpm-lock.yaml`

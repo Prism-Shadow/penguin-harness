@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-testing-electron",
-  "version": "0.1.0",
+  "version": "0.2.23",
   "description": "For developing PenguinHarness plugins. Needs a PenguinHarness source checkout and Playwright. Tests a plugin in the real desktop app: starts your checkout or a given build, sets it up with your settings and secrets, installs the plugin, runs its tests and cleans up.",
   "keywords": [
     "penguin-plugin",
