@@ -25,6 +25,19 @@ inputs:
     required: false
     default: ""
 
+  reuse:
+    description: >-
+      A token with `actions: read`. With it the build is taken from an earlier run that has made the
+      same one (scripts/ci-built.mjs), and made here only when there is none. Empty always builds.
+    required: false
+    default: ""
+  keep:
+    description: >-
+      "true" keeps a build made here for later runs. One job of a run for each kind of build: two
+      of the same name can't be kept side by side. Only together with `reuse`.
+    required: false
+    default: ""
+
 runs:
   using: composite
   steps:
@@ -66,6 +79,18 @@ runs:
         corepack enable
         pnpm --version
 
+    # Before the install, which copies the packages' dist into node_modules.
+    - name: Take the build of an earlier run
+      id: kept
+      shell: bash
+      env:
+        BUILD_FILTERS: ${{ inputs.build }}
+        GH_TOKEN: ${{ inputs.reuse }}
+      run: |
+        if [ -n "$GH_TOKEN" ] && [ -n "$BUILD_FILTERS" ] && node scripts/ci-built.mjs take "$BUILD_FILTERS"; then
+          echo "taken=true" >> "$GITHUB_OUTPUT"
+        fi
+
     # engine-strict turns "pnpm is running on an older Node" from a warning into a failure.
     - name: Install dependencies
       shell: bash
@@ -82,9 +107,12 @@ runs:
     # the shards that never import a built package stayed green -- a failure that looks like
     # a broken test, not a broken workflow. The echo makes the decision visible in the log.
     - name: Build (tsup)
+      id: build
       shell: bash
       env:
         BUILD_FILTERS: ${{ inputs.build }}
+        TAKEN: ${{ steps.kept.outputs.taken }}
+        KEEP: ${{ inputs.reuse && inputs.keep }}
         ALONGSIDE: ${{ inputs.alongside }}
       run: |
         if [ -n "$ALONGSIDE" ]; then
@@ -94,11 +122,25 @@ runs:
         fi
         if [ -z "$BUILD_FILTERS" ]; then
           echo "No build requested for this job."
+        elif [ "$TAKEN" = true ]; then
+          echo "Built already, see the step \"Take the build of an earlier run\"."
         else
           echo "Build: $BUILD_FILTERS"
           node scripts/ci-build.mjs "$BUILD_FILTERS"
+          # A build that can't be kept is no reason to fail.
+          if [ "$KEEP" = true ]; then node scripts/ci-built.mjs pack "$BUILD_FILTERS" || true; fi
         fi
         if [ -n "$ALONGSIDE" ]; then
           wait "$alongside" || { cat "$RUNNER_TEMP/alongside.log"; exit 1; }
           echo "Alongside the build: done"
         fi
+
+    - name: Keep the build for later runs
+      if: steps.build.outputs.name != ''
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.build.outputs.name }}
+        path: ${{ steps.build.outputs.file }}
+        compression-level: 0
+        retention-days: 3
