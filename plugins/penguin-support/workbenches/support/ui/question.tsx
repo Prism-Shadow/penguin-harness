@@ -110,7 +110,7 @@ export function Question({
   }, [unread, ticket.id]);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-dvh flex-col">
       <AppTitleRow
         title={ticket.title || copy.newTicket}
         status={

@@ -118,7 +118,7 @@ export function List({
   useEffect(() => back.current?.focus(), []);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-dvh flex-col">
       <AppTitleRow
         title={copy.title}
         buttons={[{ id: "new", label: copy.newTicket, primary: true, onPress: () => go("/new") }]}

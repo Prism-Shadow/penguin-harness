@@ -67,7 +67,7 @@ function usePlace(): [Place, (place: Place) => void] {
 
 function Unread({ copy, store }: { copy: Strings; store: Tickets }) {
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-dvh flex-col">
       <AppTitleRow title={copy.title} />
       <PageFrame contentClassName="max-w-3xl">
         {store.unread ? (

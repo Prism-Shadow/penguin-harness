@@ -6,7 +6,8 @@
  * - Given questions, when one is opened, then the window's row has its title, its state and the way
  *   back; a reload stays on it; and on the way back its row has the focus again.
  * - And the person's words stand at the column's end, the answer at its start, and the box to go on
- *   is as wide as both, at every width and at the largest text, with nothing wider than the window.
+ *   is as wide as both and at the window's foot, at every width and at the largest text, with
+ *   nothing wider than the window.
  * - And the page speaks the app's language, also when that changes while it is open.
  */
 import { test, expect } from "@playwright/test";
@@ -112,12 +113,13 @@ for (const textSize of ["m", "xl"]) {
             over: root.scrollWidth - root.clientWidth,
             end: Math.abs(own.right - field.right) < 2,
             start: Math.abs(answer.left - field.left) < 2,
-            inside: own.left >= answer.left - 1 && field.bottom <= innerHeight,
+            inside: own.left >= answer.left - 1,
+            foot: field.bottom <= innerHeight && innerHeight - field.bottom < 40,
           };
         });
       await expect
         .poll(edges, { message: `at ${width}` })
-        .toEqual({ over: 0, end: true, start: true, inside: true });
+        .toEqual({ over: 0, end: true, start: true, inside: true, foot: true });
     }
   });
 }
