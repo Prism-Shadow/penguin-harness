@@ -183,56 +183,48 @@ function App() {
     amount: { label: t.sales, color: "var(--chart-1)" },
   } satisfies ChartConfig;
 
-  const choice = (
-    <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
-      <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
-      <SegmentedItem value="30">{t.days(30)}</SegmentedItem>
-    </Segmented>
-  );
   return (
     <Page title={t.sales}>
       <PageFrame>
+        <Segmented value={period} onValueChange={setPeriod} aria-label={t.period}>
+          <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
+          <SegmentedItem value="30">{t.days(30)}</SegmentedItem>
+        </Segmented>
         {now.length === 0 ? (
-          <>
-            {choice}
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t.nothingNow(dayName(days[0]!), dayName(days.at(-1)!))}</EmptyTitle>
-                <EmptyDescription>
-                  {t.lastOne(
-                    dayName(
-                      sales
-                        .map((sale) => sale.day)
-                        .sort()
-                        .at(-1)!,
-                    ),
-                  )}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          </>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t.nothingNow(dayName(days[0]!), dayName(days.at(-1)!))}</EmptyTitle>
+              <EmptyDescription>
+                {t.lastOne(
+                  dayName(
+                    sales
+                      .map((sale) => sale.day)
+                      .sort()
+                      .at(-1)!,
+                  ),
+                )}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <div className="flex flex-col gap-8">
             {/* The one figure the page is opened for, in words against before; the rest is a quiet line. */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <Stat>
-                <StatLabel>{t.range(dayName(days[0]!), dayName(days.at(-1)!))}</StatLabel>
-                <StatValue>{money(total(now))}</StatValue>
-                <StatDescription className="text-foreground">
-                  {change === null
-                    ? t.nothingBefore(count)
-                    : Math.round(change * 100) === 0
-                      ? t.same(count)
-                      : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
-                </StatDescription>
-                <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
-                  <span>{t.orders(now.length)}</span>
-                  <span>{t.average(money(total(now) / now.length))}</span>
-                  {best ? <span>{t.best(best.name)}</span> : null}
-                </StatDescription>
-              </Stat>
-              {choice}
-            </div>
+            <Stat>
+              <StatLabel>{t.range(dayName(days[0]!), dayName(days.at(-1)!))}</StatLabel>
+              <StatValue>{money(total(now))}</StatValue>
+              <StatDescription className="text-foreground">
+                {change === null
+                  ? t.nothingBefore(count)
+                  : Math.round(change * 100) === 0
+                    ? t.same(count)
+                    : (change < 0 ? t.less : t.more)(percent(Math.abs(change)), count)}
+              </StatDescription>
+              <StatDescription className="flex flex-wrap gap-x-4 gap-y-1">
+                <span>{t.orders(now.length)}</span>
+                <span>{t.average(money(total(now) / now.length))}</span>
+                {best ? <span>{t.best(best.name)}</span> : null}
+              </StatDescription>
+            </Stat>
 
             <Section>
               <SectionHeader>
