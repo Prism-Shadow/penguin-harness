@@ -127,6 +127,7 @@ interface MdNode {
   value?: string
   children?: MdNode[]
   data?: { hName?: string; hProperties?: Record<string, unknown> }
+  position?: { end: { line: number; column: number; offset?: number } }
 }
 
 /** remark plugin: `[1]` in running text becomes a citation marker (a `sup` the `sup` adapter reads). */
@@ -626,6 +627,37 @@ function splitBlocks(source: string): [number, number][] {
   return blocks
 }
 
+const FENCE_LINE = /^(`{3,}|~{3,})([^\n]*)\n/
+
+/**
+ * A block that is one fence and nothing else, cut short for the parser, which goes through every
+ * character of a long code block each time a word is added. The code itself holds no Markdown, so
+ * the parser gets one letter in its place, and `restoreCode` puts the code back before any other
+ * plugin runs: the tree is the one that the whole source gives, positions included.
+ */
+function cutFence(source: string) {
+  const [first = "", fence = "", info = ""] = FENCE_LINE.exec(source) ?? []
+  if (!first || (fence[0] === "`" && info.includes("`")) || /[\r\0]/.test(source)) return null
+  const rest = source.slice(first.length)
+  const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "m").exec(rest)
+  // What follows a closed fence is Markdown again.
+  if (close && close.index + close[0].length < rest.length) return null
+  const code = rest.slice(0, close?.index).replace(/\n$/, "")
+  return code ? { short: `${first}x${close ? `\n${close[0]}` : ""}`, code } : null
+}
+
+function restoreCode({ source, code }: { source: string; code: string }) {
+  return (tree: MdNode, file: { value: unknown }) => {
+    const node = tree.children?.[0]
+    if (!node) return
+    file.value = source
+    node.value = code
+    const at = source.lastIndexOf("\n") + 1
+    const end = { line: source.split("\n").length, column: source.length - at + 1, offset: source.length }
+    for (const { position } of [tree, node]) if (position) position.end = { ...end }
+  }
+}
+
 /**
  * Closes what a half-arrived block leaves open, so it does not flash raw syntax: an unclosed `**`
  * or `` ` `` is closed, and a link whose URL is still arriving shows its text alone.
@@ -719,11 +751,12 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
         : rehypePlugins,
     [rehypePlugins, extraRehypePlugins]
   )
+  const cut = cutFence(source)
   const content = ReactMarkdown({
-    remarkPlugins,
+    remarkPlugins: cut ? [[restoreCode, { source, code: cut.code }], ...remarkPlugins] : remarkPlugins,
     rehypePlugins: mergedRehype,
     components,
-    children: source,
+    children: cut ? cut.short : source,
   })
   if (roots) {
     const { children } = content.props as { children?: React.ReactNode }
