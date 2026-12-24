@@ -58,6 +58,10 @@ interface StartWords {
   stopped: string;
   exited: string;
   unanswered: string;
+  /** What to do when the server gave no reason, after the sentence that says what happened. */
+  advice: string;
+  /** The same where there is no log to open. */
+  adviceNoLog: string;
   lastStep: string;
   output: string;
   log: string;
@@ -89,6 +93,8 @@ const WORDS: Record<TrayLocale, StartWords> = {
     stopped: "It stopped while starting, for this reason:",
     exited: "It stopped before it was ready.",
     unanswered: "It started, but doesn’t answer.",
+    advice: " Try again. If it happens again, open the log.",
+    adviceNoLog: " Try again.",
     lastStep: "Stopped at",
     output: "Last lines of the log",
     log: "Log file",
@@ -118,6 +124,8 @@ const WORDS: Record<TrayLocale, StartWords> = {
     stopped: "启动过程中停止了，原因是：",
     exited: "还没准备好就停止了。",
     unanswered: "已经启动，但没有回应。",
+    advice: "请重试；如果再次发生，请打开日志。",
+    adviceNoLog: "请重试。",
     lastStep: "停在",
     output: "日志的最后几行",
     log: "日志文件",
@@ -205,19 +213,23 @@ export function failedView(opts: {
 }): FailedView {
   const words = WORDS[opts.locale];
   const { kind, detail } = opts;
-  const summary =
+  const reason = kind === "exited" ? detail.reason : null;
+  const happened =
     kind === "stalled"
       ? words.stalled(Math.round((detail.silentMs ?? 0) / 1000))
       : kind === "unanswered"
         ? words.unanswered
-        : detail.reason !== null
+        : reason !== null
           ? words.stopped
           : words.exited;
   return {
     view: "failed",
     heading: words.failed(opts.appName),
-    summary,
-    reason: kind === "exited" ? detail.reason : null,
+    summary:
+      reason !== null
+        ? happened
+        : happened + (opts.logFile === null ? words.adviceNoLog : words.advice),
+    reason,
     lastStepLabel: words.lastStep,
     lastStep: detail.step === null ? null : words.steps[detail.step],
     outputLabel: words.output,

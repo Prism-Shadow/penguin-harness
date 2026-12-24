@@ -71,7 +71,7 @@ describe("the start window after a failed start", () => {
     expect(view.logFile).toBeNull();
   });
 
-  it("says only that the server exited when it gave no reason", () => {
+  it("says what to do when the server gave no reason, naming the log only where there is one", () => {
     const view = failedView({
       locale: "en",
       appName,
@@ -81,7 +81,21 @@ describe("the start window after a failed start", () => {
     });
     expect(view.reason).toBeNull();
     expect(view.lastStep).toBeNull();
-    expect(view.summary).toBe("It stopped before it was ready.");
+    expect(view.summary).toBe("It stopped before it was ready. Try again.");
+    const summary = (kind: "stalled" | "unanswered", locale: "en" | "zh") =>
+      failedView({
+        locale,
+        appName,
+        kind,
+        detail: { step: null, reason: null, tail: [], silentMs: 120_000 },
+        logFile: "/logs/desktop.log",
+      }).summary;
+    expect(summary("unanswered", "en")).toBe(
+      "It started, but doesn’t answer. Try again. If it happens again, open the log.",
+    );
+    expect(summary("stalled", "zh")).toBe(
+      "已有 120 秒没有任何进展。请重试；如果再次发生，请打开日志。",
+    );
   });
 });
 
