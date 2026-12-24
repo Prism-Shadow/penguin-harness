@@ -2828,9 +2828,9 @@ describe("output TPS (request event pair timing)", () => {
     const m = createStreamModel();
     pushMessage(m, at(userText("q"), "2026-07-05T00:00:00.000Z"));
     pushMessage(m, at(requestBegin(), "2026-07-05T00:00:01.000Z"));
-    // core does `await approve(tc)` in the streaming loop: until approval returns, it won't
-    // consume the next chunk and request_end won't fire either, so this 30s of human approval
-    // wait sits entirely between the pair of request events.
+    // A reply the engine stopped reading for the approval (Traces written until 2026-12-22):
+    // nothing of it arrives before the decision, so these 30s sit inside the pair of request
+    // events and are no generation time.
     pushMessage(
       m,
       at(
@@ -2846,6 +2846,31 @@ describe("output TPS (request event pair timing)", () => {
     // Wall clock 32s, minus 30s approval -> 2s of generation: 1000 / 2s = 500 tok/s
     // (without subtracting it, it would be only 31 tok/s).
     expect(stats.stats!.outputTps).toBe(500);
+  });
+
+  it("a reply that went on while its call waited is timed whole, and an answer after its end shortens no request", () => {
+    const m = createStreamModel();
+    const call = (id: string, startedAt: string): AmspRecord => {
+      const record = toolCall({ name: "exec_command", arguments: "{}", toolCallId: id });
+      record.payload.started_at = startedAt;
+      return record;
+    };
+    pushMessage(m, at(userText("q"), "2026-07-05T00:00:00.000Z"));
+    pushMessage(m, at(requestBegin(), "2026-07-05T00:00:01.000Z"));
+    pushMessage(m, at(call("t1", "2026-07-05T00:00:01.500Z"), "2026-07-05T00:00:02.000Z"));
+    // t2's arguments were streaming when t1 was decided.
+    pushMessage(m, at(approvalDecision("allow", "t1"), "2026-07-05T00:00:07.000Z"));
+    pushMessage(m, at(call("t2", "2026-07-05T00:00:02.100Z"), "2026-07-05T00:00:11.000Z"));
+    pushMessage(m, at(tokenUsage(out(1000), out(1000)), "2026-07-05T00:00:11.000Z"));
+    pushMessage(m, at(requestEnd("completed"), "2026-07-05T00:00:11.000Z")); // 10s of generation
+    // The person answers t2 a minute after the reply ended.
+    pushMessage(m, at(approvalDecision("deny", "t2"), "2026-07-05T00:01:11.000Z"));
+    pushMessage(m, at(requestBegin(), "2026-07-05T00:01:12.000Z"));
+    pushMessage(m, at(tokenUsage(out(1000), out(1000)), "2026-07-05T00:01:22.000Z"));
+    pushMessage(m, at(requestEnd("completed"), "2026-07-05T00:01:22.000Z")); // 10s more
+    notifyTaskIdle(m);
+    const stats = items(m).find((i) => i.kind === "task_stats") as TaskStatsItem;
+    expect(stats.stats!.outputTps).toBe(100); // 2000 / 20s
   });
 
   it("compaction requests contribute neither timing nor output to TPS (only normal requests count, matching the Trace page where compaction is its own round)", () => {
@@ -3831,6 +3856,22 @@ describe("thinking/tool durations (collapsed-row display data)", () => {
     expect(card.durationMs).toBeUndefined();
     // Never produced a result: it must be recorded as aborted, otherwise it renders as a "completed" checkmark.
     expect(card.outputStatus).toBe("aborted");
+  });
+
+  it("a call stopped before anyone decided it shows its output as aborted, and the wait as no duration", () => {
+    const m = createStreamModel();
+    pushMessage(m, at(userText("Q"), T0));
+    pushMessage(m, at(requestBegin(), T0));
+    pushMessage(m, at(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "ta" }), T1));
+    pushMessage(m, at(requestEnd("completed"), T1));
+    const card = items(m).find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card.outputComplete).toBe(false);
+    const never = toolCallOutput({ output: "[not run]", toolCallId: "ta", status: "aborted" });
+    pushMessage(m, at(never, T2));
+    pushMessage(m, at(abortEvent(), T2));
+    expect(card).toMatchObject({ output: "[not run]", outputComplete: true });
+    expect(card.outputStatus).toBe("aborted");
+    expect(card.durationMs).toBeUndefined();
   });
 
   it("Task close-out (task_state:idle) also closes running tool cards", () => {

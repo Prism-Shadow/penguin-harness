@@ -615,7 +615,12 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
+  /** Registers a call and waits for its decision; `signal` firing takes it off the list (answered deny). */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision>;
   decide(toolCallId: string, decision: ApprovalDecision): boolean;
   denyAll(): void;
   denyMain(): void;

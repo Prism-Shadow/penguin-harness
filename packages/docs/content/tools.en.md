@@ -346,9 +346,10 @@ Every complete `tool_call` gets exactly one approval decision:
 ```ts
 type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the command policy's veto
 // `context.reason` is set when a command-policy `ask` rule matched: the call needs a person.
+// `context.signal` fires once nobody waits for the answer: the call's request failed or was stopped.
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: { reason?: { kind: "policy"; rule: string } },
+  context?: { reason?: { kind: "policy"; rule: string }; signal?: AbortSignal },
 ) => Promise<ApprovalDecision>;
 ```
 

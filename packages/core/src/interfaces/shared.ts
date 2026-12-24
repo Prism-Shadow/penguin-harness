@@ -57,15 +57,22 @@ export interface ApprovalReason {
   rule: string;
 }
 
-/** What `Session` tells an {@link ApproveFn} besides the call itself; empty means an ordinary call, decided by the approval mode. */
+/** What an {@link ApproveFn} is told besides the call itself; without a `reason` it is an ordinary call, decided by the approval mode. */
 export interface ApprovalContext {
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
+  /**
+   * Fires when the answer is no longer needed: the user stopped the Task, or the request the
+   * call came in failed and the model is asked again. A host takes the question back; what the
+   * callback answers after that is ignored.
+   */
+  signal?: AbortSignal;
 }
 
 /**
  * Per-tool approval callback: the Human boundary gives allow/deny for each complete `tool_call`.
- * `context_engine` calls it once per tool call within a turn, with the call alone. Subagents
+ * `context_engine` calls it once per tool call within a turn, one call at a time, while the
+ * model's reply goes on streaming; `context.signal` says when it stops waiting. Subagents
  * forward the parent's approval callback, so the child Agent **inherits the parent Agent's
  * approval mode**. The third decision, `"forbidden"`, is never a host's answer: `Session.run`
  * wraps the injected callback with the project sandbox command policy (see

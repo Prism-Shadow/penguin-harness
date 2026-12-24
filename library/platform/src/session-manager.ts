@@ -179,6 +179,7 @@ import { loopbackHostRoles } from "./preview-token.js";
 import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
+import { endsCall } from "@prismshadow/amsp/records";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
 import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
@@ -636,19 +637,26 @@ function runSubagentCall(msg: AmspRecord): { toolCallId: string; prompt: string 
   }
 }
 
-/** The denied tool_call_id (approval_decision with decision ≠ allow); otherwise null. */
-function deniedToolCallId(msg: AmspRecord): string | null {
-  const p = msg.payload as { type?: string; decision?: string; tool_call_id?: string };
-  if (msg.type !== "event_msg" || p.type !== "approval_decision") return null;
-  if (p.decision === "allow" || typeof p.tool_call_id !== "string") return null;
-  return p.tool_call_id;
-}
+/** The run_subagent calls of one run that have not spawned their child yet, in call order: by tool_call_id, the prompt and whether the call is decided. */
+type SubagentPrompts = Map<string, { prompt: string; decided: boolean }>;
 
-/** The tool_call_id of a parent-level tool call that has settled (a complete tool_call_output); otherwise null. */
-function settledToolCallId(msg: AmspRecord): string | null {
-  const p = msg.payload as { type?: string; tool_call_id?: string };
-  if (msg.type !== "model_msg" || p.type !== "tool_call_output") return null;
-  return typeof p.tool_call_id === "string" ? p.tool_call_id : null;
+/**
+ * Follows the parent-level records of a run: a new run_subagent call joins, and one that will
+ * never spawn a child leaves — denied, failed before it got there (its output is in), or over
+ * without having run (see `endsCall`). Left in, its prompt would become the next child's title.
+ */
+function trackSubagentPrompts(prompts: SubagentPrompts, msg: AmspRecord): void {
+  const p = msg.payload as { type?: string; decision?: string; tool_call_id?: string };
+  if (p.type === "approval_decision") {
+    const spawn = prompts.get(p.tool_call_id ?? "");
+    if (spawn) spawn.decided = true;
+    if (p.decision !== "allow") prompts.delete(p.tool_call_id ?? "");
+  }
+  for (const [toolCallId, { decided }] of prompts) {
+    if (endsCall(msg, { toolCallId }, decided)) prompts.delete(toolCallId);
+  }
+  const call = runSubagentCall(msg);
+  if (call) prompts.set(call.toolCallId, { prompt: call.prompt, decided: false });
 }
 
 /** A subagent registered during this run, plus its title material. */
@@ -3435,13 +3443,8 @@ export class SessionManager {
     // multiple subagents in parallel, and a subagent's session_meta only carries the
     // session id (no tool_call_id), so pairing can only be approximated via FIFO (when
     // spawned in parallel and session_meta arrives out of order, two subagents' titles
-    // may end up swapped — this only affects the displayed title). A call that will
-    // never produce a subagent must be dequeued, or its prompt would be mismatched onto
-    // the next subagent: this covers denied calls (approval_decision ≠ allow), and calls
-    // that were approved but failed before spawning the subagent (e.g. agent_id doesn't
-    // exist) — the latter is cleaned up when the parent-level tool_call_output settles;
-    // if the call is still in the queue at that point, it never produced a session_meta.
-    const subagentPrompts = new Map<string, string>();
+    // may end up swapped — this only affects the displayed title).
+    const subagentPrompts: SubagentPrompts = new Map();
     // Re-fetches the channel per publish, like the loop below (see the comment there), and
     // logs the echo in the run's records in the same tick. Read before the run's first step:
     // the generator has not started, so this is the state the run opens on.
@@ -3462,15 +3465,10 @@ export class SessionManager {
     try {
       for await (const msg of gen) {
         echo.before(msg);
-        // A parent-level (no origin) run_subagent call: record its prompt for the child
+        // Parent-level (no origin): a run_subagent call's prompt waits here for the child
         // session_meta that arrives later to use as its title.
         if (!msg.origin || msg.origin.length === 0) {
-          const call = runSubagentCall(msg);
-          if (call) subagentPrompts.set(call.toolCallId, call.prompt);
-          const denied = deniedToolCallId(msg);
-          if (denied) subagentPrompts.delete(denied);
-          const settled = settledToolCallId(msg);
-          if (settled) subagentPrompts.delete(settled);
+          trackSubagentPrompts(subagentPrompts, msg);
           // Steering delivery: core emits exactly one `[user_steering]` user text per queued
           // entry, in queue order — shift the display mirror and re-broadcast so the
           // composer's "steering queued" hint retires the moment the message is on stream.
@@ -3506,10 +3504,10 @@ export class SessionManager {
             // run_subagent prompt; deeper sessions are spawned by their own parent and
             // shouldn't consume from this queue.
             if (child && msg.origin!.length === 1) {
-              const [pendingId] = subagentPrompts.keys();
-              if (pendingId !== undefined) {
-                child.prompt = subagentPrompts.get(pendingId) ?? "";
-                subagentPrompts.delete(pendingId); // Consumed by this session_meta
+              const [spawn] = subagentPrompts;
+              if (spawn !== undefined) {
+                child.prompt = spawn[1].prompt;
+                subagentPrompts.delete(spawn[0]); // Consumed by this session_meta
               }
               // The subagent's title is generated right here at registration, from the
               // spawning prompt alone (its "user input") — never waiting for the

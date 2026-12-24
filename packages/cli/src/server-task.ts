@@ -14,6 +14,8 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
+import { endsQuestion } from "@prismshadow/amsp/records";
+import type { CallRef } from "@prismshadow/amsp/records";
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
 
@@ -178,9 +180,14 @@ export interface WatchTaskOptions {
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * `--json` collectors) must never decide another surface's approvals. `withdrawn` fires
+   * when nobody waits for the answer any more (see `endsQuestion`; also when the watch ends):
+   * the prompt closes, and its answer is not used.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: (
+    tc: AmspRecord<ToolCallPayload>,
+    withdrawn: AbortSignal,
+  ) => Promise<ApprovalDecision>;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -257,6 +264,11 @@ export async function nextFrameOrDeadline(
   }
 }
 
+/** A question being asked, or waiting for its turn on the terminal. */
+interface OpenQuestion extends CallRef {
+  withdrawal: AbortController;
+}
+
 /**
  * Consumes the stream until the task ends (`task_state` returns to idle). Call it AFTER
  * `waitReady()` and after POSTing the task/steer — every `task_state` seen here is a
@@ -280,6 +292,8 @@ export async function watchTask(
   let queuedIn: string | undefined;
   let withdrawn = false;
   let timedOut = false;
+  /** The watch ended before the run did: its deadline passed, or its stream was closed. */
+  let detached = false;
   /** Idle after a completed Task while background reports are owed (see `untilQuiescent`). */
   let awaitingReports = false;
   let outcome: GoalOutcome | undefined;
@@ -290,42 +304,73 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The questions not answered yet, by the call they are about. */
+  const questions = new Map<string, OpenQuestion>();
+  const withdraw = (isOver: (question: OpenQuestion, key: string) => boolean): void => {
+    for (const [key, question] of questions) {
+      if (!isOver(question, key)) continue;
+      questions.delete(key);
+      question.withdrawal.abort();
+    }
+  };
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
     if (tc === undefined || opts.approvalPrompt === undefined) return;
     const prompt = opts.approvalPrompt;
+    const toolCallId = tc.payload.tool_call_id;
+    const origin = ev.origin ?? tc.origin;
+    const key = [...(origin ?? []), toolCallId].join("/");
+    // The server sends every open question again on a reconnect: it is asked once.
+    if (questions.has(key)) return;
+    const question: OpenQuestion = { toolCallId, origin, withdrawal: new AbortController() };
+    questions.set(key, question);
     const run = async (): Promise<void> => {
+      const withdrawn = question.withdrawal.signal;
+      if (withdrawn.aborted) return;
       let decision: ApprovalDecision = "deny";
       renderer?.beginUserPrompt(tc);
       try {
-        decision = await prompt(tc);
+        decision = await prompt(tc, withdrawn);
       } finally {
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
+        if (!withdrawn.aborted) renderer?.noteApprovalDecision(tc, decision);
         renderer?.endUserPrompt();
       }
+      if (withdrawn.aborted) return;
+      // Answered. A question the server sends again from here on may mean that the answer was
+      // lost: it waits behind this one, and is asked unless the answer turns out to have arrived.
+      questions.delete(key);
       try {
         await opts.client.request(
           "POST",
-          `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
+          `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(toolCallId)}`,
           { decision },
         );
+        withdraw((_again, sent) => sent === key);
       } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
+        // Already decided, or lost with the connection: the stream brings the decision, or, once
+        // it is back, the question again.
       }
     };
     promptChain = promptChain.then(run, run);
   };
 
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch((lost: unknown) => {
+      withdraw(() => true);
+      throw lost;
+    });
     if (frame === "timeout") {
       timedOut = true;
+      detached = true;
       break;
     }
-    if (frame === null) break;
+    if (frame === null) {
+      detached = true;
+      break;
+    }
     if (frame.event === "server_event") {
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && waiting && queued !== undefined) {
@@ -390,6 +435,7 @@ export async function watchTask(
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    withdraw((question) => endsQuestion(msg, question));
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -421,7 +467,9 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
+  // The run took its own questions with it; a subagent outlives the run, and so does its question.
+  // A watch that left early hears of no answer: the server still holds what is open.
+  withdraw((question) => detached || (question.origin?.length ?? 0) === 0);
   await promptChain.catch(() => undefined);
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {

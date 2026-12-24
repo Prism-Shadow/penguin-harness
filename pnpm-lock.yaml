@@ -1479,6 +1479,9 @@ importers:
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../a2ui
+      '@prismshadow/amsp':
+        specifier: workspace:*
+        version: link:../amsp
       '@prismshadow/mmsp':
         specifier: ^0.6.1
         version: 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)

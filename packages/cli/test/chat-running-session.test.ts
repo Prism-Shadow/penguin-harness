@@ -20,6 +20,11 @@
  *   on.
  * - Given a resumed Task waiting on an approval, then the question is asked in the chat and the
  *   answer goes back to the server.
+ * - Given an open question whose request failed, also after a reconnect asked it again, then the
+ *   question closes unanswered and the retry's call is asked about instead.
+ * - Given an open question, when another client stops the run or answers it, then it closes.
+ * - Given an answer on its way when the connection breaks, when the server asks again, then the
+ *   question is asked once more if the answer was lost, and not if it arrived.
  * - Given the stream published part of the run before the history was read, then each piece is
  *   shown once.
  * - Given a resumed Session in the middle of a compaction, then the summary being written stays
@@ -36,11 +41,15 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import {
+  abortEvent,
+  approvalDecision,
   assistantText,
   compactionBegin,
   compactionEnd,
   hookEvent,
   partialText,
+  requestBegin,
+  requestEnd,
   taskBegin,
   taskEnd,
   toolCall,
@@ -346,6 +355,139 @@ describe("chat --resume on a Session that is still running", () => {
       ).toEqual({ decision: "deny" }),
     );
     await endAndExit(chat, session);
+  });
+
+  describe("a question nobody waits for any more", () => {
+    const call = (id: string): ReturnType<typeof toolCall> =>
+      toolCall({ name: "exec_command", arguments: '{"cmd":"rm -rf dist"}', toolCallId: id });
+    const ask = (id: string): void =>
+      server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: call(id) });
+    const answered = (): string[] =>
+      server.requests
+        .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
+        .map((r) => r.path.split("/").at(-1)!);
+    /** A chat on a running Session, asking about `c1`. */
+    const askedAbout = async (): Promise<{ chat: Chat; session: FakeSessionState }> => {
+      const session = runningSession([]);
+      const chat = await resumeRunning();
+      const asked = chat.next(t.approvePrompt());
+      server.emit(SESSION_ID, call("c1"));
+      ask("c1");
+      await asked();
+      return { chat, session };
+    };
+
+    it.each([
+      ["whose request failed", () => {}],
+      // The server sends every open question again on a reconnect.
+      ["whose request failed after a reconnect", () => ask("c1")],
+    ])("%s closes, gets no answer, and the retry's is asked", async (_which, meanwhile) => {
+      const { chat, session } = await askedAbout();
+      meanwhile();
+      const second = chat.next(t.approvePrompt());
+      server.emit(SESSION_ID, requestEnd("retryable", { errorCode: "network", attempt: 1 }));
+      server.emit(SESSION_ID, requestBegin());
+      server.emit(SESSION_ID, call("c2"));
+      ask("c2");
+      await second();
+      chat.type("y\n");
+
+      await vi.waitFor(() => expect(answered()).toEqual(["c2"]));
+      expect(occurrences(chat.printed(), "[approved]")).toBe(1);
+      expect(chat.printed()).not.toContain("[denied]");
+      await endAndExit(chat, session);
+    });
+
+    it.each([
+      ["stopped the run", [requestEnd("completed"), abortEvent(), taskEnd()]],
+      ["answered it", [approvalDecision("allow", "c1")]],
+    ])("closes when another client %s", async (_did, records) => {
+      const { chat, session } = await askedAbout();
+      for (const record of records) server.emit(SESSION_ID, record);
+      // The prompt is back without a key pressed.
+      await endAndExit(chat, session);
+      expect(answered()).toEqual([]);
+    });
+  });
+
+  describe("an answer on its way when the connection breaks and the server asks again", () => {
+    const call = toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" });
+    const ask = (): void =>
+      server.emitServerEvent(SESSION_ID, { type: "approval_request", toolCall: call });
+    const arrived = (): number =>
+      server.requests.filter((r) => r.method === "POST" && r.path.includes("/approvals/")).length;
+    const lost = (): Promise<Response> => Promise.reject(new TypeError("fetch failed"));
+
+    let fakeFetch: typeof fetch;
+    beforeEach(() => {
+      fakeFetch = globalThis.fetch;
+    });
+    afterEach(() => {
+      globalThis.fetch = fakeFetch;
+    });
+
+    /** A chat whose first answer to `c1` is still being sent when the server asks again. */
+    async function answeredOverABrokenConnection() {
+      let deliver!: () => Promise<Response>;
+      let end!: (response: Promise<Response>) => void;
+      const sending = vi.fn();
+      globalThis.fetch = async (input, init) => {
+        if (!String(input).includes("/approvals/")) return fakeFetch(input, init);
+        sending();
+        if (sending.mock.calls.length > 1) return fakeFetch(input, init);
+        deliver = () => fakeFetch(input, init);
+        return new Promise<Response>((resolve) => (end = resolve));
+      };
+      const session = runningSession([]);
+      const chat = await resumeRunning();
+      const asked = chat.next(t.approvePrompt());
+      server.emit(SESSION_ID, call);
+      ask();
+      await asked();
+      chat.type("y\n");
+      await vi.waitFor(() => expect(sending).toHaveBeenCalledOnce());
+      ask();
+      await shows(chat, "the stream is back");
+      return { chat, session, deliver, end };
+    }
+    /** Resolves once the chat has read the stream up to here. */
+    async function shows(chat: Chat, text: string): Promise<void> {
+      server.emit(SESSION_ID, partialText("start", text));
+      server.emit(SESSION_ID, partialText("stop"));
+      await vi.waitFor(() => expect(chat.printed()).toContain(text));
+    }
+
+    it("is asked for again when it never arrived", async () => {
+      const { chat, session, end } = await answeredOverABrokenConnection();
+      const again = chat.next(t.approvePrompt());
+      end(lost());
+      await again();
+      chat.type("y\n");
+      await vi.waitFor(() => expect(arrived()).toBe(1));
+      await endAndExit(chat, session);
+    });
+
+    it("is not asked for again when it arrived after all", async () => {
+      const { chat, session, deliver, end } = await answeredOverABrokenConnection();
+      end(deliver());
+      await shows(chat, "the command runs");
+      await endAndExit(chat, session);
+
+      expect(occurrences(chat.printed(), t.approvePrompt())).toBe(1);
+      expect(arrived()).toBe(1);
+    });
+
+    it("is not asked for again when it arrived and only the reply was lost", async () => {
+      const { chat, session, deliver, end } = await answeredOverABrokenConnection();
+      await deliver();
+      server.emit(SESSION_ID, approvalDecision("allow", "c1"));
+      await shows(chat, "the command runs");
+      end(lost());
+      await endAndExit(chat, session);
+
+      expect(occurrences(chat.printed(), t.approvePrompt())).toBe(1);
+      expect(arrived()).toBe(1);
+    });
   });
 
   it("shows once what the stream published before the history was read", async () => {

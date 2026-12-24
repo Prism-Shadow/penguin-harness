@@ -12,9 +12,9 @@
  *   1. A **Task** (`run`) is a loop of requests. The Prompt, with whatever the engine still
  *      holds for the model (a context's opening, a carry-over), is the first turn's input.
  *   2. A **request** (`request`) streams one reply. Each complete tool call goes through the
- *      approval boundary the moment it arrives and, allowed, runs at once — concurrently with
- *      the stream and with the other calls; approvals stay one at a time. The request is then
- *      **judged** (`judgeTurnRequest`): exactly one next step per outcome.
+ *      approval boundary as it arrives — one at a time, beside the stream (`call-queue.ts`) —
+ *      and, allowed, runs at once, concurrently with the stream and with the other calls. The
+ *      request is then **judged** (`judgeTurnRequest`): exactly one next step per outcome.
  *        - commit   → the turn is over: the compaction checkpoint, then the tool outputs (and
  *                     anything injected meanwhile) are the next turn's input; with neither, the
  *                     Task ends.
@@ -40,6 +40,7 @@
  *   rejected-images.ts   an input's images replaced by a note
  *   steering.ts          a steering input as request input
  *   tool-calls.ts        the outputs the engine writes itself; outputs paired with calls
+ *   call-queue.ts        a reply's calls waiting for their decision, one at a time
  *   host-calls.ts        a host callback that may throw or never answer
  *   trace-writes.ts      best-effort Trace writes
  *   payloads.ts          reading a record's payload
@@ -89,12 +90,7 @@ import { MergeQueue } from "../internal/merge-queue.js";
 import { abortCodeOf } from "../internal/server-lifecycle.js";
 import { reconnectDelayMs, startWait } from "./backoff.js";
 import type { Wait } from "./backoff.js";
-import {
-  buildCarryOver,
-  interruptedOutput,
-  transcribeAttempt,
-  withRetriedBlock,
-} from "./carry-over.js";
+import { buildCarryOver, transcribeAttempt, withRetriedBlock } from "./carry-over.js";
 import type { Attempt } from "./carry-over.js";
 import { buildCompactionHandoff } from "./compaction-carry.js";
 import {
@@ -106,12 +102,13 @@ import {
   replyText,
   ridesCompactionStream,
 } from "./compaction-rules.js";
+import { CallQueue } from "./call-queue.js";
 import { askHost } from "./host-calls.js";
-import { isText, isToolOutput, messageOf, textOf } from "./payloads.js";
-import { asRetriedAttempt, errorPairOf, isTransient, refusalAnswer } from "./refusal.js";
+import { isText, isToolOutput, messageOf, textOf, toolCallIdOf } from "./payloads.js";
+import { asRetriedAttempt, errorPairOf, isFailure, isTransient, refusalAnswer } from "./refusal.js";
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
 import { carriesSteering, steeringMessages } from "./steering.js";
-import { deniedOutput, outputsInCallOrder, toolErrorOutput } from "./tool-calls.js";
+import { deniedOutput, notRunOutput, outputsInCallOrder, toolErrorOutput } from "./tool-calls.js";
 import { openFileBestEffort, writeBestEffort } from "./trace-writes.js";
 import type {
   CompactAvailability,
@@ -202,7 +199,10 @@ interface CallContext {
   out: MergeQueue;
   outputs: AmspRecord[];
   approve: ApproveFn;
+  /** The user's stop: what a running tool obeys. */
   signal?: AbortSignal | undefined;
+  /** The calls on their way to a decision; closed once nobody waits for one any more: the stop, or the failure of their request. */
+  waiting: CallQueue;
 }
 
 /** A Task's options, defaults filled, and what the Task counts across its turns. */
@@ -968,21 +968,24 @@ export class ContextEngine {
   // -------------------------------------------------------------------------
 
   /**
-   * Sends `input` and streams the reply. Two kinds of producer write to one merged stream —
-   * the reply itself (`streamReply`), and each tool call that was allowed to run — and this
-   * generator is its single consumer, yielding records in the order they were produced. It
-   * returns once the reply ended and every tool that started has finished.
+   * Sends `input` and streams the reply. Three kinds of producer write to one merged stream —
+   * the reply itself (`streamReply`), the queue its calls are decided in, and each tool call
+   * that was allowed to run — and this generator is its single consumer, yielding records in
+   * the order they were produced. It returns once the reply ended, every call of it is decided
+   * or withdrawn, and every tool that started has finished.
    * Docs: /docs/agent-loop § "Lifecycle of a turn".
    */
   private async *request(
     input: AmspRecord[],
     plan: RequestPlan,
   ): AsyncGenerator<AmspRecord, Reply> {
+    const out = new MergeQueue();
     const calls: CallContext = {
-      out: new MergeQueue(),
+      out,
       outputs: [],
       approve: plan.approve,
       signal: plan.signal,
+      waiting: new CallQueue(out, plan.signal),
     };
     const reply: Reply = {
       outcome: { status: "completed" },
@@ -992,21 +995,52 @@ export class ContextEngine {
       segments: [],
       receivedContent: false,
     };
-    calls.out.addProducer();
+    out.addProducer();
     const streamed = this.streamReply(input, plan, calls, reply).finally(() =>
-      calls.out.removeProducer(),
+      out.removeProducer(),
     );
-    for (
-      let record: AmspRecord | null;
-      (record = calls.out.poll() ?? (await calls.out.next())) !== null;
-    ) {
-      yield record;
+    try {
+      for (let record: AmspRecord | null; (record = out.poll() ?? (await out.next())) !== null;) {
+        yield record;
+      }
+    } finally {
+      calls.waiting.close();
     }
     await streamed;
+    if (plan.inCompaction) return reply;
+    const failed = isFailure(reply.outcome);
+    if (plan.signal?.aborted && !failed)
+      yield* this.answerUndecided(reply.toolCalls, calls.outputs);
     // Tools finish in any order; the model is answered in the order it asked.
     const ids = reply.toolCalls.map((call) => call.payload.tool_call_id);
     reply.toolOutputs = outputsInCallOrder(ids, calls.outputs).filter((out) => out !== undefined);
+    // The calls a failed request withdrew are not told to the model with what the attempt
+    // produced: it makes them again, and the user is asked for a reply that is alive.
+    if (failed) {
+      const answered = new Set(reply.toolOutputs.map(toolCallIdOf));
+      reply.toolCalls = reply.toolCalls.filter((call) => answered.has(call.payload.tool_call_id));
+    }
     return reply;
+  }
+
+  /**
+   * After a stop: every call without an output was still undecided, and gets one that says it never
+   * ran, on the Trace and the stream like any other. Each call has its pair then, which the
+   * provider insists on, and the next run and a resume read the same words.
+   */
+  private async *answerUndecided(
+    toolCalls: readonly AmspRecord<ToolCallPayload>[],
+    outputs: AmspRecord[],
+  ): AsyncGenerator<AmspRecord> {
+    const answered = new Set(outputs.map(toolCallIdOf));
+    for (const { payload } of toolCalls) {
+      if (answered.has(payload.tool_call_id)) continue;
+      answered.add(payload.tool_call_id);
+      const output = notRunOutput(payload.tool_call_id);
+      outputs.push(output);
+      await this.write(output);
+      yield output;
+    }
   }
 
   /**
@@ -1062,7 +1096,7 @@ export class ContextEngine {
         // Segments closed on an interruption count too: the carry-over transcribes them.
         if (kind === "thinking" || kind === "text") reply.segments.push(record);
         else if (kind === "tool_call") {
-          await this.onToolCall(record as AmspRecord<ToolCallPayload>, plan, calls, reply);
+          this.onToolCall(record as AmspRecord<ToolCallPayload>, plan, calls, reply);
         }
       }
     } catch (err) {
@@ -1078,6 +1112,11 @@ export class ContextEngine {
     const { outcome, next } = plan.judge(raw, reply.receivedContent);
     reply.outcome = outcome;
     reply.next = next;
+    // A request that failed takes its undecided calls with it: nobody is asked about, and
+    // nothing runs for, a reply that is about to be made again. Closed ahead of the
+    // `request_end`, so no decision of this request ever follows a failed one — what a reader
+    // of the stream or the Trace relies on.
+    if (outcome.status !== "completed") calls.waiting.close();
     // (1) A turn counts once its request commits and reported usage; a compaction's request
     // is no turn. With a turn completed, the text the context opened with is history.
     if (!plan.inCompaction && reportedUsage && outcome.status === "completed") {
@@ -1102,32 +1141,50 @@ export class ContextEngine {
   }
 
   /**
-   * A complete tool call arrived on the stream. A turn's call goes to the Human boundary now
-   * and, allowed, starts running — without holding up the stream or the next call's approval.
+   * A complete tool call arrived on the stream, and is on the Trace. A turn's call queues for
+   * its decision; neither the stream nor the next call's arrival waits for it.
    */
-  private async onToolCall(
+  private onToolCall(
     call: AmspRecord<ToolCallPayload>,
     plan: RequestPlan,
     calls: CallContext,
     reply: Reply,
-  ): Promise<void> {
+  ): void {
     // A call the LLM closed early — its request was interrupted or cut off before the call's
     // own end arrived — is written with the arguments that came, and that is all: its request
     // is never committed, so it joins no ledger, runs nothing and gets no output.
     if (isInterruptedToolCall(call)) return;
     reply.toolCalls.push(call);
     // (3) A compaction's calls wait for the reply to commit (see `answerCompactionCalls`).
-    // After a stop nothing new is dispatched; the stream is still consumed to its end.
-    if (plan.inCompaction || plan.signal?.aborted) return;
-    // The pre-tool-use hooks come before the approval, each answer on the record in stream
-    // order. A hook that throws has no opinion.
-    const { preToolUse } = plan;
-    const hooked = preToolUse
-      ? await askHost("preToolUse consult", "ignoring", () => preToolUse(call), plan.signal)
-      : null;
-    for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
-    if (plan.signal?.aborted) return;
-    await this.decideAndRun(call, calls, hooked);
+    if (!plan.inCompaction) calls.waiting.add(() => this.consult(call, plan.preToolUse, calls));
+  }
+
+  /**
+   * A turn's call, when its turn has come: the pre-tool-use hooks, whose events go on the
+   * record ahead of the decision, then the approval boundary. A hook that throws has no opinion;
+   * one whose answer cannot be read fails the call, which does not run. Never rejects.
+   */
+  private async consult(
+    call: AmspRecord<ToolCallPayload>,
+    preToolUse: PreToolUseFn | undefined,
+    calls: CallContext,
+  ): Promise<void> {
+    const withdrawal = calls.waiting.closed;
+    try {
+      const hooked = preToolUse
+        ? await askHost("preToolUse consult", "ignoring", () => preToolUse(call), withdrawal)
+        : null;
+      for (const event of hooked?.events ?? []) {
+        if (withdrawal.aborted) return;
+        await this.publish(calls.out, event);
+      }
+      if (withdrawal.aborted) return;
+      await this.decideAndRun(call, calls, hooked);
+    } catch (err) {
+      const refused = toolErrorOutput(call.payload.tool_call_id, messageOf(err));
+      await this.publish(calls.out, refused);
+      calls.outputs.push(refused);
+    }
   }
 
   /**
@@ -1136,7 +1193,8 @@ export class ContextEngine {
    * policy have the last word on an allow), else the approval callback's — which, throwing,
    * denies: an exception must not leave a committed tool_use unanswered. It is recorded as an
    * `approval_decision`. A denied call gets its output at once; an allowed one runs
-   * concurrently. Once the user stopped the Task during the decision, nothing is recorded.
+   * concurrently. A call withdrawn while it waited gets nothing recorded here; once
+   * the decision is, the call always gets its output.
    */
   private async decideAndRun(
     call: AmspRecord<ToolCallPayload>,
@@ -1144,16 +1202,17 @@ export class ContextEngine {
     hooked: PreToolUseOutcome | null = null,
   ): Promise<void> {
     const id = call.payload.tool_call_id;
+    const withdrawal = calls.waiting.closed;
     const decision: ApprovalDecision =
       hooked?.decision === "deny" || hooked?.decision === "allow"
         ? hooked.decision
         : ((await askHost(
             "approve callback",
             "denying",
-            () => calls.approve(call),
-            calls.signal,
+            () => calls.approve(call, { signal: withdrawal }),
+            withdrawal,
           )) ?? "deny");
-    if (calls.signal?.aborted) return;
+    if (withdrawal.aborted) return;
     await this.publish(calls.out, approvalDecision(decision, id));
     if (decision !== "allow") {
       const denied = deniedOutput(id, decision, hooked);
@@ -1494,9 +1553,8 @@ export class ContextEngine {
    * Answers every call of a committed compaction reply, in call order and once per id (a
    * provider reusing an id is answered once, as in a turn): refused at once when no round is
    * left (`gate` absent) or by the gate, else through the approval boundary as a turn's call
-   * is. After a stop, every call still without an output gets an interrupted placeholder,
-   * written and streamed, so the kept context stays pairable and a resume reads the same
-   * pairing. The outputs are the next request's input.
+   * is. After a stop the calls nobody decided are answered as a turn's are (`answerUndecided`),
+   * so the kept context stays pairable. The outputs are the next request's input.
    */
   private async *answerCompactionCalls(
     toolCalls: AmspRecord<ToolCallPayload>[],
@@ -1508,39 +1566,28 @@ export class ContextEngine {
     for (const call of toolCalls) {
       if (!asked.has(call.payload.tool_call_id)) asked.set(call.payload.tool_call_id, call);
     }
-    const ids = [...asked.keys()];
-    const calls: CallContext = { out: new MergeQueue(), outputs: [], approve, signal };
-    calls.out.addProducer();
-    const answering = (async () => {
-      for (const [id, call] of asked) {
-        if (signal?.aborted) break;
+    const out = new MergeQueue();
+    const waiting = new CallQueue(out, signal);
+    const calls: CallContext = { out, outputs: [], approve, signal, waiting };
+    for (const [id, call] of asked) {
+      waiting.add(async () => {
         const refusal = gateRefusal(call, gate);
-        if (refusal === null) {
-          await this.decideAndRun(call, calls);
-          continue;
-        }
+        if (refusal === null) return this.decideAndRun(call, calls);
         const refused = toolErrorOutput(id, refusal);
-        await this.publish(calls.out, refused);
+        await this.publish(out, refused);
         calls.outputs.push(refused);
+      });
+    }
+    try {
+      for (let record: AmspRecord | null; (record = out.poll() ?? (await out.next())) !== null;) {
+        yield record;
       }
-    })().finally(() => calls.out.removeProducer());
-    for (
-      let record: AmspRecord | null;
-      (record = calls.out.poll() ?? (await calls.out.next())) !== null;
-    ) {
-      yield record;
+    } finally {
+      waiting.close();
     }
-    await answering;
 
-    const answers = outputsInCallOrder(ids, calls.outputs);
-    for (const [i, id] of ids.entries()) {
-      if (answers[i]) continue;
-      const placeholder = interruptedOutput(id);
-      await this.write(placeholder);
-      yield placeholder;
-      answers[i] = placeholder;
-    }
-    return answers as AmspRecord[];
+    yield* this.answerUndecided(toolCalls, calls.outputs);
+    return outputsInCallOrder([...asked.keys()], calls.outputs) as AmspRecord[];
   }
 
   /**

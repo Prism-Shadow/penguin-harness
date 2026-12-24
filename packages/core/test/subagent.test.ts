@@ -67,6 +67,7 @@ interface LoosePayload {
 const pl = (m: AmspRecord): LoosePayload => m.payload as LoosePayload;
 
 type RunInput = { prompt: string; signal?: AbortSignal; approve?: ApproveFn };
+type RunChild = (input: RunInput) => AsyncGenerator<AmspRecord>;
 
 /**
  * Test fakes still talk in prompt strings; the contract now takes the AmspRecord list a
@@ -641,6 +642,57 @@ describe("run_subagent backgrounding + input_subagent", () => {
     expect(ownDeltas(out)).toContain("approved:allow");
     expect(result?.status).toBe("completed");
   });
+
+  it.each([
+    [
+      "the call that waits for the child",
+      async (run: RunChild, approve: ApproveFn) => {
+        const tool = createSubagentTool(DEF, makeServices(runnerOf(run)).services);
+        await collectWithReturn(
+          tool.execute({ prompt: "task", yield_time_ms: 3000 }, { ...CTX, approve }),
+        );
+      },
+    ],
+    [
+      "the standing sink of a background child",
+      async (run: RunChild, approve: ApproveFn) => {
+        const session = new ManagedSubagentSession({
+          sessionId: HOP,
+          run: asHandleRun(run),
+          dispose() {},
+        });
+        session.setPersistentApprovalSink(approve);
+        session.startRun([userText("go")]);
+        await session.whenSettled();
+      },
+    ],
+  ])(
+    "a question the child took back leaves the queue of %s, and its next one is asked although the first was never answered",
+    async (_sink, runWith) => {
+      const withdrawal = new AbortController();
+      const asked: string[] = [];
+      const decisions: string[] = [];
+      const approve: ApproveFn = (tc) => {
+        asked.push(tc.payload.tool_call_id);
+        return tc.payload.tool_call_id === "t1" ? new Promise(() => {}) : Promise.resolve("allow");
+      };
+      await runWith(async function* ({ approve: consult }) {
+        const ask = (id: string, signal?: AbortSignal): Promise<string> =>
+          consult!(
+            withOrigin(toolCall({ name: "exec_command", arguments: "{}", toolCallId: id }), HOP),
+            signal && { signal },
+          );
+        const first = ask("t1", withdrawal.signal);
+        // The request that made the first call failed; its retry makes another.
+        void until(() => asked.includes("t1")).then(() => withdrawal.abort());
+        decisions.push(await first, await ask("t2"));
+        yield withOrigin(assistantText("done"), HOP);
+      }, approve);
+
+      expect(asked).toEqual(["t1", "t2"]);
+      expect(decisions).toEqual(["deny", "allow"]);
+    },
+  );
 
   it("refuses to spawn beyond the background subagent capacity", async () => {
     const { services, manager } = makeServices(

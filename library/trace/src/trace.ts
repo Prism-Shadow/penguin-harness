@@ -657,11 +657,9 @@ export interface RequestSpan {
   /** Compaction request (falls between compaction_begin and compaction_end): excluded from TPS, see TraceTaskStats. */
   compaction?: boolean;
   /**
-   * Total human approval wait time within this Request. core does `await approve(tc)` inside
-   * the streaming loop — if approval doesn't return, the next chunk isn't consumed and
-   * `request_end` can't be emitted either, so the entire human wait falls inside the span
-   * (see context-engine's runTurn). Tool **execution** is not included (`void executeOne`,
-   * doesn't block the loop).
+   * The human approval waits that held this Request's reply back: only in Traces written until
+   * 2026-12-22, when the engine stopped reading the reply for them (see reply-timing.ts in
+   * @prismshadow/amsp/records). Tool **execution** is not included: it never holds a reply.
    */
   approvalWaitMs?: number;
   /** LLM generation duration = durationMs − approvalWaitMs (≥ 0): only this can be used as the TPS denominator, not durationMs. */

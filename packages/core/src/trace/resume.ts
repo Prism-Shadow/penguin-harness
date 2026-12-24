@@ -3,9 +3,10 @@
  *
  * Replay produces two results: the **history** injected via setHistory (committed turns only),
  * and the **carry-over** input resent with the first `run` after resume. Resume is **best-effort**:
- * Trace only records real messages, so synthesized carry-over (`[turn_aborted]` flattening, pairing
- * placeholders) is never written to Trace — replay reconstructs from the original messages
- * (unanswered input is resent as-is, pairing placeholders are resynthesized as needed). History is
+ * Trace only records real messages, so synthesized carry-over (`[turn_aborted]` flattening) is
+ * never written to Trace — replay reconstructs from the original messages: unanswered input is
+ * resent as-is, and a committed call without an output (the process died before it was written) is
+ * paired with a placeholder that exists only in memory. History is
  * guaranteed to be **structurally valid** (turns complete, tool_call pairs matched), not a
  * byte-for-byte match of what MMSP actually received; incomplete model output (thinking/text)
  * is allowed to be lost.

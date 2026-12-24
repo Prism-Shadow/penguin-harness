@@ -1050,8 +1050,8 @@ export class GenerativeModel implements LLMInterface {
     };
 
     /**
-     * Settles as soon as the run must stop, whatever upstream is doing: the user aborted, or
-     * the idle timer fired (both go through `ac`). `it.next()` is raced against this because
+     * The next event, or STOPPED as soon as the run must stop, whatever upstream is doing: the
+     * user aborted, or the idle timer fired (both go through `ac`). `it.next()` is raced because
      * an upstream that does not honour its AbortSignal leaves that promise pending **forever**
      * — and once `ac` is aborted the idle timer's own `ac.abort()` is a no-op, so nothing is
      * left to unwedge the loop. Observed against Kimi: pressing Stop mid-request left the
@@ -1059,15 +1059,21 @@ export class GenerativeModel implements LLMInterface {
      *
      * The pre-loop `userSignal?.aborted` check below covers the *other* half of this (aborting
      * while suspended at a `yield`); it cannot help here, since the loop never gets back to it.
+     *
+     * Each wait hands its own `resolve` to the one abort listener, and takes the place of the
+     * wait before it. A `Promise.race` against one request-long promise would leave a reaction,
+     * and the event it settled with, on that promise until the request ends.
      */
     const STOPPED = Symbol("stopped");
-    const stopped: Promise<typeof STOPPED> = new Promise((resolve) => {
-      if (ac.signal.aborted) {
-        resolve(STOPPED);
-        return;
-      }
-      ac.signal.addEventListener("abort", () => resolve(STOPPED), { once: true });
-    });
+    let stopWaiting = (): void => {};
+    ac.signal.addEventListener("abort", () => stopWaiting(), { once: true });
+    const nextEvent = (from: AsyncIterator<UniEvent>) =>
+      new Promise<IteratorResult<UniEvent> | typeof STOPPED>((resolve, reject) => {
+        // A microtask later, so that an event already in hand goes first.
+        stopWaiting = () => queueMicrotask(() => resolve(STOPPED));
+        from.next().then(resolve, reject);
+        if (ac.signal.aborted) stopWaiting();
+      });
 
     // Terminal-state classification: retryable (transport/parse failures) / fatal (definitive
     // rejections) / aborted (user). null means it ended normally.
@@ -1085,9 +1091,9 @@ export class GenerativeModel implements LLMInterface {
       )[Symbol.asyncIterator]();
       for (;;) {
         // The interruption check must happen **before pulling from upstream**: the user may
-        // interrupt while this generator is suspended at the `yield` below (the typical case —
-        // the engine is blocked on `await approve(tc)` waiting for human approval). By then,
-        // onUserAbort has already called `ac.abort()`, cutting off the upstream stream; when the
+        // interrupt while this generator is suspended at the `yield` below (the consumer is
+        // still busy with the record, e.g. writing it to the Trace). By then, onUserAbort has
+        // already called `ac.abort()`, cutting off the upstream stream; when the
         // consumer pulls again and we come back here to call `it.next()` on an **already-aborted
         // stream**, that promise will never settle. The idle timer can't save us either: once it
         // fires, it just calls `ac.abort()` again (already aborted, a no-op), and the pending
@@ -1104,7 +1110,7 @@ export class GenerativeModel implements LLMInterface {
         armTimer();
         let res: IteratorResult<UniEvent> | typeof STOPPED;
         try {
-          res = await Promise.race([it.next(), stopped]);
+          res = await nextEvent(it);
         } finally {
           clearTimer();
         }
