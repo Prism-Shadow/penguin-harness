@@ -186,6 +186,7 @@
 @source inline("bg-card");
 @source inline("bg-current");
 @source inline("bg-foreground");
+@source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
 @source inline("bg-sidebar");
@@ -695,6 +696,7 @@
 @source inline("ring-1");
 @source inline("ring-2");
 @source inline("ring-background");
+@source inline("ring-border");
 @source inline("ring-foreground/10");
 @source inline("ring-offset-background");
 @source inline("rotate-45");
