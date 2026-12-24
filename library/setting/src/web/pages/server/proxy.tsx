@@ -124,14 +124,17 @@ export function ServerProxy() {
             {probing ? S.settings.proxyProbeRunning : S.settings.proxyProbeRun}
           </Button>
         </SettingsRow>
-        {targets !== null && results !== null && (probing || results.size > 0) && (
+      </SettingsCard>
+      {/* A card of their own: the rows of one list have one kind of icon, and these have logos. */}
+      {targets !== null && results !== null && (probing || results.size > 0) && (
+        <SettingsCard>
           <ProbeResults
             providers={targets.map((t) => t.provider)}
             results={results}
             probing={probing}
           />
-        )}
-      </SettingsCard>
+        </SettingsCard>
+      )}
     </>
   );
 }

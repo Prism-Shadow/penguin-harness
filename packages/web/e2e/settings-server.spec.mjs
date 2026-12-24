@@ -4,7 +4,8 @@
  * ride (api-socket.mjs), and on plain HTTP.
  *
  * - Given the page, nobody has been asked for anything and no provider is listed; the test asks
- *   each provider once, its list opens under the button, and no result moves anything.
+ *   each provider once, their card opens under the button's, and no result moves anything, on a
+ *   phone's width too.
  * - Given an address with a password, typed key by key, the box masks it as soon as the address is
  *   one with a password, goes on taking keys where the caret is, and the page never shows it, not
  *   when what stands around the mask is deleted either.
@@ -68,37 +69,43 @@ test.afterEach(async ({ page }) => {
   });
 });
 
-/** How far under the address the test's button stands: a click may scroll the page. */
-const place = async (page) => {
-  const [address, button] = await Promise.all(
-    [row(page, "proxy-address"), testButton(page)].map((part) => part.boundingBox()),
+/** How far under the address a row stands (the test's: its button): a click may scroll the page. */
+const place = async (page, anchor) => {
+  const [address, part] = await Promise.all(
+    [row(page, "proxy-address"), anchor ? row(page, anchor) : testButton(page)].map((it) =>
+      it.boundingBox(),
+    ),
   );
-  return button.y - address.y;
+  return part.y - address.y;
 };
 const testButton = (page) => row(page, "proxy-probe").locator("button[aria-busy]");
 
-test("the test asks nobody before it is pressed, and its results move nothing", async ({
-  page,
-}) => {
-  await open(page);
-  expect(asked).toEqual([]);
-  await expect(page.locator(RESULTS)).toHaveCount(0);
-  const before = await place(page);
-  let release;
-  hold = new Promise((resolve) => (release = resolve));
-  await testButton(page).click();
-  await expect(page.locator(`${RESULTS} li`)).toHaveCount(6);
-  const running = await page.locator(RESULTS).boundingBox();
-  release();
-  await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
-  expect(asked.sort()).toEqual(["anthropic", "bigmodel", "deepseek", "gemini", "openai", "zai"]);
-  await expect(page.locator(`${RESULTS} [data-status="success"][data-slot="status"]`)).toHaveCount(
-    5,
-  );
-  await expect(page.locator(`${RESULTS} [data-status="error"][data-slot="status"]`)).toHaveCount(1);
-  expect((await page.locator(RESULTS).boundingBox()).height).toBe(running.height);
-  expect(await place(page)).toBe(before);
-});
+for (const width of [1280, 390])
+  test(`the test asks nobody before it is pressed, and its results move nothing, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    expect(asked).toEqual([]);
+    await expect(page.locator(RESULTS)).toHaveCount(0);
+    const before = await place(page);
+    let release;
+    hold = new Promise((resolve) => (release = resolve));
+    await testButton(page).click();
+    await expect(page.locator(`${RESULTS} li`)).toHaveCount(6);
+    // The row above the card stays as it was; what is under it has made room once.
+    expect(await place(page)).toBe(before);
+    const under = await place(page, "agent-api");
+    release();
+    await expect(row(page, "proxy-probe").getByRole("status")).toContainText("5");
+    expect(asked.sort()).toEqual(["anthropic", "bigmodel", "deepseek", "gemini", "openai", "zai"]);
+    const said = (status) =>
+      page.locator(`${RESULTS} [data-status="${status}"][data-slot="status"]`);
+    await expect(said("success")).toHaveCount(5);
+    await expect(said("error")).toHaveCount(1);
+    expect(await place(page)).toBe(before);
+    expect(await place(page, "agent-api")).toBe(under);
+  });
 
 test("a typed password is masked, and never on the page", async ({ page }) => {
   await open(page);
