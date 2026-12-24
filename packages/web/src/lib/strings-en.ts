@@ -108,8 +108,6 @@ export const en: Strings = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "Last chat",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
@@ -123,7 +121,7 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -653,6 +651,8 @@ export const en: Strings = {
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
+    moveAllToRight: "Move whole panel to the right",
+    moveAllToBottom: "Move whole panel to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
     rightDockKept: "open here, hidden while the window is narrow",
@@ -695,6 +695,21 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    cameTo: (done: number, left: number): string =>
+      `${done} ${done === 1 ? "chat is" : "chats are"} done, ${left} ${left === 1 ? "is" : "are"} left. `,
+    deleteUnanswered: (reason: string): string =>
+      `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
+    stayed: (kept: number, failed: number): string =>
+      [
+        kept > 0
+          ? `${kept} ${kept === 1 ? "chat is" : "chats are"} in use or were used after you ticked them, and stayed`
+          : "",
+        failed > 0
+          ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+      ]
+        .filter((part) => part !== "")
+        .join(". "),
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
@@ -7444,7 +7459,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
       temporary: "Temporary",
-      temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
       agentMissing: "Agent deleted; its desk cannot be opened",

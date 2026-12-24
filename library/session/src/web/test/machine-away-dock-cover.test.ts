@@ -173,7 +173,7 @@ const coverWords = () =>
   document.querySelector('[data-slot="covered-pane"] [data-slot="cover"]')!.textContent;
 const draft = () => document.querySelector("textarea")!;
 const bodySays = () => document.querySelector('[data-testid="body-covered"]')!.textContent;
-const headerButton = () => document.querySelector<HTMLElement>('[data-testid="dock-close"]')!;
+const headerButton = () => document.querySelector<HTMLElement>('[data-testid="dock-add"]')!;
 
 const unregister: (() => void)[] = [];
 let scope = 0;

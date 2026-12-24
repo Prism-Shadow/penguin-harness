@@ -23,6 +23,13 @@
  * - Given Select all on a group, every Session of it is chosen, loaded or not, and the action
  *   names the group through a filter carrying the current query and the time its count was read
  *   at — the time of the Select all, even when the page has read itself again since.
+ * - Given an action on a whole group, the page waits for its answer far longer than for any other
+ *   call: the server goes through the group one by one, and giving up would report a failure while
+ *   it goes on.
+ * - Given a row picked and used after that, a delete leaves it, whatever the page has read since:
+ *   it goes out with the time its row was read, a read that shows it changed unticks it, and what
+ *   the server kept is reported and stays on the page. A delete without an answer is reported as
+ *   one that may still go on; one the server refused is not.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -64,6 +71,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/archived-sessions-state";
 import { sessionWork } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "@prismshadow/penguin-library-setting/web/archived-sessions-paging";
+import { apiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 import {
   apiError,
   json,
@@ -193,6 +201,7 @@ function serve(request: FetchRequest): Response {
       sessionIds?: string[];
       filter?: Record<string, unknown>;
       machineId?: string;
+      until?: string;
     };
     const machine = body.machineId ?? null;
     // The filter's query part matches as the listing does; its rows left out stay.
@@ -209,14 +218,20 @@ function serve(request: FetchRequest): Response {
         .map((s) => s.sessionId)
         .filter((id) => !exclude.includes(id))
     ).filter((id) => (onMachine.get(id) ?? null) === machine);
+    const { until } = body;
+    const kept = rows
+      .filter((s) => ids.includes(s.sessionId) && until !== undefined && s.lastActiveAt > until)
+      .map((s) => s.sessionId);
     // A whole group's delete stops at its limit and says that more is left.
     const limit = (body.filter?.limit as number | undefined) ?? Infinity;
-    const taken = ids.slice(0, limit);
-    rows = rows.filter((s) => !taken.includes(s.sessionId));
+    const free = ids.filter((id) => !kept.includes(id));
+    const went = free.slice(0, limit);
+    rows = rows.filter((s) => !went.includes(s.sessionId));
     return json({
-      done: taken.length,
+      done: went.length,
       missing: [],
-      ...(ids.length > taken.length ? { more: true } : {}),
+      ...(free.length > went.length ? { more: true } : {}),
+      ...(kept.length > 0 ? { kept } : {}),
     });
   }
   return apiError(404, "not_found");
@@ -513,6 +528,20 @@ describe("the archive page", () => {
     expect(selectedCount(store.getState())).toBe(0);
   });
 
+  it("waits for the answer to an action on a whole group, however many it holds", async () => {
+    const call = vi.spyOn(apiSocket, "call");
+    for (const act of ["remove", "unarchive"] as const) {
+      rows = run("a", "/a", 13, 100);
+      const store = createArchiveStore();
+      await store.getState().load(ALL);
+      store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+      call.mockClear();
+      expect(await store.getState()[act]({ kind: "selection" })).toBe(true);
+      expect(call.mock.calls[0]![2]).toMatchObject({ answerTimeoutMs: 30 * 60_000 });
+    }
+    call.mockRestore();
+  });
+
   it("carries the current query when a group is chosen whole", async () => {
     rows = [...run("a", "/a", 3, 100), row("a-x", "/a", 1, "Deploy"), ...run("b", "/b", 2)];
     const store = createArchiveStore();
@@ -622,6 +651,82 @@ describe("the archive page", () => {
     await store.getState().remove({ kind: "selection" });
     expect(deletes()).toHaveLength(3);
     expect(rows).toEqual([]);
+  });
+
+  it("keeps only what is left chosen when a group's delete stops on the way, and says how far it came", async () => {
+    rows = run("a", "/a", 45);
+    const broke: unknown[] = [];
+    const store = createArchiveStore((_reason, _err, how) => broke.push(how));
+    await store.getState().load(ALL);
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/a" }));
+    const until = asOf;
+    asOf = "2026-10-11T10:09:00.000Z";
+    let answered = 0;
+    fetch = stubFetch((request) =>
+      request.path.endsWith("/delete") && ++answered > 2
+        ? apiError(500, "internal")
+        : serve(request),
+    );
+    expect(await store.getState().remove({ kind: "selection" })).toBe(false);
+    expect(broke).toEqual([{ mayGoOn: true, done: 20, left: 25 }]);
+    expect(selectedCount(store.getState())).toBe(25);
+    // The rest goes by the time of the first press, whatever was read since.
+    fetch = stubFetch(serve);
+    await store.getState().remove({ kind: "selection" });
+    const sent = fetch.requests.filter((r) => r.path.endsWith("/delete"));
+    expect(sent).toHaveLength(3);
+    for (const { body } of sent) expect(body).toMatchObject({ filter: { until } });
+    expect(rows).toEqual([]);
+  });
+
+  describe("a chat used after it was picked", () => {
+    /** `a-00` and `a-01` picked; then a run in `a-01`. */
+    async function pickedThenUsed(...hooks: Parameters<typeof createArchiveStore>) {
+      rows = run("a", "/a", 3);
+      const store = createArchiveStore(...hooks);
+      await store.getState().load(ALL);
+      for (const id of ["a-00", "a-01"]) {
+        store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), id);
+      }
+      const until = asOf;
+      rows = rows.map((s) =>
+        s.sessionId === "a-01" ? { ...s, lastActiveAt: "2026-10-11T10:02:00.000Z" } : s,
+      );
+      asOf = "2026-10-11T10:05:00.000Z";
+      fetch.requests.length = 0;
+      return { store, until };
+    }
+
+    it("stays, is reported, and is still on the page", async () => {
+      const stayed: unknown[] = [];
+      const { store, until } = await pickedThenUsed(undefined, (counts) => stayed.push(counts));
+      expect(await store.getState().remove({ kind: "selection" })).toBe(true);
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00", "a-01"], until });
+      expect(ids(rows).sort()).toEqual(["a-01", "a-02"]);
+      expect(stayed).toEqual([{ kept: 1, failed: 0 }]);
+      expect(shownIds(store, "/a")).toEqual(["a-01", "a-02"]);
+      expect(selectedCount(store.getState())).toBe(0);
+    });
+
+    it("is unticked by a read that shows it changed; the others go as they were picked", async () => {
+      const { store, until } = await pickedThenUsed();
+      await store.getState().refresh();
+      expect(selectedCount(store.getState())).toBe(1);
+      fetch.requests.length = 0;
+      await store.getState().remove({ kind: "selection" });
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+    });
+
+    it("says that a delete without an answer may go on, and not so of one that was refused", async () => {
+      const said: Array<boolean | undefined> = [];
+      const { store } = await pickedThenUsed((_reason, _err, how) => said.push(how?.mayGoOn));
+      refuse = true;
+      await store.getState().remove({ kind: "selection" });
+      await store.getState().unarchive({ kind: "selection" });
+      fetch = stubFetch(() => apiError(403, "forbidden"));
+      await store.getState().remove({ kind: "selection" });
+      expect(said).toEqual([true, false, false]);
+    });
   });
 
   it("keeps the rows and reports the failure when the server refuses an action", async () => {

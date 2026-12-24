@@ -166,7 +166,7 @@ function DockRow({
       data-dock-area
       data-dock-row
       data-right-dock-width={width}
-      className="flex min-h-0 min-w-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1"
     >
       {children}
     </div>
@@ -179,6 +179,7 @@ export function DockPanelArea({
   Body,
   toolbar,
   right,
+  switches,
   children,
 }: {
   mounts: DockMount[] | null;
@@ -187,6 +188,8 @@ export function DockPanelArea({
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
+  /** The panels' switches, at the window's end whatever the panels do. */
+  switches?: ReactNode;
   children: ReactNode;
 }) {
   const area = useRef<HTMLDivElement>(null);
@@ -265,6 +268,7 @@ export function DockPanelArea({
       <DockOwnerProvider value={owner}>
         <Area.Provider value={size}>
           <DockRow row={area} size={size}>
+            {switches}
             <div ref={parking} hidden />
             <div
               data-session-column
@@ -277,6 +281,10 @@ export function DockPanelArea({
               {children}
             </div>
             {right}
+            {/* The switches stand first, so the Tab key goes from them to the bar beside them. What
+                the window leaves out of its drag regions counts only after those: their place, once
+                more, at the end. */}
+            {switches && <div data-no-drag="" aria-hidden className="panel-switches-place" />}
             {[...placements.values()].map((props) => {
               const node = pool.nodes.get(props.id);
               return node ? createPortal(<Body {...props} />, node, props.id) : null;

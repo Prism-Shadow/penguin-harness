@@ -24,6 +24,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { watchApi } from "./api-socket.mjs";
 import { paintedFrames } from "./painted-frames.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -152,7 +153,7 @@ for (const side of ["right", "bottom"])
     await pane(page, ids.files).getByTestId("dock-toggle-bottom").click();
     await pane(page, ids.files).getByTestId("dock-pick-workspace").click();
     await expect(pane(page, ids.files).locator('[data-dock-panel="workspace"]')).toBeVisible();
-    if (side === "right") await pane(page, ids.files).getByTestId("dock-move").click();
+    if (side === "right") await moveDock(pane(page, ids.files));
     await expect(dock(ids.files)).toBeVisible();
     await rest(ids.files);
     expect(stands[ids.files][side], "a panel holding the files").toBeGreaterThan(200);

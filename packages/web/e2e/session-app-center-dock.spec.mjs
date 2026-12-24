@@ -4,6 +4,7 @@ import { openTwice } from "./revisit.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 async function seed(page, user, lang) {
   if (user === ADMIN_ID) await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -235,9 +236,11 @@ for (const lang of ["en", "zh"]) {
         return box?.x === before;
       })
       .toBe(true);
-    await page.mouse.move(box.x + box.width / 2, box.y + 40);
+    // Halfway down, under the notice a new account has over the page's top.
+    const middle = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, middle);
     await page.mouse.down();
-    await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });
+    await page.mouse.move(box.x + 245, middle, { steps: 10 });
     await page.mouse.up();
     const scroller = catalog.locator("[data-app-center-scroll]");
     await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);
@@ -319,7 +322,7 @@ test("a page's search and buttons share one line in a panel with room for them, 
   // On the right the panel is narrow: the search has a line of its own, and every button stays.
   await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
   await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
-  await page.getByTestId("dock-move").filter({ visible: true }).click();
+  await moveDock(page);
   await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
   // How far below the title's line each control stands.
   const lines = (at) =>

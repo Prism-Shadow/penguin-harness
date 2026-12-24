@@ -50,6 +50,7 @@ import {
   PromptInputTextarea,
   PromptInputTools,
   PromptInputDetails,
+  PromptInputDetailsHint,
   PromptInputExpand,
   Separator,
   Sidebar,
@@ -65,6 +66,8 @@ import {
   SidebarProvider,
   SidebarTrigger,
   Spinner,
+  Tooltip,
+  TooltipTrigger,
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -290,14 +293,23 @@ function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string
         <PromptInputExpand />
       </PromptInput>
       <PromptInputDetails>
-        <span>
-          <BotIcon aria-hidden />
-          <span>{t.agent}</span>
-        </span>
-        <span data-shorten="0">
-          <FolderIcon aria-hidden />
-          <span className="min-w-0 truncate">{chatSession.project}</span>
-        </span>
+        {/* What gives way as the row narrows: the Agent's name, then the project's. */}
+        <Tooltip>
+          <TooltipTrigger render={<span />}>
+            <BotIcon aria-hidden />
+            <span data-leave="1">{t.agent}</span>
+          </TooltipTrigger>
+          <PromptInputDetailsHint>{t.agent}</PromptInputDetailsHint>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={<span data-shorten="0" />}>
+            <FolderIcon aria-hidden />
+            <span data-leave="2" className="min-w-0 truncate">
+              {chatSession.project}
+            </span>
+          </TooltipTrigger>
+          <PromptInputDetailsHint>{chatSession.project}</PromptInputDetailsHint>
+        </Tooltip>
         <PromptInputSelect items={models} defaultValue="opus">
           <PromptInputSelectTrigger aria-label={t.model} className="ms-auto">
             <PromptInputSelectValue />

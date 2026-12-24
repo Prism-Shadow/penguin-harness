@@ -120,8 +120,6 @@ export const zh = {
     /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
-    // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
-    lastConversation: "最近一次对话",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
@@ -136,7 +134,7 @@ export const zh = {
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -742,6 +740,9 @@ export const zh = {
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
     moveToBottom: "移到下方",
+    /** The "+" menu's last entry: the whole dock with all its tabs goes to the other edge. */
+    moveAllToRight: "整个面板移到右侧",
+    moveAllToBottom: "整个面板移到下方",
     /** Boundary drag handle between a dock and the chat content (double-click resets). */
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
@@ -809,6 +810,19 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** Before the reason, when an action stopped on the way: how far it came. */
+    cameTo: (done: number, left: number): string => `已处理 ${done} 个对话，还剩 ${left} 个。`,
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+    /** After a delete that left some: used since they were picked, or not deletable. */
+    stayed: (kept: number, failed: number): string =>
+      [
+        kept > 0 ? `${kept} 个对话在勾选之后又用过或正在使用，已保留` : "",
+        failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+      ]
+        .filter((part) => part !== "")
+        .join("。"),
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>
@@ -7804,8 +7818,6 @@ export const zh = {
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
       temporary: "临时",
-      /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
-      temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
       /** The Temporary group header's action: removes every entry at once; the sessions themselves are kept. */
       closeAllTemporary: "全部关闭",
