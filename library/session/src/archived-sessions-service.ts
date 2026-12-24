@@ -125,9 +125,13 @@ export interface ArchivedSessionsResponse {
  * With `until` (ISO: when the list the ids were chosen from was read), a delete by ids leaves alone
  * the Sessions used, archived or unarchived since, or in use now, and names them in `kept`; one it
  * could not delete is named in `failed`, and the rest go all the same.
+ *
+ * `evenInUse` beside `until` is for Sessions named as ones that run: a delete stops them, and only
+ * one archived or unarchived since is kept.
  */
 export type ArchivedSessionsBatch = (
-  { sessionIds: string[]; until?: string } | { filter: ArchivedSessionsBatchFilter }
+  | { sessionIds: string[]; until?: string; evenInUse?: true }
+  | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 
 /** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
@@ -559,6 +563,7 @@ export class ArchivedSessionsService {
     const { rows, missing, changed } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
+    const evenInUse = named && target.evenInUse === true;
     const counted = named ? undefined : target.filter.until;
     const kept = until !== null || counted !== undefined ? changed : [];
     const failed: string[] = [];
@@ -574,7 +579,7 @@ export class ArchivedSessionsService {
           !this.deps.deletionUnderWay(sessionId) &&
           family.some((id) =>
             named
-              ? until !== null && this.changedSince(id, until)
+              ? until !== null && this.changedSince(id, until, evenInUse)
               : this.changedSince(id, counted === undefined ? Infinity : Date.parse(counted)),
           );
         try {
@@ -611,11 +616,14 @@ export class ArchivedSessionsService {
     };
   }
 
-  /** Whether a Session is in use now, or was active, archived or unarchived after `at` (ms). */
-  private changedSince(sessionId: string, at: number): boolean {
-    if (this.deps.sessionInUse(sessionId)) return true;
+  /**
+   * Whether a Session is in use now, or was active, archived or unarchived after `at` (ms). With
+   * `evenInUse` only the last two count.
+   */
+  private changedSince(sessionId: string, at: number, evenInUse = false): boolean {
+    if (!evenInUse && this.deps.sessionInUse(sessionId)) return true;
     const row = this.deps.sessions.findById(sessionId);
-    return [row?.lastActiveAt, row?.archivedAt, row?.keptAt].some(
+    return [evenInUse ? null : row?.lastActiveAt, row?.archivedAt, row?.keptAt].some(
       (time) => time != null && Date.parse(time) > at,
     );
   }
@@ -640,6 +648,7 @@ export class ArchivedSessionsService {
         ? {
             sessionIds: target.sessionIds,
             ...(target.until !== undefined ? { until: target.until } : {}),
+            ...(target.evenInUse === true ? { evenInUse: true } : {}),
           }
         : { filter: target.filter };
     return machineAnswer<ArchivedSessionsBatchResponse>(
