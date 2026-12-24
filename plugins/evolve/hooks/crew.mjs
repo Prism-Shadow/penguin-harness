@@ -8,7 +8,7 @@ import { authorsOf, batchOf, isMeasured, needsKey } from "./cases.mjs";
 import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
 import { newsOf } from "./report.mjs";
-import { doneJob, givenUp } from "./steps.mjs";
+import { briefOf, doneJob, givenUp } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
 import {
   doneNotices,
@@ -74,10 +74,12 @@ function past(run, name) {
   const scored = () => over || Boolean(c.rounds?.find((r) => r.n === Number(n))?.scored);
   if (kind === "trials" || kind === "solve") return (c.batches ?? 0) >= batchOf(Number(n));
   if (kind === "dispute") return (c.batches ?? 0) >= Number(n);
-  if (kind === "more") return Boolean(c.first);
+  if (kind === "more") return false;
+  if (kind === "pick") return Boolean(c.chosen);
+  if (kind === "break" || kind === "prove") return Boolean(c.found);
   if (kind === "key" || kind === "agree") return Boolean(c.standard);
   if (kind === "review" || kind === "settle") return Boolean(c.first);
-  if (kind === "round" || kind === "score") return scored();
+  if (kind === "round" || kind === "score" || kind === "rule") return scored();
   if (kind === "confirm") return over || (c.confirmations?.length ?? 0) >= Number(n);
   return false;
 }
@@ -149,8 +151,8 @@ function wanted(run) {
     if (k === 0) main.push(steps("base"));
     else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
     for (const n of [1, 2]) main.push([...both(p, n), [`${p}review-${n}`]]);
-    if (runs && k === 0) main.push(...[1, 2, 3].map((n) => steps(`more-${n}`)));
     main.push([...settles(p), [`${p}settle`]]);
+    if (runs && k === 0) side.push(...[1, 2, 3].map((n) => steps(`more-${n}`)));
   } else {
     const newest = c.rounds?.at(-1);
     const n = newest && !newest.scored ? newest.n : (newest?.n ?? 0) + 1;
@@ -160,13 +162,23 @@ function wanted(run) {
     const sealing = measured && !c.gain && c.held.trials.length < LEAST_SEALED;
     const confirming = measured || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
     // While sealed trials are written there is no room for an author of the lesson beside the rest.
-    if (!c.gain) main.push(steps(`${p}round-${n}`, ...(sealing ? [`${p}lesson`] : [])));
+    // Whoever improves a program first tries to break it, and somebody else does so beside him.
+    const breaking = measured && !c.gain && !c.found;
+    const before = breaking ? [`${p}pick-1`, `${p}break-1`] : [];
+    if (!c.gain) main.push(steps(...before, `${p}round-${n}`, ...(sealing ? [`${p}lesson`] : [])));
+    if (breaking) main.push(steps(`${p}break-2`));
     if (!c.gain && !measured) main.push(steps(`${p}score-${n}-1`));
     if (confirming)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
-        steps(`${p}confirm-${m}-1`, ...(k > 0 ? ["*try-1"] : [])),
+        // Neither has seen the program, so they work out what must come out where it fails.
         steps(
+          ...(breaking ? [`${p}prove-1`] : []),
+          `${p}confirm-${m}-1`,
+          ...(k > 0 ? ["*try-1"] : []),
+        ),
+        steps(
+          ...(breaking ? [`${p}prove-2`] : []),
           ...(sealing ? [`${p}dispute-${c.batches + 1}`] : []),
           `${p}confirm-${m}-2`,
           ...(k > 0 && !measured ? ["*try-2"] : []),
@@ -174,9 +186,11 @@ function wanted(run) {
       );
     // For the same reason whoever writes sealed trials then does a like part for the next task.
     if (sealing) {
+      // One of them settles what is said against an open trial; his own are written by then.
+      const rule = `${p}rule-${n}`;
       const then = alone ? [] : [both(q, 1), both(q, 2), settles(q)];
       for (const [i, n] of authorsOf(c.batches + 1).entries())
-        side.push([...steps(...author(p, n)), ...(then[i] ?? [])]);
+        side.push([...steps(...author(p, n), ...(i === 0 ? [rule] : [])), ...(then[i] ?? [])]);
     }
     if (confirming || c.gain) main.push(steps(`${p}lesson`));
     if (measured ? c.gain : confirming || c.gain) {
@@ -231,7 +245,9 @@ export function hire(run) {
     const turn = turnFor(run, w);
     if (turn?.job) give(run, w, turn);
     else writeText(path.join(folder(run, id), "BRIEF.md"), waitBrief(next));
-    w.brief = visiblePath(path.join(w.job ? jobOf(run, w).dir : folder(run, id), "BRIEF.md"));
+    w.brief = visiblePath(
+      w.job ? briefOf(run, jobOf(run, w)) : path.join(folder(run, id), "BRIEF.md"),
+    );
     w.for = (w.job ? jobOf(run, w).step : open[0][0]).replace("*", "");
   }
 }
@@ -294,8 +310,9 @@ export function wordsIn(file) {
 function retold(run, job, prompt) {
   if (job.kind !== "work" || job.state !== "started" || !prompt) return;
   const flat = (text) => (text ?? "").replace(/\s+/g, "");
-  if (prompt.includes("BRIEF.md")) return;
-  if (flat(prompt).includes(flat(readText(path.join(job.dir, "BRIEF.md"))))) return;
+  const file = briefOf(run, job);
+  if (prompt.includes(visiblePath(file))) return;
+  if (flat(prompt).includes(flat(readText(file)))) return;
   run.by_file = true;
   Object.assign(job, { state: "void", why: "was given other words than the user's" });
 }
@@ -340,8 +357,23 @@ export function follow(run) {
   }
 }
 const beatFile = (run, id) => path.join(folder(run, id), "beat");
+const WAITS = "waits";
 /** One that waits shows that it is still there. */
-export const beat = (run, id) => writeText(beatFile(run, id), "");
+export const beat = (run, id, waits = true) => writeText(beatFile(run, id), waits ? WAITS : "");
+/**
+ * Those whose command still waits, or has just been told that nothing is left: they are on their way
+ * home, and end their turn within seconds.
+ */
+export const goingHome = (run) =>
+  alive(run).filter((w) => {
+    if (w.state !== "started" || busy(run, w)) return false;
+    const file = beatFile(run, w.id);
+    const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    return readText(file) === WAITS && Date.now() - at < LOST_MS / 4;
+  });
+/** Whether a subagent's own Trace shows that it has ended for good. */
+export const isHome = (run, w) =>
+  turnEndedAt(run.agent_dir, w.session) > 0 && nothingRuns(run.agent_dir, w.session);
 
 /** What would let the run go a step further, read cheaply by everybody who waits. */
 export const signs = (run) =>
@@ -410,7 +442,7 @@ export function nextFor(run, id) {
   if (!turn.job || w.state !== "started") return null;
   give(run, w, turn);
   run.quits = 0;
-  const file = visiblePath(path.join(turn.job.dir, "BRIEF.md"));
+  const file = visiblePath(briefOf(run, turn.job));
   if (turn.job.kind !== "work")
     return `Your part has come. What to do is written here: ${file}\nRead it and do it. What you did before has nothing to do with it.`;
   const words = wordsIn(file);

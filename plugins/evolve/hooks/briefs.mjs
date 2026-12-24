@@ -234,6 +234,49 @@ ${RULES}
 ${closing(check, "the file")}`;
 }
 
+/** Have the trials run on several results; the check command does all of it. */
+export const countBrief = ({ check, lang }) => `# Run the tests
+Run \`${check}\` once. It runs a set of tests on several results and keeps the outcome where it belongs; there is nothing to look at and nothing to write. It can take a few minutes. When it has printed OK, stop. Your final message is one short sentence. ${languageRule(lang)}
+`;
+
+/** Where each of those who break a program starts from, so that they do not find the same things. */
+const WAYS = [
+  "Start from the program. Read it, and list in {plan} what it takes for granted about its input: what it looks for and in which words, what it assumes is there, what it does when something is missing, stands twice or stands elsewhere, and what it keeps from one input to the next. Every entry is a place where real input can go wrong.",
+  "Start from the people. Do not read the program at first. List in {plan} the different situations in which somebody would use it and what each of them would really put in, from the first word to the last. Run those, and read the program only to understand what went wrong.",
+];
+
+/** Look for ordinary input that a good program still gets wrong. */
+export function breakBrief({ dir, check, workspace, task, criteria, lang, author, asked }) {
+  return `# Find what this program gets wrong
+Somebody did the task below. The result can be run, and it passes nearly all the tests it has had. Real people are going to use it. Find what they would put in that it still gets wrong, so that it can be mended before they do.
+
+${taskSection(task)}
+## What it is tested for
+${runnable(criteria)}
+
+## What you have
+- ${dir}/work/: the result, \`answer.md\` and its files. Run it as often as you like, in a copy if it writes anything.
+
+## How to work
+1. ${WAYS[(author - 1) % WAYS.length].replace("{plan}", `${dir}/plan.md`)}
+2. Run many inputs, sixty or more, as different from one another as people are: in what they want, how much they say at once, the order they say it in, and how they write numbers and words. For each, work out from the task what must come out BEFORE you look at what the program prints.
+3. Where the two differ, first doubt yourself: read the rule again, word for word, and work the value out once more with a command. Then make the input as short and as ordinary as it can be and still go wrong, and write that one down.
+4. Go on to another weakness. Two trials that one repair would mend are one; at most two may share a cause.
+A trial is worth something only if somebody would really put that in. No broken text, no riddles, nothing made up to confuse. The input states everything the outcome depends on: where somebody careful would ask back, or could read it in two ways, it is no trial, and neither is the question whether the program should ask back.
+
+## How to hand it in
+Write ${dir}/trials.json with ${asked} trials that the program fails, and no fewer than ${least(asked)}:
+${trialFormat}
+- Every trial here has \`expect\`, none a \`statement\`, and \`hard\` is not needed.
+- The check runs them on the program and sends back those it passes. Never bend an expected value to make a trial fail: somebody else works every value out again, and a wrong one is thrown away.
+- If you have run many inputs and find fewer that fail, hand in the ones you have, and say beside \`trials\` what you ran: \`"tried": "how many, and of which kinds"\`. That is an honest answer.
+The user's Workspace, if you need it: ${workspace}
+${languageRule(lang)}
+${RULES}
+
+${closing(check, "that every trial is complete and that the program fails it")}`;
+}
+
 /** Work out what must come out of trials somebody else wrote, or settle the ones two disagree on. */
 export function solveBrief({ dir, check, task, criteria, lang, dispute }) {
   return `# Work out what must come out

@@ -30,10 +30,9 @@ const holds = (r, id) => r.verdicts[id] === true && !r.open.includes(id);
 /**
  * Scores the baseline of a case; true once `c.first` is there. Two reviewers work side by side. A
  * third settles what they do not agree on where it is a matter of fact; how far a level is reached
- * is a matter of judgement, and there the mean of the two counts. `also` are the steps of other
- * first versions of a program.
+ * is a matter of judgement, and there the mean of the two counts.
  */
-export function review(run, c, also) {
+export function review(run, c) {
   if (c.first) return true;
   const { criteria, trials } = measureOf(c);
   const common = { criteria, trials, task_text: textOf(c) };
@@ -41,17 +40,10 @@ export function review(run, c, also) {
   const brief = { criteria, ...taskOf(run, c) };
   const steps = [1, 2].map((n) => `${c.at}review-${n}`);
   steps.forEach((step, i) =>
-    // The first of them also has the other first versions run, which nobody reads.
-    need(
-      run,
-      step,
-      "review",
-      i === 0 ? { ...common, also, of: c.base } : common,
-      (dir, check, real) => {
-        holdAnswers(real, base);
-        return reviewBrief({ dir, check, ...brief, faults: i === 1 });
-      },
-    ),
+    need(run, step, "review", common, (dir, check, real) => {
+      holdAnswers(real, base);
+      return reviewBrief({ dir, check, ...brief, faults: i === 1 });
+    }),
   );
   if (!steps.every((s) => doneJob(run, s))) return false;
   const [a, b] = steps.map((s) => resultOf(run, s));

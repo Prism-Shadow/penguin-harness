@@ -14,7 +14,7 @@
 import path from "node:path";
 import { holdsAgent, recover } from "./agent-state.mjs";
 import { readInput } from "./files.mjs";
-import { atWork, holdOf, observe } from "./crew.mjs";
+import { atWork, follow, goingHome, holdOf, isHome, observe } from "./crew.mjs";
 import { enter } from "./lock.mjs";
 import { loadRun, saveRun, stopRun, tick } from "./run.mjs";
 import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
@@ -29,8 +29,8 @@ const agentState = current.find((r) => r?.type === "session_meta" && !r.origin?.
 if (typeof agentState !== "string") process.exit(0);
 const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(input.session_id));
 if (!loadRun(scratchpad)) process.exit(0);
-enter(scratchpad);
-const run = loadRun(scratchpad);
+let leave = enter(scratchpad);
+let run = loadRun(scratchpad);
 if (!run || run.status === "offered" || (run.reported && atWork(run).length === 0)) process.exit(0);
 
 /** Notices opened this Task, and the model has not been asked yet. */
@@ -49,6 +49,28 @@ function answer(result = {}, last = false) {
   process.exit(0);
 }
 const goOn = (text, reason, last) => answer({ decision: "continue", input: text, reason }, last);
+
+/** How long the last turn waits for those who are on their way home. */
+const HOME_MS = 20_000;
+/**
+ * Lets everybody who only waits end before the last turn is given. A subagent that ends after it
+ * would have the harness open a turn of its own, with nothing in it for the user. Whoever is at work
+ * is stopped in that turn (`leaveOff`).
+ */
+async function allGone() {
+  saveRun(run);
+  const going = goingHome(run);
+  if (going.length === 0) return;
+  leave();
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 250));
+  const end = Date.now() + HOME_MS;
+  while (Date.now() < end && !going.every((w) => isHome(run, w))) await pause();
+  // The harness hears of an end right after the Trace has it.
+  await pause();
+  leave = enter(scratchpad);
+  run = loadRun(scratchpad);
+  follow(run);
+}
 
 /** The one event of a finished run. */
 function conclude() {
@@ -77,7 +99,9 @@ if (run.reported) {
 const end = before ? "completed" : endOf(task);
 if (run.status === "running" && end === "aborted") {
   // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
-  const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs|crew)\b/.test(c.args));
+  const onRun = toolCalls(task).some((c) =>
+    /[\\/]evolve[\\/]+(evolve|jobs|crew)\b|scratchpad[\\/]+task-/.test(c.args),
+  );
   if (!onRun) answer();
   stopRun(run, "the user stopped it");
   // Where there is something better to hand over, that comes with the next turn.
@@ -105,6 +129,7 @@ if (run.status === "running") {
 if (run.status === "done") {
   if (!run.asked_report) {
     run.asked_report = true;
+    await allGone();
     goOn(lastTurn(run), run.outcome, true);
   }
   // A correction is a turn of its own; it only completes what the user was given before it.
@@ -124,6 +149,7 @@ if (run.status === "done") {
   }
 } else if (!run.explained) {
   run.explained = true;
+  await allGone();
   goOn(overText(run), run.status, true);
 }
 conclude();

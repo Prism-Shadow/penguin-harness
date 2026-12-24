@@ -15,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
+import { readBroken, tryBreak } from "./broken.mjs";
 import { FAILING, openRun, tryOpen } from "./open.mjs";
 import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
@@ -388,7 +389,6 @@ async function openAnswers(dir, job) {
     measured[label] = await runTrials(files, trials, path.join(dir, `.trials-${label}`));
   }
   writeJson(measuredFile(dir, job), measured);
-  if (job.also) await tryOthers(dir, job, trials, measured.pass);
   const input = ({ command, stdin }) => ({ command, ...(stdin.length > 0 ? { stdin } : {}) });
   for (const t of readTrialsOf(dir, job)) {
     const output = Object.fromEntries(labels.map((label) => [label, measured[label][t.id].output]));
@@ -462,18 +462,18 @@ async function openAnswers(dir, job) {
   ];
 }
 
-/** What the first one to run the trials finds of the results nobody reads: which pass which. */
-const othersFile = (runDir, base) => path.join(runDir, "others", `${base}.json`);
-async function tryOthers(dir, job, trials, own) {
-  const passed = (results) => valued(trials).flatMap((t) => (results[t.id].pass ? [t.id] : []));
-  const others = { [job.of]: passed(own) };
-  for (const step of job.also) {
+/** Which first version passes which open trial. */
+const countFile = (dir, job) => inRun(dir, "counts", `${job.id}.json`);
+async function countEach(dir, job) {
+  const trials = valued(trialsOf(dir, job));
+  const passed = {};
+  for (const step of job.each) {
     const files = path.join(inRun(dir), "frozen", step, "files");
-    others[step] = passed(await runTrials(files, trials, path.join(dir, `.trials-${step}`)));
+    const results = await runTrials(files, trials, path.join(dir, `.trials-${step}`));
+    passed[step] = trials.flatMap((t) => (results[t.id].pass ? [t.id] : []));
   }
-  writeJson(othersFile(inRun(dir), job.of), others);
+  writeJson(countFile(dir, job), passed);
 }
-export const readOthers = (runDir, base) => readJson(othersFile(runDir, base)) ?? { [base]: [] };
 
 /** The verdicts of a filled-in sheet, the script's own on the trials that have a value included. */
 function readSheet(dir, job, { checks: sheet, tests }) {
@@ -558,9 +558,17 @@ const readers = {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
     return text.length < 2 ? { errors: ["answer.md is missing or empty"] } : { result: {} };
   },
-  optimize(dir, job) {
+  count(dir, job) {
+    const passed = readJson(countFile(dir, job));
+    return passed ? { result: { passed } } : { errors: ["the command has not run yet"] };
+  },
+  break: (dir, job, ended) => readBroken(dir, inRun(dir), job, ended),
+  optimize(dir, job, ended) {
     const { errors = [] } = readers.work(dir);
     const { faults, added } = readJson(path.join(dir, "log.json")) ?? {};
+    // Said together with the rest: once only the log was named, and he wrote an empty one and stopped.
+    const open = job.open && openRun(dir, inRun(dir), job, { ended });
+    if (open) errors.push(...open.errors);
     if (!Array.isArray(faults)) return { errors: [...errors, "log.json needs a list `faults`"] };
     const rows = faults.filter((f) => isText(f?.fault) && isText(f.change));
     if (rows.length < faults.length)
@@ -575,15 +583,14 @@ const readers = {
       errors.push(
         `answer.md names days (month-day) that stand neither in the task nor in the result you started from: ${stray.join(", ")}. Give each such statement a row in \`added\` that says where the day comes from, or take the day out`,
       );
-    const open = job.open && openRun(dir, inRun(dir), job);
-    if (open) errors.push(...open.errors);
     if (errors.length > 0) return { errors };
     const pages = pagesIn(added);
     return {
       result: {
         faults: rows.slice(0, 6),
         added,
-        ...(open ? { open: open.counts } : {}),
+        ...(open ? { open: open.counts, objections: open.objections } : {}),
+        ...(open?.left ? { left: open.left } : {}),
         ...(pages.length > 0 ? { pages } : {}),
       },
     };
@@ -729,10 +736,10 @@ export function solveSpec({ trials, disputes }) {
 }
 
 /** Reads a job's result: `{ result }`, or `{ errors }` for the subagent to fix. */
-function readResult(dir) {
+function readResult(dir, ended) {
   const job = readJson(path.join(dir, "job.json"));
   if (!job || !readers[job.kind]) return { errors: ["job.json was changed; restore it"] };
-  return waits(dir, job) ? { errors: ["part 1 is not done"] } : readers[job.kind](dir, job);
+  return waits(dir, job) ? { errors: ["part 1 is not done"] } : readers[job.kind](dir, job, ended);
 }
 
 const resultHash = (dir) => hashTree(dir, (rel) => OWN_FILES.has(rel));
@@ -750,8 +757,8 @@ const givenVerdicts = ({ verdicts, why }) =>
   );
 
 /** Marks a result as passed, or says what is missing. */
-function pass(dir) {
-  const { errors: missing, result } = readResult(dir);
+function pass(dir, ended) {
+  const { errors: missing, result } = readResult(dir, ended);
   const errors = missing ?? (result.verdicts ? readBack(dir, givenVerdicts(result)) : null);
   if (errors) {
     fs.rmSync(path.join(dir, PASSED), { force: true });
@@ -781,6 +788,8 @@ export async function checkJob(dir) {
     return pass(dir) && next;
   }
   if (job.open) await tryOpen(dir, inRun(dir), job);
+  if (job.kind === "break") await tryBreak(dir, inRun(dir), job);
+  if (job.kind === "count") await countEach(dir, job);
   return (job.kind === "trials" && sendBack(dir)) || pass(dir);
 }
 
@@ -800,10 +809,10 @@ function sendBack(dir) {
  * subagent has ended nothing changes any more, so the check it forgot is run for it.
  */
 export function passedResult(dir, ended = false) {
-  if (ended) pass(dir);
+  if (ended) pass(dir, ended);
   const passed = readJson(path.join(dir, PASSED));
   if (!passed || passed.hash !== resultHash(dir)) return null;
-  const { result } = readResult(dir);
+  const { result } = readResult(dir, ended);
   return result ? { result, at: passed.at } : null;
 }
 

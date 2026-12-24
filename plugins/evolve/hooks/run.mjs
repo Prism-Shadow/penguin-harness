@@ -31,10 +31,11 @@ import { caseOf, frozenTrials, isMeasured, ownCase, untouched } from "./cases.mj
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
-import { improveProgram, makeOthers, others } from "./programs.mjs";
+import { improveProgram, makeOthers } from "./programs.mjs";
 import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
+  clearTasks,
   collect,
   doneJob,
   frozenDir,
@@ -302,6 +303,7 @@ function step(run) {
   own.base = "base";
   wantWork(run, own.base, own.task);
   const runs = own.criteria.some((k) => k.run);
+  // The user does not wait for these: his first result is scored without them.
   if (runs) makeOthers(run, own);
   // Both are needed whatever comes of the first result, so nobody waits for the other.
   const settled = caseOf(run, 0);
@@ -340,7 +342,7 @@ function climb(run) {
     const c = caseOf(run, k);
     if (!c || c.none) return c;
     c.base ??= withoutLesson(run, c)[0];
-    if (!doneJob(run, c.base) || !reviewed(run, c)) return null;
+    if (!doneJob(run, c.base) || !review(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
       const next = caseOf(run, k + 1);
@@ -349,19 +351,6 @@ function climb(run) {
     }
   }
   return { none: true };
-}
-
-/** Has a first result scored, once the other first versions of a program are there to be run beside it. */
-function reviewed(run, c) {
-  if (!isMeasured(c)) return review(run, c);
-  return (
-    makeOthers(run, c) &&
-    review(
-      run,
-      c,
-      others(c).filter((step) => doneJob(run, step)),
-    )
-  );
 }
 
 /** Has the lesson written; null until it is there. */
@@ -525,6 +514,7 @@ function finish(run, outcome, write) {
       .join("\n\n"),
   });
   releaseAgent(run.agent_dir, run.run);
+  clearTasks(run);
 }
 
 /**
@@ -612,6 +602,7 @@ function close(run, status, reason) {
   run.reason = reason;
   run.finished_at = new Date().toISOString();
   releaseAgent(run.agent_dir, run.run);
+  clearTasks(run);
   saveRun(run);
 }
 

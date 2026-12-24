@@ -1,10 +1,11 @@
 // The open trials in the hands of whoever improves a program: he has them in full, and each time
-// he runs his check command they run on his files, too. What the first result gets right has to
-// stay right, and no fewer may pass than with the result he started from.
+// he runs his check command they run on his files, too. How they end is read off the program and
+// never off his log: what the first result gets right has to stay right, and whatever still fails
+// goes back to him, unless he says what is wrong with the trial. Somebody else decides about that.
 import fs from "node:fs";
 import path from "node:path";
 import { hashTree, readJson, writeJson } from "./files.mjs";
-import { runTrials, trialsFile, valued } from "./trials.mjs";
+import { asRuled, runTrials, trialsFile, valued } from "./trials.mjs";
 
 /** The trials that fail with his files, written anew by every check. */
 export const FAILING = "failing.json";
@@ -30,7 +31,7 @@ const filesOf = (dir) => ({
   first: path.join(dir, fs.existsSync(path.join(dir, "first")) ? "first" : "best", "files"),
 });
 const trialsOf = (runDir, job) =>
-  valued(job.open.flatMap((name) => readJson(trialsFile(runDir, name)).trials));
+  asRuled(valued(job.open.flatMap((name) => readJson(trialsFile(runDir, name)).trials)), job.ruled);
 const print = (files) => (fs.existsSync(files) ? hashTree(files) : "");
 
 /** Runs them once for every state of the files. */
@@ -64,22 +65,84 @@ export async function tryOpen(dir, runDir, job) {
   );
 }
 
-/** How many pass, and what is against handing the work in. */
-export function openRun(dir, runDir, job) {
+const plain = (text) => String(text).normalize("NFKC").replace(/\s+/g, "");
+const isText = (v) => typeof v === "string" && v.trim() !== "";
+
+/** What is missing from an objection to a trial, or null. */
+function wrongObjection(o, trial, job) {
+  if (job.ruled?.[trial.id])
+    return "somebody else has looked into this trial already, and it stands";
+  if (!isText(o.why)) return "`why` is empty";
+  if (!isText(o.words) || !plain(job.task_text).includes(plain(o.words)))
+    return "`words` must be words of the task, copied exactly";
+  const values = Array.isArray(o.right) ? o.right : [];
+  if (
+    o.right !== null &&
+    (values.length !== trial.expect.length || !values.every((v) => `${v ?? ""}`.trim()))
+  )
+    return `\`right\` needs ${trial.expect.length} value${trial.expect.length === 1 ? "" : "s"}, or null when the task leaves it open`;
+  return null;
+}
+
+/**
+ * What is against handing the work in, how many trials pass, and which of those that fail he holds
+ * to be wrong. `ended`: he has stopped. Work that lost nothing and gets more right than the result
+ * it began with is taken as far as it came; the rest is no result.
+ */
+export function openRun(dir, runDir, job, { ended = false } = {}) {
   const kept = readJson(keptIn(runDir, job));
   if (!kept || kept.now.of !== print(filesOf(dir).now))
     return { errors: ["the files were changed after the last check; run it again"] };
   const { now, best, first } = kept;
+  if (now.of === best.of)
+    return {
+      errors: [
+        "the files are those of the result you started from. That one is there already; hand in a better one",
+      ],
+    };
+  const trials = trialsOf(runDir, job);
   const lost = first.passed.filter((id) => !now.passed.includes(id));
+  const failing = trials.filter((t) => !now.passed.includes(t.id) && !lost.includes(t.id));
+  const { wrong_trials } = readJson(path.join(dir, "log.json")) ?? {};
+  const listed = Array.isArray(wrong_trials) ? wrong_trials.filter((o) => isText(o?.id)) : [];
   const errors = [];
+  const [bare, objections] = [[], []];
+  for (const trial of failing) {
+    const objection = listed.find((o) => o.id === trial.id);
+    const wrong = objection && wrongObjection(objection, trial, job);
+    if (wrong) errors.push(`log.json, wrong_trials, ${trial.id}: ${wrong}`);
+    else if (objection) {
+      const { id, right, words, why } = objection;
+      objections.push({ id, right: right?.map(String) ?? null, words, why });
+    } else bare.push(trial.id);
+  }
   if (lost.length > 0)
     errors.push(
       `${lost.join(", ")}: the first result gets ${lost.length === 1 ? "this one" : "these"} right and yours does not. ${FAILING} shows what yours prints. Mend it for the whole kind of input, not for these words`,
     );
-  else if (now.passed.length < best.passed.length)
+  if (bare.length > 0)
     errors.push(
-      `${now.passed.length} trials pass with yours, ${best.passed.length} with the result you started from; ${FAILING} has the ones that fail`,
+      `${bare.join(", ")}: ${bare.length === 1 ? "this one still fails" : "these still fail"}. ${FAILING} shows what comes out. Mend the cause; or, where the task's words show that the trial itself is wrong, say so in \`wrong_trials\``,
     );
-  const of = trialsOf(runDir, job).length;
-  return { errors, counts: { of, first: first.passed.length, now: now.passed.length } };
+  // The ones found by breaking the program say nothing about how it does on others.
+  const counted = new Set(
+    job.open.filter((name) => !name.includes(FOUND)).flatMap((name) => idsIn(runDir, name)),
+  );
+  const count = (ids) => ids.filter((id) => counted.has(id)).length;
+  const counts = {
+    of: count(trials.map((t) => t.id)),
+    first: count(first.passed),
+    now: count(now.passed),
+  };
+  const further = lost.length === 0 && now.passed.length > best.passed.length;
+  return {
+    errors: ended && further ? [] : errors,
+    counts,
+    objections,
+    ...(bare.length > 0 ? { left: bare } : {}),
+  };
 }
+
+/** Marks the name of a set that was found by breaking the program. */
+export const FOUND = "found-";
+const idsIn = (runDir, name) => readJson(trialsFile(runDir, name)).trials.map((t) => t.id);

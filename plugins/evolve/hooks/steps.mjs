@@ -30,6 +30,32 @@ export const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
 export const jobsDir = (run) => path.join(run.scratchpad, "evolve", "jobs");
 export const frozenDir = (run, step) => path.join(runDir(run), "frozen", step);
 
+/**
+ * Where whoever does the task puts his files. A folder with a brief, a check and other people's work
+ * beside it tells him that he is being tried, and made one read the run's own state; so his lies
+ * apart, among those of ordinary conversations, and holds nothing but what he was told.
+ */
+export const taskDir = (run, id) => path.join(path.dirname(run.scratchpad), `task-${id}`);
+const TOLD = "message.md";
+/** Has a job of this kind written: `write` lays its words and what belongs to them down there. */
+export function wantTask(run, step, write) {
+  need(run, step, "work", {}, (_dir, _check, real) => {
+    const dir = taskDir(run, path.basename(real));
+    fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+    const text = write(visiblePath(dir), dir);
+    writeText(path.join(dir, TOLD), text);
+    return text;
+  });
+}
+/** The file that says what a job is, as its subagent gets to know it. */
+export const briefOf = (run, job) =>
+  job.kind === "work" ? path.join(taskDir(run, job.id), TOLD) : path.join(job.dir, "BRIEF.md");
+/** What was done there is frozen or of no use once a run is over. */
+export function clearTasks(run) {
+  for (const job of (run.jobs ?? []).filter((j) => j.kind === "work"))
+    fs.rmSync(taskDir(run, job.id), { recursive: true, force: true, maxRetries: 3 });
+}
+
 export const activeJob = (run, step) => run.jobs.findLast((j) => j.step === step);
 export const doneJob = (run, step) => {
   const job = activeJob(run, step);
@@ -70,24 +96,25 @@ const deliveredFiles = (run) =>
     ? run.delivered.files.map((rel) => path.join(frozenWork(run, run.best), "files", rel))
     : [];
 
-/** Whoever does the task answers as he always does: with his last message. */
-function keepLastWords(run, job) {
+/** Whoever does the task answers as he always does: with his last message, and the files he made. */
+function takeHome(run, job) {
+  copyWork(taskDir(run, job.id), job.dir);
   const said = lastSaid(readSession(run.agent_dir, job.session));
   if (said) writeText(path.join(job.dir, "answer.md"), `${said}\n`);
 }
 
 /** An answer without the folder its files were handed in with, which its reader never sees. */
-const outside = (job) => (text) =>
-  listFiles(path.join(job.dir, "files")).reduce(
+const outside = (dir) => (text) =>
+  listFiles(path.join(dir, "files")).reduce(
     (clean, file) => clean.replaceAll(`files/${file}`, file),
-    [job.dir, visiblePath(job.dir)].reduce((clean, dir) => clean.replaceAll(`${dir}/`, ""), text),
+    [dir, visiblePath(dir)].reduce((clean, at) => clean.replaceAll(`${at}/`, ""), text),
   );
 
 /** Takes over what passed its check, and sorts out what ended without a result. */
 export function collect(run) {
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
-    if (job.ended && job.kind === "work") keepLastWords(run, job);
+    if (job.ended && job.kind === "work") takeHome(run, job);
     const passed = passedResult(job.dir, job.ended);
     // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
     const final = job.ended || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
@@ -100,7 +127,8 @@ export function collect(run) {
       job.state = "done";
       job.done_at = passed.at;
       if (job.kind === "work" || job.kind === "optimize") {
-        copyWork(job.dir, frozenDir(run, job.step), outside(job));
+        const at = job.kind === "work" ? taskDir(run, job.id) : job.dir;
+        copyWork(job.dir, frozenDir(run, job.step), outside(at));
         job.hash = hashTree(frozenDir(run, job.step));
       }
       if (job.kind !== "work") {
@@ -180,7 +208,8 @@ export function shuffled(items) {
 
 /** Removes from an answer what would tell a judge which version wrote it. */
 export const neutral = (run, lesson) => (text) => {
-  let clean = text.replace(new RegExp(`${escape(visiblePath(jobsDir(run)))}/\\w+/?`, "g"), "");
+  const [jobs, tasks] = [jobsDir(run), taskDir(run, "")].map((dir) => escape(visiblePath(dir)));
+  let clean = text.replace(new RegExp(`(${jobs}/|${tasks})\\w+/?`, "g"), "");
   if (lesson?.kind === "skill") clean = clean.replaceAll(lesson.name, "…");
   return clean;
 };

@@ -78,12 +78,20 @@ const inputOf = (t) => ({
   ...(t.last_line_only ? { last_line_only: true } : {}),
 });
 
-/** Reads the `asked` trials of an author; `criteria` are the ones the trials may belong to. */
-export function readTrials({ trials: list, without }, criteria, asked) {
+/**
+ * Reads the `asked` trials of an author; `criteria` are the ones the trials may belong to. Trials
+ * `chosen` for what fails need no mix of kinds, and there may be `few` of them.
+ */
+export function readTrials(
+  { trials: list, without },
+  criteria,
+  asked,
+  { chosen = false, few = false } = {},
+) {
   const errors = [];
   const runnable = criteria.flatMap((c, i) => (c.run ? [i + 1] : []));
   if (!Array.isArray(list)) return { errors: ["`trials` must be a list"] };
-  if (list.length < least(asked) || list.length > most(asked)) {
+  if ((!few && list.length < least(asked)) || list.length > most(asked)) {
     errors.push(`\`trials\` needs ${least(asked)} to ${most(asked)} entries, found ${list.length}`);
   }
   const trials = list.map((entry, i) => {
@@ -124,6 +132,7 @@ export function readTrials({ trials: list, without }, criteria, asked) {
       because: String(e.because ?? "").trim(),
     };
   });
+  if (chosen) return errors.length > 0 ? { errors } : { trials };
   const share = Math.floor(list.length / ONE_IN);
   const rare = HARD.filter(
     (kind) => !isText(without?.[kind]) && trials.filter((t) => t.hard === kind).length < share,
@@ -214,19 +223,30 @@ export function settled({ trial, solved }, verdict) {
   return agrees(other, verdict) ? other : null;
 }
 
-/** Trials under ids of their own, each input once, `before` being the ones there are already. */
-export function numbered(trials, before = []) {
+/** Each input once, and none of those there are `before`. */
+export function once(trials, before = []) {
   const key = (t) => JSON.stringify([t.command, t.stdin]);
   const seen = new Set(before.map(key));
+  return trials.filter((t) => !seen.has(key(t)) && seen.add(key(t)));
+}
+
+/** Trials under ids of their own, each input once, `before` being the ones there are already. */
+export function numbered(trials, before = []) {
   // Some of a set may have been left out, so their number does not say which ids are taken.
   const last = Math.max(0, ...before.map((t) => Number(t.id.slice(1))));
-  return trials
-    .filter((t) => !seen.has(key(t)) && seen.add(key(t)))
-    .map((t, i) => ({ id: `t${last + i + 1}`, ...t }));
+  return once(trials, before).map((t, i) => ({ id: `t${last + i + 1}`, ...t }));
 }
 
 /** The frozen trials of a set, kept with the run and out of every job's folder. */
 export const trialsFile = (runDir, name) => path.join(runDir, "trials", `${name}.json`);
+
+/** Open trials as they were ruled on: one that was found wrong is out, or has the right value now. */
+export const asRuled = (trials, ruled = {}) =>
+  trials.flatMap((t) => {
+    const ruling = ruled[t.id];
+    if (!ruling || ruling.stands) return [t];
+    return ruling.expect ? [{ ...t, expect: ruling.expect }] : [];
+  });
 
 /** The trials with a fixed value: a script alone says how they end. */
 export const valued = (trials) => trials.filter((t) => t.expect);

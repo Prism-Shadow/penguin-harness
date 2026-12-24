@@ -4,7 +4,7 @@
  * subprocesses with JSON on stdin, and what the stop hook answers is played as the harness plays
  * it. The main Agent is a model that starts what it is told to and says things in its own words.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -61,7 +61,9 @@ export interface Job {
     | "review"
     | "optimize"
     | "lesson"
-    | "judge";
+    | "judge"
+    | "count"
+    | "break";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -95,6 +97,10 @@ export interface Script {
   alone?: boolean;
   /** The trials each author writes; the first one's come first. */
   trials?: Trial[][];
+  /** What those who break a program hand in, one after the other; nothing found when absent. */
+  breaks?: Trial[][];
+  /** What an optimiser says is wrong with trials that fail, by their inputs and his values. */
+  objects?: { stdin: string; right: string[] | null }[];
   /** What somebody else works out for an input; null when the words do not decide it. */
   solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
   /** What the two find for the key conclusion, nothing when it is a matter of taste; `null` never comes back. */
@@ -176,6 +182,7 @@ export class Stage {
     cases: 0,
     confirms: 0,
     authors: 0,
+    breaks: 0,
     key: 0,
     checkKey: 0,
     written: 0,
@@ -245,8 +252,8 @@ export class Stage {
     this.lastCheck = "";
     this.answer = "";
     this.ranks = null;
-    const brief = fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8");
-    const { kind } = JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8"));
+    const brief = fs.readFileSync(path.join(jobDir(dir), "BRIEF.md"), "utf8");
+    const { kind } = JSON.parse(fs.readFileSync(path.join(jobDir(dir), "job.json"), "utf8"));
     const lesson =
       read(path.join(dir, "skill", "SKILL.md")) ?? read(path.join(dir, "instruction.md"));
     const task = Number(/Another customer, number (\d)/.exec(brief)?.[1] ?? 0);
@@ -290,8 +297,24 @@ export class Stage {
       const faults = [{ fault: "the sum was missing", change: "worked it out" }];
       write(
         path.join(dir, "log.json"),
-        JSON.stringify({ faults, longer: script.accounts, added: script.sources ?? [] }),
+        JSON.stringify({
+          faults,
+          longer: script.accounts,
+          added: script.sources ?? [],
+          wrong_trials: (script.objects ?? []).map(({ stdin, right }) => ({
+            id: this.trialOn(dir, stdin),
+            right,
+            words: "What do we refund",
+            why: "The task says so.",
+          })),
+        }),
       );
+    } else if (kind === "break") {
+      const trials = script.breaks?.[this.counts.breaks++ % script.breaks.length] ?? [];
+      const tried = "sixty numbers, small and large";
+      write(path.join(dir, "trials.json"), JSON.stringify({ trials, tried }));
+    } else if (kind === "count") {
+      // Its command does all of it.
     } else if (kind === "trials") {
       const trials = script.trials![this.counts.authors++ % script.trials!.length]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
@@ -391,7 +414,14 @@ export class Stage {
       }
       write(file, meant);
     }
-    this.finish(dir);
+    // Whoever does the task knows of no check.
+    if (kind !== "work") this.finish(dir);
+  }
+
+  /** The id of the open trial with an input. */
+  private trialOn(dir: string, stdin: string) {
+    const trials = JSON.parse(read(path.join(dir, "trials.json"))!);
+    return trials.find((t: Trial & { id: string }) => t.stdin.join("\n") === stdin)?.id;
   }
 
   /** By how much the next confirming judge sees an improved answer differently. */
@@ -523,7 +553,17 @@ interface Worker {
 
 /** The folder a subagent works in: where its written job lies, or where the user's words ask for its files. */
 const folderIn = (text: string) =>
-  /((?:[A-Za-z]:)?\/[^\s：]*)\/(?:BRIEF\.md|files\/)/.exec(text)?.[1];
+  /((?:[A-Za-z]:)?\/[^\s：]*)\/(?:BRIEF\.md|message\.md|files\/)/.exec(text)?.[1];
+/** The folder of the job that is done in `dir`: whoever does the task works apart from it. */
+function jobDir(dir: string): string {
+  const [, id] = /^task-(\w+)$/.exec(path.basename(dir)) ?? [];
+  if (!id) return dir;
+  const chats = path.dirname(dir);
+  return fs
+    .readdirSync(chats)
+    .map((chat) => path.join(chats, chat, "evolve", "jobs", id))
+    .find((job) => fs.existsSync(job))!;
+}
 
 /** One conversation: its Trace, the harness that keeps it, and the main Agent. */
 export class Chat {
@@ -602,7 +642,7 @@ export class Chat {
   kindOf(id: string): string {
     const { dir, waits } = this.working.get(id)!;
     if (waits) return "waiting";
-    return JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8")).kind;
+    return JSON.parse(fs.readFileSync(path.join(jobDir(dir), "job.json"), "utf8")).kind;
   }
 
   /** The user sends a message with the mode on; returns what the hook adds to it. */
@@ -665,9 +705,9 @@ export class Chat {
       { prompt },
       `[subagent started in background with subagent_id ${id}; Session ID: ${session}]`,
     );
-    this.childTrace(session, `cat ${dir}/BRIEF.md`);
+    this.childTrace(session, `ls ${dir}`);
     this.onStart?.(session, prompt);
-    const waits = /^1\. Run `(\S+)`/m.exec(fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8"));
+    const waits = /^1\. Run `(\S+)`/m.exec(read(path.join(dir, "BRIEF.md")) ?? "");
     const worker = {
       dir,
       session,
@@ -697,6 +737,38 @@ export class Chat {
     this.childEnds(session);
   }
 
+  /**
+   * The commands that wait run on their own from here on, as they do in the harness, and each of
+   * their subagents ends its turn a moment after its command has.
+   */
+  reallyWait(): string[] {
+    const ids = [...this.working].filter(([, w]) => w.waits).map(([id]) => id);
+    for (const id of ids) {
+      const { session, waits } = this.working.get(id)!;
+      const at = new Date().toISOString();
+      const end = [
+        {
+          type: "model_msg",
+          payload: {
+            type: "text",
+            role: "user",
+            sender: "harness",
+            text: `[background_task_done]\nkind: command\nid: cmd-${this.waitingOn(session)}\nstatus: completed\n[/background_task_done]`,
+          },
+        },
+        { type: "event_msg", payload: { type: "task_end" } },
+      ];
+      const script = `const { execFileSync } = require("node:child_process");
+execFileSync(process.argv[1]);
+setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv[3]), 700);`;
+      const lines = end.map((r) => `${JSON.stringify({ timestamp: at, ...r })}\n`).join("");
+      spawn(process.execPath, ["-e", script, waits!, this.childFile(session), lines], {
+        stdio: "ignore",
+      });
+    }
+    return ids;
+  }
+
   /** One subagent does what it can: its job, or a look at whether the next one is there. */
   private act(id: string, script: Script): boolean {
     const worker = this.working.get(id)!;
@@ -720,7 +792,7 @@ export class Chat {
         return true;
       }
       worker.dir = dir;
-      this.childTrace(worker.session, `cat ${dir}/BRIEF.md`);
+      this.childTrace(worker.session, `ls ${dir}`);
     }
     this.stage.perform(worker.dir, script);
     if (this.stage.answer) this.childSays(worker.dir, this.stage.answer);

@@ -101,6 +101,8 @@ const TEXT = {
       "Too few tests could be agreed on to tell a gain from chance, so none is claimed.",
     chosen: (r) =>
       `The task was done ${r.passed.length} times at once, each on its own. Of ${r.of} tests the first result passed ${r.passed[0]}, the others ${r.passed.slice(1).join(", ")}; the improvement began with ${r.first ? "the first" : "the best of them"}.`,
+    broken: (n) =>
+      `Others then tried to break that version and found ${n} more ${n === 1 ? "test" : "tests"} it failed. It was improved on ${n === 1 ? "that one" : "those"}, too; ${n === 1 ? "it does" : "they do"} not count in the scores.`,
     measured: (names) =>
       `The result was run on test inputs written for this run, by others than those it was improved on. These points are the share of them it got right, no promise for every other input: ${names.join(", ")}.`,
     others: (some) =>
@@ -209,6 +211,8 @@ const TEXT = {
     tooFew: () => "各方都认可的测试太少，分不清是提高还是碰巧，所以不算提高。",
     chosen: (r) =>
       `同一个任务同时独立做了 ${r.passed.length} 遍。${r.of} 道测试里，第一版通过 ${r.passed[0]} 道，其他几版通过 ${r.passed.slice(1).join("、")} 道；改进从${r.first ? "第一版" : "其中最好的一版"}开始。`,
+    broken: (n) =>
+      `另有子智能体专门找这一版的错处，又找到 ${n} 道它做错的测试，用来改进，不计入得分。`,
     measured: (names) =>
       `结果在为这次运行新写的测试输入上实际运行过，出题的人与改进时所用测试的不同。以下得分只是这些测试里答对的比例，不保证其他输入：${names.join("、")}。`,
     others: (some) => `${some ? "其余的" : ""}得分是评委的看法，他们不知道自己读的是哪一版。`,
@@ -340,7 +344,8 @@ export function newsOf(run) {
           wakes: true,
           text: t.noGain({
             n: r.n,
-            best: c.best.score.total,
+            // While a program's next round is confirmed the best one has no score of its own.
+            best: (c.best.score ?? c.first.score).total,
             refused: c.refuted?.includes(c.best.step),
           }),
         });
@@ -541,6 +546,7 @@ function detailsOf(run, c, t, part) {
     changed.length > 0 && t.changed(changed),
     settled.length > 0 && placedText(run, t),
     c.chosen?.passed.length > 1 && t.chosen({ ...c.chosen, first: c.chosen.step === c.base }),
+    c.found?.kept > 0 && t.broken(c.found.kept),
     c.short && !c.gain && t.tooFew(),
     ran.length > 0 && t.measured(ran),
     ran.length < criteria.length && t.others(ran.length + settled.length > 0),

@@ -20,7 +20,10 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - Stopping one or all of a run's subagents by hand ends the run at any point: the Agent keeps its version, and one sentence hands over the best result so far. **Keep improving** goes on from there.
 - The lesson is written and tried while the gain is being confirmed, and thrown away with a refused one.
 - The judges who confirm a gain see how many trials each answer passed. Between two programs they can refuse a gain for what no trial shows, but not grant one the trials do not. The report says how many new test inputs were won and lost, and that this is no promise for every other input.
-- An improved result that fails an open trial the first result passes goes back to its author.
+- An improved result goes back to its author when its files are unchanged, when it fails an open trial the first result passes, or while any open trial fails. An author can object to a trial with a reason; somebody else then decides. What comes back unchanged is not put to the judges, and the sealed trials stay sealed.
+- When the best of the four results passes nearly all open trials, two subagents look for ordinary input it still gets wrong. What they find becomes open trials once somebody who has not seen the program has worked out the values. It does not count in any score, and the authors of the sealed trials see none of it.
+- The first score no longer waits for the other three results. Whoever does the task works in a folder of its own, apart from the run.
+- At the end of a run, subagents that only wait go home before the last message, so that no further turn opens behind it.
 - Asking to stop in plain words ends a run, also with the mode off: the Agent says that it has stopped, and its next message hands over the best result so far.
 - The report has at most two short sentences above its card: the gain, and the conclusion in the user's own terms. How it was checked is folded away below the card.
 - When the first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.

@@ -23,7 +23,7 @@ ${taskSection(task)}
 3. For every cause write at least five inputs of your own into ${dir}/checks/, as different from the listed one as real people would put it, and the values that must come out, worked out from the task and not with the program. A change that makes only the listed input right is worth nothing: the ones that count are others.
 4. Mend cause by cause. Look for the one general way in which the program should understand its input, and replace special cases with it where you can. ${again ? method.text(dir) : "Where a part has become a heap of patches, write that part anew."}
 5. After every change run your own checks and \`${check}\`. Then give ${dir}/${own ? "best" : "first"}/ and yours the same plain, ordinary input, at least forty of them in many wordings, and look at every place where they differ: each has to be better. Something plain that no longer works costs more than something difficult that now does.
-6. Go on until the listed trials pass, or until you can show from the task's words that what one of them expects is wrong. The user's limits on form and length still hold.
+6. Go on until every listed trial passes; the check sends back work with which one still fails. Where the task's words show that what a trial expects is wrong, object to it in log.json, with your reason. Somebody else then decides, who has both values before him and does not know whose they are. The user's limits on form and length still hold.
 7. Only then look at faults.json, and take from it what does not make ordinary input harder.
 
 ## How to hand it in
@@ -32,9 +32,11 @@ ${taskSection(task)}
 - ${dir}/log.json: what you found and did, for whoever learns from it, the most important first, at most 6:
 \`\`\`json
 { "faults": [{ "fault": "what was wrong", "cause": "why it came to that", "change": "what you did", "found_by": "the check that showed it" }],
-  "added": [{ "claim": "its first words, copied exactly from answer.md", "source": "command" }] }
+  "added": [{ "claim": "its first words, copied exactly from answer.md", "source": "command" }],
+  "wrong_trials": [{ "id": "t0", "right": ["the value that is right"], "words": "the words of the task that decide it, copied exactly", "why": "one sentence" }] }
 \`\`\`
   \`added\`: every fact that stands in your answer, but neither in the task nor in the first result. \`source\` is ${SOURCES}. An empty list when nothing came in.
+  \`wrong_trials\`: only trials that fail because what they expect is wrong. \`right\` has one value for each expected one, or is \`null\` when the task leaves it open. An empty list as a rule.
 ${RULES}
 
 ${closing(check, "the trials, the answer and the log")}`;

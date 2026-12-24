@@ -52,7 +52,7 @@ export function waitForNext(scratchpad, id, { once = false } = {}) {
     const woken = !first && shown === 0;
     since = now;
     if (now - shown > BEAT_MS) {
-      beat(loadRun(scratchpad), id);
+      beat(loadRun(scratchpad), id, !once);
       shown = now;
     }
     const text = woken ? null : look(scratchpad, id, first);

@@ -10,7 +10,7 @@ import { copyWork } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
 import { judge } from "./judges.mjs";
 import { harmless } from "./score.mjs";
-import { doneJob, frozenWork, need, resultOf } from "./steps.mjs";
+import { doneJob, frozenWork, need, resultOf, wantTask } from "./steps.mjs";
 
 export const skillPath = (run, name) =>
   path.join(stateDir(run.agent_dir), "skills", name, "SKILL.md");
@@ -20,7 +20,7 @@ const skillText = (run, name) => readText(skillPath(run, name));
 
 /** A try at a task, by the current version or with a lesson. */
 export function wantWork(run, step, task, lesson) {
-  need(run, step, "work", {}, (dir, _check, real) => {
+  wantTask(run, step, (dir, real) => {
     if (lesson?.kind === "skill")
       writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
     else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);

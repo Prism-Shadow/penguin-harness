@@ -4,18 +4,22 @@
 // Every task has its standard, its key conclusion or trials settled and frozen by hash before
 // anybody attempts it (for the user's own: before anybody opens a result).
 import path from "node:path";
-import { agreeBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
+import { agreeBrief, breakBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
+import { BROKEN } from "./broken.mjs";
 import { readJson, visiblePath, writeJson } from "./files.mjs";
-import { holdStandard, solveSpec } from "./jobs.mjs";
+import { copyWork, holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
+import { FOUND } from "./open.mjs";
 import { withTop } from "./score.mjs";
-import { hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
+import { frozenWork, hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
 import {
   agrees,
+  asRuled,
   AUTHORS,
   LEAST_AGREED,
   numbered,
+  once,
   settled,
   trialsFile,
   valued,
@@ -211,16 +215,17 @@ function batch(run, c, nth, { count, asked }) {
   const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
   if (disputes.length > 0) wantSolve(run, step(`dispute-${nth}`), c, { disputes });
   if (pending(run, step(`dispute-${nth}`))) return null;
-  const verdicts = resultOf(run, step(`dispute-${nth}`))?.solved;
   c.batches = nth;
   return {
     written: written.flat().length,
-    trials: [
-      ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
-      ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
-    ],
+    trials: agreed(pairs, disputes, resultOf(run, step(`dispute-${nth}`))?.solved),
   };
 }
+/** The trials two arrived at, and the disputed ones as a third settled them. */
+const agreed = (pairs, disputes, verdicts) => [
+  ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
+  ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
+];
 /** The numbers of the authors of a batch; there is room for so many in each. */
 const IN_BATCH = 4;
 export const authorsOf = (nth, count = IN_BATCH) =>
@@ -261,7 +266,7 @@ export function sealed(run, c) {
     if (nth > c.held.until) return false;
     const made = batch(run, c, nth, AUTHORS.sealed);
     if (!made) return null;
-    const open = openTrials(run, c);
+    const open = everOpen(run, c);
     const rest = c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : [];
     const fresh = numbered(valued(made.trials), [...open, ...rest]);
     const trials = balanced(distinct([...rest, ...fresh], open));
@@ -278,9 +283,87 @@ export function unseal(c) {
   c.held = { trials: [], until: c.batches + BATCHES };
 }
 
-/** The sets whoever improves a result may read, by name, and the trials in them. */
+/** The sets whoever improves a result may read, by name, and the trials in them, as they were ruled on. */
 export const openSets = (c) => c.opened.map((set) => `${c.at}${set}`);
-export const openTrials = (run, c) => openSets(c).flatMap((name) => trialsNamed(run, name));
+const everOpen = (run, c) => openSets(c).flatMap((name) => trialsNamed(run, name));
+export const openTrials = (run, c) => asRuled(everOpen(run, c), c.ruled);
+
+/** With so many faults before him, whoever improves a program has enough to go by. */
+const ENOUGH_FAULTS = 10;
+/** How many people try to break a program, and how many inputs it fails each is asked for. */
+const BREAKERS = 2;
+const ASKED = 12;
+
+/**
+ * Whether the open trials show enough of what a program gets wrong; null while more is looked for.
+ * It has passed most of them, so others try to break it, and what they find joins the open trials
+ * once somebody who has not seen the program has worked out what must come out. The authors of the
+ * sealed trials hear nothing of it.
+ */
+export function shown(run, c, step, failing) {
+  if (c.found) return true;
+  if (failing >= ENOUGH_FAULTS) return Boolean((c.found = { handed: 0, kept: 0 }));
+  const { criteria } = c;
+  const steps = Array.from({ length: BREAKERS }, (_, i) => `${c.at}break-${i + 1}`);
+  steps.forEach((name, i) =>
+    want(run, name, "break", { criteria, asked: ASKED }, (dir, check, real) => {
+      copyWork(frozenWork(run, step), path.join(real, BROKEN));
+      return breakBrief({ dir, check, criteria, author: i + 1, asked: ASKED, ...briefOf(run, c) });
+    }),
+  );
+  if (steps.some((name) => pending(run, name))) return null;
+  const handed = distinct(once(steps.flatMap((name) => resultOf(run, name)?.trials ?? [])));
+  const [prove, settle] = [`${c.at}prove-1`, `${c.at}prove-2`];
+  if (handed.length > 0) wantSolve(run, prove, c, { trials: handed });
+  if (pending(run, prove)) return null;
+  const solved = resultOf(run, prove)?.solved ?? [];
+  const pairs = solved.map((s, i) => ({ trial: handed[i], solved: s }));
+  const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
+  if (disputes.length > 0) wantSolve(run, settle, c, { disputes });
+  if (pending(run, settle)) return null;
+  const kept = agreed(pairs, disputes, resultOf(run, settle)?.solved);
+  // A sealed trial that one of these nearly repeats would not be unseen any more.
+  const known = [...everOpen(run, c), ...trialsNamed(run, `${c.at}${c.held.set}`)];
+  const trials = distinct(numbered(kept, known), known);
+  c.found = { handed: handed.length, disputed: disputes.length, kept: trials.length };
+  if (trials.length === 0) return true;
+  freeze(run, `${c.at}${FOUND}1`, { trials });
+  c.opened.push(`${FOUND}1`);
+  return true;
+}
+
+/**
+ * What became of the trials a round holds to be wrong; null while somebody else looks into them. He
+ * has both values and no name to either. A trial that he upholds stays, and nobody objects again.
+ */
+export function ruled(run, c, round) {
+  const objections = (resultOf(run, round.step)?.objections ?? []).filter(
+    ({ id }) => !c.ruled?.[id],
+  );
+  if (objections.length === 0) return true;
+  const trials = openTrials(run, c);
+  const disputes = objections.map(({ id, right }) => ({
+    trial: trials.find((t) => t.id === id),
+    solved: right ? { expect: right.map((value) => ({ value })) } : { undecided: true },
+  }));
+  const step = `${c.at}rule-${round.n}`;
+  wantSolve(run, step, c, { disputes });
+  if (pending(run, step)) return null;
+  const verdicts = resultOf(run, step)?.solved;
+  // Nobody has decided, so they stay.
+  if (!verdicts) return true;
+  c.ruled ??= {};
+  disputes.forEach((d, i) => {
+    const trial = settled(d, verdicts[i]);
+    c.ruled[d.trial.id] =
+      trial === d.trial ? { stands: true } : trial ? { expect: trial.expect } : { out: true };
+  });
+  round.ruled = {
+    of: disputes.length,
+    stand: disputes.filter((d) => c.ruled[d.trial.id].stands).length,
+  };
+  return true;
+}
 
 /** Whether a case is measured: whoever scores it runs the result. */
 export const isMeasured = (c) => c.standard.some((k) => k.trials);

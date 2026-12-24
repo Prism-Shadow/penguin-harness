@@ -33,6 +33,10 @@ const TITLES = {
     score: (n) => `Round ${n}: score the answer`,
     confirm: () => "Confirm the gain",
     lesson: () => "Write down what worked",
+    pick: () => "Compare the first versions",
+    break: () => "Look for what the best version gets wrong",
+    prove: () => "Work the tests out again",
+    rule: () => "Settle disputed tests",
     without: () => "Try a task the usual way",
     with: () => "Try a task the new way",
     try: () => "Check whether the new way helps",
@@ -52,6 +56,10 @@ const TITLES = {
     score: (n) => `第 ${n} 轮：给结果打分`,
     confirm: () => "确认是否真的提高",
     lesson: () => "写下有效的做法",
+    pick: () => "比较几份初稿",
+    break: () => "找出最好一版的错处",
+    prove: () => "重新核算测试答案",
+    rule: () => "裁定有分歧的测试",
     without: () => "用原来的做法试做一道题",
     with: () => "用新做法试做一道题",
     try: () => "检验新做法是否有帮助",
@@ -71,6 +79,8 @@ const PARTS = {
     review: "Check the first result",
     optimize: "Make the result better",
     judge: "Score the results blind",
+    count: "Run the tests",
+    break: "Find what a program gets wrong",
     lesson: "Write down what worked",
   },
   zh: {
@@ -82,6 +92,8 @@ const PARTS = {
     review: "检查第一版结果",
     optimize: "改进目前最好的结果",
     judge: "匿名给各版结果打分",
+    count: "运行测试",
+    break: "找出程序做错的地方",
     lesson: "把有效的做法写成经验",
   },
 };
@@ -107,6 +119,9 @@ const KINDS = {
   score: "judge",
   confirm: "judge",
   try: "judge",
+  pick: "count",
+  prove: "solve",
+  rule: "solve",
 };
 /** `case-1-round-2` is the second `round`, whichever task it belongs to. */
 const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
@@ -124,6 +139,10 @@ function titleOf(run, w) {
   const later = w.turns.filter((turn) => !turn.some((step) => step.replace("*", "") === w.for));
   const kinds = later.map(([step]) => partOf(step.replace("*", ""))[0]);
   if (partOf(w.for)[0] === "key" && kinds.includes("review")) return TITLES[run.language].review();
+  // Counting and breaking are how a round on a program begins.
+  const round =
+    ["pick", "break"].includes(partOf(w.for)[0]) && later.find((_, i) => kinds[i] === "round");
+  if (round) return of(round[0]);
   const second = later.map(([step]) => of(step)).find((title) => title !== first);
   if (!second) return first;
   return run.language === "zh"
@@ -285,7 +304,7 @@ export function overText(run) {
 
 /** The last turn of a run: the report, behind the result where the user has not got it before. */
 export const lastTurn = (run) =>
-  `Self-Evolution Mode: the run is over. ${run.cut ? leaveOff(run) : ""}${
+  `Self-Evolution Mode: the run is over. ${leaveOff(run)}${
     run.handover?.shown
       ? `Your message to the user now says what became of it. ${exactly(reportText(run))}`
       : `Your message to the user now is the result of his task, followed by the report. ${exactly(answerText(run), reportText(run))}`
