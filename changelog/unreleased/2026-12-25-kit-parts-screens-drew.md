@@ -10,9 +10,10 @@ The Web App's screens drew some things by hand because the component kit had no 
 
 ## Details
 
-- New components: `MatchText`, `CornerCount`, `CornerDot`, `CornerMark`, `Listbox`, `DocumentFrame`, `IconText`, `CoveredPane`, `KeepRoom`, `CreateMenu`, `SortableDropLine`, `CodeBlockMark`, `ChatHeaderStats` and `ChatHeaderFind`.
+- New components: `MatchText`, `CornerCount`, `CornerDot`, `CornerMark`, `Listbox`, `DocumentFrame`, `IconText`, `CoveredPane`, `KeepRoom`, `CreateMenu`, `ConfirmDialog`, `SortableDropLine`, `CodeBlockMark`, `ChatHeaderStats` and `ChatHeaderFind`.
 - `FindBarRow`, `FindBarAction` and `FindBarExtra` fold a find bar's extra controls into a menu when its line is short.
 - New looks: `variant="outline"` on `ItemGroup` and `Empty`, `variant="floating"` on `Card`, `variant="plain"` on `Command`.
-- New props: `sizing` on `ResizablePanel`, `fit` on `Image`, `wrap` on the select trigger, `beside` on `ItemActions`, `filled` on `Toggle`, `drop` on `TableRow`.
+- New props: `sizing` on `ResizablePanel`, `fit` on `Image`, `wrap` on the select trigger, `beside` on `ItemActions`, `filled` on `Toggle`, `drop` on `TableRow`, `marked` on `TreeItemLabel`.
 - New text colors: `text-success-ink`, `text-warning-ink`, `text-info-ink` and `text-destructive-ink`, readable on a pale ground of the same hue.
+- `FileUploadOverlay` with `open` needs no `FileUpload` around it.
 - A context menu no longer grows wider than the window.
