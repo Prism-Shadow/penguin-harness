@@ -526,6 +526,21 @@ describe("the archive page", () => {
     expect(await archivedFlag(w.owner, unticked)).toBe(true);
   });
 
+  it("deletes a group a few at a time with a limit, and says when none is left", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-limit";
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (let i = 0; i < 3; i += 1) await seed(w.p1, { source: "cli", workspace: ws, at });
+    const { asOf } = await groups(w.owner, `?projectId=${w.p1}`);
+    const filter = { projectId: w.p1, workspace: ws, until: asOf, limit: 2 };
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      more: true,
+    });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
+  });
+
   it("aborts a running Session's run before deleting it", async () => {
     const w = await world();
     const running = await seed(w.p1, { source: "cli" });
@@ -636,6 +651,7 @@ describe("the archive page", () => {
     expect(await post({ filter: { until: "yesterday" } })).toBe(400);
     expect(await post({ filter: { exclude: [] } })).toBe(400);
     expect(await post({ filter: { exclude: ["../etc"] } })).toBe(400);
+    expect(await post({ filter: { limit: 0 } })).toBe(400);
     expect(await archivedFlag(w.owner, ids.cliA)).toBe(true);
   });
 });

@@ -140,6 +140,14 @@ function parseExclude(raw: unknown): string[] {
   return raw as string[];
 }
 
+/** How many Sessions a filter's delete takes at a time: 1–500. */
+function parseLimit(raw: unknown): number {
+  if (!Number.isInteger(raw) || (raw as number) < 1 || (raw as number) > BATCH_MAX) {
+    throw badRequest(`limit must be 1–${BATCH_MAX}.`);
+  }
+  return raw as number;
+}
+
 /** A batch's body: `{sessionIds, until?}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
 async function parseBatch(c: Context<AppEnv>): Promise<ArchivedSessionsBatch> {
   const body = await readJson(c);
@@ -176,6 +184,7 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
       ...(raw.workspace !== undefined ? { workspace: parseWorkspace(raw.workspace) } : {}),
       ...(raw.until !== undefined ? { until: parseUntil(raw.until) } : {}),
       ...(raw.exclude !== undefined ? { exclude: parseExclude(raw.exclude) } : {}),
+      ...(raw.limit !== undefined ? { limit: parseLimit(raw.limit) } : {}),
     },
   };
 }

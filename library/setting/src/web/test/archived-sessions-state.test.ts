@@ -27,6 +27,8 @@
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
  *   row out.
+ * - Given many Sessions to delete, one by one or a group whole, they go a few per request, so each
+ *   is answered in time.
  * - Given an action the server refuses, the rows stay and the failure is reported.
  * - Given a burst of user-channel events about the archive, the page reads itself again once;
  *   an event about something else does nothing.
@@ -50,6 +52,7 @@ import type {
 import {
   ARCHIVE_GROUP_PAGE,
   ARCHIVE_REFRESH_DELAY_MS,
+  DELETE_BATCH,
   createArchiveStore,
   groupKey,
   isChosen,
@@ -206,8 +209,15 @@ function serve(request: FetchRequest): Response {
         .map((s) => s.sessionId)
         .filter((id) => !exclude.includes(id))
     ).filter((id) => (onMachine.get(id) ?? null) === machine);
-    rows = rows.filter((s) => !ids.includes(s.sessionId));
-    return json({ done: ids.length, missing: [] });
+    // A whole group's delete stops at its limit and says that more is left.
+    const limit = (body.filter?.limit as number | undefined) ?? Infinity;
+    const taken = ids.slice(0, limit);
+    rows = rows.filter((s) => !taken.includes(s.sessionId));
+    return json({
+      done: taken.length,
+      missing: [],
+      ...(ids.length > taken.length ? { more: true } : {}),
+    });
   }
   return apiError(404, "not_found");
 }
@@ -497,7 +507,7 @@ describe("the archive page", () => {
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.path).toBe("/api/me/archived-sessions/delete");
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: asOf },
+      filter: { projectId: "p", workspace: "/a", until: asOf, limit: DELETE_BATCH },
     });
     expect(rows.map((s) => s.sessionId)).toEqual(["b-00", "b-01"]);
     expect(selectedCount(store.getState())).toBe(0);
@@ -511,7 +521,7 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { q: "deploy", projectId: "p", workspace: "/a", until: asOf },
+      filter: { q: "deploy", projectId: "p", workspace: "/a", until: asOf, limit: DELETE_BATCH },
     });
     // Only what the query matched went; the rest of the group is still archived.
     expect(rows.map((s) => s.sessionId).sort()).toEqual(["a-00", "a-01", "a-02", "b-00", "b-01"]);
@@ -556,7 +566,7 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: asOf },
+      filter: { projectId: "p", workspace: "/a", until: asOf, limit: DELETE_BATCH },
     });
     expect(rows).toEqual([]);
   });
@@ -592,8 +602,26 @@ describe("the archive page", () => {
     fetch.requests.length = 0;
     await store.getState().remove({ kind: "selection" });
     expect(fetch.requests[0]!.body).toEqual({
-      filter: { projectId: "p", workspace: "/a", until: counted },
+      filter: { projectId: "p", workspace: "/a", until: counted, limit: DELETE_BATCH },
     });
+  });
+
+  it("deletes many a few at a time, chosen one by one or as a whole group", async () => {
+    rows = [...run("a", "/a", 25), ...run("b", "/b", 25)];
+    const store = createArchiveStore();
+    await store.getState().load(ALL);
+    fetch.requests.length = 0;
+    const deletes = () => fetch.requests.filter((r) => r.path.endsWith("/delete"));
+    const ids = rows.filter((s) => s.workspace === "/a").map((s) => s.sessionId);
+    await store.getState().remove({ kind: "ids", ids });
+    const sent = deletes().map((r) => (r.body as { sessionIds: string[] }).sessionIds);
+    expect(sent.map((part) => part.length)).toEqual([DELETE_BATCH, DELETE_BATCH, 5]);
+    expect(sent.flat()).toEqual(ids);
+    fetch.requests.length = 0;
+    store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/b" }));
+    await store.getState().remove({ kind: "selection" });
+    expect(deletes()).toHaveLength(3);
+    expect(rows).toEqual([]);
   });
 
   it("keeps the rows and reports the failure when the server refuses an action", async () => {
@@ -751,7 +779,10 @@ describe("the archive page", () => {
     store.getState().toggleGroup(groupKey({ projectId: "p", workspace: "/n", machineId: MACHINE }));
     await store.getState().remove({ kind: "selection" });
     expect(batches().map((r) => r.body)).toEqual([
-      { filter: { projectId: "p", workspace: "/n", until: MACHINE_AS_OF }, machineId: MACHINE },
+      {
+        filter: { projectId: "p", workspace: "/n", until: MACHINE_AS_OF, limit: DELETE_BATCH },
+        machineId: MACHINE,
+      },
     ]);
     expect(rows.map((s) => s.sessionId).sort()).toEqual(["l-01", "m-02"]);
   });

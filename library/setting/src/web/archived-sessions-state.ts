@@ -68,6 +68,12 @@ const ROWS_MAX = 100;
 /** Ids one batch request may name (the route's own cap). */
 const BATCH_MAX = 500;
 
+/**
+ * Sessions one delete request takes. A call unanswered for 20 s is given up on while the server
+ * goes on, and a Session with a large Trace can take it a second or more.
+ */
+export const DELETE_BATCH = 10;
+
 /** How long a burst of live events gathers before the page reads itself again. */
 export const ARCHIVE_REFRESH_DELAY_MS = 300;
 
@@ -491,7 +497,7 @@ export function createArchiveStore(
      * chunks per server they are on — and one filter per whole group, pinned to the time its count
      * was read at, without its unticked rows. A machine's batch names the machine.
      */
-    const batchesOf = (target: ArchiveTarget): ArchivedSessionsBatch[] => {
+    const batchesOf = (target: ArchiveTarget, size: number): ArchivedSessionsBatch[] => {
       const byMachine = new Map<string | undefined, string[]>();
       if (target.kind === "ids") byMachine.set(target.machineId, target.ids);
       else {
@@ -503,9 +509,9 @@ export function createArchiveStore(
       }
       const out: ArchivedSessionsBatch[] = [];
       for (const [machineId, ids] of byMachine) {
-        for (let i = 0; i < ids.length; i += BATCH_MAX) {
+        for (let i = 0; i < ids.length; i += size) {
           out.push({
-            sessionIds: ids.slice(i, i + BATCH_MAX),
+            sessionIds: ids.slice(i, i + size),
             ...(machineId !== undefined ? { machineId } : {}),
           });
         }
@@ -541,11 +547,12 @@ export function createArchiveStore(
     const act = async (
       target: ArchiveTarget,
       call: (batch: ArchivedSessionsBatch) => Promise<unknown>,
+      size = BATCH_MAX,
     ): Promise<boolean> => {
       set({ busy: true });
       try {
         const held = heldIds(target);
-        for (const batch of batchesOf(target)) await call(batch);
+        for (const batch of batchesOf(target, size)) await call(batch);
         dropRows(held);
         if (target.kind === "selection") set({ selection: NO_SELECTION });
         return true;
@@ -692,8 +699,21 @@ export function createArchiveStore(
 
       // A delete that left files on disk names them; the Sessions are deleted either way.
       remove: (target) =>
-        act(target, async (batch) =>
-          showDeletionLeftovers("session", await api.deleteSessions(batch)),
+        act(
+          target,
+          async (batch) => {
+            // A whole group goes a few at a time too, until the server says that none is left.
+            const part =
+              "filter" in batch
+                ? { ...batch, filter: { ...batch.filter, limit: DELETE_BATCH } }
+                : batch;
+            let answer;
+            do {
+              answer = await api.deleteSessions(part);
+              showDeletionLeftovers("session", answer);
+            } while (answer.more === true && answer.done > 0);
+          },
+          DELETE_BATCH,
         ),
 
       noteEvent: (ev) => {
