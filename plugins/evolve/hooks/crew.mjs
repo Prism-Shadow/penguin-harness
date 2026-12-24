@@ -4,16 +4,18 @@
 // the job; one that is done may be handed another, as long as nothing it has seen can sway it.
 import fs from "node:fs";
 import path from "node:path";
-import { needsKey } from "./cases.mjs";
+import { batchOf, isMeasured, needsKey } from "./cases.mjs";
 import { randomId, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import { THEN } from "./jobs.mjs";
 import { newsOf } from "./report.mjs";
 import { doneJob, givenUp } from "./steps.mjs";
+import { SEALED } from "./tally.mjs";
 import {
   doneNotices,
   nothingRuns,
   refusedStarts,
   startedSubagents,
+  stoppedSubagents,
   turnEndedAt,
 } from "./trace.mjs";
 
@@ -65,7 +67,9 @@ function past(run, name) {
   const [kind, n] = step.split("-");
   const over = Boolean(c.gain || c.limit || c.full);
   const scored = () => over || Boolean(c.rounds?.find((r) => r.n === Number(n))?.scored);
-  if (kind === "trials" || kind === "solve") return Boolean(c.tested);
+  if (kind === "trials" || kind === "solve") return (c.batches ?? 0) >= batchOf(Number(n));
+  if (kind === "dispute") return (c.batches ?? 0) >= Number(n);
+  if (kind === "more") return Boolean(c.first);
   if (kind === "key" || kind === "agree") return Boolean(c.standard);
   if (kind === "review" || kind === "settle") return Boolean(c.first);
   if (kind === "round" || kind === "score") return scored();
@@ -111,7 +115,7 @@ const begun = (w, job) =>
  * next message waits for, `side` for those who prepare the task a lesson will be tried on. Whoever
  * judges a result has not worked on it; whoever tries a task has seen neither it nor a good answer
  * to one like it; whoever improves a result or writes the lesson has seen no key conclusion, no
- * trial and nothing of the task the lesson is tried on.
+ * sealed trial and nothing of the task the lesson is tried on.
  */
 function wanted(run) {
   const k = run.at ?? 0;
@@ -122,45 +126,54 @@ function wanted(run) {
   const { criteria } = c?.criteria ? c : run.cases[0];
   const [runs, facts] = [criteria.some((x) => x.run), needsKey(criteria)];
   const steps = (...names) => names.map((name) => [name]);
-  const worksOut = (at, n) =>
-    steps(...(facts ? [`${at}key-${n}`] : []), ...(runs ? [`${at}solve-${n}`] : []));
+  const key = (at, n) => (facts ? [`${at}key-${n}`] : []);
   const settles = (at) =>
-    steps(...(runs ? [`${at}solve-3`] : []), ...(facts ? [`${at}agree`] : []));
-  const author = steps(`case-${k + 1}`);
+    steps(...(runs ? [`${at}dispute-1`] : []), ...(facts ? [`${at}agree`] : []));
+  // Whoever has written trials works out those of the author beside him.
+  const author = (at, n) => [`${at}trials-${n}`, `${at}solve-${n % 2 === 1 ? n + 1 : n - 1}`];
+  const both = (at, n) => steps(...(runs ? author(at, n) : []), ...key(at, n));
   const [main, side, late] = [[], [], []];
   // Whether the next message is the last one, so that the trial of the lesson is waited for. On the
   // user's own task a confirmed gain is worth a message before that.
   const asking = run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
   const last = k > 0 ? Boolean(c?.gain) || asking : Boolean(run.handover);
 
+  // Up to the first score. Nobody is started for what comes after it: while one of these is
+  // waited for, that score would not be told.
   if (!c?.first) {
     if (k === 0) main.push(steps("base"));
     else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
-    if (runs)
-      main.push(steps(`${p}trials-1`, `${q}trials-1`), steps(`${p}trials-2`, `${q}trials-2`));
-    for (const n of [1, 2])
-      main.push([...worksOut(p, n), [`${p}review-${n}`], ...(runs ? worksOut(q, n) : [])]);
-    main.push([...settles(p), [`${p}settle`], ...settles(q)]);
-    main.push(author, steps(`${p}round-1`));
-    // Who works out the next task knows no result of this one, so he can judge the first round.
-    if (facts && !runs) main.push([...worksOut(q, 1), [`${p}score-1-1`]]);
-    else main.push(steps(`${p}score-1-1`));
+    for (const n of [1, 2]) main.push([...both(p, n), [`${p}review-${n}`]]);
+    if (runs && k === 0)
+      main.push(
+        ...[3, 4].map((n) => steps(...author(p, n))),
+        ...[1, 2, 3].map((n) => steps(`more-${n}`)),
+      );
+    main.push([...settles(p), [`${p}settle`]]);
   } else {
     const newest = c.rounds?.at(-1);
     const n = newest && !newest.scored ? newest.n : (newest?.n ?? 0) + 1;
     const m = (c.confirmations?.length ?? 0) + 1;
-    const confirming = run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    const measured = isMeasured(c);
+    // A program's round goes straight to the judges who confirm its gain.
+    const confirming = measured || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    if (!c.gain) main.push(steps(`${p}round-${n}`));
+    if (!c.gain && !measured) main.push(steps(`${p}score-${n}-1`));
     if (confirming)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
         steps(`${p}confirm-${m}-1`, ...(k > 0 ? ["*try-1"] : [])),
-        steps(`${p}confirm-${m}-2`, ...(k > 0 ? ["*try-2"] : [])),
+        steps(`${p}confirm-${m}-2`, ...(k > 0 && !measured ? ["*try-2"] : [])),
       );
     if (confirming || c.gain) main.push(steps(`${p}lesson`));
-    if (!c.gain) main.push(steps(`${p}round-${n}`), steps(`${p}score-${n}-1`));
-    if (confirming || c.gain) {
+    if (measured && !c.gain && c.held.trials.length < SEALED.least) {
+      for (const i of [1, 2, 3, 4]) main.push(steps(...author(p, c.batches * 4 + i)));
+      main.push(steps(`${p}dispute-${c.batches + 1}`));
+    }
+    if (measured ? c.gain : confirming || c.gain) {
       const tries = [steps("*with-1"), steps("*with-2")];
-      if (last) main.push(...tries, steps("*try-1"), steps("*try-2"));
+      const checks = measured ? [steps("*try-1")] : [steps("*try-1"), steps("*try-2")];
+      if (last) main.push(...tries, ...checks);
       else late.push(...tries);
     }
   }
@@ -170,9 +183,8 @@ function wanted(run) {
     (j) => j.state === "issued" && !j.worker && !known.some((name) => fits(j.step, name)),
   );
   if (!alone) {
-    if (c?.first) side.push(author);
-    if (runs) side.push(steps(`${q}trials-1`), steps(`${q}trials-2`));
-    for (const n of [1, 2]) side.push(worksOut(q, n));
+    side.push(steps(`case-${k + 1}`));
+    for (const n of [1, 2]) side.push(both(q, n));
     side.push(settles(q));
   }
   side.push(steps(`${q}without-1`), steps(`${q}without-2`), ...late);
@@ -237,6 +249,7 @@ export function observe(run, records) {
   const started = startedSubagents(records);
   const refused = refusedStarts(records);
   const notices = doneNotices(records);
+  const stopped = stoppedSubagents(records);
   for (const w of crewOf(run)) {
     if (w.state === "called") {
       const mine = path.dirname(w.brief);
@@ -249,6 +262,11 @@ export function observe(run, records) {
       } else w.refused = refused.find((r) => r.prompt.includes(mine))?.why;
       // The user has subagents of his own at work: this one has to wait for the next turn.
       if (NO_ROOM.test(w.refused) && crewOf(run).some((x) => x.subagent && !x.over)) putOff(run, w);
+    }
+    // The user wants no more of it, and the main Agent has seen to that without the stop command.
+    if (!w.told && w.subagent && stopped.includes(w.subagent)) {
+      w.stopped = true;
+      ended(run, w);
     }
     const notice = !w.told && w.subagent && notices.findLast((n) => n.id === w.subagent);
     if (!notice) continue;

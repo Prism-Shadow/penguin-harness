@@ -6,16 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  KIND,
-  type Chat,
-  criteria,
-  factual,
-  skillLesson,
-  Stage,
-  type Script,
-  type Trial,
-} from "./stage";
+import { type Chat, criteria, factual, skillLesson, Stage, type Script, type Trial } from "./stage";
 
 const TASK = "A customer sends three items back. What do we refund?";
 const SKILL = "skills/refund-dates/SKILL.md";
@@ -299,10 +290,9 @@ describe("the better result", () => {
   it("does not get lost when the user writes in between or the server goes down", () => {
     const chat = stage.session();
     upToHandover(chat);
+    chat.loseThoseWhoWait();
     chat.send("Thanks! What is the capital of France?");
     chat.endTurn("Paris.");
-    chat.until(() => [...chat.working.values()].some((w) => !w.waits), BETTER);
-    chat.loseThoseWhoWait();
     chat.play(BETTER);
     expect(chat.said.filter((text) => text.includes('phase="verify"'))).toHaveLength(1);
     expect(prop(chat.report(), "outcome")).toBe("improved");
@@ -479,6 +469,23 @@ describe("a lesson", () => {
 });
 
 describe("the scores told on the way", () => {
+  it("begin with the first one before anybody has finished working on the improvement", () => {
+    const chat = stage.session();
+    let done: string[] | undefined;
+    chat.words = (input) => {
+      if (input.includes("scored 67 of 100"))
+        done ??= chat
+          .current()
+          .jobs.filter((j: { state: string }) => j.state === "done")
+          .map((j: { step: string }) => j.step);
+      return "";
+    };
+    chat.evolve(TASK, BETTER);
+    expect(done).toContain("review-2");
+    expect(done).not.toContain("round-1");
+    expect(chat.heard).toMatch(/scored 67 of 100[^\n]*It is being improved now/);
+  });
+
   it("do not say that the improving begins when a round of it is already told in the same breath", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, BETTER);
@@ -858,19 +865,26 @@ describe("a result that can be run", () => {
     expect: [{ what: "the result", value }],
     because: "from ten on four times it",
   });
-  const first = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0.5, 1.5, 2.5].map((n) => trial(n));
-  const second = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => trial(n));
-  const program = (limit: string) => ({
+  /** What four authors write between them: small numbers and ones from ten on, some in every hand. */
+  const authors = (from = 0) => {
+    const small = Array.from({ length: 38 }, (_, i) => (i + 1) / 4 + from / 1024);
+    const large = Array.from({ length: 50 }, (_, i) => i + 10 + from);
+    return [0, 1, 2, 3].map((a) =>
+      [...small, ...large].filter((_, i) => i % 4 === a).map((n) => trial(n)),
+    );
+  };
+  const program = (small: string) => ({
     "calc.mjs": `import fs from "node:fs";
 const n = Number(fs.readFileSync(0, "utf8"));
-console.log("It is " + n * (${limit} ? 3 : 4) + ".");
+console.log("It is " + n * (${small} ? 3 : 4) + ".");
 `,
   });
   const RUNS: Script = {
     first: 16,
     rounds: [16],
+    with: 16,
     alone: true,
-    trials: [first, second],
+    trials: authors(),
     solve: ([line]) => right(Number(line)),
     // The first result knows nothing of the limit: every number from ten on comes out wrong.
     files: (kind) => program(kind === "work" ? "true" : "n < 10"),
@@ -879,115 +893,156 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     const chat = stage.session();
     return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, standard) };
   };
+  const json = (dir: string, name: string) =>
+    JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
 
-  it("takes no more messages of the main Agent than one that is judged", () => {
-    const { chat, report } = evolve({ alone: false });
-    expect(total(report)).toHaveLength(2);
-    expect(chat.said).toHaveLength(5);
-  });
-
-  it("has a lesson tried on the same trials where the task has no second of its kind", () => {
-    const { report } = evolve({ with: 16 });
+  it("becomes better, and the report counts what it gained and lost on tests nobody had seen", () => {
+    const { chat, report } = evolve();
     expect(prop(report, "outcome")).toBe("improved");
+    expect(total(report)).toHaveLength(2);
+    expect(above(report)).toMatch(
+      /on 60 tests kept back until the end it gets 3\d right that the first got wrong, and 0 wrong/,
+    );
+    // The start, the first result, its score, the better result, what became of the version.
+    expect(chat.said).toHaveLength(5);
+    // No other task has the kind, so the lesson was tried on this one.
     expect(prop(report, "check")).toMatchObject({ kind: "retest" });
   });
 
-  it("that passes more trials is the better one even if both read alike and a judge ranks by chance", () => {
+  it("begins to get better from the best of several first ones, and the user hears how many there were", () => {
+    const seen: string[] = [];
     const { chat, report } = evolve({
-      with: 16,
+      // The third of them is right up to thirty.
+      files: (kind, nth) =>
+        program(kind === "work" ? (nth === 2 ? "n < 10 || n > 30" : "true") : "n < 10"),
+      act: ({ kind, dir }) => {
+        if (kind !== "optimize") return;
+        for (const name of ["best", "first"])
+          seen.push(fs.readFileSync(path.join(dir, name, "files", "calc.mjs"), "utf8"));
+      },
+    });
+    expect(seen[0]).toContain("n > 30");
+    expect(seen[1]).not.toContain("n > 30");
+    expect(chat.heard).toContain("quality 16");
+    const [first, ...others] = chat.current().cases[0].chosen.passed;
+    expect(Math.max(...others)).toBeGreaterThan(first);
+    expect(details(report)).toMatch(/done 4 times at once[^\n]*began with the best of them/);
+  });
+
+  it("is improved by somebody who has the open tests in full, while the ones that decide are seen by nobody", () => {
+    const seen: string[] = [];
+    let open: string[] = [];
+    const { chat } = evolve({
+      act: ({ kind, dir }) => {
+        if (kind === "optimize")
+          open = json(dir, "trials.json").map((t: { stdin: string[] }) => t.stdin[0]);
+        if (!["work", "lesson", "optimize", "case"].includes(kind)) return;
+        for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true }))
+          if (entry.isFile() && (kind !== "optimize" || entry.name === "BRIEF.md"))
+            seen.push(fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+      },
+    });
+    const sets = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
+    const sealed = json(sets, "held.json").trials.map((t: Trial) => t.stdin[0]);
+    expect(open).toHaveLength(28);
+    expect(sealed).toHaveLength(60);
+    expect(open.filter((n) => sealed.includes(n))).toEqual([]);
+    expect(seen.length).toBeGreaterThan(10);
+    expect(seen.join("\n")).not.toMatch(/from ten on four times it|"stdin"/);
+  });
+
+  it("goes back to its author when it gets something wrong that the first got right, and says what", () => {
+    let told = "";
+    let failing: Record<string, unknown>[] = [];
+    const { report } = evolve({
+      act: ({ kind, dir }) => {
+        if (kind !== "optimize") return;
+        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+        fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
+        // From ten on it is right now, but every small number comes out wrong.
+        fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program("false")["calc.mjs"]);
+        told = stage.check(dir).text;
+        failing = json(dir, "failing.json");
+      },
+    });
+    expect(told).toContain("the first result gets these right and yours does not");
+    expect(failing.length).toBeGreaterThan(5);
+    for (const { the_first_result_gets_it_right, input } of failing) {
+      expect(the_first_result_gets_it_right).toBe(true);
+      expect(Number(input)).toBeLessThan(10);
+    }
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("is no gain when it only knows the open tests; the next round gets the used ones and is held against new ones", () => {
+    const open: string[][] = [];
+    const { chat, report } = evolve({
+      trials: [...authors(), ...authors(100)],
       act: ({ kind, dir }, cast) => {
-        const told = path.join(dir, "measured.json");
-        if (kind !== "judge" || !fs.existsSync(told)) return;
-        const counts = JSON.parse(fs.readFileSync(told, "utf8"));
-        const letters = Object.keys(counts).sort((a, b) => counts[b].failed - counts[a].failed);
-        expect(counts[letters[0]!]).toEqual({
-          failed: 6,
-          of: 12,
-          where: ["from ten on four times it"],
-        });
-        cast.ranks = letters;
+        if (kind !== "optimize") return;
+        const known = json(dir, "trials.json").map((t: { stdin: string[] }) => t.stdin[0]);
+        if (open.push(known) > 1) return;
+        expect(chat0().jobs.some((j: { step: string }) => /with/.test(j.step))).toBe(false);
+        // What it was shown comes out right, and everything else wrong.
+        const code = `([${known}].includes(n) ? n < 10 : n >= 10)`;
+        fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.mjs.");
+        fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
+        fs.writeFileSync(path.join(dir, "files", "calc.mjs"), program(code)["calc.mjs"]);
+        expect(cast.check(dir).text).toContain("OK");
+        return true;
+      },
+    });
+    const { confirmations } = chat.current().cases[0];
+    expect(confirmations.map((c: { passed: boolean }) => c.passed)).toEqual([false, true]);
+    expect(confirmations[0].tally).toMatchObject({ won: 0, of: 60 });
+    expect(open[1]).toHaveLength(88);
+    expect(chat.heard).toMatch(/On 60 tests nobody had seen, the improved result got 0 right/);
+    expect(prop(report, "rejected")[0].reason).toContain("too few for a gain");
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+  const chat0 = () => {
+    const [id] = fs.readdirSync(path.join(stage.agentDir, "scratchpad"));
+    return json(path.join(stage.agentDir, "scratchpad", id!), "EVOLVE.json");
+  };
+
+  it("is no gain where too few tests are agreed on to tell it from chance", () => {
+    // A third author's trials and a fourth's are doubtful to everybody else.
+    const doubtful = (n: number) => n % 1 === 0 && n % 5 !== 0;
+    const { chat, report } = evolve({
+      solve: ([line]) => (doubtful(Number(line)) ? null : right(Number(line))),
+    });
+    expect(chat.current().cases[0].confirmations).toBeUndefined();
+    expect(prop(report, "outcome")).toBe("rolled_back");
+    expect(details(report)).toContain("Too few tests could be agreed on");
+    expect(stage.version()).toBe(4);
+  });
+
+  it("that gets more right is the better one even if both read alike and a judge ranks by chance", () => {
+    const { chat, report } = evolve({
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "judge" || !fs.existsSync(path.join(dir, "measured.json"))) return;
+        const counts = json(dir, "measured.json");
+        cast.ranks = Object.keys(counts).sort((a, b) => counts[b].failed - counts[a].failed);
       },
     });
     expect(chat.current().cases[0].confirmations).toHaveLength(1);
     expect(prop(report, "outcome")).toBe("improved");
   });
 
-  /** What the optimiser's check says to his files, before he hands in what the script has for him. */
-  const refusedFirst = (files: Record<string, string>, told: string[]): Script["act"] => {
-    return ({ kind, dir }) => {
-      if (kind !== "optimize") return;
-      const text = "The answer, quality 16 improved. It is in calc.mjs.";
-      fs.writeFileSync(path.join(dir, "answer.md"), text);
-      fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
-      for (const [name, code] of Object.entries(files))
-        fs.writeFileSync(path.join(dir, "files", name), code);
-      told.push(stage.check(dir).text);
-    };
-  };
-
-  it("goes back when it fails at something that worked before, and its author hears how much and not what", () => {
-    const told: string[] = [];
-    // From ten on it is right now, but 1 and 1.5 come out wrong.
-    const { report } = evolve({ with: 16, act: refusedFirst(program("n > 2 && n < 10"), told) });
-    expect(told[0]).toContain("2 tests that an earlier result passes fail with yours");
-    expect(told[0]).not.toMatch(/\bt\d+\b|1\.5/);
-    expect(prop(report, "outcome")).toBe("improved");
+  it("is not handed over when a judge finds it worse in what no test shows", () => {
+    const { chat, report } = evolve({ confirms: [0, -6] });
+    const [asked] = chat.current().cases[0].confirmations;
+    expect(asked).toMatchObject({ passed: false, tally: { lost: 0 } });
+    expect(prop(report, "rejected")[0].reason).toContain("Two fresh judges did not both");
+    expect(report).not.toContain("quality 16 improved");
   });
 
-  it("is not handed over with a loss that only the tests kept back show, but once it is mended", () => {
-    const told: string[] = [];
-    // The number 2 is only among the tests that no round is chosen by.
-    const broken = program("n !== 2 && n < 10");
-    let round = 0;
-    const again = refusedFirst(broken, told);
-    const { chat, report } = evolve({
-      with: 16,
-      act: (job, cast) => (job.kind === "optimize" && round++ > 0 ? again!(job, cast) : undefined),
-      files: (kind) =>
-        kind === "work" ? program("true") : round === 1 ? broken : program("n < 10"),
-    });
-    const { confirmations } = chat.current().cases[0];
-    expect(confirmations.map((c: { passed: boolean }) => c.passed)).toEqual([false, true]);
-    expect(confirmations[0]).toMatchObject({ lost: 1 });
-    expect(told[0]).toContain("one test that an earlier result passes fails with yours");
-    expect(prop(report, "outcome")).toBe("improved");
-  });
-
-  it("is worked on by what was measured first: how much failed and on what kinds of input", () => {
-    const seen: any[] = [];
-    evolve({
-      act: ({ kind, dir }) => {
-        if (kind !== "optimize") return;
-        seen.push(JSON.parse(fs.readFileSync(path.join(dir, "faults.json"), "utf8")));
-      },
-    });
-    expect(Object.keys(seen[0])[0]).toBe("measured");
-    expect(seen[0].measured).toEqual([
-      expect.objectContaining({
-        criterion: "Amount",
-        failed: "6 of 12 tests",
-        kinds_of_input: [KIND],
-      }),
-    ]);
-  });
-
-  it("gets a second round before anybody confirms the gain while much of what is measured is lost", () => {
-    let round = 0;
-    const { chat } = evolve({
-      first: 8,
-      files: (kind) => program(kind === "work" ? "true" : round++ === 0 ? "n < 18" : "n < 12"),
-    });
-    const [{ rounds, confirmations }] = chat.current().cases;
-    expect(rounds).toHaveLength(2);
-    expect(confirmations[0].scores).toHaveProperty("round-2");
-  });
-
-  it("is worth the share of trials it passes, whatever the judges think", () => {
+  it("is worth the share of tests it passes, whatever the judges think, and that is most of its points", () => {
     const { report } = evolve();
-    expect(prop(report, "outcome")).not.toBe("kept");
     const { passed, total: all } = prop(report, "trials");
-    expect(row(report, "Amount")).toMatchObject({ max: 30, measured: true });
-    expect(row(report, "Amount").values[0]).toBeCloseTo((30 * passed[0]) / all, 1);
+    expect(all).toBe(60);
+    expect(row(report, "Amount")).toMatchObject({ max: 42, measured: true });
+    expect(row(report, "Amount").values[0]).toBeCloseTo((42 * passed[0]) / all, 1);
     expect(marks(report)).toEqual({
       Total: "",
       Amount: "measured",
@@ -999,21 +1054,17 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(details(report)).toMatch(/run with test inputs[^]*: Amount\./);
   });
 
-  it("has its gain confirmed on trials that no round was chosen by", () => {
-    const { chat, report } = evolve();
-    // Half of them choose the rounds, and the chart has the count on the other half.
-    const { passed, total: all } = prop(report, "trials");
-    expect(all).toBe(12);
-    expect(passed[0]).toBeLessThan(passed[1]);
-    expect(passed[1]).toBe(all);
-    const dir = path.join(chat.scratchpad, "evolve", chat.current().run, "trials");
-    const inputs = (name: string) =>
-      JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")).trials.map(
-        (t: Trial) => t.stdin[0],
-      );
-    const [open, held] = [inputs("trials.json"), inputs("held.json")];
-    expect([...open, ...held]).toHaveLength(24);
-    expect(open.filter((n: string) => held.includes(n))).toEqual([]);
+  it("is handed over with what it passes when the user stops before the gain is confirmed", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start(standard);
+    chat.until(() => chat.current().cases[0].asking, RUNS);
+    chat.sendPlain("Enough now");
+    chat.stopAll();
+    chat.endTurn("Stopped.");
+    expect(chat.said.at(-1)).toMatch(
+      /improved[^]*it passes 28 of 28 tests, the first one \d+; the gain is not confirmed/,
+    );
   });
 
   it.each([
@@ -1032,16 +1083,22 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
   });
 
   it("does not count a trial that nobody else can confirm", () => {
+    const [mine, ...others] = authors();
     const { chat } = evolve({
-      trials: [[trial(1, "77"), ...first.slice(1)], second],
+      trials: [[trial(0.25, "77"), ...mine!.slice(1)], ...others],
       solve: ([line], proposed) => (proposed ? null : right(Number(line))),
     });
-    expect(chat.current().cases[0].trials).toEqual({ written: 24, kept: 23 });
+    const { written, kept } = chat.current().cases[0].trials;
+    expect(written - kept).toBe(1);
   });
 
   it("counts a disputed trial with the value a third person arrives at", () => {
-    const { chat } = evolve({ trials: [[trial(1, "77"), ...first.slice(1)], second] });
-    expect(chat.current().cases[0].trials).toEqual({ written: 24, kept: 24 });
+    const [mine, ...others] = authors();
+    const { chat } = evolve({
+      trials: [[trial(0.25, "77"), ...mine!.slice(1)], ...others],
+    });
+    const { written, kept } = chat.current().cases[0].trials;
+    expect(written - kept).toBe(0);
   });
 
   it("is judged by readers when the authors agree on too little, and nothing is called measured", () => {
@@ -1065,41 +1122,24 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
   });
 
   it("shows a reviewer what a trial without a fixed value printed, its errors and exit status included", () => {
-    const { expect: _, ...rest } = trial(5);
-    const says = { ...rest, statement: "It says that this is no number and fails." };
+    const [mine, ...others] = authors();
+    const says = mine!.slice(0, 2).map(({ expect: _, ...rest }) => ({
+      ...rest,
+      statement: "It says that this is no number and fails.",
+    }));
     let shown = "";
     evolve({
-      trials: [
-        first
-          .map((t) => ({ ...says, stdin: t.stdin }))
-          .slice(0, 2)
-          .concat(first.slice(2) as never),
-        second,
-      ],
+      trials: [[...says, ...mine!.slice(2)], ...others],
       files: () => ({ "calc.mjs": `console.error("no number"); process.exit(3);` }),
       act: ({ kind, dir }) => {
         if (kind !== "review") return;
-        const { checks } = JSON.parse(fs.readFileSync(path.join(dir, "review.json"), "utf8"));
+        const { checks } = json(dir, "review.json");
         shown ||= Object.values<any>(checks)
           .map((c) => c.output ?? "")
           .join("");
       },
     });
     expect(shown).toMatch(/no number[^]*exit status 3/);
-  });
-
-  it("is made and improved by subagents that never get to see a trial", () => {
-    const seen: string[] = [];
-    evolve({
-      act: ({ kind, dir }) => {
-        if (!["work", "lesson", "optimize", "case"].includes(kind)) return;
-        for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true }))
-          if (entry.isFile())
-            seen.push(fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
-      },
-    });
-    expect(seen.length).toBeGreaterThan(10);
-    expect(seen.join("\n")).not.toMatch(/from ten on four times it|"stdin"/);
   });
 
   it("gets no cause that gives a trial away", () => {
@@ -1111,7 +1151,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
         const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
         for (const check of Object.values<any>(sheet.checks))
           Object.assign(check, { pass: true, why: "ok" });
-        sheet.causes = [10, 11, 12, 13, 14, 15, 16, 17].map(
+        sheet.causes = Array.from({ length: 50 }, (_, i) => i + 10).map(
           (n) => `For the input ${n} it should print ${n * 4}.`,
         );
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
@@ -1132,7 +1172,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     evolve({
       act: ({ kind, dir }) => {
         if (kind !== "trials" || told) return;
-        const trials = [trial(9, value), ...first.slice(1)];
+        const trials = [trial(9, value), ...authors()[0]!.slice(1)];
         fs.writeFileSync(path.join(dir, "trials.json"), JSON.stringify({ trials }));
         told = stage.check(dir).text;
       },
@@ -1414,14 +1454,14 @@ describe("the frozen standard", () => {
     [
       TASK,
       "| Criterion | Points | Planned basis |",
-      "| Amount | 30 | tests |",
-      "| Dates | 20 | judges |",
+      "| Amount | 42 | tests |",
+      "| Dates | 28 | judges |",
     ],
     [
       "顾客退三件商品，一共退多少钱？",
       "| 标准 | 分值 | 计划依据 |",
-      "| Amount | 30 | 测试 |",
-      "| Dates | 20 | 评委 |",
+      "| Amount | 42 | 测试 |",
+      "| Dates | 28 | 评委 |",
     ],
   ])(
     "is given to the main Agent to show, with what each part will be scored by: %s",
@@ -1519,7 +1559,8 @@ describe("the main Agent's part in a run", () => {
     };
     chat.evolve(TASK, { ...BETTER, first: 4, rounds: [4, 12] });
     expect(told).toEqual([
-      expect.stringMatching(/The first result scored 50 of 100.*Round 1 brought no gain/),
+      expect.stringMatching(/^The first result scored 50 of 100(?!.*Round)/),
+      expect.stringContaining("Round 1 brought no gain"),
       expect.stringContaining("Round 2: 50 → 83 points."),
     ]);
   });
@@ -1531,7 +1572,7 @@ describe("the main Agent's part in a run", () => {
     checkKey: [found, found],
     concludes: () => "60",
   };
-  /** The start, the first result, the rounds, the better result, what became of the version. */
+  /** The start, the first result, its score, the rounds, the better result, what became of the version. */
   it.each<[string, number, Script, object?]>([
     ["is judged", 1, BETTER],
     ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
@@ -1549,8 +1590,8 @@ describe("the main Agent's part in a run", () => {
     const report = chat.evolve(TASK, script, setup);
     expect(prop(report, "outcome")).toBe("improved");
     expect(total(report)).toHaveLength(rounds + 1);
-    expect(chat.said).toHaveLength(4 + rounds);
-    expect(chat.asked).toBe(3 + rounds);
+    expect(chat.said).toHaveLength(5 + rounds);
+    expect(chat.asked).toBe(4 + rounds);
   });
 
   it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
@@ -1644,7 +1685,7 @@ describe("the main Agent's part in a run", () => {
     chat.start();
     const first = chat.current().run;
     const context = chat.send("What is the capital of France?");
-    expect(context).toContain("Answer the user's message above now");
+    expect(context).toContain("answer the message now");
     expect(context).not.toContain(" begin ");
     chat.endTurn("Paris.");
     expect(chat.said.at(-1)).toBe("Paris.");
@@ -1765,8 +1806,8 @@ describe("stopping", () => {
   it("the turn that works on the run ends the run, and the Agent is as before", () => {
     const before = stage.bytes();
     const chat = midway();
-    chat.cut = true;
-    chat.until(() => !chat.cut, BETTER);
+    chat.onStart = () => void (chat.cut ||= chat.started.at(-1) === "Confirm the gain");
+    chat.until(() => chat.current().status !== "running", BETTER);
     expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
     // He has cut the turn off; the better result there is comes with the next one.
@@ -1861,11 +1902,28 @@ describe("stopping", () => {
     expect(chat.said.at(-1)).toBe("Stopped.");
   });
 
-  it("on the user's word ends the run", () => {
+  it.each([
+    ["on", (chat: Chat) => chat.send("That is enough, no more of this")],
+    ["off", (chat: Chat) => chat.sendPlain("That is enough, no more of this")],
+  ])("on the user's word ends the run, with the mode %s", (_, send) => {
     const chat = midway();
-    chat.send("Stop the evolution");
+    expect(send(chat)).toMatch(/`\S+\/evolve\/evolve stop`/);
     expect(chat.run("stop")).toContain("not changed");
     expect(chat.current().status).toBe("stopped");
+  });
+
+  it("by a main Agent that stops the subagents itself hands over the best result, and starts nobody again", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    chat.until(() => chat.current().cases[0].asking, BETTER);
+    const started = chat.started.length;
+    chat.sendPlain("That is enough, no more of this");
+    chat.stopAll();
+    chat.endTurn("Stopped.");
+    expect(chat.said.at(-1)).toMatch(/quality 12 improved[^]*best result so far/);
+    expect(chat.started).toHaveLength(started);
+    expect(chat.event).toMatchObject({ status: "stopped" });
   });
 });
 
@@ -2030,14 +2088,18 @@ describe("subagents that do not do their part", () => {
       { length: 8 },
       (_, i) => `Rule ${i} of its own, which nobody else would write like that.`,
     );
-    const script = { ...BETTER, files: () => ({ "rules.txt": rules.join("\n") }) };
     const chat = stage.session();
-    const trying = () => [...chat.working].find(([id]) => chat.kindOf(id) === "work")?.[1];
-    chat.send(TASK);
-    chat.start();
-    chat.until(() => Boolean(chat.current().delivered && trying()), script);
-    chat.childTrace(trying()!.session, "cat rules.txt", rules.join("\n"));
-    chat.play(script);
+    let read = false;
+    chat.evolve(TASK, {
+      ...BETTER,
+      files: () => ({ "rules.txt": rules.join("\n") }),
+      opens: (dir, kind) => {
+        if (read || kind !== "work" || !chat.current().delivered) return;
+        read = true;
+        const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
+        chat.childTrace(session, "cat rules.txt", rules.join("\n"));
+      },
+    });
     const voided = chat.current().jobs.filter((j: { state: string }) => j.state === "void");
     expect(voided.map((j: { why: string }) => j.why)).toEqual(["opened what was closed to it"]);
     expect(chat.event).toMatchObject({ status: "done" });

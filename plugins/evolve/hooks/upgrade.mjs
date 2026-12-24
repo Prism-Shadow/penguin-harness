@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, workBrief } from "./briefs.mjs";
-import { textOf, thawSets } from "./cases.mjs";
+import { isMeasured, textOf, thawTrials } from "./cases.mjs";
 import { readText, visiblePath, writeJson, writeText } from "./files.mjs";
 import { copyWork } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
@@ -39,6 +39,7 @@ export function lessonOf(run, c) {
   const step = `${c.at}lesson`;
   const skills = path.join(stateDir(run.agent_dir), "skills");
   const all = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
+  // A program has no score of its own before the judges who confirm its gain are through.
   const gain = c.gain ?? { step: c.best.step, from: c.start_score, to: c.best.score };
   const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
   const spec = {
@@ -55,13 +56,13 @@ export function lessonOf(run, c) {
       points: c.standard.map((k, i) => ({
         criterion: k.name,
         before: from.points[i],
-        after: to.points[i],
+        ...(to ? { after: to.points[i] } : {}),
         of: k.points,
       })),
       lost_at_first: c.first.missing.map(({ asked, why }) => ({ asked, why })),
       causes: c.first.causes,
     });
-    for (const r of c.rounds.filter((k) => k.helped))
+    for (const r of c.rounds.filter((k) => k.helped || k.step === gain.step))
       writeJson(path.join(real, "rounds", `round-${r.n}.json`), resultOf(run, r.step));
     for (const name of own)
       writeText(path.join(real, "own", name, "SKILL.md"), skillText(run, name));
@@ -84,8 +85,8 @@ export function lessonOf(run, c) {
 export function trialCase(run, lesson, next, c) {
   const kept = lesson.kind === "skill" ? lastRunOfSkill(run.agent_dir, lesson.name) : null;
   if (kept?.exam?.standard) {
-    const { sets, ...exam } = kept.exam;
-    thawSets(run, "kept-", sets);
+    const { trials, ...exam } = kept.exam;
+    thawTrials(run, "kept-", trials);
     return { id: "kept", at: "kept-", kept_from: kept.run, ...exam };
   }
   return next?.none ? { ...c, at: `${c.at}again-`, sets_at: c.at, retest: true } : next;
@@ -104,7 +105,9 @@ export function tryOut(run, lesson, c) {
   const with_ = withLesson(run, lesson, c);
   const steps = [...without, ...with_];
   if (!steps.every((s) => doneJob(run, s))) return null;
-  const sheets = judge(run, c, `${c.at}try`, steps, { count: 2, lesson });
+  // Where a script counts most of the points, a second reader adds little.
+  const count = isMeasured(c) ? 1 : 2;
+  const sheets = judge(run, c, `${c.at}try`, steps, { count, lesson });
   if (!sheets) return null;
   const of = (list) => (s) => list.map((step) => s.scores[step]);
   const judges = sheets.map((s) => ({ without: of(without)(s), with: of(with_)(s) }));

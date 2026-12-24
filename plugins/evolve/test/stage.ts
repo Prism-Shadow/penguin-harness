@@ -93,7 +93,7 @@ export interface Script {
   with?: number;
   /** Whether the task has no second of its kind. */
   alone?: boolean;
-  /** The trials each of the two authors writes; the first one's come first. */
+  /** The trials each author writes; the first one's come first. */
   trials?: Trial[][];
   /** What somebody else works out for an input; null when the words do not decide it. */
   solve?: (stdin: string[], proposed: string[] | undefined) => string | null;
@@ -292,7 +292,7 @@ export class Stage {
         JSON.stringify({ faults, longer: script.accounts, added: script.sources ?? [] }),
       );
     } else if (kind === "trials") {
-      const trials = script.trials![this.counts.authors++ % 2]!;
+      const trials = script.trials![this.counts.authors++ % script.trials!.length]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
     } else if (kind === "solve") {
       const file = path.join(dir, "solved.json");
@@ -342,7 +342,6 @@ export class Stage {
       const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
       const lost = Object.values<any>(sheet.checks).some((row) => !row.pass);
       sheet.causes = lost || missed ? ["The dates were worked out in the head."] : [];
-      for (const name of Object.keys(sheet.kinds ?? {})) sheet.kinds[name] = [KIND];
       if (sheet.improve) {
         Object.assign(sheet.improve, this.improve(q));
         sheet.spare = this.spare(path.join(dir, "work"));
@@ -376,8 +375,6 @@ export class Stage {
         }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
-      for (const row of Object.values<any>(sheet.kinds ?? {}))
-        for (const name of Object.keys(row)) row[name] = [KIND];
       if (sheet.ranking) {
         const worth = (letter: string) =>
           Object.values<any>(sheet.checks).filter((row) => row[letter] === true).length;
@@ -523,9 +520,6 @@ interface Worker {
   waits: string | null;
 }
 
-/** What a reader says of the trials that failed. */
-export const KIND = "Large orders are worked out by the rule for small ones.";
-
 /** The folder a subagent works in: where its written job lies, or where the user's words ask for its files. */
 const folderIn = (text: string) =>
   /((?:[A-Za-z]:)?\/[^\s：]*)\/(?:BRIEF\.md|files\/)/.exec(text)?.[1];
@@ -614,11 +608,9 @@ export class Chat {
   send(prompt: string): string {
     this.event_({ type: "task_begin" });
     this.message({ type: "text", role: "user", text: prompt });
-    const { context } = this.hook("start.mjs", {
-      hook: "user_prompt",
-      scratchpad_dir: this.scratchpad,
-      prompt,
-    });
+    const { context = "" } =
+      this.hook("start.mjs", { hook: "user_prompt", scratchpad_dir: this.scratchpad, prompt }) ??
+      {};
     this.command = /`(\S+\/evolve\/evolve) /.exec(context)?.[1] ?? this.command;
     this.offer = / begin ([\w-]+)`/.exec(context)?.[1] ?? "";
     return `${context}\n${this.onPrompt(prompt)}`;
@@ -634,7 +626,7 @@ export class Chat {
   /** The hook that hears every message. */
   private onPrompt(prompt: string): string {
     const input = { hook: "user_prompt", scratchpad_dir: this.scratchpad, prompt };
-    return this.hook("undo.mjs", input)?.context ?? "";
+    return this.hook("message.mjs", input)?.context ?? "";
   }
 
   /** Sends what a report's button puts in the composer and runs the command the hook names. */
@@ -925,6 +917,18 @@ export class Chat {
     this.settled = this.settled.filter((id) => !ids.includes(id));
     const [told] = ids;
     this.deliver([told!], "stopped");
+  }
+
+  /** The main Agent stops every subagent at work itself, in the turn it is in. */
+  stopAll() {
+    for (const [id, { session }] of this.working) {
+      const record = { type: "event_msg", payload: { type: "abort" } };
+      this.record(this.childFile(session), record);
+      const said = `[aborting subagent ${id}'s current run]\n[subagent aborted: user_abort] [subagent idle with subagent_id ${id}; send a follow-up prompt to continue]`;
+      this.toolCall("input_subagent", { subagent_id: id, abort: true }, said);
+    }
+    this.working.clear();
+    this.settled = [];
   }
 
   /** One subagent ends. The harness keeps its notice back for as long as the stop hook asked. */

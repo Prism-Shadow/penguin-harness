@@ -1,23 +1,22 @@
 // Getting from the first result to a better one: two reviewers score the baseline, an optimiser
 // works on the best result so far, and one judge says after every round whether it helped. A gain
-// counts once two fresh judges, who had no part in choosing it, find it too, on trials nobody was
-// chosen by. A round without a gain is followed by another way of working, until there is a gain
-// or the run's limit is reached.
+// counts once two fresh judges, who had no part in choosing it, find it too. A round without a gain
+// is followed by another way of working, until there is a gain or the run's limit is reached. What
+// can be run gets better in another way (programs.mjs).
 import path from "node:path";
 import { METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
 import { measureOf, textOf } from "./cases.mjs";
 import {
   asGoodAsRefuted,
   confirm,
-  mended,
   moreConfirmations,
   usedUp,
   worthConfirming,
 } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, holdAnswers, roomFor } from "./jobs.mjs";
-import { answerOf, judge, lossesOf, missing, names, sameWork, taskOf } from "./judges.mjs";
-import { checkList, FULL, gained, LITTLE, mean, score, trialsPassed } from "./score.mjs";
+import { answerOf, judge, missing, names, sameWork, taskOf } from "./judges.mjs";
+import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
 import { doneJob, frozenWork, need, pending, resultOf, shuffled, want } from "./steps.mjs";
 
 /** The most rounds on one task before the user is asked whether to go on. */
@@ -31,9 +30,10 @@ const holds = (r, id) => r.verdicts[id] === true && !r.open.includes(id);
 /**
  * Scores the baseline of a case; true once `c.first` is there. Two reviewers work side by side. A
  * third settles what they do not agree on where it is a matter of fact; how far a level is reached
- * is a matter of judgement, and there the mean of the two counts.
+ * is a matter of judgement, and there the mean of the two counts. `also` are the steps of other
+ * first versions of a program.
  */
-export function review(run, c) {
+export function review(run, c, also) {
   if (c.first) return true;
   const { criteria, trials } = measureOf(c);
   const common = { criteria, trials, task_text: textOf(c) };
@@ -41,10 +41,17 @@ export function review(run, c) {
   const brief = { criteria, ...taskOf(run, c) };
   const steps = [1, 2].map((n) => `${c.at}review-${n}`);
   steps.forEach((step, i) =>
-    need(run, step, "review", common, (dir, check, real) => {
-      holdAnswers(real, base);
-      return reviewBrief({ dir, check, ...brief, faults: i === 1 });
-    }),
+    // The first of them also has the other first versions run, which nobody reads.
+    need(
+      run,
+      step,
+      "review",
+      i === 0 ? { ...common, also, of: c.base } : common,
+      (dir, check, real) => {
+        holdAnswers(real, base);
+        return reviewBrief({ dir, check, ...brief, faults: i === 1 });
+      },
+    ),
   );
   if (!steps.every((s) => doneJob(run, s))) return false;
   const [a, b] = steps.map((s) => resultOf(run, s));
@@ -134,6 +141,7 @@ export function improve(run, c, atLimit) {
 export function searchOn(run, c) {
   moreConfirmations(run);
   c.limit = false;
+  c.short = false;
   c.last = false;
   c.late = false;
   c.most += MAX_ROUNDS;
@@ -147,13 +155,12 @@ function wantRound(run, c, round) {
     run,
     round.step,
     "optimize",
-    { first_length, task_text: textOf(c), ...guards(c) },
+    { first_length, task_text: textOf(c) },
     (dir, check, real) => {
       const best = frozenWork(run, round.from);
       copyWork(best, path.join(real, "best"));
-      if (round.from !== c.base) copyWork(frozenWork(run, c.base), path.join(real, "first"));
       copyWork(best, real);
-      writeJson(path.join(real, "faults.json"), faultsOf(c));
+      writeJson(path.join(real, "faults.json"), faultsOf(c, c.best));
       for (const r of helped) {
         const file = path.join(real, "notes", `round-${r.n}.json`);
         writeJson(file, resultOf(run, r.step));
@@ -174,49 +181,10 @@ function wantRound(run, c, round) {
   );
 }
 
-/**
- * What the check command holds the work of a round against: the open trials, and once a result was
- * refused for what it had lost of the kept ones, those too. The count says only what is worse than
- * before, never how the rest of them ends.
- */
-function guards(c) {
-  const { trials } = measureOf(c);
-  if (!trials) return {};
-  const lost = c.confirmations?.some((x) => x.lost > 0);
-  return { guards: [trials, ...(lost ? [measureOf(c, true).trials] : [])] };
-}
-
-/** What was measured and came out wrong: how much, and what kinds of input it was. */
-const measuredFaults = (c, points, kinds) =>
-  c.standard.flatMap((k, i) => {
-    if (!k.trials || points[i] >= k.points) return [];
-    const passed = trialsPassed(k, points[i]);
-    const of = k.trials.length;
-    return [
-      {
-        criterion: k.name,
-        points: `${points[i]} of ${k.points}`,
-        to_win: Math.round((k.points - points[i]) * 10) / 10,
-        failed: `${of - passed} of ${of} tests`,
-        kinds_of_input: [...new Set(kinds.flatMap((x) => (x.criterion === i ? x.kinds : [])))],
-      },
-    ];
-  });
-
-/** What the best result so far lost points for: what was measured first, then the most costly. */
-function faultsOf(c) {
-  const lost_since_first = c.confirmations?.findLast((x) => x.step === c.best.step)?.lost;
-  const { score: got, missing: lost, improve, spare = [], unsupported = [], causes } = c.best;
-  const measured = measuredFaults(c, got.points, c.best.kinds ?? []).sort(
-    (a, b) => b.to_win - a.to_win,
-  );
+/** What a result lost points for, the most costly first. Of a program only what running it does not show. */
+export function faultsOf(c, best) {
+  const { score: got, missing: lost, improve, spare = [], unsupported = [], causes } = best;
   return {
-    ...(lost_since_first > 0
-      ? {
-          lost: `This result fails ${lost_since_first} of the tests that were kept back and that the first result (first/) passes. That is why it was not taken.`,
-        }
-      : {}),
-    ...(measured.length > 0 ? { measured } : {}),
     criteria: c.standard
       .map((k, i) => ({
         criterion: k.name,
@@ -237,7 +205,7 @@ function faultsOf(c) {
       }))
       .filter((row, i) => row.to_win > 0 && !c.standard[i].trials)
       .sort((a, b) => b.to_win - a.to_win),
-    ...(c.best.steps === false
+    ...(best.steps === false
       ? { steps: "The reader cannot follow line by line how the main figure comes about." }
       : {}),
     causes,
@@ -263,15 +231,10 @@ function scoreRound(run, c, round) {
   const sheets = judge(run, c, `${c.at}score-${round.n}`, steps, { count: 1, causes: true });
   if (!sheets) return false;
   const [{ scores, of, unsure }] = sheets;
-  // The check has sent back what it knew of; files changed after it are caught here.
-  const lost = lossesOf(run, c, sheets, round.step, [c.base, c.best.step]);
   const better =
-    lost === 0 &&
-    (gained(c.standard, scores[c.best.step], scores[round.step]).better ||
-      asGoodAsRefuted(c, scores, round.step) ||
-      mended(c, scores, round.step));
+    gained(c.standard, scores[c.best.step], scores[round.step]).better ||
+    asGoodAsRefuted(c, scores, round.step);
   Object.assign(round, {
-    ...(lost > 0 ? { lost_trials: lost } : {}),
     scored: true,
     helped: better,
     from_total: scores[c.best.step].total,

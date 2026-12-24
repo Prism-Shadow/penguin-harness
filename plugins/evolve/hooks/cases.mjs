@@ -6,11 +6,22 @@
 import path from "node:path";
 import { agreeBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
 import { readJson, visiblePath, writeJson } from "./files.mjs";
-import { holdStandard, solveSpec, trialsFile } from "./jobs.mjs";
+import { holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
 import { withTop } from "./score.mjs";
 import { hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
-import { agrees, LEAST_AGREED, numbered, settled, split, withTrials } from "./trials.mjs";
+import { SEALED } from "./tally.mjs";
+import {
+  agrees,
+  AUTHORS,
+  divide,
+  LEAST_AGREED,
+  numbered,
+  settled,
+  trialsFile,
+  valued,
+  withTrials,
+} from "./trials.mjs";
 
 /** The user's task as the first case of a run. */
 export const ownCase = (run) => ({
@@ -97,17 +108,9 @@ function freeze(run, name, value) {
   (run.frozen ??= {})[name] = hashOf(file);
 }
 
-/** The trials of a case, to keep for a later run; and those of an earlier run, frozen for this one. */
-export const frozenSets = (run, c) =>
-  Object.fromEntries(
-    ["trials", "held"].flatMap((name) => {
-      const set = readJson(trialsFile(runDir(run), `${c.at}${name}`));
-      return set ? [[name, set]] : [];
-    }),
-  );
-export function thawSets(run, at, sets) {
-  for (const [name, set] of Object.entries(sets ?? {})) freeze(run, `${at}${name}`, set);
-}
+/** The trials a lesson was tried on, to keep for a later run; and those of an earlier one, frozen for this. */
+export const frozenTrials = (run, c) => readJson(trialsFile(runDir(run), `${c.at}trials`));
+export const thawTrials = (run, at, set) => set && freeze(run, `${at}trials`, set);
 
 /** Whether everything that was frozen is as it was. */
 export const untouched = (run) =>
@@ -179,60 +182,115 @@ function wantSolve(run, step, c, work) {
 }
 
 /**
- * The trials of a case; true once `tested`, its standard with them, is there. Two authors write
- * them, two others work them out again, a third settles what is in dispute. Half of the set is
- * what the rounds are chosen by; the other half is kept back to confirm the gain.
+ * What some authors have written, or null while that goes on. Each writes alone, another works
+ * every trial out again, and somebody else settles what is in dispute.
+ */
+function batch(run, c, nth, authors, asked) {
+  const { criteria } = c;
+  const step = (name) => `${c.at}${name}`;
+  for (const n of authors) {
+    want(run, step(`trials-${n}`), "trials", { criteria, asked }, (dir, check) =>
+      trialsBrief({ dir, check, criteria, author: n, asked, ...briefOf(run, c) }),
+    );
+  }
+  // Each author's trials go on as soon as they are there.
+  const written = authors.map((n) => resultOf(run, step(`trials-${n}`))?.trials ?? []);
+  written.forEach((trials, i) => {
+    if (trials.length > 0) wantSolve(run, step(`solve-${authors[i]}`), c, { trials });
+  });
+  if (authors.some((n) => ["trials", "solve"].some((name) => pending(run, step(`${name}-${n}`)))))
+    return null;
+  const pairs = written.flatMap((trials, i) => {
+    const solved = resultOf(run, step(`solve-${authors[i]}`))?.solved;
+    return solved ? trials.map((trial, k) => ({ trial, solved: solved[k] })) : [];
+  });
+  const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
+  if (disputes.length > 0) wantSolve(run, step(`dispute-${nth}`), c, { disputes });
+  if (pending(run, step(`dispute-${nth}`))) return null;
+  const verdicts = resultOf(run, step(`dispute-${nth}`))?.solved;
+  c.batches = nth;
+  return {
+    written: written.flat().length,
+    trials: [
+      ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
+      ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
+    ],
+  };
+}
+/** The numbers of the authors of a batch; four of them share one, however many there are. */
+const authorsOf = (nth, count) => Array.from({ length: count }, (_, i) => (nth - 1) * 4 + i + 1);
+/** Which batch the steps of an author belong to. */
+export const batchOf = (author) => Math.ceil(author / 4);
+
+/**
+ * The trials of a case; true once `tested`, its standard with them, is there. On the user's own
+ * task a part of the set is open to whoever improves the result, and the rest stays sealed.
  */
 function tested(run, c) {
   const { criteria } = c;
   const done = (value) => Boolean((c.tested = value));
   if (!criteria.some((k) => k.run)) return done(criteria);
-  const step = (name) => `${c.at}${name}`;
-  for (const author of [1, 2]) {
-    want(run, step(`trials-${author}`), "trials", { criteria }, (dir, check) =>
-      trialsBrief({ dir, check, criteria, author, ...briefOf(run, c) }),
-    );
-  }
-  // Each author's trials go on as soon as they are there.
-  const written = [1, 2].map((n) => resultOf(run, step(`trials-${n}`))?.trials ?? []);
-  written.forEach((trials, i) => {
-    if (trials.length > 0) wantSolve(run, step(`solve-${i + 1}`), c, { trials });
-  });
-  if (["trials-1", "trials-2", "solve-1", "solve-2"].some((s) => pending(run, step(s))))
-    return false;
-  const pairs = written.flatMap((trials, i) => {
-    const solved = resultOf(run, step(`solve-${i + 1}`))?.solved;
-    return solved ? trials.map((trial, k) => ({ trial, solved: solved[k] })) : [];
-  });
-  const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
-  if (disputes.length > 0) wantSolve(run, step("solve-3"), c, { disputes });
-  if (pending(run, step("solve-3"))) return false;
-  const verdicts = resultOf(run, step("solve-3"))?.solved;
-  const trials = numbered([
-    ...pairs.filter((p) => agrees(p.trial, p.solved)).map((p) => p.trial),
-    ...disputes.map((d, i) => verdicts && settled(d, verdicts[i])).filter(Boolean),
-  ]);
+  const own = c === run.cases[0];
+  const { count, asked } = AUTHORS[own ? "own" : "other"];
+  const made = batch(run, c, 1, authorsOf(1, count), asked);
+  if (!made) return false;
+  const trials = numbered(made.trials);
   const enough = trials.length >= LEAST_AGREED;
-  c.trials = { written: written.flat().length, kept: enough ? trials.length : 0 };
+  c.trials = { written: made.written, kept: enough ? trials.length : 0 };
   if (!enough) return done(criteria);
-  const [open, held] = split(trials);
+  const [open, held] = own ? divide(trials, SEALED.asked) : [trials, []];
   freeze(run, `${c.at}trials`, { trials: open });
-  freeze(run, `${c.at}held`, { trials: held });
-  c.held = held.map(({ id, criterion }) => ({ id, criterion }));
+  c.opened = ["trials"];
+  seal(run, c, "held", held);
   return done(withTrials(criteria, open));
 }
 
+/** Keeps a set back until a gain is to be confirmed. */
+function seal(run, c, set, trials) {
+  freeze(run, `${c.at}${set}`, { trials });
+  c.held = { set, trials: trials.map(({ id, criterion }) => ({ id, criterion })) };
+}
+
+/**
+ * Whether there are enough sealed trials to confirm a gain on; null while more are written, which
+ * happens beside the work on the result. A set that was used is open from then on.
+ */
+export function sealed(run, c) {
+  if (c.held.trials.length >= SEALED.least) return true;
+  const nth = c.batches + 1;
+  const { count, asked } = AUTHORS.own;
+  const made = batch(run, c, nth, authorsOf(nth, count), asked);
+  if (!made) return null;
+  const rest = trialsNamed(run, `${c.at}${c.held.set}`).filter((t) =>
+    c.held.trials.some(({ id }) => id === t.id),
+  );
+  const all = [...openTrials(run, c), ...rest];
+  seal(run, c, `held-${nth}`, [...rest, ...numbered(valued(made.trials), all)]);
+  return c.held.trials.length >= SEALED.least;
+}
+
+/** What was sealed has been used to look into a gain, so whoever goes on may read it. */
+export function unseal(c) {
+  c.opened.push(c.held.set);
+  c.held = { set: c.held.set, trials: [] };
+}
+
+/** The sets whoever improves a result may read, by name, and the trials in them. */
+export const openSets = (c) => c.opened.map((set) => `${c.at}${set}`);
+export const openTrials = (run, c) => openSets(c).flatMap((name) => trialsNamed(run, name));
+
+/** Whether a case is measured: whoever scores it runs the result. */
+export const isMeasured = (c) => c.standard.some((k) => k.trials);
+
 /**
  * What a set of judges scores by: `{ criteria, trials }`. The ones that confirm a gain get the
- * trials that nobody has chosen a round by. A task done again (`sets_at`) has the trials it had.
+ * sealed trials. A task done again (`sets_at`) has the trials it had.
  */
 export function measureOf(c, confirming = false) {
-  const measured = c.standard.some((k) => k.trials);
-  if (!measured) return { criteria: c.standard };
-  const at = c.sets_at ?? c.at;
-  if (!confirming) return { criteria: c.standard, trials: `${at}trials` };
+  if (!isMeasured(c)) return { criteria: c.standard };
+  if (!confirming) return { criteria: c.standard, trials: `${c.sets_at ?? c.at}trials` };
   const plain = c.standard.map(({ trials, ...k }) => k);
-  return { criteria: withTrials(plain, c.held), trials: `${at}held` };
+  return { criteria: withTrials(plain, c.held.trials), trials: `${c.at}${c.held.set}` };
 }
 
 export const textOf = (c) => `${c.task.request}\n${c.task.context ?? ""}`;

@@ -27,10 +27,11 @@ import {
   writeRecord,
 } from "./agent-state.mjs";
 import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
-import { caseOf, frozenSets, ownCase, untouched } from "./cases.mjs";
+import { caseOf, frozenTrials, isMeasured, ownCase, untouched } from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
+import { improveProgram, makeOthers, others } from "./programs.mjs";
 import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
@@ -300,10 +301,12 @@ function step(run) {
   const own = run.cases[0];
   own.base = "base";
   wantWork(run, own.base, own.task);
+  const runs = own.criteria.some((k) => k.run);
+  if (runs) makeOthers(run, own);
   // Both are needed whatever comes of the first result, so nobody waits for the other.
   const settled = caseOf(run, 0);
   const second = caseOf(run, 1);
-  if (second?.standard) withoutLesson(run, second);
+  if (second?.standard && !runs) withoutLesson(run, second);
   if (!doneJob(run, own.base)) return;
   // A copy for the user to open; the frozen one has to stay as it is.
   const files = path.join(frozenWork(run, own.base), "files");
@@ -317,7 +320,7 @@ function step(run) {
     if (!c) return;
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
-    const over = improve(run, c, (r) => !roundFits(r));
+    const over = (isMeasured(c) ? improveProgram : improve)(run, c, (r) => !roundFits(r));
     if ((c.refuted?.length ?? 0) > (c.thrown ?? 0)) throwAway(run, c);
     if (c.asking) ahead(run, c);
     if (!over) return;
@@ -337,15 +340,28 @@ function climb(run) {
     const c = caseOf(run, k);
     if (!c || c.none) return c;
     c.base ??= withoutLesson(run, c)[0];
-    if (!doneJob(run, c.base) || !review(run, c)) return null;
+    if (!doneJob(run, c.base) || !reviewed(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
       const next = caseOf(run, k + 1);
-      if (next?.standard) withoutLesson(run, next);
+      if (next?.standard && !isMeasured(c)) withoutLesson(run, next);
       return c;
     }
   }
   return { none: true };
+}
+
+/** Has a first result scored, once the other first versions of a program are there to be run beside it. */
+function reviewed(run, c) {
+  if (!isMeasured(c)) return review(run, c);
+  return (
+    makeOthers(run, c) &&
+    review(
+      run,
+      c,
+      others(c).filter((step) => doneJob(run, step)),
+    )
+  );
 }
 
 /** Has the lesson written; null until it is there. */
@@ -368,11 +384,14 @@ function tryLesson(run, lesson, c) {
   return other;
 }
 
-/** Both while the gain is still being confirmed, so that nobody waits for them afterwards. */
+/**
+ * Both while the gain is still being confirmed, so that nobody waits for them afterwards. Four
+ * programs are a high price for a gain that may be refused, so those tries wait.
+ */
 function ahead(run, c) {
   try {
     const lesson = learn(run, c);
-    if (lesson) tryLesson(run, lesson, c);
+    if (lesson && !isMeasured(c)) tryLesson(run, lesson, c);
   } catch (err) {
     // Without a gain it is not missed; with one, `upgrade` meets the same error again.
     if (!(err instanceof RunError)) throw err;
@@ -427,8 +446,7 @@ function upgrade(run, c) {
               task: other.task,
               standard: other.standard,
               ...(other.key ? { key: other.key } : {}),
-              ...(other.held ? { held: other.held } : {}),
-              sets: frozenSets(run, other),
+              ...(isMeasured(other) ? { trials: frozenTrials(run, other) } : {}),
             },
       },
     }),
@@ -490,10 +508,11 @@ function finish(run, outcome, write) {
     ...(run.cut ? { cut: run.cut } : {}),
     evolution: evolutionOf(run),
     confirmations: run.cases.flatMap((c, i) =>
-      (c.confirmations ?? []).map(({ step, passed, judges }) => ({
+      (c.confirmations ?? []).map(({ step, passed, tally, judges }) => ({
         task: i,
         step,
         passed,
+        ...(tally ? { trials: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
           from: scores[c.base].total,
           to: scores[step].total,
@@ -510,10 +529,12 @@ function finish(run, outcome, write) {
 
 /**
  * The result the user gets for his task: the one with the confirmed gain. Without one it is what
- * the judges who looked into the gain gave the most points on average, else the first result.
+ * the judges who looked into the gain gave the most points on average, else the first result. A
+ * program that was not shown to be better does not take the first one's place.
  */
 function bestOf(c) {
   if (c.gain) return c.gain.step;
+  if (c.standard && isMeasured(c)) return c.base;
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(
     (best, step) =>

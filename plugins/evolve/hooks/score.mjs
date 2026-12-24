@@ -11,6 +11,8 @@ export const LITTLE = 5;
 /** How many criteria with levels a standard has. Fewer would hang too many points on one reading. */
 export const WITH_LEVELS = 3;
 export const FULL = 100;
+/** What must be right is worth this much where it shows in running the result. */
+const MEASURED = 70;
 /** A name is a row of the report's chart, not the rule itself. */
 const LONGEST_NAME = 48;
 
@@ -38,8 +40,9 @@ export function figures(text) {
  * cannot be checked against a fact, `run` one that shows when the result is run, and is worth the
  * share of trials passed (trials.mjs), `given` one the user asked for. Levels build on one another
  * and are worth the share reached.
- * The points an author gives are only their weights: what must be right is worth half of all, and
- * the criteria with levels share the other half evenly. Only the user's own rules keep theirs.
+ * The points an author gives are only their weights: what must be right is worth half of all, or
+ * more where it is measured, and the criteria with levels share the rest evenly. Only the user's
+ * own rules keep theirs.
  */
 export function readCriteria(value, given) {
   const errors = [];
@@ -102,13 +105,14 @@ export function readCriteria(value, given) {
       `a standard needs ${WITH_LEVELS} criteria with \`levels\`, and 1 to ${MAX_CRITERIA - WITH_LEVELS} with \`checks\` beside them; found ${levels.length} and ${criteria.length - levels.length}`,
     );
   if (errors.length === 0 && !own) {
+    const must = criteria.some((c) => c.run) ? MEASURED : FULL / 2;
     share(
       levels.map((c) => Object.assign(c, { points: 1 })),
-      FULL / 2,
+      FULL - must,
     );
     share(
       criteria.filter((c) => !c.levels),
-      FULL / 2,
+      must,
     );
   }
   const names = new Set(criteria.map((c) => c.name));
@@ -192,13 +196,6 @@ export function score(criteria, verdicts, open = []) {
 }
 
 /** How many of a criterion's trials its points stand for. */
-/** How much of what is measured is still lost, from 0 to 1. */
-export function measuredLoss(criteria, { points }) {
-  const of = criteria.reduce((n, k) => n + (k.trials ? k.points : 0), 0);
-  const got = criteria.reduce((n, k, i) => n + (k.trials ? points[i] : 0), 0);
-  return of > 0 ? (of - got) / of : 0;
-}
-
 export const trialsPassed = (c, points) => Math.round((points / c.points) * c.trials.length);
 
 /** The mean of the scores several judges gave the same work. */

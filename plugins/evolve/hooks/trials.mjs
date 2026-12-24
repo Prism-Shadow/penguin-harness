@@ -1,6 +1,6 @@
 // Trials: what a result that can be run is measured by. Each is an input and what must come out.
-// They are written from the task alone, before anybody has seen a result, by two authors who do
-// not see each other; somebody else works out every expected value again, and only what both
+// They are written from the task alone, before anybody has seen a result, by several authors who
+// do not see each other; somebody else works out every expected value again, and only what both
 // arrive at counts. The set is then frozen, run on every version by the check command of a
 // reviewer or a judge, and counted here. No model decides whether a value came out right.
 import { spawn } from "node:child_process";
@@ -8,10 +8,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomId } from "./files.mjs";
 
-/** How many trials one author writes. */
-export const PER_AUTHOR = { least: 12, asked: 16, most: 24 };
-/** The fewest agreed trials that say anything, half of them each; below that the judges judge as they do elsewhere. */
+/**
+ * Who writes the trials of a task. What a gain is confirmed on has to be wide, and one author's
+ * trials resemble each other, so the user's own task has four; the task a lesson is tried on two.
+ */
+export const AUTHORS = { own: { count: 4, asked: 28 }, other: { count: 2, asked: 16 } };
+/** An author may hand in a quarter less or half as many again. */
+export const least = (asked) => Math.ceil(asked * 0.75);
+const most = (asked) => Math.round(asked * 1.5);
+/** The fewest agreed trials that say anything; below that the judges judge as they do elsewhere. */
 export const LEAST_AGREED = 12;
+/** How many are open to whoever improves the result; the others stay sealed. */
+const LEAST_OPEN = 20;
+/** Only one trial in so many may have a statement, which somebody has to judge, in place of a value. */
+const ONE_STATEMENT_IN = 8;
 const TIMEOUT_MS = 10_000;
 const AT_ONCE = 4;
 const LONGEST_OUTPUT = 20_000;
@@ -59,15 +69,13 @@ const inputOf = (t) => ({
   ...(t.last_line_only ? { last_line_only: true } : {}),
 });
 
-/** Reads an author's `trials`; `criteria` are the ones the trials may belong to. */
-export function readTrials(list, criteria) {
+/** Reads the `asked` trials of an author; `criteria` are the ones the trials may belong to. */
+export function readTrials(list, criteria, asked) {
   const errors = [];
   const runnable = criteria.flatMap((c, i) => (c.run ? [i + 1] : []));
   if (!Array.isArray(list)) return { errors: ["`trials` must be a list"] };
-  if (list.length < PER_AUTHOR.least || list.length > PER_AUTHOR.most) {
-    errors.push(
-      `\`trials\` needs ${PER_AUTHOR.least} to ${PER_AUTHOR.most} entries, found ${list.length}`,
-    );
+  if (list.length < least(asked) || list.length > most(asked)) {
+    errors.push(`\`trials\` needs ${least(asked)} to ${most(asked)} entries, found ${list.length}`);
   }
   const trials = list.map((entry, i) => {
     const e = entry ?? {};
@@ -108,8 +116,10 @@ export function readTrials(list, criteria) {
   });
   const missing = runnable.filter((n) => !trials.some((t) => t.criterion === n - 1));
   if (missing.length > 0) errors.push(`no trial belongs to criterion ${missing.join(", ")}`);
-  if (trials.filter((t) => t.statement).length > list.length / 3)
-    errors.push("at most a third of the trials may have a `statement`; give the others values");
+  if (trials.filter((t) => t.statement).length > list.length / ONE_STATEMENT_IN)
+    errors.push(
+      `at most one trial in ${ONE_STATEMENT_IN} may have a \`statement\`; give the others values`,
+    );
   return errors.length > 0 ? { errors } : { trials };
 }
 
@@ -186,22 +196,34 @@ export function settled({ trial, solved }, verdict) {
   return agrees(other, verdict) ? other : null;
 }
 
-/** The trials of a set under their ids, each input once. */
-export function numbered(trials) {
-  const seen = new Set();
+/** Trials under ids of their own, each input once, `before` being the ones there are already. */
+export function numbered(trials, before = []) {
+  const key = (t) => JSON.stringify([t.command, t.stdin]);
+  const seen = new Set(before.map(key));
   return trials
-    .filter((t) => {
-      const key = JSON.stringify([t.command, t.stdin]);
-      return !seen.has(key) && seen.add(key);
-    })
-    .map((t, i) => ({ id: `t${i + 1}`, ...t }));
+    .filter((t) => !seen.has(key(t)) && seen.add(key(t)))
+    .map((t, i) => ({ id: `t${before.length + i + 1}`, ...t }));
 }
 
-/** Two halves of a set that ask for the same: the trials of every criterion go to them in turn. */
-export function split(trials) {
-  const halves = [[], []];
-  [...trials].sort((a, b) => a.criterion - b.criterion).forEach((t, i) => halves[i % 2].push(t));
-  return halves;
+/** The frozen trials of a set, kept with the run and out of every job's folder. */
+export const trialsFile = (runDir, name) => path.join(runDir, "trials", `${name}.json`);
+
+/** The trials with a fixed value: a script alone says how they end. */
+export const valued = (trials) => trials.filter((t) => t.expect);
+
+/**
+ * A set as the ones that are open and the ones that stay sealed, every criterion and author in
+ * both. Sealed are as many as a gain is confirmed on, and only ones with a value.
+ */
+export function divide(trials, sealed) {
+  const list = valued(trials).sort((a, b) => a.criterion - b.criterion);
+  const open = Math.min(list.length, Math.max(LEAST_OPEN, list.length - sealed));
+  const isOpen = (i) =>
+    Math.floor(((i + 1) * open) / list.length) > Math.floor((i * open) / list.length);
+  return [
+    [...list.filter((_, i) => isOpen(i)), ...trials.filter((t) => !t.expect)],
+    list.filter((_, i) => !isOpen(i)),
+  ];
 }
 
 /** The criteria with the ids of their trials; one that ends up with none is judged by its checks. */

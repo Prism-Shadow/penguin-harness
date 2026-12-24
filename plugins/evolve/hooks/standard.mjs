@@ -34,7 +34,7 @@ Second half, what an expert hands over and a quick result leaves out: exactly ${
   - Proof: he, or somebody he has to convince, can check it: sources named to the exact place, figures that can be worked out again step by step, tests that come with it and were run; for what changes by the hour, such as prices or seats, when it was looked up.
   - What comes next: what to do, in which order, by when, and what can go wrong or is still open.
   - Ready to use: the answer comes first, the form fits its purpose, and nothing could be cut without a loss.
-  - For a program: what its user meets when something is off, and whether the message tells him what to do; whether somebody else can check it, use it and change it later.
+  - For a program these three: what its user meets when the input is wrong or incomplete, and whether the message tells him what to do; whether somebody else can check it; whether he can change it later. Nothing that would make ordinary input harder.
   - For a text or a design: it fits this reader and this occasion and no other.
 - Every level names something a reader can point at in the result, so that two people decide alike: "answers the objection the other side will raise, with the source", not "is thorough".
 - Never ask for anything the user would not miss, and never for length: a short result can reach the last level.

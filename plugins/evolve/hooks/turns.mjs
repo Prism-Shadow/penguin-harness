@@ -19,8 +19,10 @@ import { figures } from "./score.mjs";
 const TITLES = {
   en: {
     base: () => "Do the task",
+    more: () => "Do the task once more, on its own",
     trials: () => "Write tests for the result",
     solve: () => "Work the tests out again",
+    dispute: () => "Settle disputed tests",
     key: () => "Work out what a right answer says",
     agree: () => "Settle what a right answer says",
     case: () => "Write another task of this kind",
@@ -36,8 +38,10 @@ const TITLES = {
   },
   zh: {
     base: () => "完成任务",
+    more: () => "独立再完成一遍任务",
     trials: () => "为结果编写测试",
     solve: () => "重新核算测试答案",
+    dispute: () => "裁定有分歧的测试",
     key: () => "独立算出正确结论",
     agree: () => "裁定正确结论",
     case: () => "另出一道同类题",
@@ -93,6 +97,8 @@ const ASKED = {
 /** What somebody is there for: the job he has, or the first one he waits for. */
 const KINDS = {
   base: "work",
+  more: "work",
+  dispute: "solve",
   without: "work",
   with: "work",
   settle: "review",

@@ -3,7 +3,6 @@
 // when the check has passed, as a frozen copy.
 import fs from "node:fs";
 import path from "node:path";
-import { countLosses, keepLosses, knownLosses } from "./losses.mjs";
 import {
   hashTree,
   lengthOf,
@@ -16,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
+import { FAILING, openRun, tryOpen } from "./open.mjs";
 import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
@@ -28,6 +28,8 @@ import {
   runTrials,
   solveSheet,
   tells,
+  trialsFile,
+  valued,
 } from "./trials.mjs";
 
 const PASSED = "passed.json";
@@ -43,6 +45,7 @@ const OWN_FILES = new Set([
   OPENED,
   ASKED,
   READBACK,
+  FAILING,
   "job.json",
   "check",
   "check.cmd",
@@ -68,19 +71,10 @@ const inRun = (dir, ...rest) =>
   path.join(dir, "..", "..", readJson(path.join(dir, "job.json")).run, ...rest);
 const heldDir = (dir) => inRun(dir, "held", readJson(path.join(dir, "job.json")).id);
 
-/** The frozen trials of a set, kept with the run and out of every job's folder. */
-export const trialsFile = (runDir, name) => path.join(runDir, "trials", `${name}.json`);
 const trialsOf = (dir, job) =>
   job.trials ? readJson(trialsFile(inRun(dir), job.trials)).trials : [];
 /** What came out when the check command ran the trials: `{ [label]: { [trial]: result } }`. */
 const measuredFile = (dir, job) => inRun(dir, "measured", `${job.id}.json`);
-
-/** The trials that a result somebody works on is held against, and the count of those it has lost. */
-const guardsOf = (dir, job) =>
-  (job.guards ?? []).flatMap((name) => readJson(trialsFile(inRun(dir), name)).trials);
-const lossesFile = (dir, job) => inRun(dir, "losses", `${job.id}.json`);
-const MANY = (n) =>
-  `${n === 1 ? "one test that an earlier result passes fails" : `${n} tests that an earlier result passes fail`} with yours. Which, is not said. Something that worked no longer does, most likely on plain input. Run the earlier files (best/, and first/ where it is there) and yours on the same ordinary input in many wordings, look at every place where they differ, and mend what got worse. Do not hand in the old files for it`;
 
 /** The checks a job has to hold against facts: all there are, or the disputed ones. */
 const checksOf = (job) =>
@@ -390,6 +384,7 @@ async function openAnswers(dir, job) {
     measured[label] = await runTrials(files, trials, path.join(dir, `.trials-${label}`));
   }
   writeJson(measuredFile(dir, job), measured);
+  if (job.also) await tryOthers(dir, job, trials, measured.pass);
   const input = ({ command, stdin }) => ({ command, ...(stdin.length > 0 ? { stdin } : {}) });
   for (const t of readTrialsOf(dir, job)) {
     const output = Object.fromEntries(labels.map((label) => [label, measured[label][t.id].output]));
@@ -423,7 +418,6 @@ async function openAnswers(dir, job) {
       })),
     );
   }
-  const kinds = reasons ? kindsAsked(dir, job, measured) : {};
   const tests =
     !job.trials && isProgram(dir)
       ? readJson(path.join(dir, "tests.json")).tests.map((t) => ({ ...t, ...undecided }))
@@ -434,7 +428,6 @@ async function openAnswers(dir, job) {
     checks,
     ...(job.kind === "review" ? { causes: [] } : {}),
     ...(job.causes ? { causes: Object.fromEntries(labels.map((label) => [label, null])) } : {}),
-    ...(Object.keys(kinds).length > 0 ? { kinds: job.labels ? kinds : kinds.pass } : {}),
     ...(job.ranking ? { ranking: [] } : {}),
     ...(improves(job)
       ? {
@@ -465,38 +458,18 @@ async function openAnswers(dir, job) {
   ];
 }
 
-/** The names of the measured criteria each answer lost trials in, to be filled with what went wrong. */
-function kindsAsked(dir, job, measured) {
-  const trials = trialsOf(dir, job);
-  const rows = Object.entries(measured).map(([label, results]) => {
-    const failed = trials.filter((t) => results[t.id].pass === false);
-    const names = [...new Set(failed.map((t) => job.criteria[t.criterion].name))];
-    return [label, Object.fromEntries(names.map((name) => [name, []]))];
-  });
-  return Object.fromEntries(rows.filter(([, row]) => Object.keys(row).length > 0));
-}
-
-/** Reads them: `{ [label]: [{ criterion, kinds }] }`. */
-function readKinds(dir, job, value) {
-  if (job.kind !== "review" && !job.causes) return { errors: [] };
-  const errors = [];
-  const kinds = {};
-  const asked = kindsAsked(dir, job, readJson(measuredFile(dir, job)) ?? {});
-  for (const [label, row] of job.only ? [] : Object.entries(asked)) {
-    kinds[label] = Object.keys(row).map((name) => {
-      const at = `kinds.${job.labels ? `${label}.` : ""}${name}`;
-      const list = (job.labels ? value?.[label] : value)?.[name];
-      const texts = Array.isArray(list) ? list.filter(isText).map((c) => c.trim()) : [];
-      if (texts.length === 0) errors.push(`${at} is empty although trials of it failed`);
-      errors.push(...given(dir, job, at, texts));
-      return {
-        criterion: job.criteria.findIndex((c) => c.name === name),
-        kinds: texts.slice(0, 6),
-      };
-    });
+/** What the first one to run the trials finds of the results nobody reads: which pass which. */
+const othersFile = (runDir, base) => path.join(runDir, "others", `${base}.json`);
+async function tryOthers(dir, job, trials, own) {
+  const passed = (results) => valued(trials).flatMap((t) => (results[t.id].pass ? [t.id] : []));
+  const others = { [job.of]: passed(own) };
+  for (const step of job.also) {
+    const files = path.join(inRun(dir), "frozen", step, "files");
+    others[step] = passed(await runTrials(files, trials, path.join(dir, `.trials-${step}`)));
   }
-  return { errors, kinds: job.labels ? kinds : kinds.pass };
+  writeJson(othersFile(inRun(dir), job.of), others);
 }
+export const readOthers = (runDir, base) => readJson(othersFile(runDir, base)) ?? { [base]: [] };
 
 /** The verdicts of a filled-in sheet, the script's own on the trials that have a value included. */
 function readSheet(dir, job, { checks: sheet, tests }) {
@@ -598,12 +571,18 @@ const readers = {
       errors.push(
         `answer.md names days (month-day) that stand neither in the task nor in the result you started from: ${stray.join(", ")}. Give each such statement a row in \`added\` that says where the day comes from, or take the day out`,
       );
-    // Null when the files were changed after the last check; then the judge of the round sees it.
-    const lost = job.guards ? knownLosses(lossesFile(dir, job), path.join(dir, "files")) : 0;
-    if (lost > 0) errors.push(MANY(lost));
+    const open = job.open && openRun(dir, inRun(dir), job);
+    if (open) errors.push(...open.errors);
     if (errors.length > 0) return { errors };
     const pages = pagesIn(added);
-    return { result: { faults: rows.slice(0, 6), added, ...(pages.length > 0 ? { pages } : {}) } };
+    return {
+      result: {
+        faults: rows.slice(0, 6),
+        added,
+        ...(open ? { open: open.counts } : {}),
+        ...(pages.length > 0 ? { pages } : {}),
+      },
+    };
   },
   case(dir, job) {
     const value = readJson(path.join(dir, "case.json"));
@@ -624,7 +603,7 @@ const readers = {
     const value = readJson(path.join(dir, "trials.json"));
     if (!value) return { errors: ["trials.json is missing or is not valid JSON"] };
     if (isText(value.none)) return { result: { none: value.none.trim() } };
-    const { trials, errors } = readTrials(value.trials, job.criteria);
+    const { trials, errors } = readTrials(value.trials, job.criteria, job.asked);
     return errors ? { errors } : { result: { trials } };
   },
   solve(dir, job) {
@@ -666,8 +645,7 @@ const readers = {
     if (errors.length === 0 && lost && causes.length === 0) {
       errors.push("`causes` is empty although a check or a trial failed; say why it failed");
     }
-    const { errors: unnamed, kinds } = readKinds(dir, job, value.kinds);
-    errors.push(...given(dir, job, "`causes`", causes), ...unnamed);
+    errors.push(...given(dir, job, "`causes`", causes));
     if (errors.length > 0) return { errors };
     const column = (name) =>
       Object.fromEntries(Object.entries(value.checks).map(([id, row]) => [id, row[name]]));
@@ -677,7 +655,6 @@ const readers = {
         asked: column("check"),
         why: column("why"),
         causes: lost ? causes.slice(0, 4) : [],
-        ...(kinds ? { kinds } : {}),
         ...(improve ? { improve, spare, unsupported } : {}),
         ...(steps === undefined ? {} : { steps }),
       },
@@ -703,8 +680,6 @@ const readers = {
     const labels = job.labels;
     const texts = (list) => (Array.isArray(list) ? list.filter(isText).map((c) => c.trim()) : []);
     const causes = Object.fromEntries(labels.map((l) => [l, texts(value.causes?.[l]).slice(0, 4)]));
-    const { errors: unnamed, kinds } = readKinds(dir, job, value.kinds);
-    errors.push(...unnamed);
     if (job.causes) {
       for (const label of labels) {
         errors.push(...given(dir, job, `causes.${label}`, causes[label]));
@@ -735,7 +710,7 @@ const readers = {
         why,
         ...(improve ? { improve, spare, unsupported } : {}),
         ...(steps === undefined ? {} : { steps }),
-        ...(job.causes ? { causes, kinds } : {}),
+        ...(job.causes ? { causes } : {}),
         ...(job.ranking ? { ranking } : {}),
       },
     };
@@ -799,23 +774,8 @@ export async function checkJob(dir) {
     // Where everything is measured and nothing is left to read, the work is done.
     return pass(dir) && next;
   }
-  if (job.guards) await countLost(dir, job);
+  if (job.open) await tryOpen(dir, inRun(dir), job);
   return pass(dir);
-}
-
-/** Holds a result against the trials the earlier ones pass, once for every state of its files. */
-async function countLost(dir, job) {
-  const [file, files] = [lossesFile(dir, job), path.join(dir, "files")];
-  if (knownLosses(file, files) !== null) return;
-  const earlier = ["best", "first"].map((name) => path.join(dir, name, "files"));
-  const scratch = path.join(dir, ".trials-lost");
-  const count = await countLosses(
-    files,
-    earlier.filter((f) => fs.existsSync(f)),
-    guardsOf(dir, job),
-    scratch,
-  );
-  keepLosses(file, files, count);
 }
 
 /**

@@ -1,14 +1,13 @@
 // When a gain counts. The judge of a round has picked its winner himself, so two fresh ones look at
-// it again, on trials nobody was chosen by. Whoever asks often enough hears yes by chance: a run
+// it again. Whoever asks often enough hears yes by chance: a run
 // may ask only a few times, never twice about the same result, and keeps every answer it got.
 import { measureOf } from "./cases.mjs";
-import { judge, lossesOf, names } from "./judges.mjs";
-import { FULL, gained, LITTLE, mean, measuredLoss, trialsPassed } from "./score.mjs";
+import { judge, names } from "./judges.mjs";
+import { FULL, gained, LITTLE, mean } from "./score.mjs";
+import { proven, tally } from "./tally.mjs";
 
 /** A gain this large is worth confirming at once; a smaller one gets another round first. */
 const CLEAR = 15;
-/** With more than this share of the measured points still lost, a second round comes before the confirmation. */
-const MUCH_LOST = 0.25;
 /** Rounds that helped before the gain is confirmed whatever its size. */
 const HELPED = 2;
 /** The most rounds that are confirmed side by side, the latest ones. */
@@ -43,43 +42,25 @@ export function worthConfirming(run, c) {
   if (c.best.step === c.base || c.refuted?.includes(c.best.step)) return false;
   const gain = c.best.score.total - c.start_score.total;
   const helped = c.rounds.filter((r) => r.helped).length;
-  const early = c.rounds.length < 2 && measuredLoss(c.standard, c.best.score) > MUCH_LOST;
-  return (
-    (gain >= CLEAR && !early) || FULL - c.best.score.total <= LITTLE || helped >= HELPED || c.last
-  );
+  return gain >= CLEAR || FULL - c.best.score.total <= LITTLE || helped >= HELPED || c.last;
 }
 
 /**
- * A result that was refused only for the trials it had lost, and one made from it that is as good:
- * that one has mended them, which the judge of a round cannot see, and gets its own two judges.
+ * Whether one judge would rather hand over `fresh` than `old`. Between two programs he has to put
+ * one first even where he sees no difference, and there the trials have spoken: so his order is
+ * held against the new one only when he also gave the old one more for what a trial does not show.
  */
-export const mended = (c, scores, step) =>
-  c.refuted?.includes(c.best.step) &&
-  c.confirmations.at(-1).lost > 0 &&
-  scores[step].total >= scores[c.best.step].total - LITTLE &&
-  gained(c.standard, scores[c.base], scores[step]).better;
-
-/** The points of a sheet that rest on trials, as their count, and the ones a judge gave. */
-const split = (criteria, { points }) => ({
-  passed: criteria.reduce((n, k, i) => n + (k.trials ? trialsPassed(k, points[i]) : 0), 0),
-  judged: criteria.reduce((n, k, i) => n + (k.trials ? 0 : points[i]), 0),
-});
-
-/**
- * Whether one judge would rather hand over `fresh` than `old`. What was measured is no matter of
- * opinion: a result that passes fewer trials is not the better one, and of two that read alike the
- * one that passes more is. A judge can still refuse that one for everything else about it.
- */
-function preferred(criteria, { scores, ranking }, old, fresh) {
-  const ahead = ranking.indexOf(fresh) < ranking.indexOf(old);
-  const [was, is] = [old, fresh].map((step) => split(criteria, scores[step]));
-  if (is.passed === was.passed) return ahead;
-  return is.passed > was.passed && (ahead || is.judged >= was.judged);
+function preferred(criteria, { scores, ranking }, old, fresh, measured) {
+  if (ranking.indexOf(fresh) < ranking.indexOf(old)) return true;
+  const judged = (step) =>
+    scores[step].points.reduce((n, p, i) => n + (criteria[i].trials ? 0 : p), 0);
+  return measured && judged(fresh) >= judged(old);
 }
 
 /**
  * Two fresh judges on the baseline and every round. True when both put the best result above the
- * baseline and would rather hand it over; null while they are at it, with `c.asking` set.
+ * baseline and would rather hand it over, and the sealed trials prove it where there are some; null
+ * while they are at it, with `c.asking` set.
  */
 export function confirm(run, c) {
   const n = (c.refuted?.length ?? 0) + 1;
@@ -92,18 +73,22 @@ export function confirm(run, c) {
   });
   c.asking = !sheets;
   if (!sheets) return null;
-  const { criteria } = measureOf(c, true);
+  const { criteria, trials } = measureOf(c, true);
   const { step } = c.best;
-  // What the first result could do, the one that is handed over has to do as well.
-  const lost = lossesOf(run, c, sheets, step, [c.base], true);
+  const [{ passed }] = sheets;
+  const ids = criteria.flatMap((k) => k.trials ?? []);
+  const counted = trials && tally(ids, passed(c.base), passed(step));
+  // Whether a criterion that is measured has lost something is the tally's to say.
+  const rest = criteria.map((k) => (k.trials ? { ...k, mandatory: false } : k));
   const better =
-    lost === 0 &&
+    (!counted || proven(counted)) &&
     sheets.every(
       (s) =>
-        gained(criteria, s.scores[c.base], s.scores[step]).better &&
-        preferred(criteria, s, c.base, step),
+        gained(rest, s.scores[c.base], s.scores[step]).better &&
+        preferred(criteria, s, c.base, step, Boolean(counted)),
     );
   c.confirmed = {
+    criteria,
     judges: sheets.map(({ scores, ranking }) => ({ scores, ranking })),
     scores: Object.fromEntries(steps.map((s) => [s, mean(sheets.map((x) => x.scores[s]))])),
   };
@@ -114,8 +99,9 @@ export function confirm(run, c) {
   (c.confirmations ??= []).push({
     step,
     passed: better,
-    ...(lost > 0 ? { lost } : {}),
-    ...c.confirmed,
+    ...(counted ? { tally: counted } : {}),
+    judges: c.confirmed.judges,
+    scores: c.confirmed.scores,
   });
   if (better) {
     c.gain = { step, from: c.confirmed.scores[c.base], to: c.confirmed.scores[step] };

@@ -8,7 +8,7 @@
 // this text is short: how to tell, what to write down, and the one command that begins the run.
 import path from "node:path";
 import { readInput, visiblePath, writeLauncher } from "./files.mjs";
-import { phaseOf, readRequest } from "./report.mjs";
+import { readRequest } from "./report.mjs";
 import { standardExample, standardRules } from "./standard.mjs";
 import { canGoOn, loadRun, offerRun, saveRun } from "./run.mjs";
 
@@ -26,15 +26,10 @@ const { undo, missed, on } = readRequest(prompt);
 const answer = (lines) =>
   process.stdout.write(`${JSON.stringify({ context: lines.join("\n") })}\n`);
 
-if (last?.status === "running") {
-  answer([
-    "Self-Evolution Mode: a run is already in progress in the background and goes on by itself.",
-    `Where it is: ${phaseOf(last)}`,
-    "Answer the user's message above now, directly and yourself. Do not start a second run for it, and do not wait for the first one.",
-    `Only if the message is about the run: \`${command} status\` says where it is, \`${command} stop\` ends it when the user wants that.`,
-  ]);
-} else if (undo !== undefined) {
-  // `undo.mjs` says how, with the mode on or off.
+// `message.mjs` has a word on every message while a run is in progress, with the mode on or off.
+if (last?.status === "running") process.exit(0);
+if (undo !== undefined) {
+  // `message.mjs` says how.
   answer([
     "Self-Evolution Mode: this message is no task, so no run starts for it. Do only what the note about the upgrade says that comes with this message.",
   ]);

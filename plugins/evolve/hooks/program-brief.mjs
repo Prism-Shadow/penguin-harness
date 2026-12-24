@@ -1,0 +1,41 @@
+// The written job of whoever improves a program. Unlike everybody else he sees trials: the open
+// part of the set, in full. What decides about his work is the sealed part, which he hears of.
+import { closing, languageRule, RULES, SOURCES, taskSection } from "./briefs.mjs";
+
+export function programBrief({ dir, check, workspace, task, method, lang, again, own, length }) {
+  return `# Make this program better
+Several people did the task below, each on his own. The result that got most right when it was run lies here${own ? "" : ", and so does the first of all, which the user knows"}. Hand in a better one. It will then be run on many more inputs, which nobody has seen, beside the first result. It takes that one's place only if it gets clearly more of them right.
+
+${taskSection(task)}
+## What you have
+- ${dir}/best/: the result to start from, \`answer.md\` and its files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.${own ? "" : `\n- ${dir}/first/: the first result. What it gets right, yours has to get right, too.`}
+- ${dir}/trials.json: inputs with what must come out and the words of the task that decide it. The ones you do not see are of the same kinds, in other words and with other figures.
+- ${dir}/faults.json: what readers of the first result missed in it beyond that, with the points to be won. They can be wrong: look at the place first.${
+    again
+      ? `\n- ${dir}/notes/: what earlier rounds found and changed. They did not bring a gain that could be confirmed.`
+      : ""
+  }
+- The user's Workspace, if you need it: ${workspace}
+
+## How to work
+1. Run \`${check}\` before you change anything. It runs every trial on ${dir}/files/ and writes the ones that fail, with what was printed, to ${dir}/failing.json. Do this again whenever you like.
+2. Sort the failing ones by cause, not by wording: which assumption in the program is wrong, and what other input does it get wrong as well? Write the causes into ${dir}/plan.md, the most frequent first.
+3. For every cause write at least five inputs of your own into ${dir}/checks/, as different from the listed one as real people would put it, and the values that must come out, worked out from the task and not with the program. A change that makes only the listed input right is worth nothing: the ones that count are others.
+4. Mend cause by cause. Look for the one general way in which the program should understand its input, and replace special cases with it where you can. ${again ? method.text(dir) : "Where a part has become a heap of patches, write that part anew."}
+5. After every change run your own checks and \`${check}\`. Then give ${dir}/${own ? "best" : "first"}/ and yours the same plain, ordinary input, at least forty of them in many wordings, and look at every place where they differ: each has to be better. Something plain that no longer works costs more than something difficult that now does.
+6. Go on until the listed trials pass, or until you can show from the task's words that what one of them expects is wrong. The user's limits on form and length still hold.
+7. Only then look at faults.json, and take from it what does not make ordinary input harder.
+
+## How to hand it in
+- ${dir}/files/: every file of the result, those you left alone included.
+- ${dir}/answer.md: the whole answer as the user should read it. It is the result, no account of what was changed, and it mentions neither an earlier one, nor these trials, nor this file. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for. ${languageRule(lang)}
+- ${dir}/log.json: what you found and did, for whoever learns from it, the most important first, at most 6:
+\`\`\`json
+{ "faults": [{ "fault": "what was wrong", "cause": "why it came to that", "change": "what you did", "found_by": "the check that showed it" }],
+  "added": [{ "claim": "its first words, copied exactly from answer.md", "source": "command" }] }
+\`\`\`
+  \`added\`: every fact that stands in your answer, but neither in the task nor in the first result. \`source\` is ${SOURCES}. An empty list when nothing came in.
+${RULES}
+
+${closing(check, "the trials, the answer and the log")}`;
+}

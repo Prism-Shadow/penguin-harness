@@ -157,12 +157,12 @@ export function toolCalls(records) {
   return [...calls.values()];
 }
 
-/** What a start tells the subagent, or undefined when its arguments cannot be read. */
-const promptIn = (args) => {
+/** The arguments of a call; none when they cannot be read. */
+const argumentsOf = (args) => {
   try {
-    return JSON.parse(args).prompt;
+    return JSON.parse(args) ?? {};
   } catch {
-    return undefined;
+    return {};
   }
 };
 /** The subagents `records` started: the prompt they got, their ids. A refused start is left out. */
@@ -175,7 +175,7 @@ export function startedSubagents(records) {
     const id = /subagent_id ([\w.-]+)/.exec(call.output);
     started.push({
       prompt: call.args,
-      said: promptIn(call.args),
+      said: argumentsOf(call.args).prompt,
       session: session[1].replace(/\.$/, ""),
       id: id ? id[1].replace(/\.$/, "") : null,
       // A start in the foreground that ended inside its window reports nothing later.
@@ -190,6 +190,15 @@ export const refusedStarts = (records) =>
   toolCalls(records)
     .filter((c) => c.name === "run_subagent" && c.output && !/Session ID: /.test(c.output))
     .map((c) => ({ prompt: c.args, why: c.output.trim().split("\n")[0].slice(0, 200) }));
+
+/** The ids of the subagents the main Agent has stopped, which it does when the user tells it to. */
+export const stoppedSubagents = (records) =>
+  toolCalls(records)
+    .filter((c) => c.name === "input_subagent")
+    .flatMap((c) => {
+      const { subagent_id, abort } = argumentsOf(c.args);
+      return abort === true ? [subagent_id] : [];
+    });
 
 /** The background tasks `records` report as over: `{ id, status }`, status `completed`, `failed` or `stopped`. */
 export function doneNotices(records) {

@@ -9,17 +9,18 @@
 
 Added **Self-Evolution Mode**, a button under the composer's text box. The result of a task sent with it on is scored against a standard fixed beforehand and improved by background subagents until two judges who had no part in the work confirm the gain. What made it better becomes a lesson, and the Agent goes up one version when that lesson does no harm on another task of the same kind. The conversation stays free while a run works.
 
-- The first result is what the Agent delivers with the mode off: the subagent gets the user's own words as its message. It is shown as soon as it is there. Half of the points are for what has to be right, half for what an expert would hand over on top, so a result that is merely correct leaves room.
+- The first result is what the Agent delivers with the mode off: the subagent gets the user's own words as its message. It is shown as soon as it is there. Half of the points are for what has to be right, 70 of 100 where running the result shows it, and the rest for what an expert would hand over on top, so a result that is merely correct leaves room.
 - Two subagents who see only the user's words work out the conclusion a correct result must reach, and a third settles where they differ. A result with another conclusion loses that whole criterion.
-- A result that can be run is measured by trials written from the task alone and confirmed by a second person. One half scores the rounds, the other half is used only to confirm the gain.
+- A result that can be run is measured by trials four authors write from the task alone and somebody else works out again. The task is done four times at once, the open trials choose the best result, and it is improved with them in hand. About 60 sealed trials then decide: the improved result has to win at least three more than it loses, and at least twice as many. Used ones become open, and another round is held against new ones.
 - What the user could do without costs points, and an improved answer much longer than the first has to account for every new passage. A fact it adds, a date or a name included, needs a source, and the steps to the main figure may not get lost.
 - A run may have a gain confirmed three times at most, never twice for the same result. Every time stands in its record, and in the report once one was refused.
 - Every round is a point in the chart, also one that brought nothing; the next one then goes about it in another way. A run starts no new round that would not fit into an hour together with the trial of its lesson. The best result is handed over in any case, and **Keep improving** goes on from there.
 - The better result is handed over as soon as its gain is confirmed; a second message says whether the Agent went up a version. Neither gets lost when the user writes in between, closes the conversation or stops the run.
 - Stopping one or all of a run's subagents by hand ends the run at any point: the Agent keeps its version, and one sentence hands over the best result so far. **Keep improving** goes on from there.
 - The lesson is written and tried while the gain is being confirmed, and thrown away with a refused one.
-- The judges who confirm a gain see how many trials each answer passed. One that passes fewer is never put first.
-- An improved result that fails a trial an earlier one passes goes back to its author, who learns how many it is and not which. It is not handed over while it has lost one the first result passes.
+- The judges who confirm a gain see how many trials each answer passed. Between two programs they can refuse a gain for what no trial shows, but not grant one the trials do not. The report says how many sealed trials were won and lost.
+- An improved result that fails an open trial the first result passes goes back to its author.
+- Asking to stop in plain words ends a run, also with the mode off, and hands over the best result so far.
 - The report has at most two short sentences above its card: the gain, and the conclusion in the user's own terms. How it was checked is folded away below the card.
 - When the first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
 - The Agent speaks for itself during a run, and only when there is something to tell: at the start, with the first result, after every round, with the better result, and at the end. The script compares the figures of the last two messages with its own and has the Agent correct each once.
