@@ -67,7 +67,8 @@ and copy `../starts/<start>/` for a whole page.
 
 **Finding one's way**
 
-- the page's title, its main action: page-header
+- the page's title and its buttons, on the window's top row: app-title-row
+- a page's width and its scrolling, the title of one opened thing: page-header
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion

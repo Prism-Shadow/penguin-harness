@@ -33,33 +33,7 @@ A page that takes its colors from the kit follows the user through every theme, 
 
 **The page is see-through.** In the app a page's body paints nothing, so whatever the app shows under the chat — the theme's page colour, the Frost sheet, the user's wallpaper — shows through the page as it does under the conversation. Leave the body without a background to keep that. For a solid sheet (a drawing surface, a page that must not show an image behind it), give your outermost element `bg-background`. Cards, inputs and buttons keep their own fills.
 
-**A page can put its title and buttons on the app's top row.** In the app's window every page has them there. Yours keeps its own header unless you ask for the row: set `"titleRow": true` beside `src` in the tab's `renderer.iframe`, then post the whole row when the page starts and again each time anything on it changes. The app draws it in its own style and tells you what was pressed.
-
-```js
-parent.postMessage({ type: "penguin:title-row", row: {
-  title: "Harbour plan",
-  status: "Saved",                                   // optional, a few words beside the title
-  back: { id: "decks", label: "All decks" },         // optional, the arrow before the title
-  buttons: [
-    { id: "file", label: "File", menu: [[{ id: "new", label: "New…" }], [{ id: "save", label: "Save", shortcut: "⌘S" }]] },
-    { id: "list", label: "History", value: "3", choices: [{ value: "3", label: "Tide tables" }] },
-    { id: "rail", label: "Ask AI", icon: "panel", pressed: true },
-    { id: "present", label: "Present", icon: "play", primary: true },
-  ],
-  disabled: false,                                   // true while a dialog of yours is open
-} }, location.origin);
-
-addEventListener("message", ({ source, origin, data }) => {
-  if (source !== parent || origin !== location.origin || data?.type !== "penguin:title-row-press") return;
-  press(data.id, data.value);                        // `value` only for a list of choices
-});
-```
-
-- `buttons` holds buttons, menus (`menu`, groups of entries) and lists (`choices` with the `value` that holds). `icon` is `panel` or `play`; `primary` marks the one main action. Every button and entry takes `disabled`, and each `id` is used once. A text field never goes on the row: leave a search field in the page.
-- A message replaces the one before it: say all of the row again, with the buttons that are there now. `row: null` takes it back.
-- While the row shows what you said, the page's root has `data-title-row`. Put your header away with it, `in-data-title-row:hidden` on the `PageHeader`, and keep the header itself: a dock, a phone, the full page and an older app show no such row and set no attribute.
-- Until your first message the row has the app's name, so use the same name as the title of the first screen.
-
+**The title and the buttons stand on the app's top row.** `AppTitleRow` puts them there ([its page](../kit/app-title-row.md)), and `"titleRow": true` beside `src` in the tab's `renderer.iframe` asks the app for the row; the starts have both. In a dock, on a phone and as the full page the same row is drawn on your page. Give it a title from the first moment, also while the page loads, `disabled` while a dialog of yours is open, and one `primary` button at most. A text field never goes there: leave the search in the page.
 
 ## Its place in the address
 

@@ -75,7 +75,8 @@
     {
       "title": "Finding one's way",
       "rows": [
-        { "meet": "the page's title, its main action", "parts": ["page-header"] },
+        { "meet": "the page's title and its buttons, on the window's top row", "parts": ["app-title-row"] },
+        { "meet": "a page's width and its scrolling, the title of one opened thing", "parts": ["page-header"] },
         { "meet": "parts of one page", "parts": ["section", "separator", "toc"] },
         { "meet": "two or more views of one thing", "parts": ["tabs", "tab-bar"] },
         { "meet": "details that open on demand", "parts": ["fold", "collapsible", "accordion"] },

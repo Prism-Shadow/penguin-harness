@@ -49,7 +49,8 @@ A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself
 2. **Use each part as it is.** Its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, no box with a border and round corners, and reach into no part (`[&_svg]:…`, `!`). A missing part is put together from smaller ones.
 3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Colors only by the theme's names: `bg-muted`, `text-foreground`, `text-muted-foreground`, `text-destructive`; in a chart `var(--chart-1)`. Write each class out whole; one put together while the page runs does nothing.
 4. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
-5. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
+5. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
+6. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
 
@@ -145,7 +146,8 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 
 **Finding one's way**
 
-- the page's title, its main action: page-header
+- the page's title and its buttons, on the window's top row: app-title-row
+- a page's width and its scrolling, the title of one opened thing: page-header
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
