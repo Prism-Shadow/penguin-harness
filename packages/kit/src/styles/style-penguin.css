@@ -934,7 +934,7 @@
   /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
      plain row over a hairline, as a search panel's. Its scrim is every dialog's plain dim. */
   .pk-dialog-content[data-variant=search] {
-    @apply top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px];
+    @apply max-w-4xl gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px];
   }
 
   .pk-dialog-content[data-variant=search] .pk-command {

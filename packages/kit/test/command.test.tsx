@@ -153,6 +153,19 @@ describe("CommandDialog", () => {
     expect(title?.textContent).toBe("Choose agent")
     expect(dialog.contains(title)).toBe(true)
   })
+
+  // A utility that places the plain dialog would win over the sheet that places the search one.
+  it("pins a search overlay near the top, and leaves room at its sides", () => {
+    render(
+      <CommandDialog open variant="search">
+        <CommandInput />
+      </CommandDialog>
+    )
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog.dataset.placement).toBe("top")
+    expect(dialog.classList).not.toContain("top-1/3")
+    expect(dialog.classList).toContain("w-[calc(100%-2rem)]")
+  })
 })
 
 describe("scrolling to the lit item", () => {
