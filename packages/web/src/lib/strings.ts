@@ -177,8 +177,7 @@ export const zh = {
     checkoutImageFailed: "本服务端从源码检出运行，未能构建要装到机器上的安装镜像。构建输出：",
     /** The tag on this server's own row, shown only while the row wears a custom alias (DC: 本机). */
     localTitle: "本机",
-    noneInUse: "还没有在用的机器",
-    sshHint: "用「添加机器」从 ssh 配置里选一台，或手动填写一台新的。",
+    noneInUse: "还没有其他机器。",
     /** The ssh host form — the add dialog's manual tab, and configuring a host this app wrote. */
     host: {
       configureVerb: "配置",
@@ -371,10 +370,7 @@ export const zh = {
       updateNeeded: "需要更新",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
-        stopped: "服务已停止",
         notConnected: "未连接",
-        notInstalled: "尚未安装",
-        failed: "上次任务失败",
         windows: "暂时还不能连接 Windows 机器",
       },
     },
