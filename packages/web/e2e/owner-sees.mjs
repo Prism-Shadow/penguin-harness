@@ -24,7 +24,7 @@ export const OWNER_SEES = [
   // Going from one page or conversation to another.
   {
     spec: "switch-steady",
-    minutes: 5.1,
+    minutes: 5.7,
     breaks: "Opening another conversation makes something jump or blink",
   },
   {
@@ -61,7 +61,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "page-fold",
-    minutes: 4.0,
+    minutes: 4.8,
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
   },
   {
@@ -93,7 +93,7 @@ export const OWNER_SEES = [
   // What lies over what.
   {
     spec: "sticky-heads",
-    minutes: 0.7,
+    minutes: 1.5,
     breaks: "A row of the sidebar is drawn over a pinned heading",
   },
   {
@@ -104,13 +104,13 @@ export const OWNER_SEES = [
   // Right-click menus.
   {
     spec: "context-menus",
-    minutes: 1.5,
+    minutes: 1.2,
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
   },
   // The message box.
   {
     spec: "composer-box",
-    minutes: 2.5,
+    minutes: 2.8,
     breaks: "The message box jumps, or loses the keyboard or typed text",
   },
   {
@@ -137,7 +137,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "window-focus",
-    minutes: 1.2,
+    minutes: 0.9,
     breaks: "The keyboard is on the wrong thing once a window has closed",
   },
   // Pictures.
@@ -152,7 +152,7 @@ export const OWNER_SEES = [
     minutes: 2.3,
     breaks: "An edge can't be taken, or something lies over it",
   },
-  { spec: "mobile-dock", minutes: 1.1, breaks: "On a phone something of a panel can't be reached" },
+  { spec: "mobile-dock", minutes: 0.7, breaks: "On a phone something of a panel can't be reached" },
   { spec: "open-pages-overflow", minutes: 0.4, breaks: "An open page can't be reached on a phone" },
   {
     spec: "server-away",
