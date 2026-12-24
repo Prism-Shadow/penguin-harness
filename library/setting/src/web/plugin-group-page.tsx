@@ -234,7 +234,10 @@ function CheckRow({
       <Item size="sm">
         <ItemMedia variant="icon">
           <Tooltip>
-            <TooltipTrigger render={<StatusIcon aria-label={stateLabel} {...mark} />} />
+            {/* An icon in a tile takes no pointer itself. */}
+            <TooltipTrigger render={<span className="flex" />}>
+              <StatusIcon aria-label={stateLabel} {...mark} />
+            </TooltipTrigger>
             <TooltipContent>{stateLabel}</TooltipContent>
           </Tooltip>
         </ItemMedia>
