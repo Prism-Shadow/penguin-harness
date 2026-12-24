@@ -1702,9 +1702,14 @@ export function WorkspaceBrowser({
     });
   }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
 
-  /** A rendered Markdown file is about to be drawn: the head has its buttons already. */
+  /**
+   * A rendered Markdown file is about to be drawn, or is and the reader has yet to take it up (the
+   * commit after): the head has its buttons all along.
+   */
+  const readerCame = useRef(restored === null);
+  if (reader.attached) readerCame.current = true;
   const readerExpected =
-    !fileDrawn && preview?.kind === "md" && richView === "rendered" && editor === null;
+    !readerCame.current && preview?.kind === "md" && richView === "rendered" && editor === null;
   const outline = readerExpected
     ? restored?.outline === true
     : reader.attached && reader.hasOutline && !reader.rail;
