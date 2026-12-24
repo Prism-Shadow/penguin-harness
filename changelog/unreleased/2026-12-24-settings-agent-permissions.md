@@ -7,9 +7,10 @@
 [中文版](2026-12-24-settings-agent-permissions.zh.md)
 
 - Added the page Agent access to the next Settings (still behind `VITE_NEW_SETTINGS`). One list says what an Agent may do in a new conversation: read and change files in the workspace and elsewhere, go online, run commands. Each default permission is a column with a check, a cross, or "Asks".
-- An administrator chooses the default by its column. A default that lets more through asks for a yes first and says what it adds. Switching the sandbox off asks in the same way.
+- An administrator chooses the default by its column. A default that lets more through asks for a yes first and says what it adds. Switching the sandbox off and saving a looser presets table ask in the same way.
 - Everyone else reads the column that holds for them, with one sentence on who decides.
 - When the default needs a sandbox and no backend works, a warning at the top of the page says that every command is refused, with a button to install a backend or check again.
-- Joined the browser an Agent uses, whether you can click while it works, and your paired Chromes on the same page. The presets table, the temporary directory, masked paths and the backends are under Advanced.
-- `GET /api/projects/:projectId/chat-defaults` now also reports `sandbox.refusesCommands` and `sandbox.closedTemp`.
-- The Chinese texts of the sandbox now say 沙箱 everywhere instead of mixing in 沙盒.
+- Joined the browser an Agent uses, whether you can click while it works, and your paired Chromes on the same page. The presets table, the temporary folder, masked paths and the backends are under Advanced.
+- `GET /api/projects/:projectId/chat-defaults` now also reports `sandbox.refusesCommands`, `sandbox.closedTemp` and `sandbox.closedTempSupported`.
+- Fixed a link or a search result to a setting inside a closed fold: it now ends at the setting. Before, the page could stay at its top.
+- The app's Chinese texts about the sandbox now say 沙箱 and 临时文件夹 throughout, instead of mixing in 沙盒 and 临时目录.
