@@ -152,6 +152,7 @@ for (const [width, height, textSize] of [
     await setAccountPrefs(page.request, { textSize });
     await page.setViewportSize({ width, height });
     await page.reload();
+    await unfold(page);
     await add(page, plum);
     await expect(dialog(page).getByText("saved to your account")).toBeAttached();
     const box = await dialog(page).boundingBox();
