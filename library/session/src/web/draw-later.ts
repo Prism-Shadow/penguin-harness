@@ -36,8 +36,16 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
   let scrolled = false;
   /** What scrolls, and where it stood when its rows were last drawn: null before its first frame. */
   let view: { scroller: EventTarget | null; top: number | null } = { scroller: null, top: null };
-  /** The rest, while its frames are watched: how far the view still goes, where the first row stood. */
-  let resting: { until: number; ahead: () => number; first: number | undefined } | null = null;
+  /**
+   * The rest, while its frames are watched: how far the view still goes, where the first row stood.
+   * `along`: the view goes along to the end of what opens, so it comes past every row.
+   */
+  let resting: {
+    until: number;
+    ahead: () => number;
+    first: number | undefined;
+    along: boolean;
+  } | null = null;
 
   function onScroll({ target }: Event) {
     if (target !== view.scroller) view = { scroller: target, top: null };
@@ -47,14 +55,18 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
 
   /**
    * The rows in the window, and after a scroll half a window around it and as far as the view moves
-   * in two frames: a view that is scrolled goes on before the next frame's callbacks.
+   * in two frames: a view that is scrolled goes on before the next frame's callbacks. A view that
+   * goes along to the end has no such surprise, each frame reads its way. It comes past every row,
+   * so each frame also draws its share of those ahead, and none has to draw dozens as it speeds up.
    */
   function drawNear() {
     near = 0;
     const ahead = resting?.ahead() ?? 0;
     const top = view.scroller instanceof Element ? view.scroller.scrollTop : window.scrollY;
-    const speed = Math.abs(top - (view.top ?? top));
-    const reach = (scrolled && ahead === 0 ? innerHeight / 2 : 0) + 2 * speed;
+    if (resting) resting.along = (resting.along || ahead > 0) && top >= (view.top ?? top);
+    const along = resting?.along ?? false;
+    const speed = along ? 0 : Math.abs(top - (view.top ?? top));
+    const reach = (scrolled && !along ? innerHeight / 2 : 0) + 2 * speed;
     view.top = top;
     scrolled = false;
     const boxes = [...waiting].map(
@@ -70,6 +82,10 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
       resting.first = first;
       if (over || boxes.length === due.length) resting = null;
       else near = requestAnimationFrame(drawNear);
+    }
+    if (along) {
+      const share = boxes.filter((row) => !due.includes(row));
+      due.push(...share.slice(0, Math.max(0, perFrame - due.length)));
     }
     if (due.length === 0) return;
     // In this frame: a render that React puts off would show one frame of empty places.
@@ -120,7 +136,7 @@ export function drawQueue(perFrame: number, pause = 0): DrawQueue {
     rest(ms, ahead = () => 0) {
       const until = performance.now() + ms;
       restUntil = until;
-      resting = { until, ahead, first: undefined };
+      resting = { until, ahead, first: undefined, along: false };
       if (near === 0) near = requestAnimationFrame(drawNear);
     },
   };

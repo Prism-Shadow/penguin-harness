@@ -32,7 +32,9 @@ function socketFrame(message) {
  *   (`"answer"`). The page connects again as it would. Returns a promise for that moment;
  * - `hang()` — from now on the server does nothing, as when its process is stopped: no frame passes
  *   either way, on this connection and on later ones. Returns the function that wakes it, which
- *   then gets what was sent meanwhile, also over a connection the page has closed by now;
+ *   then gets what was sent meanwhile, also over a connection the page has closed by now. A real
+ *   one reads a call and the page giving it up together, and which comes first is chance:
+ *   `wake()` has begun such calls by then, `wake({ refuses: true })` begins none of them;
  * - `nextCall(test)` — a promise for the next call frame `test(call)` accepts;
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
  * - `nextGivenUp(test)` — a promise for the page giving up on a call `test(call)` accepts;
@@ -57,8 +59,11 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const late = [];
   let slowdown = null;
   let cut = null;
-  /** While the server hangs, the promise of its wake. */
+  /** While the server hangs, the promise of its wake, which says how it takes the given-up calls. */
   let hung = null;
+  /** The calls given up while it hung, and those that opened a stream. */
+  const givenUp = new Set();
+  const opened = new Set();
   const streams = new Map();
   const callOf = new Map();
 
@@ -91,7 +96,12 @@ export async function watchSocket(page, { forwardPath } = {}) {
               giveUpWaiters.splice(i, 1)[0].resolve(given);
             }
           }
-          if (hung !== null) await hung;
+          if (hung !== null) {
+            const oneShot = given !== undefined && !opened.has(given);
+            if (oneShot) givenUp.add(given);
+            const { refuses } = await hung;
+            if (oneShot && !refuses) return;
+          }
           server.send(message);
           return;
         }
@@ -101,12 +111,17 @@ export async function watchSocket(page, { forwardPath } = {}) {
           path: frame.call.path,
           body: frame.call.body,
         };
-        if (frame.call.headers?.accept === "text/event-stream")
+        if (frame.call.headers?.accept === "text/event-stream") {
           streams.set(call.path, { ws, id: call.id });
+          opened.add(call);
+        }
         callOf.set(call.id, call);
         calls.push(call);
         for (const hook of callHooks) hook(call);
-        if (hung !== null) await hung;
+        if (hung !== null) {
+          const { refuses } = await hung;
+          if (refuses && givenUp.has(call)) return;
+        }
         if (ends(call, "call")) return;
         const fake = fakes.find(
           (f) =>
@@ -178,9 +193,9 @@ export async function watchSocket(page, { forwardPath } = {}) {
     hang: () => {
       const { promise, resolve } = Promise.withResolvers();
       hung = promise;
-      return () => {
+      return ({ refuses = false } = {}) => {
         hung = null;
-        resolve();
+        resolve({ refuses });
       };
     },
     slowDown: (fn) => {

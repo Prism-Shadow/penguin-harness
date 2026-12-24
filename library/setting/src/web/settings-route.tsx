@@ -24,7 +24,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
   useSidebar,
 } from "@prismshadow/penguin-kit";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -52,7 +51,6 @@ import { SettingsNavList, useLeaveSettings } from "./settings-sidebar";
 import { useSettingsSearchField } from "./settings-search-field";
 import { CategoryBody, fillsPane } from "./settings-pages";
 import { useSettingsPlace } from "./settings-scroll";
-import { PREVIEW_EDGES } from "./appearance-preview";
 import { useContributionsSettled } from "./contributions-settled";
 
 /**
@@ -254,11 +252,7 @@ function SettingsFrame({
         ) : (
           <PageFrame
             ref={root}
-            className={cn(
-              PAGE_EDGES,
-              // Its sub-page, a theme of one's own, has the picture at the top as well.
-              category === "appearance" && PREVIEW_EDGES,
-            )}
+            className={PAGE_EDGES}
             contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />

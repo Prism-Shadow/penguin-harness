@@ -12,6 +12,8 @@
  * - The editor keeps its place: Edit opens where the preview was scrolled, the save shortcut
  *   writes at once and leaves it open with the caret and the scroll untouched, and a clean
  *   editor takes an Agent's rewrite in place, on the caret's line.
+ * - The open file is as it is on disk after a visit to Agents, at the place it was read; deleted
+ *   meanwhile, it says so. A picture is the new one, too.
  * - A Workspace group's "Browse files" lands on a new-chat draft for that folder with its Files
  *   panel open, and "add to conversation" there stages the reference in the draft's composer; a
  *   temporary Workspace has nothing to browse and the toggle says why.
@@ -290,4 +292,68 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   await expect(
     frame.contentFrame().getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
+});
+
+test("the open file is as it is on disk after a visit to Agents, at the place it was read", async ({
+  page,
+}) => {
+  const text = (word) =>
+    Array.from({ length: 400 }, (_, i) => `line ${i + 1} ${word}`).join("\n") + "\n";
+  /** A picture as wide as its name says. */
+  const picture = {
+    one: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+    two: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNkYPjPwMAAAAQKAQHOAd3hAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+  };
+  const dir = workspace("comesback", { "notes.txt": text("before"), "chart.png": picture.one });
+  const [sid] = await setUp(page, [dir]);
+  const dock = await openFiles(page, sid);
+  await dock.locator('[data-tree-path="notes.txt"]').click();
+  const source = dock.locator("[data-slot=source-code]");
+  await expect(source).toContainText("line 400 before");
+  /** How far down the file is read, once `down` has moved it there. */
+  const place = (down) =>
+    source.evaluate((el, down) => {
+      let box = el;
+      while (
+        box &&
+        !(
+          box.scrollHeight > box.clientHeight + 200 &&
+          box.scrollTop + 1 > 0 &&
+          /auto|scroll/.test(getComputedStyle(box).overflowY)
+        )
+      )
+        box = box.parentElement;
+      if (down) box.scrollTop = down;
+      return Math.round(box.scrollTop);
+    }, down);
+  expect(await place(2000)).toBe(2000);
+  const visit = async (meanwhile) => {
+    await page.locator('[data-slot=sidebar] a[href="/agents"]').click();
+    await expect(source).not.toBeVisible();
+    await page.waitForTimeout(1000);
+    meanwhile();
+    await page.goBack();
+    await expect(dock).toBeVisible();
+  };
+
+  await visit(() => fs.writeFileSync(path.join(dir, "notes.txt"), text("after")));
+  await expect(source).toContainText("line 400 after");
+  await expect(source).not.toContainText("before");
+  expect(await place()).toBe(2000);
+
+  await visit(() => fs.rmSync(path.join(dir, "notes.txt")));
+  await expect(dock.getByText("这个文件已经不在了")).toBeVisible();
+
+  await dock.locator('[data-tree-path="chart.png"]').click();
+  const width = () =>
+    dock.getByRole("img", { name: "chart.png" }).evaluate((el) => el.naturalWidth);
+  await expect.poll(width).toBe(1);
+  await visit(() => fs.writeFileSync(path.join(dir, "chart.png"), picture.two));
+  await expect.poll(width).toBe(2);
 });

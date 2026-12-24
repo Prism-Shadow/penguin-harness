@@ -13,35 +13,11 @@
  *   server compiles again; given one that is gone, then the Workbench loads and is not kept.
  */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
+import { WorkbenchBuilds } from "../src/builds.js";
 import { readFolderSource } from "../src/store.js";
-
-const HOST = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
-const any = { data: "unknown" } as const;
-const TABLE = {
-  ifaces: {
-    [HOST]: { name: "WorkbenchHost", methods: { log: { params: [any], returns: { void: true } } } },
-    [MAIN]: {
-      name: "WorkbenchMain",
-      methods: { handle: { params: [any], returns: { promise: any } } },
-    },
-  },
-  types: {},
-} as unknown as IfaceTable;
-
-const index = (text: string) => `/// <reference no-default-lib="true" />
-/// <reference lib="es2022" />
-import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
-export const said = ${JSON.stringify(text)};
-export default {
-  modules: { Workbench: { create: () => ({ api: { main: { handle: async () => null } } }) } },
-} satisfies WorkbenchPackage;
-`;
+import { agentWith, hostFor, index } from "./builds-fixture.js";
 
 describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
   const made: string[] = [];
@@ -49,23 +25,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     for (const dir of made.splice(0)) await fs.rm(dir, { recursive: true, force: true });
   });
 
-  async function agent(text: string) {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-builds-"));
-    made.push(root);
-    const dir = path.join(root, "agent_state", "workbenches", "desk");
-    await fs.mkdir(dir, { recursive: true });
-    await fs.writeFile(path.join(dir, "package.json"), '{ "name": "desk", "type": "module" }');
-    await fs.writeFile(path.join(dir, "index.ts"), index(text));
-    return { root, dir };
-  }
-  const hostOf = (root: string): BuildsHost => ({
-    assets: () => null,
-    platform: () => TABLE,
-    keys: [HOST, MAIN],
-    web: () => ({ kind: "dir", dir: root }),
-    now: () => new Date(0),
-    log: () => undefined,
-  });
+  const agent = (text: string) => agentWith(index(text), made);
   /** One start of a server whose compiler is `version`: what it loaded, and whether it compiled. */
   async function start(
     at: { root: string; dir: string },
@@ -73,11 +33,12 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     before?: () => unknown,
     codeFile?: string,
   ) {
-    const builds = new WorkbenchBuilds({
-      ...hostOf(at.root),
-      compiler: () => version,
-      ...(codeFile === undefined ? {} : { codeFile }),
-    });
+    const builds = new WorkbenchBuilds(
+      hostFor(at.root, {
+        compiler: () => version,
+        ...(codeFile === undefined ? {} : { codeFile }),
+      }),
+    );
     // A compile puts the harness's README back; a load of kept output leaves the folder alone.
     const readme = path.join(at.dir, ".harness", "README.md");
     await fs.rm(readme, { force: true });
@@ -125,7 +86,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     const at = await agent("first");
     const read = (await readFolderSource(at.dir, "desk"))!;
     await fs.writeFile(path.join(at.dir, "index.ts"), index("second"));
-    const builds = new WorkbenchBuilds(hostOf(at.root));
+    const builds = new WorkbenchBuilds(hostFor(at.root));
     await expect(builds.build(at.root, read.folder, [], [], false)).rejects.toThrow("no index.ts");
 
     // Creating a link takes a privilege on Windows.
@@ -141,7 +102,7 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     const at = await agent("upgrade");
     const codeFile = path.join(at.root, "server.js");
     await fs.writeFile(codeFile, "v1");
-    const old = new WorkbenchBuilds({ ...hostOf(at.root), compiler: () => "5.9", codeFile });
+    const old = new WorkbenchBuilds(hostFor(at.root, { compiler: () => "5.9", codeFile }));
     await new Promise((done) => setTimeout(done, 200));
     await fs.writeFile(codeFile, "v2");
     const read = (await readFolderSource(at.dir, "desk"))!;

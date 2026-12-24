@@ -14,6 +14,14 @@ import path from "node:path";
 type TypeScript = typeof import("typescript");
 type CompilerHost = import("typescript").CompilerHost;
 
+/** The folder of a workbench's own pages. */
+export const UI_DIR = "ui";
+
+export function isSafeRelPath(rel: string): boolean {
+  if (rel === "" || rel.startsWith("/") || rel.includes("\\")) return false;
+  return rel.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
 /** A folder's source by its path relative to the folder, `/` between segments. */
 export type Source = ReadonlyMap<string, Uint8Array>;
 
