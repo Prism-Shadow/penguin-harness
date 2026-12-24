@@ -34,6 +34,7 @@ import {
   hasMoved,
   isSettingsCategory,
   newPlace,
+  pageOfPart,
   parseSettingsPath,
   resolveSettingsCategory,
   settingsPath,
@@ -70,17 +71,34 @@ function broughtByContribution(raw: string, model: SettingsModel): boolean {
   );
 }
 
-/** Where an address of the old pages leads now; null for one that has not moved. */
+/** Where a contributed page stands on the page it joins: `category`, or the one that has its parts now. */
+function partPath(category: SettingsCategoryKey, key: string): string {
+  const page = NEW_SETTINGS ? (pageOfPart(category, key) as SettingsCategoryKey) : category;
+  return settingsPath({ category: page, anchor: key });
+}
+
+/**
+ * Where an address of the old pages leads now; null for one that has not moved, and "wait" where
+ * its row may be a contributed page's and those are not known yet: such a row stays in Settings
+ * when its old page has left.
+ */
 function movedOn(
   { category, sub }: { category: string | null; sub: readonly string[] },
   hash: string,
   query: URLSearchParams,
+  model: SettingsModel,
+  settled: boolean,
 ): string | null {
   if (!NEW_SETTINGS || !isSettingsCategory(category)) return null;
   const anchor = hash.slice(1);
   const at = { category, sub, ...(anchor === "" ? {} : { anchor }) };
   if (!hasMoved(at)) return null;
-  const to = new URL(settingsPath(at), location.origin);
+  const leaves = anchor !== "" && sub.length === 0 && "outside" in newPlace(at);
+  const part =
+    leaves &&
+    model.contributed.some(({ data }) => data.key === anchor && data.category === category);
+  if (leaves && !part && !settled) return "wait";
+  const to = new URL(part ? partPath(category, anchor) : settingsPath(at), location.origin);
   for (const [name, value] of query) to.searchParams.append(name, value);
   return `${to.pathname}${to.search}${to.hash}`;
 }
@@ -91,7 +109,7 @@ function contributedPlace(key: string, model: SettingsModel): string | null {
   if (section === undefined) return null;
   const { category, group, plugin } = section.data;
   if (category !== undefined && isSettingsCategory(category)) {
-    return settingsPath({ category, anchor: key });
+    return partPath(category, key);
   }
   if (group === "plugin" && plugin !== undefined) {
     return settingsPath({ category: "plugins", sub: [plugin], anchor: key });
@@ -109,7 +127,7 @@ export function SettingsRoutePage() {
   const query = new URLSearchParams(location.search);
   const section = query.get("section");
   const machine = query.get("machine");
-  const moved = parsed === null ? null : movedOn(parsed, location.hash, query);
+  const moved = parsed === null ? null : movedOn(parsed, location.hash, query, model, settled);
   const category =
     parsed?.category === null || parsed === null || moved !== null
       ? null
@@ -137,6 +155,7 @@ export function SettingsRoutePage() {
     return <Navigate replace to={to} />;
   }
   // An address of the old pages (a link, a bookmark, the history): where its setting is now.
+  if (moved === "wait") return null;
   if (moved !== null) return <Navigate replace to={moved} />;
   if (category === null) {
     if (isMobile) return <SettingsIndex />;

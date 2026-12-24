@@ -122,7 +122,14 @@ export function PreviewWindow({
   const { image, settings } = useBackground();
   const share = PART[settings.position.split(" ")[1] ?? "center"] ?? "50%";
   return (
-    <div role="img" aria-label={label} data-slot={slot} className="@container">
+    <div
+      role="img"
+      aria-label={label}
+      data-slot={slot}
+      // Its text changes size while a slider is held: the browser must not hold the page to it, or
+      // the slider would move away under the hand.
+      className="@container [overflow-anchor:none]"
+    >
       <div
         ref={card}
         inert

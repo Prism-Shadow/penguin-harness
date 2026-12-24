@@ -42,8 +42,11 @@ function SectionTitle({ className, render, ...props }: useRender.ComponentProps<
 
 const SectionDescription = part("p", "pk-section-description")
 
-/** Controls at the other end of the rule: a "View all" link, a filter, an add button. */
-const SectionAction = part("div", "pk-section-action", "flex flex-wrap items-center")
+/**
+ * Controls at the other end of the rule: a "View all" link, a filter, an add button. It is never
+ * wider than the header, so a Segmented in it wraps its options where they don't fit.
+ */
+const SectionAction = part("div", "pk-section-action", "flex min-w-0 flex-wrap items-center")
 
 const SectionContent = part("div", "pk-section-content", "min-w-0")
 

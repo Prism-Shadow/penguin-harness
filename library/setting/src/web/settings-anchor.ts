@@ -17,6 +17,8 @@ import { useEffect, useRef } from "react";
 const LIT_MS = 1600;
 const WAIT_MS = 4000;
 const SETTLE_MS = 2000;
+/** By when a fold opened for a row is at its height; after that it moves by hand as always. */
+const OPENED_MS = 300;
 
 /** The page's height less what lies over its edges (its `scroll-padding`: a pinned head, a fade). */
 function roomIn(scroller: HTMLElement): number {
@@ -44,12 +46,13 @@ function place(target: HTMLElement, scroller: HTMLElement): void {
 
 /**
  * Keeps `target` placed while the page settles: each frame for `SETTLE_MS`, it is placed again
- * when it has moved or changed height, and the hold ends early on the reader's first scroll
- * intent.
+ * when it has moved or changed height, or the page has: a row in a fold that opens stays where it
+ * was while the page grows to reach it. The hold ends early on the reader's first scroll intent.
  */
 function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   let frame = 0;
   let last = target.getBoundingClientRect();
+  let tall = scroller.scrollHeight;
   const until = performance.now() + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
@@ -58,7 +61,9 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   const tick = () => {
     if (!target.isConnected) return stop();
     const now = target.getBoundingClientRect();
-    if (Math.abs(now.top - last.top) > 1 || Math.abs(now.height - last.height) > 1) {
+    const grown = scroller.scrollHeight !== tall;
+    if (grown || Math.abs(now.top - last.top) > 1 || Math.abs(now.height - last.height) > 1) {
+      tall = scroller.scrollHeight;
       place(target, scroller);
       last = target.getBoundingClientRect();
     }
@@ -127,19 +132,31 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["disabled", "inert", "hidden"],
+    // `class`: a picker is invisible while its choices are on their way.
+    attributeFilter: ["disabled", "inert", "hidden", "class"],
   });
+  // In a fold that is only now opening, it is the fold's content that stops being hidden.
+  for (let up = target.closest("[hidden]"); up; up = up.parentElement?.closest("[hidden]") ?? null)
+    observer.observe(up, { attributes: true, attributeFilter: ["hidden"] });
   return stop;
 }
 
-/** Opens the folds a row is in, the outermost first: folded, it is in the page but not on screen. */
+/**
+ * Opens the folds a row is in, the outermost first: folded, it is in the page but not on screen.
+ * They open at once, without the kit's movement, so that the page goes to the row a single time,
+ * with everything at its final height.
+ */
 function openFold(target: HTMLElement): void {
   const fold = target.closest<HTMLElement>('[data-slot="fold"]');
   if (fold === null) return;
   if (fold.parentElement !== null) openFold(fold.parentElement);
   // The fold's own toggle is the first in it; one of a fold inside comes later.
   const toggle = fold.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
-  if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+  if (toggle?.getAttribute("aria-expanded") !== "false") return;
+  const content = fold.querySelector<HTMLElement>('[data-slot="fold-content"]');
+  content?.style.setProperty("transition-duration", "0s");
+  window.setTimeout(() => content?.style.removeProperty("transition-duration"), OPENED_MS);
+  toggle.click();
 }
 
 export function useSettingsAnchor(anchor: string, key: string) {
