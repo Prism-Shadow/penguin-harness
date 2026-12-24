@@ -6,26 +6,30 @@
  * app's `ReportHost` shows it, and tells that store which page is on screen, which
  * `exceptionReport` writes into the report. Mount it once, beside `ReportHost`.
  *
- * It goes together with `@prismshadow/penguin-ui` in the import map.
+ * This file goes when `@prismshadow/penguin-ui` leaves the import map.
  */
 import { useEffect } from "react";
-import * as older from "@prismshadow/penguin-ui";
+import {
+  closeReport as closeOlderReport,
+  reportStore as olderReportStore,
+  setReportRoute as setOlderReportRoute,
+} from "@prismshadow/penguin-ui";
 import { currentReportRoute, openReport } from "./report-store";
 
 export function OlderPluginReports() {
   useEffect(() => {
     const take = () => {
-      const { open } = older.reportStore.getState();
+      const { open } = olderReportStore.getState();
       if (open === null) return;
-      older.closeReport();
+      closeOlderReport();
       openReport(open);
     };
-    older.setReportRoute(currentReportRoute);
+    setOlderReportRoute(currentReportRoute);
     take();
-    const stop = older.reportStore.subscribe(take);
+    const stop = olderReportStore.subscribe(take);
     return () => {
       stop();
-      older.setReportRoute(null);
+      setOlderReportRoute(null);
     };
   }, []);
   return null;
