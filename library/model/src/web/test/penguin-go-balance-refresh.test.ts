@@ -124,15 +124,14 @@ describe("Penguin Go balance refresh", () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     await waitFor(() => reads === 4);
+    /** The words in view: what only a screen reader gets is left out. */
     const amounts = [
-      ...document.querySelectorAll("button[aria-haspopup='menu'], span.tabular-nums"),
-    ].map((element) =>
-      [...element.childNodes]
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent)
-        .join("")
-        .trim(),
-    );
+      ...document.querySelectorAll("button[aria-haspopup='menu'], [data-slot=icon-text]"),
+    ].map((element) => {
+      const seen = element.cloneNode(true) as Element;
+      for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove();
+      return seen.textContent?.trim();
+    });
     expect(amounts).toEqual(["¥28.00", "¥28.00"]);
 
     await openMenu();

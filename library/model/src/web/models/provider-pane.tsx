@@ -18,7 +18,6 @@ import {
   InsetGroupAction,
   InsetGroupContent,
   InsetGroupDescription,
-  InsetGroupFootnote,
   InsetGroupHeader,
   InsetGroupLabel,
   Spinner,
@@ -31,13 +30,15 @@ import { PlusIcon, StarIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import { ProviderMark } from "../brand-mark";
-import { hasKey, keyStatusNote, keyStatusText, type RowState } from "./models-page";
+import { canUse, hasKey, keyStatusNote, keyStatusText, type RowState } from "./models-page";
 
 /** The provider's key in one line: its mask, or where another one comes from. */
 function keyLine(rows: readonly RowState[], group: ProviderConnectionDto | undefined): ReactNode {
   if (group?.apiKeyMasked) return S.models.keyLine(group.apiKeyMasked);
   const row = rows.find((r) => hasKey(r, group));
-  if (row === undefined) return S.models.notConnectedYet;
+  if (row === undefined) {
+    return rows.some((r) => canUse(r, group)) ? S.models.noKeyNeeded : S.models.notConnectedYet;
+  }
   // The environment's key, or keys the models hold one by one.
   const from = keyStatusNote(row, group);
   return from !== undefined
@@ -130,10 +131,7 @@ export function ProviderPane({
       {connect}
       <InsetGroup>
         {rows.length > 0 ? (
-          <>
-            {table}
-            <InsetGroupFootnote>{S.models.priceUnitNote}</InsetGroupFootnote>
-          </>
+          table
         ) : (
           <InsetGroupContent>
             <Empty>

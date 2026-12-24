@@ -3184,11 +3184,12 @@ export const en: Strings = {
       speed: "Speed",
       input: "Input",
     },
-    priceUnitNote: "Prices are per million Tokens",
+    perMillion: "per 1M Tokens",
     priceUnknown: "Price unknown",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API key ${mask}${from === undefined ? "" : `, ${from}`}`,
+    noKeyNeeded: "No key needed",
     keysPerModel: "Keys are set on its models",
     /** A row whose key is its own, not its provider's. */
     ownKey: "Own key",

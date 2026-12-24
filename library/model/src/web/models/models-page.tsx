@@ -648,6 +648,17 @@ export function hasKey(row: RowState, group?: ProviderConnectionDto): boolean {
 }
 
 /**
+ * Whether a request of this row's can go out now: it has a key, or its server is one that is called
+ * without a key (an open MMSP server, vLLM).
+ */
+export function canUse(row: RowState, group?: ProviderConnectionDto): boolean {
+  return (
+    hasKey(row, group) ||
+    keylessFor(row.provider, row.modelId, row.clientType, row.baseUrl, groupShape(group))
+  );
+}
+
+/**
  * The model card's key status line, most specific first: a key typed but not yet saved has no
  * mask of its own and just reads as configured; otherwise the mask of the key the row is used
  * with — its own, its group's, or a detected env fallback's (the server reports that one only
@@ -1477,7 +1488,7 @@ export function ModelsPage() {
   const sections = providerSections(groups, {
     usable: (group) =>
       groupKeyStored(providers[group.provider.id]) ||
-      group.rows.some((row) => hasKey(row, providers[row.provider])),
+      group.rows.some((row) => canUse(row, providers[row.provider])),
     favourite: (group) => isModelGroupPinned(group.provider.id, groupPins),
     searching,
   });
@@ -1701,7 +1712,9 @@ export function ModelsPage() {
         // One button for both directions: it starts a run (after the confirmation) and, while this
         // provider's run is going, stops it. Every other provider's waits its turn.
         speedTest={
-          actions.includes("speedTest") && usable
+          // A server of one's own may answer without a key, which only a run can tell.
+          actions.includes("speedTest") &&
+          (usable || (group.rows.length > 0 && isCustomLikeGroup(id)))
             ? {
                 running,
                 onClick: () => (running ? stopSpeedTest() : setSpeedFor(id)),

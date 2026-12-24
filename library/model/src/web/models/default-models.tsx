@@ -146,7 +146,7 @@ export interface DefaultModelSection {
 /** Each section as an InsetGroup, a row for each default; a section with no rows is left out. */
 export function DefaultModelSections({ sections }: { sections: readonly DefaultModelSection[] }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {sections
         .filter((section) => section.rows.length > 0)
         .map((section) => (

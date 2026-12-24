@@ -3386,11 +3386,13 @@ export const zh = {
       speed: "测速",
       input: "输入",
     },
-    priceUnitNote: "价格按每百万 Token 计",
+    /** Under Input and Output in the table's head: what a price is for. */
+    perMillion: "每百万 Token",
     priceUnknown: "价格未知",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API 密钥 ${mask}${from === undefined ? "" : `，${from}`}`,
+    noKeyNeeded: "不需要密钥",
     keysPerModel: "密钥设在各个模型上",
     /** A row whose key is its own, not its provider's. */
     ownKey: "单独密钥",

@@ -46,6 +46,7 @@ import {
   fastModeState,
   modelLabelOf,
   priceToSubmit,
+  canUse,
   hasKey,
   keyStatusNote,
   keyStatusText,
@@ -247,6 +248,21 @@ describe("hasKey / keyStatusText / keyStatusNote (the model card's key judgement
   it("a group table without a key lends none", () => {
     expect(hasKey(bare, { baseUrl: "https://proxy.example/v1" })).toBe(false);
     expect(keyStatusText(bare, { baseUrl: "https://proxy.example/v1" })).toBe(S.models.noKey);
+  });
+
+  it("a server that is called without a key can be used without one", () => {
+    const open = toRow(
+      dto({
+        provider: "vllm",
+        modelId: "qwen3-32b",
+        clientType: "openai-chat-vllm-adapter",
+        credential: { baseUrl: "http://10.0.0.5:8000/v1" },
+      }),
+    );
+    expect(hasKey(open)).toBe(false);
+    expect(canUse(open)).toBe(true);
+    expect(canUse(bare)).toBe(false);
+    expect(canUse(bare, keyedGroup)).toBe(true);
   });
 });
 

@@ -51,12 +51,13 @@ import {
   discountedPrice,
   isFreeModel,
   modelTags,
+  type CardPriceSlot,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 import { ModelMark, oneMark } from "../brand-mark";
-import { cardPriceNote, cardPriceText } from "./card-price";
+import { cardPrice, cardPriceNote, cardPriceText } from "./card-price";
 import { inheritedConnection, rowKey } from "./connection";
-import { modelLabelOf, unroutableFix, type RowState } from "./models-page";
+import { canUse, modelLabelOf, unroutableFix, type RowState } from "./models-page";
 import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } from "./speed-test";
 
 export type SpeedReading = SpeedResult | "pending";
@@ -137,8 +138,12 @@ export function ModelTable({
                 <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
               )}
               {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              <TableHead className="text-end">{S.models.columns.input}</TableHead>
-              <TableHead className="text-end">{S.models.bucketOutput}</TableHead>
+              {[S.models.columns.input, S.models.bucketOutput].map((bucket) => (
+                <TableHead key={bucket} className="text-end">
+                  {bucket}
+                  <span className="block text-xs">{S.models.perMillion}</span>
+                </TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -199,6 +204,7 @@ function ModelTableRow({
       (inheritedConnection(row.provider, row.modelId, group).clientType ?? ""),
   );
   const key = rowKey(row, group);
+  const usable = canUse(row, group);
   const discount = useMemo(() => discountedPrice(row), [row, hourTick]);
   const priced = Boolean(row.cacheRead || row.cacheWrite || row.output);
   // What the seller bills right now; the stored numbers are the list price.
@@ -301,13 +307,13 @@ function ModelTableRow({
             <TableRowButton
               ref={button}
               onClick={() => onOpen(row)}
-              className={cn("min-w-0", key.source === "none" && "text-muted-foreground")}
+              className={cn("min-w-0", !usable && "text-muted-foreground")}
             >
               <Truncate>{name}</Truncate>
             </TableRowButton>
             {standing.map((t) => badge(t.key, t.label, t.title, t.tone === "info"))}
             {key.source === "model" && badge("key", S.models.ownKey, key.masked)}
-            {key.source === "none" && group?.apiKeyMasked && badge("key", S.models.noKey)}
+            {!usable && group?.apiKeyMasked && badge("key", S.models.noKey)}
           </div>
         </TableCell>
         <TableCell className={cn("text-muted-foreground", AT.abilities)}>
@@ -344,7 +350,7 @@ function ModelTableRow({
         ) : priced ? (
           (["cacheWrite", "output"] as const).map((bucket) => (
             <TableCell key={bucket} className="text-end tabular-nums">
-              {note(priceNote, price(bucket))}
+              {note(priceNote, <Price slot={cardPriceSlot(shown, bucket)} currency={currency} />)}
             </TableCell>
           ))
         ) : (
@@ -369,6 +375,17 @@ function ModelTableRow({
         </TableRow>
       )}
     </>
+  );
+}
+
+/** A bucket's price; what it is for stands under it where that isn't text. */
+function Price({ slot, currency }: { slot: CardPriceSlot; currency: Currency }) {
+  if (slot.tag === undefined || slot.tag === "tool") return cardPriceText(slot, currency);
+  return (
+    <span className="flex flex-col items-end">
+      {cardPrice(slot.usd, currency)}
+      <span className="text-xs text-muted-foreground">{S.models.modalityTag[slot.tag]}</span>
+    </span>
   );
 }
 
