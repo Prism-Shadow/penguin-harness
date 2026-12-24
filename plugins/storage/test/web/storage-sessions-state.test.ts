@@ -7,8 +7,13 @@
  * - Given a list just read, nothing in it is chosen, and a running row cannot be chosen by hand.
  * - Given chosen conversations deleted, exactly those ids go to the one batch delete, they leave
  *   the list at once, and the list is read again; the rows not chosen stay.
- * - The delete says when the list was read; one answer adds up what went, what was kept because it
+ * - The delete says when the ticked rows were read; one answer adds up what went, what was kept because it
  *   was used since, and what was gone already, over every batch it took.
+ * - A tick is about the row as it was then: a chat used after it is kept, whatever was read
+ *   meanwhile (another order, another number of days, the list after a delete that broke off), and
+ *   the list that shows the row changed shows it unticked. One that didn't change stays ticked, and
+ *   goes. Ticked on two lists, each goes with the time of its own.
+ * - A server that doesn't say when it read the list is asked to delete nothing.
  * - What is asked about stays as it was when asked, whatever is chosen or listed after; there is
  *   nothing to ask while a list is on its way.
  * - Given a delete the server refuses, the rows stay and the outcome says why, with what an earlier
@@ -66,6 +71,11 @@ let onDelete: () => void | Promise<void> = () => {};
 /** Used since the list was read: the fake server keeps them. */
 let used: string[] = [];
 const AS_OF = "2026-10-05T12:00:00.000Z";
+/** The server's clock, in minutes after AS_OF. */
+let clock = 0;
+const at = (minutes: number) => new Date(Date.parse(AS_OF) + minutes * 60_000).toISOString();
+/** The server is older than `asOf`. */
+let old = false;
 let fetch: FakeFetch;
 
 function serve() {
@@ -76,20 +86,22 @@ function serve() {
         total: rows.length,
         totalBytes: 0,
         truncated: false,
-        asOf: AS_OF,
+        ...(old ? {} : { asOf: at(clock) }),
       });
     }
     if (request.path === "/api/me/archived-sessions/delete") {
       await onDelete();
       if (answers-- <= 0) throw new TypeError("Failed to fetch");
       if (refuse || takes-- <= 0) return apiError(403, "forbidden");
-      const { sessionIds } = request.body as { sessionIds: string[] };
+      const { sessionIds, until } = request.body as { sessionIds: string[]; until: string };
       if (breaksAfter !== null) {
         const went = sessionIds.slice(0, breaksAfter);
         rows = rows.filter((r) => !went.includes(r.sessionId));
         return apiError(500, "internal");
       }
-      const kept = sessionIds.filter((id) => used.includes(id));
+      const kept = sessionIds.filter(
+        (id) => used.includes(id) || rows.some((r) => r.sessionId === id && r.lastActiveAt > until),
+      );
       const missing = sessionIds.filter((id) => !rows.some((r) => r.sessionId === id));
       const ids = new Set(sessionIds.filter((id) => !kept.includes(id) && !missing.includes(id)));
       rows = rows.filter((r) => !ids.has(r.sessionId));
@@ -106,6 +118,8 @@ afterEach(() => {
   answers = Infinity;
   onDelete = () => {};
   used = [];
+  clock = 0;
+  old = false;
 });
 
 /** The list read after a delete has landed. */
@@ -273,7 +287,7 @@ describe("the conversation list", () => {
     let ended = false;
     const removing = store
       .getState()
-      .remove({ ids: ["s0"], bytes: 1000, until: AS_OF })
+      .remove({ ids: ["s0"], bytes: 1000, until: new Map([["s0", AS_OF]]) })
       .then(() => (ended = store.getState().loading));
     await removing;
     expect(ended).toBe(true);
@@ -321,12 +335,103 @@ describe("the conversation list", () => {
     expect(store.getState().ask()).toBeNull();
     store.getState().setSelected(new Set(["a", "b"]));
     const asked = store.getState().ask()!;
-    expect(asked).toEqual({ ids: ["a", "b"], bytes: 2000, until: AS_OF });
+    expect(asked).toEqual({
+      ids: ["a", "b"],
+      bytes: 2000,
+      until: new Map([
+        ["a", AS_OF],
+        ["b", AS_OF],
+      ]),
+    });
     const reading = store.getState().load(OLD_SESSIONS);
     expect(store.getState().ask()).toBeNull();
     await reading;
     store.getState().setSelected(new Set(["c"]));
     expect((await store.getState().remove(asked)).deleted).toBe(2);
     expect(rows.map((r) => r.sessionId)).toEqual(["c"]);
+  });
+
+  describe("a chat used after it was ticked", () => {
+    /** `quiet` and `used` ticked; `used` has a new message, and time goes on. */
+    async function tickedThenUsed() {
+      rows = [row("quiet"), row("used")];
+      serve();
+      const store = createSessionsStore();
+      await store.getState().load(ALL_SESSIONS);
+      store.getState().setSelected(new Set(["quiet", "used"]));
+      rows = rows.map((r) => (r.sessionId === "used" ? { ...r, lastActiveAt: at(5) } : r));
+      clock = 10;
+      return store;
+    }
+    const left = () => rows.map((r) => r.sessionId);
+
+    for (const [name, filters] of [
+      ["the order", { ...ALL_SESSIONS, sort: "age" }],
+      ["the number of days", OLD_SESSIONS],
+    ] as const) {
+      it(`is unticked when ${name} changes, and stays`, async () => {
+        const store = await tickedThenUsed();
+        await store.getState().load(filters);
+        expect([...store.getState().selected]).toEqual(["quiet"]);
+        await store.getState().remove(store.getState().ask()!);
+        expect(left()).toEqual(["used"]);
+      });
+    }
+
+    it("stays when the first delete broke off and Delete is pressed again", async () => {
+      const store = await tickedThenUsed();
+      // Refused before anything was done: what was ticked is still ticked.
+      takes = 0;
+      const asked = store.getState().ask()!;
+      expect((await store.getState().remove(asked)).left).toBe(2);
+      takes = Infinity;
+      await settled(store);
+      await store.getState().remove(store.getState().ask()!);
+      expect(left()).toEqual(["used"]);
+      await settled(store);
+      // The question asked before is as old as its ticks.
+      await store.getState().remove(asked);
+      expect(left()).toEqual(["used"]);
+    });
+
+    it("is unticked when it was archived or restored meanwhile", async () => {
+      const store = await tickedThenUsed();
+      rows = [row("quiet"), { ...row("used"), archived: false }];
+      await store.getState().load(ALL_SESSIONS);
+      expect([...store.getState().selected]).toEqual(["quiet"]);
+    });
+
+    it("goes when it is ticked again as it is now, each with the time of its own tick", async () => {
+      const store = await tickedThenUsed();
+      await store.getState().load(ALL_SESSIONS);
+      store.getState().setSelected(new Set(["quiet", "used"]));
+      await store.getState().remove(store.getState().ask()!);
+      expect(left()).toEqual([]);
+      const sent = fetch.requests.filter((r) => r.path === "/api/me/archived-sessions/delete");
+      expect(sent.map((r) => r.body)).toEqual([
+        { sessionIds: ["quiet"], until: AS_OF },
+        { sessionIds: ["used"], until: at(10) },
+      ]);
+    });
+
+    it("goes when the row that was ticked already told of it", async () => {
+      rows = [{ ...row("busy"), lastActiveAt: at(1) }];
+      serve();
+      const store = createSessionsStore();
+      await store.getState().load(ALL_SESSIONS);
+      store.getState().setSelected(new Set(["busy"]));
+      await store.getState().remove(store.getState().ask()!);
+      expect(left()).toEqual([]);
+    });
+  });
+
+  it("asks a server that doesn't say when it read the list to delete nothing", async () => {
+    rows = [row("a")];
+    old = true;
+    serve();
+    const store = createSessionsStore();
+    await store.getState().load(ALL_SESSIONS);
+    store.getState().setSelected(new Set(["a"]));
+    expect(store.getState().ask()).toBeNull();
   });
 });
