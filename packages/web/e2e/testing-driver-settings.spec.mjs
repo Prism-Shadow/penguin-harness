@@ -14,6 +14,7 @@ import {
 } from "../../../plugins/penguin-testing-electron/src/open-settings.ts";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -45,9 +46,24 @@ test("the testing driver opens a plugin's options, and says when there are none"
   test.setTimeout(60_000);
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
+  const said = await (
+    await page.request.get(`${process.env.BASE_URL}/api/admin/plugin-config`)
+  ).json();
+  const dial = {
+    name: "dial",
+    plugin: "@acme/dial",
+    configuration: { title: "Dial", properties: { path: { type: "string", title: "Path" } } },
+    values: {},
+  };
+  const socket = await watchSocket(page);
+  socket.answer("GET", "/api/admin/plugin-config", {
+    status: 200,
+    body: { ...said, plugins: [...said.plugins, dial] },
+  });
   await page.goto("/");
-  await openSettings({ window: page }, { page: "plugins/@penguinharness/task-manager" });
-  await expect(page).toHaveURL(/\/settings\/plugins\/@penguinharness\/task-manager$/);
+  await openSettings({ window: page }, { page: "plugins/@acme/dial" });
+  await expect(page).toHaveURL(/\/settings\/plugins\/@acme\/dial$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Dial" })).toBeVisible();
   await expect(openSettings({ window: page }, { page: "plugins/@acme/none" })).rejects.toThrow(
     "openSettings: plugins/@acme/none did not open; the window is at /plugins",
   );
