@@ -34,8 +34,9 @@ const onOrder = (order: ThreadOrder) => {
     return;
   }
   const { id, job } = order;
-  answer({ taken: id });
   ts.then((loaded) => {
+    // Only now: the declarations asked for before it may still have been to parse.
+    answer({ taken: id });
     // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
     const web = job.web;
     if (web.kind === "mem") {
