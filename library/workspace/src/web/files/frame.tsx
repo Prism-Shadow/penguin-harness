@@ -171,10 +171,13 @@ export function FilesAction({
 export function FilesMenuAction({
   label,
   trigger: Trigger,
+  fits = false,
   children,
 }: {
   label: string;
   trigger: ComponentType<{ render?: ReactElement; children?: ReactNode }>;
+  /** Drawn or not with the room there is: it fades as the sidebar folds. */
+  fits?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -187,6 +190,7 @@ export function FilesMenuAction({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={label}
+                data-fits={fits ? "" : undefined}
                 className="shrink-0 text-muted-foreground hover:text-foreground"
               />
             }
