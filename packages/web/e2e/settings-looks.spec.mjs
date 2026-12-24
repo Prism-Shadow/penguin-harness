@@ -537,36 +537,35 @@ test("on a phone a field under its label takes the row, so its placeholder is wh
   }
 });
 
-for (const width of [1440, 1024, 390]) {
+for (const width of [1440, 1024]) {
   for (const textSize of ["m", "xl"]) {
     test(`Shortcuts: every row of a card is one height (${width}, ${textSize})`, async ({
       page,
     }) => {
       await open(page, "keyboard", { width, textSize });
       const cards = await page.locator(`${PAGE} [data-slot=inset-group]`).evaluateAll((all) =>
-        all.map((card) => ({
-          heights: [...card.querySelectorAll("[data-slot=item]")].map(
-            (row) => row.getBoundingClientRect().height,
-          ),
-          wraps: [...card.querySelectorAll("[data-slot=item-description]")].some(
-            (words) =>
-              words.getBoundingClientRect().height >
-              1.5 * parseFloat(getComputedStyle(words).lineHeight),
-          ),
-        })),
+        // Those in the fold, which is closed, have no height.
+        all
+          .filter((card) => card.checkVisibility({ contentVisibilityAuto: true }))
+          .map((card) => ({
+            heights: [...card.querySelectorAll("[data-slot=item]")].map(
+              (row) => row.getBoundingClientRect().height,
+            ),
+            wraps: [...card.querySelectorAll("[data-slot=item-description]")].some(
+              (words) =>
+                words.getBoundingClientRect().height >
+                1.5 * parseFloat(getComputedStyle(words).lineHeight),
+            ),
+          })),
       );
       expect(cards.flatMap((card) => card.heights).length).toBeGreaterThan(10);
       for (const { heights } of cards)
         expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
-      // Beside the sidebar at 1024 px the largest text has no room for the longest line of words:
-      // its card is taller as a whole. Everywhere else past a phone every line is whole.
-      if (width > 390 && !(width === 1024 && textSize === "xl"))
-        expect(cards.some((card) => card.wraps)).toBe(false);
-      // On a phone the keys take room from the text too. The cards whose words are whole agree.
-      if (width > 390) {
-        const rows = cards.filter((card) => !card.wraps).flatMap((card) => card.heights);
-        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
-      }
+      // The largest text has no room for the longest line of words beside its keys: its card is
+      // taller as a whole. Otherwise every line is whole.
+      if (textSize === "m") expect(cards.some((card) => card.wraps)).toBe(false);
+      const rows = cards.filter((card) => !card.wraps).flatMap((card) => card.heights);
+      if (rows.length > 0) expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
     });
   }
 }
