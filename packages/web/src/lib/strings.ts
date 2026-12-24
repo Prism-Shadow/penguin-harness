@@ -8481,6 +8481,12 @@ export const zh = {
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
   },
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
     title: "连不上 PenguinHarness",

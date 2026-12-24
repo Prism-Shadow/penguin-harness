@@ -5,11 +5,13 @@ import {
   keepEqual,
   latestConversation,
   machineForSession,
+  mayPass,
   noteSessionSeen,
   watchSession,
   onModelsChanged,
   scoped,
   toastApiError,
+  useAskAgain,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -51,6 +53,7 @@ import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
 import { useListedVisit } from "./listed-visit";
+import { useHistoryFailure } from "./use-history-failure";
 import { lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -66,6 +69,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     listRows,
     allConversations,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -329,7 +333,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   /** A row the lookup found while the Session list was still loading, to add once it settles. */
   const addWhenListed = useRef<SessionInfo | null>(null);
   useEffect(() => {
-    routeProbe.track(draft ? null : probeKey, sessionsLoading);
+    routeProbe.track(draft ? null : probeKey, sessionsLoading, listFailure !== null);
     // NOT gated on `sessionsLoading`: the direct lookup is what opens the conversation, and
     // holding it behind the sidebar's list fan-out (one first page per Agent per machine)
     // put seconds of sidebar work in front of the conversation the reader asked for. The
@@ -354,6 +358,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       {
         found: (session, listLoading) => {
           scope.setOfflineOwner(null);
+          setProbeError(null);
           setFetchedSession(session);
           // add() invalidates a reload in flight. During the sidebar's first load that threw
           // the whole load away, leaving the list on this one row and still loading; the
@@ -362,7 +367,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           else addSession(session);
           // A Session of an Agent the list has not loaded (company mode creates Agents
           // server-side): fetch the list, or the page has no Agent to render under.
-          if (!agents.some((a) => a.agentId === session.agentId)) void reloadAgents();
+          if (!agents.some((a) => a.agentId === session.agentId))
+            void reloadAgents().catch(() => undefined);
         },
         // Only once the list has settled: a failure while it loads is not a verdict, and
         // this effect re-runs when it settles and asks again.
@@ -383,6 +389,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           } else if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
             scope.setOfflineOwner(null);
           }
+          setProbeError(null);
           setProbeFailedKey(probeKey);
           // Only an answer that the Session does not exist settles it as missing. A failure to
           // get any answer is not that: the page stays, and can ask again.
@@ -401,6 +408,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeSessionId,
     probeKey,
     sessionsLoading,
+    listFailure,
     routeSessionPending,
     ownerReturned,
     selected,
@@ -431,11 +439,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     missing,
     unanswered: probeUnanswered !== null,
   });
-  /** Asks again after a lookup that got no answer. */
-  const retryRoute = useCallback(() => {
-    setProbeError(null);
-    setProbeFailedKey(null);
-  }, [setProbeError, setProbeFailedKey]);
+  /** Asks again after a lookup that got no answer; what it failed with stands until it is settled. */
+  const retryRoute = useCallback(() => setProbeFailedKey(null), [setProbeFailedKey]);
+  useAskAgain(
+    probeUnanswered !== null && mayPass(probeUnanswered.cause) ? probeKey : null,
+    retryRoute,
+  );
 
   // Auto-select the last conversation when the route doesn't select one: the most recently
   // ACTIVE loaded conversation of the user's own (`user` source) — archived rows are hidden by choice and background Sessions were
@@ -494,7 +503,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (!sameSession || selectedSessionId === null) return;
     if (prev.state !== "idle" && stream.taskState === "idle") {
       void reloadSessions();
-      void reloadAgents();
+      void reloadAgents().catch(() => undefined);
       // The turn that just ended is when the Agent's file writes landed: the Files panel's
       // listing and whatever it has open are stale from this moment on (see the browser's
       // reloadSignal), and so are the Trace panel's file list and the file it is showing —
@@ -527,6 +536,18 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (projectId === null || selectedSessionId === null) return undefined;
     return watchSession(projectId, selectedSessionId);
   }, [projectId, selectedSessionId]);
+
+  // Why its messages could not be read. On a machine the notice follows the machine's own link.
+  const historyFailure = useHistoryFailure(selectedSessionId, stream);
+  useAskAgain(
+    historyFailure !== null &&
+      mayPass(historyFailure.cause) &&
+      selectedSessionId !== null &&
+      machineForSession(selectedSessionId) === null
+      ? selectedSessionId
+      : null,
+    stream.retry,
+  );
 
   const workspace = selected?.workspace ?? null;
   // Which of the files the replies name exist: kept with the Session, asked again behind it.
@@ -910,6 +931,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     addWhenListed,
     routeOutcome,
     retryRoute,
+    historyFailure,
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,
