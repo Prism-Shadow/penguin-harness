@@ -295,7 +295,7 @@ function Sidebar(
           initialFocus={sheetRef}
           // A place chosen in the sheet lies behind it. A row that opens a menu or folds stays.
           onClick={(event) => {
-            const row = (event.target as Element).closest("[data-destination]")
+            const row = (event.target as Element).closest("a[href], [data-destination]")
             if (row && !row.matches("[aria-haspopup], [aria-expanded]")) setOpenMobile(false)
           }}
         >

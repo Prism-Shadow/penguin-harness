@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3f1781054923 */}
+{/* en: sha256:9e53f397f773 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -372,7 +372,7 @@ export function AppSidebar() {
 
 打开菜单的按钮（`<DropdownMenuTrigger render={<SidebarMenuButton />}>`）在菜单打开期间保持填充色。
 
-通往页面的每一行都写上 `isActive`，不是当前页也写 `false`。在手机上，侧边栏是一块面板，选中这样的一行后它会关上。打开菜单或折叠内容的行，以及没有 `isActive` 的行，不会关上面板。
+通往页面的每一行都写上 `isActive`，不是当前页也写 `false`。在手机上，侧边栏是一块面板，选中这样的一行或一个链接后它会关上。打开菜单、折叠内容或执行操作的行，不会关上面板。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>

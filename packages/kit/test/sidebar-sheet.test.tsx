@@ -85,6 +85,12 @@ describe("a row in the sidebar's sheet", () => {
     expect(sidebar.openMobile).toBe(false)
   })
 
+  it("closes it from a link, which leads somewhere by itself", () => {
+    open(<SidebarMenuButton render={<a id="row" href="#docs" />}>Docs</SidebarMenuButton>)
+    click()
+    expect(sidebar.openMobile).toBe(false)
+  })
+
   it("leaves it open when the row opens a menu, folds or acts", () => {
     for (const row of [
       <SidebarMenuButton key="menu" id="row" isActive aria-haspopup="menu" />,

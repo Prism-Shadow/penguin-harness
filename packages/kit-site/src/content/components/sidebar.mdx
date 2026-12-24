@@ -370,7 +370,7 @@ On a touch screen, every row and its action grow to a size a finger can hit.
 
 A button that opens a menu (`<DropdownMenuTrigger render={<SidebarMenuButton />}>`) keeps its fill while the menu is open.
 
-Give every row that leads to a page `isActive`, `false` too. On a phone, where the sidebar is a sheet, choosing such a row closes it. A row that opens a menu or folds, and one without `isActive`, leaves the sheet open.
+Give every row that leads to a page `isActive`, `false` too. On a phone, where the sidebar is a sheet, choosing such a row or a link closes it. A row that opens a menu, folds or acts leaves the sheet open.
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>

@@ -250,7 +250,7 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
         <SidebarMenu>
           {items.map((s) => (
             <SidebarMenuItem key={s.title}>
-              <SidebarMenuButton isActive={s.active} className="h-auto items-start py-2">
+              <SidebarMenuButton isActive={Boolean(s.active)} className="h-auto items-start py-2">
                 <div className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate">{s.title}</span>
                   <span className="text-muted-foreground truncate text-xs">{s.meta}</span>
