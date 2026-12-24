@@ -31,7 +31,7 @@ import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
+import type { SessionIndex, SessionInfo } from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type { ListingView } from "./listing.js";
@@ -296,11 +296,14 @@ function archivedSourceOf(source: SessionSource | undefined): ArchivedSessionSou
 /**
  * Whether a group's count taken at `until` saw this archived row, and nothing has happened to it
  * since: archived by then — by hand at `archivedAt`, or by the rule since it was created — and
- * not active after it. A Session archived, created or run after the snapshot is left alone.
+ * neither active nor unarchived after it. One archived, created, run or unarchived after the
+ * snapshot is left alone.
  */
 function countedBy(row: SessionRow, until: string): boolean {
   const at = Date.parse(until);
-  return Date.parse(row.archivedAt ?? row.createdAt) <= at && Date.parse(row.lastActiveAt) <= at;
+  return [row.archivedAt ?? row.createdAt, row.keptAt ?? row.createdAt, row.lastActiveAt].every(
+    (time) => Date.parse(time) <= at,
+  );
 }
 
 export class ArchivedSessionsService {
@@ -535,9 +538,10 @@ export class ArchivedSessionsService {
    * its subagent children go with it. A Session named by id that is running is aborted first,
    * unless `until` came with the ids: one in use, or used, archived or unarchived after it, is then
    * kept and named. That is judged in the same step in which its deletion begins, so no Task can
-   * start in between; a filter — a whole group — leaves one in use alone, since nobody named it, and
-   * does not count it. A named Session already deleted as another's child counts as done, and so
-   * does one another batch is deleting, once that deletion has ended.
+   * start in between; a filter — a whole group — leaves one in use alone, or one its count would no
+   * longer see, since nobody named it, and does not count it. A named Session already deleted as
+   * another's child counts as done, and so does one another batch is deleting, once that deletion
+   * has ended.
    *
    * A deletion that fails ends the batch with its error. With `until` the batch goes on instead and
    * names the Session, so the answer accounts for every id: nobody has to guess how far it came.
@@ -550,6 +554,7 @@ export class ArchivedSessionsService {
     const { rows, missing } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
+    const counted = named ? undefined : target.filter.until;
     const kept: string[] = [];
     const failed: string[] = [];
     let done = 0;
@@ -561,6 +566,7 @@ export class ArchivedSessionsService {
         // One another batch is deleting was judged there: this one waits for it with deleteSession.
         if (!this.deps.deletionUnderWay(sessionId)) {
           if (!named && this.deps.sessionInUse(sessionId)) continue;
+          if (counted !== undefined && !countedBy(current, counted)) continue;
           if (until !== null && this.changedSince(current, until)) {
             kept.push(sessionId);
             continue;
