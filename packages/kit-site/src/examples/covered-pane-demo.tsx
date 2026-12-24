@@ -1,11 +1,19 @@
 import * as React from "react"
 
-import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+import {
+  Button,
+  CoveredPane,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
 
 export function CoveredPaneDemo() {
   const [offline, setOffline] = React.useState(true)
   return (
-    <div className="flex w-full max-w-sm flex-col rounded-lg border">
+    <div className="w-full max-w-sm">
       <CoveredPane
         className="h-40"
         cover={
@@ -19,12 +27,17 @@ export function CoveredPaneDemo() {
           ) : null
         }
       >
-        <div className="flex h-full flex-col items-start justify-between p-4 text-sm">
-          <p>3 files changed on the build machine.</p>
-          <Button size="sm" variant="outline" onClick={() => setOffline(true)}>
-            Disconnect
-          </Button>
-        </div>
+        <Item variant="outline">
+          <ItemContent>
+            <ItemTitle>Build machine</ItemTitle>
+            <ItemDescription>3 files changed.</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <Button size="sm" variant="outline" onClick={() => setOffline(true)}>
+              Disconnect
+            </Button>
+          </ItemActions>
+        </Item>
       </CoveredPane>
     </div>
   )
