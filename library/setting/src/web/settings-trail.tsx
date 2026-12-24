@@ -51,7 +51,7 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
   if (at === undefined || at.slot === null) return null;
   return createPortal(
     // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.
-    <Breadcrumb className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-2xs/bar:hidden">
+    <Breadcrumb className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-3xs/bar:hidden">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<Link to={market ?? settingsPath({ category: at.category })} />}>

@@ -777,7 +777,7 @@ export function AppearancePage() {
       />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
-          <div className="grid grid-cols-2 gap-3 @2xs:grid-cols-3 @lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 @2xs:grid-cols-3 @xl:grid-cols-5">
             <ThemeChoices
               entries={offered}
               owns={owns}

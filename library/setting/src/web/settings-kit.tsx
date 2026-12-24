@@ -1478,6 +1478,7 @@ export function SettingsRow({
   beside?: boolean;
   className?: string;
   descriptionClassName?: string;
+  /** Where the control stands, in place of the usual room beside the text. */
   actionsClassName?: string;
   /** The control; a function receives the `aria-describedby` that names the row's lines. */
   children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
@@ -1525,7 +1526,7 @@ export function SettingsRow({
         </FieldError>
       </ItemContent>
       {control !== undefined && control !== null && (
-        <ItemActions beside={beside} className={cn(BESIDE_TEXT, actionsClassName)}>
+        <ItemActions beside={beside} className={cn(actionsClassName ?? BESIDE_TEXT)}>
           {control}
         </ItemActions>
       )}
