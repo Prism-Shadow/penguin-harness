@@ -48,7 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core";
-import type { LibraryContributions } from "@prismshadow/penguin-core";
+import type { LibraryContributions, LibraryPlugin } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
 import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
@@ -1675,8 +1675,11 @@ describe("the build's own server modules in the listing", () => {
     await rm(shipped, { recursive: true, force: true });
   });
 
-  const listing = async (registries: PluginRegistry[] = []) => {
-    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+  const listing = async (registries: PluginRegistry[] = [], inLibrary: string[] = []) => {
+    const library = {
+      current: async () => inLibrary.map((packageName) => ({ packageName }) as LibraryPlugin),
+    };
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases, library });
     return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
   };
 
@@ -1717,6 +1720,28 @@ describe("the build's own server modules in the listing", () => {
     expect(await icon.text()).toBe(ICON);
   });
 
+  it("names a shipped package with a Skill by its own card where the library does not list it", async () => {
+    const name = "@penguinharness/penguin-testing-electron";
+    await ship(
+      name,
+      contentTable(name, {
+        card: { title: "Electron Testing", titleZh: "Electron 测试" },
+        skills: ["penguin-testing-electron"],
+      }),
+      // No server entry: a driver for test code alone.
+      { exports: { "./driver": "./dist/driver.mjs" }, description: "Test in a real shell." },
+    );
+    const { body } = await listing();
+    expect(body.plugins).toHaveLength(1);
+    expect(body.plugins[0]).toMatchObject({
+      name,
+      title: "Electron Testing",
+      titleZh: "Electron 测试",
+      description: "Test in a real shell.",
+    });
+    expect((await listing([], [name])).body.plugins).toEqual([]);
+  });
+
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
     await ship(
       "@penguinharness/storage",
@@ -1731,7 +1756,10 @@ describe("the build's own server modules in the listing", () => {
       name: "@penguinharness/sandbox-bwrap",
       title: "Linux Sandbox",
     };
-    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    const { body } = await listing(
+      [stubRegistry("builtin", [indexed]).registry],
+      ["@penguinharness/storage"],
+    );
     expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
     expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });
