@@ -34,7 +34,7 @@ const onOrder = (order: ThreadOrder) => {
     return;
   }
   const { id, job } = order;
-  ts.then((loaded) => {
+  ts.then(async (loaded) => {
     // Only now: the declarations asked for before it may still have been to parse.
     answer({ taken: id });
     // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
@@ -42,7 +42,7 @@ const onOrder = (order: ThreadOrder) => {
     if (web.kind === "mem") {
       for (const [name, body] of web.files) web.files.set(name, Buffer.from(body));
     }
-    answer({ id, output: buildWorkbench(loaded, platform, keys, job) });
+    answer({ id, output: await buildWorkbench(loaded, platform, keys, job) });
   }).catch((err: unknown) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });
   });
