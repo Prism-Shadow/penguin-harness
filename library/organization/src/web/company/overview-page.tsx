@@ -397,7 +397,7 @@ export function OverviewPage() {
     org === null ||
     !firstSteps({
       employeeCount: org.employeeCount,
-      boardTotal: org.openTickets,
+      boardTotal: org.ticketCount ?? org.openTickets,
       ceoDeskOpened: false,
       calendarCount: 0,
     }).fresh;

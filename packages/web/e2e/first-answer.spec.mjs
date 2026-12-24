@@ -124,12 +124,17 @@ test("an organization at work stands still from the first frame to its details",
   page,
 }) => {
   const entry = await pageCalled(page, "first_at_work", "company overview");
-  const organization = entry.path.match(/\/org\/([^/]+)\/([^/]+)/);
-  const filed = await page.request.post(
-    `/api/projects/${organization[1]}/organizations/${organization[2]}/tickets`,
-    { data: { title: "Fold ten boats", goal: "Ten boats stand on the quay." } },
-  );
+  // Nobody but the CEO, and a board that holds one closed ticket: at work, though nothing is open.
+  const [, project, organization] = entry.path.match(/\/org\/([^/]+)\/([^/]+)/);
+  const tickets = `/api/projects/${project}/organizations/${organization}/tickets`;
+  const filed = await page.request.post(tickets, {
+    data: { title: "Fold ten boats", goal: "Ten boats stand on the quay." },
+  });
   expect(filed.ok(), await filed.text()).toBe(true);
+  const closed = await page.request.post(`${tickets}/${(await filed.json()).ticketId}/move`, {
+    data: { status: "rejected", reason: "Paper is out." },
+  });
+  expect(closed.ok(), await closed.text()).toBe(true);
   const list = Promise.withResolvers();
   const details = Promise.withResolvers();
   const socket = await watchSocket(page);
