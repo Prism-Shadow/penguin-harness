@@ -155,7 +155,7 @@ const text = (root: Element, slot: string) =>
 /** The list's rows: the name, then the figure they are ranked by. */
 const rows = (root: Element) =>
   [...root.querySelectorAll("tbody tr")]
-    .filter((row) => row.childElementCount > 1)
+    .filter((row) => row.querySelector('[data-slot="truncate"]'))
     .map((row) => [
       row.querySelector('td:first-child [data-slot="truncate"]')!.textContent,
       row.querySelector("td:last-child")!.textContent,
@@ -249,7 +249,7 @@ describe("what it went to", () => {
     const root = await page(answer(models));
     await press(root, S.usage.byModel);
     const lines = [...root.querySelectorAll("tbody tr")];
-    const rest = lines.filter((row) => row.childElementCount === 1);
+    const rest = lines.filter((row) => !row.querySelector('[data-slot="truncate"]'));
     expect(rest.map((row) => row.textContent)).toEqual([S.usage.legendOther(3)]);
     expect(lines.indexOf(rest[0]!)).toBe(4);
     expect(rows(root)).toHaveLength(7);

@@ -83,13 +83,18 @@ export function CostRanking({
               <Fragment key={row.key}>
                 {row.rest && !rows[at - 1]?.rest && (
                   <TableRow>
-                    {/* No colSpan: it would count the columns a narrow page hides and keep their room. */}
+                    {/* A cell for each column, not one colSpan: that would keep the room of the
+                        columns a narrow page hides. */}
                     <TableCell className="text-muted-foreground">
                       <span className="flex items-center gap-2">
                         <ChartSwatch color={row.color} />
                         {restLabel}
                       </span>
                     </TableCell>
+                    <TableCell />
+                    {columns.map((column, i) => (
+                      <TableCell key={column} className={i === last ? undefined : NARROW_HIDDEN} />
+                    ))}
                   </TableRow>
                 )}
                 <TableRow>
