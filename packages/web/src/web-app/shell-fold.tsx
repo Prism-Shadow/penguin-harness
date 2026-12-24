@@ -34,6 +34,8 @@ class Fold {
   private carried: Carried | null = null;
   /** The page came late and is on a clock of its own. */
   private late = false;
+  /** The page stands, and the fold is let go of in a moment. */
+  private arrived = false;
   /** Where everything on the page stood when the press was answered. */
   private before: Snapshot | null = null;
   /** How wide the window was then. */
@@ -70,8 +72,14 @@ class Fold {
   /** The state has turned (`data-sidebar`), and the card and the sidebar with it: the page is next. */
   turn(folded: boolean): void {
     const turn = ++this.turns;
-    this.folded = folded;
     this.stop();
+    // The attribute goes before any style is read: what holds the page's parts still would put a
+    // dock that comes back with this turn in its place at once.
+    if (this.arrived) {
+      this.shell.removeAttribute("data-page-folding");
+      this.rest();
+    }
+    this.folded = folded;
     if (!folded) this.listPlace();
     // At once with the page that brings the sidebar back (app-layout.tsx), too.
     const atOnce = this.shell.hasAttribute("data-column-at-once");
@@ -88,7 +96,8 @@ class Fold {
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
     for (const part of before) part.cancel();
-    if (edge !== null && !this.late) this.carried?.turn(edge);
+    if (this.late) this.carried?.hold();
+    else if (edge !== null) this.carried?.turn(edge);
     // The first callback runs in the frame that answers the press, the second in the next. The page
     // is read in between, once that frame is drawn; one that is moving is read where it has come to.
     this.frame = requestAnimationFrame(() => {
@@ -125,7 +134,11 @@ class Fold {
     this.carried = carry(before, way);
     void way.animation.finished.then(
       // Everything stands where it belongs; the frame after next has the time to let go of it.
-      () => this.turns === turn && this.later(() => this.rest()),
+      () => {
+        if (this.turns !== turn) return;
+        this.arrived = true;
+        this.later(() => this.rest());
+      },
       // Cancelled: turned back, or the card is gone. What did that has seen to the rest.
       () => undefined,
     );
@@ -145,7 +158,7 @@ class Fold {
 
   /**
    * The keyboard's focus is in a part that is about to be hidden. It goes on to the row that part
-   * belongs to, or to the same control where the other state has it too (the foot's buttons). From
+   * belongs to, or to the same control where the other state has it too (the foot's buttons, but in a low window). From
    * the list of conversations, which only the open sidebar has, it waits on the button that brings
    * the list back, and returns with it.
    */
@@ -171,7 +184,10 @@ class Fold {
       ...this.shell.querySelectorAll<HTMLElement>(
         `.pk-sidebar-container [data-only="${shows}"] button`,
       ),
-    ].find((other) => name !== null && other.getAttribute("aria-label") === name);
+    ].find(
+      (other) =>
+        name !== null && other.getAttribute("aria-label") === name && other.checkVisibility(),
+    );
     const next =
       (row && !going.contains(row) ? row : undefined) ??
       twin ??
@@ -224,6 +240,7 @@ class Fold {
     this.carried?.end();
     this.carried = null;
     this.late = false;
+    this.arrived = false;
   }
 
   /** The card is gone, and the fold with it. */
