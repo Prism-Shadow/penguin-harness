@@ -2324,13 +2324,14 @@ export const zh = {
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
     /** The Agents page's notice: how many of this server's Agents are behind. */
-    agentsOutdated: (n: number): string => `${n} 个 Agent 的内核需要更新`,
+    agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
+    agentsUpdate: "更新",
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "现在更新",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的内核`,
+    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的默认配置`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `更新 ${n} 个插件`,
     pluginsConfirmBody:
@@ -3133,8 +3134,8 @@ export const zh = {
       aiHint: "说出用途，AI 写好它",
       manual: "自己填写",
       manualHint: "名称、描述和要装的插件",
-      import: "导入文件",
-      importHint: "在别处导出的 Agent",
+      import: "导入 Agent",
+      importHint: "从文件，或从 Claude Code、Codex 等",
     },
     /** The system Agent (lib/builtin-agents.ts): its name and one line, never read from its file. */
     systemName: "系统",
@@ -3253,9 +3254,7 @@ export const zh = {
     /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
     kernelTitle: "内核",
     kernelLegacy: "早于内核版本机制",
-    kernelOutdatedHint: "内核有更新",
-    /** The Agents-list card's dark-red capsule on an outdated Agent — a control, not a label: it opens the settings overview where the update runs. */
-    kernelUpdateNeeded: "内核需要更新",
+    kernelOutdatedHint: "默认配置有新版本",
     kernelUpToDate: "已是最新",
     kernelUpdateTitle: "更新内核",
     /** Inline labels around the outdated line's two generation values (the values themselves render dark and semibold). */

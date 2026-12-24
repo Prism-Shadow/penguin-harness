@@ -461,15 +461,15 @@ export function AgentsPage() {
    */
   const agentsIn = (rows: ReadonlyArray<{ agent: AgentSummary }>): number =>
     new Set(rows.map((row) => row.agent.agentId)).size;
-  /** The names two Agents on the list share: their ids tell them apart. */
+  /** The names two Agents share, found by the search or not: their ids tell them apart. */
   const sharedNames = useMemo(() => {
     const ids = new Map<string, Set<string>>();
-    for (const { agent } of listedAgents) {
+    for (const { agent } of mixAgents(agents, machineLists)) {
       const name = agentDisplayName(agent);
       ids.set(name, (ids.get(name) ?? new Set()).add(agent.agentId));
     }
     return new Set([...ids].flatMap(([name, of]) => (of.size > 1 ? [name] : [])));
-  }, [listedAgents]);
+  }, [agents, machineLists]);
   /** The same Agents by who made them, for the grouping by author: employees go with their author. */
   const authorGroups = useMemo(
     () => groupByAuthor(listedAgents, (row) => row.agent),
@@ -776,7 +776,7 @@ export function AgentsPage() {
                   <Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />
                 }
               >
-                {S.agent.kernelUpdateNeeded}
+                {S.agent.kernelOutdatedHint}
               </Badge>
             )}
           </ItemTitle>
@@ -937,7 +937,7 @@ export function AgentsPage() {
                 onClick={() => setKernelConfirmOpen(true)}
               >
                 {kernelRunning && <Spinner />}
-                {S.todo.updateNow}
+                {S.todo.agentsUpdate}
               </Button>
               <IconAction
                 icon={XIcon}
@@ -1088,7 +1088,7 @@ export function AgentsPage() {
         title={S.todo.agentsConfirmTitle(kernelTodo?.count ?? 0)}
         tone="primary"
         icon={RefreshCwIcon}
-        confirmLabel={S.agent.kernelUpdateAction}
+        confirmLabel={S.todo.agentsUpdate}
         busy={kernelRunning}
         onClose={() => setKernelConfirmOpen(false)}
         onConfirm={() => {

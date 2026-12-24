@@ -131,8 +131,18 @@ describe("a machine's Agents on the Agents page", () => {
     });
     await mountAgentApp(h(AgentsPage), { route: "/list", at: "/list" });
     await waitFor(() => cards().length === 5);
-    const ids = cards().map((card) => card.querySelector(".font-mono")?.textContent ?? null);
-    expect(ids.filter((id) => id !== null).sort()).toEqual(["writer_a", "writer_b"]);
+    const ids = () =>
+      cards()
+        .flatMap((card) => card.querySelector(".font-mono")?.textContent ?? [])
+        .sort();
+    expect(ids()).toEqual(["writer_a", "writer_b"]);
+    // Also of the one that a search leaves alone on the list.
+    await type(
+      document.querySelector<HTMLInputElement>(`[aria-label="${en.agent.searchPlaceholder}"]`)!,
+      "writer_a",
+    );
+    await waitFor(() => cards().length === 1);
+    expect(ids()).toEqual(["writer_a"]);
   });
 
   it("deletes a machine's Agent through that machine, after naming it, and keeps this server's", async () => {

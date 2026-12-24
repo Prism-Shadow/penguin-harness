@@ -21,19 +21,18 @@ Every Project starts with the built-in agent `default_agent`. While it is the on
 
 Each agent card shows:
 
-- the agent's name and description; two agents with the same name also show their ids, and an agent whose API is on carries an API icon after its name (**API access on**);
-- **New chat**, which starts a conversation with the agent;
-- a **…** menu, also on a right-click: **Settings**, which opens its settings, as selecting the card does; **Cost Center**, which opens its costs; **Export Agent**, which opens the export dialog (see [Export and import an agent](#export-and-import-an-agent)); and **Delete Agent**, which a built-in agent does not have.
+- the agent's name, its id, its Agent State version (for example `v3`) and its description; an agent whose API is on carries an API icon after its name (**API access on**);
+- a row of counts: Sessions, tools, Skills, hook packages, memories, vault variables and scheduled tasks, plus when the agent was last modified. Select a count to open the matching settings tab;
+- the agent's Session activity over the last 30 days;
+- **New chat**, which starts a conversation with the agent; **Settings**, which opens its settings; an icon that opens its costs in **Cost Center**; **Export agent**, which opens the export dialog (see [Export and import an agent](#export-and-import-an-agent)); and a delete button.
 
-The agent's tools, plugins, Skills, memories, vault variables and scheduled tasks are tabs of its settings.
-
-When a newer kernel is available for some agents, a notice at the top of the page offers **Update now** and **Dismiss**. See [Update the kernel](#update-the-kernel).
+When a newer kernel is available for some agents, their cards show **Kernel update needed**, and a notice at the top of the page offers **Update now** and **Dismiss**. See [Update the kernel](#update-the-kernel).
 
 ### Agents on machines
 
 An agent belongs to the server it lives on. When the Project uses machines, each connected machine's own agents sit in the same list as this server's, in the list's order (oldest first), the way the sidebar lists machine workspaces beside local ones. Each machine card carries the machine after the agent's name, as in `[SSH: gpu-box]`. A machine's agent is never merged with one of this server's, even when the ids match: every machine has its own `default_agent`.
 
-Everything on such a card acts on that machine. **Settings** opens the agent's settings there, and every change is saved there. **New chat** starts a conversation in that machine's temporary workspace, and delete removes the agent from that machine. **Cost Center** counts this server's agents only, so the card's menu does not have it. A machine's agent with an older kernel shows **Kernel update needed** on its card. While a machine is reconnecting or its server is stopped, the agents it last listed stay in the list, greyed, with an unplugged icon after the machine's name: point at it for the reason. Their buttons are off. Only admins see machines.
+Everything on such a card acts on that machine. **Settings** and the counts open the agent's settings there, and every change is saved there. **New chat** starts a conversation in that machine's temporary workspace, and delete removes the agent from that machine. **Cost Center** counts this server's agents only, so the card's costs button is off. While a machine is reconnecting or its server is stopped, the agents it last listed stay in the list, greyed, with an unplugged icon after the machine's name: point at it for the reason. Their buttons are off. Only admins see machines.
 
 You can also reach an agent from the sidebar. When conversations are grouped by agent, each agent's group header has a **New chat** button and an **Agent settings** button, and the sidebar has a **Create agent** button that opens the **Create agent** dialog.
 
@@ -41,7 +40,7 @@ You can also reach an agent from the sidebar. When conversations are grouped by 
 
 Describe the agent you want, and an existing agent sets it up for you.
 
-1. On the **Agents** page, select **New Agent**, then **Have AI create it**. The **Create an agent with AI** dialog opens.
+1. On the **Agents** page, select **Create with AI**. The **Create an agent with AI** dialog opens.
 2. Describe what the agent does, for whom, and what it produces. To start from an example, select one under **Try an example**: **Jotting agent**, **Financial Copilot**, **Document RAG agent**, **Deep research report agent** or **Report-writing agent**.
 3. Optional: expand **Full prompt** to read the instructions that travel with your description, or select **Copy prompt**.
 4. Select **Edit in a new conversation**. A new conversation opens with the prompt filled in. Nothing is sent yet.
@@ -60,7 +59,7 @@ The **Report-writing agent** example creates an agent with the id `report-writer
 
 ## Create an agent manually
 
-1. On the **Agents** page, select **New Agent**, then **Fill it in yourself**. The **Create agent** dialog opens.
+1. On the **Agents** page, select **Create manually**. The **Create agent** dialog opens.
 2. Optional: when a machine is connected, in **Location**, select where the agent is created: **This server** or a machine. An agent created on a machine lives there: the plugins on offer come from that machine's library, the directory in step 7 is one on that machine, and the agent's settings open on that machine. Changing the location resets the plugins to that location's defaults and clears the directory picked so far.
 3. Optional: in **Name**, enter a name. An empty name uses the agent id.
 4. In **Agent id**, enter an id, or select **Generate with AI** beside the field to have the Project's default model derive one from the name, or from the description while the name is empty. An id is 2–64 characters long, starts with a lowercase letter, and uses only lowercase letters, digits and underscores. A proposal replaces what is in the box and stays editable. You cannot change the id later.
@@ -75,7 +74,7 @@ To create an agent from an exported file instead, select **Import agent** in the
 
 ## Import an agent
 
-**New Agent** > **Import a file** on the Agents page opens a dialog with two ways in.
+**Import agent**, beside the create buttons on the Agents page, opens a dialog with two ways in.
 
 ### Migrate from another framework
 

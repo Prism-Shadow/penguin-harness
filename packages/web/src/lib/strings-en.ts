@@ -2177,14 +2177,18 @@ export const en: Strings = {
     /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
     agentsOutdated: (n: number): string =>
       n === 1
-        ? "The kernel of 1 Agent needs an update"
-        : `The kernels of ${n} Agents need an update`,
+        ? "1 Agent has a new default configuration"
+        : `${n} Agents have a new default configuration`,
+    agentsUpdate: "Update",
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `Update the kernel of ${n} agent(s)`,
+    agentsConfirmTitle: (n: number): string =>
+      n === 1
+        ? "Update the default configuration of 1 Agent"
+        : `Update the default configuration of ${n} Agents`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `Update ${n} plugin(s)`,
     pluginsConfirmBody:
@@ -2959,8 +2963,8 @@ export const en: Strings = {
       aiHint: "Say what it is for, and AI writes it",
       manual: "Fill it in yourself",
       manualHint: "Name, description and plugins",
-      import: "Import a file",
-      importHint: "An Agent exported elsewhere",
+      import: "Import an Agent",
+      importHint: "From a file, Claude Code, Codex or others",
     },
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
@@ -3063,8 +3067,7 @@ export const en: Strings = {
     resetConfigDone: "Configuration restored to the current defaults",
     kernelTitle: "Kernel",
     kernelLegacy: "predates kernel versioning",
-    kernelOutdatedHint: "Kernel update available",
-    kernelUpdateNeeded: "Kernel update needed",
+    kernelOutdatedHint: "New default configuration",
     kernelUpToDate: "Up to date",
     kernelUpdateTitle: "Update kernel",
     kernelCurrent: "current",
