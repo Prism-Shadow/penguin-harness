@@ -280,6 +280,7 @@ export function MapPage() {
         <header className="map-top">
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
+          <TreesLegend />
           <button type="button" className="map-search" onClick={openSearch}>
             <MapIcon name="search" />
             <span>{S.map.search.button}</span>
@@ -293,7 +294,6 @@ export function MapPage() {
         </header>
         <Trees />
         <footer className="map-foot">
-          <TreesLegend />
           {atlas && atlas.journeys.length > 0 && (
             <p>
               {S.map.example.menu}

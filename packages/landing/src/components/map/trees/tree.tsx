@@ -134,6 +134,9 @@ export function TreeView(props: TreeProps) {
                     className="wt-more"
                     data-end=""
                     tabIndex={-1}
+                    title={
+                      fold === undefined ? undefined : children.map((one) => one.name).join("  ")
+                    }
                     aria-label={isOpen ? words.shut(name) : words.open(name, inside)}
                     onClick={toggle}
                   >

@@ -41,17 +41,20 @@ export interface Branch extends Omit<Tree, "entries"> {
   entries: Row[];
 }
 
-/** How many of the lesser root entries get a line of their own; the others share the last one. */
-const ROOT_LINES: Partial<Record<TreeId, number>> = { data: 4, repo: 2 };
+/** How many root entries that serve no feature get a line of their own; the others share one. */
+const ROOT_LINES: Partial<Record<TreeId, number>> = { data: 0, repo: 2 };
 
 /**
  * The root of the data folder and of the repository hold much that few readers look for. What has
- * contents or a size keeps its line, and of the rest the first ones the content names.
+ * contents, a size or a feature keeps its line, so that every line of a feature ends at a name, and
+ * of the rest the first ones the content names.
  */
-function foldRoot(id: TreeId, entries: readonly Row[]): Row[] {
+function foldRoot(id: TreeId, entries: readonly Row[], serves: (entry: Row) => boolean): Row[] {
   const lines = ROOT_LINES[id];
   if (lines === undefined) return [...entries];
-  const lesser = entries.filter((entry) => !entry.children && entry.size === undefined);
+  const lesser = entries.filter(
+    (entry) => !entry.children && entry.size === undefined && !serves(entry),
+  );
   const folded = new Set(lesser.slice(lines));
   if (folded.size < 2) return [...entries];
   const fold: Row = { id: `${id}/rest`, name: "…", fold: folded.size, children: [...folded] };
@@ -99,7 +102,7 @@ export function arrange(
         : tree.entries.map((entry) =>
             entry.children ? { ...entry, children: sorted(entry.children) } : entry,
           );
-    return { ...tree, entries: foldRoot(tree.id, entries) };
+    return { ...tree, entries: foldRoot(tree.id, entries, (entry) => below(entry).length > 0) };
   });
 }
 
@@ -205,6 +208,16 @@ export class Wiring {
       return [{ feature, entry: at }];
     });
   }
+}
+
+/** How many lines a tree has while `open` stand open, its head included. */
+export function linesOf({ entries }: Branch, open: ReadonlySet<string>): number {
+  const count = (rows: readonly Row[]): number =>
+    rows.reduce(
+      (sum, { id, children }) => sum + 1 + (children && open.has(id) ? count(children) : 0),
+      0,
+    );
+  return 1 + count(entries);
 }
 
 /** What the reader points at, or has chosen. */

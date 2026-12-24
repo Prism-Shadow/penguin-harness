@@ -85,6 +85,9 @@ const loose = (page) =>
         break;
       }
     }
+    // A line that ends at "… 12 more" says nothing.
+    for (const { dataset } of root.querySelectorAll("[data-wire]"))
+      if (dataset.wire.endsWith("/rest")) faults.push(`${dataset.wire} ends at a fold`);
     if (paths.length < 40) faults.push(`only ${paths.length} lines`);
     // What serves a feature shows it: at the entry, at what holds it or at what lies in it.
     for (const row of root.querySelectorAll("[data-entry]:not([data-unserved], [data-base])")) {
@@ -243,6 +246,15 @@ test("the count of what serves no feature shows which entries those are", async 
   await expect(trees(page).locator("[data-state]")).toHaveCount(0);
 });
 
+test("asking for them opens the fold that hides what serves no feature", async ({ page }) => {
+  await open(page);
+  const data = trees(page).locator('[data-tree="data"]');
+  const hidden = data.getByRole("button", { name: "computer-use/", exact: true });
+  await expect(hidden).toHaveCount(0);
+  await data.getByRole("button", { name: /serve no feature/ }).click();
+  await expect(hidden).toBeVisible();
+});
+
 test("a fold opens with its command, and its lines go on to what was inside", async ({ page }) => {
   await open(page);
   const cli = trees(page).locator('[data-tree="cli"]');
@@ -250,8 +262,10 @@ test("a fold opens with its command, and its lines go on to what was inside", as
     has: page.getByRole("button", { name: "config", exact: true }),
   });
   await expect(cli.getByRole("button", { name: "vault", exact: true })).toHaveCount(0);
+  const before = await feature(page, "Resources").boundingBox();
   await config.locator(".wt-more").click();
   await expect(cli.getByRole("button", { name: "vault", exact: true })).toBeVisible();
+  expect(await feature(page, "Resources").boundingBox()).toEqual(before);
   expect(await loose(page)).toEqual([]);
 });
 

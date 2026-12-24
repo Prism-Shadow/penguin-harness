@@ -50,4 +50,4 @@ export function leave<T extends Port>(
 
 /** Lanes of a cable: lines of several features side by side through a narrow gap. */
 export const LANE = 4;
-export const cableHeight = (lanes: number) => (lanes === 0 ? 18 : lanes * LANE + 24);
+export const cableHeight = (lanes: number) => (lanes === 0 ? 18 : lanes * LANE + 14);

@@ -56,8 +56,9 @@
 /* ---------- Title ---------- */
 .map-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.875rem;
+  gap: 0.25rem 0.875rem;
   padding: 0.5rem 0 0.625rem;
 }
 .map-top h1 {
@@ -68,6 +69,21 @@
 .map-top p {
   flex: 1;
   color: var(--map-muted);
+}
+/* What the lines and greys mean, before one looks at them: a line of its own, or in the first. */
+.map-top .wt-legend {
+  flex: 1 0 100%;
+  order: 1;
+}
+@media (min-width: 1880px) {
+  .map-top p {
+    flex: none;
+  }
+  .map-top .wt-legend {
+    flex: 1;
+    order: 0;
+    margin-left: 1rem;
+  }
 }
 .map-search {
   display: flex;
@@ -115,8 +131,7 @@
 .map-foot {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.25rem 2rem;
+  justify-content: flex-end;
   padding-top: 0.875rem;
   color: var(--map-muted);
   font-size: 0.75rem;
@@ -489,9 +504,6 @@
 @media (max-width: 767px) {
   .map {
     padding: 0 1rem 2rem;
-  }
-  .map-top {
-    flex-wrap: wrap;
   }
   .map-top p {
     order: 1;

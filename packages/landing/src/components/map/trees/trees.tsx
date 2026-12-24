@@ -8,7 +8,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent, ReactNode 
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { S } from "../../../lib/strings";
 import { branches, features, groups, openFirst, wiring } from "../../../lib/map/drawn";
-import { litBy } from "../../../lib/map/wiring";
+import { linesOf, litBy } from "../../../lib/map/wiring";
 import type { Focus, TreeId } from "../../../lib/map/wiring";
 import { useMapState } from "../state";
 import { gapFor, measure } from "./lines";
@@ -24,6 +24,27 @@ const COLUMNS: Record<Form, (readonly TreeId[] | null)[]> = {
   sides: [["repo", "data"], null, ["cli", "skills"]],
   stacked: [null, ["cli", "repo", "data", "skills"]],
 };
+/** The height of a line, as trees.css has it. */
+const ROW = 17;
+
+/** As high as the trees at rest: opening a folder moves no feature. */
+const heightAt = (form: Form): number | undefined => {
+  if (form === "stacked") return undefined;
+  const gap = form === "wide" ? gapFor(wiring.lines(openFirst), wiring, "skills") : ROW;
+  const heights = COLUMNS[form].map((column) =>
+    (column ?? [])
+      .map(
+        (id) =>
+          linesOf(
+            branches.find((branch) => branch.id === id)!,
+            openFirst,
+          ) * ROW,
+      )
+      .reduce((sum, height, index) => sum + height + (index > 0 ? gap : 0), 0),
+  );
+  return Math.max(...heights);
+};
+
 const formAt = (width: number): Form =>
   width >= 1520 ? "wide" : width >= 760 ? "sides" : "stacked";
 
@@ -69,12 +90,12 @@ export function Trees() {
   }, [selected, nodes]);
   const chosenEntry = chosen && "entry" in chosen ? chosen.entry : null;
   const chosenFeature = chosen && "feature" in chosen ? chosen.feature : null;
-  // What is chosen is never behind a fold.
+  // What is chosen or asked for is never behind a fold.
   const open = useMemo(() => {
-    if (chosenEntry === null) return opened;
-    const above = [...wiring.above(chosenEntry)];
+    const asked = held ? branches.find(({ id }) => id === held)!.unserved : [];
+    const above = [chosenEntry ?? [], asked].flat().flatMap((id) => [...wiring.above(id)]);
     return above.every((id) => opened.has(id)) ? opened : new Set([...opened, ...above]);
-  }, [opened, chosenEntry]);
+  }, [opened, chosenEntry, held]);
   const onOpen = useCallback(
     (id: string, now: boolean) =>
       setOpened((before) => {
@@ -158,6 +179,7 @@ export function Trees() {
       key="features"
       className="wt-features"
       aria-label={S.map.trees.features}
+      style={{ height: heightAt(form ?? "sides") }}
       onKeyDown={onFeatureKey}
     >
       {groups.map((group, index) => (
