@@ -1423,7 +1423,6 @@ export const zh = {
     },
     themePacks: {
       title: "主题包",
-      /** The row that opens the packs' own page, as an admin and as a member may use it. */
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },

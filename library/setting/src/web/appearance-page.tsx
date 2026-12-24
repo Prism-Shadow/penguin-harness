@@ -670,6 +670,12 @@ export function AppearancePage() {
   const theme = useMemo(() => shownTheme(appliedTheme.id, packs), [appliedTheme.id, packs]);
   const accent = effectiveAccent(theme, look.accent);
   const { ownThemes } = look;
+  // Why a file was not taken holds for the themes there were: one more or less, and it is gone.
+  const [counted, setCounted] = useState(ownThemes.length);
+  if (counted !== ownThemes.length) {
+    setCounted(ownThemes.length);
+    setRefused(null);
+  }
   const owns = useMemo(() => {
     const looks = new Map<string, BaseLook | null>();
     return ownThemes.map((own): OwnPicture => {

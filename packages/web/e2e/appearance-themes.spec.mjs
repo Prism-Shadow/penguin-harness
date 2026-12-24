@@ -223,6 +223,36 @@ for (const textSize of ["m", "xl"])
     expect(short).toEqual([]);
   });
 
+test("with twenty themes one more is refused, and the line goes with the first that is deleted", async ({
+  page,
+}) => {
+  const twenty = Array.from({ length: 20 }, (_, n) => ({
+    ...MOSS,
+    id: `moss00${String(n).padStart(2, "0")}`,
+    name: `Moss ${n}`,
+  }));
+  await open(page, { ownThemes: twenty, ownTheme: twenty[0].id });
+  const chooser = page.waitForEvent("filechooser");
+  await fromTile(page, "Import a theme file…");
+  await (
+    await chooser
+  ).setFiles({
+    name: "guest.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const said = page.getByText("You can keep up to 20 themes. Delete one first.");
+  await expect(said).toBeVisible();
+  await page
+    .locator("[data-slot=item]")
+    .filter({ hasText: "Moss 0" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("radio", { name: /^Moss 0/ })).toHaveCount(0);
+  await expect(said).toHaveCount(0);
+});
+
 test("text nobody could read stays in the preview", async ({ page }) => {
   await open(page);
   await customize(page);

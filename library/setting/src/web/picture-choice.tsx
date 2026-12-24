@@ -104,14 +104,14 @@ export function PlusTile({
     <Button
       variant="ghost"
       className={cn(
-        "group/plus flex h-auto w-full min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent",
+        "group/plus flex h-auto w-full min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent aria-expanded:bg-transparent",
         className,
       )}
       {...props}
     >
       <span
         className={cn(
-          "flex w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/plus:border-foreground/40 group-focus-visible/plus:outline-2 group-focus-visible/plus:outline-offset-2",
+          "flex w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/plus:border-foreground/40 group-aria-expanded/plus:border-foreground/40 group-focus-visible/plus:outline-2 group-focus-visible/plus:outline-offset-2",
           picture,
         )}
       >
