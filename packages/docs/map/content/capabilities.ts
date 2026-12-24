@@ -98,6 +98,7 @@ const talk: MapNodeInput[] = [
       "Hand over work, watch it happen, and step in at any time.",
     ),
     {
+      wires: ["file:uploads"],
       more: t(
         "发出第一条消息时，Session 才真正创建。此后每条消息启动一个 Task：Agent 反复请求模型、调用工具，直到某次回答不再需要工具。\n\n页面只负责显示。关掉浏览器，Task 仍在服务器上继续。",
         "The Session is created when you send the first message. Each message after that starts a Task: the Agent calls the model and its tools in turn until an answer needs no more tools.\n\nThe page only displays the work. Close the browser and the Task goes on in the server.",
@@ -260,6 +261,7 @@ const talk: MapNodeInput[] = [
     t("Session", "Session"),
     t("一段可以停下、续上、分叉的对话。", "A conversation you can stop, pick up again or fork."),
     {
+      wires: ["skill:agent-development/penguin-orchestration"],
       more: t(
         "Session 的事实只有一份：磁盘上的 Trace 文件。数据库里只是索引，删掉也能从文件重建对话。",
         "The truth about a Session is one thing: its Trace file on disk. The database only indexes it, and a Session is restored from the file.",
@@ -417,6 +419,7 @@ const talk: MapNodeInput[] = [
     t("A2UI", "A2UI"),
     t("回答里可以有选项、表单和图表。", "Answers that carry choices, forms and charts."),
     {
+      wires: ["plugin:a2ui"],
       more: t(
         "Agent 在普通 Markdown 里写一段带格式的代码块，Web App 用自己的组件画出来。它不能执行代码，也不会替你发送：你的选择只会填进输入框。\n\n没有图形界面的地方，例如 CLI 和聊天软件，同一段内容显示为文字。",
         "The Agent writes a fenced block inside ordinary Markdown and the Web App draws it with its own components. A block runs no code and sends nothing: what you pick only fills the message box.\n\nWhere there is no such interface, as in the CLI or a chat app, the same block reads as text.",
@@ -600,6 +603,7 @@ const setup: MapNodeInput[] = [
       "The members, models and rules a group of Agents shares.",
     ),
     {
+      wires: ["file:projects/<project>/organizations/<org>"],
       code: [
         at(
           "library/project/src/project-service.ts",
@@ -613,12 +617,7 @@ const setup: MapNodeInput[] = [
         ),
         at("library/project/src/web/projects", "切换器与设置", "The switcher and its settings"),
         at("library/project/src/cli/project.ts", "CLI：列出 Project", "CLI: list Projects"),
-        at(
-          "library/project/src/cli/config.ts",
-          "CLI：直接修改配置文件",
-          "CLI: edit the configuration files directly",
-        ),
-        disk("projectDir", "一个 Project 就是一个文件夹", "a Project is one folder"),
+        disk("projectConfigPath", "Project 的配置文件", "the Project's config file"),
       ],
       links: [doc("web-app", "Web App 指南", "Web App guide")],
     },
@@ -704,6 +703,17 @@ const setup: MapNodeInput[] = [
     t("Agent", "Agent"),
     t("一组可以编辑、导出和回滚的文件。", "A set of files you can edit, export and roll back."),
     {
+      wires: [
+        "library:agent-api",
+        "command:config vault",
+        "file:projects/<project>/agents/<agent>/shared_env",
+        "skill:agent-development/agent-initialization",
+        "skill:agent-development/penguin-sdk",
+        "extensions/skills/skill-porting/agent-porting",
+        "plugin:rsi-workbench",
+        "plugin:default-rsi-toolkit",
+        "plugin:continual-learning",
+      ],
       more: t(
         "Agent 的行为全部写在一个文件夹里，这个文件夹叫 Agent State。你能改，另一个 Agent 也能改，自我改进正是建立在这一点上。\n\nAgent 不绑定模型：模型在开始对话时选择。",
         "Everything that decides how an Agent behaves is in one folder, its Agent State. You can edit it, and so can another Agent, which is what self-improvement builds on.\n\nAn Agent is not tied to a model. You pick the model when a conversation starts.",
@@ -846,6 +856,12 @@ const setup: MapNodeInput[] = [
       "Connect many providers, then pick a model for each conversation.",
     ),
     {
+      wires: [
+        "command:tools",
+        "file:projects/<project>/.project_config.toml",
+        "skill:agent-development/penguin-config",
+        "skill:agent-development/unified-llm-api",
+      ],
       more: t(
         "模型按 Project 配置。一个模型由「供应商分组 + 模型 ID」两项确定，PenguinHarness 不会从名字去猜供应商。",
         "Models are set per Project. A model is named by two things together, its provider group and its id. The provider is never guessed from the id.",
@@ -855,6 +871,11 @@ const setup: MapNodeInput[] = [
           "library/model/src/models-routes.ts",
           "读写 Project 的模型表",
           "Reads and writes the Project's model table",
+        ),
+        at(
+          "library/project/src/cli/config.ts",
+          "CLI：直接修改模型和密钥",
+          "CLI: edit models and keys in the files",
         ),
         at("library/model/src/web/models", "模型库页面", "The Models page"),
         at(
@@ -968,6 +989,27 @@ const setup: MapNodeInput[] = [
     t("插件市场", "Plugins"),
     t("给 Agent 或服务器装上新能力。", "Add an ability to one Agent or to the whole server."),
     {
+      wires: [
+        "command:exec",
+        "command:agent plugin",
+        "library:toolchain",
+        "package:web-plugin",
+        "package:skills",
+        "file:projects/<project>/agents/<agent>/agent_state/skills",
+        "file:projects/<project>/agents/<agent>/agent_state/hooks",
+        "file:projects/<project>/agents/<agent>/agent_state.git",
+        "file:projects/<project>/agents/<agent>/app",
+        "file:plugins",
+        "file:app",
+        "file:run/<project>/<agent>/<app>",
+        "file:.cache",
+        "skill:agent-development/penguin-plugin",
+        "extensions/skills/skill-porting/skill-porting",
+        "extensions/skills/skill-porting/plugin-porting",
+        "plugin:agent-state-gix",
+        "plugin:agent-state-gitcl",
+        "plugin:penguin-testing-electron",
+      ],
       more: t(
         "插件的内容决定它装到哪里：Skill、钩子、MCP 服务和工作台装进某个 Agent；服务器模块装进服务器，只有管理员能装。一个插件可以两样都有。",
         "What a plugin carries decides where it goes. Skills, hooks, MCP servers and workbenches go into one Agent. Server modules go into the server, and only an admin installs them. One plugin can carry both.",
@@ -1248,6 +1290,7 @@ const hands: MapNodeInput[] = [
       "A real terminal beside the chat that survives server updates.",
     ),
     {
+      wires: ["file:shell-startup"],
       more: t(
         "它是给人用的终端，和 Agent 运行命令的进程分开。Agent 看不到你在这里输入什么。",
         "This terminal is for people. It is separate from the processes an Agent runs its commands in.",
@@ -1321,6 +1364,7 @@ const hands: MapNodeInput[] = [
       "A browser you share with the Agent and can take over.",
     ),
     {
+      wires: ["file:builtin-browser"],
       more: t(
         "整个功能是一个预装的插件：服务器模块、界面、命令和 Skill 都在 browser-automation 里。Agent 在 shell 里用 penguin browser 操作网页，使用你登录好的账号。",
         "The whole feature is one preinstalled plugin: its server module, its panel, its command and its Skill are all in browser-automation. The Agent drives pages from its shell with penguin browser, in the accounts you signed in to.",
@@ -1431,6 +1475,7 @@ const run: MapNodeInput[] = [
     t("远程机器", "Machines"),
     t("通过 SSH 让 Agent 在别的机器上干活。", "Let Agents work on other computers, over SSH."),
     {
+      wires: ["file:machines"],
       more: t(
         "只需要能 SSH 登录的主机。这台服务器会把自己的同一版本装过去，之后两边通过 SSH 连接说话，那台机器不用开放端口。只有管理员能使用。",
         "All it takes is a host you can reach over SSH. This server installs its own version there and talks to it through the SSH connection, so that machine opens no port. For admins only.",
