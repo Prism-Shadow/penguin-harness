@@ -3103,7 +3103,7 @@ export function WorkspaceBrowser({
           treeAlone={showTree}
           treeVisible={treeVisible}
           tree={tree}
-          preview={fileDrawn && previewPane}
+          preview={(fileDrawn || selectedPath === null) && previewPane}
           dividerLabel={S.files.treeWidth}
           onTreeWidthCommit={writeTreeWidth}
           onTreeCollapsed={(focused) => {
