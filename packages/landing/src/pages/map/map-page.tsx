@@ -30,6 +30,7 @@ import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
 import { MAP_ITEMS } from "../../lib/map/items";
+import { roomFor } from "../../lib/map/room";
 import { findPlaces, matchRanges } from "../../lib/map/search";
 import { threadOf } from "../../lib/map/thread";
 import { S } from "../../lib/strings";
@@ -55,20 +56,32 @@ function Part({ name, children }: { name: keyof typeof S.map.parts; children: Re
   );
 }
 
-/** Which side of the window the panel may cover: the one with less that belongs to the choice. */
-function freeSide(root: HTMLElement, width: number): "left" | "right" {
-  const covered = { left: 0, right: 0 };
-  const strong = '[data-state="on"], [data-state="near"], [aria-pressed="true"]';
-  for (const one of root.querySelectorAll<HTMLElement>(strong)) {
-    if (one.closest("svg")) continue;
-    const { left, right, top, bottom } = one.getBoundingClientRect();
-    if (right === left || bottom < 0 || top > window.innerHeight) continue;
-    // The chosen one itself counts for more than all that belongs to it.
-    const weight = one.matches('[aria-pressed="true"]') ? 1000 : 1;
-    if (left < width) covered.left += weight;
-    if (right > window.innerWidth - width) covered.right += weight;
-  }
-  return covered.left < covered.right ? "left" : "right";
+/** Lays the panel where it hides nothing that belongs to the choice, below the title line. */
+function placePanel(root: HTMLElement, panel: HTMLElement) {
+  const marked = [
+    ...root.querySelectorAll<HTMLElement>(
+      '[data-state="on"], [data-state="near"], [aria-pressed="true"]',
+    ),
+  ]
+    .filter((one) => !one.closest("svg") && !panel.contains(one))
+    .map((one) => one.getBoundingClientRect())
+    .filter(({ width }) => width > 0);
+  const page = root.getBoundingClientRect();
+  const origin = panel.parentElement!.getBoundingClientRect().top;
+  const title = root.querySelector(".map-top")!.getBoundingClientRect().bottom;
+  const { side, top, height } = roomFor(
+    marked,
+    {
+      left: page.left,
+      right: page.right,
+      top: Math.max(origin + 8, title),
+      bottom: window.innerHeight - 16,
+    },
+    panel.offsetWidth + 24,
+  );
+  root.dataset.panel = side;
+  panel.style.setProperty("--panel-top", `${top - origin}px`);
+  panel.style.setProperty("--panel-room", `${height}px`);
 }
 
 export function MapPage() {
@@ -139,30 +152,34 @@ export function MapPage() {
   // ---- keeping the choice in sight ---------------------------------------------------------
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const [side, setSide] = useState<"left" | "right">("right");
   useLayoutEffect(() => {
-    if (selected === null || !panel.current) return;
-    setSide(freeSide(root.current!, panel.current.offsetWidth + 24));
+    if (selected !== null) placePanel(root.current!, panel.current!);
   }, [selected, atlas]);
   useEffect(() => {
     if (selected === null) return;
+    const place = () => placePanel(root.current!, panel.current!);
     const reveal = () => {
       const boxes = [
         ...root.current!.querySelectorAll<HTMLElement>('[aria-pressed="true"]'),
       ].filter((box) => box.getClientRects().length > 0);
-      const floor =
-        window.innerWidth < 768 ? panel.current!.getBoundingClientRect().top : window.innerHeight;
+      const sheet = window.innerWidth < 768;
+      const floor = sheet ? panel.current!.getBoundingClientRect().top : window.innerHeight;
       const seen = boxes.some((box) => {
         const { top, bottom } = box.getBoundingClientRect();
         return top >= 64 && bottom <= floor;
       });
-      if (!seen) boxes[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
-      setSide(freeSide(root.current!, panel.current!.offsetWidth + 24));
+      if (!seen)
+        boxes[0]?.scrollIntoView({ block: sheet ? "start" : "center", behavior: "smooth" });
+      place();
     };
     // What a part loads later may push the box away again, until the reader moves the page.
     const observer = new ResizeObserver(reveal);
     observer.observe(root.current!);
-    const stop = () => observer.disconnect();
+    const stop = () => {
+      observer.disconnect();
+      window.removeEventListener("scrollend", place);
+    };
+    window.addEventListener("scrollend", place);
     const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
     for (const move of moves) window.addEventListener(move, stop, { passive: true });
     return () => {
@@ -218,12 +235,7 @@ export function MapPage() {
 
   return (
     <MapStateContext.Provider value={state}>
-      <div
-        ref={root}
-        className="map site-ui"
-        data-panel={selected === null ? undefined : side}
-        onClick={onClick}
-      >
+      <div ref={root} className="map site-ui" onClick={onClick}>
         {selected !== null && (
           <div className="map-side">
             <aside ref={panel} className="map-panel" aria-label={S.map.panel.label}>

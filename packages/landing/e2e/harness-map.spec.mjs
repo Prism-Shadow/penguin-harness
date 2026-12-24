@@ -1,63 +1,209 @@
+/** The Harness Map as its readers meet it: trees, features, and lines measured on the page. */
 import { expect, test } from "@playwright/test";
 
-const VIEWS = ["architecture", "runtime", "task", "code", "ecosystem", "release", "conventions"];
-const diagram = (page) => page.locator(".mv");
-/** A box of the open diagram, by the id of its place. */
-const box = (page, id) => diagram(page).locator(`[data-box="${id}"]`);
+const trees = (page) => page.locator(".wt");
+const tree = (page, name) => trees(page).getByRole("region", { name, exact: true });
+const entry = (page, id) => trees(page).locator(`[data-entry="${id}"]`);
+const feature = (page, name) =>
+  trees(page).getByRole("region", { name: "Features" }).getByRole("button", { name, exact: true });
 const panel = (page) => page.getByRole("complementary");
-const tab = (page, name) =>
-  page.getByRole("navigation", { name: "Views" }).getByRole("link", { name });
+const title = (page) => panel(page).getByRole("heading", { level: 2 });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(diagram(page).locator("button:visible").first()).toBeVisible();
+  await expect(trees(page).locator("[data-entry]").first()).toBeVisible();
+  // The late chunk brings the repositories: with them the page has its whole height.
+  await expect(page.locator("#repos")).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
 }
 
-test("opens on the whole stack, on one screen", async ({ page }) => {
-  await open(page);
-  for (const name of ["Scenarios", "Ways in", "Capabilities", "Libraries", "Engine", "System"])
-    await expect(diagram(page).getByRole("region", { name })).toBeInViewport({ ratio: 1 });
-  await expect(diagram(page).getByRole("region", { name: "Extensions" })).toBeInViewport({
-    ratio: 1,
-  });
-});
+/** The entries of the trees that are marked, by name. */
+const marked = (page) =>
+  trees(page)
+    .locator('[data-entry]:is([data-state="near"], [data-state="on"]) [data-name]')
+    .allTextContents();
 
-test("one click says what a box is, one more goes on to what it is connected with", async ({
+/** Lines that miss their feature or their entry, or run through text; entries that miss a line. */
+const loose = (page) =>
+  page.evaluate(() => {
+    const root = document.querySelector(".wt");
+    const origin = root.getBoundingClientRect();
+    const faults = [];
+    const rectOf = (one) => {
+      const { left, right, top, bottom } = one.getBoundingClientRect();
+      return {
+        left: left - origin.left,
+        right: right - origin.left,
+        top: top - origin.top,
+        bottom: bottom - origin.top,
+      };
+    };
+    const beside = (point, box, reach) =>
+      point.y > box.top - 1 &&
+      point.y < box.bottom + 1 &&
+      Math.max(box.left - point.x, 0, point.x - box.right) <= reach;
+    const texts = [...root.querySelectorAll("[data-end], .wt-features p, .wt-features h3")]
+      .map((one) => ({ text: one.textContent, box: rectOf(one), row: one.closest(".wt-row") }))
+      .filter(({ box, row }) => box.right > box.left && (!row || box.top < rectOf(row).bottom - 1));
+    const shared = new Map();
+    for (const path of root.querySelectorAll("[data-shared]"))
+      shared.set(path.dataset.shared, path.getPointAtLength(path.getTotalLength()));
+    const reached = new Set();
+    const paths = [...root.querySelectorAll("[data-wire], [data-shared]")];
+    for (const path of paths) {
+      const [from, to] = (path.dataset.wire ?? path.dataset.shared).split(" ");
+      const length = path.getTotalLength();
+      const start = path.getPointAtLength(0);
+      const name = rectOf(root.querySelector(`[data-feature="${from}"] [data-name]`));
+      const joint = shared.get(from);
+      const joins = joint && Math.hypot(joint.x - start.x, joint.y - start.y) < 1;
+      if (!beside(start, name, 8) && !joins) faults.push(`${from} > ${to} starts elsewhere`);
+      if (to !== undefined) {
+        const row = root.querySelector(`[data-entry="${CSS.escape(to)}"]`);
+        reached.add(row);
+        const [branch] = [...row.querySelectorAll("[data-branch]")].slice(-1);
+        const shown = [branch, ...row.querySelectorAll("[data-end]")]
+          .map(rectOf)
+          .filter(({ top }) => top < rectOf(row).bottom - 1);
+        const box = {
+          ...rectOf(row),
+          left: rectOf(row).left,
+          right: Math.max(...shown.map(({ right }) => right)),
+        };
+        if (!beside(path.getPointAtLength(length), box, 8))
+          faults.push(`${from} > ${to} ends elsewhere`);
+      }
+      for (let at = 0; at <= length; at += 4) {
+        const { x, y } = path.getPointAtLength(at);
+        const hit = texts.find(
+          ({ box }) => x > box.left && x < box.right && y > box.top + 2 && y < box.bottom - 2,
+        );
+        if (!hit) continue;
+        faults.push(`${from} > ${to} runs through "${hit.text}"`);
+        break;
+      }
+    }
+    if (paths.length < 40) faults.push(`only ${paths.length} lines`);
+    // What serves a feature shows it: at the entry, at what holds it or at what lies in it.
+    for (const row of root.querySelectorAll("[data-entry]:not([data-unserved], [data-base])")) {
+      const item = row.closest("li");
+      const near = [...reached].some(
+        (one) => item.contains(one) || one.closest("li").contains(row),
+      );
+      const free = item.parentElement.closest("li")?.querySelector(":scope > [data-unserved]");
+      const holds = item.querySelector("[data-unserved]") || row.querySelector("[aria-expanded]");
+      if (!near && !free && !holds) faults.push(`${row.dataset.entry} has no line`);
+    }
+    return faults;
+  });
+
+/** Text of the page that is cut off or lies over other text. */
+const untidy = (page) =>
+  page.evaluate(() => {
+    const root = document.querySelector(".map");
+    const faults = [];
+    const lines = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const node = walk.currentNode;
+      const parent = node.parentElement;
+      if (!node.data.trim() || parent.closest(".sr-only, svg, .runs, aside, [aria-hidden=true]"))
+        continue;
+      if (!parent.checkVisibility({ visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const row = parent.closest(".wt-text")?.getBoundingClientRect();
+      for (const rect of range.getClientRects()) {
+        // A note that has no room in its row is left out whole.
+        if (row && rect.top >= row.bottom - 2) continue;
+        if (row && rect.right > row.right + 1) faults.push(`cut: ${node.data}`);
+        lines.push({ node, rect });
+      }
+      for (let at = parent; at !== root; at = at.parentElement)
+        if (
+          !at.matches(".wt-text") &&
+          getComputedStyle(at).overflowX !== "visible" &&
+          at.scrollWidth > at.clientWidth + 1
+        )
+          faults.push(`cut: ${node.data}`);
+    }
+    lines.sort((a, b) => a.rect.top - b.rect.top);
+    for (const [i, a] of lines.entries())
+      for (const b of lines.slice(i + 1)) {
+        if (b.rect.top > a.rect.bottom) break;
+        if (a.node === b.node) continue;
+        const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+        if (w > 1 && h > 5) faults.push(`over: ${a.node.data} / ${b.node.data}`);
+      }
+    if (document.documentElement.scrollWidth > innerWidth) faults.push("the page scrolls sideways");
+    return faults;
+  });
+
+for (const width of [1920, 1440, 1024])
+  for (const locale of ["zh", "en"])
+    test(`every line joins a feature and its entry, and no text is cut or covered, ${width} ${locale}`, async ({
+      page,
+    }) => {
+      await open(page, "/map/", { locale, width });
+      await expect(trees(page).locator("[data-wire]").first()).toBeAttached();
+      expect(await loose(page)).toEqual([]);
+      expect(await untidy(page)).toEqual([]);
+      // The same when every folder stands open.
+      for (let more = 0; more < 80; more++) {
+        const closed = trees(page).locator('[data-name][aria-expanded="false"]');
+        if ((await closed.count()) === 0) break;
+        await closed.first().press("ArrowRight");
+      }
+      expect(await loose(page)).toEqual([]);
+      expect(await untidy(page)).toEqual([]);
+    });
+
+test("on a phone nothing is cut or covered, and the page has no sideways scroll", async ({
   page,
 }) => {
-  await open(page);
-  const before = await box(page, "libraries/session").boundingBox();
-  await box(page, "capabilities/chat").click();
-  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
-  await expect(panel(page).getByRole("heading", { level: 2, name: "Chat" })).toBeVisible();
-  await expect(box(page, "capabilities/chat")).toHaveAttribute("aria-pressed", "true");
-  // What carries it stays strong, the rest steps back, and nothing has moved.
-  await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
-  await expect(box(page, "libraries/toolchain")).not.toHaveCSS("opacity", "1");
-  expect(await box(page, "libraries/session").boundingBox()).toEqual(before);
-  // A command names the file that registers it, as a link to the source.
-  await expect(panel(page).locator(".map-commands .map-source").first()).toHaveAttribute(
-    "href",
-    /^https:\/\/github\.com\/Prism-Shadow\/penguin-harness\/blob\/(?:[0-9a-f]{40}|main)\/.+#L\d+$/,
-  );
-  await panel(page).getByRole("link", { name: "session", exact: true }).click();
-  await expect(box(page, "libraries/session")).toHaveAttribute("aria-pressed", "true");
-  await page.goBack();
-  await expect(box(page, "capabilities/chat")).toHaveAttribute("aria-pressed", "true");
-  await page.goBack();
-  await expect(page).toHaveURL(/\/map\/$/);
-  await expect(box(page, "libraries/toolchain")).toHaveCSS("opacity", "1");
+  for (const locale of ["zh", "en"]) {
+    await open(page, "/map/", { locale, width: 390, height: 844 });
+    await expect(trees(page).locator("[data-wire]")).toHaveCount(0);
+    expect(await untidy(page)).toEqual([]);
+  }
 });
 
-test("the box again, Escape or the empty page lets go of it", async ({ page }) => {
+test("a feature shows what is made for it, and an entry what it is made for", async ({ page }) => {
   await open(page);
-  const chat = box(page, "capabilities/chat");
+  const before = await entry(page, "libraries/session").boundingBox();
+  await feature(page, "Chat").click();
+  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
+  await expect(title(page)).toHaveText("Chat");
+  expect(await marked(page)).toEqual(expect.arrayContaining(["run", "session/", "goal/"]));
+  expect(await marked(page)).not.toContain("terminal/");
+  // The rest steps back, and nothing moves.
+  await expect(entry(page, "libraries/terminal")).toHaveAttribute("data-state", "away");
+  await expect(entry(page, "libraries/terminal")).not.toHaveCSS("opacity", "1");
+  expect(await entry(page, "libraries/session").boundingBox()).toEqual(before);
+
+  await entry(page, "libraries/terminal").getByRole("button").first().click();
+  await expect(title(page)).toHaveText("terminal");
+  await expect(feature(page, "Terminal").locator("xpath=ancestor::li")).toHaveAttribute(
+    "data-state",
+    "near",
+  );
+  await page.goBack();
+  await expect(feature(page, "Chat")).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/map\/$/);
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("the choice again, Escape or the empty page lets go of it", async ({ page }) => {
+  await open(page);
+  const chat = feature(page, "Chat");
   for (const letGo of [
     () => chat.click(),
     () => page.keyboard.press("Escape"),
-    () => page.locator(".map-says").click({ position: { x: 4, y: 4 } }),
+    () => page.locator(".map-foot").click({ position: { x: 700, y: 20 } }),
   ]) {
     await chat.click();
     await expect(chat).toHaveAttribute("aria-pressed", "true");
@@ -67,57 +213,62 @@ test("the box again, Escape or the empty page lets go of it", async ({ page }) =
   }
 });
 
-test("says a box's sentence beside it, under the pointer and under the focus", async ({ page }) => {
+test("pointing marks for a moment, on a feature, an entry or a line", async ({ page }) => {
   await open(page);
-  await box(page, "entrances/desktop").hover();
-  await expect(page.locator(".mv-sentence")).toHaveText(/install it and start/);
-  await page.mouse.move(5, 5);
-  await expect(page.locator(".mv-sentence")).toHaveCount(0);
+  await feature(page, "Terminal").hover();
+  expect(await marked(page)).toContain("terminal/");
+  await entry(page, "libraries/terminal").getByRole("button").first().hover();
+  await expect(feature(page, "Terminal").locator("xpath=ancestor::li")).toHaveAttribute(
+    "data-state",
+    "near",
+  );
+  await page.locator(".map-top h1").hover();
+  await expect(trees(page).locator("[data-state]")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map\/$/);
 });
 
-test("the tabs are pages of their own, and Back goes through them", async ({ page }) => {
+test("the count of what serves no feature shows which entries those are", async ({ page }) => {
   await open(page);
-  await tab(page, "Code").click();
-  await expect(page).toHaveURL(/\?view=code$/);
-  await expect(page.locator(".mv-code")).toBeVisible();
-  await expect(tab(page, "Code")).toHaveAttribute("aria-current", "page");
-  await tab(page, "Release").click();
-  await expect(page.locator(".mv-release")).toBeVisible();
-  await page.goBack();
-  await expect(page.locator(".mv-code")).toBeVisible();
-  await page.goBack();
-  await expect(page.locator(".mv-architecture")).toBeVisible();
+  const skills = trees(page).locator('[data-tree="skills"]');
+  const count = skills.getByRole("button", { name: /serve no feature|serves no feature/ });
+  const said = Number.parseInt(await count.textContent(), 10);
+  await count.click();
+  await page.locator(".map-top h1").hover();
+  const shown = await skills
+    .locator('[data-unserved]:is([data-state="near"], [data-state="on"])')
+    .count();
+  expect(shown).toBe(said);
+  await count.click();
+  await page.locator(".map-top h1").hover();
+  await expect(trees(page).locator("[data-state]")).toHaveCount(0);
 });
 
-test("an address opens the view that answers it", async ({ page }) => {
-  await open(page, "/map/libraries/session/");
-  await expect(page.locator(".mv-code")).toBeVisible();
-  await expect(panel(page).getByRole("heading", { level: 2, name: "session" })).toBeVisible();
-  await page.goto("/map/libraries/session/?view=architecture");
-  await expect(page.locator(".mv-architecture")).toBeVisible();
-  await expect(box(page, "libraries/session")).toHaveAttribute("aria-pressed", "true");
-  await panel(page).getByRole("link", { name: "See it in Code" }).click();
-  await expect(page).toHaveURL(/\/map\/libraries\/session\/$/);
-  // A whole area has its text, and nothing in the picture steps back.
-  await page.goto("/map/capabilities/");
-  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Capabilities");
-  await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
-  // One far down its view is brought into sight, however late the rest of the view loads.
-  await page.goto("/map/rules/docs/runtime/");
-  await expect(panel(page).getByRole("heading", { level: 2 })).toBeVisible();
-  await expect(diagram(page).locator('[aria-pressed="true"]')).toBeInViewport();
-  // A place that has gone leads to the nearest one that has not.
-  await page.goto("/map/capabilities/chat/no-such-place/");
-  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
+test("a fold opens with its command, and its lines go on to what was inside", async ({ page }) => {
+  await open(page);
+  const cli = trees(page).locator('[data-tree="cli"]');
+  const config = cli.locator("[data-entry]", {
+    has: page.getByRole("button", { name: "config", exact: true }),
+  });
+  await expect(cli.getByRole("button", { name: "vault", exact: true })).toHaveCount(0);
+  await config.locator(".wt-more").click();
+  await expect(cli.getByRole("button", { name: "vault", exact: true })).toBeVisible();
+  expect(await loose(page)).toEqual([]);
 });
 
-test("the diagram and the text of a place stay when the text cannot be formatted", async ({
+test("an address opens on its place, brought into sight; one that has gone, on the nearest", async ({
   page,
 }) => {
-  await page.route(/map-markdown/, (route) => route.abort());
-  await open(page, "/map/capabilities/chat/");
-  await expect(page.locator(".map-about p").first()).toContainText("Session");
-  await expect(box(page, "capabilities/chat")).toBeVisible();
+  await open(page, "/map/libraries/session/");
+  await expect(title(page)).toHaveText("session");
+  await expect(entry(page, "libraries/session").getByRole("button").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goto("/map/?at=runs:pick-up");
+  await expect(title(page)).toBeVisible();
+  await expect(page.locator('.runs-steps [aria-pressed="true"]')).toBeInViewport();
+  await page.goto("/map/capabilities/chat/no-such-place/");
+  await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
 });
 
 test("finds a place by name, and marks what holds it", async ({ page }) => {
@@ -127,67 +278,85 @@ test("finds a place by name, and marks what holds it", async ({ page }) => {
   await expect(page.getByRole("option").first()).toContainText(/compaction/i);
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/map\/capabilities\/session\/compaction\/$/);
-  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText(/compaction/i);
-  await expect(box(page, "capabilities/session")).toHaveAttribute("aria-pressed", "true");
+  await expect(title(page)).toHaveText(/compaction/i);
+  await expect(feature(page, "Session")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("works from the keyboard alone, in reading order", async ({ page }) => {
+test("works from the keyboard: one stop per tree, arrows inside, Escape lets go", async ({
+  page,
+}) => {
   await open(page);
-  await box(page, "scenarios/robots").focus();
-  const focused = () => page.evaluate(() => document.activeElement.dataset.box ?? null);
-  const order = [];
-  for (let press = 0; press < 12; press++) {
-    const id = await focused();
-    if (id) order.push(id.split("/")[0]);
-    await page.keyboard.press("Tab");
-  }
-  expect([...new Set(order)]).toEqual(["scenarios", "entrances", "capabilities"]);
-  const id = await focused();
+  const focused = () =>
+    page.evaluate(() => document.activeElement.closest("[data-tree], .wt-features")?.className);
+  await feature(page, "Chat").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(feature(page, "Session")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(box(page, id)).toHaveAttribute("aria-pressed", "true");
-  await expect(panel(page).getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(title(page)).toHaveText("Session");
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/\/map\/$/);
-  expect(await focused()).toBe(id);
+  await expect(feature(page, "Session")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(await focused()).toBe("wt-tree");
+
+  const agent = trees(page)
+    .locator('[data-tree="cli"]')
+    .getByRole("button", { name: "agent", exact: true });
+  await agent.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(agent).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(agent).not.toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(agent).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(agent).toHaveAttribute("aria-expanded", "false");
 });
 
-test("numbers the steps of an example in the diagram", async ({ page }) => {
+test("the trees and the features are named lists for a screen reader", async ({ page }) => {
   await open(page);
-  await panel(page).getByRole("button").first().click();
+  for (const name of ["Features", "Repository", "Data folder"]) {
+    const region = tree(page, name);
+    await expect(region.getByRole("list").first()).toBeVisible();
+    expect(await region.getByRole("listitem").count()).toBeGreaterThan(10);
+  }
+  await expect(trees(page).locator("svg")).toHaveAttribute("aria-hidden", "true");
+});
+
+test("numbers the steps of an example on the trees", async ({ page }) => {
+  await open(page);
+  await page.locator(".map-foot").getByRole("button").first().click();
   await expect(page).toHaveURL(/example=.+&step=1$/);
-  await expect(page.locator(".mv-mark").first()).toBeVisible();
-  const last = await panel(page).getByRole("listitem").count();
-  const numbers = (await page.locator(".mv-mark").allTextContents()).flatMap((text) =>
-    text.split(", ").map(Number),
-  );
-  expect(numbers.sort((a, b) => a - b)).toEqual(Array.from({ length: last }, (_, at) => at + 1));
+  await expect(trees(page).locator(".map-mark").first()).toBeVisible();
   await panel(page).getByRole("button", { name: "Next" }).click();
   await expect(page).toHaveURL(/step=2$/);
   await expect(panel(page).locator('[aria-current="step"]')).toContainText("2");
-  await expect(page.locator('.mv [aria-pressed="true"] .mv-mark')).toHaveText(/2/);
+  await page.goBack();
+  await expect(page).toHaveURL(/step=1$/);
 });
 
-test("where the panel has no room of its own, it leaves the chosen box in sight", async ({
-  page,
-}) => {
+test("the panel leaves the chosen one in sight, at every width", async ({ page }) => {
   for (const [width, height] of [
+    [1920, 1080],
+    [1440, 900],
     [1024, 768],
     [390, 844],
   ]) {
     await open(page, "/map/", { width, height });
-    for (const id of ["scenarios/robots", "capabilities/resources", "extensions/anatomy/skills"]) {
-      await box(page, id).click();
-      await expect(box(page, id)).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["Chat", "Agent", "Terminal", "Resources"]) {
+      const one = feature(page, name);
+      await one.click();
+      await expect(title(page)).toBeVisible();
       await expect
         .poll(
           () =>
-            box(page, id).evaluate((one) => {
-              const { left, top, width: w, height: h } = one.getBoundingClientRect();
+            one.evaluate((button) => {
+              const { left, top, width: w, height: h } = button.getBoundingClientRect();
               return [0.1, 0.9].every((at) =>
-                one.contains(document.elementFromPoint(left + w * at, top + h / 2)),
+                button.contains(document.elementFromPoint(left + w * at, top + h / 2)),
               );
             }),
-          { message: `${id} at ${width}` },
+          { message: `${name} at ${width}` },
         )
         .toBe(true);
       await page.keyboard.press("Escape");
@@ -195,117 +364,57 @@ test("where the panel has no room of its own, it leaves the chosen box in sight"
   }
 });
 
-test("at 1024 the panel leaves both ends of a chosen flow in sight", async ({ page }) => {
-  await open(page, "/map/?view=runtime&at=install", { width: 1024, height: 768 });
-  const covered = await panel(page).evaluate((side) => {
-    const { left } = side.getBoundingClientRect();
-    return [...document.querySelectorAll('.mv [data-box]:not([data-state="away"])')]
-      .filter((one) => one.getBoundingClientRect().right > left)
-      .map((one) => one.dataset.box);
-  });
-  expect(covered).toEqual([]);
-  await expect(diagram(page).locator('[data-box]:not([data-state="away"])').first()).toBeVisible();
+test("the panel hides no entry that is made for the chosen feature", async ({ page }) => {
+  await open(page, "/map/capabilities/agent/", { width: 1920, height: 1080 });
+  await expect(title(page)).toHaveText("Agent");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const cover = document.querySelector("aside").getBoundingClientRect();
+        return [...document.querySelectorAll('.wt-row[data-state="near"] [data-name]')]
+          .filter((one) => {
+            const box = one.getBoundingClientRect();
+            return (
+              box.right > cover.left &&
+              box.left < cover.right &&
+              box.bottom > cover.top &&
+              box.top < cover.bottom
+            );
+          })
+          .map((one) => one.textContent);
+      }),
+    )
+    .toEqual([]);
 });
 
-test("on a phone the open tab is in sight, and so is the box of an address", async ({ page }) => {
-  for (const url of ["/map/rules/defaults/approvals/", "/map/engine/task/approval/"]) {
-    await open(page, url, { width: 390, height: 844 });
-    const { left, right } = await page
-      .locator(".map-tabs [aria-current]")
-      .evaluate((tab) => tab.getBoundingClientRect().toJSON());
-    expect(left).toBeGreaterThanOrEqual(0);
-    expect(right).toBeLessThanOrEqual(390);
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const top = document.querySelector(".map-panel").getBoundingClientRect().top;
-          const chosen =
-            document.querySelector('.mv [aria-pressed="true"]') ??
-            [...document.querySelectorAll('.mv [data-box][data-state="near"]')].pop();
-          const box = chosen.getBoundingClientRect();
-          return box.height > 0 && box.top > 56 && box.bottom < top;
-        }),
-      )
-      .toBe(true);
+test("copies the setup prompt, and the one of a repository", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await page.getByRole("button", { name: "Copy setup prompt" }).click();
+  await expect(page.locator(".map-copy")).toContainText("Copied");
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  expect(await copied()).toContain("https://github.com/Prism-Shadow/penguin-harness");
+  await page
+    .getByRole("region", { name: "penguin-harness-apps", exact: true })
+    .getByRole("button", { name: "Copy contributing prompt" })
+    .click();
+  await expect.poll(copied).toContain("penguin-harness-apps");
+});
+
+test("what is good to know is closed until it is asked for", async ({ page }) => {
+  await open(page);
+  const parts = page.locator("#know details");
+  await expect(parts).toHaveCount(3);
+  for (const part of await parts.all()) {
+    await expect(part).not.toHaveAttribute("open");
+    await part.locator("summary").click();
+    await expect(part).toHaveAttribute("open", "");
   }
+  expect(await untidy(page)).toEqual([]);
 });
 
-/** Text of the open diagram that is cut off, leaves its box, or lies over other text or a line. */
-const untidy = (page) =>
-  page.evaluate(() => {
-    const root = document.querySelector(".mv");
-    const found = [];
-    const words = [];
-    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) {
-      const text = walk.currentNode.data.trim();
-      const parent = walk.currentNode.parentElement;
-      if (
-        !text ||
-        parent.closest(".mv-mark, .mv-sentence, .sr-only, svg") ||
-        !parent.checkVisibility()
-      )
-        continue;
-      const range = document.createRange();
-      range.selectNodeContents(walk.currentNode);
-      const rect = range.getBoundingClientRect();
-      if (rect.width === 0) continue;
-      // Line by line: text that wraps inside a sentence covers nothing but its own lines.
-      for (const line of range.getClientRects())
-        words.push({ text, rect: line, node: walk.currentNode });
-      if (parseFloat(getComputedStyle(parent).fontSize) < 12) found.push(`small: ${text}`);
-      const around = parent.closest(".mv-box, .mv-layer, .mv-frame, li, td");
-      const room = around?.getBoundingClientRect();
-      if (
-        room &&
-        (rect.left < room.left - 1 ||
-          rect.right > room.right + 1 ||
-          rect.top < room.top - 1 ||
-          rect.bottom > room.bottom + 1)
-      )
-        found.push(`leaves its box: ${text}`);
-      const box = parent.closest(".mv-box:not(.sq-message)")?.getBoundingClientRect();
-      if (box && (rect.left < box.left + 3 || rect.right > box.right - 3))
-        found.push(`touches the edge of its box: ${text}`);
-      for (let at = parent; at !== root; at = at.parentElement)
-        if (getComputedStyle(at).overflowX !== "visible" && at.scrollWidth > at.clientWidth + 1)
-          found.push(`cut: ${text}`);
-    }
-    for (const [i, a] of words.entries())
-      for (const b of words.slice(i + 1)) {
-        if (a.node === b.node) continue;
-        const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
-        const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
-        if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
-      }
-    for (const path of root.querySelectorAll(".mv-arrows path")) {
-      if (!path.checkVisibility()) continue;
-      const matrix = path.getScreenCTM();
-      const length = path.getTotalLength();
-      const crossed = new Set();
-      for (let at = 0; at <= length; at += 4) {
-        const { x, y } = path.getPointAtLength(at).matrixTransform(matrix);
-        for (const { text, rect } of words)
-          if (x > rect.left && x < rect.right && y > rect.top + 2 && y < rect.bottom - 2)
-            crossed.add(text);
-      }
-      for (const text of crossed) found.push(`line through: ${text}`);
-    }
-    if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
-    return found;
-  });
-
-for (const width of [1440, 1024, 390])
-  for (const locale of ["en", "zh"])
-    test(`no text is cut or covered in any view, ${locale} at ${width}`, async ({ page }) => {
-      test.slow();
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      for (const view of VIEWS) {
-        await open(page, `/map/?view=${view}`, { locale, width, height: 900 });
-        await page.evaluate(() => document.fonts.ready);
-        expect(await untidy(page), view).toEqual([]);
-        await diagram(page).locator("button[data-box]:visible").first().click();
-        await expect(diagram(page).locator('[aria-pressed="true"]:visible').first()).toBeVisible();
-        expect(await untidy(page), `${view}, a box chosen`).toEqual([]);
-      }
-    });
+test("the text of a place stays when it cannot be formatted", async ({ page }) => {
+  await page.route(/map-markdown/, (route) => route.abort());
+  await open(page, "/map/capabilities/chat/");
+  await expect(page.locator(".map-about p").first()).toContainText("Session");
+});

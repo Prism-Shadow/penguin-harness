@@ -30,7 +30,7 @@ export function CopyButton({
     >
       {/* Both texts keep their room, so nothing beside the button moves. */}
       <span aria-hidden={copied}>{label}</span>
-      <span aria-hidden={!copied} role="status">
+      <span aria-hidden={!copied} aria-live="polite">
         {copied && S.map.copied}
       </span>
     </button>

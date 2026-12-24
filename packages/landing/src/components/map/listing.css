@@ -57,6 +57,7 @@
   text-underline-offset: 3px;
 }
 .ls-kind {
+  margin-right: 0.25rem;
   color: var(--map-muted);
   font-size: 0.75rem;
 }
@@ -126,6 +127,7 @@
   font-size: 0.75rem;
 }
 .guide-unlike span {
+  margin-right: 0.375rem;
   color: var(--map-ink);
   font-family: var(--map-mono);
 }

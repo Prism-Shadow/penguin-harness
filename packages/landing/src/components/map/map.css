@@ -156,7 +156,7 @@
   border-radius: 1em;
   background: var(--map-ink);
   color: var(--map-land);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -170,10 +170,10 @@
 }
 .map-panel {
   position: absolute;
-  top: 0.5rem;
+  top: var(--panel-top, 0.5rem);
   right: 0;
   width: 22rem;
-  max-height: calc(100dvh - 7.5rem);
+  max-height: var(--panel-room, 70dvh);
   overflow-y: auto;
   border: 1px solid var(--map-line-strong);
   border-radius: 6px;
@@ -505,8 +505,11 @@
     display: none;
   }
   /* A sheet from below, with room under the page to scroll the last line clear of it. */
-  .map[data-panel] {
+  .map:has(.map-panel) {
     padding-bottom: 55dvh;
+  }
+  .map [aria-pressed] {
+    scroll-margin-top: 7rem;
   }
   .map .map-panel {
     position: fixed;

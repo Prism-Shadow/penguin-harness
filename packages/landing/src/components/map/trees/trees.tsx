@@ -249,6 +249,7 @@ export function Trees() {
                 <path
                   d={path}
                   data-wire={cable ? undefined : `${feature} ${entry}`}
+                  data-shared={cable ? feature : undefined}
                   className="wt-line"
                 />
                 {!cable && (

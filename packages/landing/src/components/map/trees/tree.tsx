@@ -80,10 +80,12 @@ export function TreeView(props: TreeProps) {
     event.preventDefault();
   };
 
-  const list = (entries: readonly Row[], before: readonly boolean[]): ReactNode => (
+  // What lies in a folder that every feature uses is used by every feature too.
+  const list = (entries: readonly Row[], before: readonly boolean[], shared = false): ReactNode => (
     <ul>
       {entries.map((entry, index) => {
-        const { id, name, note, children, size, base, count, limit, fold } = entry;
+        const { id, name, note, children, size, count, limit, fold } = entry;
+        const base = shared || entry.base === true;
         const last = index === entries.length - 1;
         const isOpen = open.has(id);
         const mark = marks?.get(id);
@@ -156,7 +158,7 @@ export function TreeView(props: TreeProps) {
               </span>
               {size !== undefined && <Size value={size} most={most} />}
             </div>
-            {children && isOpen && list(children, [...before, !last])}
+            {children && isOpen && list(children, [...before, !last], base)}
           </li>
         );
       })}

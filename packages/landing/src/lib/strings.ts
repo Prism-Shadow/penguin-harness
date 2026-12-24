@@ -822,7 +822,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     lead: "左右是产品的四棵树，中间是功能。沿着线看，每一项是为哪个功能做的。",
     /** The heads of the page's parts. */
     parts: {
-      runs: { title: "它怎样运行", line: "从入口到循环，远程机器和聊天软件接在哪里。" },
+      runs: { title: "怎么运行", line: "从入口到循环，远程机器和聊天软件接在哪里。" },
       repos: { title: "仓库", line: "代码放在哪里，每个仓库收什么，怎样到用户手里。" },
       skills: { title: "什么事用哪个 Skill", line: "按读者和任务分，容易混淆的写明区别。" },
       know: { title: "值得知道", line: "依赖它之前看一眼。" },

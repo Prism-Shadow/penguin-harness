@@ -8,6 +8,9 @@
     ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC",
     monospace;
   container-type: inline-size;
+  /* A choice here is in plain ink: the colours of the trees above mean groups of features. */
+  --map-lit: var(--map-ink);
+  --map-lit-ink: var(--map-ink);
   color: var(--map-ink);
   font-size: 0.8125rem;
   line-height: 1.4;
@@ -162,7 +165,7 @@
 .runs-drawing small {
   display: block;
   color: var(--map-muted);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.35;
   /* A list of names in Chinese breaks between two of them, not inside one. */
   word-break: keep-all;
@@ -257,7 +260,7 @@
   border: 1px solid var(--map-line-strong);
   border-radius: 999px;
   background: var(--map-land);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -332,7 +335,7 @@
 @container (min-width: 1640px) {
   .runs-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 34rem;
+    grid-template-columns: minmax(0, 1fr) 42rem;
     gap: 2.5rem;
     align-items: start;
   }
