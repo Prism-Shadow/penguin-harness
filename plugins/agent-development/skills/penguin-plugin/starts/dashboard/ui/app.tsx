@@ -155,15 +155,22 @@ function App() {
   if (sales === null) return <Waiting />;
   if (sales.length === 0)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ChartColumnIcon />
-          </EmptyMedia>
-          <EmptyTitle>{t.empty}</EmptyTitle>
-          <EmptyDescription>{t.emptyHint}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <PageFrame>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{t.sales}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ChartColumnIcon />
+            </EmptyMedia>
+            <EmptyTitle>{t.empty}</EmptyTitle>
+            <EmptyDescription>{t.emptyHint}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </PageFrame>
     );
 
   const count = Number(period);

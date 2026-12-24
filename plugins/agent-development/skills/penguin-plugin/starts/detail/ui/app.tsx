@@ -146,15 +146,22 @@ function App() {
   if (tickets === null) return <Waiting />;
   if (tickets.length === 0)
     return (
-      <Empty className="min-h-dvh">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <InboxIcon />
-          </EmptyMedia>
-          <EmptyTitle>{t.empty}</EmptyTitle>
-          <EmptyDescription>{t.emptyHint}</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <PageFrame>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{t.tickets}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <InboxIcon />
+            </EmptyMedia>
+            <EmptyTitle>{t.empty}</EmptyTitle>
+            <EmptyDescription>{t.emptyHint}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </PageFrame>
     );
 
   const open = tickets.find((ticket) => ticket.id === chosen);
