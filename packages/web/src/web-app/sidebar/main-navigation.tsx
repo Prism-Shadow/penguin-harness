@@ -76,8 +76,7 @@ function NavRow({
  * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
- * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
- * for them. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
+ * while its grid is what shows. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
  * is in its panel: no page's row is lit then, since the conversation's is.
  */
 export function createMainSidebarNavigation(
@@ -193,8 +192,8 @@ export function createMainSidebarNavigation(
       pendingNavPath !== null
         ? pendingNavPath === to
         : isCurrent(to) || (to === APP_CENTER_PATH && onSystemApp && !inPanel);
-    // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
-    // that row nor the entry's children, and the entry stands for them.
+    // An app's own row is lit in its place. Folded, the entry's children are gone, and it stands for
+    // them.
     const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
     const childOpen = (children ?? []).some((child) => child.to !== null && isCurrent(child.to));
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
@@ -216,7 +215,7 @@ export function createMainSidebarNavigation(
             <NavRow
               to={to}
               active={current && !ownRowLit}
-              activeFolded={current || childOpen}
+              activeFolded={(current && !ownRowLit) || childOpen}
               onClick={handleNavClick}
               {...(note !== null ? { "aria-label": name } : {})}
               // The sentence is not on screen beside the label: the hint shows it.

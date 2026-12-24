@@ -14,11 +14,13 @@ interface Lengths {
   stop: number;
   /** The room beside a list's rows. */
   gap: number;
+  /** The page's surface, a colour. */
+  ground: string;
   /** How high the foot's column of icons stands over the account's picture. */
   foot: number;
 }
 
-function lengthsOf(card: HTMLElement): Lengths {
+function lengthsOf(card: HTMLElement, ground: Element): Lengths {
   const style = getComputedStyle(card);
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
   return {
@@ -26,12 +28,20 @@ function lengthsOf(card: HTMLElement): Lengths {
     hidden: px("--fold-hidden"),
     stop: px("--fold-stop"),
     gap: px("--fold-gap"),
+    ground: getComputedStyle(ground).backgroundColor,
     foot: px("--fold-foot"),
   };
 }
 
 /** Every kind of part, and its way in these lengths. */
-function ways({ open, hidden, stop, gap, foot }: Lengths): [selector: string, path: Path][] {
+function ways({
+  open,
+  hidden,
+  stop,
+  gap,
+  foot,
+  ground,
+}: Lengths): [selector: string, path: Path][] {
   const edge = (fold: number) => hidden + (open - hidden) * fold;
   /** The row starts at the open sidebar's edge or at its buttons' end; a title in it goes back. */
   const title = (fold: number) => `${Math.max(edge(fold), stop) - Math.max(open, stop)}px`;
@@ -68,6 +78,16 @@ function ways({ open, hidden, stop, gap, foot }: Lengths): [selector: string, pa
       {
         at: (fold) => ({
           width: `calc(100% * ${fold} + ${(hidden - gap * 2) * (1 - fold)}px)`,
+        }),
+      },
+    ],
+    // A pinned heading's fill is what lies behind it, which turns into the page's surface. Over the
+    // window's material and over a picture it has none.
+    [
+      ":root:not([data-vibrancy]) .ui-shell:not([data-wallpaper]) .pk-sidebar-container .sticky",
+      {
+        at: (fold) => ({
+          backgroundColor: `color-mix(in srgb, var(--sidebar) ${Math.min(100, Math.max(0, fold * 100))}%, ${ground})`,
         }),
       },
     ],
@@ -111,8 +131,9 @@ function ways({ open, hidden, stop, gap, foot }: Lengths): [selector: string, pa
 
 /** Starts every part on screen on its way with the card's edge. */
 export function runParts(shell: HTMLElement, card: HTMLElement, edge: Edge): Animation[] {
+  const ground = shell.querySelector(".shell-ground") ?? card;
   // Every part is found before the first starts, so the browser works out their style once.
-  const found = ways(lengthsOf(card)).flatMap(([selector, path]) =>
+  const found = ways(lengthsOf(card, ground)).flatMap(([selector, path]) =>
     [...shell.querySelectorAll(selector)]
       .filter((el) => el.checkVisibility())
       .map((el) => ({ el, path })),
