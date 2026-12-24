@@ -432,28 +432,29 @@
     grid-area: 2 / 1;
     align-self: end;
     transform-origin: 0 100%;
-    transition: scale var(--duration-spring-spatial-default) var(--ease-spring-spatial-default), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    transition: scale var(--duration-spring-effects-default) var(--ease-spring-effects-default), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
   }
 
   /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in the
-     icon's own colour (`--icon-light`, app-icon.tsx) spreads behind it, under the name, and the icon
-     comes a little nearer. The card holds still. Only opacity and scale change. */
+     icon's own colour (`--icon-light`, app-icon.tsx) comes up behind it, under the name, and the icon
+     comes a little nearer. The card holds still. The light is a layer that is painted once: hover
+     changes its opacity and the icon's scale, both over the same time, and nothing else, since each
+     transition more per card showed in the frames when the pointer crosses a whole grid. */
   .pk-destination-card .pk-app-icon::before {
     content: "";
     position: absolute;
     z-index: -1;
     width: 520%;
     height: 520%;
-    scale: 0.4;
     opacity: 0;
+    will-change: opacity;
     background: radial-gradient(closest-side, oklch(from var(--icon-light, rgb(128 128 128 / 0.5)) 0.82 c h / calc(alpha * 0.26)), transparent);
-    transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default), scale var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+    transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
   }
 
   .pk-destination-card:is([data-popup-open], :focus-visible),
   :not([data-lifted], [data-lifted] > *) > .pk-destination-card:is(:hover, :active) {
     & .pk-app-icon::before {
-      scale: 1;
       opacity: 1;
     }
 
