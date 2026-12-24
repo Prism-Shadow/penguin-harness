@@ -111,6 +111,7 @@ import {
   scopedValue,
   type Scoped,
   useLeaveOnProjectSwitch,
+  NoProjectState,
   useProject,
   useMachines,
   AgentLocationContext,
@@ -216,7 +217,13 @@ export function AgentSettingsPage() {
   const params = useParams<{ agentId: string }>();
   const agentId = params.agentId ?? "";
   useDocumentTitle(S.agent.settings);
-  const { currentProject, agents, reloadAgents: reloadHere } = useProject();
+  const {
+    currentProject,
+    noProjects,
+    agents,
+    agentsLoading,
+    reloadAgents: reloadHere,
+  } = useProject();
   const projectId = currentProject?.projectId ?? null;
   // The route's Agent is one of the Project the page was opened in: a Project switch leaves for
   // the new Project's Agents, where every tab would otherwise answer "This agent no longer exists."
@@ -400,6 +407,7 @@ export function AgentSettingsPage() {
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
   // the navigation above takes the page to the Agents list.
   if (switchedAway) return null;
+  if (noProjects) return <NoProjectState />;
   const back = (
     <Button
       variant="ghost"
@@ -420,10 +428,10 @@ export function AgentSettingsPage() {
   );
   // One frame, whatever stands in it: a header that was made anew as the config came would lose the
   // focus, and one that came only then would push the page down.
-  const frame = (title: ReactNode, content: ReactNode, way: ReactNode = back) => (
+  const frame = (title: ReactNode, content: ReactNode) => (
     <PageColumn width="sm" className="no-scrollbar">
       <div className="flex flex-col gap-2">
-        {way}
+        {back}
         <PageHeader>
           <PageHeaderMedia>
             <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
@@ -438,19 +446,30 @@ export function AgentSettingsPage() {
     </PageColumn>
   );
   const facts = data?.config ?? listed;
-  const name = system ? S.agent.systemName : (facts?.name ?? agentId);
+  /** Neither the list nor the config is read: its name and its tabs (the system Agent has few) are not known. */
+  const unknown = facts === undefined;
+  const name = unknown ? S.agent.settings : system ? S.agent.systemName : (facts.name ?? agentId);
+  /** The title's place, without a word, until something can say the name. */
+  const unnamed = (
+    <>
+      <span className="sr-only">{S.common.loading}</span>
+      <Skeleton aria-hidden className="w-32">
+        A
+      </Skeleton>
+    </>
+  );
   // A machine that cannot be asked: say why, under the page's own header, rather than show a
   // copy of the Agent that may no longer be what that machine holds.
   if (link !== null && link !== "connected" && link !== "unknown") {
     return frame(
-      agentId,
+      name,
       <p className="text-sm text-muted-foreground">{remoteAgentsEmpty(link, null)}</p>,
     );
   }
   if (error && !data) {
-    // The page cannot show without the Agent: say so in the page's frame, with the one way back.
+    // The page cannot show without the Agent: say so in the page's frame, whose way back stays.
     return frame(
-      name,
+      unknown && machineId === null && agentsLoading ? unnamed : name,
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -459,31 +478,12 @@ export function AgentSettingsPage() {
           <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
           <EmptyDescription className="text-foreground">{error}</EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" onClick={() => navigate("/agents")}>
-            <ArrowLeftIcon aria-hidden />
-            {S.agent.backToList}
-          </Button>
-        </EmptyContent>
       </Empty>,
-      null,
     );
   }
 
-  // Neither the list nor the config is read: the name is not known, nor whether these are the system
-  // Agent's few tabs. Both keep their places without a word.
-  const unknown = facts === undefined;
   return frame(
-    unknown ? (
-      <>
-        <span className="sr-only">{S.common.loading}</span>
-        <Skeleton aria-hidden className="w-32">
-          A
-        </Skeleton>
-      </>
-    ) : (
-      name
-    ),
+    unknown ? unnamed : name,
     <>
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
           from the Agents list has to cross the tab strip to reach it: the Overview tab says there
@@ -508,7 +508,7 @@ export function AgentSettingsPage() {
               {tabs.map((t) => (
                 <TabsTrigger key={t.key} value={t.key}>
                   {t.label}
-                  {t.key === "overview" && facts?.kernelOutdated && !system && (
+                  {t.key === "overview" && facts.kernelOutdated && !system && (
                     <>
                       <Badge aria-hidden variant="secondary">
                         {S.todo.countUpdates(1)}
