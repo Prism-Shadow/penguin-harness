@@ -142,7 +142,7 @@ export function copyForPrint(source: Document): HTMLElement {
 /** Puts `root` in place of what `doc` holds, once the styles and pictures in it have loaded. */
 async function show(doc: Document, root: HTMLElement): Promise<void> {
   const sheets = Array.from(
-    root.querySelectorAll('link[rel~="stylesheet"][href]:not([media="print"]):not([disabled])'),
+    root.querySelectorAll('link[rel~="stylesheet"][href]:not([disabled])'),
     settled,
   );
   doc.replaceChild(doc.adoptNode(root), doc.documentElement);
