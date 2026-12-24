@@ -13,5 +13,6 @@ The pictures of themes, fonts and backgrounds, the background's position, the er
 - An error under a setting now opens and closes gently instead of appearing at once.
 - On a phone, a choice of Agent access stands in the same box as other choices.
 - The line under a dragged row in the plugin options no longer moves the rows.
+- The section list of the Project settings looks like the sidebar: its names are in full ink and stand closer together.
 - The head of a plugin's options table and the start page of Settings on a phone have no grey ground any more, as elsewhere.
 - New in the library: `KeepRoom`, `PictureChoice`, `AlignmentPicker`, and options for selects, sliders, tables, toggles and row actions.
