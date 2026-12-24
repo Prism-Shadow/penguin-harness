@@ -21,6 +21,8 @@
  * - After a save or a reset, whose buttons go away, the focus is on the field edited last, or on the
  *   list's name when the line edited is gone.
  * - An address that is none is said in the page's language, Chinese or English, with the address.
+ * - A card inside a group that is switched off stays while something typed in it is unsaved.
+ * - A stored list that has an entry twice is no change.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
@@ -361,6 +363,53 @@ describe("a plugin settings card", () => {
     expect((field("Mirrors") as HTMLInputElement).value).toBe("second");
     expect(offered("Reset")).toEqual([]);
     expect(hasUnsaved()).toBe(false);
+  });
+
+  it("keeps a card with unsaved typing on screen when its group is switched off", async () => {
+    const nested: PluginConfigEntry = {
+      name: "backend",
+      parent: "sandbox",
+      configuration: {
+        title: "Backend",
+        properties: { path: { type: "string", title: "Path" } },
+      },
+      values: { path: "first" },
+    };
+    const on = { ...ENTRY, values: { ...ENTRY.values, enabled: true } };
+    let stored = [on, nested];
+    const fetch = stubFetch((request) => {
+      if (request.method !== "PUT") return apiError(404, "not_found");
+      const { name, values } = request.body as { name: string; values: Record<string, unknown> };
+      stored = stored.map((e) =>
+        e.name === name ? { ...e, values: { ...e.values, ...values } } : e,
+      );
+      return json({ plugins: stored });
+    });
+    await mount(h(Page, { entries: stored }));
+    const card = () => document.querySelector('[data-plugin-config="backend"]');
+    const press = (label: string) =>
+      click([...card()!.querySelectorAll("button")].find((b) => b.textContent === label)!);
+    await type(field("Path"), "typed");
+    await click(switchNamed("Enable"));
+    expect((field("Path") as HTMLInputElement).value).toBe("typed");
+    await press("Save");
+    expect(puts(fetch).at(-1)).toEqual({ name: "backend", values: { path: "typed" } });
+    // With nothing left to save it goes, as the group's other options did.
+    expect(card()).toBeNull();
+    expect(hasUnsaved()).toBe(false);
+  });
+
+  it("holds Save for a stored list that has an address twice, until it is edited", async () => {
+    const entry: PluginConfigEntry = {
+      name: "index",
+      configuration: { properties: { sources: { type: "list", title: "Addresses" } } },
+      values: { sources: ["https://one.example", "https://one.example"] },
+    };
+    await mount(h(Page, { entries: [entry] }));
+    expect(button("Save").disabled).toBe(true);
+    expect(hasUnsaved()).toBe(false);
+    await type(document.querySelector("input")!, "https://two.example");
+    expect(button("Save").disabled).toBe(false);
   });
 
   it("draws untitled child entries flat inside the card and adds rows to an empty list", async () => {
