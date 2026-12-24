@@ -1374,33 +1374,33 @@ async function overTheLimit(page, user) {
   for (let k = 0; k < 7; k++) added.push(await add(top));
   await expect(rowsOf(page)).toHaveCount(count + 6);
   const folder = sidebarOf(page).locator("[data-session-group]").first();
-  const reveal = folder.locator("[data-list-more]").getByRole("button");
-  await expect(reveal).toHaveText("展开其余 1 个对话");
+  const more = folder.getByRole("button", { name: /^展开其余/ });
+  const less = folder.getByRole("button", { name: "收起" });
+  await expect(more).toHaveText("展开其余 1 个对话");
   await page.waitForTimeout(700);
-  return { add, archive, top, folder, reveal, added };
+  return { add, archive, top, folder, more, less, added };
 }
 
 test("the row that shows the rest goes with its folder, and leaves where it stood", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  const { archive, top, add, reveal, added } = await overTheLimit(page, `${U}i`);
+  const { archive, top, add, more, less, added } = await overTheLimit(page, `${U}i`);
   const label = /^(展开其余|收起)/;
   const way = ({ parts }) => parts.filter(({ id }) => label.test(id)).map(({ seen }) => seen);
 
   // Back at ten there is nothing more to show.
   const gone = await filmed(page, async () => {
     await archive(added.pop());
-    await expect(reveal).toHaveCount(0);
+    await expect(more).toHaveCount(0);
   });
   const [left] = way(gone);
   const tops = left.map(([y]) => y);
   expect(Math.max(...tops.map((y) => Math.abs(y - tops[0]))), "as it leaves").toBeLessThan(2);
 
   added.push(await add(top));
-  await expect(reveal).toHaveCount(1);
-  await reveal.click();
-  await expect(reveal).toHaveText("收起");
+  await more.click();
+  await expect(less).toBeVisible();
   await page.waitForTimeout(700);
   const open = await filmed(page, async () => {
     added.push(await add(top));
@@ -1417,34 +1417,39 @@ test("the row that shows the rest goes with its folder, and leaves where it stoo
 
 test("the keyboard stays in the list when the row it is on leaves", async ({ page }) => {
   test.setTimeout(120_000);
-  const { archive, add, top, folder, reveal, added } = await overTheLimit(page, `${U}j`);
+  const { archive, add, top, folder, more, less, added } = await overTheLimit(page, `${U}j`);
   const rows = folder.getByTestId("session-row");
-  const onReveal = async () => {
+  // Past the last conversation and its own button.
+  const goTo = async (button) => {
     await rows.last().focus();
     await page.keyboard.press("Tab");
-    if (!(await reveal.first().evaluate((el) => el === document.activeElement)))
-      await page.keyboard.press("Tab");
-    await expect(reveal.first()).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
   };
+  // Under the keyboard the list stands still. It catches up once the pointer moves elsewhere.
+  let x = 900;
+  const elsewhere = () => page.mouse.move(++x, 300);
 
   // A count that changes is no other row.
-  await onReveal();
+  await goTo(more);
   added.push(await add(top));
-  await expect(reveal).toHaveText("展开其余 2 个对话");
-  await expect(reveal).toBeFocused();
+  await elsewhere();
+  await expect(more).toHaveText("展开其余 2 个对话");
+  await expect(more).toBeFocused();
 
-  // The rest comes where the row was, and folds away from where "show less" is.
+  // The rest comes where the row was, and "show less" gives its place back to it.
   await page.keyboard.press("Enter");
-  await expect(reveal).toHaveText("收起");
+  await expect(less).toBeVisible();
+  await expect(rows).toHaveCount(12);
   await expect(rows.nth(10)).toBeFocused();
-  await onReveal();
+  await goTo(less);
   await page.keyboard.press("Enter");
-  await expect(reveal).toHaveText("展开其余 2 个对话");
-  await expect(reveal).toBeFocused();
+  await expect(rows).toHaveCount(10);
+  await expect(more).toBeFocused();
 
   await archive(added.pop());
-  await expect(reveal).toHaveText("展开其余 1 个对话");
   await archive(added.pop());
-  await expect(reveal).toHaveCount(0);
+  await elsewhere();
+  await expect(more).toHaveCount(0);
   await expect(rows.last()).toBeFocused();
 });
