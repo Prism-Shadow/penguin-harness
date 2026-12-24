@@ -208,7 +208,7 @@ class Picture {
       {
         translate: [start, `${to.x}px ${to.y}px`],
         scale: [from.scale, into ? "0.3" : "1"],
-        ...(into && { opacity: [from.opacity, 0] }),
+        ...(into && { opacity: [from.opacity, "0"] }),
       },
       { ...timing, fill: "forwards" }
     )
