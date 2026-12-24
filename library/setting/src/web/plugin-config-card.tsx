@@ -14,9 +14,11 @@
  *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
  *   does not says so under it, and nothing is sent until it does); it sends only the fields
  *   that changed. Reset puts the stored values back. A rejected field renders under that field,
- *   which takes the focus (a list's, the line the server names); a save that fails keeps the
- *   draft. Where the group holds others, each has a Save and a Reset of
- *   its own at the foot of its card, there while something typed in that card is unsaved.
+ *   which takes the focus; of a list, at the line the server names. A save that fails keeps the
+ *   draft. After a save or a reset, whose buttons go away, the focus is where the entry was edited
+ *   last, or on the field's name when that line is gone. Where the group holds others, each has a
+ *   Save and a Reset of its own at the foot of its card, there while something typed in that card
+ *   is unsaved.
  *   Such a card stays when the group's `switch` goes off, until it is saved or reset.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
  *   finished install), a clean card follows the new values and a dirty one keeps its draft
@@ -164,6 +166,24 @@ function withSaved(draft: CardDraft, saved: readonly PluginConfigEntry[]): CardD
   };
 }
 
+/** The line of a list that an edit changed: -1 when it took one away, undefined for no list. */
+function editedLine(before: unknown, after: unknown): number | undefined {
+  // A table: its rows are no lines to go back to.
+  if (!Array.isArray(after)) return typeof after === "object" && after !== null ? -1 : undefined;
+  const lines = listLinesOf(before);
+  if (after.length < lines.length) return -1;
+  return after.findIndex((line, i) => line !== lines[i]);
+}
+
+/** The line a refusal is about, -1 when it names none. An older server's message ends with it. */
+function refusedLine(lines: readonly string[], e: ApiError): number {
+  const value = e.details?.value;
+  return lines.findIndex((line) => {
+    const text = line.trim();
+    return text !== "" && (value !== undefined ? text === value : e.message.endsWith(text));
+  });
+}
+
 /** What a page that lays a group out by itself is given: the group's page, and a write of its own. */
 export interface GroupLayout extends PluginGroupPageProps {
   /**
@@ -248,22 +268,29 @@ export function PluginCard({
   );
   /** Fields the server refused at the last save, by `<plugin>\0<field>` (a table's cells by `.row.column`). */
   const [refused, setRefused] = useState<Record<string, string>>({});
-  /** Where the focus goes once the controls are live again after a refusal. */
-  const refusedAt = useRef<{ anchor: string; line: number } | null>(null);
+  /** Which line of a refused list the server named, by the list's key. */
+  const [refusedLines, setRefusedLines] = useState<Record<string, number>>({});
+  /** Each entry's field that was edited last; `line` is a list's, -1 when that line is gone. */
+  const edited = useRef<Record<string, { name: string; line?: number }>>({});
+  /** Where the focus goes once the controls are live again after a save or a reset. */
+  const focusAt = useRef<{ entry: string; name: string; line?: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const at = refusedAt.current;
+    const at = focusAt.current;
     const page = root.current;
     if (busy !== null || at === null || page === null) return;
-    refusedAt.current = null;
-    // Save let the focus go as it was held; focus that is somewhere else by now stays there.
+    focusAt.current = null;
+    // Save let the focus go as it was held or hidden; focus that is somewhere else by now stays there.
     const active = document.activeElement;
     if (active !== null && active !== document.body && !page.contains(active)) return;
-    const row = page.querySelector(`[data-settings-anchor="${CSS.escape(at.anchor)}"]`);
+    const row = page.querySelector(
+      `[data-settings-anchor="${CSS.escape(fieldAnchor(at.entry, at.name))}"]`,
+    );
     const controls = (row?.closest("[data-plugin-field]") ?? row)?.querySelectorAll<HTMLElement>(
       'input:not([type="hidden"], [aria-hidden="true"]), textarea, [role="combobox"]',
     );
-    (controls?.[at.line] ?? controls?.[0])?.focus();
+    const name = row?.querySelector<HTMLElement>("[data-plugin-field-name]");
+    (at.line === undefined ? controls?.[0] : (controls?.[at.line] ?? name))?.focus();
   });
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
@@ -300,12 +327,22 @@ export function PluginCard({
     return view;
   };
 
+  /** Someone edited the field: the focus returns to it once Reset and Save are gone. */
+  const noteEdit = (entry: string, name: string, line?: number) => {
+    edited.current[entry] = { name, ...(line !== undefined ? { line } : {}) };
+  };
+
   const patch = (entry: string, name: string, value: unknown) => {
     form.setDraft((prev) => ({
       ...prev,
       drafts: { ...prev.drafts, [entry]: { ...(prev.drafts[entry] ?? {}), [name]: value } },
     }));
     setRefused((prev) => {
+      const next = { ...prev };
+      delete next[keyOf(entry, name)];
+      return next;
+    });
+    setRefusedLines((prev) => {
       const next = { ...prev };
       delete next[keyOf(entry, name)];
       return next;
@@ -419,9 +456,10 @@ export function PluginCard({
 
   /** Forgets what was said about the entry's fields. */
   const clearErrors = (entry: PluginConfigEntry) => {
-    setRefused((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => !isOf(entry.name, key))),
-    );
+    const others = <V,>(prev: Record<string, V>) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => !isOf(entry.name, key)));
+    setRefused(others);
+    setRefusedLines(others);
   };
 
   /** Saves what is typed in one entry; what is typed in the card's others stays as it is. */
@@ -446,6 +484,7 @@ export function PluginCard({
       if (members.some((other) => other !== entry && changed(other))) {
         form.setDraft((prev) => withSaved(prev, saved));
       } else form.adopt(withSaved(draft, saved));
+      focusEdited(entry);
       toastSuccess(S.common.saved);
       // Pages showing what the card configures (the composer's permission menu) read it again.
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
@@ -458,14 +497,14 @@ export function PluginCard({
             (e.code === "plugin_config_invalid" ? /^"([^"]+)"/.exec(e.message)?.[1] : undefined))
           : undefined;
       if (named !== undefined) {
-        setRefused((prev) => ({ ...prev, [keyOf(entry.name, named)]: apiErrorText(e) }));
-        // The message ends with the line it refuses.
-        const { message } = e as ApiError;
-        refusedAt.current = {
-          anchor: fieldAnchor(entry.name, named.split(".")[0]!),
-          line: listLinesOf(draft.drafts[entry.name]?.[named]).findIndex(
-            (line) => line.trim() !== "" && message.endsWith(line.trim()),
-          ),
+        const key = keyOf(entry.name, named);
+        setRefused((prev) => ({ ...prev, [key]: apiErrorText(e) }));
+        const line = refusedLine(listLinesOf(draft.drafts[entry.name]?.[named]), e as ApiError);
+        if (line >= 0) setRefusedLines((prev) => ({ ...prev, [key]: line }));
+        focusAt.current = {
+          entry: entry.name,
+          name: named.split(".")[0]!,
+          ...(line >= 0 ? { line } : {}),
         };
       } else {
         toastApiError(e);
@@ -478,8 +517,15 @@ export function PluginCard({
     }
   };
 
+  /** Reset and Save are about to go: the focus returns to what they were for. */
+  const focusEdited = (entry: PluginConfigEntry) => {
+    const last = edited.current[entry.name];
+    if (last !== undefined) focusAt.current = { entry: entry.name, ...last };
+  };
+
   /** Puts back what is stored in one entry. */
   const reset = (entry: PluginConfigEntry) => {
+    focusEdited(entry);
     form.setDraft((prev) => withSaved(prev, [entry]));
     clearErrors(entry);
     setSubmitted((prev) => prev.filter((name) => name !== entry.name));
@@ -515,6 +561,9 @@ export function PluginCard({
         field={field}
         value={isSwitch ? switchValue(entry, name) : own?.[name]}
         error={errors[key]}
+        {...(errors[key] !== undefined && refusedLines[key] !== undefined
+          ? { errorLine: refusedLines[key] }
+          : {})}
         // A refused cell is named `<field>.<row>.<column>`; the table lists them under itself.
         tableErrors={Object.entries(errors)
           .filter(([k]) => k === key || k.startsWith(`${key}.`))
@@ -522,7 +571,10 @@ export function PluginCard({
         {...(choiceField !== undefined
           ? {
               choice: own?.[choiceField],
-              onChoice: (row: string) => patch(entry.name, choiceField, row),
+              onChoice: (row: string) => {
+                noteEdit(entry.name, name, -1);
+                patch(entry.name, choiceField, row);
+              },
             }
           : {})}
         clearing={form.draft.clearing.includes(key)}
@@ -531,11 +583,15 @@ export function PluginCard({
             void flip(entry, name, value === true);
             return;
           }
+          noteEdit(entry.name, name, editedLine(own?.[name], value));
           patch(entry.name, name, value);
           // Typing a new secret is not also clearing it.
           if (field.type === "secret") setClearing(key, false);
         }}
-        onClearingChange={(on) => setClearing(key, on)}
+        onClearingChange={(on) => {
+          noteEdit(entry.name, name);
+          setClearing(key, on);
+        }}
         disabled={busy !== null}
         locale={locale}
       />
