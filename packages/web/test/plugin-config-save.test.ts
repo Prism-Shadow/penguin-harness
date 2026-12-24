@@ -28,7 +28,7 @@
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, useState } from "react";
+import { Fragment, createElement as h, useState, type ReactNode } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -38,7 +38,9 @@ import {
   PluginCard,
   cardDraftOf,
   unparsedNumbers,
+  type GroupLayout,
 } from "@prismshadow/penguin-library-setting/web/plugin-config-card";
+import { PluginGroupPage } from "@prismshadow/penguin-library-setting/web/plugin-group-page";
 import { ConfigMachinePicker } from "@prismshadow/penguin-library-setting/web/plugins-section";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -97,10 +99,12 @@ function Page({
   onSwitchedOn = () => {},
   entries: first = [ENTRY],
   headed = true,
+  layout,
 }: {
   onSwitchedOn?: (e: PluginConfigEntry) => void;
   entries?: PluginConfigEntry[];
   headed?: boolean;
+  layout?: (group: GroupLayout) => ReactNode;
 }) {
   const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
@@ -117,6 +121,7 @@ function Page({
     onStoredAll: setEntries,
     onAction: () => {},
     onSwitchedOn,
+    layout,
   });
 }
 
@@ -285,6 +290,28 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(document.activeElement!.textContent).toContain("Index");
     expect(document.activeElement!.hasAttribute("data-plugin-field-name")).toBe(true);
+  });
+
+  it("gives the focus back to what was typed, not to what a page's own control stored", async () => {
+    let entry = { ...ENTRY, values: { ...ENTRY.values, enabled: true } };
+    stubFetch((request) => {
+      const { values } = request.body as { values: Record<string, unknown> };
+      entry = { ...entry, values: { ...entry.values, ...values } };
+      return json({ plugins: [entry] });
+    });
+    const layout = ({ apply, ...group }: GroupLayout) =>
+      h(
+        Fragment,
+        null,
+        h("button", { onClick: () => void apply({ note: "chosen" }) }, "Choose"),
+        h(PluginGroupPage, group),
+      );
+    await mount(h(Page, { entries: [entry], layout }));
+    await type(field("Timeout"), "40");
+    await click(button("Choose"));
+    expect(field("Note").value).toBe("chosen");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Timeout"));
   });
 
   it.each([

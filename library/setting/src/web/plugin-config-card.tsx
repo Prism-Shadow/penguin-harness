@@ -16,8 +16,9 @@
  *   that changed. Reset puts the stored values back. A rejected field renders under that field,
  *   which takes the focus; of a list, at the line the server names. A save that fails keeps the
  *   draft. After a save or a reset, whose buttons go away, the focus is where the entry was edited
- *   last, or on the field's name when that line is gone. Where the group holds others, each has a Save and a Reset of
- *   its own at the foot of its card, there while something typed in that card is unsaved.
+ *   last, or on the field's name when that line is gone. Where the group holds others, each has a
+ *   Save and a Reset of its own at the foot of its card, there while something typed in that card
+ *   is unsaved.
  *   Such a card stays when the group's `switch` goes off, until it is saved or reset.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
  *   finished install), a clean card follows the new values and a dirty one keeps its draft
@@ -326,9 +327,12 @@ export function PluginCard({
     return view;
   };
 
-  const patch = (entry: string, name: string, value: unknown) => {
-    const line = editedLine(form.draft.drafts[entry]?.[name], value);
+  /** Someone edited the field: the focus returns to it once Reset and Save are gone. */
+  const noteEdit = (entry: string, name: string, line?: number) => {
     edited.current[entry] = { name, ...(line !== undefined ? { line } : {}) };
+  };
+
+  const patch = (entry: string, name: string, value: unknown) => {
     form.setDraft((prev) => ({
       ...prev,
       drafts: { ...prev.drafts, [entry]: { ...(prev.drafts[entry] ?? {}), [name]: value } },
@@ -567,7 +571,10 @@ export function PluginCard({
         {...(choiceField !== undefined
           ? {
               choice: own?.[choiceField],
-              onChoice: (row: string) => patch(entry.name, choiceField, row),
+              onChoice: (row: string) => {
+                noteEdit(entry.name, name, -1);
+                patch(entry.name, choiceField, row);
+              },
             }
           : {})}
         clearing={form.draft.clearing.includes(key)}
@@ -576,11 +583,15 @@ export function PluginCard({
             void flip(entry, name, value === true);
             return;
           }
+          noteEdit(entry.name, name, editedLine(own?.[name], value));
           patch(entry.name, name, value);
           // Typing a new secret is not also clearing it.
           if (field.type === "secret") setClearing(key, false);
         }}
-        onClearingChange={(on) => setClearing(key, on)}
+        onClearingChange={(on) => {
+          noteEdit(entry.name, name);
+          setClearing(key, on);
+        }}
         disabled={busy !== null}
         locale={locale}
       />
