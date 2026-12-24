@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:5d15d8a41bfd */}
+{/* en: sha256:1abbe8535f01 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -383,6 +383,9 @@ export function AppSidebar() {
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
 | `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
+| `icon`     | `ReactNode`                         | —           |
+
+`icon` 把这一行的图标放进一个固定的格子，侧边栏收起时图标留在原位。见下文“折叠时不重排”。
 
 ### 实心 \{#filled\}
 
@@ -592,6 +595,24 @@ export function AppSidebar() {
 
 ```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">{/* 同一列，两种状态通用 */}</div>
+  <div data-sidebar-layout="expanded">
+    <SidebarMenu compact>
+      <SidebarMenuItem>
+        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="收件箱">
+          <span>收件箱</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </div>
 </Sidebar>
+```
+
+行的图标用 `icon` 传入，不要写成子元素：这样收起前后图标都在同一位置，标签在行尾截断。不是按钮的行（例如搜索框）用 `SidebarMenuIcon`。
+
+侧边栏收起时，标签不该重新换行。把展开时一行的长度告诉这一列：
+
+```css
+[data-sidebar-layout="expanded"] {
+  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
 ```
