@@ -55,10 +55,10 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
 const TRAFFIC_LIGHTS_END = 76;
 
 /**
- * The gap after them: as many of the window's points, and never fewer of the page's pixels than
- * the first button's focus ring takes (2 and its offset of 2), which grows with the page.
+ * The gap after them: as many of the window's points, and never fewer of the page's pixels. The
+ * first button's drawing then stands some 22 from the last light, as in the system's own windows.
  */
-const TRAFFIC_LIGHTS_GAP = 4;
+const TRAFFIC_LIGHTS_GAP = 17;
 
 /**
  * The room the row leaves them at its start, in the page's own pixels: the system draws the lights

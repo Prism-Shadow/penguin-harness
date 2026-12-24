@@ -86,21 +86,26 @@
 }
 
 /* The window's top row and what stands in it, all on its middle line. A mouse needs a thin row, a
-   finger a taller one; a phone's bar has the height of every pane's header. */
+   finger a taller one; a phone's bar has the height of every pane's header. What has a fill or a
+   line of its own (a button with words, a field) is a little lower than an icon's button, whose
+   box shows under the pointer only: so it keeps clear of the card. */
 body {
   --shell-row: calc(var(--spacing) * 12);
   --row-control: calc(var(--spacing) * 7);
+  --row-field: calc(var(--spacing) * 7);
 }
 @media (width >= 48rem) {
   body {
     --shell-row: calc(var(--spacing) * 7);
     --row-control: calc(var(--spacing) * 5.75);
+    --row-field: calc(var(--spacing) * 5.375);
   }
 }
 @media (width >= 48rem) and (pointer: coarse) {
   body {
     --shell-row: calc(var(--spacing) * 10);
     --row-control: calc(var(--spacing) * 8.5);
+    --row-field: calc(var(--spacing) * 8);
   }
 }
 
@@ -776,7 +781,7 @@ body {
   height: var(--shell-row);
   padding-inline-start: var(--shell-nav-start);
 }
-/* Every control in the row is one size, whatever size it has elsewhere. */
+/* Every control in the row has the row's size, whatever size it has elsewhere. */
 @media (width >= 48rem) {
   .ui-shell
     :is(
@@ -795,7 +800,7 @@ body {
         .pk-input,
         .pk-segmented
       ):not(.pk-input-group *, .pk-segmented *) {
-      height: var(--row-control);
+      height: var(--row-field);
       min-height: 0;
       padding-block: 0;
     }
