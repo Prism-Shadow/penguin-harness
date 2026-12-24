@@ -813,7 +813,7 @@ export function searchSettings(
 
 /**
  * An old page's name is for who still looks for it: where the page that has its settings now is
- * found too, that one says it all.
+ * found too, that one says it all, and so does a setting of the same name on that page.
  */
 function withoutOldNames<T extends { row: SearchRow }>(found: T[]): T[] {
   const pages = new Set(
@@ -821,10 +821,17 @@ function withoutOldNames<T extends { row: SearchRow }>(found: T[]): T[] {
       .filter(({ row }) => isPageRow(row) && isSettingsPage(row.category))
       .map((hit) => hit.row.category),
   );
+  const nameOnPage = (row: SearchRow) => {
+    const place = placeOf(row);
+    return "outside" in place ? null : `${place.category} ${namesOf(row).zh}`;
+  };
+  const settings = new Set(
+    found.filter(({ row }) => !isPageRow(row)).map(({ row }) => nameOnPage(row)),
+  );
   return found.filter(({ row }) => {
     if (!isPageRow(row) || isSettingsPage(row.category)) return true;
     const place = placeOf(row);
-    return "outside" in place || !pages.has(place.category);
+    return "outside" in place || (!pages.has(place.category) && !settings.has(nameOnPage(row)));
   });
 }
 

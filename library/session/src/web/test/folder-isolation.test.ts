@@ -103,7 +103,7 @@ const STEADY = {
   newChat: nothing,
   go: nothing,
   openRenameWorkspace: nothing,
-  setDeletingWorkspace: deleting,
+  askDeleteWorkspace: deleting,
   rowNow: (s: SessionInfo) => s,
   avatarSrc: () => undefined,
 };

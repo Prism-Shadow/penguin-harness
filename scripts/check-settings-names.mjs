@@ -61,14 +61,7 @@ export const RETIRED = {
     "Network & limits",
     "Backup & move",
   ],
-  zh: [
-    "用量与费用",
-    "对话与存储",
-    "用户与组织",
-    "网络与限制",
-    "备份与迁移",
-    "应用信息",
-  ],
+  zh: ["用量与费用", "对话与存储", "用户与组织", "网络与限制", "备份与迁移", "应用信息"],
 };
 
 /** Names of pages and cards before that are ordinary words too: refused with the word for a page. */

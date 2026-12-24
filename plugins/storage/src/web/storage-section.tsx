@@ -257,20 +257,24 @@ const WIDEST = 888.8 * 1024 ** 2;
 
 /**
  * What a row can give back. Its room is kept from the start, so the row's text stays where it is
- * when the amount arrives; where there is none to say it stays empty.
+ * when the amount arrives; once it is known that there is none to say, a row whose buttons stand
+ * under its text keeps no empty line over them.
  */
 function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
   const f = S.storage.free;
+  if (bytes === undefined && !waiting) return null;
   return (
     <KeepRoom
       room={f.amount(formatSize(WIDEST))}
       className="items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums @md:justify-items-end"
     >
-      {bytes === undefined
-        ? waiting && <Skeleton aria-hidden className="h-4 w-24" />
-        : bytes > 0
-          ? f.amount(formatSize(bytes))
-          : f.nothing}
+      {bytes === undefined ? (
+        <Skeleton aria-hidden className="h-4 w-24" />
+      ) : bytes > 0 ? (
+        f.amount(formatSize(bytes))
+      ) : (
+        f.nothing
+      )}
     </KeepRoom>
   );
 }

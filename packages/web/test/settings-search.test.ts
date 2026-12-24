@@ -23,6 +23,8 @@
  *   found; what a contributed page says it holds is found at its row, or at its sub-page.
  * - Given a plugin's name in either language, its page is found; given an option of a plugin, an
  *   admin finds it on that plugin's page, which the result names, and a member does not.
+ * - Given the sandbox, it is listed once, though its page had its name; while it is off, what its
+ *   switch hides ("屏蔽路径") leads to the switch.
  * - No two results read the same, in either language.
  */
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,7 +36,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-search";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { BROWSER, COMPUTER, rowsFor, viewer } from "./helpers/settings-search-rows";
+import { BROWSER, COMPUTER, SANDBOX_OFF, rowsFor, viewer } from "./helpers/settings-search-rows";
 
 const labelOf = (row: SearchRow) =>
   typeof row.label === "function" ? row.label(zh) : row.label.zh;
@@ -288,6 +290,20 @@ describe("settings search", () => {
     );
     expect(find("备份", member)).toEqual([]);
     expect(find("备份").length).toBeGreaterThan(0);
+  });
+
+  it("lists the sandbox once, and finds its switch by what it hides while it is off", () => {
+    const search = (query: string) =>
+      searchSettings(query, admin, rowsFor(admin, [SANDBOX_OFF])).map((r) => r.to);
+    const switchRow = "/settings/access#field:sandbox.enabled";
+    for (const query of ["沙箱", "Agent 沙箱", "sandbox"]) {
+      const found = searchSettings(query, admin, rowsFor(admin, [SANDBOX_OFF]));
+      const read = found.map((r) => `${r.label} — ${r.where}`);
+      expect(new Set(read).size, query).toBe(read.length);
+      expect(search(query)).toContain(switchRow);
+    }
+    expect(search("屏蔽路径")[0]).toBe(switchRow);
+    expect(search("masked paths")[0]).toBe(switchRow);
   });
 
   it.each([zh, en])("has no two results that read the same (%#)", (dictionary) => {

@@ -47,7 +47,8 @@
 @source inline("@md/field-group:*:data-[slot=field-label]:flex-auto");
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
-@source inline("@xl:grid-cols-[repeat(4,auto)]");
+@source inline("@sm:grid-cols-[repeat(2,auto)]");
+@source inline("@xl:grid-cols-[repeat(3,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -424,6 +425,7 @@
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("grid");
+@source inline("grid-cols-1");
 @source inline("grid-cols-3");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
 @source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
@@ -432,7 +434,6 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
-@source inline("grid-cols-[repeat(2,auto)]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
 @source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
@@ -637,6 +638,7 @@
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
+@source inline("min-w-min");
 @source inline("ml-4");
 @source inline("ml-auto");
 @source inline("motion-chevron");
