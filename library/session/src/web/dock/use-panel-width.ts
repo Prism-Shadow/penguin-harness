@@ -17,31 +17,29 @@
  *
  * Width is a layout preference, not session data: it is never reset on a Session switch.
  */
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type RefObject,
-} from "react";
-
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
+import { rootFontPx } from "@prismshadow/penguin-web/internal";
 
 import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow } from "./dock-state";
 
-const MIN_WIDTH = 320;
+/**
+ * The least width of a right dock, in rem: its tabs, its buttons and what it shows are sized with
+ * the text, and narrower it is of no use. Where it does not fit beside the chat the sidebar goes,
+ * or the dock is kept back (dock-state.ts); it is never drawn narrower.
+ */
+export const MIN_WIDTH_REM = 20;
+export const panelMinWidth = (): number => MIN_WIDTH_REM * rootFontPx();
 /**
  * The chat's reading width beside a right dock (px): its title keeps its stats, a context
- * alert keeps its actions on one row. A dock never opens or drags narrower than that leaves.
+ * alert keeps its actions on one row. A dock never opens or drags wider than that leaves.
  */
 export const MIN_CONVERSATION_WIDTH = 480;
 const WIDTH_STORAGE_KEY = "penguin.panelWidth";
 
 /** Width cap: at most half the window (keeping the chat column usable), plus a hard 720px readability ceiling. */
 export function maxWidthFor(windowWidth: number): number {
-  return Math.max(MIN_WIDTH, Math.min(720, Math.round(windowWidth * 0.5)));
+  return Math.max(panelMinWidth(), Math.min(720, Math.round(windowWidth * 0.5)));
 }
 
 /**
@@ -53,9 +51,10 @@ export const RESIZE_HANDLE_PX = 6;
 /** What the window has to gain past the width at which the sidebar left, before it comes back (px). */
 const RETURN_MARGIN = 48;
 
-/** Keep the conversation usable when the navigation column takes a larger share of the window. */
+/** The chosen width, less what the chat needs of a row this wide, and never under the dock's least. */
 export function dockWidthFor(preferred: number, hostWidth: number): number {
-  return Math.max(0, Math.min(preferred, hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX));
+  const beside = hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX;
+  return Math.max(panelMinWidth(), Math.min(preferred, beside));
 }
 
 /**
@@ -64,7 +63,7 @@ export function dockWidthFor(preferred: number, hostWidth: number): number {
  * its width neither starts the dock's motion nor waits for a measurement.
  */
 export function dockWidthCss(preferred: number): string {
-  return `min(${preferred}px, max(0px, 100% - ${MIN_CONVERSATION_WIDTH + RESIZE_HANDLE_PX}px))`;
+  return `max(${MIN_WIDTH_REM}rem, min(${preferred}px, 100% - ${MIN_CONVERSATION_WIDTH + RESIZE_HANDLE_PX}px))`;
 }
 
 /**
@@ -82,7 +81,7 @@ export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean
   if (isNarrow()) return crowded;
   if (fullscreenDock() === "right") return false;
   const room = hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX;
-  return room < MIN_WIDTH + (crowded ? RETURN_MARGIN : 0);
+  return room < panelMinWidth() + (crowded ? RETURN_MARGIN : 0);
 }
 
 /**
@@ -129,7 +128,10 @@ export function dockBodyWidthFor(input: {
  * wrapped tool output.
  */
 export function defaultWidthFor(windowWidth: number): number {
-  return Math.min(maxWidthFor(windowWidth), Math.max(MIN_WIDTH, Math.round(windowWidth * 0.4)));
+  return Math.min(
+    maxWidthFor(windowWidth),
+    Math.max(panelMinWidth(), Math.round(windowWidth * 0.4)),
+  );
 }
 
 /** Reads the stored preference; null when nothing is stored (or storage is unreadable). */
@@ -142,11 +144,15 @@ function storedWidth(): number | null {
   }
 }
 
-/** Initial width: the stored preference (clamped back within this window's bounds, so an oversized value carried over from another device can't crowd out the chat column) over the proportional default. */
+/**
+ * Initial width: the stored preference (within this window's cap, so an oversized value carried over
+ * from another device can't crowd out the chat column) over the proportional default. A width under
+ * the least stays the chosen one: the dock is drawn at the least while the text is this large.
+ */
 function initialWidth(): number {
   const stored = storedWidth();
   if (stored === null) return defaultWidthFor(window.innerWidth);
-  return Math.min(maxWidthFor(window.innerWidth), Math.max(MIN_WIDTH, Math.round(stored)));
+  return Math.min(maxWidthFor(window.innerWidth), Math.round(stored));
 }
 
 // —— Module-level store: one width, every subscriber re-renders on change ——
@@ -171,16 +177,6 @@ function writeWidth(next: number): void {
   widthStore.setState({ width: next });
 }
 
-export interface PanelWidthState {
-  width: number;
-  resizing: boolean;
-  startResize: (e: ReactMouseEvent<HTMLDivElement>) => void;
-  /** Double-clicking the drag handle: width reverts to the window-proportional default, and the stored preference is cleared. */
-  resetWidth: () => void;
-  /** Ref to the docked panel's root node: drag-to-resize uses its right edge to compute the target width. */
-  panelRef: RefObject<HTMLDivElement | null>;
-}
-
 /** The current shared width, read outside React (measuring a drop region mid-drag). */
 export function panelWidth(): number {
   return readWidth();
@@ -193,7 +189,7 @@ export function usePanelWidthValue(): number {
 
 /** Sets the shared width from another surface's drag, clamped to the same bounds. */
 export function setPanelWidth(px: number): void {
-  writeWidth(Math.min(maxWidthFor(window.innerWidth), Math.max(MIN_WIDTH, Math.round(px))));
+  writeWidth(Math.min(maxWidthFor(window.innerWidth), Math.max(panelMinWidth(), Math.round(px))));
 }
 
 /** Persists the current width; call once at the end of a drag, not per frame. */
@@ -213,62 +209,4 @@ export function resetPanelWidth(): void {
   } catch {
     /* best-effort */
   }
-}
-
-/**
- * The shared width plus this panel's own drag state. `resizing` and `panelRef` stay per-panel
- * (each panel has its own DOM node and its own handle); only the width crosses between them.
- */
-export function usePanelWidth(): PanelWidthState {
-  const width = useStore(widthStore, () => readWidth());
-  const [resizing, setResizing] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // Drag-to-resize: during mousemove, computes the width from the panel's right edge and clamps
-  // it within the min/max bounds; locks the cursor/selection during the drag to avoid
-  // accidentally selecting page text on a fast drag.
-  useEffect(() => {
-    if (!resizing) return;
-    const onMove = (e: MouseEvent) => {
-      const rect = panelRef.current?.getBoundingClientRect();
-      const right = rect ? rect.right : window.innerWidth;
-      writeWidth(Math.min(maxWidthFor(window.innerWidth), Math.max(MIN_WIDTH, right - e.clientX)));
-    };
-    // Only persist once the drag ends: mousemove fires every frame, and it's not worth writing to localStorage on every frame.
-    const onUp = () => {
-      setResizing(false);
-      persistPanelWidth();
-    };
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    return () => {
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-  }, [resizing]);
-
-  const startResize = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setResizing(true);
-  }, []);
-
-  // Clears rather than writing the default value: this way the default keeps following the
-  // window's proportion going forward, instead of being frozen at the current pixel value.
-  const resetWidth = useCallback(resetPanelWidth, []);
-
-  // When the window shrinks, clamp the width back within the cap so the docked panel can't
-  // crowd out the chat column. Shrinks only, never grows back, and never overwrites the stored
-  // preference: enlarging the window again relies on a refresh or a double-click on the handle.
-  // All three panels register this; the clamp is idempotent, so the duplicates are harmless.
-  useEffect(() => {
-    const onResize = () => writeWidth(Math.min(readWidth(), maxWidthFor(window.innerWidth)));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  return { width, resizing, startResize, resetWidth, panelRef };
 }
