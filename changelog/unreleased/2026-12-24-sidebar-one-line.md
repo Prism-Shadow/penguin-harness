@@ -9,3 +9,5 @@
 The names of open apps in the sidebar now start on the same line as the rows above and below them. With larger text, workspaces and conversations line up with them too.
 
 Image Studio shows its new icon in its own header.
+
+An app that names an icon that does not exist shows the puzzle piece, like an app without an icon.

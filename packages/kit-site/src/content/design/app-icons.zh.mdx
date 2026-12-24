@@ -30,9 +30,9 @@ PenguinHarness 自带的每个应用和插件都有自己的扁平全彩图形�
 }
 ```
 
-- `icon` 是 Lucide id：它在 lucide.dev 上那一页网址末尾的短横线小写名字，比如 lucide.dev/icons/receipt 就是 `receipt`。Lucide 没有的 id 会画一个应用窗口。
+- `icon` 是 Lucide id：它在 lucide.dev 上那一页网址末尾的短横线小写名字，比如 lucide.dev/icons/receipt 就是 `receipt`。
 - `iconHue` 是 `red`、`amber`、`green`、`teal`、`blue`、`violet`、`pink` 之一。不写时由应用的 id 选底块，相邻的各不相同。
-- 不写 `icon` 的应用用默认应用图标。
+- 不写 `icon`，或写了 Lucide 没有的 id，应用就用默认应用图标。
 - 图片路径（`"icon": "ui/icon.svg"`，以前的写法）是单色 SVG 时会白色画在底块上，其他图片不画。
 
 ## 选图标 \{#pick-the-icon\}
