@@ -911,8 +911,6 @@ export const zh = {
       taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
-      text: "文字",
-      terminal: "终端",
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
@@ -1379,8 +1377,8 @@ export const zh = {
     customize: {
       title: "自定义主题",
       info: "只存你改过的，其余跟随原主题。",
-      start: "自定义",
-      startInfo: "以这个主题为底，改颜色、字体、圆角和间距。",
+      tile: "自定义或导入",
+      start: "自定义这个主题",
       mine: (base: string) => `我的，基于${base}`,
       row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
       edit: "编辑",
@@ -1390,8 +1388,7 @@ export const zh = {
       removeTitle: (name: string) => `删除“${name}”？`,
       removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
       exportTheme: "导出",
-      importTheme: "导入主题",
-      importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
+      importTheme: "导入主题文件…",
       imported: (name: string) => `已导入“${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
@@ -1451,9 +1448,6 @@ export const zh = {
     },
     themePacks: {
       title: "主题包",
-      /** The row that opens the packs' own page, as an admin and as a member may use it. */
-      manage: "导入、导出与移除",
-      view: "查看与导出",
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
@@ -1512,6 +1506,7 @@ export const zh = {
     ownFont: {
       choose: "其他字体",
       missing: "此设备上没有",
+      lacking: (names: string) => `此设备上没有${names}。`,
       title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
       search: "搜索字体",
       searchOrName: "搜索，或输入字体名",

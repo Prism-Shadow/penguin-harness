@@ -5,7 +5,14 @@
  * The reader's own stays in the account while another shows, until they remove it. Each gesture
  * applies at once; a write the browser refuses keeps what was there and says so under the pictures.
  */
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   Button,
   FileUpload,
@@ -50,9 +57,12 @@ export function BackgroundControls({
   setImage,
   setSettings,
   undone,
+  children,
 }: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings"> & {
   /** Another number each time the page is put back as it was. */
   undone: number;
+  /** What there is to set while no picture lies behind the window. */
+  children?: ReactNode;
 }) {
   const { image, own, settings } = useBackground();
   const [busy, setBusy] = useState(false);
@@ -140,7 +150,7 @@ export function BackgroundControls({
         <SettingsBlock anchor="background" className="py-4">
           <div
             ref={tiles}
-            className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,40%),1fr))] gap-3"
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(5.5rem,40%),1fr))] gap-3"
           >
             <PictureChoices<BackgroundPicture>
               value={next ?? shown}
@@ -217,6 +227,7 @@ export function BackgroundControls({
             )}
           </div>
         </SettingsBlock>
+        {image === null && children}
         {image !== null && (
           <SettingsRow
             icon={BlendIcon}
