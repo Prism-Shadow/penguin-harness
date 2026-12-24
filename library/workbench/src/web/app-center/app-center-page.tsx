@@ -344,7 +344,7 @@ export function AppCenterPage() {
     hide,
     refreshMachine,
     awaitedApp,
-  } = useAppCenter(projectId, agentIds, false, remoteAsked || wantsRemote);
+  } = useAppCenter(projectId, agentIds, false, remoteAsked || wantsRemote, true);
   /** The machines' apps the page holds, as tiles: what the remote folder shows. */
   const remoteApps = useMemo(
     () => machines.flatMap((machine) => machine.apps.map(gridAppOf)),
