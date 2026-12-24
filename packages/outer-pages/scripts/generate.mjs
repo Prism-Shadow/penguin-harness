@@ -52,7 +52,13 @@ async function pages() {
   }
 }
 
-const html = await pages();
+// HTML knows an svg without its namespace, so the pages hold no address at all.
+const html = Object.fromEntries(
+  Object.entries(await pages()).map(([name, body]) => [
+    name,
+    body.replaceAll(' xmlns="http://www.w3.org/2000/svg"', ""),
+  ]),
+);
 const parse = (body) =>
   new JSDOM(`<html class="${HTML_CLASS}"><body class="${BODY_CLASS}">${body}</body></html>`).window
     .document;

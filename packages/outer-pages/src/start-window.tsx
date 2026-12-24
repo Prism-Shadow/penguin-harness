@@ -45,10 +45,10 @@ export function StageLooks() {
 export function StartWindow({ steps }: { steps: number }) {
   return (
     <>
-      <main id="starting" className="flex flex-col items-center px-8 pt-12 text-center">
-        <img id="icon" alt="" className="mb-4 size-14" />
+      <main id="starting" className="flex flex-col items-center px-8 pt-10 text-center">
+        <img id="icon" alt="" className="mb-3 size-12" />
         <NoticeTitle id="heading" />
-        <div className="mt-5 w-56">
+        <div className="mt-4 w-56">
           <StartBar steps={steps} />
         </div>
         <Text variant="muted" id="step" className="min-h-lh mt-3" />
