@@ -159,8 +159,6 @@ export function useReplyParts({
   const gapsRef = useRef<readonly Gap[]>([]);
   /** What follows a gap (by itself what follows its spacer), and where it is to stand, down from the reply's top. */
   const holdRef = useRef<{ el?: Element; at: number; gap: Gap }[]>([]);
-  /** Whether the last of these stand where they were to: a gap can have been too small for that. */
-  const isHeldRef = useRef(false);
 
   const textRef = useRef(text);
   textRef.current = text;
@@ -278,18 +276,13 @@ export function useReplyParts({
     const el = host.current;
     if (holds.length === 0 || el === null) return;
     holdRef.current = [];
-    isHeldRef.current = true;
     const spacers = el.querySelectorAll<HTMLElement>(`:scope > ${SPACER}`);
     for (const { el: held, at, gap } of holds) {
       const spacer = spacers[gapsRef.current.indexOf(gap)];
       const after = held ?? spacer?.nextElementSibling;
-      if (!spacer || !after?.isConnected) {
-        isHeldRef.current = false;
-        continue;
-      }
+      if (!spacer || !after?.isConnected) continue;
       const off = after.getBoundingClientRect().top - el.getBoundingClientRect().top - at;
       if (Math.abs(off) < 1 / 64) continue;
-      if (off > gap.px) isHeldRef.current = false;
       gap.px = Math.max(0, gap.px - off);
       spacer.style.height = `${gap.px}px`;
     }
@@ -307,10 +300,7 @@ export function useReplyParts({
       // At the very top the text goes on below: nothing above it is to be held.
       const isAtTop = scroller !== null && scroller !== undefined && scroller.scrollTop <= 0;
       gapsRef.current = next;
-      isHeldRef.current = false;
       flushSync(() => setGaps(next));
-      // What is left of the gap has made up for it already: to measure it again is another layout.
-      if (isHeldRef.current) return;
       if (!scroller || isAtTop || !after?.isConnected || was === undefined) return;
       if (was >= scroller.getBoundingClientRect().bottom) return;
       const off = after.getBoundingClientRect().top - was;
