@@ -80,6 +80,62 @@ test("a key under the pointer says in full, in the line under the drawing, what 
   await expect(line(page)).toContainText("⌘K");
 });
 
+test("the line under the drawing follows the modifiers, but never under the keyboard's focus", async ({
+  page,
+}) => {
+  await open(page);
+  await key(page, "KeyB").click();
+  await expect(line(page)).toContainText("⌘B");
+  await page.keyboard.down("Alt");
+  await page.keyboard.down("Meta");
+  await expect(line(page)).toContainText("Search chats");
+  await expect(key(page, "KeyS")).toHaveAttribute("data-chosen", "true");
+  // Let go, what was clicked is there again.
+  await page.keyboard.up("Meta");
+  await page.keyboard.up("Alt");
+  await expect(line(page)).toContainText("⌘B");
+  // Modifiers that no command uses: one sentence, and nothing to change.
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("Meta");
+  await expect(line(page)).toContainText("No command uses ⌃⇧⌘");
+  await expect(line(page).getByRole("button")).toBeDisabled();
+  for (const held of ["Meta", "Shift", "Control"]) await page.keyboard.up(held);
+
+  // A screen reader presses the button with ⌃⌥Space: it stays the button of the same command.
+  await page.keyboard.press("Tab");
+  const change = line(page).getByRole("button");
+  await change.focus();
+  await page.keyboard.down("Alt");
+  await page.keyboard.down("Meta");
+  await expect(key(page, "KeyS")).toHaveAttribute("data-look", "command");
+  await expect(line(page)).toContainText("⌘B");
+  await page.keyboard.up("Meta");
+  await page.keyboard.up("Alt");
+});
+
+test.describe("in the desktop app", () => {
+  test.use({ userAgent: MAC.replace("Chrome/", "Electron/43.2.0 Chrome/") });
+
+  test("a key is taken, free or the system's, and the menu's keys say what they run", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(key(page, "KeyC")).toHaveAttribute("data-look", "command");
+    await expect(key(page, "KeyC")).toContainText("Copy");
+    await key(page, "KeyC").hover();
+    await expect(line(page)).toContainText("App menu: Copy");
+    for (const held of ["", "Shift", "Alt", "Control"]) {
+      if (held !== "") await page.keyboard.down(held);
+      await page.keyboard.down("Meta");
+      await expect(drawing(page).locator("[data-look=shared]")).toHaveCount(0);
+      await page.keyboard.up("Meta");
+      if (held !== "") await page.keyboard.up(held);
+    }
+    await expect(page.locator("[data-settings-page]")).not.toContainText(/browser/i);
+  });
+});
+
 test("a free key clicked is the command's new key, and Undo changes takes it back", async ({
   page,
 }) => {
@@ -135,5 +191,9 @@ test("a narrow page has the list alone", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 800 });
   await open(page);
   await expect(drawing(page)).toBeHidden();
+  // On a phone a row is as high as its words: a name and up to two lines under it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rows = page.locator("[data-settings-anchor^=shortcut-]");
+  expect((await rows.first().boundingBox()).height).toBeLessThan(90);
   await expect(page.getByRole("button", { name: "Search: ⌘K", exact: true })).toBeVisible();
 });

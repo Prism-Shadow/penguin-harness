@@ -6,14 +6,15 @@ import {
   browserCommon,
   browserReserved,
   chordEquals,
-  desktopReserved,
   firesFirst,
   isBindableChord,
+  menuItemOn,
   systemReserved,
   type Chord,
   type CommandId,
   type HostKind,
   type Keymap,
+  type MenuItem,
   type Platform,
   type ShortcutCommand,
 } from "@prismshadow/penguin-web/internal";
@@ -38,12 +39,15 @@ export function layerKey(layer: Layer): string {
 }
 
 /**
- * What a key does with the held modifiers. `reserved`: the browser or the system keeps it, no press
- * arrives. `shared`: the browser or the desktop menu uses it too, and gives way. `typing`: with these
+ * What a key does with the held modifiers. `menu`: an entry of the desktop app's menu, which gives way
+ * to a command. `reserved`: the browser or the system keeps it, no press arrives. `shared`: the
+ * browser uses it too, and gives way. `typing`: with these
  * modifiers it writes a character, so it can't be a shortcut.
  */
 export type KeyUse =
-  { kind: "command"; id: CommandId } | { kind: "reserved" | "shared" | "free" | "typing" };
+  | { kind: "command"; id: CommandId }
+  | { kind: "menu"; item: MenuItem }
+  | { kind: "reserved" | "shared" | "free" | "typing" };
 
 export function keyUse(
   chord: Chord,
@@ -73,18 +77,23 @@ export function keyUse(
     return { kind: browserCommon(chord, platform, layout) ? "shared" : "free" };
   }
   if (systemReserved(chord, platform, layout)) return { kind: "reserved" };
-  return { kind: desktopReserved(chord, platform, layout) === null ? "free" : "shared" };
+  const item = menuItemOn(chord, platform, layout);
+  return item === null ? { kind: "free" } : { kind: "menu", item };
 }
 
-/** How many commands each set of modifiers holds: the fewest modifiers first, ⌘ or Ctrl leading. */
+/**
+ * How many keys are taken with each set of modifiers: the fewest modifiers first, ⌘ or Ctrl leading.
+ * `menu`: the keys of the desktop app's menu, those that a command has taken over left out.
+ */
 export function layersInUse(
   keymap: Keymap,
   commands: readonly ShortcutCommand[],
+  menu: readonly Chord[] = [],
 ): { layer: Layer; count: number }[] {
   const out: { layer: Layer; count: number }[] = [];
-  for (const { id } of commands) {
-    const chord = keymap.get(id) ?? null;
-    if (chord === null) continue;
+  const bound = commands.flatMap(({ id }) => keymap.get(id) ?? []);
+  const kept = menu.filter((chord) => !bound.some((other) => chordEquals(other, chord)));
+  for (const chord of [...bound, ...kept]) {
     const known = out.find(({ layer }) => sameLayer(layer, chord));
     if (known === undefined) out.push({ layer: layerOf(chord), count: 1 });
     else known.count++;

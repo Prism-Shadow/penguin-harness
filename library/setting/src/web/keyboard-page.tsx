@@ -148,7 +148,8 @@ function ShortcutRow({
             </IconAction>
           ) : (
             // Its place, where the keys stand beside the text: a changed key takes no width from it.
-            <span aria-hidden className="hidden size-7 shrink-0 @xs:block" />
+            // A narrow card has no width to keep free: there the button comes with the change.
+            <span aria-hidden className="hidden size-7 shrink-0 @md:block" />
           )}
           <ShortcutRecorder
             ref={recorder}
@@ -195,11 +196,13 @@ function ShortcutRow({
         </span>
       </ItemTitle>
       {/* A warning stands in the place of what the command does. Both keep their lines whichever is
-          shown, and in every row, so none moves under the pointer that has just set a key. */}
+          shown, and in every row, so none moves under the pointer that has just set a key. A narrow
+          card is a phone's, where the lines kept for a warning made each row twice as high: there
+          the rows grow when one comes. */}
       <div className="grid *:col-start-1 *:row-start-1">
         {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
         {longestWarnings().map((text) => (
-          <Room key={text} of={text} className="indent-4.5" />
+          <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
         ))}
         {warned && (
           <ItemDescription className="line-clamp-none">

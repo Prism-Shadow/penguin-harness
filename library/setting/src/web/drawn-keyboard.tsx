@@ -52,6 +52,8 @@ import {
   isOverridden,
   keyLabel,
   keyboardLayout,
+  menuItemOn,
+  menuKeys,
   type Chord,
   type CommandId,
   type Keymap,
@@ -144,7 +146,7 @@ function useHeld(): Layer | null {
 // ---------------------------------------------------------------------------------------------
 // The keys
 
-type Look = KeyUse["kind"] | "modifier" | "held" | "inert";
+type Look = Exclude<KeyUse["kind"], "menu"> | "modifier" | "held" | "inert";
 
 const CAP: Readonly<Record<Look, string>> = {
   command: "border-kind-1/70 bg-[color-mix(in_oklab,var(--kind-1)_16%,var(--card))]",
@@ -367,7 +369,10 @@ const Keys = memo(function Keys({
               key.inert !== undefined
                 ? "inert"
                 : key.holds === undefined
-                  ? use.kind
+                  ? // In the desktop app a key of the menu is taken like any other: what takes it is on it.
+                    use.kind === "menu"
+                    ? "command"
+                    : use.kind
                   : layer[key.holds]
                     ? "held"
                     : "modifier";
@@ -379,7 +384,13 @@ const Keys = memo(function Keys({
                 key={key.code}
                 code={key.code}
                 print={printOf(key)}
-                name={use.kind === "command" ? S.shortcuts.keyNames[use.id] : undefined}
+                name={
+                  use.kind === "command"
+                    ? S.shortcuts.keyNames[use.id]
+                    : use.kind === "menu"
+                      ? S.shortcuts.menuNames[use.item]
+                      : undefined
+                }
                 look={look}
                 chosen={chordEquals(chord, chosen)}
                 row={row}
@@ -409,7 +420,9 @@ const Legend = memo(function Legend({ typing }: { typing: boolean }) {
   const entries: { look: Look; texts: [text: string, shown: boolean][] }[] = [
     { look: "command", texts: [[drawing.taken, true]] },
     { look: "free", texts: [[drawing.free, true]] },
-    { look: "shared", texts: [[browser ? drawing.sharedBrowser : drawing.sharedMenu, true]] },
+    ...(browser
+      ? [{ look: "shared" as const, texts: [[drawing.sharedBrowser, true]] as [string, boolean][] }]
+      : []),
     {
       look: "reserved",
       texts: [
@@ -439,8 +452,8 @@ const Legend = memo(function Legend({ typing }: { typing: boolean }) {
 // ---------------------------------------------------------------------------------------------
 // The section
 
-/** What the line under the drawing is about: a command, or a key that runs none. */
-type Subject = { id: CommandId } | { chord: Chord };
+/** What the line under the drawing is about: a command, a key that runs none, or modifiers alone. */
+type Subject = { id: CommandId } | { chord: Chord } | { layer: Layer };
 
 /** `⌥⌘`, `Ctrl+Alt`: a layer as the platform writes it. */
 const modifiersWritten = (layer: Layer): string =>
@@ -464,11 +477,11 @@ export function DrawnKeyboard({
   const [kept, setKept] = useState(() => layerOf(keymap.get("search.open") ?? COMMAND_LAYER));
   const layer = held ?? kept;
   const [subject, setSubject] = useState<Subject>({ id: "search.open" });
+  // The keyboard's own place is on the line's button.
+  const [pinned, setPinned] = useState(false);
   const recorded = useRecordedCommand();
   const [pointed, setPointed] = useState<string | null>(null);
 
-  // A command whose keys are being recorded, or have just been set, is the one shown, with its keys.
-  const shownKeys = "id" in subject ? (keymap.get(subject.id) ?? null) : subject.chord;
   const showKeysOf = useCallback((chord: Chord | null) => {
     if (chord !== null) setKept((now) => (sameLayer(now, chord) ? now : layerOf(chord)));
   }, []);
@@ -481,37 +494,76 @@ export function DrawnKeyboard({
     return () => showKeysOf(latest.current.get(recorded) ?? null);
   }, [recorded, showKeysOf]);
 
-  // A key under the pointer says in full what it is, at the size of the page's words; what was
-  // clicked comes back after it.
   const subjectOf = (chord: Chord): Subject => {
     const use = whatRuns(chord, keymap);
     return use.kind === "command" ? { id: use.id } : { chord };
   };
+  const keysOf = (one: Subject): Chord | null =>
+    "id" in one ? (keymap.get(one.id) ?? null) : "chord" in one ? one.chord : null;
+  // What was clicked is in the line while its modifiers are the ones drawn; with others it is their
+  // first command. Under the keyboard's focus the line stays: ⇧Tab leaves the button and a screen
+  // reader's ⌃⌥Space presses it, and neither may find another command there.
+  const standing = (): Subject => {
+    if (recorded !== null) return { id: recorded };
+    const keys = keysOf(subject);
+    const stays = keys === null ? "id" in subject && held === null : sameLayer(keys, layer);
+    if (pinned || stays) return subject;
+    const first = SHORTCUT_COMMANDS.find(({ id }) => {
+      const chord = keymap.get(id) ?? null;
+      return chord !== null && sameLayer(chord, layer);
+    });
+    return first === undefined ? { layer } : subjectOf(keymap.get(first.id)!);
+  };
+  // A key under the pointer says in full what it is, at the size of the page's words; what was
+  // there comes back after it.
+  const base = standing();
   const line =
-    pointed === null || recorded !== null ? subject : subjectOf({ ...layer, code: pointed });
+    pointed === null || recorded !== null ? base : subjectOf({ ...layer, code: pointed });
+
+  const pin = useCallback((id: CommandId | null, now: boolean) => {
+    if (now && id !== null) setSubject({ id });
+    setPinned(now && id !== null);
+  }, []);
+
+  // Other modifiers chosen on the page: a command left without keys is no longer what is looked at.
+  const choose = useCallback((next: Layer) => {
+    setKept(next);
+    setSubject((now) =>
+      "id" in now && (latest.current.get(now.id) ?? null) === null ? { layer: next } : now,
+    );
+  }, []);
 
   const live = useRef({ layer, keymap, recorded, holding: held !== null });
   live.current = { layer, keymap, recorded, holding: held !== null };
-  const onKey = useCallback((key: DrawnKey) => {
-    const now = live.current;
-    const { holds } = key;
-    if (holds !== undefined) {
-      // Keys really held are what counts; one added by a click would show only when they are let go.
-      if (!now.holding) setKept({ ...now.layer, [holds]: !now.layer[holds] });
-      return;
-    }
-    const chord = { ...now.layer, code: key.code };
-    if (now.recorded !== null) {
-      recordChord(chord);
-      return;
-    }
-    const use = whatRuns(chord, now.keymap);
-    setSubject(use.kind === "command" ? { id: use.id } : { chord });
-    // Let go, the keys clicked while modifiers were held stay in view with their modifiers.
-    setKept(now.layer);
-  }, []);
+  const onKey = useCallback(
+    (key: DrawnKey) => {
+      const now = live.current;
+      const { holds } = key;
+      if (holds !== undefined) {
+        // Keys really held are what counts; one added by a click would show only when they are let go.
+        if (!now.holding) choose({ ...now.layer, [holds]: !now.layer[holds] });
+        return;
+      }
+      const chord = { ...now.layer, code: key.code };
+      if (now.recorded !== null) {
+        recordChord(chord);
+        return;
+      }
+      const use = whatRuns(chord, now.keymap);
+      setSubject(use.kind === "command" ? { id: use.id } : { chord });
+      // Let go, the keys clicked while modifiers were held stay in view with their modifiers.
+      setKept(now.layer);
+    },
+    [choose],
+  );
 
-  const layers = layersInUse(keymap, SHORTCUT_COMMANDS);
+  const layers = layersInUse(
+    keymap,
+    SHORTCUT_COMMANDS,
+    currentHost() === "desktop"
+      ? menuKeys(currentPlatform(), keyboardLayout()).map(({ chord }) => chord)
+      : [],
+  );
   return (
     <SettingsCard
       className={className}
@@ -533,7 +585,7 @@ export function DrawnKeyboard({
           }}
           value={[layerKey(layer)]}
           onValueChange={([next]) =>
-            setKept(layers.find((one) => layerKey(one.layer) === next)?.layer ?? NO_MODIFIERS)
+            choose(layers.find((one) => layerKey(one.layer) === next)?.layer ?? NO_MODIFIERS)
           }
         >
           {layers.map((one) => {
@@ -550,20 +602,24 @@ export function DrawnKeyboard({
             );
           })}
         </ToggleGroup>
-        <Keys keymap={keymap} layer={layer} chosen={shownKeys} onKey={onKey} onPoint={setPointed} />
+        <Keys
+          keymap={keymap}
+          layer={layer}
+          chosen={keysOf(base)}
+          onKey={onKey}
+          onPoint={setPointed}
+        />
         <Legend typing={!isBindableChord({ ...layer, code: "KeyA" }, currentPlatform())} />
       </SettingsBlock>
-      {"id" in line ? (
-        <CommandLine
-          id={line.id}
-          chord={keymap.get(line.id) ?? null}
-          held={recorded === null ? "" : modifiersWritten(layer)}
-          conflicts={conflicts}
-          onCommit={onCommit}
-        />
-      ) : (
-        <FreeLine chord={line.chord} />
-      )}
+      <Line
+        id={"id" in line ? line.id : null}
+        chord={keysOf(line)}
+        layer={layer}
+        held={recorded === null ? "" : modifiersWritten(layer)}
+        conflicts={conflicts}
+        onCommit={onCommit}
+        onPin={pin}
+      />
     </SettingsCard>
   );
 }
@@ -582,7 +638,7 @@ function Words({ warning = false, children }: { warning?: boolean; children: str
         of={longest([
           ...Object.values(S.settingsPage.commandHints),
           ...[needed(), drawing.pickHint, drawing.freeHint],
-          browser ? drawing.sharedHintBrowser : drawing.sharedHintMenu,
+          browser ? drawing.sharedHintBrowser : drawing.inMenuHint,
         ])}
       />
       <Room
@@ -603,35 +659,80 @@ function Words({ warning = false, children }: { warning?: boolean; children: str
 }
 
 /** The name and the keys. They stand together: at the end, long keys would take room from the words. */
-function LineTitle({ keys, children }: { keys: ReactNode; children: string }) {
+function LineTitle({ keys = null, children }: { keys?: ReactNode; children: string }) {
   return (
-    <ItemTitle className="min-h-6 font-normal">
+    <ItemTitle className="font-normal">
       {children}
-      <span className="text-muted-foreground">{keys}</span>
+      {/* Its key caps are higher than the words and reach over their line: one height for every row. */}
+      {keys !== null && <span className="-my-1 text-muted-foreground">{keys}</span>}
     </ItemTitle>
   );
 }
 
-/** The command of the key that was clicked: what it does, its keys, and Change. */
-const CommandLine = memo(function CommandLine({
+/** What the line says of a key that runs no command, or of modifiers that no command uses. */
+function saysOf(
+  chord: Chord | null,
+  layer: Layer,
+): { name: string; says: string; reserved?: boolean } {
+  const { drawing, menuEntries, menuNames, systemReserved } = S.shortcuts;
+  const platform = currentPlatform();
+  if (chord === null) {
+    // Nothing held and nothing alone in use: the drawing's own invitation.
+    if (sameLayer(layer, NO_MODIFIERS)) return { name: drawing.title, says: drawing.description };
+    const bindable = isBindableChord({ ...layer, code: "KeyA" }, platform);
+    return {
+      name: drawing.noCommand(modifiersWritten(layer)),
+      says: bindable ? drawing.freeHint : needed(),
+    };
+  }
+  if (!isBindableChord(chord, platform)) return { name: drawing.types, says: needed() };
+  const claim = claimOn(chord);
+  if (claim === null) return { name: drawing.free, says: drawing.freeHint };
+  if (claim.tone === "attention") {
+    const system = claim.text === systemReserved;
+    return {
+      name: system ? drawing.reservedSystem : drawing.reservedBrowser,
+      says: claim.text,
+      reserved: true,
+    };
+  }
+  const item = currentHost() === "desktop" ? menuItemOn(chord, platform, keyboardLayout()) : null;
+  return item === null
+    ? { name: drawing.sharedBrowser, says: drawing.sharedHintBrowser }
+    : { name: drawing.inMenu(menuEntries[item] ?? menuNames[item]), says: drawing.inMenuHint };
+}
+
+/**
+ * The line under the drawing: a command with what it does, its keys and Change, or what there is to
+ * say of a key without one. The button is one and the same for all of them, off where there is no
+ * command: the keyboard's place on it outlasts a pointer that wanders over the keys.
+ */
+const Line = memo(function Line({
   id,
   chord,
+  layer,
   held,
   conflicts,
   onCommit,
+  onPin,
 }: {
-  id: CommandId;
+  id: CommandId | null;
   chord: Chord | null;
+  /** The modifiers drawn. */
+  layer: Layer;
   /** The modifiers a click on the drawing would take now, while keys are recorded. */
   held: string;
   conflicts: readonly Conflict[];
   onCommit: (id: CommandId, chord: Chord | null) => void;
+  /** The keyboard's focus came to the button, or left it. */
+  onPin: (id: CommandId | null, pinned: boolean) => void;
 }) {
   const { drawing, commands, record, unbound } = S.shortcuts;
   const state = useRecorderState(id, "drawing");
   const recording = state.phase === "recording";
-  useEffect(() => () => stopRecordingAt(id, "drawing"), [id]);
-  const hint = rowHint(commandById(id), chord, conflicts);
+  useEffect(() => (id === null ? undefined : () => stopRecordingAt(id, "drawing")), [id]);
+  const other = id === null ? saysOf(chord, layer) : null;
+  const hint = id === null ? null : rowHint(commandById(id), chord, conflicts);
   const warning = hint?.tone === "attention" ? hint.text : null;
   const asks =
     state.phase !== "recording"
@@ -639,29 +740,19 @@ const CommandLine = memo(function CommandLine({
       : state.notice === "needsModifier"
         ? needed()
         : drawing.pickHint;
+  const name = id === null ? other!.name : commands[id];
+  const written =
+    chord !== null ? <ChordKbd chord={chord} /> : id === null ? null : <span>{unbound}</span>;
+  const change = recording ? S.common.cancel : drawing.change;
   return (
     <Item size="sm" data-slot="drawn-keyboard-line">
-      <RowMedia icon={COMMAND_ICONS[id]} />
+      <RowMedia icon={id === null ? KeyboardIcon : COMMAND_ICONS[id]} />
       <ItemContent>
-        <LineTitle
-          keys={
-            recording ? (
-              held === "" ? (
-                record
-              ) : (
-                `${held}…`
-              )
-            ) : chord === null ? (
-              unbound
-            ) : (
-              <ChordKbd chord={chord} />
-            )
-          }
-        >
-          {commands[id]}
+        <LineTitle keys={!recording ? written : held === "" ? record : `${held}…`}>
+          {name}
         </LineTitle>
-        <Words warning={asks === null && warning !== null}>
-          {asks ?? warning ?? S.settingsPage.commandHints[id]}
+        <Words warning={other?.reserved ?? (asks === null && warning !== null)}>
+          {other?.says ?? asks ?? warning ?? S.settingsPage.commandHints[id!]}
         </Words>
         <span role="status" className="sr-only">
           {asks}
@@ -672,50 +763,24 @@ const CommandLine = memo(function CommandLine({
           size="sm"
           variant="outline"
           className="min-w-18"
-          aria-label={`${recording ? S.common.cancel : drawing.change}: ${commands[id]}`}
+          disabled={id === null}
+          focusableWhenDisabled
+          aria-label={id === null ? undefined : `${change}: ${commands[id]}`}
           {...{ [KEEPS_RECORDING]: "" }}
-          onClick={() =>
-            recording
-              ? stopRecordingAt(id, "drawing")
-              : startRecording(id, "drawing", (next) => onCommit(id, next))
-          }
-          onBlur={() => stopRecordingAt(id, "drawing")}
+          onClick={() => {
+            if (id === null) return;
+            if (recording) stopRecordingAt(id, "drawing");
+            else startRecording(id, "drawing", (next) => onCommit(id, next));
+          }}
+          onFocus={(event) => onPin(id, event.currentTarget.matches(":focus-visible"))}
+          onBlur={() => {
+            if (id !== null) stopRecordingAt(id, "drawing");
+            onPin(null, false);
+          }}
         >
-          {recording ? S.common.cancel : drawing.change}
+          {change}
         </Button>
       </ItemActions>
     </Item>
   );
 });
-
-/** A key that runs nothing: whether it is free, or who has it. */
-function FreeLine({ chord }: { chord: Chord }) {
-  const { drawing, systemReserved } = S.shortcuts;
-  const claim = claimOn(chord);
-  const reserved = claim?.tone === "attention";
-  const [name, says] = !isBindableChord(chord, currentPlatform())
-    ? [drawing.types, needed()]
-    : claim === null
-      ? [drawing.free, drawing.freeHint]
-      : reserved
-        ? [
-            claim.text === systemReserved ? drawing.reservedSystem : drawing.reservedBrowser,
-            claim.text,
-          ]
-        : currentHost() === "browser"
-          ? [drawing.sharedBrowser, drawing.sharedHintBrowser]
-          : [drawing.sharedMenu, drawing.sharedHintMenu];
-  return (
-    <Item size="sm" data-slot="drawn-keyboard-line">
-      <RowMedia icon={KeyboardIcon} />
-      <ItemContent>
-        <LineTitle keys={<ChordKbd chord={chord} />}>{name}</LineTitle>
-        <Words warning={reserved}>{says}</Words>
-      </ItemContent>
-      <ItemActions>
-        {/* The place of the command's button: the words have the same room. */}
-        <span aria-hidden className="invisible h-7 min-w-18" />
-      </ItemActions>
-    </Item>
-  );
-}

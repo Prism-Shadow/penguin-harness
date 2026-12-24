@@ -4,7 +4,8 @@
  * - A key names the command that fires on it with the held modifiers, and else whether it is free,
  *   shared, kept or only types, by who really has it on this host.
  * - The keys of a row fill the same width in every form, and a layout says which form it needs.
- * - The sets of modifiers in use come with their counts, the simplest first.
+ * - The sets of modifiers in use come with their counts, the simplest first; in the desktop app the
+ *   keys of its menu are taken as well.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -18,7 +19,7 @@ import {
 } from "@prismshadow/penguin-library-setting/web/lib/shortcuts/key-map";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { normalizeChord, parseChord } from "../src/lib/shortcuts/chord";
+import { isBindableChord, normalizeChord, parseChord } from "../src/lib/shortcuts/chord";
 import { relocateChord } from "../src/lib/shortcuts/match";
 import { SHORTCUT_COMMANDS, defaultChord } from "../src/lib/shortcuts/registry";
 import { browserReserved, systemReserved } from "../src/lib/shortcuts/reserved";
@@ -76,7 +77,7 @@ describe("what a key does", () => {
     expect(use("Mod+KeyT", "mac", "browser").kind).toBe("reserved");
     expect(use("Mod+KeyT", "mac", "desktop").kind).toBe("free");
     // The menu's Quit gives way to the page; the system's Spotlight never does.
-    expect(use("Mod+KeyQ", "mac", "desktop").kind).toBe("shared");
+    expect(use("Mod+KeyQ", "mac", "desktop")).toEqual({ kind: "menu", item: "quit" });
     for (const host of ["browser", "desktop"] as const) {
       expect(use("Mod+Space", "mac", host).kind, host).toBe("reserved");
     }
@@ -98,7 +99,7 @@ describe("what a key does", () => {
     }
     expect(on("Mod+KeyQ")).toBe("shared"); // select all
     expect(on("Mod+KeyM")).toBe("shared"); // the browser's settings, on the comma
-    expect(on("Mod+KeyA", "desktop")).toBe("shared"); // the menu's Quit
+    expect(on("Mod+KeyA", "desktop")).toBe("menu"); // Quit
     expect(on("Mod+Shift+KeyA", "desktop")).toBe("reserved"); // the system's Log Out
     // Tabs are chosen by the digit's place, whatever it types without Shift.
     expect(on("Mod+Digit1")).toBe("reserved");
@@ -117,6 +118,20 @@ describe("what a key does", () => {
           expect(use(chord, platform, host).kind, `${platform} ${host} ${chord}`).toBe("reserved");
         }
       }
+    }
+  });
+
+  it("in the desktop app is taken, free or the system's, and never the browser's", () => {
+    for (const platform of PLATFORMS) {
+      const kinds = new Set<string>();
+      for (const { code } of drawnRows(platform, true).flat()) {
+        for (const held of ["Mod", "Mod+Shift", "Mod+Alt", "Ctrl+Alt", "Alt"]) {
+          const chord = parseChord(`${held}+${code}`);
+          if (chord !== null && isBindableChord(normalizeChord(chord, platform), platform))
+            kinds.add(use(`${held}+${code}`, platform, "desktop").kind);
+        }
+      }
+      expect([...kinds].sort(), platform).toEqual(["command", "free", "menu", "reserved"]);
     }
   });
 
@@ -184,7 +199,10 @@ describe("the keys drawn", () => {
       setActiveStrings(dict);
       const names = SHORTCUT_COMMANDS.map(({ id }) => S.shortcuts.keyNames[id]);
       expect(new Set(names).size).toBe(names.length);
-      for (const name of names) expect(name.length).toBeLessThanOrEqual(dict === zh ? 3 : 8);
+      const menu = Object.values(S.shortcuts.menuNames);
+      expect(new Set(menu).size).toBe(menu.length);
+      for (const name of [...names, ...menu])
+        expect(name.length).toBeLessThanOrEqual(dict === zh ? 3 : 8);
     }
     setActiveStrings(zh);
   });
@@ -201,6 +219,16 @@ describe("the modifiers in use", () => {
     const layers = layersInUse(keymap, SHORTCUT_COMMANDS);
     expect(layers.map(({ layer, count }) => [layerKey(layer), count])).toEqual([
       [layerKey(NO_MODIFIERS), 1],
+      ["mod", 2],
+      ["shift+mod", 1],
+    ]);
+  });
+
+  it("count the menu's keys too, once where a command has taken one over", () => {
+    const keymap = new Map<CommandId, Chord | null>([["search.open", parseChord("Mod+KeyR")]]);
+    const menu = ["Mod+KeyR", "Mod+KeyC", "Mod+Shift+KeyZ"].map((text) => parseChord(text)!);
+    const layers = layersInUse(keymap, SHORTCUT_COMMANDS, menu);
+    expect(layers.map(({ layer, count }) => [layerKey(layer), count])).toEqual([
       ["mod", 2],
       ["shift+mod", 1],
     ]);

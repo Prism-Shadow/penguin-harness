@@ -14,6 +14,7 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
+import type { MenuItem } from "./shortcuts/reserved";
 import type { CommandId } from "./shortcuts/types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
@@ -630,6 +631,40 @@ export const zh = {
       "settings.open": "设置",
       "appearance.reset": "外观",
     } satisfies Record<CommandId, string>,
+    /** The entries of the desktop app's own menu, as short, for the same keys. */
+    menuNames: {
+      undo: "撤销",
+      redo: "重做",
+      cut: "剪切",
+      copy: "复制",
+      paste: "粘贴",
+      pasteStyle: "纯粘贴",
+      selectAll: "全选",
+      newWindow: "新窗口",
+      closeWindow: "关窗口",
+      reload: "刷新",
+      forceReload: "强刷新",
+      devTools: "调试",
+      actualSize: "原大小",
+      zoomIn: "放大",
+      zoomOut: "缩小",
+      fullScreen: "全屏",
+      minimize: "最小化",
+      hide: "隐藏",
+      hideOthers: "藏其他",
+      quit: "退出",
+    } satisfies Record<MenuItem, string>,
+    /** The same under the drawing, where there is room for the whole name. */
+    menuEntries: {
+      pasteStyle: "粘贴为纯文本",
+      closeWindow: "关闭窗口",
+      reload: "重新加载",
+      forceReload: "强制重新加载",
+      devTools: "开发者工具",
+      actualSize: "实际大小",
+      hide: "隐藏应用",
+      hideOthers: "隐藏其他应用",
+    } as Partial<Record<MenuItem, string>>,
     /** The drawn keyboard above the list. */
     drawing: {
       title: "按住修饰键看看",
@@ -642,18 +677,21 @@ export const zh = {
       taken: "已占用",
       free: "空着",
       sharedBrowser: "浏览器也在用",
-      sharedMenu: "菜单也在用",
+      /** Under the drawing, for a key of the desktop app's menu. */
+      inMenu: (name: string): string => `应用菜单：${name}`,
       reservedBrowser: "浏览器保留",
       reservedSystem: "系统保留",
       /** The two in one, in the legend of a browser tab. */
       reservedEither: "浏览器或系统保留",
       /** Under the drawing, for a key that runs nothing. */
       sharedHintBrowser: "可以拿来用，在浏览器里会取代它原来的功能。",
-      sharedHintMenu: "可以拿来用，会取代菜单里的同一个快捷键。",
+      inMenuHint: "可以拿来用，菜单里的这个快捷键就不再生效。",
+      /** Under the drawing, while the held modifiers are in no command's keys. */
+      noCommand: (keys: string): string => `没有命令用 ${keys}`,
       /** In the legend, for keys that only type with the held modifiers. */
       needs: ([one, other]: readonly [string, string]): string => `还要加 ${one} 或 ${other}`,
       types: "不能单独用作快捷键",
-      freeHint: "想用这个键：选一个命令，点「更改」，再点这个键。",
+      freeHint: "想用空着的键：选一个命令，点「更改」，再点那个键。",
       change: "更改",
       pickHint: "按下新组合，或点空着的键。Esc 取消，Backspace 清除。",
       /** Where the browser does not say what the keys type. */
