@@ -19,6 +19,6 @@ export const MODEL_GROUP: Readonly<Record<ProxyProbeProvider, string>> = {
   anthropic: "anthropic",
   gemini: "google",
   deepseek: "deepseek",
-  zai: "zai",
-  bigmodel: "bigmodel",
+  zai: "zhipu",
+  bigmodel: "zhipu",
 };
