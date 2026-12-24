@@ -5,7 +5,7 @@
  * - It goes to what held it before, else to the page as a whole; the message box beside it leaves
  *   it there (composer-focus-rule.ts).
  * - Given the command palette still fades, it goes once the panel has gone.
- * - Given a panel that is laid out later, it goes as soon as that takes it.
+ * - Given a page that is drawn, or a panel that is laid out, later, it goes as soon as that takes it.
  * - Given the person pressed something meanwhile, or a dialog is open, it stays where it is.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -74,6 +74,17 @@ it("waits for the panel to take it, and no longer once the person pressed someth
   page().inert = false;
   vi.advanceTimersByTime(100);
   expect(document.activeElement).toBe(box());
+});
+
+it("waits for a page that is not drawn yet", () => {
+  const drawn = page();
+  drawn.remove();
+  giveKeyboard("app:a/b");
+  vi.advanceTimersByTime(100);
+  expect(document.activeElement).toBe(box());
+  document.body.prepend(drawn);
+  vi.advanceTimersByTime(20);
+  expect(document.activeElement).toBe(page());
 });
 
 it("leaves it with a dialog", () => {

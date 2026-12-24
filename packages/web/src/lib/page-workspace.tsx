@@ -723,6 +723,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     else publish(pair ? { ...ref.current, pages: next.pages } : next);
   }
   const focus = (page: OpenPage) => {
+    // Alone on screen, it only comes before the conversation it is beside: an address of the two
+    // would end the full screen.
+    if ((windowFullScreen || nativeFullScreen) && page.id === currentId) {
+      publish({ ...ref.current, focus: page.id });
+      return;
+    }
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
       showDockPage(dockPageKey(page.id));
       return;

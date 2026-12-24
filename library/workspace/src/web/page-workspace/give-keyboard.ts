@@ -1,6 +1,6 @@
 /**
- * Gives the keyboard to a page of the page area that could not have it yet: its panel is laid out
- * only after the shell is back, and the command palette that led here is still fading with the caret
+ * Gives the keyboard to a page of the page area that could not have it yet: it is drawn only after a
+ * reload, its panel is laid out only after the shell is back, and the command palette that led here is still fading with the caret
  * in its field. The page's box takes the focus itself, as a frame does, so that the message box
  * beside it leaves it there (composer-focus-rule.ts).
  */
@@ -35,8 +35,8 @@ export function giveKeyboard(id: string, before: Element | null = null): () => v
     if (over) return;
     const page = document.getElementById(slotDomId(id));
     const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]');
-    if (!page || dialog || performance.now() > until) return stop();
-    if (!page.inert && !has(page)) {
+    if (dialog || performance.now() > until) return stop();
+    if (page && !page.inert && !has(page)) {
       if (before instanceof HTMLElement && page.contains(before))
         before.focus({ preventScroll: true });
       if (!has(page)) {
@@ -45,7 +45,7 @@ export function giveKeyboard(id: string, before: Element | null = null): () => v
         page.focus({ preventScroll: true });
       }
     }
-    if (has(page)) return stop();
+    if (page && has(page)) return stop();
     frame = requestAnimationFrame(attempt);
   };
   window.addEventListener("pointerdown", stop, true);

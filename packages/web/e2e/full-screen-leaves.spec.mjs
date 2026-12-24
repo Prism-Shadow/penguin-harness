@@ -146,9 +146,14 @@ test("from a panel it comes back to that panel, with the keyboard", async ({ pag
     await page.goto(`${path}beside=${sessionId}`);
     const app = slot(page, `app:${key}`);
     await expect(app).toHaveAttribute("data-pane", "right");
-    await expect.poll(async () => (await box(app))[2]).toBeGreaterThan(200);
-    await page.waitForTimeout(600);
-    const before = await box(app);
+    // At rest: the running app has taken the place of its stand-in, and its panel has its width.
+    let before;
+    await expect(async () => {
+      before = await box(app);
+      expect(before[2]).toBeGreaterThan(200);
+      await page.waitForTimeout(600);
+      expect(await box(app)).toEqual(before);
+    }).toPass();
     await fullScreen(page, key);
     await expect(app).toHaveAttribute("data-pane", "full");
     await ball(page).click();
@@ -170,6 +175,33 @@ test("opened from the App Center in a panel, it has the keyboard there again", a
   await ball(page).click();
   await expect(slot(page, SUPPORT)).toHaveAttribute("data-pane", "right");
   await expectKeyboardIn(page, SUPPORT);
+});
+
+test("with the caret in the message box, an app beside the conversation goes full screen and stays", async ({
+  page,
+}) => {
+  const sessionId = await conversation(page);
+  for (const [key, path] of [
+    ["penguin_support/support", "/apps?app=penguin_support%2Fsupport&"],
+    ["system_agent/models", "/models?"],
+  ]) {
+    const id = `app:${key}`;
+    await page.goto(`${path}beside=${sessionId}`);
+    await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
+    const message = slot(page, `chat:${sessionId}`).locator('[data-slot="composer"] textarea');
+    await message.click();
+    await expect(message).toBeFocused();
+    await fullScreen(page, key);
+    await expectKeyboardIn(page, id);
+    await expect(ball(page)).toBeVisible();
+    // A press inside the app is no way out either.
+    await slot(page, id).click({ position: { x: 12, y: 200 } });
+    await page.waitForTimeout(500);
+    await expect(ball(page)).toBeVisible();
+    await ball(page).click();
+    await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
+    await expectKeyboardIn(page, id);
+  }
 });
 
 test("left through the command palette, the app has the keyboard", async ({ page }) => {
