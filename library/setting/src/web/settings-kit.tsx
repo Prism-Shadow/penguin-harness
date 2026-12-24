@@ -598,7 +598,7 @@ export function ConfirmDialog({
   /** `danger` for what cannot be undone, `default` for a consequential but reversible step. */
   tone?: "danger" | "default";
   busy?: boolean;
-  /** While it runs in parts: how far it is, and Stop in Cancel's place. */
+  /** While it runs in parts: how far it is, in the sentence's place, and Stop in Cancel's. */
   progress?: ConfirmProgress | undefined;
   className?: string;
   /** The body: a sentence (the description), or the lines and controls the answer depends on. */
@@ -629,19 +629,24 @@ export function ConfirmDialog({
       <AlertDialogContent className={className}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
+          {/* The count takes the sentence's place at its height: the buttons stay where they were. */}
           {sentence && children !== "" && (
-            <AlertDialogDescription>{children}</AlertDialogDescription>
+            <div className="grid *:[grid-area:1/1]">
+              <AlertDialogDescription className={cn(run !== undefined && "invisible")}>
+                {children}
+              </AlertDialogDescription>
+              {run !== undefined && (
+                <Progress value={run.done} max={run.total} className="content-center">
+                  <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
+                </Progress>
+              )}
+            </div>
           )}
         </AlertDialogHeader>
         {!sentence && children !== undefined && children !== null && (
           <div className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
             {children}
           </div>
-        )}
-        {run !== undefined && (
-          <Progress value={run.done} max={run.total}>
-            <ProgressLabel className="font-normal tabular-nums">{run.label}</ProgressLabel>
-          </Progress>
         )}
         <AlertDialogFooter>
           {run === undefined ? (
