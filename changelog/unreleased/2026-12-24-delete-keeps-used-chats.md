@@ -1,15 +1,18 @@
-# Cleaning up chats keeps the ones used since, and a long delete no longer ends in a false error
+# Deleting chats keeps the ones used since you ticked them, and a long delete no longer ends in a false error
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `plugins`, `server`, `web`, `docs`
+- **Scope:** `plugins`, `server`, `session`, `machine`, `web`, `docs`
 
 [中文版](2026-12-24-delete-keeps-used-chats.zh.md)
 
-In Settings › Storage, Clean up old chats and Manage chats no longer delete a selected chat that was used after the list was read, or that is running. It is kept, and the message says how many were. Before, such a chat was stopped and deleted for good. Deleting many chats at once, there or in Archived chats, no longer reports a network error after 20 seconds while the server goes on deleting them.
+Clean up old chats and Manage chats in Settings › Storage, and Archived chats, no longer delete a ticked chat that was used, archived or unarchived after you ticked it, or that is in use. It is kept, whatever the page has read since: the list unticks it, and the message says how many stayed. Before, such a chat was stopped and deleted for good. Deleting many chats at once, on this server or on a connected machine, no longer reports an error after 20 or 30 seconds while the deleting goes on. When the connection breaks during a delete, the message says that some chats may be gone and that deleting may go on.
 
 ## Details
 
-- `POST /api/me/archived-sessions/delete` takes `until` beside `sessionIds`. Sessions active after that time, or in use, stay and are named in `kept`. Without `until` it works as before.
-- `GET /api/me/storage/sessions` answers with `asOf`, the time the list was read.
-- The page waits up to 30 minutes for the answer to a batch delete or unarchive. Every other call keeps the limit of 20 seconds.
+- `POST /api/me/archived-sessions/delete` takes `until` beside `sessionIds`. Sessions active, archived or unarchived after that time, or in use, stay and are named in `kept`. Without `until` it works as before.
+- A Session counts as in use from the moment a message to it is accepted, also while it is still being loaded.
+- A Session another request is deleting counts as done once it is gone.
+- A delete by filter with `until` also leaves alone what is used or unarchived while it goes on.
+- `GET /api/me/storage/sessions` answers with `asOf`, the time the list was read. From a server without it, the page deletes nothing and says why.
+- The page, and the server that asks a connected machine, wait up to 30 minutes for the answer to a batch delete or unarchive. Every other call keeps its limit.
