@@ -1,4 +1,5 @@
-/** What a new theme of the reader's own is called and known by. */
+/** What a theme of the reader's own is called and known by, and how one is put on. */
+import type { OwnTheme } from "@prismshadow/penguin-web/internal";
 
 /** Eight letters and digits; the server takes another one for each theme. */
 export const newThemeId = (): string =>
@@ -17,5 +18,32 @@ export function copyNameFor(
     const over = copy(name, n).length - LONGEST;
     const next = copy(over > 0 ? name.slice(0, name.length - over).trimEnd() : name, n);
     if (!taken.includes(next)) return next;
+  }
+}
+
+/**
+ * Keeps `themes` and puts `next` of them on. False when the browser has no room for it: then
+ * everything is as it was, so no theme is chosen that does not show.
+ */
+export function wearOwnTheme(
+  set: {
+    ownThemes: (themes: readonly OwnTheme[]) => void;
+    ownTheme: (id: string | null) => void;
+    themeId: (id: string) => void;
+  },
+  before: { ownThemes: readonly OwnTheme[]; ownTheme: string | null },
+  themes: readonly OwnTheme[],
+  next: OwnTheme,
+): boolean {
+  try {
+    set.ownThemes(themes);
+    set.ownTheme(next.id);
+    set.themeId(next.base);
+    return true;
+  } catch {
+    // What was there before took no more room than this.
+    set.ownTheme(before.ownTheme);
+    set.ownThemes(before.ownThemes);
+    return false;
   }
 }

@@ -27,7 +27,12 @@ import {
   SegmentedItem,
   Slider,
 } from "@prismshadow/penguin-kit";
-import { confirmDiscard, toastSuccess, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import {
+  confirmDiscard,
+  toastError,
+  toastSuccess,
+  useUnsavedChanges,
+} from "@prismshadow/penguin-ui";
 import {
   OWN_FONT_KINDS,
   type OwnFont,
@@ -55,6 +60,7 @@ import {
   unreadableIn,
   useLocale,
   useTheme,
+  withReadableText,
   type ModeName,
   type OwnTheme,
   type OwnThemeColor,
@@ -74,7 +80,7 @@ import { Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { AppearancePreview } from "./appearance-preview";
 import { FontDialog } from "./font-dialog";
-import { newThemeId } from "./lib/own-theme-names";
+import { newThemeId, wearOwnTheme } from "./lib/own-theme-names";
 import { IconAction, SettingsCard, SettingsRow, type RowIcon } from "./settings-kit";
 import { SettingsActions } from "./settings-trail";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
@@ -249,7 +255,7 @@ export function OwnThemePage() {
     () => (baseLook === null ? undefined : ownThemeValues(draft, mode, baseLook)),
     [draft, mode, baseLook],
   );
-  const checks = shown === null ? null : checkColors(shown);
+  const checks = base === undefined ? null : checkColors(draft, mode, base);
   const change = (next: OwnTheme) => {
     setBefore(null);
     setDraft(next);
@@ -259,10 +265,12 @@ export function OwnThemePage() {
     change({ ...draft, [mode]: color === undefined ? rest : { ...rest, [key]: color } });
   };
   const adjust = (key: OwnThemeColor) => {
-    if (shown === null) return;
-    const grounds = key === "text" ? [shown.main, shown.sidebar] : [shown.main];
-    paint(key, readable(shown[key], grounds, CONTRAST_WANTED));
+    if (shown === null || base === undefined) return;
+    if (key === "text") change(withReadableText(draft, mode, base));
+    else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
   };
+  const nameField = useRef<HTMLInputElement>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const adjustText = useRef<HTMLButtonElement>(null);
   const [sent, setSent] = useState(0);
   useEffect(() => {
@@ -273,12 +281,23 @@ export function OwnThemePage() {
   /** Text nobody could read is not saved: the way to mend it is shown instead. */
   function saveOrMend() {
     const hidden = baseLook === null ? [] : unreadableIn(draft, baseLook);
-    if (hidden.length > 0) {
-      if (!hidden.includes(mode)) setMode(hidden[0]!);
+    if (baseLook !== null && hidden.length > 0) {
+      const there = hidden.includes(mode) ? mode : hidden[0]!;
+      const { text, on } = checkColors(draft, there, baseLook[there]);
+      setMode(there);
+      toastError(words.notReadable(there, text, on));
       return setSent((n) => n + 1);
     }
-    if (start.name === "") setNaming(true);
-    else save(start.name);
+    if (start.name === "") return setNaming(true);
+    const name = draft.name.trim();
+    const wrong = !isOwnThemeName(name)
+      ? words.nameNeeded
+      : ownThemes.some((known) => known.id !== start.id && known.name === name)
+        ? words.nameTaken
+        : null;
+    setNameError(wrong);
+    if (wrong !== null) return nameField.current?.focus();
+    if (!save(name)) toastError(words.saveFailed);
   }
   /** Under the two that have to be read, what is wrong with them and the way to mend it. */
   const warning = (key: OwnThemeColor) => {
@@ -287,7 +306,7 @@ export function OwnThemePage() {
     if (ratio >= CONTRAST_WANTED) return undefined;
     return (
       <>
-        {key === "text" ? words.textFaint(ratio, checks.onSidebar) : words.accentFaint(ratio)}{" "}
+        {key === "text" ? words.textFaint(ratio, checks.on) : words.accentFaint(ratio)}{" "}
         <Button
           ref={key === "text" ? adjustText : undefined}
           variant="link"
@@ -304,15 +323,13 @@ export function OwnThemePage() {
   function save(name: string) {
     const next = { ...draft, name };
     const known = ownThemes.some(({ id }) => id === next.id);
-    try {
-      theme.setOwnThemes(
-        known ? ownThemes.map((t) => (t.id === next.id ? next : t)) : [...ownThemes, next],
-      );
-      theme.setThemeId(next.base);
-      theme.setOwnTheme(next.id);
-    } catch {
-      return false;
-    }
+    const kept = known ? ownThemes.map((t) => (t.id === next.id ? next : t)) : [...ownThemes, next];
+    const set = {
+      ownThemes: theme.setOwnThemes,
+      themeId: theme.setThemeId,
+      ownTheme: theme.setOwnTheme,
+    };
+    if (!wearOwnTheme(set, { ownThemes, ownTheme: ownTheme?.id ?? null }, kept, next)) return false;
     setNaming(null);
     toastSuccess(words.saved(name));
     setSaved(true);
@@ -377,6 +394,28 @@ export function OwnThemePage() {
         <p role="status" className="text-sm text-muted-foreground">
           {words.full(OWN_THEMES_MAX)}
         </p>
+      )}
+      {start.name !== "" && (
+        <SettingsCard>
+          <SettingsRow label={words.name} labelFor="own-theme-name" error={nameError ?? undefined}>
+            {(describedBy) => (
+              <Input
+                ref={nameField}
+                id="own-theme-name"
+                className="w-56 max-w-full"
+                value={draft.name}
+                maxLength={40}
+                autoComplete="off"
+                aria-invalid={nameError !== null || undefined}
+                aria-describedby={describedBy}
+                onChange={(event) => {
+                  setNameError(null);
+                  change({ ...draft, name: event.target.value });
+                }}
+              />
+            )}
+          </SettingsRow>
+        </SettingsCard>
       )}
       <SettingsCard
         title={words.colors}

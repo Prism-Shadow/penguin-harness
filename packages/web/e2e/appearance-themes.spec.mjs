@@ -11,6 +11,9 @@
  * - Given such text, Save leads to the way to mend it and saves nothing.
  * - Given Alt+Shift+0 in the editor, the default look is back at once; unsaved work is asked about.
  * - Given a browser with no room left, the theme shows and the next start is not empty.
+ * - Given a theme kept with such text, Appearance says which mode shows the base, and mends it.
+ * - Given an approval waits, its words, buttons and sign can be read, on an imported pack too.
+ * - Given another name in the editor, the theme is renamed; a name in use is refused.
  * - Given an imported pack as the base, the editor starts from the pack's own colours.
  * - Given Alt+Shift+0, the default look is back and the own theme is still there.
  */
@@ -220,6 +223,7 @@ test("text nobody could read is not saved: Save leads to the way to mend it", as
   await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
   const adjust = page.getByRole("button", { name: "Adjust" });
   await expect(adjust).toBeFocused();
+  await expect(page.getByText(/Not saved: in light mode, text on .* can't be read/)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await adjust.press("Enter");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -281,10 +285,26 @@ test("a browser with no room left shows the theme and starts again", async ({ pa
   await page.reload();
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
+
+  // Nothing more fits: a longer name is refused, and it is said.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("M".repeat(40));
+  await page.evaluate(() => {
+    for (let at = 0, size = 64; size >= 1; at++) {
+      try {
+        localStorage.setItem(`more${at}`, "x".repeat(size));
+      } catch {
+        size >>= 1;
+      }
+    }
+  });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Not saved: the browser has no storage left.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
 });
 
-test("a theme on an imported pack starts from the pack's own colours", async ({ page }) => {
-  await open(page);
+/** Doodle under another name, as an imported pack; returns how to take it away. */
+async function importPack(page) {
   const exported = await page.request.get(`${BASE}/api/themes/doodle/export`);
   const files = unzipSync(new Uint8Array(await exported.body()));
   for (const [name, bytes] of Object.entries(files)) {
@@ -306,6 +326,15 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     data: Buffer.from(zipSync(files)),
   });
   expect(imported.status()).toBe(201);
+  return async () => {
+    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+    await page.request.delete(`${BASE}/api/themes/e2e-pack`);
+  };
+}
+
+test("a theme on an imported pack starts from the pack's own colours", async ({ page }) => {
+  await open(page);
+  const remove = await importPack(page);
   try {
     await setAccountPrefs(page.request, {
       themeId: "e2e-pack",
@@ -320,7 +349,133 @@ test("a theme on an imported pack starts from the pack's own colours", async ({ 
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
     await expect(page.getByRole("button", { name: "#211d29, Main area" })).toBeVisible();
   } finally {
-    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
-    await page.request.delete(`${BASE}/api/themes/e2e-pack`);
+    await remove();
   }
+});
+
+/** The contrast each part of the approval card has on what is painted under it. */
+const cardContrasts = (page) =>
+  page.evaluate(() => {
+    const pen = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const painted = (el, own) => {
+      const layers = [];
+      for (let at = el; at; at = at.parentElement) layers.unshift(getComputedStyle(at));
+      pen.fillStyle = "white";
+      pen.fillRect(0, 0, 1, 1);
+      for (const { backgroundColor } of layers) {
+        pen.fillStyle = backgroundColor;
+        pen.fillRect(0, 0, 1, 1);
+      }
+      if (own) {
+        pen.fillStyle = getComputedStyle(el).color;
+        pen.fillRect(0, 0, 1, 1);
+      }
+      const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+    };
+    const card = document.querySelector('[data-slot="confirmation"][data-requested]');
+    const action = (which) =>
+      card.querySelector(`[data-slot="confirmation-action"][data-decision="${which}"]`);
+    const parts = {
+      title: card.querySelector('[data-slot="confirmation-title"] span'),
+      command: card.querySelector('[data-slot="confirmation-request"] code'),
+      sign: card.querySelector('[data-slot="confirmation-title"] svg'),
+      allow: action("allow"),
+      deny: action("deny"),
+    };
+    return Object.fromEntries(
+      Object.entries(parts).map(([name, el]) => {
+        const [ink, ground] = [painted(el, true), painted(el, false)];
+        return [name, Math.max(ink, ground) / Math.min(ink, ground)];
+      }),
+    );
+  });
+
+for (const base of ["modern", "e2e-pack"]) {
+  test(`an approval card can be read under a bold theme on ${base}`, async ({ page }) => {
+    await open(page);
+    const remove = base === "e2e-pack" ? await importPack(page) : null;
+    try {
+      const { projectId } = (await (await page.request.get(`${BASE}/api/projects`)).json())
+        .projects[0];
+      const model = { provider: "custom", modelId: "claude-4-8" };
+      const kept = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
+        data: {
+          defaultModel: model,
+          models: [
+            {
+              ...model,
+              apiKey: "sk-mock",
+              baseUrl: process.env.MOCK_URL,
+              contextWindow: 200000,
+            },
+          ],
+        },
+      });
+      expect(kept.ok(), await kept.text()).toBeTruthy();
+      const made = await page.request.post(
+        `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
+        { data: { ...model, approvalMode: "always-ask" } },
+      );
+      expect(made.ok(), await made.text()).toBeTruthy();
+      const light = { main: "#d08a2e", text: "#1a1206", accent: "#7a4a10" };
+      const dark = { main: "#5a3410", text: "#ffe9cf", accent: "#8a5a20" };
+      await setAccountPrefs(page.request, {
+        themeId: base,
+        ownThemes: [{ ...MOSS, base, light, dark }],
+        ownTheme: MOSS.id,
+      });
+      await page.goto(`${BASE}/chat/${(await made.json()).session.sessionId}`);
+      const input = page.getByPlaceholder(/Type a message/);
+      await input.fill("launcher clearance check");
+      await input.press("Enter");
+      await expect(page.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+      for (const [mode, { main }] of Object.entries({ light, dark })) {
+        await setAccountPrefs(page.request, { themeMode: mode });
+        await page.reload();
+        await expect(page.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
+        await expect.poll(() => value(page, "--ui-shell-main-bg")).toBe(main);
+        for (const [part, ratio] of Object.entries(await cardContrasts(page))) {
+          expect(ratio, `${mode} ${part}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    } finally {
+      await remove?.();
+      await setAccountPrefs(page.request, { themeMode: "light", ownThemes: null, ownTheme: null });
+    }
+  });
+}
+
+test("the open theme's name stands in a field, and changing it renames the theme", async ({
+  page,
+}) => {
+  await open(page, {
+    ownThemes: [MOSS, { ...MOSS, id: "fern0001", name: "Fern" }],
+    ownTheme: MOSS.id,
+  });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(name).toHaveValue("Moss");
+  await name.fill("Fern");
+  await save.click();
+  await expect(page.getByText("You already have a theme with this name.")).toBeVisible();
+  await expect(name).toBeFocused();
+  await name.fill("Rainforest");
+  await save.click();
+  await expect(themes(page).getByRole("radio", { name: /^Rainforest/ })).toBeChecked();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toHaveCount(0);
+});
+
+test("a theme from a file whose text can't be read says so, and can be mended", async ({
+  page,
+}) => {
+  await open(page, { ownThemes: [{ ...MOSS, dark: { text: "#333333" } }], ownTheme: MOSS.id });
+  const said = page.getByText(/In dark mode, text on .* can't be read, so Frost's colors show/);
+  await expect(said).toBeVisible();
+  await page.getByRole("button", { name: "Adjust" }).click();
+  await expect(said).toHaveCount(0);
 });

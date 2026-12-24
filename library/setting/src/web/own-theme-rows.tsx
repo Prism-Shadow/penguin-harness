@@ -13,18 +13,22 @@ import {
   S,
   anchorSave,
   changesOf,
+  checkColors,
   exportOwnTheme,
   importOwnTheme,
   settingsPath,
   themeName,
+  unreadableIn,
   useLocale,
+  withReadableText,
+  type BaseLook,
   type OwnTheme,
   type ThemeEntry,
 } from "@prismshadow/penguin-web/internal";
 import { CopyIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { ImportIcon, PaletteIcon } from "kubai-icons-react/line";
 import type { LookSetters } from "./lib/appearance-look";
-import { copyNameFor, newThemeId } from "./lib/own-theme-names";
+import { copyNameFor, newThemeId, wearOwnTheme } from "./lib/own-theme-names";
 import { ConfirmDialog, IconAction, SettingsRow } from "./settings-kit";
 
 export const CUSTOMIZE_PAGE = "customize";
@@ -38,6 +42,7 @@ export const OwnThemeRows = memo(function OwnThemeRows({
   themes,
   own,
   base,
+  look,
   offered,
   set,
 }: {
@@ -46,6 +51,8 @@ export const OwnThemeRows = memo(function OwnThemeRows({
   own: OwnTheme | null;
   /** The theme it starts from, or would start from. */
   base: ThemeEntry;
+  /** What that one paints; null until it is known. */
+  look: BaseLook | null;
   offered: readonly ThemeEntry[];
   set: LookSetters;
 }) {
@@ -57,16 +64,26 @@ export const OwnThemeRows = memo(function OwnThemeRows({
   const names = themes.map(({ name }) => name);
   const full = themes.length >= OWN_THEMES_MAX;
 
+  // Such a theme comes from a file, or its base has changed since: it can't be saved here.
+  const hidden = own === null || look === null ? [] : unreadableIn(own, look);
+
+  function mend(theme: OwnTheme, base: BaseLook) {
+    const mended = hidden.reduce((now, mode) => withReadableText(now, mode, base[mode]), theme);
+    try {
+      set.ownThemes(themes.map((known) => (known.id === mended.id ? mended : known)));
+    } catch {
+      toastError(words.saveFailed);
+    }
+  }
+
   /** Adds it and shows it; false when the browser has no room for it. */
   function add(theme: OwnTheme): boolean {
-    try {
-      set.ownThemes([...themes, theme]);
-    } catch {
-      return false;
-    }
-    set.themeId(theme.base);
-    set.ownTheme(theme.id);
-    return true;
+    return wearOwnTheme(
+      set,
+      { ownThemes: themes, ownTheme: own?.id ?? null },
+      [...themes, theme],
+      theme,
+    );
   }
 
   function copy(theme: OwnTheme) {
@@ -116,6 +133,28 @@ export const OwnThemeRows = memo(function OwnThemeRows({
         label={own?.name ?? words.title}
         description={
           own === null ? words.startInfo : words.row(changesOf(own), themeName(base, locale))
+        }
+        error={
+          own !== null &&
+          look !== null &&
+          hidden.length > 0 && (
+            <>
+              {hidden.map((mode) => {
+                const { text, on } = checkColors(own, mode, look[mode]);
+                return (
+                  <span key={mode}>{words.notShown(mode, text, on, themeName(base, locale))} </span>
+                );
+              })}
+              <Button
+                variant="link"
+                size="xs"
+                className="h-auto p-0 align-baseline"
+                onClick={() => mend(own, look)}
+              >
+                {words.adjust}
+              </Button>
+            </>
+          )
         }
       >
         <div className="flex items-center gap-1">

@@ -25,6 +25,9 @@ const COLORS: Readonly<Record<keyof BaseColors, string>> = {
   info: "--ui-tone-info-fg",
   danger: "--ui-tone-danger-fg",
   attention: "--ui-tone-attention-fg",
+  card: "--ui-surface",
+  code: "--ui-code-bg",
+  mark: "--ui-tone-attention-emphasis",
 };
 
 /** Any colour CSS can name as `#rrggbb`: a theme may write oklch, which computes to no `rgb()`. */

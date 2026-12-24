@@ -14,6 +14,7 @@ import {
   contrast,
   exportOwnTheme,
   hexOf,
+  mix,
   importOwnTheme,
   ownThemeValues,
   readOwnTheme,
@@ -21,6 +22,7 @@ import {
   readable,
   shownColors,
   unreadableIn,
+  withReadableText,
   type BaseLook,
   type OwnTheme,
 } from "../src/lib/own-theme";
@@ -35,6 +37,9 @@ const BASE: BaseLook = {
     info: "#2f66c4",
     danger: "#c72d06",
     attention: "#806210",
+    card: "#ffffff",
+    code: "#f1f2f4",
+    mark: "#dc9a1e",
   },
   dark: {
     accent: "#f5f5f6",
@@ -45,6 +50,9 @@ const BASE: BaseLook = {
     info: "#8fb4f0",
     danger: "#f08a70",
     attention: "#dcb450",
+    card: "#232527",
+    code: "#1b1c1e",
+    mark: "#ebc247",
   },
   spacing: 0.28,
   radius: 12,
@@ -192,10 +200,10 @@ describe("the values a theme sets", () => {
         .toString(16)
         .padStart(6, "0")}`;
     let tried = 0;
-    for (let i = 0; i < 10_000; i++) {
+    for (let i = 0; i < 12_000; i++) {
       const colors = { accent: color(), main: color(), sidebar: color(), text: color() };
       const mode = i % 2 === 0 ? "light" : "dark";
-      if (checkColors(colors).text < 4.5) continue;
+      if (checkColors(theme({ [mode]: colors }), mode, BASE[mode]).text < 4.5) continue;
       tried++;
       const v = ownThemeValues(theme({ [mode]: colors }), mode, BASE);
       const said = JSON.stringify(colors);
@@ -213,6 +221,72 @@ describe("the values a theme sets", () => {
       expect(v["--ui-line"]).not.toBe(v["--ui-canvas"]);
     }
     expect(tried).toBeGreaterThan(200);
+  });
+
+  it("keep an approval card readable, whatever the base paints, or are not saved", () => {
+    let seed = 11;
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const color = () =>
+      `#${Math.floor(next() * 0xffffff)
+        .toString(16)
+        .padStart(6, "0")}`;
+    let [tried, mended] = [0, 0];
+    for (let i = 0; i < 500; i++) {
+      const mode = i % 2 === 0 ? "light" : "dark";
+      // Every other base is an imported theme that nobody looked at.
+      const strange = Object.fromEntries(Object.keys(BASE.light).map((key) => [key, color()]));
+      const colors = i % 4 < 2 ? BASE[mode] : (strange as unknown as BaseLook["light"]);
+      const base = { ...BASE, [mode]: colors };
+      const some = (["accent", "main", "sidebar", "text"] as const).filter(() => next() < 0.5);
+      const drawn = theme({ [mode]: Object.fromEntries(some.map((key) => [key, color()])) });
+      const own = unreadableIn(drawn, base).includes(mode)
+        ? withReadableText(drawn, mode, colors)
+        : drawn;
+      if (own !== drawn) mended++;
+      const said = JSON.stringify({ mode, colors, drawn, own });
+      expect(unreadableIn(own, base), said).toEqual([]);
+
+      // As the kit's theme-pack.css and Confirmation take them from the tokens.
+      const v = ownThemeValues(own, mode, base);
+      if (v["--ui-accent"] !== undefined) {
+        expect(contrast(v["--ui-accent-fg"]!, v["--ui-accent"]!), said).toBeGreaterThanOrEqual(4.3);
+      }
+      if (!(["main", "sidebar", "text"] as const).some((key) => own[mode][key] !== undefined)) {
+        // The card is the base's own.
+        for (const token of ["--ui-fg", "--ui-surface", "--ui-code-bg"]) {
+          expect(v[token], said).toBeUndefined();
+        }
+        continue;
+      }
+      tried++;
+      const text = v["--ui-fg"] ?? colors.text;
+      const card = v["--ui-surface"] ?? colors.card;
+      const code = v["--ui-code-bg"] ?? colors.code;
+      const main = v["--ui-shell-main-bg"] ?? colors.main;
+      const accent = v["--ui-accent"] ?? colors.accent;
+      const line = v["--ui-line-emphasis"];
+      const grounds = {
+        title: card,
+        command: code,
+        "deny, light": main,
+        "deny under the pointer, light": mix(card, accent, 0.16),
+        ...(line && {
+          "deny, dark": mix(card, line, 0.3),
+          "deny under the pointer, dark": mix(card, line, 0.5),
+        }),
+      };
+      for (const [what, ground] of Object.entries(grounds)) {
+        expect(contrast(text, ground), `${what} ${said}`).toBeGreaterThanOrEqual(3);
+      }
+      const mark = v["--ui-tone-attention-emphasis"];
+      if (mark === undefined) continue;
+      expect(contrast(mark, card), `sign ${said}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(v["--ui-tone-attention-emphasis-fg"]!, mark), said).toBeGreaterThan(4.3);
+      const hiddenSign = contrast(mix(text, mark, 0.45), mix(code, mark, 0.12));
+      expect(hiddenSign, `hidden character ${said}`).toBeGreaterThanOrEqual(2.5);
+    }
+    expect(tried).toBeGreaterThan(250);
+    expect(mended).toBeGreaterThan(40);
   });
 
   it("name the modes nobody could read", () => {

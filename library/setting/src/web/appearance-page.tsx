@@ -387,6 +387,8 @@ interface OwnPicture {
   base: ThemeEntry;
   /** What it paints; none while its base's values are not known. */
   paint: ThemePaint | undefined;
+  /** Those values. */
+  look: BaseLook | null;
 }
 
 const ThemeChoices = memo(function ThemeChoices({
@@ -626,15 +628,20 @@ export function AppearancePage() {
         looks.set(base.id, known ? readBaseLook(document, base.id) : null);
       }
       const read = looks.get(base.id) ?? null;
-      return { own, base, paint: read === null ? undefined : readablePaint(own, read) };
+      const paint = read === null ? undefined : readablePaint(own, read);
+      return { own, base, paint, look: read };
     });
   }, [ownThemes, packs, appliedTheme.id]);
   const worn = owns.find(({ own }) => own.id === look.ownTheme);
   const choose = useCallback(
     (value: string) => {
       const next = owns.find(({ own }) => value === `${OWN}${own.id}`)?.own;
-      set.themeId(next?.base ?? value);
-      set.ownTheme(next?.id ?? null);
+      try {
+        set.themeId(next?.base ?? value);
+        set.ownTheme(next?.id ?? null);
+      } catch {
+        toastError(S.settings.customize.saveFailed);
+      }
     },
     [owns, set],
   );
@@ -716,6 +723,7 @@ export function AppearancePage() {
           themes={ownThemes}
           own={worn?.own ?? null}
           base={theme}
+          look={worn?.look ?? null}
           offered={offered}
           set={set}
         />

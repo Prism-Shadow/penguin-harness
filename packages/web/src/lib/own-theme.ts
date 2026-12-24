@@ -255,6 +255,11 @@ export interface BaseColors extends Record<OwnThemeColor, string> {
   info: string;
   danger: string;
   attention: string;
+  /** The ground of a card, and of a command or code in it. */
+  card: string;
+  code: string;
+  /** The warning sign. */
+  mark: string;
 }
 export type BaseLook = Record<ModeName, BaseColors> & {
   /** rem */
@@ -288,33 +293,104 @@ export function shownColors(
   };
 }
 
-/** Under 4.5 it is said; under 3 the theme shows in its preview only. */
+/** Under 4.5 it is said; text under 3 can't be saved, and what is under it shows the base's colours. */
 export const CONTRAST_WANTED = 4.5;
 export const CONTRAST_LEAST = 3;
+
+/** The grounds the theme's text stands on. */
+export type TextGround = "main" | "sidebar" | "card";
 
 export interface ThemeChecks {
   /** The accent over the main area. */
   accent: number;
-  /** The text over the harder of the two grounds. */
+  /** The text over the hardest of its grounds. */
   text: number;
-  /** That ground is the sidebar. */
-  onSidebar: boolean;
+  /** That ground. */
+  on: TextGround;
 }
 
-export function checkColors(shown: Record<OwnThemeColor, string>): ThemeChecks {
-  const [main, sidebar] = [contrast(shown.text, shown.main), contrast(shown.text, shown.sidebar)];
+/** The grounds between the four colours. The base's own stay under a new text colour alone. */
+function surfacesOf(theme: OwnTheme, mode: ModeName, base: BaseColors) {
+  const { accent, main, text } = shownColors(theme, mode, base);
+  const own = theme[mode].main !== undefined;
+  const dim = luminance(main) < 0.18;
+  const edge = mix(main, text, 0.22);
+  // A light main area is its own cards; on a dark one they stand a step lighter.
+  const card = !own ? base.card : dim ? mix(main, "#ffffff", 0.045) : main;
   return {
-    accent: contrast(shown.accent, shown.main),
-    text: Math.min(main, sidebar),
-    onSidebar: sidebar < main,
+    card,
+    code: own ? mix(main, text, dim ? 0.02 : 0.04) : base.code,
+    filled: mix(card, text, 0.07),
+    // A quiet button on a card: at rest and under the pointer in the dark modes, then in the light.
+    buttons: [mix(card, edge, 0.3), mix(card, edge, 0.5), mix(card, accent, 0.16)],
+    edge,
   };
 }
 
-/** The modes in which the theme's text can hardly be read. */
+export function checkColors(theme: OwnTheme, mode: ModeName, base: BaseColors): ThemeChecks {
+  const { accent, main, sidebar, text } = shownColors(theme, mode, base);
+  const { card, code, buttons } = surfacesOf(theme, mode, base);
+  const over: [TextGround, number][] = [
+    ["main", contrast(text, main)],
+    ["sidebar", contrast(text, sidebar)],
+    ["card", least(text, [card, code, ...buttons])],
+  ];
+  const [on, ratio] = over.reduce((worst, next) => (next[1] < worst[1] ? next : worst));
+  return { accent: contrast(accent, main), text: ratio, on };
+}
+
+/** The modes in which the theme's text can hardly be read. A mode it leaves alone is the base's. */
 export const unreadableIn = (theme: OwnTheme, base: BaseLook): ModeName[] =>
   (["light", "dark"] as const).filter(
-    (mode) => checkColors(shownColors(theme, mode, base[mode])).text < CONTRAST_LEAST,
+    (mode) =>
+      (["main", "sidebar", "text"] as const).some((key) => theme[mode][key] !== undefined) &&
+      checkColors(theme, mode, base[mode]).text < CONTRAST_LEAST,
   );
+
+/**
+ * The theme with its text readable in one mode: the text moves; where no text reads on every
+ * ground, the sidebar comes toward the main area, and at last the base's colours are back.
+ */
+export function withReadableText(theme: OwnTheme, mode: ModeName, base: BaseColors): OwnTheme {
+  const { main, sidebar } = shownColors(theme, mode, base);
+  for (let share = 0; share <= 1; share += 0.1) {
+    let next = theme;
+    if (share > 0) {
+      next = { ...theme, [mode]: { ...theme[mode], sidebar: mix(sidebar, main, share) } };
+    }
+    // Cards and code are tinted with the text, so they move along with it.
+    for (let turn = 0; turn < 8; turn++) {
+      if (checkColors(next, mode, base).text >= CONTRAST_WANTED) return next;
+      const shown = shownColors(next, mode, base);
+      const { card, code, buttons } = surfacesOf(next, mode, base);
+      const grounds = [shown.main, shown.sidebar, card, code, ...buttons];
+      const text = readable(shown.text, grounds, CONTRAST_WANTED);
+      if (text === shown.text) break;
+      next = { ...next, [mode]: { ...next[mode], text } };
+    }
+    if (checkColors(next, mode, base).text >= CONTRAST_LEAST) return next;
+  }
+  const { accent } = theme[mode];
+  return { ...theme, [mode]: accent === undefined ? {} : { accent } };
+}
+
+/** `color` moved toward the text until it can be told from every ground, on the text's side of it. */
+function besideText(color: string, text: string, grounds: readonly string[]): string {
+  const lighter = (one: string, ground: string) => luminance(one) > luminance(ground);
+  for (let share = 0; share < 1; share += 0.02) {
+    const moved = mix(color, text, share);
+    if (
+      least(moved, grounds) >= CONTRAST_LEAST &&
+      grounds.every((ground) => lighter(moved, ground) === lighter(text, ground))
+    )
+      return moved;
+  }
+  return text;
+}
+
+/** White or near black, whichever reads better on it. */
+const labelOn = (fill: string): string =>
+  contrast("#ffffff", fill) >= contrast("#111111", fill) ? "#ffffff" : "#111111";
 
 /** Compact and roomy, as a share of the base's space unit. */
 const SPACING: Readonly<Record<OwnThemeSpacing, number>> = { compact: 0.86, roomy: 1.14 };
@@ -331,16 +407,13 @@ export function ownThemeValues(
   const { accent, main, sidebar, text } = shown;
   if (own.accent !== undefined || shown.matched) {
     values["--ui-accent"] = accent;
-    values["--ui-accent-fg"] =
-      contrast("#ffffff", accent) >= contrast("#111111", accent) ? "#ffffff" : "#111111";
+    values["--ui-accent-fg"] = labelOn(accent);
   }
   if (own.sidebar !== undefined) values["--ui-shell-field"] = sidebar;
   if (own.main !== undefined || own.text !== undefined || own.sidebar !== undefined) {
-    // A light main area is its own cards; on a dark one they stand a step lighter.
-    const raised = luminance(main) < 0.18 ? mix(main, "#ffffff", 0.045) : main;
-    const recessed = mix(main, text, luminance(main) < 0.18 ? 0.02 : 0.04);
-    const filled = mix(raised, text, 0.07);
-    const grounds = [main, sidebar, filled, recessed];
+    const { card: raised, code: recessed, filled, edge } = surfacesOf(theme, mode, base[mode]);
+    const grounds = [main, sidebar, raised, filled, recessed];
+    const mark = besideText(base[mode].mark, text, [main, raised, recessed]);
     const tone = (color: string) => readable(color, [main, recessed], CONTRAST_WANTED);
     // The base's own surfaces stay under a new text or sidebar colour alone.
     const surfaces = {
@@ -358,13 +431,15 @@ export function ownThemeValues(
       "--ui-line": mix(main, text, 0.11),
       "--ui-line-muted": mix(main, text, 0.07),
       "--ui-divider": mix(main, text, 0.07),
-      "--ui-line-emphasis": mix(main, text, 0.22),
+      "--ui-line-emphasis": edge,
       "--ui-fg": text,
       "--ui-fg-subtle": mix(text, main, 0.5),
       "--ui-tone-success-fg": tone(base[mode].success),
       "--ui-tone-info-fg": tone(base[mode].info),
       "--ui-tone-danger-fg": tone(base[mode].danger),
       "--ui-tone-attention-fg": tone(base[mode].attention),
+      "--ui-tone-attention-emphasis": mark,
+      "--ui-tone-attention-emphasis-fg": labelOn(mark),
     };
     Object.assign(
       values,

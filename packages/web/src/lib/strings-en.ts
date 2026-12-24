@@ -18,6 +18,9 @@ import type { Strings } from "./strings";
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
 
+/** What the text of a theme stands on. */
+const groundNames = { main: "the main area", sidebar: "the sidebar", card: "cards" };
+
 /** A label within a sentence: a language keeps its capital. */
 const inSentence = (label: string): string =>
   /^(?:Latin|Chinese)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
@@ -1228,10 +1231,14 @@ export const en: Strings = {
         text: "Quieter text and lines follow it",
       },
       matched: "The accent is matched to the one you chose for the other mode.",
-      textFaint: (ratio: number, sidebar: boolean) =>
+      textFaint: (ratio, on) =>
         ratio < 3
-          ? `Text on the ${sidebar ? "sidebar" : "main area"} has a contrast of only ${ratio.toFixed(1)}:1. It can't be read, so only the preview shows it.`
-          : `Text on the ${sidebar ? "sidebar" : "main area"} has a contrast of ${ratio.toFixed(1)}:1. Aim for 4.5:1 or more.`,
+          ? `Text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1. It can't be read, so only the preview shows it.`
+          : `Text on ${groundNames[on]} has a contrast of ${ratio.toFixed(1)}:1. Aim for 4.5:1 or more.`,
+      notReadable: (mode, ratio, on) =>
+        `Not saved: in ${mode} mode, text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1 and can't be read.`,
+      notShown: (mode, ratio, on, base) =>
+        `In ${mode} mode, text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1 and can't be read, so ${base}'s colors show.`,
       accentFaint: (ratio: number) =>
         `The accent on the main area has a contrast of ${ratio.toFixed(1)}:1. Aim for 4.5:1 or more.`,
       adjust: "Adjust",

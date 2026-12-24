@@ -27,6 +27,9 @@ import { cjk } from "./zh-spacing";
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
 
+/** What the text of a theme stands on. */
+const groundNames = { main: "主区", sidebar: "侧栏", card: "卡片" };
+
 export const zh = {
   appName: "PenguinHarness",
 
@@ -1360,10 +1363,19 @@ export const zh = {
         text: "次要文字和分隔线跟着它变",
       },
       matched: "强调色已按另一种明暗自动配好。",
-      textFaint: (ratio: number, sidebar: boolean) =>
+      textFaint: (ratio: number, on: keyof typeof groundNames) =>
         ratio < 3
-          ? `文字和${sidebar ? "侧栏" : "主区"}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以只在预览里显示。`
-          : `文字和${sidebar ? "侧栏" : "主区"}的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+          ? `文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以只在预览里显示。`
+          : `文字和${groundNames[on]}的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+      notReadable: (mode: "light" | "dark", ratio: number, on: keyof typeof groundNames) =>
+        `没有保存：${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清。`,
+      notShown: (
+        mode: "light" | "dark",
+        ratio: number,
+        on: keyof typeof groundNames,
+        base: string,
+      ) =>
+        `${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以显示的是“${base}”的颜色。`,
       accentFaint: (ratio: number) =>
         `强调色和主区的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
       adjust: "自动调整",
