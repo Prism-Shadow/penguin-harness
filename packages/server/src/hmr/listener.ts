@@ -63,7 +63,8 @@ function listenOnAddress(
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-    fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
+    fetch: (request, env) =>
+      current()?.fetch(request, env as HttpBindings) ?? startingResponse(request),
     hostname: address.host,
     port: address.port,
     serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },

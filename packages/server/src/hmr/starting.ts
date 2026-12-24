@@ -3,18 +3,29 @@
  * before `start` has built one, and the seam can find no generation current. Both are 503
  * with the reason. Only the first ends by itself, so only it asks for a retry — and only it
  * has a socket counterpart, since an upgrade never reaches the fetch handler that answers it.
+ *
+ * A person who opens or reloads a page in that window gets one that says so and goes on by itself
+ * (starting-page.ts); every other client gets the words alone, which some of them read.
  */
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
+import { STARTING_PAGE } from "./starting-page.js";
 
 /** RFC 6455's "Try Again Later": what a socket hears where a request hears the starting 503. */
 export const TRY_AGAIN_LATER = 1013;
 
 const STARTING = "penguin-server is starting";
 
-export function startingResponse(): Response {
-  return unavailable(STARTING, true);
+export function startingResponse(request?: Request): Response {
+  return opensPage(request)
+    ? unavailable(STARTING_PAGE, true, "text/html")
+    : unavailable(STARTING, true);
+}
+
+/** Whether a browser asks for a page to show, rather than a script or a tool for an answer. */
+function opensPage(request: Request | undefined): boolean {
+  return request?.method === "GET" && !!request.headers.get("accept")?.includes("text/html");
 }
 
 export function noPlatformResponse(reason: string): Response {
@@ -43,13 +54,13 @@ export function answerStartingUpgrades(server: HttpServer, serving: () => boolea
   });
 }
 
-function unavailable(text: string, retry: boolean): Response {
+function unavailable(text: string, retry: boolean, type = "text/plain"): Response {
   return new Response(text, {
     status: 503,
     headers: {
       ...(retry ? { "retry-after": "1" } : {}),
       "cache-control": "no-store",
-      "content-type": "text/plain; charset=utf-8",
+      "content-type": `${type}; charset=utf-8`,
     },
   });
 }
