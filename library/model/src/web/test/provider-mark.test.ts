@@ -78,6 +78,20 @@ describe("the provider mark shared by chat and the model picker", () => {
     expect(html).toContain(`d="${siQwen.path}"`);
     expect(html).toContain("fill:currentColor");
     expect(html.endsWith("Qwen3 Max")).toBe(true);
+    // A group's name beside the model's never chooses the mark.
+    const grouped = createElement(
+      ModelName,
+      { provider: "my-proxy", modelId: "llm-x", name: "llm-x" },
+      "llm-x (My GPT proxy)",
+    );
+    const neutral = createElement(ModelName, {
+      provider: "my-proxy",
+      modelId: "llm-x",
+      name: "llm-x",
+    });
+    expect(renderToStaticMarkup(grouped)).toBe(
+      renderToStaticMarkup(neutral).replace(/llm-x$/, "llm-x (My GPT proxy)"),
+    );
   });
 
   it("shifts a colour that is too faint on one theme, and leaves a near-black one to the text", () => {

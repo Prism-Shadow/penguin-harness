@@ -8,4 +8,4 @@
 
 These places now show the logo of a model's maker before its name: the model cards in Models, the model filter in the Cost Center, and the default model that a member without edit rights sees in a Project's chat defaults. The model's own settings show its maker's logo instead of the logo of the group that serves it.
 
-On a small phone with the largest text, the last example on the new-chat page no longer stands against the message box.
+On a small phone with the largest text, the last example on the new-chat page no longer stands against the message box, and the English message box says "Message" where the longer hint has no room, instead of nothing.

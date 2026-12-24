@@ -535,7 +535,9 @@ export function UsagePage() {
           >
             <SelectValue>
               {selectedModelIndex >= 0 && modelFilter ? (
-                <ModelName {...modelFilter} name={modelLabel(modelFilter)} />
+                <ModelName {...modelFilter} name={modelName(modelFilter)}>
+                  {modelLabel(modelFilter)}
+                </ModelName>
               ) : (
                 S.usage.filterAllModels
               )}
@@ -545,7 +547,7 @@ export function UsagePage() {
             {modelItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.model && (
-                  <ModelMark {...item.model} name={item.label} className="self-center" />
+                  <ModelMark {...item.model} name={modelName(item.model)} className="self-center" />
                 )}
                 {item.label}
               </SelectItem>

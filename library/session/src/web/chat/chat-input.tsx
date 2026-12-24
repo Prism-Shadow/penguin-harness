@@ -3564,7 +3564,7 @@ export function ChatInput({
         : running && onSteer
           ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort]
           : [S.chat.inputPlaceholder];
-  const hints = [...mode, S.chat.inputPlaceholderShort];
+  const hints = [...mode, S.chat.inputPlaceholderShort, S.chat.inputPlaceholderShortest];
 
   const liveRef = useRef({
     addDroppedFiles,
