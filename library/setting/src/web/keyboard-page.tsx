@@ -16,9 +16,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import {
   Button,
-  Fold,
-  FoldContent,
-  FoldTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -46,6 +43,7 @@ import { DrawnKeyboard } from "./drawn-keyboard";
 import { conflictsOf, findConflicts, type Conflict } from "./lib/shortcuts/conflicts";
 import { useKeymapChanges, type KeymapChanges } from "./lib/shortcuts/keymap-changes";
 import { longestWarnings, rowHint } from "./lib/shortcuts/row-hint";
+import { SettingsFold } from "./pages/fold";
 import { ShortcutRecorder } from "./shortcut-recorder";
 import { Room } from "./shortcut-room";
 import { SettingsActions } from "./settings-trail";
@@ -217,41 +215,6 @@ function ShortcutRow({
   );
 }
 
-/**
- * A group's rows under its name. Folded, the name says how many there are, and that a key in there
- * is taken twice: its rows would say it, out of sight.
- */
-function FoldedGroup({
-  title,
-  count,
-  conflicting,
-  children,
-}: {
-  title: string;
-  count: number;
-  conflicting: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Fold className="flex flex-col gap-2">
-      <h2 className="flex">
-        <FoldTrigger>
-          {title}
-          <span className="font-normal text-muted-foreground">{count}</span>
-          {conflicting && (
-            <TriangleAlertIcon
-              role="img"
-              aria-label={S.shortcuts.groupConflict}
-              className="text-warning"
-            />
-          )}
-        </FoldTrigger>
-      </h2>
-      <FoldContent keepMounted>{children}</FoldContent>
-    </Fold>
-  );
-}
-
 export function KeyboardPage() {
   const keymap = useKeymap();
   const { change, changed, undo } = useKeymapChanges();
@@ -318,14 +281,19 @@ export function KeyboardPage() {
               {rows(commands)}
             </SettingsCard>
           ) : (
-            <FoldedGroup
+            <SettingsFold
               key={group}
+              id={`keyboard-${group}`}
               title={S.shortcuts.groups[group]}
-              count={commands.length}
-              conflicting={commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)}
+              // Folded, the rows would say it out of sight.
+              holds={
+                commands.some((cmd) => conflictsOf(cmd.id, conflicts).length > 0)
+                  ? `${commands.length} · ${S.shortcuts.groupConflict}`
+                  : `${commands.length}`
+              }
             >
               <SettingsCard className={EVEN_ROWS}>{rows(commands)}</SettingsCard>
-            </FoldedGroup>
+            </SettingsFold>
           ),
         )}
         <SettingsCard>
