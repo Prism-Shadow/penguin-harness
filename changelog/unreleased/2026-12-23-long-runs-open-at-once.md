@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-long-runs-open-at-once.zh.md)
 
-A long run of steps answers the click that opens it in a little over half the time, and its heaviest frame takes about a third as long as before. The animation and the finished list are unchanged.
+A long run of steps answers the click that opens it in about half the time. Its heaviest frame is about a fifth shorter as it opens, and less than half as long as it closes. The animation and the finished list are unchanged.
 
 ## Details
 
