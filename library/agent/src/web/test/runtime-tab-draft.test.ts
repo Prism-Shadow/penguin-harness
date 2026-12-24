@@ -316,21 +316,25 @@ describe("the Runtime tab", () => {
     await waitFor(() => !hasUnsaved());
   });
 
-  it("keeps what is typed while a save is on its way, unsaved, and sends it with the next", async () => {
+  it.each([
+    ["a new number", "81"],
+    ["the number stored before", "50"],
+  ])("keeps %s typed while a save is on its way, and sends it with the next", async (_, typed) => {
     const { server } = await openRuntime();
+    expect(maxTurns().value).toBe("50");
     await type(maxTurns(), "80");
     server.hold();
     await click(save());
-    await type(maxTurns(), "81");
+    await type(maxTurns(), typed);
     await run(() => server.release());
     await waitFor(() => server.writes("/config").length === 1 && !save().disabled);
-    expect(maxTurns().value).toBe("81");
+    expect(maxTurns().value).toBe(typed);
     expect(hasUnsaved()).toBe(true);
     await click(save());
     await waitFor(() => !hasUnsaved());
     expect(server.writes("/config").map((write) => write.body)).toEqual([
       { config: { maxTurns: 80 } },
-      { config: { maxTurns: 81 } },
+      { config: { maxTurns: Number(typed) } },
     ]);
   });
 

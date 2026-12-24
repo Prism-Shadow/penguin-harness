@@ -32,13 +32,19 @@ export function useCardForm<T>(
   write: (draft: T, baseline: T) => Promise<T | null>,
   normalize?: (draft: T) => unknown,
 ): CardForm<T> {
-  const form = useFormDraft(stored, normalize === undefined ? {} : { normalize });
-  const [busy, setBusy] = useState(false);
+  // While a save runs the form goes on comparing with what was stored at the press. The page renews
+  // `stored` before the save has ended: the old text typed back would then pass for no edit at all,
+  // and the text that was sent would take its place.
+  const [atPress, setAtPress] = useState<{ stored: T } | null>(null);
+  const form = useFormDraft(
+    atPress === null ? stored : atPress.stored,
+    normalize === undefined ? {} : { normalize },
+  );
   const latest = useRef(form.draft);
   latest.current = form.draft;
   const submit = async () => {
     const sent = form.draft;
-    setBusy(true);
+    setAtPress({ stored });
     try {
       const now = await write(sent, form.baseline);
       if (now === null) return;
@@ -46,10 +52,10 @@ export function useCardForm<T>(
       form.adopt(now);
       if (typed !== sent) form.setDraft(typed);
     } finally {
-      setBusy(false);
+      setAtPress(null);
     }
   };
-  return { form, busy, submit };
+  return { form, busy: atPress !== null, submit };
 }
 
 /** The card's Save and Reset, there while something is unsaved. */
