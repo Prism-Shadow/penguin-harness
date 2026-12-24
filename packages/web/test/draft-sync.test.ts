@@ -17,6 +17,8 @@
  *   taken out: the next message can begin with the same ones.
  * - Given a page whose first read of the account comes late, it does not go back behind what
  *   another window of the browser has seen since.
+ * - Given a message whose answer was lost, its words stay as they are until somebody knows more,
+ *   also when the person leaves its page meanwhile and returns.
  * - Given a server that accepted a message and ended before it wrote it down, its words stay in the
  *   box once its page knows, and are on the account again.
  * - Given an older copy of the account was put back, the words here reach it with the next edit.
@@ -34,6 +36,11 @@ import { accountDrafts } from "@prismshadow/penguin-library-workspace/account-dr
 import type { DraftRows, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { DraftsPatchRequest } from "@prismshadow/penguin-server/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  sendUnderWay,
+  sendingMark,
+  whereArrived,
+} from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 import { BoxDraft } from "../src/lib/account-sync/box-draft";
 import { joinDraft } from "../src/lib/account-sync/join-drafts";
 import { syncedStorage } from "../src/lib/account-sync/cache";
@@ -239,6 +246,44 @@ describe("the drafts of a browser and the account's", () => {
     expect(cached()).toMatchObject({ text: "hello" });
     expect(held()).toMatchObject({ [KEY]: { text: "hello" } });
   });
+
+  it.each([true, false])(
+    "holds a message until the page knows (it is lost: %j)",
+    async (isLost) => {
+      await reload();
+      syncedStorage.setItem(CACHE, JSON.stringify({ id: "one", text: "hello" }));
+      const sent = { sentAt: new Date().toISOString(), text: "hello", skills: [], attachments: [] };
+      const sending = sendUnderWay(sent, CACHE);
+      const query = new URLSearchParams(await sending.draft);
+      account.sent("ann", { key: KEY, browser: query.get("browser")!, try: query.get("try")! });
+      sending.end(null, true);
+
+      // Its server is away, and the person leaves.
+      const mark = sendingMark(sent, { key: "m", body: "hello", after: 0 });
+      let isThere = true;
+      before = (req) => {
+        if (req.path.startsWith("/api/sessions/")) throw new TypeError("Failed to fetch");
+        return undefined;
+      };
+      const left = whereArrived(mark, "s1", () => isThere);
+      await vi.advanceTimersByTimeAsync(1_000);
+      isThere = false;
+      await vi.advanceTimersByTimeAsync(10 * DRAFT_FLUSH_MS);
+      expect(await left).toBe("unknown");
+      expect(cached()).toMatchObject({ text: "hello" });
+
+      if (!isLost) taken.add("m");
+      before = (req) => {
+        if (req.path.endsWith("/messages")) return json({ messages: [] });
+        return req.path.endsWith("/sent/m") && isLost ? json({ keptMs: 0 }) : undefined;
+      };
+      await whereArrived(mark, "s1");
+      await vi.advanceTimersByTimeAsync(2 * DRAFT_FLUSH_MS);
+      if (!isLost) return void expect([cached(), held()]).toEqual([null, {}]);
+      expect(cached()).toMatchObject({ text: "hello" });
+      expect(held()).toMatchObject({ [KEY]: { text: "hello" } });
+    },
+  );
 
   it("joins an account that went back to an earlier day, instead of waiting for it for ever", async () => {
     await reload();
