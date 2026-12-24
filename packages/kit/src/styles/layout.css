@@ -61,7 +61,6 @@
 @source inline("@min-2xl/find-row:not-sr-only");
 @source inline("@min-sm/find-row:@max-lg/find-row:hidden");
 @source inline("@min-sm/find-row:@max-lg/find-row:inline-flex");
-@source inline("@xl:grid-cols-[repeat(4,auto)]");
 @source inline("[&+[data-slot=item-content]]:flex-none");
 @source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
@@ -470,7 +469,6 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
-@source inline("grid-cols-[repeat(2,auto)]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
 @source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
@@ -673,7 +671,6 @@
 @source inline("min-w-32");
 @source inline("min-w-4");
 @source inline("min-w-[14ch]");
-@source inline("min-w-[8ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");

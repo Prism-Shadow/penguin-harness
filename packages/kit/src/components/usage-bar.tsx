@@ -178,18 +178,11 @@ function UsageBarTrack({ className, ...props }: React.ComponentProps<"div">) {
 
 function UsageBarLegend({
   showEmpty = false,
-  columns = false,
   className,
   ...props
 }: React.ComponentProps<"ul"> & {
   /** Lists the parts of zero too, so the list keeps its length whatever the values are. */
   showEmpty?: boolean
-  /**
-   * Two columns, four in a container of 36rem: a name stands under a name and takes a second line
-   * rather than be cut, and each value has the room of "888.8 MB", so values that arrive later move
-   * nothing.
-   */
-  columns?: boolean
 }) {
   const { every, listed, active, setActive, setHasLegend } = useUsageBar("UsageBarLegend")
   React.useLayoutEffect(() => {
@@ -199,11 +192,7 @@ function UsageBarLegend({
   return (
     <ul
       data-slot="usage-bar-legend"
-      className={cn(
-        "pk-usage-bar-legend",
-        columns ? "grid grid-cols-[repeat(2,auto)] @xl:grid-cols-[repeat(4,auto)]" : "flex flex-wrap",
-        className
-      )}
+      className={cn("pk-usage-bar-legend flex flex-wrap", className)}
       onPointerLeave={() => setActive(null)}
       {...props}
     >
@@ -216,10 +205,10 @@ function UsageBarLegend({
           className="pk-usage-bar-legend-item flex min-w-0 items-center"
         >
           <span aria-hidden className="pk-usage-bar-swatch shrink-0" style={{ background: item.color }} />
-          <span className={cn("pk-usage-bar-legend-label min-w-0", !columns && "truncate")} title={columns ? undefined : item.label}>
+          <span className="pk-usage-bar-legend-label min-w-0 truncate" title={item.label}>
             {item.label}
           </span>
-          <span className={cn("pk-usage-bar-legend-value shrink-0", columns && "min-w-[8ch]")}>{item.display ?? item.value}</span>
+          <span className="pk-usage-bar-legend-value shrink-0">{item.display ?? item.value}</span>
         </li>
       ))}
     </ul>

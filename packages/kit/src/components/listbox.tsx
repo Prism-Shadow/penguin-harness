@@ -1,7 +1,8 @@
 import * as React from "react"
 import { cn } from "../lib/utils"
 
-/** Where a line stands, for a list that draws only the lines in sight: CSS lengths from its top. */
+/** Where a line stands, for a list that draws only the lines in sight: CSS lengths from its top.
+ * Give both: a line with `top` alone is drawn without height. */
 interface Placed {
   top?: string
   height?: string
