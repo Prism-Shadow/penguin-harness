@@ -432,6 +432,8 @@ it("asks for the focused group's new name on F2", async () => {
   await open(GROUPED);
   await pressOn(group(), "F2");
   expect(topDialog().textContent).toContain(en.appCenter.renameTitle);
+  // The dialog gives its field the focus a frame after it opens.
+  await waitForMotion(() => document.activeElement instanceof HTMLInputElement);
   // The old name is chosen, so typing replaces it.
   const field = document.activeElement as HTMLInputElement;
   expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Work", 0, 4]);

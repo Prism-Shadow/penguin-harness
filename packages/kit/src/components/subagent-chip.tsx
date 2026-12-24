@@ -13,15 +13,15 @@ import { part } from "../lib/part"
 
 type SubagentChipStatus = "running" | "waiting" | "done" | "error"
 
+// In a chip under 22rem the description takes its own line under the name, so what the child is
+// doing is never cut to a stub.
 /**
- * What a spawned subagent leaves in the parent's transcript: one full-width row with the
- * agent's avatar, its name, a short id telling two runs apart, and its status. Pressing it
- * opens the child (a button by default; `render={<a href="…" />}` for a link). The status shows
- * at the row's end as a mark and a word (nothing once it is done). While an approval waits
- * anywhere under the child, `status="waiting"` shows Status's hourglass and "Waiting", so the
- * approval stays findable with the child closed. In a chip under 22rem the description takes its own
- * line under the name, so what the child is doing is never cut to a stub. A `SubagentChipMeta`
- * child (a duration, a cost) is drawn at the row's end, just before the status.
+ * What a spawned subagent leaves in the parent's transcript: one full-width row with the agent's
+ * avatar, its name, a short id telling two runs apart, and its status (nothing once it is done).
+ * Pressing it opens the child (a button by default; `render={<a href="…" />}` for a link). While an
+ * approval waits anywhere under the child, pass `status="waiting"`, so it stays findable with the
+ * child closed. A `SubagentChipMeta` child (a duration, a cost) is drawn at the row's end, just
+ * before the status.
  */
 function SubagentChip({
   status = "done",

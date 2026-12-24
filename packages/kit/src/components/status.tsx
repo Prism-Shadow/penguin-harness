@@ -15,12 +15,11 @@ import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings, type KitStrings } from "./kit-provider"
 
+// Stopped is a square in a circle, never a bare square, which reads as a checkbox.
 /**
- * The states a piece of work can be in. Each has its own shape, so the states part without color:
- * a spinner while it runs, an hourglass while it waits for someone, a check once it is done, a
- * triangle when it needs attention, an octagon when it failed, a square in a circle when it was stopped (never a bare square,
- * which reads as a checkbox), and a
- * dashed circle before it starts.
+ * The states a piece of work can be in: running, waiting for someone (`pending`), done, in need of
+ * attention, failed, stopped, and not started yet (`idle`). Each has its own shape, so the states
+ * part without color.
  */
 type RunStatus = "running" | "pending" | "success" | "warning" | "error" | "stopped" | "idle"
 
@@ -148,9 +147,8 @@ const statusVariants = cva("pk-status inline-flex max-w-full min-w-0 items-cente
 
 /**
  * A status as a mark and a word, inline on a facts line or in a row. The mark carries the color;
- * the word stays in the line's muted ink, so a column of statuses reads as words with a colored
- * mark rather than as colored text. With no children it renders its mark (an icon, or a dot with
- * `variant="dot"`) and the kit's word; a plain string replaces only the word; elements
+ * the word stays in the line's muted ink. With no children it renders its mark (an icon, or a dot
+ * with `variant="dot"`) and the kit's word; a plain string replaces only the word; elements
  * (`StatusIcon`, `StatusDot`, `StatusLabel`) compose it yourself.
  */
 function Status({

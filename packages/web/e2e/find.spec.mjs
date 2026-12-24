@@ -18,6 +18,8 @@
  *   line under them in a narrow window. Neither the buttons nor the text being read move for it.
  * - A run that waits for approval says so beside the open bar at every width, the empty field shows
  *   its whole hint, and under a finger the bar's buttons are 40px.
+ * - The query stays readable at every width, also beside an open panel, and its field keeps its place
+ *   and size while the hits are counted. In a short bar match case and the scope are in its menu.
  *
  * The replies come from mock-llm.mjs: the "find marker test" branch writes `findmarker` four
  * times across two paragraphs (a token nothing else in the app writes, so counts are exact), and
@@ -71,6 +73,9 @@ async function setup(page, userId = U) {
   };
 }
 
+/** Wide enough for every button of the bar on its row, beside the open sidebar: none is in the menu. */
+const ROW_HOLDS_ALL = { width: 1440, height: 800 };
+
 /** The conversation's row in the sidebar's list. */
 const sessionRow = (page) =>
   page
@@ -100,6 +105,7 @@ const sender = (page, ta) => async (text) => {
 
 test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async ({ page }) => {
   const newSession = await setup(page);
+  await page.setViewportSize(ROW_HOLDS_ALL);
   await page.goto(`${BASE}/chat/${await newSession()}`);
   const ta = page.getByPlaceholder(/输入消息/);
   await ta.waitFor();
@@ -285,6 +291,7 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   // text replies.
   test.setTimeout(240_000);
   const newSession = await setup(page);
+  await page.setViewportSize(ROW_HOLDS_ALL);
   const sessionId = await newSession();
   await page.goto(`${BASE}/chat/${sessionId}`);
   const ta = page.getByPlaceholder(/输入消息/);
@@ -472,7 +479,7 @@ const crowded = () => {
   const cut = pen.measureText(input.placeholder).width - room;
   if (cut > 0.5) said.push(`the hint is cut by ${Math.ceil(cut)}px`);
   if (matchMedia("(pointer: coarse)").matches)
-    for (const button of bar.querySelectorAll("button"))
+    for (const button of [...bar.querySelectorAll("button")].filter((b) => b.checkVisibility()))
       if (Math.min(box(button).width, box(button).height) < 39.5)
         said.push(`"${button.ariaLabel}" is ${box(button).width}px`);
   if (box(bar).right > box(header).right) said.push("the bar is outside the header");
@@ -480,13 +487,13 @@ const crowded = () => {
 };
 
 for (const lang of ["zh", "en"]) {
-  for (const fontSize of ["m", "xl"]) {
-    test(`beside the open bar the run state and the whole hint show at every width (${lang}, ${fontSize})`, async ({
+  for (const textSize of ["m", "xl"]) {
+    test(`beside the open bar the run state and the whole hint show at every width (${lang}, ${textSize})`, async ({
       page,
     }) => {
       test.setTimeout(300_000);
-      const newSession = await setup(page, `findstate${lang}${fontSize}`);
-      await setAccountPrefs(page.request, { lang, fontSize });
+      const newSession = await setup(page, `findstate${lang}${textSize}`);
+      await setAccountPrefs(page.request, { lang, textSize });
       await page.goto(`${BASE}/chat/${await newSession("always-ask")}`);
       const composer = page.locator('[data-slot="composer"] textarea, textarea').first();
       await composer.fill("Help me set up @theme");
@@ -513,3 +520,136 @@ for (const lang of ["zh", "en"]) {
     });
   }
 }
+
+/** The field one types in: how much of it shows words, where it stands, and the header's height. */
+const field = (page) =>
+  page.locator('[data-session-toolbar] [role="search"] input').evaluate((el) => {
+    const { paddingLeft, paddingRight } = getComputedStyle(el);
+    const { left, top } = el.getBoundingClientRect();
+    const words = el.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    const header = el.closest("[data-session-toolbar]").getBoundingClientRect().height;
+    return {
+      words: Math.round(words),
+      left: Math.round(left),
+      top: Math.round(top),
+      header: Math.round(header),
+    };
+  });
+
+for (const [lang, textSize] of [
+  ["en", "xl"],
+  ["zh", "m"],
+]) {
+  test(`the query stays readable and in its place while its hits are counted (${lang}, ${textSize})`, async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const newSession = await setup(page, `findfield${lang}${textSize}`);
+    await setAccountPrefs(page.request, { lang, textSize });
+    await page.goto(`${BASE}/chat/${await newSession()}`);
+    const send = sender(page, page.locator('[data-slot="composer"] textarea').first());
+    // Longer than the page keeps drawn, so "load and keep searching" is offered as well.
+    for (let turn = 0; turn < 8; turn++) await send(`Turn ${turn} about the harbour`);
+    await page.keyboard.press("ControlOrMeta+f");
+    const input = page.locator('[data-session-toolbar] [role="search"] input');
+    await expect(input).toBeFocused();
+    await page.evaluate(() => document.fonts.ready);
+    // The title is made from the first message, and the field stands beside it.
+    await expect(page.locator("[data-pane] [data-session-toolbar] h1")).toHaveText(TITLE);
+    /** The sidebar folds or opens with the window: the field once that is over. */
+    const settled = async () => {
+      let last;
+      await expect
+        .poll(
+          async () => {
+            const before = last;
+            last = JSON.stringify(await field(page));
+            return last === before;
+          },
+          { intervals: [250] },
+        )
+        .toBe(true);
+    };
+    for (const panel of [false, true]) {
+      if (panel) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.getByTestId("dock-toggle-right").first().click();
+        await expect(page.locator('[data-testid="dock"][data-position="right"]')).toBeVisible();
+        await page.waitForTimeout(500);
+      }
+      for (const width of [1440, 1290, 1140, 990, 890, 820, 690, 540, 440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        const at = `${width}px${panel ? ", the panel open" : ""}`;
+        await input.fill("");
+        await settled();
+        const seen = {};
+        for (const [name, words] of [
+          ["empty", ""],
+          ["no result", "nowhere to be found"],
+          ["hits", "harbour"],
+        ]) {
+          await input.fill(words);
+          await page.waitForTimeout(300);
+          seen[name] = await field(page);
+        }
+        expect(seen["no result"], `${at}: the field once there is no result`).toEqual(seen.empty);
+        expect(seen.hits, `${at}: the field once there are hits`).toEqual(seen.empty);
+        expect(seen.hits.words, `${at}: room for the query`).toBeGreaterThanOrEqual(150);
+      }
+    }
+  });
+}
+
+test("in a short bar match case and the scope are picked in its menu", async ({ page }) => {
+  const newSession = await setup(page, "findmenu");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "m" });
+  await page.setViewportSize({ width: 490, height: 800 });
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  await sender(page, page.locator('[data-slot="composer"] textarea').first())("The Harbour");
+  await page.keyboard.press("ControlOrMeta+f");
+  const bar = page.locator('[role="search"]');
+  const input = bar.locator("input");
+  await input.fill("the harbour");
+  await expect(bar).toContainText(/\d+\/[1-9]/);
+  await expect(bar.getByRole("button", { name: "Match case" })).toBeHidden();
+  await bar.getByRole("button", { name: "Find options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Match case" }).click();
+  await expect(bar).toContainText("No results");
+  await expect(input).toBeFocused();
+  await bar.getByRole("button", { name: "Find options" }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Match case" })).toBeChecked();
+});
+
+test("Enter on a button of the bar presses that button", async ({ page }) => {
+  const newSession = await setup(page, "findenter");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "m" });
+  await page.setViewportSize({ width: 490, height: 800 });
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const box = page.locator('[data-slot="composer"] textarea').first();
+  await box.fill("find marker test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("A second paragraph also says findmarker.")).toBeVisible();
+  const bar = page.locator('[role="search"]');
+  for (const [keys, areas] of [
+    ["ControlOrMeta+f", "one area"],
+    ["ControlOrMeta+Shift+f", "all areas"],
+  ]) {
+    await page.keyboard.press(keys);
+    await bar.locator("input").fill("findmarker");
+    const status = bar.getByRole("status");
+    await expect(status, areas).toHaveText(new RegExp(` of ${HITS}$`));
+    const at = async () => Number.parseInt(await status.textContent(), 10);
+    // The first step only shows the match it stands on.
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    const before = await at();
+    await bar.getByRole("button", { name: "Next match" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(at, { message: `${areas}: the count goes on` }).toBe((before % HITS) + 1);
+    await bar.getByRole("button", { name: "Find options" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitemcheckbox", { name: "Match case" }), areas).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitemcheckbox", { name: "Match case" })).toHaveCount(0);
+  }
+});

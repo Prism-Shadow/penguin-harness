@@ -37,6 +37,7 @@ import type {
   Auth,
   Users,
   BackgroundImageStore,
+  UserFontsStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
@@ -85,6 +86,7 @@ export class MeRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly backgroundImages!: BackgroundImageStore;
+  @Use() private readonly fonts!: UserFontsStore;
   @Use() private readonly settings!: Settings;
   @Use() private readonly users!: Users;
   @Bind("MeRoutes.routes") routes!: Hono<AppEnv>;
@@ -99,6 +101,7 @@ export class MeRoutes {
       prefsRepo: this.prefs,
       draftsRepo: this.drafts,
       backgroundImages: this.backgroundImages,
+      fonts: this.fonts,
       serverSettingsRepo: this.settings,
       usersRepo: this.users,
       ownedPrefs,

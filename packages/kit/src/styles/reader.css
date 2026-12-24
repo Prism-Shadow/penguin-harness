@@ -213,10 +213,15 @@
   overflow-y: hidden;
   padding-block: var(--spacing);
 }
+/* One that fits must not scroll. KaTeX hangs scripts, roots and accents out of their line, and ends each
+   subscript 2px past its box: the padding takes both in, and the margin gives the room back to the text. */
 .pk-markdown :not(.katex-display) > .katex {
   display: inline-block;
   max-width: 100%;
+  margin: -0.25em -2px;
+  padding: 0.25em 2px;
   overflow-x: auto;
+  overflow-y: hidden;
   vertical-align: middle;
 }
 .pk-markdown .math-nobreak {

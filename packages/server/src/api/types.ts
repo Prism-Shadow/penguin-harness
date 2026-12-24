@@ -134,7 +134,10 @@ import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
 // Vocabulary this file's own DTOs reference and the setting domain library owns (re-exported below).
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
 // Vocabulary the retained UI-preference DTOs reference; each lives with its owning library now.
-import type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
+import type {
+  BackgroundSettingsDto,
+  OwnFontsDto,
+} from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
 import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
 // The vocabulary whose ownership moved to the domain libraries (the contracts name it):
@@ -563,6 +566,10 @@ export interface UiPrefs {
   fontLatin?: string | null;
   /** The CJK face paired over the theme's own ("theme" = keep the theme's). */
   fontCjk?: string | null;
+  /** The code's font: the theme's, or "own". */
+  fontMono?: string | null;
+  /** The user's own fonts, which show where the choice of that kind is "own". */
+  ownFonts?: OwnFontsDto | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -1059,7 +1066,13 @@ export type {
   McpServerTestResponse,
 } from "@prismshadow/penguin-library-agent/types";
 
-export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
+export type { StoredFont } from "@prismshadow/penguin-library-auth/account-data";
+
+export type {
+  BackgroundSettingsDto,
+  OwnFontDto,
+  OwnFontsDto,
+} from "@prismshadow/penguin-library-auth/account-settings";
 
 export type {
   AdminPasswordResetRequest,
@@ -1083,6 +1096,8 @@ export type {
   UpdateProfileRequest,
   UpdateProfileResponse,
   UploadLimits,
+  UserFontResponse,
+  UserFontsResponse,
 } from "@prismshadow/penguin-library-auth/me-routes";
 
 export type {

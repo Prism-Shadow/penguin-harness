@@ -94,7 +94,8 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
     penguin: {
       version: string;
       appCenter: unknown;
-      modules: (typeof support)["penguin"]["modules"];
+      // The benchmark's entry names the fewest fields; the others add `titleRow`.
+      modules: (typeof benchmark)["penguin"]["modules"];
     };
   };
   const apps: Array<{ agent: typeof general; id: string; pkg: Pkg; icon?: string }> = [

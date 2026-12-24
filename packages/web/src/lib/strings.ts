@@ -1381,8 +1381,59 @@ export const zh = {
     textSizeNames: { xs: "特小", s: "小", m: "中", l: "大", xl: "特大" },
     fonts: "字体",
     fontLatin: "英文字体",
-    fontLatinInfo: "代码始终用主题的等宽字体。",
     fontCjk: "中文字体",
+    fontMono: "代码字体",
+    fontMonoInfo: "等宽时，终端也用它。",
+    /** A font of the reader's own: the last picture of each font row, and the dialog it opens. */
+    ownFont: {
+      choose: "其他字体",
+      missing: "此设备上没有",
+      title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
+      search: "搜索字体",
+      searchOrName: "搜索，或输入字体名",
+      add: "添加文件",
+      adding: "正在添加…",
+      rights: "支持 TTF、OTF 和 WOFF2，不超过 32 MB。请确认你有权使用这个字体文件。",
+      kept: "你添加的",
+      installed: "此设备上的字体",
+      list: "读取字体列表",
+      listInfo: "读取后可以直接从列表里选。",
+      listDenied: "没有读到字体列表。可以在浏览器的网站设置里允许读取，或直接输入字体名。",
+      listNone: "这个浏览器不提供字体列表。可以在上面输入字体名，或添加文件。",
+      useNone: "这个浏览器用不了已安装的字体，请添加文件。",
+      byName: (name: string) => `使用“${name}”`,
+      noMatch: "没有匹配的字体",
+      remove: (name: string) => `删除 ${name}`,
+      removeTitle: (name: string) => `删除“${name}”？`,
+      removeInfo: "用它的文字会改回主题的字体。要再用，需要重新添加文件。",
+      removeDo: "删除",
+      use: "使用",
+      checking: "正在检查字体…",
+      sample: {
+        latin: "Agent runs 12 checks, 0 failed",
+        cjk: "改好了，旧的步骤已删除。",
+        mono: 'if (i !== 10) return "ok"',
+      },
+      pick: "选一款字体，在这里看效果。",
+      notes: {
+        size: (size: string) => `${size}，跟随账号，在别的设备登录也能用。`,
+        nameOnly: "只保存字体名。没装它的设备显示主题的字体。",
+        hanNone: "没有中文字，中文仍用主题的字体。",
+        hanSome: (all: number, missing: number) =>
+          `检查了 ${all} 个常用字，缺 ${missing} 个。缺的字用主题的字体。`,
+        latinMissing: "缺少英文字母或数字，缺的用主题的字体。",
+        wider: (percent: number) => `比主题的字体宽 ${percent}%，长标题会更早省略。`,
+        scale: (percent: number) => `按 ${percent}% 显示，和主题的字体一样高。`,
+        notMono: "不是等宽字体，代码的列会对不齐。终端仍用原来的字体。",
+        oneWeight: "只有一种字重，粗体由浏览器加粗。",
+      },
+      notInstalled: (name: string) => `此设备上没有“${name}”。请检查名称，或添加字体文件。`,
+      tooLarge: (name: string) => `“${name}”超过 32 MB。`,
+      noRoom: "你添加的字体已接近 100 MB 的上限。请先删除一款。",
+      notAFont: (name: string) => `“${name}”不是可用的 TTF、OTF 或 WOFF2 字体。`,
+      restricted: (name: string) => `“${name}”标明不允许嵌入，不能添加。`,
+      restrictedInstead: "可以把它安装到电脑上，再从已安装的字体里选。",
+    },
     fontFollowTheme: "随主题",
     fontSystem: "系统字体",
     accent: "强调色",
@@ -2215,6 +2266,8 @@ export const zh = {
     prev: "上一个",
     close: "关闭",
     caseSensitive: "区分大小写",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "查找选项",
     /** Counter line when the query matches nothing. */
     noResults: "无结果",
     regionConversation: "对话",
@@ -5656,8 +5709,8 @@ export const zh = {
     interruptPlaceholder: "打断本轮并发送，消息接在被打断的那一轮之后",
     interruptPlaceholderShort: "打断并发送…",
     interruptSend: "打断并发送",
-    /** The interrupting message's hint line while the run it stopped winds down. */
-    interruptQueuedItem: (content: string) => `正在打断，随后发送：${content}`,
+    /** The status word on the interrupting message's row while the run it stopped winds down. */
+    interruptQueuedStatus: "正在打断",
     /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "打断",
     /** Its tooltip. */
@@ -5669,8 +5722,8 @@ export const zh = {
     followUpSend: "排队为下一条消息",
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,
-    /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
-    followUpQueuedItem: (content: string) => `跟进消息已排队，本轮结束后自动发送：${content}`,
+    /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
+    followUpQueuedStatus: "本轮结束后",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "撤回",
     /** Its tooltip: what the icon does, spelled out. */

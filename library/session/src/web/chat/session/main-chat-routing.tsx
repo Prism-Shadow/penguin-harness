@@ -66,7 +66,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     agentId,
     routeSessionId,
     listRows,
-    isSessionDeleted,
+    routeSessionDeleted,
     permissionPick,
   } = scope;
 
@@ -349,7 +349,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    */
   const [fetchedSession, setFetchedSession] = useState<SessionInfo | null>(null);
   // A Session this page deleted, or heard was deleted, is not shown from a stale lookup either.
-  const deleted = !draft && routeSessionId !== null && isSessionDeleted(routeSessionId);
+  const deleted = !draft && routeSessionDeleted;
   const listed =
     draft || deleted
       ? null

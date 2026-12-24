@@ -48,6 +48,10 @@
       "types": "./dist/me-routes.d.ts",
       "import": "./dist/me-routes.js"
     },
+    "./font-facts": {
+      "types": "./dist/font-facts.d.ts",
+      "import": "./dist/font-facts.js"
+    },
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
@@ -71,6 +75,10 @@
     "./repos/user-drafts": {
       "types": "./dist/repos/user-drafts.d.ts",
       "import": "./dist/repos/user-drafts.js"
+    },
+    "./repos/user-fonts": {
+      "types": "./dist/repos/user-fonts.d.ts",
+      "import": "./dist/repos/user-fonts.js"
     },
     "./repos/users": {
       "types": "./dist/repos/users.d.ts",

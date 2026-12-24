@@ -6,20 +6,20 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 import { usePresence } from "../lib/presence"
 
+// At rest the ball is whole inside its area at every width: 16px in from the edge, and in an area
+// too narrow for that, as far in as fits, never past the opposite edge.
 /**
- * A round button that floats over a page and that the reader can move: drag it anywhere and it
- * settles against the nearer side edge; drop it on an edge, or press its ×, and it tucks into a
- * slim handle on that edge, which brings it back.
+ * A round button that floats over a page and that the reader can move: dragged, it settles against
+ * the nearer side edge; dropped on an edge, or with its × pressed, it tucks into a slim handle
+ * there, which brings it back.
  *
- * `FloatingBall` is the area it moves in: it fills its nearest positioned ancestor (`absolute
- * inset-0`) and lets every press it does not need through to the page. `FloatingBallTrigger` is the
- * ball. Where it rests is `value` / `defaultValue` (`{ side, y, tucked }`, `y` from 0 at the top
- * of the area to 1 at the bottom); each drop, tuck and untuck calls `onValueChange` once.
+ * `FloatingBall` is the area it moves in: it fills its nearest positioned ancestor and lets every
+ * press it does not need through to the page. `FloatingBallTrigger` is the ball. Where it rests is
+ * `value` / `defaultValue` (`{ side, y, tucked }`); each drop, tuck and untuck calls
+ * `onValueChange` once.
  *
- * At rest the ball is whole inside its area at every width: 16px in from the edge, and in an area
- * too narrow for that, as far in as fits, never past the opposite edge. `hideBelow` takes the ball
- * and its handle away while the area is narrower than that many pixels, for a pane where a
- * floating control would sit on the text.
+ * `hideBelow` takes the ball and its handle away while the area is narrower than that many pixels,
+ * for a pane where a floating control would sit on the text.
  */
 type FloatingBallValue = {
   side: "left" | "right"
@@ -140,9 +140,10 @@ function FloatingBall({
   // minimum insets, never past an edge. In a translate, 100% is the ball's own box.
   const inset = `clamp(${MIN_INSET}px, (100cqw - 100%) / 2, ${INSET}px)`
   const left = value.side === "left" ? inset : `max(${inset}, 100cqw - 100% - ${inset})`
-  // An area too low for the ball and its gaps shares what is left above and below it.
+  // An area too low for the ball and its gaps shares what is left above and below it, down to 8px.
+  // 100cqh is the area less the ball: its style sheet pads it by the ball, and hides both there.
   const topFor = (size: string) =>
-    `calc(clamp(0px, (100cqh - ${size}) / 2, ${INSET}px) + ${value.y} * max(0px, 100cqh - ${INSET * 2}px - ${size}))`
+    `calc(clamp(0px, (100cqh + ${BALL} - ${size}) / 2, ${INSET}px) + ${value.y} * max(0px, 100cqh + ${BALL} - ${INSET * 2}px - ${size}))`
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
   const away = value.side === "left" ? `calc(-100% - ${INSET}px)` : `calc(100cqw + ${INSET}px)`
   const position = drag

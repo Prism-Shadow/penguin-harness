@@ -5,7 +5,8 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
-import { Trace, TraceIcon, TraceLine, TraceMeta, TraceTarget, TraceTitle } from "../src/components/trace"
+import { Tool } from "../src/components/tool"
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceMeta, TraceTarget, TraceTitle } from "../src/components/trace"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -207,6 +208,96 @@ it("measures a line again when its time arrives, also when its own box stays the
   show(null)
   await frame()
   expect(line()).toBe(false)
+  act(() => root.unmount())
+  host.remove()
+})
+
+// The app gives the head and the body of a run slots of its own.
+it.each([
+  ["the kit's own slots", {}, {}],
+  ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
+])("leaves the run's heading alone when one of its steps takes a second line: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
+  const flags = vi.spyOn(Element.prototype, "toggleAttribute")
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  act(() =>
+    root.render(
+      <TraceCollapsible variant="group" defaultOpen>
+        <TraceCollapsibleTrigger {...headSlot}><TraceLine><TraceTitle>Done</TraceTitle></TraceLine></TraceCollapsibleTrigger>
+        <TraceCollapsibleContent {...bodySlot}>
+          <Tool>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceTitle>Run</TraceTitle>
+                <TraceTarget><span data-slot="truncate" data-keep="50">pnpm test</span></TraceTarget>
+                <TraceMeta><time>1.3s</time></TraceMeta>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+          </Tool>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  )
+  const [head, step] = host.querySelectorAll(".pk-trace-line")
+  expect(step.hasAttribute("data-meta-wrap")).toBe(true)
+  expect(head.hasAttribute("data-meta-wrap")).toBe(false)
+  expect(host.querySelector("[data-variant=group]")!.hasAttribute("data-head-meta-wrap")).toBe(false)
+  expect(flags.mock.calls.filter(([name]) => name === "data-head-meta-wrap")).toEqual([])
+  act(() => root.unmount())
+  host.remove()
+})
+
+// The steps under a pinned heading leave room for two lines only while the run carries the flag.
+it.each([
+  ["the kit's own slots", {}, {}],
+  ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
+])("tells the run when its own heading takes a second line, and when it goes: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const resized: (() => void)[] = []
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(tell: () => void) {
+      resized.push(tell)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  let room = 100
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room)
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(() => 60)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  act(() =>
+    root.render(
+      <TraceCollapsible variant="group" defaultOpen>
+        <TraceCollapsibleTrigger {...headSlot}>
+          <TraceLine>
+            <TraceTitle>Done</TraceTitle>
+            <TraceMeta>12 steps</TraceMeta>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent {...bodySlot}>steps</TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  )
+  const line = host.querySelector(".pk-trace-line")!
+  const run = host.querySelector("[data-variant=group]")!
+  const told = () => [line.hasAttribute("data-meta-wrap"), run.hasAttribute("data-head-meta-wrap")]
+  expect(told()).toEqual([true, true])
+  room = 600
+  act(() => resized.forEach((tell) => tell()))
+  expect(told()).toEqual([false, false])
   act(() => root.unmount())
   host.remove()
 })

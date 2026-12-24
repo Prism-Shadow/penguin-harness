@@ -1,54 +1,50 @@
 // Ported from PenguinHarness packages/ui (diff-viewer/diff.ts).
-/**
- * The diff viewer's model, as pure functions: a line diff of two texts (or a unified patch read as
- * given) grouped into hunks, the changed words of each paired line, and the side-by-side rows of a
- * split view.
- *
- * The line diff is Myers' O(ND) algorithm over the lines between the common head and tail, so an
- * edit costs time in proportion to its size, not the file's. Its trace grows with the square of
- * the edit distance, so past {@link MAX_EDIT} changed lines the middle is shown as replaced
- * outright — a diff that large reads as "rewritten", not line by line.
- */
+// The diff viewer's model, as pure functions: a line diff of two texts (or a unified patch read as
+// given) grouped into hunks, the changed words of each paired line, and the side-by-side rows of a
+// split view.
+//
+// The line diff is Myers' O(ND) algorithm over the lines between the common head and tail, so an
+// edit costs time in proportion to its size, not the file's. Its trace grows with the square of
+// the edit distance, so past `MAX_EDIT` changed lines the middle is shown as replaced
+// outright — a diff that large reads as "rewritten", not line by line.
 
 export type DiffLineKind = "context" | "add" | "del"
 
-/** A character range `[start, end)` of a line, in UTF-16 offsets. */
+// A character range `[start, end)` of a line, in UTF-16 offsets.
 export type WordRange = readonly [start: number, end: number]
 
 export interface DiffLine {
   kind: DiffLineKind
   text: string
-  /** 1-based number in the old text; null for an added line. */
+  // 1-based number in the old text; null for an added line.
   oldNo: number | null
-  /** 1-based number in the new text; null for a removed line. */
+  // 1-based number in the new text; null for a removed line.
   newNo: number | null
-  /**
-   * The line's index in the side it is drawn from — the old side for a removed line, the new side
-   * for an added or a context line — which is where its highlighted markup is found.
-   */
+  // The line's index in the side it is drawn from — the old side for a removed line, the new side
+  // for an added or a context line — which is where its highlighted markup is found.
   at: number
-  /** The words that changed against the paired line on the other side; empty when unpaired. */
+  // The words that changed against the paired line on the other side; empty when unpaired.
   words: readonly WordRange[]
 }
 
 export interface DiffHunk {
-  /** The `@@ -a,b +c,d @@` line, with any section heading a patch carried after it. */
+  // The `@@ -a,b +c,d @@` line, with any section heading a patch carried after it.
   header: string
   lines: readonly DiffLine[]
 }
 
 export interface DiffModel {
   hunks: readonly DiffHunk[]
-  /** The old side's lines in order (context and removed): what the highlighter reads for it. */
+  // The old side's lines in order (context and removed): what the highlighter reads for it.
   oldSide: readonly string[]
-  /** The new side's lines in order (context and added). */
+  // The new side's lines in order (context and added).
   newSide: readonly string[]
 }
 
-/** Changed lines past which the middle of a diff is drawn as replaced whole. */
+// Changed lines past which the middle of a diff is drawn as replaced whole.
 export const MAX_EDIT = 1000
 
-/** A text's lines: CRLF read as LF, and a final newline ending the last line, not opening one. */
+// A text's lines: CRLF read as LF, and a final newline ending the last line, not opening one.
 export function splitLines(text: string): string[] {
   if (text === "") return []
   const lines = text.replace(/\r\n?/g, "\n").split("\n")
@@ -60,12 +56,10 @@ type Edit = "equal" | "insert" | "delete"
 
 const run = (length: number, edit: Edit): Edit[] => Array<Edit>(length).fill(edit)
 
-/**
- * The shortest edit script from `a` to `b`, one entry per element: `equal` consumes one of each,
- * `delete` one of `a`, `insert` one of `b`. When the edit distance exceeds `limit`, the part
- * between the common head and tail is `replaced` (all deleted, then all inserted) — or, without
- * that fallback, the answer is null.
- */
+// The shortest edit script from `a` to `b`, one entry per element: `equal` consumes one of each,
+// `delete` one of `a`, `insert` one of `b`. When the edit distance exceeds `limit`, the part
+// between the common head and tail is `replaced` (all deleted, then all inserted) — or, without
+// that fallback, the answer is null.
 export function editScript<T>(
   a: readonly T[],
   b: readonly T[],
@@ -144,19 +138,15 @@ function backtrack(trace: readonly Int32Array[], n: number, m: number): Edit[] {
   return edits.reverse()
 }
 
-/**
- * Word tokens: one Han or kana character (CJK runs have no spaces to split on), a run of other
- * letters, digits and underscores, a run of spaces, or one other character. Every character falls
- * in exactly one, so the tokens concatenate back to the line.
- */
+// Word tokens: one Han or kana character (CJK runs have no spaces to split on), a run of other
+// letters, digits and underscores, a run of spaces, or one other character. Every character falls
+// in exactly one, so the tokens concatenate back to the line.
 const WORD =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{N}_])+|\s+|[^\p{L}\p{N}_\s]/gu
 
-/**
- * The changed words of a removed line and the added line it is paired with, as ranges of each.
- * Nothing is marked when too little is shared — below 40% of the longer line, a word diff marks
- * most of the line and reads as noise, so the line's own wash says enough.
- */
+// The changed words of a removed line and the added line it is paired with, as ranges of each.
+// Nothing is marked when too little is shared — below 40% of the longer line, a word diff marks
+// most of the line and reads as noise, so the line's own wash says enough.
 export function changedWords(
   before: string,
   after: string,
@@ -210,7 +200,7 @@ export function changedWords(
   return { removed: join(removed, before), added: join(added, after) }
 }
 
-/** Pairs each run of removed lines with the run of added lines right after it, and marks their words. */
+// Pairs each run of removed lines with the run of added lines right after it, and marks their words.
 function markWords(lines: DiffLine[]): void {
   let i = 0
   while (i < lines.length) {
@@ -242,7 +232,7 @@ function hunkHeader(lines: readonly DiffLine[], oldBefore: number, newBefore: nu
   return `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@`
 }
 
-/** The side arrays and each line's index in its side, assigned in reading order. */
+// The side arrays and each line's index in its side, assigned in reading order.
 function withSides(hunks: { header: string; lines: DiffLine[] }[]): DiffModel {
   const oldSide: string[] = []
   const newSide: string[] = []
@@ -264,10 +254,8 @@ function withSides(hunks: { header: string; lines: DiffLine[] }[]): DiffModel {
   return { hunks: out, oldSide, newSide }
 }
 
-/**
- * The diff of two texts, in hunks with `context` unchanged lines around each change (two changes
- * closer than twice that share a hunk). Identical texts have no hunks.
- */
+// The diff of two texts, in hunks with `context` unchanged lines around each change (two changes
+// closer than twice that share a hunk). Identical texts have no hunks.
 export function diffTexts(before: string, after: string, context = 3): DiffModel {
   const a = splitLines(before)
   const b = splitLines(after)
@@ -319,10 +307,8 @@ export function diffTexts(before: string, after: string, context = 3): DiffModel
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-/**
- * A unified patch read as given: its hunks, their headers verbatim, and the file headers and
- * `\ No newline at end of file` notes around them dropped. Several files' hunks run on in order.
- */
+// A unified patch read as given: its hunks, their headers verbatim, and the file headers and
+// `\ No newline at end of file` notes around them dropped. Several files' hunks run on in order.
 export function parsePatch(patch: string): DiffModel {
   const hunks: { header: string; lines: DiffLine[] }[] = []
   let current: { header: string; lines: DiffLine[] } | null = null
@@ -367,16 +353,14 @@ export function parsePatch(patch: string): DiffModel {
   return withSides(hunks)
 }
 
-/** One row of a split view: the old line on the left, the new on the right, either may be absent. */
+// One row of a split view: the old line on the left, the new on the right, either may be absent.
 export interface SplitRow {
   left: DiffLine | null
   right: DiffLine | null
 }
 
-/**
- * A hunk's rows side by side: a context line on both sides, and a run of removed lines beside the
- * run of added lines that follows it, row for row, the shorter run padded with empty cells.
- */
+// A hunk's rows side by side: a context line on both sides, and a run of removed lines beside the
+// run of added lines that follows it, row for row, the shorter run padded with empty cells.
 export function splitRows(lines: readonly DiffLine[]): SplitRow[] {
   const rows: SplitRow[] = []
   let i = 0

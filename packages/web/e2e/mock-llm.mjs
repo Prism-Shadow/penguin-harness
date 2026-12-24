@@ -284,6 +284,21 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Formula fixture (formula-fits.spec): formulas in running text that fit, one that is wider than a
+    // phone, and the same one on a line of its own.
+    if (flat.includes("formula test") && !isTitle) {
+      const long = Array.from({ length: 24 }, (_, i) => `a_{${i}}`).join("+");
+      const reply = [
+        "The tide $f(x)$ rises at noon.",
+        "The buoy $a_n$ is lit, then $x_i^2$, $\\sqrt{x_j}$, $\\hat{y}_j$ and $\\frac{a_n}{b_g}$.",
+        `The harbour $\\left(${long}\\right)$ is long.`,
+        `$$\n${long}\n$$`,
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
+      return;
+    }
+
     // Message-menu test case (context-menus.spec): one reply with everything a right-click tells
     // apart: words, a web link, a file of the Workspace the spec wrote there, and a code block.
     if (flat.includes("message menu test")) {

@@ -13,7 +13,8 @@
  * - Text size: five steps that set the root font-size, so every rem-based type and density
  *   token scales with it.
  * - Font pairing: html[data-font-latin] / [data-font-cjk] override the reading and interface
- *   sans (Latin) and the CJK face; absent = the theme's own. The theme's mono face is untouched.
+ *   sans (Latin) and the CJK face; absent = the theme's own. The theme's mono face gives way only
+ *   to a font of the reader's own (html[data-font-mono]), whose files lib/own-fonts.ts declares.
  * - Accent: html[data-accent] overrides the theme's accent tokens; "neutral" (no attribute) is
  *   the theme's own accent. Each theme lists its own presets, and a stored preset the active
  *   theme does not list paints nothing until a theme that lists it is active again.
@@ -48,8 +49,12 @@ import {
   type ActivityDisplayMode,
   type ThemeId,
 } from "@prismshadow/penguin-ui";
-import { applyThemeAttributes, THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import {
+  applyThemeAttributes,
+  readOwnFonts,
+  THEME_STORAGE_KEYS,
+} from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice, FontMono, OwnFonts } from "@prismshadow/penguin-ui/boot";
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
   activityDisplayModeValue,
@@ -64,13 +69,14 @@ import { shownTheme, type ThemeEntry } from "./theme-entries";
 import { useResolvedLocale } from "./locale";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { useThemePackList } from "../lib/account-sync/theme-packs";
+import { syncOwnFonts } from "../lib/own-fonts";
 import { syncThemeColorAfterPaint } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
 import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
 
-export type { FontCjk, FontLatin, TextSize, ThemeEntry, ThemeId, ThemeTarget };
+export type { FontCjk, FontLatin, FontMono, TextSize, ThemeEntry, ThemeId, ThemeTarget };
 export type ThemeMode = "light" | "dark" | "system";
 export type Accent = AccentChoice;
 /**
@@ -91,6 +97,8 @@ const THEME_ID_KEY = THEME_STORAGE_KEYS.themeId;
 const TEXT_SIZE_KEY = THEME_STORAGE_KEYS.textSize;
 const FONT_LATIN_KEY = THEME_STORAGE_KEYS.fontLatin;
 const FONT_CJK_KEY = THEME_STORAGE_KEYS.fontCjk;
+const FONT_MONO_KEY = THEME_STORAGE_KEYS.fontMono;
+const OWN_FONTS_KEY = THEME_STORAGE_KEYS.ownFonts;
 const ACCENT_KEY = THEME_STORAGE_KEYS.accent;
 
 interface ThemeContextValue {
@@ -124,6 +132,12 @@ interface ThemeContextValue {
   /** The CJK face the theme's own is replaced with ("theme" = keep the theme's). */
   fontCjk: FontCjk;
   setFontCjk: (font: FontCjk) => void;
+  /** The code face: the theme's, or the reader's own. */
+  fontMono: FontMono;
+  setFontMono: (font: FontMono) => void;
+  /** The reader's own fonts, by the text they are for; each shows while its kind's choice is "own". */
+  ownFonts: OwnFonts;
+  setOwnFonts: (fonts: OwnFonts) => void;
   /** The stored choice, which may name a preset the active theme does not list (see effectiveAccent). */
   accent: Accent;
   setAccent: (accent: Accent) => void;
@@ -196,6 +210,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [textSize, setTextSizeState] = useState<TextSize>(initial.textSize);
   const [fontLatin, setFontLatinState] = useState<FontLatin>(initial.fontLatin);
   const [fontCjk, setFontCjkState] = useState<FontCjk>(initial.fontCjk);
+  const [fontMono, setFontMonoState] = useState<FontMono>(initial.fontMono);
+  const [ownFonts, setOwnFontsState] = useState(() => readOwnFonts(localStorage));
   const [accent, setAccentState] = useState<Accent>(initial.accent);
   const locale = useResolvedLocale();
   const [currencyPref, setCurrencyPref] = useState(initialCurrencyPref);
@@ -215,6 +231,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setTextSizeState(next.textSize);
         setFontLatinState(next.fontLatin);
         setFontCjkState(next.fontCjk);
+        setFontMonoState(next.fontMono);
+        setOwnFontsState(readOwnFonts(localStorage));
         setAccentState(next.accent);
         setCurrencyPref(initialCurrencyPref());
         setTerminalModeState(initialTerminalMode());
@@ -274,8 +292,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // "theme" removes the attribute: the theme's own face applies.
-    applyThemeAttributes(document.documentElement, { fontLatin, fontCjk });
-  }, [fontLatin, fontCjk]);
+    syncOwnFonts(document, ownFonts);
+    applyThemeAttributes(document.documentElement, { fontLatin, fontCjk, fontMono });
+  }, [fontLatin, fontCjk, fontMono, ownFonts]);
 
   useEffect(() => {
     // neutral leaves the theme's own accent (follows light/dark) and sets no data-accent.
@@ -341,6 +360,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setFontCjkState(next);
   }, []);
 
+  const setFontMono = useCallback((next: FontMono) => {
+    writeCached(FONT_MONO_KEY, next);
+    setFontMonoState(next);
+  }, []);
+
+  const setOwnFonts = useCallback((next: OwnFonts) => {
+    writeCached(OWN_FONTS_KEY, JSON.stringify(next));
+    setOwnFontsState(next);
+  }, []);
+
   const setAccent = useCallback((next: Accent) => {
     writeCached(ACCENT_KEY, next);
     setAccentState(next);
@@ -385,6 +414,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setFontLatin,
         fontCjk,
         setFontCjk,
+        fontMono,
+        setFontMono,
+        ownFonts,
+        setOwnFonts,
         accent,
         setAccent,
         currency,

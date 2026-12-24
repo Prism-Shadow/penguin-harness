@@ -2305,7 +2305,7 @@
   }
 
   .pk-sidebar-rail {
-    @apply hover:after:bg-sidebar-border;
+    @apply hover:after:bg-ring/60;
   }
 
   /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
@@ -5368,18 +5368,27 @@
   }
 
   /* On the title's row, at its end (the title's column takes the space between); a description
-     under the title does not pull them down. When they do not fit beside the title they wrap under
-     it as one block, and when they do not fit one line either, every line starts at the title's
-     leading edge: lines packed to the end would each start somewhere else. The layout is set
-     here, not as utilities, so the narrow rules below can change it. */
+     under the title does not pull them down. When they do not all fit there (`data-wrapped`, which
+     PageHeaderActions measures) they go under the title from its leading edge: lines packed to the
+     end would each start somewhere else. A field then has a line of its own, first, with the
+     buttons on the line under it: squeezed beside them it would be too narrow for its placeholder.
+     A flex-basis, not a width: the field's own full width is a utility. */
   .pk-page-header-actions {
-    @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
+    @apply min-h-8 flex-wrap justify-start gap-2 self-start group-data-[size=sm]/page-header:min-h-7;
 
-    /* The field's own full width is the whole block's, which would put the buttons on a line below.
-       A flex-basis, as in the narrow rules: that width is a utility. */
-    > * > [data-slot="search-input"] {
+    &[data-wrapped] {
+      @apply basis-full;
+    }
+
+    > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
       flex: 1 1 12rem;
       max-width: 14rem;
+
+      [data-wrapped] > * > & {
+        flex-basis: 100%;
+        order: -1;
+        max-width: none;
+      }
     }
   }
 
@@ -5393,54 +5402,6 @@
 
       &[class*="size-icon"]::after {
         content: attr(aria-label);
-      }
-    }
-  }
-
-  /* Narrow, inside a PageFrame: the actions are one row under the title from its leading edge (a
-     right-aligned row that wraps leaves each line with a different left edge), and the secondary
-     actions fold into PageHeaderMore. A search field takes a full-width line of its own, first,
-     with the buttons on the line under it: squeezed beside them it would be a stub too narrow for
-     its placeholder. The floor is a flex-basis, not a min-width, because the field's own `min-w-0`
-     utility outranks any min-width set here. */
-  @container page-frame (width < 32rem) {
-    .pk-page-header[data-collapse-below="sm"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
-      }
-    }
-  }
-
-  @container page-frame (width < 40rem) {
-    .pk-page-header[data-collapse-below="md"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
-      }
-    }
-  }
-
-  @container page-frame (width < 56rem) {
-    .pk-page-header[data-collapse-below="lg"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
       }
     }
   }
@@ -5473,16 +5434,20 @@
       }
 
       /* What does not fit is in the "…" menu; a field gives a little of its width first. */
-      &[data-collapse-below] > .pk-page-header-actions {
+      > .pk-page-header-actions {
         @apply max-w-none flex-initial flex-nowrap self-center;
 
         > * > * {
           @apply flex-none;
         }
 
-        /* Whatever line of its own a page gives the field in its narrow header. */
         > * > [data-slot="search-input"] {
-          @apply w-48 flex-initial!;
+          @apply w-48 flex-initial;
+        }
+
+        /* Whole or in the menu: one that wrapped here would count as narrow enough, and stay so. */
+        > * > .pk-segmented {
+          @apply w-max max-w-none;
         }
       }
     }
@@ -5597,6 +5562,8 @@
   /* MARK: FloatingBall */
   .pk-floating-ball {
     --floating-ball-size: --spacing(12);
+    /* The area as a container is what it has beside the ball, whatever the text size makes of it. */
+    padding-bottom: var(--floating-ball-size);
   }
 
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
@@ -5629,8 +5596,9 @@
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 
-  /* An area lower than the ball shows none of it, not a slice of it. */
-  @container (height < 3rem) {
+  /* An area with less than 8px above and below the ball shows none of it: no slice, and no ball that
+     touches the line over it. */
+  @container (height < 16px) {
     .pk-floating-ball > * {
       visibility: hidden;
     }

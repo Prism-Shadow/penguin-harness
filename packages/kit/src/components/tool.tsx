@@ -183,18 +183,18 @@ function toolNameOf(id: string) {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+// Running states shimmer the title; an error turns the mark destructive. The action's own line
+// keeps the figures and the chevron in the list's column.
 /**
- * The line, the full width of its list: the state's mark, then `ToolTitle` (the tool's name, a
- * word or two), `ToolTarget` (the path, command or query it acts on; the part that truncates) and
- * `ToolMeta` (the duration, a count) at the row's end, before the chevron. Running states shimmer
- * the title; an error turns the mark destructive. A `ToolAction` child is drawn on its own line
- * under the row, outside the line's button (a button cannot sit inside it), so the figures and the
- * chevron keep the list's column.
+ * The line: the state's mark, then `ToolTitle` (the tool's name, a word or two), `ToolTarget` (the
+ * path, command or query it acts on; the part that truncates) and `ToolMeta` (the duration, a
+ * count) at the row's end. A `ToolAction` child is drawn on its own line under the row, outside the
+ * line's button.
  *
  * It also takes AI SDK Elements' props: `type` (`tool-web_search`, or `dynamic-tool` with
- * `toolName`) names the call when there is no `title` and no children, and `state` sets the
- * call's state when the root has none. Pass the part's `input` too and the line shows what the
- * call acts on (its `path`, `command`, `url` or `query`) after the name.
+ * `toolName`) names the call when there is no `title` and no children, and `state` sets the call's
+ * state when the root has none. Pass the part's `input` too and the line shows what the call acts
+ * on (its `path`, `command`, `url` or `query`) after the name.
  */
 function ToolHeader({
   className,
@@ -269,9 +269,8 @@ function ToolHeader({
 
 /**
  * Controls for the call, such as Cancel while it runs or Retry after it failed. Put it inside
- * ToolHeader; it sits on its own line under the row, from the title's edge, outside the line's
- * button, so the row's figures and chevron stay in the list's column at every width. Use small
- * buttons (`size="xs"`).
+ * ToolHeader; it sits on its own line under the row, outside the line's button. Use small buttons
+ * (`size="xs"`).
  */
 function ToolAction({ className, ...props }: React.ComponentProps<"div">) {
   return (

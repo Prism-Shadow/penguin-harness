@@ -11,16 +11,15 @@ import { useKitStrings } from "./kit-provider"
  * The desktop window's title bar, drawn by the page where the system's would be (Electron's
  * `titleBarStyle: "hidden"` / Window Controls Overlay, or a frameless window).
  *
- * The bar drags the window (`app-region: drag`); every interactive element on it (buttons, links,
- * inputs, tabs, anything marked `data-no-drag`) does not, so it can still be clicked. Its height is
- * `--title-bar-height`, by default the Window Controls Overlay's band (`env(titlebar-area-height)`)
- * and 2.5rem where there is none (a browser, a frameless window).
+ * The bar drags the window; buttons, links, inputs, tabs and anything marked `data-no-drag` on it
+ * do not. Its height is `--title-bar-height`: by default the Window Controls Overlay's band, and
+ * 2.5rem where there is none.
  *
  * `platform` says whose window it is:
- * - `mac` keeps the start clear for the traffic lights the system draws (`env(titlebar-area-x)`,
- *   else 5rem).
- * - `windows` and `linux` keep the end clear for the caption buttons when the system draws them
- *   (Window Controls Overlay); with a frameless window, put `TitleBarControls` at the end instead.
+ * - `mac` keeps the start clear for the traffic lights the system draws (5rem where it does not say
+ *   how much).
+ * - `windows` and `linux` keep the end clear for the caption buttons when the system draws them;
+ *   with a frameless window, put `TitleBarControls` at the end instead.
  * - Omitted, the bar reserves nothing (a browser).
  *
  * `reserveControls` keeps the end clear for caption buttons the page draws outside the bar.
@@ -144,8 +143,7 @@ function useCentredTitleReserve(enabled: boolean) {
 
 /**
  * The window's or the page's name: takes the free space and ends in an ellipsis. `align="center"`
- * centres it on the bar itself, as macOS centres a window's title, not in the space the traffic
- * lights and the controls beside them leave; it stays clear of both ends and truncates evenly.
+ * centres it on the bar itself, as macOS does, and it stays clear of both ends.
  */
 function TitleBarTitle({
   className,
@@ -173,11 +171,10 @@ function TitleBarTitle({
 
 /**
  * Minimize, maximize (or restore) and close, at the bar's end, for a window whose system draws
- * none. The group sits above dialogs' scrims, as the system's own buttons would, so a window with
- * a dialog open can still be minimized or closed.
+ * none. They stay above dialogs' scrims, so a window with a dialog open can still be closed.
  *
- * Inside a `TitleBar` it takes the bar's `platform`. Outside one (pinned to the window's corner,
- * beside a `TitleBar` with `reserveControls`), pass `platform` itself.
+ * Inside a `TitleBar` it takes the bar's `platform`. Outside one (beside a `TitleBar` with
+ * `reserveControls`), pass `platform` itself.
  */
 function TitleBarControls({
   className,

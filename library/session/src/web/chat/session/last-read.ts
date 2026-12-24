@@ -32,7 +32,7 @@ function lastRead<T>() {
 
 /** By Project id. */
 export const lastModels = lastRead<ModelsResponse>();
-/** By `scopeKey(projectId, agentId)`. */
+/** By `scopeKey(projectId, agentId, machineId)`. */
 export const lastAgentSettings = lastRead<AgentSettingsRead>();
 /** By Session id. */
 export const lastUsage = lastRead<UsageGroupRow>();
