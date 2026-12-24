@@ -15,6 +15,7 @@ import {
   DockTab,
   DockTabAction,
   DockTabList,
+  FileUploadOverlay,
   ItemMedia,
   PromptInputCover,
 } from "../src"
@@ -116,4 +117,11 @@ it("a cover over the composer keeps what was typed and goes when there is none",
   expect(get("textarea")).toBe(text)
   expect(text.value).toBe("a draft")
   expect(text.closest("[inert]")).toBeNull()
+})
+
+it("the drop overlay stands by itself when its owner follows the drag", () => {
+  draw(<FileUploadOverlay open title="Add to the message" />)
+  expect(get("[data-slot=file-upload-overlay]").textContent).toBe("Add to the message")
+  draw(<FileUploadOverlay open={false} title="Add to the message" />)
+  expect(host.querySelector("[data-slot=file-upload-overlay]")).toBeNull()
 })
