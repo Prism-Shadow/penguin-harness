@@ -1848,7 +1848,7 @@
 
   /* One frame round the whole list, ruled between its rows. */
   .pk-item-group-variant-outline {
-    @apply overflow-y-auto rounded-xl border bg-card outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
+    @apply overflow-y-auto rounded-xl border bg-card outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring *:rounded-none *:first:rounded-t-[inherit] *:last:rounded-b-[inherit] *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
   }
 
   /* MARK: Inset Group */
@@ -2884,7 +2884,7 @@
   /* The cells are named: with `*` here, whatever element anywhere became the last child of its parent
      had everything inside it styled again. */
   .pk-table-body {
-    @apply [&_tr:last-child>:where(td,th)]:shadow-[inset_0_-1px_0_transparent];
+    @apply [&_tr:last-child:not([data-drop])>:where(td,th)]:shadow-[inset_0_-1px_0_transparent];
   }
 
   /* A footer row carries its rule on top: the last body row has none. */

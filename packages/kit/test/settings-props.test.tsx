@@ -7,6 +7,7 @@
  * - Given a table row where a dragged one would land, it says at which edge.
  * - Given a filled toggle, its icon fills while it is pressed; an ordinary one keeps its outline.
  */
+import { readFileSync } from "node:fs"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { Item, ItemActions } from "../src/components/item"
@@ -51,4 +52,9 @@ it("marks the row's edge where a dragged row would land", () => {
 it("fills a pressed icon only when asked", () => {
   expect(slot(<Toggle filled aria-label="Pin" />, "toggle").className).toContain("fill-current")
   expect(slot(<Toggle aria-label="Pin" />, "toggle").className).not.toContain("fill-current")
+})
+
+it("keeps the drop line at the foot of the last row, which has no rule of its own", () => {
+  const css = readFileSync(`${import.meta.dirname}/../src/styles/style-penguin.css`, "utf8")
+  expect(css).toContain("[&_tr:last-child:not([data-drop])>:where(td,th)]:shadow-[inset_0_-1px_0_transparent]")
 })
