@@ -94,7 +94,10 @@ export async function shellPages(page, user, password) {
   const dock = (side) => async (page) => {
     const open = page.locator(`.pk-dock[data-side="${side}"][data-state="open"]`);
     // A conversation opens as it was left: with its dock, from the second visit on.
-    if ((await open.count()) === 0) await page.getByTestId(`dock-toggle-${side}`).click();
+    const toggle = page.getByTestId(`dock-toggle-${side}`);
+    // The page that was left goes a moment after this one is shown, and its switches with it.
+    await expect(toggle).toHaveCount(1);
+    if ((await open.count()) === 0) await toggle.click();
     await expect(open).toBeVisible();
     await page.waitForTimeout(600);
   };
