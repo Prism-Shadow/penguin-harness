@@ -58,6 +58,7 @@ export function RescuePanel({
             <span>
               {messageOf(error)}{" "}
               <Link
+                tone="destructive"
                 className="font-sans"
                 render={
                   <button

@@ -11,6 +11,7 @@ import { openReport } from "./report-store";
 export function ReportIssueAction({ report }: { report: ErrorReport | (() => ErrorReport) }) {
   return (
     <Link
+      tone="destructive"
       render={
         <button
           type="button"
