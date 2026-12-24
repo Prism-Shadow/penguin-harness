@@ -8545,6 +8545,9 @@ export const zh = {
     networkError: "没有连上 PenguinHarness，请再试一次",
     /** The connection stands and the request went unanswered until it was given up on. */
     noAnswer: "没有等到回应，请稍后再试",
+    /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
+    invalidHttpUrl: (value: string) =>
+      `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
