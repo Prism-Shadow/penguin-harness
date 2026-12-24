@@ -1,14 +1,14 @@
 /**
  * The sidebar's fold as it runs: the content card's edge, and how other parts go with it.
  *
- * The card carries `--fold` on a transition (window-chrome.css: 1 open, 0 folded), and that is the
+ * The card carries `--fold` on a transition (window-chrome.css: 1 open, 0 hidden), and that is the
  * fold's clock. Everything else runs an animation of its own plain properties with the same start,
  * duration and curve. Not `--fold` again: an element that animates a custom property has all of its
  * style worked out on every frame, and a `translate` or an `opacity` beside it cannot be left to
  * the compositor.
  */
 
-/** From where to where the fold goes, and where it stands now (1 open, 0 folded). */
+/** From where to where the fold goes, and where it stands now (1 open, 0 hidden). */
 export interface Edge {
   animation: Animation;
   from: number;

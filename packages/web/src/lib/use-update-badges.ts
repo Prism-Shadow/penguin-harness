@@ -1,6 +1,6 @@
 /**
  * The live badges, read by every anchor on the five trails: the mobile menu button, the
- * Agents and App Center nav entries in both the pinned sidebar and the rail, the system apps' App Center tiles (system-app-notes.ts carries the
+ * Agents and App Center nav entries in the sidebar, the system apps' App Center tiles (system-app-notes.ts carries the
  * Plugins, Models and Cost Center trails there), and the pages that clear each trail.
  *
  * One owner activates the fetches. The sidebar badges' module (the models feature's

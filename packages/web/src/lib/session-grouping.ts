@@ -419,8 +419,7 @@ export function aggregateWorkspaceCounts(
 }
 
 /**
- * The Session the UI opens as "the last conversation" (the chat home's auto-select and
- * the collapsed rail's entry): the loaded row the user was last IN — not the one created
+ * The Session the UI opens as "the last conversation" (the chat home's auto-select): the loaded row the user was last IN — not the one created
  * last, which on a revisited conversation is a different row. Only a conversation of the
  * sidebar (an active row) qualifies: an archived Session — one the user filed away, or one a
  * program opened that nobody kept — and a subagent or company Session are not conversations of
