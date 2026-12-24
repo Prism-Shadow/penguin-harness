@@ -291,10 +291,16 @@ function ModelSelectorShortcut(props: React.ComponentProps<typeof CommandShortcu
 function ModelSelectorLogo({
   provider,
   src,
+  mark,
   className,
   children,
   ...props
-}: React.ComponentProps<"span"> & { provider: string; src?: string }) {
+}: React.ComponentProps<"span"> & {
+  provider: string
+  src?: string
+  /** The mark as an app page's SDK names it: one path on a 24 by 24 grid, in its colour or the text's. */
+  mark?: { path: string; color?: string | null }
+}) {
   return (
     <span
       data-slot="model-selector-logo"
@@ -306,6 +312,10 @@ function ModelSelectorLogo({
       {children ??
         (src ? (
           <img src={src} alt="" className="size-full object-contain" />
+        ) : mark ? (
+          <svg viewBox="0 0 24 24" fill={mark.color ?? "currentColor"}>
+            <path d={mark.path} />
+          </svg>
         ) : (
           <BoxIcon data-slot="model-selector-logo-glyph" />
         ))}

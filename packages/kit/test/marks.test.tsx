@@ -66,6 +66,8 @@ it("draws a glyph, never a letter, for a person, a group and a provider with no 
       <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
       <ModelSelectorLogo provider="OpenAI" />
       <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
+      <ModelSelectorLogo provider="Tidal" mark={{ path: "M0 0h24v24z", color: "#D97757" }} />
+      <ModelSelectorLogo provider="Quay" mark={{ path: "M0 0h12v12z", color: null }} />
     </>
   )
   expect(host.textContent).toBe("")
@@ -78,6 +80,9 @@ it("draws a glyph, never a letter, for a person, a group and a provider with no 
   expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
   expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
   expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
+  // A mark given as data: its path in its colour, or in the text's.
+  expect(logos[2]!.querySelector("path")!.getAttribute("d")).toBe("M0 0h24v24z")
+  expect(logos.slice(2).map((l) => l.querySelector("svg")!.getAttribute("fill"))).toEqual(["#D97757", "currentColor"])
 })
 
 it("keeps a custom status glyph in the surrounding status tone", () => {
