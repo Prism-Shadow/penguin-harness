@@ -132,7 +132,7 @@ export function PermissionList({
           <TableHead scope="col" className="ps-0 font-normal text-muted-foreground">
             {T.permission}
           </TableHead>
-          <TableHead scope="col" className="w-28 pe-0 text-end">
+          <TableHead scope="col" className="w-px pe-0 text-end break-keep whitespace-normal">
             {one[0]?.name}
           </TableHead>
         </TableRow>
@@ -171,7 +171,7 @@ export function PermissionList({
                     scope="col"
                     className={cn(
                       "h-auto rounded-t-lg p-0 align-top whitespace-normal",
-                      column.id === chosen && "bg-muted",
+                      column.id === chosen && "bg-foreground/5",
                     )}
                   >
                     <label
@@ -214,7 +214,7 @@ export function PermissionList({
                   key={column.id}
                   className={cn(
                     "relative text-center",
-                    column.id === chosen && "bg-muted",
+                    column.id === chosen && "bg-foreground/5",
                     last && "rounded-b-lg",
                   )}
                 >
