@@ -1,0 +1,97 @@
+/**
+ * Given an Agent that has just got the plugin and no app loaded yet, the components a page is made
+ * of and their props are on its disk, at the path the guide names.
+ * Given a server that takes long to load an app, the check says so and reports the result.
+ * Given a server that never answers, the check stops and says what to do.
+ */
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { agentDir, installPlugin, readLibraryPackage } from "@prismshadow/penguin-core";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+const plugin = path.join(import.meta.dirname, "..");
+const project = "default_project";
+const agent = "builder";
+let root: string;
+let server: http.Server | undefined;
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-new-app-"));
+});
+afterEach(async () => {
+  server?.closeAllConnections();
+  server?.close();
+  server = undefined;
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+it("the components and their props are on disk before any app is loaded", async () => {
+  await installPlugin(root, project, agent, (await readLibraryPackage(plugin))!);
+  const state = path.join(agentDir(root, project, agent), "agent_state");
+  const everything = await fs.readdir(state, { recursive: true });
+  expect(everything.filter((file) => file.includes(".harness"))).toEqual([]);
+
+  const skill = path.join(state, "skills/penguin-plugin");
+  const guide = await fs.readFile(path.join(skill, "SKILL.md"), "utf8");
+  const pages = guide.slice(guide.indexOf("### Pages in TSX"));
+  const named = /\]\((reference\/components\.md)\)/.exec(pages)![1]!;
+  const list = await fs.readFile(path.join(skill, named), "utf8");
+  for (const name of ["Button", "CardHeader", "Table", "BarChart", "EmptyState", "Spinner"])
+    expect(list).toMatch(new RegExp(`^- \\*\\*${name}\\*\\* \`\\w`, "m"));
+});
+
+/** Runs the check against a server that answers the list of workbenches after `seconds`; its clock runs 100 times as fast. */
+async function check(seconds: number) {
+  server = http.createServer((req, res) => {
+    if (!req.url!.endsWith("/workbenches"))
+      return void res.end(JSON.stringify({ agents: [{ agentId: agent }] }));
+    const board = { id: "board", error: null, tabs: [{ key: "main" }], hints: [] };
+    setTimeout(() => res.end(JSON.stringify({ workbenches: [board] })), seconds * 10).unref();
+  });
+  await new Promise<void>((done) => server!.listen(0, "127.0.0.1", done));
+  const clock =
+    "data:text/javascript,const real = setInterval; globalThis.setInterval = (f, ms) => real(f, ms / 100);";
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      clock,
+      path.join(plugin, "skills/penguin-plugin/scripts/check.mjs"),
+      agent,
+      "board",
+    ],
+    {
+      env: {
+        ...process.env,
+        PENGUIN_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        PENGUIN_API_TOKEN: "made-up",
+        PENGUIN_PROJECT_ID: project,
+      },
+    },
+  );
+  let out = "";
+  let err = "";
+  child.stdout.on("data", (chunk) => (out += chunk));
+  child.stderr.on("data", (chunk) => (err += chunk));
+  const code = await new Promise((done) => child.on("close", done));
+  return { code, out, err };
+}
+
+it("a slow load is waited for, and the check says it is still loading", async () => {
+  const { code, out, err } = await check(200);
+  expect(err).toContain("Still loading after 30 seconds.");
+  expect(JSON.parse(out)).toMatchObject({ id: "board", error: null });
+  expect(code).toBe(0);
+}, 30_000);
+
+it("a server that never answers is given up after five minutes", async () => {
+  const { code, out, err } = await check(100_000);
+  expect(err).toContain("Still loading after 285 seconds.");
+  expect(err).toContain("No answer in 5 minutes.");
+  expect(out).toBe("");
+  expect(code).toBe(1);
+}, 60_000);

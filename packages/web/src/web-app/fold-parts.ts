@@ -1,6 +1,6 @@
 /**
- * What the sidebar's fold moves beside the card, in the shell's own frame: how much of the sidebar's
- * column is seen, and the title in the top bar. The stylesheet (window-chrome.css) says where each
+ * What the sidebar's fold moves beside the card, in the shell's own frame: the surface the window
+ * becomes, how much of the sidebar's column is seen, and the title in the top bar. The stylesheet (window-chrome.css) says where each
  * rests, shown and hidden; this is the way between.
  */
 import { run, type Edge, type Path } from "./fold-edge";
@@ -31,6 +31,24 @@ function ways({ open, hidden, stop }: Lengths): [selector: string, path: Path][]
   const title = (fold: number) => `${Math.max(edge(fold), stop) - Math.max(open, stop)}px`;
   const titleBends = [(stop - hidden) / (open - hidden)];
   return [
+    // The page's surface comes up over the chrome and the card; over a wallpaper the card goes.
+    [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
+    ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
+    // The bar's hairline (its opacity says whether anything is scrolled under it), and the docks' lines out to the edges.
+    ...[".pk-page-bar:not([data-disabled])", "[data-page-viewport]"].map(
+      (selector): [string, Path] => [
+        selector,
+        { at: (fold) => ({ scale: `1 ${1 - fold}` }), pseudoElement: "::after" },
+      ],
+    ),
+    ...[
+      ['.pk-dock[data-side="right"]', "::after"],
+      ['.pk-dock[data-side="bottom"]', "::before"],
+      ['.pk-dock[data-side="bottom"]', "::after"],
+    ].map(([dock, pseudoElement]): [string, Path] => [
+      `${dock}[data-state="open"]:not([data-fullscreen])`,
+      { at: (fold) => ({ opacity: 1 - fold }), pseudoElement: pseudoElement! },
+    ]),
     // The column is cut where the card's edge is, a pixel short of its ring.
     [
       "[data-sidebar-layout]",
