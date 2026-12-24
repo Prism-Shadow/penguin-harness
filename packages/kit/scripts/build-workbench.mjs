@@ -348,7 +348,7 @@ async function buildTypes() {
       dts({
         tsconfig: path.join(KIT, "tsconfig.json"),
         respectExternal: true,
-        compilerOptions: { preserveSymlinks: false, rootDir: KIT },
+        compilerOptions: { preserveSymlinks: false },
       }),
     ],
     onwarn(warning, warn) {
