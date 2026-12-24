@@ -36,6 +36,8 @@ export interface TitleRowButton extends Pressable {
   primary: boolean;
   /** For a button that stays pressed. */
   pressed?: boolean;
+  /** What a press does, where the label alone does not say it: "Hide history". */
+  hint?: string;
   /** A button that opens a menu: its entries, in groups. */
   menu?: TitleRowEntry[][];
   /** A list to choose from in place of a button; `value` is the choice that holds. */
@@ -80,6 +82,7 @@ function buttonOf(value: unknown, ids: Set<string>): TitleRowButton[] {
   const found = pressable(value, ids);
   if (found === null) return [];
   const { said, ...button } = found;
+  const hint = words(said["hint"]);
   const icon = TITLE_ROW_ICONS.find((name) => name === said["icon"]);
   const menu = listOf(said["menu"])
     .map((group) => listOf(group).flatMap((entry) => entryOf(entry, ids)))
@@ -95,6 +98,7 @@ function buttonOf(value: unknown, ids: Set<string>): TitleRowButton[] {
       primary: said["primary"] === true,
       ...(icon === undefined ? {} : { icon }),
       ...(typeof said["pressed"] === "boolean" ? { pressed: said["pressed"] } : {}),
+      ...(hint === "" ? {} : { hint }),
       ...(menu.length > 0 ? { menu } : {}),
       ...(Array.isArray(said["choices"])
         ? { choices, value: typeof said["value"] === "string" ? said["value"] : "" }

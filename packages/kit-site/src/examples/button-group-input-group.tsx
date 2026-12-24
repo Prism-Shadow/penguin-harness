@@ -19,7 +19,7 @@ export default function ButtonGroupInputGroup() {
   const [voiceEnabled, setVoiceEnabled] = React.useState(false)
 
   return (
-    <ButtonGroup className="[--radius:9999rem]">
+    <ButtonGroup>
       <ButtonGroup>
         <Button variant="outline" size="icon" aria-label="Add">
           <PlusIcon />
@@ -40,8 +40,7 @@ export default function ButtonGroupInputGroup() {
                   <InputGroupButton
                     onClick={() => setVoiceEnabled(!voiceEnabled)}
                     size="icon-xs"
-                    data-active={voiceEnabled}
-                    className="data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
+                    variant={voiceEnabled ? "default" : "ghost"}
                     aria-pressed={voiceEnabled}
                     aria-label="Voice mode"
                   />

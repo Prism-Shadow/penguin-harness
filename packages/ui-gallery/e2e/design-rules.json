@@ -1,8 +1,6 @@
 {
-  "agent-settings": ["dead-main-button <button.pk-button.group/button> “保存”"],
   "benchmark": [
     "dead-main-button <button.inline-flex.items-center> “使用”",
     "main-action-repeated <button.inline-flex.items-center> “使用”"
-  ],
-  "schedules": ["dead-main-button <button.pk-button.group/button> “保存”"]
+  ]
 }

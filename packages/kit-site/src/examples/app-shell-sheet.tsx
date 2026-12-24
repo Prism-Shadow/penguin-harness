@@ -90,7 +90,7 @@ export default function AppShellSheet() {
           <SidebarInset>
             <AppShellHeader className="md:hidden">
               <SidebarTrigger>
-                <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+                <NavIcon icon={SidebarIcon} />
               </SidebarTrigger>
             </AppShellHeader>
             <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4">
