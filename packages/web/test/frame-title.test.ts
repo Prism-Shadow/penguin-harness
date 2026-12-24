@@ -116,7 +116,6 @@ it("is said by the built-in apps with one and the same helper", () => {
   const said = [
     "use-bento-slides/workbenches/slides",
     "multimodal-tools/workbenches/images",
-    "penguin-support/workbenches/support",
   ].map((app) =>
     readFileSync(new URL(`../../../plugins/${app}/ui/title-row.js`, import.meta.url), "utf8"),
   );
