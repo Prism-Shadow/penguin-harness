@@ -1990,17 +1990,15 @@ function Market({
     if (list.length === 0) return null;
     // The group's button takes the copies this server's Agents have, of the plugins shown. A newer
     // server package has its own confirmation, and a machine's Agents their row's button, so with
-    // one of those among the rows the button says how many it takes.
+    // one of those among the rows the button says how many it takes. A row updated by itself keeps
+    // its place in the group and leaves nothing out.
     const together =
       id === "updates" ? pluginUpdatePlan(agents, new Set(list.map((row) => row.name))) : null;
-    const takesAll =
-      together !== null &&
-      list.every(
-        (row) =>
-          together.plugins.includes(row.name) &&
-          !(isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null) &&
-          usages.get(row.key)?.behind.every((key) => machineOfTarget(key) === null) === true,
-      );
+    const leavesSome = list.some(
+      (row) =>
+        (isAdmin && offersPackageUpdate(row) && packageUpdate(row.module?.entry) !== null) ||
+        (usages.get(row.key)?.behind ?? []).some((key) => machineOfTarget(key) !== null),
+    );
     return (
       <InsetGroup key={id} data-market-group={id}>
         <InsetGroupHeader>
@@ -2024,9 +2022,9 @@ function Market({
                   onClick={() => setPendingBulk(together)}
                 >
                   {bulkRunning && <Spinner />}
-                  {takesAll
-                    ? S.plugins.market.updateAll
-                    : S.plugins.market.updateAgents(together.plugins.length)}
+                  {leavesSome
+                    ? S.plugins.market.updateAgents(together.plugins.length)
+                    : S.plugins.market.updateAll}
                 </Button>
               )}
             </>

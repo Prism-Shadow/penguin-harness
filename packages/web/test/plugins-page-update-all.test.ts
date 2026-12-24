@@ -6,6 +6,8 @@
  *   confirmation names each of them.
  * - Given a newer server package among them, which has a confirmation of its own, it reads how many
  *   it takes, and its confirmation names those alone.
+ * - Given one of three updated by its own row, which stays where it stood, it still reads Update all
+ *   and takes the other two.
  * - Given a search, it takes what the search shows.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -55,8 +57,12 @@ const updates = () =>
     row.getAttribute("data-plugin"),
   );
 
+/** What the server lists the Agent's copies as behind on, read at every answer. */
+let behindNow: string[] = [];
+
 /** The Agent has every plugin; its list says which of its copies are behind. */
 async function open(names: string[], behind: string[], registry: PluginIndexEntry[]) {
+  behindNow = behind;
   agentServer(undefined, {
     library: names.map(plugin),
     registry,
@@ -65,7 +71,9 @@ async function open(names: string[], behind: string[], registry: PluginIndexEntr
     moreAgents: [
       {
         agentId: AGENT_ID,
-        pluginUpdates: behind.map((name) => ({ name, version: "1.0.0" })),
+        get pluginUpdates() {
+          return behindNow.map((name) => ({ name, version: "1.0.0" }));
+        },
       } as AgentSummary,
     ],
   });
@@ -102,6 +110,24 @@ describe("the updates group's button", () => {
     expect(hasButton(en.plugins.market.updateAll)).toBe(false);
     await click(button(en.plugins.market.updateAgents(2)));
     expect(named()).toEqual(["charts", "maps"]);
+  });
+
+  it("still reads Update all once a row was updated by itself, and takes the others", async () => {
+    await open(["charts", "maps", "notes"], ["charts", "maps", "notes"], []);
+    await waitFor(() => hasButton(en.plugins.market.updateAll), 60);
+    await click(
+      document.querySelector('[data-plugin="charts"] [data-market-action="update"]') as Element,
+    );
+    // The server lists it as behind no more.
+    behindNow = ["maps", "notes"];
+    await click(document.querySelector('[data-slot="alert-dialog-action"]') as Element);
+    await waitFor(
+      () => document.querySelector('[data-plugin="charts"] [data-market-action="open"]') !== null,
+      60,
+    );
+    expect(updates()).toEqual(["charts", "maps", "notes"]);
+    await click(button(en.plugins.market.updateAll));
+    expect(named()).toEqual(["maps", "notes"]);
   });
 
   it("takes what the search shows, and leaves one to its own row", async () => {
