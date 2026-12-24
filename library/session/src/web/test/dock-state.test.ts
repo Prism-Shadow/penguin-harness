@@ -1262,6 +1262,19 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(stored(owner)).toBe(false);
   });
 
+  it("stays mounted with its start page while it is kept back, and not once it is closed", () => {
+    dock.setDockScope(`kept-back-empty-${scopeSeq}`);
+    dock.toggleDock("right");
+    dock.giveSidebarRoom();
+    expect(dock.isDockVisible("right")).toBe(false);
+    expect(dock.closedDockView("right")).toMatchObject({ tabs: [], activeKey: null });
+
+    dock.sidebarPutAway();
+    expect(dock.isDockVisible("right")).toBe(true);
+    dock.toggleDock("right");
+    expect(dock.closedDockView("right")).toBeNull();
+  });
+
   it("comes with a panel that is asked for, and when the window has room", () => {
     dock.leaveStart();
     const owner = comeBack();
