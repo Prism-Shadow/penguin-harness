@@ -13,7 +13,7 @@
  * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
  * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
  */
-import { memo, type CSSProperties, type RefObject } from "react";
+import { memo, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   Bubble,
   BubbleContent,
@@ -86,13 +86,46 @@ export function AppearancePreview({
   /** What wears `values`: the page sets one of them on it while its slider is held. */
   card?: RefObject<HTMLDivElement | null>;
 }) {
+  return (
+    <PreviewWindow
+      label={label}
+      stage={stage}
+      card={card}
+      values={values}
+      slot="appearance-preview"
+      className="h-[232px] @[560px]:h-[288px]"
+    >
+      {(wallpaper) => <Exchange wallpaper={wallpaper} />}
+    </PreviewWindow>
+  );
+}
+
+/** The picture of a window that a Settings page shows what it sets in: the shell and its wallpaper. */
+export function PreviewWindow({
+  label,
+  stage,
+  card,
+  values,
+  slot,
+  className,
+  children,
+}: {
+  label: string;
+  values?: Readonly<Record<string, string>> | undefined;
+  stage?: RefObject<HTMLDivElement | null>;
+  card?: RefObject<HTMLDivElement | null> | undefined;
+  slot: string;
+  /** Its height, the same whatever is chosen, so nothing under it moves. */
+  className: string;
+  children: (wallpaper: boolean) => ReactNode;
+}) {
   const { image, settings } = useBackground();
   const share = PART[settings.position.split(" ")[1] ?? "center"] ?? "50%";
   return (
     <div
       role="img"
       aria-label={label}
-      data-slot="appearance-preview"
+      data-slot={slot}
       // Its text changes size while a slider is held: the browser must not hold the page to it, or
       // the slider would move away under the hand.
       className="@container [overflow-anchor:none]"
@@ -101,7 +134,10 @@ export function AppearancePreview({
         ref={card}
         inert
         {...(values !== undefined ? { style: { ...values, ...KIT_TOKENS } as CSSProperties } : {})}
-        className="text-foreground relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]"
+        className={cn(
+          "text-foreground relative isolate overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint]",
+          className,
+        )}
       >
         {image !== null && (
           <div className="absolute inset-0 bg-background [container-type:size]">
@@ -119,7 +155,7 @@ export function AppearancePreview({
           </div>
         )}
         <div ref={stage} className="relative flex h-full [container-type:size]">
-          <Exchange wallpaper={image !== null} />
+          {children(image !== null)}
         </div>
       </div>
     </div>
@@ -134,7 +170,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       <div
         className={cn(
           "hidden w-42 shrink-0 flex-col gap-px p-2 @lg:flex",
-          wallpaper && "bg-chrome",
+          wallpaper && "bg-chrome/88",
         )}
       >
         <SidebarMenuButton size="compact" render={<div />}>
@@ -151,9 +187,9 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:my-1.5 @lg:me-1.5",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:border-s @lg:border-foreground/10",
           // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
-          !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
+          !wallpaper && "bg-background",
         )}
       >
         {/* Up from the message box, as in a conversation. In larger text the line about the run

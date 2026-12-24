@@ -1,24 +1,26 @@
 // @vitest-environment jsdom
 /**
- * «Back up» on Settings › Server › Backup & move in a browser (backup-section.tsx and
+ * The backup on Settings › Storage & backup in a browser (backup-section.tsx and
  * backup-downloads.ts), through the app's real downloader against the fetch fake. The browser
  * here has no save dialog, so the bytes are gathered and saved by the app at the end.
  *
- * - Given Back up clicked while the server is still writing the backup, the row says it is
- *   packing and its Back up cannot be pressed — also after Settings is closed and opened again —
- *   and the download is listed in the app's download list. Once the last byte is in and the file
- *   saved, the row names the file the server named and its size, with nothing to show in a
- *   folder (a browser has none to show).
- * - Given the server refuses the backup, the row says it failed and why, with Retry; Retry asks
- *   again and, answered, the row names the file.
+ * - Every part is ticked to begin with and the button backs up everything; with some of them it says
+ *   how many and asks the server for those, with none it waits. The choice is there on coming back.
+ * - Given a backup the server is still writing, the card says it is packing and the button cannot be
+ *   pressed, also after Settings is closed and opened again, and the download is listed in the app's
+ *   download list. Once the last byte is in and the file saved, the card names the file the server
+ *   named and its size, with nothing to show in a folder (a browser has none to show).
+ * - Given the server refuses the backup, the card says it failed and why, with Retry; Retry asks
+ *   again and, answered, the card names the file.
  */
 // The face's host first: the page downloads through the app's own downloader.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BackupSection } from "../../src/web/backup-section";
-import { backupDownloads } from "../../src/web/backup-downloads";
+import { backupDownload } from "../../src/web/backup-downloads";
 import { S } from "../../src/web/strings";
+import type { BackupPart } from "../../src/types";
 import { LocaleProvider, downloadsStore, formatBytes } from "@prismshadow/penguin-web/internal";
 import {
   button,
@@ -70,51 +72,85 @@ afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
   downloadsStore.setState({ items: [], visible: false, latest: null });
-  backupDownloads.setState({}, true);
+  backupDownload.setState({ id: null });
+  kept = new Map();
 });
+
+/** What Settings keeps for the page while the reader is elsewhere. */
+let kept = new Map<string, unknown>();
 
 async function open() {
   const { container } = await mount(
-    h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined })),
+    h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined, kept })),
   );
   return container;
 }
 
-const row = (scope: string) => document.querySelector<HTMLElement>(`[data-backup-row="${scope}"]`)!;
-const line = (scope: string) => row(scope).querySelector('[role="status"]')?.textContent ?? null;
-const backUpButton = (scope: string) =>
-  [...row(scope).querySelectorAll("button")].find((b) => b.textContent === S.backup.backUp)!;
+const line = () => document.querySelector('[role="status"]')?.textContent ?? null;
+/** The button that backs up, whatever it says now. */
+const backUpButton = () =>
+  [...document.querySelectorAll("button")].find((b) =>
+    [S.backup.backUpAll, ...[0, 1, 2, 3].map((n) => S.backup.backUpSome(n))].includes(said(b)),
+  )!;
+/** A button's words, without the unseen ones that keep its width. */
+const said = (b: Element) =>
+  [...b.querySelectorAll("span > span:not([aria-hidden])")].map((x) => x.textContent).join("");
+const tile = (part: BackupPart) =>
+  document.querySelector<HTMLElement>(`[data-settings-anchor="backup-${part}"] [role="checkbox"]`)!;
 
-describe("Back up on the Backup & move page, in a browser", () => {
-  it("says the row is packing until the file is saved, then names the file and its size", async () => {
+describe("the backup in a browser", () => {
+  it("backs up everything unless a part is left out, and waits when all are", async () => {
+    const backup = streamedBackup();
+    const fetch = stubFetch(() => backup.response());
+    await open();
+    expect(said(backUpButton())).toBe(S.backup.backUpAll);
+    await click(tile("plugins"));
+    await click(tile("agent-state"));
+    expect(said(backUpButton())).toBe(S.backup.backUpSome(2));
+
+    // The choice is kept for the reader who comes back.
+    await unmountAll();
+    await open();
+    expect(said(backUpButton())).toBe(S.backup.backUpSome(2));
+    await click(tile("projects"));
+    await click(tile("traces"));
+    expect(backUpButton().hasAttribute("disabled")).toBe(true);
+    await click(tile("traces"));
+    await click(tile("projects"));
+    await click(backUpButton());
+    await waitFor(() => fetch.requests.length === 1);
+    expect(fetch.requests[0]!.path).toBe("/api/admin/backup/projects,traces");
+    backup.end();
+    await waitFor(() => saved.length === 1);
+  });
+
+  it("says it is packing until the file is saved, then names the file and its size", async () => {
     const backup = streamedBackup();
     stubFetch((request) =>
       request.path === "/api/admin/backup/all" ? backup.response() : apiError(404, "not_found"),
     );
     await open();
-    expect(line("all")).toBeNull();
+    expect(line()).toBeNull();
 
-    await click(backUpButton("all"));
-    await waitFor(() => line("all") === S.backup.backupLine.packing(null));
-    expect(backUpButton("all").disabled).toBe(true);
+    await click(backUpButton());
+    await waitFor(() => line() === S.backup.backupLine.packing(null));
+    expect((backUpButton() as HTMLButtonElement).disabled).toBe(true);
     expect(downloadsStore.getState().items.map((item) => item.state)).toEqual(["running"]);
     expect(saved).toEqual([]);
 
     // Settings closed and opened again while the server still writes.
     await unmountAll();
     await open();
-    expect(line("all")).toBe(S.backup.backupLine.packing(null));
-    expect(backUpButton("all").disabled).toBe(true);
+    expect(line()).toBe(S.backup.backupLine.packing(null));
+    expect((backUpButton() as HTMLButtonElement).disabled).toBe(true);
 
     backup.write(3000);
     backup.end();
     await waitFor(() => saved.length === 1);
-    await waitFor(() => line("all") === S.backup.backupLine.done(NAME, formatBytes(3000)));
+    await waitFor(() => line() === S.backup.backupLine.done(NAME, formatBytes(3000)));
     expect(saved).toEqual([NAME]);
-    expect(backUpButton("all").disabled).toBe(false);
-    expect(row("all").textContent).not.toContain(S.backup.backupLine.showInFolder);
-    // The other rows started nothing.
-    expect(line("projects")).toBeNull();
+    expect((backUpButton() as HTMLButtonElement).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(S.backup.backupLine.showInFolder);
   });
 
   it("says why a refused backup failed, and Retry asks again", async () => {
@@ -122,21 +158,21 @@ describe("Back up on the Backup & move page, in a browser", () => {
     const fetch = stubFetch(() => apiError(500, "backup_failed", "The traces could not be read."));
     await open();
 
-    await click(backUpButton("traces"));
-    await waitFor(() => row("traces").querySelector('[role="status"] button') !== null);
-    expect(line("traces")).toContain(S.backup.backupLine.failed(""));
-    expect(line("traces")).toContain("The traces could not be read.");
-    expect(backUpButton("traces").disabled).toBe(false);
+    await click(backUpButton());
+    await waitFor(() => document.querySelector('[role="status"] button') !== null);
+    expect(line()).toContain(S.backup.backupLine.failed(""));
+    expect(line()).toContain("The traces could not be read.");
+    expect((backUpButton() as HTMLButtonElement).disabled).toBe(false);
     expect(saved).toEqual([]);
 
     fetch.answer(() => backup.response());
     await click(button(S.backup.backupLine.retry));
     backup.write(10);
     backup.end();
-    await waitFor(() => line("traces") === S.backup.backupLine.done(NAME, formatBytes(10)));
+    await waitFor(() => line() === S.backup.backupLine.done(NAME, formatBytes(10)));
     expect(fetch.requests.map((r) => r.path)).toEqual([
-      "/api/admin/backup/traces",
-      "/api/admin/backup/traces",
+      "/api/admin/backup/all",
+      "/api/admin/backup/all",
     ]);
     expect(saved).toEqual([NAME]);
   });

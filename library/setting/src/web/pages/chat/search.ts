@@ -3,5 +3,29 @@
  * one there takes its place (another name, more words, another anchor).
  */
 import type { SearchRow } from "../../settings-search";
+import { en, zh } from "./strings";
 
-export const ROWS: readonly SearchRow[] = [];
+export const ROWS: readonly SearchRow[] = [
+  {
+    id: "activity-display",
+    category: "general",
+    label: { zh: zh.process, en: en.process },
+    // Its name before, for someone who knows it by that, and the three choices.
+    also: [
+      "思考显示方式",
+      "Reasoning display",
+      "思考",
+      "reasoning",
+      "thinking",
+      "紧凑",
+      "标准",
+      "展开",
+      "compact",
+      "standard",
+      "expanded",
+      "steps",
+      "步骤",
+      "工具调用",
+    ],
+  },
+];

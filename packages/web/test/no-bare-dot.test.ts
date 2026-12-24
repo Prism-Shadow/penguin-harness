@@ -36,6 +36,10 @@ const EXPLAINED: Record<string, { most: number; why: string }> = {
     most: 1,
     why: "a place in the picture's position grid, which its radio button names",
   },
+  "library/setting/src/web/pages/chat/pictures.tsx": {
+    most: 1,
+    why: "a step's mark in the drawing of a run, whose name stands under it",
+  },
   "library/setting/src/web/plugin-group-page.tsx": {
     most: 1,
     why: "beside the words of the group's state",

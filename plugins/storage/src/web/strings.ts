@@ -22,7 +22,7 @@ const zh = {
   storage: {
     /** The page's name in the lists. */
     title: "存储空间",
-    info: "清理只删除可以再生的文件。数字来自上次测量；在别处删除对话后，按「刷新」重新测量。",
+    info: "数据占了多少空间，怎样腾出空间。",
     /** The words the page shares with the rest of the app. */
     cancel: "取消",
     stop: "停止",
@@ -30,17 +30,15 @@ const zh = {
     loading: "加载中…",
     /** A chat with no title yet, as the app names it everywhere. */
     untitledChat: "新对话",
-    /** The first section's title: the whole data root for an admin, the viewer's Projects for a member. */
-    thisServer: "本机",
-    myProjects: "我的 Project",
-    used: (size: string): string => `已用 ${size}`,
     firstMeasurement: "正在测量存储空间…",
     unavailable: "还没有可用的测量结果。",
     /** The bar's and its legend's accessible name. */
     usageLabel: "空间占用",
-    measuredAt: (when: string): string => `测量于 ${when}`,
+    /** Beside the total: an admin's is all of the server's data, a member's their Projects'. */
+    measuredAt: (when: string): string => `${when}测量`,
+    mineMeasuredAt: (when: string): string => `你的 Project，${when}测量`,
     measuring: "正在测量…",
-    refresh: "刷新",
+    refresh: "重新测量",
     /** One muted line under the bar: why the last measurement did not finish. */
     measureFailed: (reason: string): string => `上次测量没有完成：${reason}`,
     loadFailed: (reason: string): string => `无法读取空间占用：${reason}`,
@@ -54,6 +52,8 @@ const zh = {
       plugins: "插件",
       other: "其他",
     },
+    /** The plugin's second part, by its name in the lists. */
+    byProjectAndFolder: "按 Project 和文件夹看",
     byProject: "按 Project",
     noProjects: "没有可以进入的 Project",
     /** An admin's one row for the Projects of other users: how many, never their names. */
@@ -63,16 +63,30 @@ const zh = {
     reveal: "在文件夹中显示",
     /** An admin's fold over the data root's top-level entries that are not Projects. */
     serverFiles: "服务端文件",
-    cleanup: "清理",
+    /** Free up space: a row per way. The amounts are the most each can give back. */
+    free: {
+      title: "腾出空间",
+      temp: "缓存与临时文件",
+      review: "查看并清理",
+      amount: (size: string): string => `最多可腾出 ${size}`,
+      nothing: "没有可腾出的",
+      /** The button's words before the count of those chats. */
+      oldChats: "30 天没动的",
+      allChats: "全部",
+      allChatsLabel: "管理全部对话",
+      archived: "已归档对话",
+      archivedHint: "找回来，或处理程序开的对话。",
+      open: "打开",
+      openArchived: "打开已归档对话",
+    },
     cleanTemp: "清理临时文件",
-    cleanTempHint: "草稿区、孤立的临时工作区与缓存。",
+    cleanTempHint: "没人用的草稿区、临时工作区与缓存，删除前先核对。",
     /** Its page's line. */
     cleanTempInfo: "只列出可以再生的文件，删除前先在这里核对。",
     cleanOld: "清理旧对话",
     cleanOldHint: "30 天以上没有活动的对话，要删哪些由你勾选。",
     manageSessions: "管理对话",
-    manageSessionsHint: "永久删除，连同它们的 Trace 与草稿区。",
-    review: "审阅",
+    manageSessionsHint: "按大小、时间和 Agent 挑选，永久删除。",
     /** Both reviews: the list's words, the foot, and the delete. */
     selectAll: "全选",
     deselectAll: "取消全选",
@@ -136,6 +150,8 @@ const zh = {
       group: "对话",
       /** The one press that chooses every row listed. */
       selectShown: (n: number): string => `全选列出的 ${n} 个`,
+      /** Under the list's heading, when that press leaves some out. */
+      leftOut: (n: number): string => `置顶或正在运行的 ${n} 个不会被全选`,
       /** The foot: nothing chosen yet, then how many of those listed. */
       chooseFirst: "勾选要删除的对话",
       chosen: (n: number, of: number): string => `已选 ${n} 个，共列出 ${of} 个`,
@@ -148,6 +164,9 @@ const zh = {
       truncated: (n: number): string => `只列出了前 ${n} 条`,
       empty: "没有符合条件的对话",
       loadFailed: (reason: string): string => `无法读取对话：${reason}`,
+      /** Instead of a delete, when the server doesn't say when it read the list. */
+      oldServer:
+        "服务器的版本较旧，分不清哪些对话在勾选之后又用过，所以这里不能删除。请先更新服务器。",
       confirmTitle: (n: number): string => (n === 1 ? "删除对话？" : `删除 ${n} 个对话？`),
       confirmBody: (n: number, size: string): string =>
         `${n === 1 ? "这个对话连同它的" : `这 ${n} 个对话连同它们的`} Trace、草稿区与子会话都会被删除，释放约 ${size}，无法恢复。`,
@@ -156,22 +175,22 @@ const zh = {
       deletingBody: "可以随时停止：删掉的无法恢复，还没轮到的会保留。离开这个页面也会继续删除。",
       deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
       stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
-      /** The toast after a delete: what became of every chat asked about. */
+      /** The toast after a delete: what became of every chat asked about, in the three lines it has. */
       outcome: (o: DeleteCounts): string =>
         [
           o.deleted > 0 || o.kept + o.gone + o.failed + o.unsure === 0
             ? `已删除 ${o.deleted} 个对话`
             : "",
-          o.kept > 0 ? `${o.kept} 个又有了新活动，已保留` : "",
+          o.kept > 0 ? `${o.kept} 个在勾选之后有了变化，已保留` : "",
           o.gone > 0 ? `${o.gone} 个之前已被删除` : "",
           o.failed > 0 ? `${o.failed} 个没能删除，还在` : "",
-          o.unsure > 0 ? `${o.unsure} 个没有等到回应，可能已经删掉` : "",
-          o.left > 0 ? `其余 ${o.left} 个没有动` : "",
+          o.unsure > 0 ? `${o.unsure} 个结果不明，可能已删除或还在删除` : "",
+          o.left > 0 ? `${o.left} 个没有动` : "",
         ]
           .filter((part) => part !== "")
           .join("。"),
-      /** The same, when a request failed on the way: what ended it. */
-      brokeOff: (said: string, reason: string): string => `${said}。中断的原因：${reason}`,
+      /** The same, when the server refused on the way: why. */
+      brokeOff: (said: string, reason: string): string => `${said}。原因：${reason}`,
     },
   },
 
@@ -184,21 +203,19 @@ const zh = {
 const en: typeof zh = {
   storage: {
     title: "Storage",
-    info: "Cleanup removes only what can be regenerated. The numbers are from the last measurement; after deleting chats elsewhere, press Refresh.",
+    info: "How much room the data takes, and how to make some.",
     cancel: "Cancel",
     stop: "Stop",
     delete: "Delete",
     loading: "Loading…",
     untitledChat: "New chat",
-    thisServer: "This server",
-    myProjects: "My Projects",
-    used: (size: string): string => `${size} used`,
     firstMeasurement: "Measuring storage space…",
     unavailable: "No storage measurement is available yet.",
     usageLabel: "Storage used",
     measuredAt: (when: string): string => `Measured ${when}`,
+    mineMeasuredAt: (when: string): string => `Your Projects, measured ${when}`,
     measuring: "Measuring…",
-    refresh: "Refresh",
+    refresh: "Measure again",
     measureFailed: (reason: string): string => `The last measurement did not finish: ${reason}`,
     loadFailed: (reason: string): string => `Could not read the storage usage: ${reason}`,
     categories: {
@@ -211,6 +228,7 @@ const en: typeof zh = {
       plugins: "Plugins",
       other: "Other",
     },
+    byProjectAndFolder: "By Project and folder",
     byProject: "By Project",
     noProjects: "No Projects you can open",
     otherProjects: (n: number): string =>
@@ -219,15 +237,27 @@ const en: typeof zh = {
     copyPath: "Copy path",
     reveal: "Show in folder",
     serverFiles: "Server files",
-    cleanup: "Clean up",
+    free: {
+      title: "Free up space",
+      temp: "Caches and temporary files",
+      review: "Review",
+      amount: (size: string): string => `Frees up to ${size}`,
+      nothing: "Nothing to free",
+      oldChats: "Idle 30 days",
+      allChats: "All",
+      allChatsLabel: "Manage all chats",
+      archived: "Archived chats",
+      archivedHint: "Bring them back, or go through the ones programs opened.",
+      open: "Open",
+      openArchived: "Open archived chats",
+    },
     cleanTemp: "Clean up temporary files",
-    cleanTempHint: "Scratchpads, orphaned temporary workspaces and caches.",
+    cleanTempHint: "Unused scratchpads, temporary workspaces and caches. You check the list first.",
     cleanTempInfo: "Only what can be made again is listed; check it here before it goes.",
     cleanOld: "Clean up old chats",
     cleanOldHint: "Chats idle for 30 days or more. You choose which ones go.",
     manageSessions: "Manage chats",
-    manageSessionsHint: "Deleted for good, with their Traces and scratchpads.",
-    review: "Review",
+    manageSessionsHint: "Choose by size, age and Agent. Deleted for good.",
     selectAll: "Select all",
     deselectAll: "Deselect all",
     selectAllOf: (group: string): string => `Select all: ${group}`,
@@ -295,6 +325,10 @@ const en: typeof zh = {
       group: "Chats",
       selectShown: (n: number): string =>
         n === 1 ? "Select the 1 listed" : `Select all ${n} listed`,
+      leftOut: (n: number): string =>
+        n === 1
+          ? "Select all leaves out 1 chat that is pinned or running"
+          : `Select all leaves out ${n} chats that are pinned or running`,
       chooseFirst: "Tick the chats to delete",
       chosen: (n: number, of: number): string => `${n} of ${of} chosen`,
       deleteChosen: (n: number, size: string): string =>
@@ -306,6 +340,8 @@ const en: typeof zh = {
       truncated: (n: number): string => `Only the first ${n} are listed`,
       empty: "No chats match",
       loadFailed: (reason: string): string => `Could not read the chats: ${reason}`,
+      oldServer:
+        "This server is too old to tell which chats were used after you ticked them, so nothing can be deleted here. Update the server first.",
       confirmTitle: (n: number): string => (n === 1 ? "Delete chat?" : `Delete ${n} chats?`),
       confirmBody: (n: number, size: string): string =>
         n === 1
@@ -323,17 +359,19 @@ const en: typeof zh = {
               ? "Deleted 1 chat"
               : `Deleted ${o.deleted} chats`
             : "",
-          o.kept > 0 ? `${o.kept} ${o.kept === 1 ? "was" : "were"} used again and kept` : "",
+          o.kept > 0
+            ? `${o.kept} ${o.kept === 1 ? "has" : "have"} changed since you ticked ${o.kept === 1 ? "it" : "them"} and ${o.kept === 1 ? "was" : "were"} kept`
+            : "",
           o.gone > 0 ? `${o.gone} ${o.gone === 1 ? "was" : "were"} deleted already` : "",
           o.failed > 0
             ? `${o.failed} could not be deleted and ${o.failed === 1 ? "is" : "are"} still there`
             : "",
-          o.unsure > 0 ? `No answer came for ${o.unsure} more, which may be gone` : "",
-          o.left > 0 ? `The other ${o.left} ${o.left === 1 ? "was" : "were"} left alone` : "",
+          o.unsure > 0 ? `${o.unsure} unclear: maybe gone or still going` : "",
+          o.left > 0 ? `${o.left} left alone` : "",
         ]
           .filter((part) => part !== "")
           .join(". "),
-      brokeOff: (said: string, reason: string): string => `${said}. What ended it: ${reason}`,
+      brokeOff: (said: string, reason: string): string => `${said}. Reason: ${reason}`,
     },
   },
 

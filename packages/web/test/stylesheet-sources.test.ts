@@ -15,7 +15,8 @@
  * - when each declared source is scanned on its own, it finds at least one file;
  * - when the declared sources are scanned together, every TypeScript file of the UI package (bar
  *   the test helpers the sheet excludes), of every plugin web half and of every domain web half is
- *   among the scanned files.
+ *   among the scanned files, but for the tests beside them;
+ * - when the app's own root is scanned with them, no test or spec is among the scanned files.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -27,8 +28,9 @@ import { REPO_ROOT, expectEveryRootScanned, scanSources } from "./helpers/roots"
 
 const ENTRY = fileURLToPath(new URL("../src/styles.css", import.meta.url));
 
-/** The UI package's test helpers: the sheet leaves them out on purpose (`@source not`). */
-const EXCLUDED = "packages/ui/src/testing/";
+/** Tests and the UI package's test helpers: the sheet leaves them out on purpose (`@source not`). */
+const isTest = (id: string): boolean =>
+  id.startsWith("packages/ui/src/testing/") || /\/(test|e2e)\/|\.(test|spec)\./.test(id);
 
 interface Source {
   readonly base: string;
@@ -79,9 +81,17 @@ describe("the Web App stylesheet's sources", () => {
     const scan = scanSources([".ts", ".tsx"]);
     expectEveryRootScanned(scan);
     const missed = scan.files
-      .filter((file) => file.root !== "web" && !file.id.startsWith(EXCLUDED))
+      .filter((file) => file.root !== "web" && !isTest(file.id))
       .map((file) => file.id)
       .filter((id) => !scanned.has(id));
     expect(missed, "files the app compiles in that the stylesheet never scans").toEqual([]);
+  });
+
+  it("scans no test, so that a class named only by one stays out of the app", async () => {
+    // The Vite plugin adds the app's own root like this.
+    const root = { base: join(REPO_ROOT, "packages/web"), pattern: "**/*", negated: false };
+    const scanned = [...scannedFiles([root, ...(await declaredSources())])];
+    expect(scanned).toContain("packages/web/src/main.tsx");
+    expect(scanned.filter(isTest)).toEqual([]);
   });
 });

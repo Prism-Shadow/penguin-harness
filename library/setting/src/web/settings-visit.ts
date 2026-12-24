@@ -1,8 +1,8 @@
 /**
  * What a visit to Settings remembers: the address it was opened from, how far the history reaches
- * ahead, and where each history entry was scrolled to. It is kept in the tab (`sessionStorage`), so
- * a reload goes on with the same visit: 「返回应用」 still leads back, forward still works, and a
- * page comes back where it was.
+ * ahead, where each history entry was scrolled to, and which folds were left open. It is kept in the
+ * tab (`sessionStorage`), so a reload goes on with the same visit: 「返回应用」 still leads back,
+ * forward still works, and a page comes back where it was, as tall as it was.
  *
  * The history's own entries (React Router's index and key in `history.state`) survive a reload by
  * themselves; what is ahead of the current one does not show there, so the furthest index is kept
@@ -36,6 +36,9 @@ export interface SettingsVisit {
   keepScroll(address: string, entry: string, top: number): void;
   /** Where the page was scrolled to when this entry was last on screen; undefined for a new one. */
   scrollTop(address: string, entry: string): number | undefined;
+  /** Whether the fold was left open. */
+  foldOpen(id: string): boolean;
+  keepFold(id: string, open: boolean): void;
   /** Writes the visit to the tab's storage; an arrival writes by itself. */
   save(): void;
   subscribe(listener: () => void): () => void;
@@ -46,6 +49,7 @@ interface Kept {
   entry: string;
   end: number;
   scroll: [string, number][];
+  folds: string[];
 }
 
 /** The kept copy, part by part: what this build cannot read is left out. */
@@ -53,7 +57,7 @@ function parse(raw: string | null): Partial<Kept> {
   if (raw === null) return {};
   const value: unknown = JSON.parse(raw);
   if (typeof value !== "object" || value === null) return {};
-  const { returnPath, entry, end, scroll } = value as Record<string, unknown>;
+  const { returnPath, entry, end, scroll, folds } = value as Record<string, unknown>;
   return {
     ...(typeof returnPath === "string" && /^\/(?!\/)/.test(returnPath) ? { returnPath } : {}),
     ...(typeof entry === "string" && Number.isInteger(end) ? { entry, end: end as number } : {}),
@@ -65,6 +69,7 @@ function parse(raw: string | null): Partial<Kept> {
           ),
         }
       : {}),
+    ...(Array.isArray(folds) ? { folds: folds.filter((id) => typeof id === "string") } : {}),
   };
 }
 
@@ -85,6 +90,7 @@ export function createSettingsVisit(
   }
   let returnPath = kept.returnPath ?? "/";
   const scroll = new Map(kept.scroll ?? []);
+  const folds = new Set(kept.folds ?? []);
   let entry = "";
   let at = 0;
   let end = 0;
@@ -93,7 +99,7 @@ export function createSettingsVisit(
 
   const save = () => {
     try {
-      const value: Kept = { returnPath, entry, end, scroll: [...scroll] };
+      const value: Kept = { returnPath, entry, end, scroll: [...scroll], folds: [...folds] };
       storage().setItem(KEY, JSON.stringify(value));
     } catch {
       // Storage refused or full: the visit goes on in memory.
@@ -126,6 +132,11 @@ export function createSettingsVisit(
       }
     },
     scrollTop: (address, key) => scroll.get(place(address, key)),
+    foldOpen: (id) => folds.has(id),
+    keepFold(id, open) {
+      if (open) folds.add(id);
+      else folds.delete(id);
+    },
     save,
     subscribe(listener) {
       listeners.add(listener);

@@ -169,6 +169,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
+import { enforceable } from "@prismshadow/penguin-library-sandbox/dimensions";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "@prismshadow/penguin-library-sandbox/settings-store";
 import {
@@ -605,11 +606,16 @@ function backgroundTaskCounts(session: RuntimeSession): SessionBackgroundTasks {
   return { processes, subagents };
 }
 
-/** A loaded Session doing something: a Task, a compaction, queued input, or background work. */
+/**
+ * A loaded Session doing something: a Task, a compaction, queued input, or background work. A
+ * subagent counts whether or not it has a handle: one a person woke from the panel may have none.
+ */
 function entryInUse(entry: RuntimeEntry): boolean {
   if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return true;
-  const background = backgroundTaskCounts(entry.session);
-  return background.processes > 0 || background.subagents > 0;
+  return (
+    backgroundTaskCounts(entry.session).processes > 0 ||
+    entry.session.listBackgroundSubagents?.().some((child) => child.running) === true
+  );
 }
 
 function matchesModel(a: ModelRefDto, b: ModelRefDto): boolean {
@@ -831,6 +837,20 @@ export class SessionManager {
   /** The Session whose policy governs `sessionId`: its root for a subagent, else itself. */
   rootSessionOf(sessionId: string): string {
     return this.childRoots.get(sessionId) ?? sessionId;
+  }
+
+  /**
+   * The conversation a Session belongs to: itself, or for a subagent the one it was spawned in,
+   * also when it runs on its own and this process never saw the parent.
+   */
+  private chatOf(sessionId: string): string {
+    let chat = this.rootSessionOf(sessionId);
+    for (let hops = 0; hops < 8; hops++) {
+      const parent = this.deps.sessions.findById(chat)?.parentSessionId;
+      if (!parent || parent === chat) break;
+      chat = parent;
+    }
+    return chat;
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
@@ -1324,11 +1344,13 @@ export class SessionManager {
     messages: AmspRecord[],
     sender?: string,
   ): Promise<SubagentMessageOutcome> {
+    const parent = this.deps.sessions.findById(sessionId);
+    // The conversation is used from here on, before the child runs and after.
+    if (parent) this.touchUsed(parent);
     // Loaded under the lock every other load takes: two concurrent loads would leave two
     // runtimes, and the one dropped from the table would escape the Session's deletion.
     const entry = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
     entry.lastActivityMs = Date.now();
-    const parent = this.deps.sessions.findById(sessionId);
     let resume: { agentId: string; subagentId?: string } | undefined;
     const managed = this.childOwner(entry, childSessionId);
     if (managed && this.entryStatusOf(childSessionId) === "idle")
@@ -1462,12 +1484,13 @@ export class SessionManager {
    * Whether anything may be touching a Session's files right now: a Task or a compaction under
    * way, input queued behind one, a background process or subagent still running, or the Session
    * being deleted. A subagent child runs inside its root's runtime, so it is in use while its
-   * root is. A Session that is not loaded is not in use, and nothing loads it without a Task
-   * starting through the lock — so a caller that asks this and acts in the same synchronous
-   * step (a removal's check-then-rename, SessionActivity) cannot be overtaken by a Task.
+   * root is. A Task starts through the Session's lock, and one waiting there or loading the
+   * Session counts already: the message is taken, whatever has yet to run. A Session with neither
+   * is not in use — so a caller that asks this and acts in the same synchronous step (a removal's
+   * check-then-rename, SessionActivity) cannot be overtaken by a Task.
    */
   sessionInUse(sessionId: string): boolean {
-    if (this.deletingSessions.has(sessionId)) return true;
+    if (this.deletingSessions.has(sessionId) || this.locks.has(sessionId)) return true;
     for (const released of this.releasing) {
       if (released.sessionId === sessionId) return true;
     }
@@ -1557,6 +1580,9 @@ export class SessionManager {
     session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, msg));
     session.onSubagentState?.(() => {
       const entry = this.entries.get(sessionId);
+      // A round that starts or ends while the Session's own run does not go on: that run would
+      // stamp the row when it ends.
+      if (entry?.status === "idle") this.touchUsed(entry);
       // A child round settling signals its state before its report is queued, in the same
       // synchronous step: the idle state republished here keeps the quiescence it last
       // carried, and the re-read waits for the step to finish.
@@ -4094,7 +4120,10 @@ export class SessionManager {
     // (a closed handle after shutdown) would otherwise reject drive() with no finally to
     // reach — leaving the entry pinned "running" and every later Task 409ing for the
     // process's lifetime.
-    this.touchRow(ctx, (repo, at) => repo.markDriven(ctx.sessionId, at));
+    this.touchRow(ctx, (repo, at) => {
+      repo.markDriven(ctx.sessionId, at);
+      this.touchChat(ctx.sessionId, at);
+    });
     // LLM request failures and tool execution failures aren't expressed via throw (core
     // converges them into the message stream), so the try/catch below can't catch them:
     // the watcher inspects messages one by one and fishes them out for persistence
@@ -4330,7 +4359,7 @@ export class SessionManager {
       // skippable by a DB failure, or SSE clients would sit on "running" forever with
       // their queue stranded. A no-op UPDATE when the row is already gone: deletion
       // normally awaits the drive first, so that only happens once its 5s wait times out.
-      this.touchRow(ctx, (repo, at) => repo.touchLastActive(ctx.sessionId, at));
+      this.touchUsed(ctx);
       this.publishState(entry, "idle");
       // Queued follow-ups: whenever a run finishes (Task or compaction, abort included),
       // the next queued input auto-starts as an ordinary task. Fire-and-forget — it
@@ -4467,6 +4496,22 @@ export class SessionManager {
       this.retryRefusedRows();
     }, REFUSED_ROWS_RETRY_MS);
     this.refusedRowsTimer.unref?.();
+  }
+
+  /**
+   * Stamps a Session as used now, and with a subagent the conversation it belongs to: what a
+   * person does in either is activity of that conversation.
+   */
+  private touchUsed({ projectId, agentId, sessionId, provider, modelId }: UsageContext): void {
+    this.touchRow({ projectId, agentId, sessionId, provider, modelId }, (repo, at) => {
+      repo.touchLastActive(sessionId, at);
+      this.touchChat(sessionId, at);
+    });
+  }
+
+  private touchChat(sessionId: string, at: string): void {
+    const chat = this.chatOf(sessionId);
+    if (chat !== sessionId) this.deps.sessions.touchLastActive(chat, at);
   }
 
   /**
@@ -5753,6 +5798,7 @@ export class SessionsModule {
           pluginConfig.get(SANDBOX_GROUP),
           resolveTable,
         ).approvalMode,
+      sandboxEnforceable: (policy) => enforceable(policy, sandbox.backends()),
     });
     this.traces.importedApproval = (projectId) => sessionService.tracedApproval(projectId);
     this.manager = manager;

@@ -225,7 +225,7 @@
   --ease-spring-spatial-fast: var(--ease-spring-spatial-default);
   --duration-spring-spatial-fast: 223ms;
   /* spatial default: stiffness 700, damping ratio 0.9; settles in 315ms, overshoots 0.1% */
-  --ease-spring-spatial-default: linear(0, 0.003 1%, 0.019 2.5%, 0.045 4%, 0.093 6%, 0.165 8.5%, 0.424 16.5%, 0.529 20%, 0.609 23%, 0.68 26%, 0.741 29%, 0.793 32%, 0.843 35.5%, 0.883 39%, 0.918 43%, 0.95 48%, 0.971 53%, 0.99 61%, 1 72%, 1.002 79%, 1);
+  --ease-spring-spatial-default: linear(0, 0.003 1%, 0.019 2.5%, 0.045 4%, 0.093 6%, 0.165 8.5%, 0.424 16.5%, 0.529 20%, 0.609 23%, 0.68 26%, 0.741 29%, 0.793 32%, 0.843 35.5%, 0.883 39%, 0.918 43%, 0.95 48%, 0.971 53%, 0.99 61%, 1 72%, 1.001 80%, 1);
   --duration-spring-spatial-default: 315ms;
   /* spatial slow: stiffness 300, damping ratio 0.9; settles in 483ms, overshoots 0.1% */
   --ease-spring-spatial-slow: var(--ease-spring-spatial-default);
@@ -240,7 +240,7 @@
   --ease-spring-effects-slow: var(--ease-spring-effects-default);
   --duration-spring-effects-slow: 328ms;
   /* expressive fast: stiffness 800, damping ratio 0.6; settles in 375ms, overshoots 9.4% */
-  --ease-spring-expressive-fast: linear(0, 0.001 0.5%, 0.012 1.5%, 0.031 2.5%, 0.075 4%, 0.133 5.5%, 0.201 7%, 0.301 9%, 0.46 12%, 0.613 15%, 0.706 17%, 0.79 19%, 0.864 21%, 0.926 23%, 0.977 25%, 1.018 27%, 1.049 29%, 1.075 31.5%, 1.09 34%, 1.095 37%, 1.09 40%, 1.08 43%, 1.028 54%, 1.01 59%, 0.996 65%, 0.991 73%, 1);
+  --ease-spring-expressive-fast: linear(0, 0.001 0.5%, 0.012 1.5%, 0.031 2.5%, 0.075 4%, 0.133 5.5%, 0.201 7%, 0.301 9%, 0.46 12%, 0.613 15%, 0.706 17%, 0.79 19%, 0.864 21%, 0.896 22%, 0.953 24%, 0.999 26%, 1.035 28%, 1.06 30%, 1.079 32%, 1.093 35%, 1.094 38.5%, 1.084 42%, 1.028 54%, 1.01 59%, 0.996 65%, 0.991 73%, 1);
   --duration-spring-expressive-fast: 375ms;
   /* expressive default: stiffness 380, damping ratio 0.8; settles in 435ms, overshoots 1.5% */
   --ease-spring-expressive-default: linear(0, 0.003 1%, 0.013 2%, 0.037 3.5%, 0.071 5%, 0.128 7%, 0.193 9%, 0.406 15%, 0.51 18%, 0.604 21%, 0.688 24%, 0.76 27%, 0.802 29%, 0.855 32%, 0.899 35%, 0.932 38%, 0.959 41%, 0.984 45%, 1 49%, 1.012 54.5%, 1.015 62%, 1);
@@ -548,6 +548,10 @@
      CardStrokeColorDefault, black 6%; white 7% in dark). */
   --edge: oklch(0 0 0 / 0.1);
   --edge-soft: oklch(0 0 0 / 0.06);
+  /* A destination card: a step lighter than a card, in every theme and mode. */
+  --tile: oklch(from var(--card) calc(l + 0.08) calc(c * min(1, 2 - 2 * l)) h);
+  /* The light behind an icon on it; an icon whose colour is known sets its own (app-icon.tsx). */
+  --icon-light: rgb(128 128 128 / 0.5);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
@@ -597,9 +601,9 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  /* The current row's light: white in some strength, so it is lighter than any ground (a pack's,
-     the window's material, a picture). Hover and pressed are parts of it (style-penguin.css). */
-  --sidebar-accent: oklch(1 0 0 / 0.9);
+  /* The current row's fill: a part of the ink, so it is told from any ground (a pack's, the window's
+     material, a picture). Hover and pressed are parts of it (style-penguin.css). */
+  --sidebar-accent: oklch(0 0 0 / 0.088);
   --sidebar-accent-foreground: var(--accent-foreground);
   /* Secondary text on the sidebar's ground, 4.5:1 there. */
   --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
@@ -677,6 +681,7 @@
   --ring: oklch(0.7 0.13 248);
   --edge: oklch(1 0 0 / 0.1);
   --edge-soft: oklch(1 0 0 / 0.07);
+  --tile: oklch(from var(--card) calc(l + 0.12) calc(c * min(1, 2 - 2 * l)) h);
 
   --brand: oklch(0.83 0.15 84);
   --brand-foreground: oklch(0.205 0 0);
@@ -705,7 +710,7 @@
   --kind-7: oklch(0.695 0.17 147);
 
   --sidebar: var(--chrome);
-  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-accent: oklch(1 0 0 / 0.1);
   --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-accent-foreground: var(--accent-foreground);
 

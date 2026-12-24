@@ -131,7 +131,7 @@ test("a green run that left out What the owner sees does not leave it out on the
   const marked = JOBS.map((name) =>
     job(name, "success", name === "Types and app" ? said(SEES[0]) : []),
   );
-  for (const jobs of [skipped, without(...SEES), one, marked])
+  for (const jobs of [skipped, without(...SEES), one, without("Gallery and pictures"), marked])
     assert.deepEqual(await asked([[mine, done(10, "success", { branch: "kit/topic", jobs })]]), {
       ...ALL_RUNS,
       waits: 0,
@@ -154,7 +154,9 @@ test("a job that ran nothing, or a run that was itself left out, counts for noth
     ...ALL_RUNS,
     waits: 0,
   });
-  const second = done(11, "success", { jobs: [job("Checked already?"), job("Pictures")] });
+  const second = done(11, "success", {
+    jobs: [job("Checked already?"), job("Gallery and pictures")],
+  });
   assert.deepEqual(await asked([[mine, second]]), { ...ALL_RUNS, waits: 0 });
   // The one that did the work is behind it.
   assert.equal((await asked([[mine, second, done(10, "success")]])).green, true);
@@ -188,8 +190,8 @@ test("the workflow has the jobs and the steps that are asked for", () => {
   const suites = [...text.matchAll(/^ +- suite: (.+)$/gm)].map(([, name]) => name);
   assert.match(text, /name: What the owner sees \$\{\{ matrix\.machine \}\}\n/);
   assert.match(text, /\n {8}machine: \[1, 2\]\n/);
-  assert.match(text, /\n {4}name: Pictures\n/);
-  assert.deepEqual([...suites, ...SEES, "Pictures"].sort(), [...JOBS].sort());
+  assert.match(text, /\n {4}name: Gallery and pictures\n/);
+  assert.deepEqual([...suites, ...SEES, "Gallery and pictures"].sort(), [...JOBS].sort());
   assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 5);
   // No other job but the one that asks.
   assert.equal(text.match(/^ {4}runs-on:/gm).length, 4);

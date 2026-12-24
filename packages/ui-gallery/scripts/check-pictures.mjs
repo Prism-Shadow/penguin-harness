@@ -13,8 +13,8 @@
  * passes, so that a fault on the line stays red until it is repaired or its page named. With an older one more commits count, and a
  * page that one of them names is no longer red for this branch: the log says who named it.
  *
- * The pictures that changed stand side by side, before and after, on one page that GitHub opens in
- * the browser. With no set at all there is nothing to compare with: the job passes with a warning.
+ * The pictures are compared as they were drawn, with nothing lost. Those that changed stand side by
+ * side, before and after and as smaller WebP, on one page that GitHub opens in the browser. With no set at all there is nothing to compare with: the job passes with a warning.
  */
 import { execFileSync } from "node:child_process";
 import {
@@ -29,7 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { SURFACE_IDS } from "../src/app/surfaces.ts";
-import { comparePictures, limitsFor, overLimits } from "./compare-pictures.mjs";
+import { comparePictures, limitsFor, overLimits, toWebp } from "./compare-pictures.mjs";
 import { namedPages, report } from "./picture-names.mjs";
 import { LOOKS, VIEWS } from "./still-picture.mjs";
 
@@ -93,24 +93,27 @@ const browser = await chromium.launch();
 const pictures = [];
 
 async function compare(page, { view, look, id }) {
-  const file = path.join(view, look, `${id}.webp`);
-  const [before, after] = [path.join(theirs, file), path.join(own, file)];
+  const file = path.join(view, look, `${id}.png`);
   // Not drawn: the step that draws them has failed and says so.
-  if (!existsSync(after)) return;
+  if (!existsSync(path.join(own, file))) return;
   const picture = { id, view, look, state: "new" };
   pictures.push(picture);
-  if (!existsSync(before)) return;
-  const drift = await comparePictures(
-    page,
-    readFileSync(before),
-    readFileSync(after),
-    VIEWS[view].scale,
-  );
-  const limits = limitsFor(view, id);
+  let after = readFileSync(path.join(own, file));
+  let before;
+  // The sets kept before the line had this are WebP: this picture is worn alike to compare with one.
+  // Leave it in for 14 days after that, until the last of them has expired. Without it every page
+  // would be new, and the job green with nothing compared.
+  const worn = path.join(theirs, view, look, `${id}.webp`);
+  if (existsSync(path.join(theirs, file))) before = readFileSync(path.join(theirs, file));
+  else if (existsSync(worn)) [before, after] = [readFileSync(worn), await toWebp(page, after)];
+  else return;
+  const drift = await comparePictures(page, before, after, VIEWS[view].scale);
+  // One small change makes faint ripples all over a WebP.
+  const limits = { ...limitsFor(view, id), ...(existsSync(worn) && { faint: Infinity }) };
   const over = drift && overLimits(drift, limits);
   picture.state = !drift || over.length > 0 ? "changed" : drift.box ? "slight" : "same";
   if (drift && !drift.box) return;
-  picture.files = [before, after];
+  picture.shown = [await toWebp(page, before), await toWebp(page, after)];
   if (!drift) {
     picture.place = "another size";
     return;
@@ -138,12 +141,12 @@ try {
 
 const order = ({ id }) => SURFACE_IDS.indexOf(id);
 pictures.sort((a, b) => order(a) - order(b));
-const changed = pictures.filter(({ files }) => files);
+const changed = pictures.filter(({ shown }) => shown);
 if (changed.length > 0) {
-  const image = (file) =>
-    `<img width="49%" src="data:image/webp;base64,${readFileSync(file).toString("base64")}">`;
-  const pair = ({ id, view, look, place, files }) =>
-    `<h2>${id}, ${view} ${look}</h2>\n<p>${place}</p>\n${files.map(image).join("\n")}`;
+  const image = (webp) =>
+    `<img width="49%" src="data:image/webp;base64,${webp.toString("base64")}">`;
+  const pair = ({ id, view, look, place, shown }) =>
+    `<h2>${id}, ${view} ${look}</h2>\n<p>${place}</p>\n${shown.map(image).join("\n")}`;
   writeFileSync(
     shown,
     `<!doctype html>\n<meta charset="utf-8">\n<title>Before and after</title>\n` +
@@ -153,7 +156,7 @@ if (changed.length > 0) {
 
 const drawn = readdirSync(theirs, { recursive: true })
   .map((file) => path.parse(file))
-  .filter(({ ext }) => ext === ".webp");
+  .filter(({ ext }) => ext === ".png" || ext === ".webp");
 const log = git("log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..${commit}`);
 const { red, lines } = report({
   pictures,

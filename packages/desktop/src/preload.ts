@@ -109,7 +109,7 @@ const downloads = {
 };
 
 contextBridge.exposeInMainWorld("penguinMenu", menuBridge(ipcRenderer));
-contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer));
+contextBridge.exposeInMainWorld("penguinNotices", noticeBridge(ipcRenderer, process.platform));
 contextBridge.exposeInMainWorld("penguinWindow", {
   platform: process.platform,
   bandHeight: TITLE_BAR_HEIGHT,

@@ -177,7 +177,7 @@ export default function SettingsDialog() {
                       "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                       p.id === page
                         ? "bg-sidebar-accent text-foreground font-medium"
-                        : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground"
                     )}
                   >
                     <NavIcon icon={p.icon} color={p.color} />

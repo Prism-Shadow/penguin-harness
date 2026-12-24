@@ -48,6 +48,7 @@ export function gatedSections(contributions: readonly Contributed[]): Contribute
       Full: gatedComponent(c.from, section.Full),
       ...(section.Scope !== undefined ? { Scope: scopeOf(c.from, section.Scope) } : {}),
       ...(overlays !== undefined ? { Overlays: overlays } : {}),
+      ...(section.foldsInPlace === true ? { foldsInPlace: true } : {}),
     };
     return { ...c, code: gated };
   });

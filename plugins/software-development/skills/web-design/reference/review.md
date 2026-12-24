@@ -45,37 +45,9 @@ For example, enable touch without resizing the pane. A taller toolbar and larger
 
 A different problem may appear when the *window* shrinks. Compare desktop (1440 × 900 and 1024 wide), tablet (768) and phone (390 × 844). Exercise reflow at 320 CSS pixels and text enlarged to 200%. Focus the last invalid field with the phone keyboard open. Compare the weakest text and focus colours against their real backgrounds in the supported themes. Can the user still distinguish selection, focus and error without hue?
 
-## Measure the pane
+## Measure the page
 
-In DevTools, select the panel document or iframe. Paste this read-only helper in the console, then call it with elements and selectors from the actual page. Use a stable, fully loaded state. The rows selector should match repeated records inside the scrolling region. Insets are the measured parts of that region obscured by sticky content. Leave them at zero for a separate header and footer.
-
-```js
-function inspectPane(pane, scroller, rows, action, coveredTop = 0, coveredBottom = 0) {
-  const rect = el => el.getBoundingClientRect()
-  const box = rect(scroller)
-  const start = box.top + scroller.clientTop
-  const top = Math.max(0, rect(pane).top, start + coveredTop)
-  const bottom = Math.min(innerHeight, rect(pane).bottom,
-    start + scroller.clientHeight - coveredBottom)
-  const items = [...scroller.querySelectorAll(rows)].map(rect).filter(r => r.height > 0)
-  const a = rect(action)
-  const hit = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)
-  const style = getComputedStyle(action)
-  return {
-    paneClient: [pane.clientWidth, pane.clientHeight],
-    usableHeight: Math.max(0, bottom - top),
-    completeRowsY: items.filter(r => r.top >= top && r.bottom <= bottom).length,
-    firstRowHeight: items[0]?.height,
-    extraWidth: [document.documentElement, pane, scroller].map(el => el.scrollWidth - el.clientWidth),
-    actionBox: [a.width, a.height],
-    actionCentreExposed: !!hit && action.contains(hit),
-    actionType: [style.fontSize, style.lineHeight, style.fontWeight],
-    actionSpace: [style.padding, style.borderRadius]
-  }
-}
-```
-
-For example, adapt `inspectPane(document.querySelector('aside'), document.querySelector('.runs'), '[data-run]', document.querySelector('aside button.retry'))`. Compare the result with the [worked example](layout.md) and a sibling. A nonzero width delta deserves inspection, including clipped content under `overflow: hidden`. Local horizontal scrolling can be correct for a wide table. A centre hit cannot prove label visibility, focusability or delivery of an action. Verify all edges, sticky overlaps and the resulting state by hand. For a virtual keyboard, also inspect the visual viewport.
+If the penguin-plugin Skill is among your Skills, one command does this for any page: `node <that skill's directory>/scripts/look.mjs --url <address> --do <fill.js>`; for a Workbench its own guide says how. It draws the page at three sizes, light and dark, under the pointer and with Tab, and names what is cut, outside, hard to read, out of line or without a focus ring, with the element and the repair. Write no measuring script of your own for these. Without that Skill, look at the same states yourself with one of the [browser options](#browser-options). What it can't judge is yours: which action a person sees first, whether the result is right, and what a virtual keyboard covers.
 
 ## Interrupt a refresh
 
@@ -128,6 +100,6 @@ penguin browser cdp Emulation.clearDeviceMetricsOverride
 penguin browser cdp Emulation.setEmulatedMedia --params '{"features":[]}'
 ```
 
-Alternatively use the project's Playwright or an installed Chromium. For example, `npx playwright screenshot --viewport-size=390,844 --color-scheme=dark <url> shots/phone-dark.png`. Add `--full-page` for a separate view of the whole page.
+Alternatively use the project's Playwright or an installed Chromium. With the penguin-plugin Skill, its `look.mjs` saves four with `--pictures <folder>`.
 
 Open each capture with `read_file`. If the Project's vision model describes it, ask where the eye lands, whether labels clip and what looks unfinished. Check the console and the tail of the dev server log and fix errors. If rendering is unavailable, review the code, name the specific unverified interaction and say what remains to be seen.

@@ -7,7 +7,8 @@ import { cn } from "../lib/utils"
 import { useTooltipArea } from "./tooltip"
 
 // A grid of places to go (apps, tools, sections), as a phone's app library draws them: large
-// soft cards, the name at the top-left and the icon (an AppIcon) at the bottom-left, nothing else.
+// bright cards, the name at the top-left and the icon (an AppIcon) at the bottom-left, nothing else.
+// Under the pointer the icon answers, not the card: its own colour lights up behind it.
 // Two columns on a phone, more as the width allows.
 //
 // A name takes two lines and is then cut with an ellipsis, whatever the language and however long
