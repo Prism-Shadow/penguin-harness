@@ -450,7 +450,6 @@ function ModelField({
             size="xs"
             disabled={disabled}
             onClick={() => onChange(null)}
-            className="h-auto px-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {S.company.modelClear}
           </Button>
