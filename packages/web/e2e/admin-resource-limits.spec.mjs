@@ -66,10 +66,14 @@ for (const pressed of ["Reset", "Save"]) {
       const before = await Promise.all(fields.map((field) => field.inputValue()));
       for (const field of fields) await field.fill("0");
       const button = card.getByRole("button", { name: pressed, exact: true });
-      // The row of the buttons has unfolded.
-      await button.click({ trial: true });
-      const { y } = await button.boundingBox();
       await button.hover();
+      // This card's row of buttons has unfolded and the last card's has folded: the button is at rest.
+      let y;
+      await expect(async () => {
+        ({ y } = await button.boundingBox());
+        await page.waitForTimeout(200);
+        expect((await button.boundingBox()).y).toBe(y);
+      }).toPass();
       await page.mouse.down();
       // The field has lost the keyboard, and whatever that changes is drawn.
       await expect(fields[1]).not.toBeFocused();
