@@ -128,7 +128,9 @@ const watch = (page) =>
         '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]',
       );
       // Folded away its contents are skipped, and it reads as if it had none.
-      const away = list && getComputedStyle(list).contentVisibility === "hidden";
+      // Folded, the box stays for the icons in it, and the conversations are away.
+      const rows = list?.querySelector("[data-list]");
+      const away = rows && getComputedStyle(rows).contentVisibility === "hidden";
       frame.list = away ? null : (list?.scrollTop ?? null);
       frames.push(frame);
     };
