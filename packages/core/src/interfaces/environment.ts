@@ -366,6 +366,21 @@ export interface EnvironmentConfig {
    * standalone use).
    */
   confineSpawn?: () => SpawnConfiner | null;
+  /**
+   * Optional Post-Deployment Evolution Freeze pre-IO guard (PRFC-0033). When set, every
+   * mutating file-tool call is checked against the frozen Agent's `agent_state/`, seal, and
+   * audit log paths before I/O, and unconfined file-system execution is refused when
+   * `requireSandbox` is true.
+   */
+  evolutionFreezeGuard?: EvolutionFreezeGuardConfig;
+}
+
+/** Coordinates and confinement requirement for an active Evolution Freeze file-tool guard. */
+export interface EvolutionFreezeGuardConfig {
+  root: string;
+  projectId: string;
+  agentId: string;
+  requireSandbox?: boolean;
 }
 
 /**

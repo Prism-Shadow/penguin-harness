@@ -307,3 +307,19 @@ export function scheduleDir(root: string, projectId: string, agentId: string): s
 export function snapshotsDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentDir(root, projectId, agentId), "snapshots");
 }
+
+/** Filename of the canonical Evolution Freeze Seal beside `agent_state/` (PRFC-0033). */
+export const EVOLUTION_FREEZE_SEAL_FILENAME = "evolution_freeze.json";
+
+/** Filename of the append-only Evolution Freeze audit log beside `agent_state/` (PRFC-0033). */
+export const EVOLUTION_FREEZE_AUDIT_FILENAME = "evolution_freeze_audit.jsonl";
+
+/** `<agentDir>/evolution_freeze.json`, the Agent's Post-Deployment Evolution Freeze seal. */
+export function evolutionFreezeSealPath(root: string, projectId: string, agentId: string): string {
+  return path.join(agentDir(root, projectId, agentId), EVOLUTION_FREEZE_SEAL_FILENAME);
+}
+
+/** `<agentDir>/evolution_freeze_audit.jsonl`, append-only Evolution Freeze audit log. */
+export function evolutionFreezeAuditPath(root: string, projectId: string, agentId: string): string {
+  return path.join(agentDir(root, projectId, agentId), EVOLUTION_FREEZE_AUDIT_FILENAME);
+}
