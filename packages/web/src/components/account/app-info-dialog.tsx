@@ -49,8 +49,7 @@ import {
   StatusLabel,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
-import { PenguinLogo } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
+import { PenguinLogo } from "../../lib/brand-logo-image";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
 import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
@@ -150,7 +149,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
         <InsetGroupContent data-settings-anchor="version">
           <Item size="sm">
             <ItemMedia>
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
+              <PenguinLogo className="size-8 rounded-lg" />
             </ItemMedia>
             <ItemContent>
               <ItemTitle className="text-base @max-xs:text-sm">{S.appName}</ItemTitle>

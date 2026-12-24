@@ -110,7 +110,7 @@ describe("arrange", () => {
   it("places available standard system apps first unless the viewer saved another position", () => {
     const standard = ["usage", "machines", "plugins", "models"].map((id) => ({
       ...shortcut(id, "system_agent"),
-      system: { glyph: id },
+      system: {},
     }));
     const extra = shortcut("first");
     const evaluation = { ...shortcut("benchmark", "default_agent"), plugin: "rsi-workbench" };
