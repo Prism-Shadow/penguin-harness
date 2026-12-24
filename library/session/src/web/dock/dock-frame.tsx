@@ -399,10 +399,15 @@ export function DockFrame({
         } as CSSProperties)
       : undefined;
 
+  // On its way out the content keeps the size it was open at: a sidebar that opens in its place has
+  // taken the row's room by then, and the content would be laid out anew under the reader's eyes.
+  const openSize = useRef(contentSize);
+  if (open) openSize.current = contentSize;
+
   // The kit `Dock`'s CSS owns the box's width or height, open and closed, so `@starting-style` can
   // animate the initial mount from 0 without an inline size in its way or a forced layout read.
   const rootStyle = {
-    "--dock-size": `${contentSize}px`,
+    "--dock-size": `${openSize.current}px`,
     "--dock-box": size,
   } as CSSProperties;
 
