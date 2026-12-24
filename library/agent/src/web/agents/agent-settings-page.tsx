@@ -525,7 +525,7 @@ export function AgentSettingsPage() {
                 <AgentRuntime data={data} onSave={save} projectId={projectId} />
               )}
               {tab === "tools" && (
-                <div className="flex flex-col gap-10">
+                <div className="flex flex-col gap-6">
                   <AgentTools data={data} onSave={save} />
                   {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
                     builtin table's Save button, so it lives beside AgentTools, not inside it. */}

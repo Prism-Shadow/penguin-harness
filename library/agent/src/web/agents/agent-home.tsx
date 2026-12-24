@@ -65,6 +65,16 @@ const day = (ago: number): string => {
   return at.toLocaleDateString("sv-SE");
 };
 
+/** A row's value, and what it says in a card too narrow to show the whole on one line. */
+function ByRoom({ whole, short }: { whole: string; short: string }) {
+  return (
+    <>
+      <span className="@max-md:hidden">{whole}</span>
+      <span className="@md:hidden">{short}</span>
+    </>
+  );
+}
+
 export function AgentHome({
   data,
   summary,
@@ -125,6 +135,7 @@ export function AgentHome({
   }, [projectId, agentId, machineId]);
 
   const thinking = config.model?.thinkingLevel;
+  const instructions = data.agentsMd.trim();
   const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
     <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
   );
@@ -171,7 +182,12 @@ export function AgentHome({
         </SettingsCard>
       )}
       <SettingsCard>
-        {row("prompt", FileTextIcon, S.agent.tabPrompt)}
+        {row(
+          "prompt",
+          FileTextIcon,
+          S.agent.tabPrompt,
+          T.instructionsHint(instructions === "" ? 0 : instructions.split("\n").length),
+        )}
         {row(
           "tools",
           WrenchIcon,
@@ -182,20 +198,27 @@ export function AgentHome({
           "plugins",
           BlocksIcon,
           S.agent.tabPlugins,
-          summary &&
-            T.pluginsHint(
-              summary.pluginCount,
-              summary.skillCount,
-              summary.hookCount,
-              summary.workbenchCount,
-              summary.pluginUpdates.length,
-            ),
+          summary && (
+            <ByRoom
+              whole={T.pluginsHint(
+                summary.pluginCount,
+                summary.skillCount,
+                summary.hookCount,
+                summary.workbenchCount,
+                summary.pluginUpdates.length,
+              )}
+              short={T.pluginsShort(summary.pluginCount ?? 0, summary.pluginUpdates.length)}
+            />
+          ),
         )}
         {row(
           "runtime",
           GaugeIcon,
           S.agent.tabRuntime,
-          T.limitsHint(thinking && S.chat.thinkingLevelNames[thinking], config.maxTurns),
+          <ByRoom
+            whole={T.limitsHint(thinking && S.chat.thinkingLevelNames[thinking], config.maxTurns)}
+            short={T.turnsShort(config.maxTurns)}
+          />,
         )}
       </SettingsCard>
       <SettingsCard>

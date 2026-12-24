@@ -10,7 +10,6 @@ import type {
   AgentConfigUpdateRequest,
 } from "@prismshadow/penguin-library-agent/types";
 import { Input } from "@prismshadow/penguin-kit";
-import { useFormDraft } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -22,10 +21,10 @@ import {
 import {
   SettingsBlock,
   SettingsCard,
-  SettingsFormFooter,
   SettingsRow,
   SettingsSelectRow,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { CardFormFooter, useCardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
 import {
   HANDOFF_NOTE_PLACEHOLDERS,
@@ -71,12 +70,18 @@ function useRuntimeForm(
   onSave: SaveConfig,
   fields: readonly (keyof RuntimeDraft)[],
 ) {
-  const form = useFormDraft(runtimeDraftOf(data.config), {
-    normalize: (draft) => normalizeRuntime(withFields(NOTHING, draft, fields)),
-  });
-  const own = withFields(form.baseline, form.draft, fields);
-  const errors = runtimeErrors(own, form.baseline);
-  const [busy, setBusy] = useState(false);
+  const at = useCardForm(
+    runtimeDraftOf(data.config),
+    async (draft, baseline) => {
+      const res = await onSave({
+        config: runtimeUpdateOf(withFields(baseline, draft, fields), baseline),
+      });
+      return res && runtimeDraftOf(res.config);
+    },
+    (draft) => normalizeRuntime(withFields(NOTHING, draft, fields)),
+  );
+  const { form, busy } = at;
+  const errors = runtimeErrors(withFields(form.baseline, form.draft, fields), form.baseline);
   // Checked on Save; after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -86,33 +91,22 @@ function useRuntimeForm(
     if (error === "cannotClear") return S.agent.numberCannotClear;
     return field === "maxRounds" ? S.agent.maxRoundsInvalid : S.agent.numberInvalid;
   };
-  const submit = async () => {
+  const submit = () => {
     setSubmitted(true);
-    if (errors !== null) {
+    if (errors === null) void at.submit();
+    else
       requestAnimationFrame(() =>
         card.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
       );
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await onSave({ config: runtimeUpdateOf(own, form.baseline) });
-      if (res !== null) form.adopt(runtimeDraftOf(res.config));
-    } finally {
-      setBusy(false);
-    }
   };
   const footer = (
-    <SettingsFormFooter
-      dirty={form.dirty}
-      busy={busy}
+    <CardFormFooter
+      at={at}
+      onSave={submit}
       onReset={() => {
         form.reset();
         setSubmitted(false);
       }}
-      onSave={() => void submit()}
-      saveLabel={S.common.save}
-      resetLabel={S.common.reset}
     />
   );
   return { form, busy, card, errorOf, footer };

@@ -90,6 +90,16 @@ async function pressOutside(): Promise<void> {
 
 const inDialog = (title: string) => fieldIn(topDialog(), title);
 const dialogSave = () => buttonIn(topDialog(), en.common.save);
+/** Edit, in the row's "…". */
+async function openEdit() {
+  await click(button(en.agent.actionsFor("search")));
+  await waitFor(() => document.querySelector('[role="menuitem"]') !== null);
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) =>
+      el.textContent?.startsWith(en.common.edit),
+    )!,
+  );
+}
 const promptOpen = () => hasButton(en.common.discard);
 
 async function addOne() {
@@ -192,7 +202,7 @@ describe("the MCP Server dialog", () => {
     );
     const tested = () =>
       server.fetch.requests.filter((r) => r.path.endsWith("/config/mcp-test")).map((r) => r.body);
-    await click(button(en.common.edit));
+    await openEdit();
     await click(buttonIn(topDialog(), en.agent.mcpTest));
     expect(tested()).toEqual([READS_VAULT]);
     expect(topDialog().textContent).not.toContain(en.agent.mcpTestSaveFirst);
@@ -206,7 +216,7 @@ describe("the MCP Server dialog", () => {
 
   it("holds Save on an edit typed back to the stored entry, and closes without asking", async () => {
     await openSection([STORED]);
-    await click(button(en.common.edit));
+    await openEdit();
     await type(inDialog(en.agent.mcpName), "search2");
     expect(dialogSave().disabled).toBe(false);
     await type(inDialog(en.agent.mcpName), "search");

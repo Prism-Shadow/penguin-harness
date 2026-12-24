@@ -2,25 +2,12 @@
  * Who an Agent is: its picture, which is written as it is chosen, and its name and description, a
  * form that only Save writes. Closing it with typed words in it asks first.
  */
-import { useId, useState } from "react";
+import { useId } from "react";
 import type { AgentConfigDto } from "@prismshadow/penguin-library-agent/types";
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  FieldGroup,
-  FieldLabel,
-  Input,
-  Spinner,
-  Textarea,
-} from "@prismshadow/penguin-kit";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
+import { Field, FieldGroup, FieldLabel, Input, Textarea } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { AgentAvatarField } from "./agent-avatar-field";
+import { FormDialog, useDialogForm } from "./agent-forms";
 import type { SaveConfig } from "./agent-runtime";
 
 interface ProfileDraft {
@@ -63,76 +50,56 @@ export function AgentProfileDialog({
   onOpenChangeComplete: (open: boolean) => void;
 }) {
   const id = useId();
-  const form = useFormDraft(draftOf(config), { normalize: trimmed });
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const at = useDialogForm(draftOf(config), onClose, trimmed);
+  const { form, busy } = at;
 
-  const submit = async () => {
+  const submit = () => {
     const draft = trimmed(form.draft);
     const stored = trimmed(form.baseline);
-    setBusy(true);
-    try {
-      const res = await onSave({
-        config: {
-          ...(draft.name !== stored.name ? { name: draft.name } : {}),
-          ...(draft.description !== stored.description ? { description: draft.description } : {}),
-        },
-      });
-      if (res !== null) onClose();
-    } finally {
-      setBusy(false);
-    }
+    const changed = {
+      ...(draft.name !== stored.name ? { name: draft.name } : {}),
+      ...(draft.description !== stored.description ? { description: draft.description } : {}),
+    };
+    void at.run(async () => (await onSave({ config: changed })) !== null);
   };
 
   return (
-    <Dialog
+    <FormDialog
       {...presence}
-      onOpenChange={(open) => {
-        if (!open) requestClose();
-      }}
+      at={at}
+      title={S.agent.home.edit}
+      submitLabel={S.common.save}
+      submitDisabled={!form.dirty}
+      onSubmit={submit}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.agent.home.edit}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
-          <AgentAvatarField
-            projectId={projectId}
-            agentId={agentId}
-            machineId={machineId}
-            picture={picture}
-            onChanged={onAvatarChanged}
+      <FieldGroup>
+        <AgentAvatarField
+          projectId={projectId}
+          agentId={agentId}
+          machineId={machineId}
+          picture={picture}
+          onChanged={onAvatarChanged}
+        />
+        <Field>
+          <FieldLabel htmlFor={`${id}-name`}>{S.common.name}</FieldLabel>
+          <Input
+            id={`${id}-name`}
+            value={form.draft.name}
+            disabled={busy}
+            onChange={(e) => form.patch({ name: e.target.value })}
           />
-          <Field>
-            <FieldLabel htmlFor={`${id}-name`}>{S.common.name}</FieldLabel>
-            <Input
-              id={`${id}-name`}
-              value={form.draft.name}
-              disabled={busy}
-              onChange={(e) => form.patch({ name: e.target.value })}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`${id}-description`}>{S.agent.description}</FieldLabel>
-            <Textarea
-              id={`${id}-description`}
-              rows={3}
-              value={form.draft.description}
-              disabled={busy}
-              onChange={(e) => form.patch({ description: e.target.value })}
-            />
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="outline" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button disabled={!form.dirty || busy} onClick={() => void submit()}>
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-description`}>{S.agent.description}</FieldLabel>
+          <Textarea
+            id={`${id}-description`}
+            rows={3}
+            value={form.draft.description}
+            disabled={busy}
+            onChange={(e) => form.patch({ description: e.target.value })}
+          />
+        </Field>
+      </FieldGroup>
+    </FormDialog>
   );
 }

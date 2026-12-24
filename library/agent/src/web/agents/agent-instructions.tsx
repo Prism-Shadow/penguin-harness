@@ -2,7 +2,6 @@
  * An Agent's Instructions part: AGENTS.md, and the template of its system prompt with the
  * placeholders the harness fills in. Each text is a form of its own.
  */
-import { useState } from "react";
 import type {
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -13,15 +12,11 @@ import {
   DescriptionListItem,
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit";
-import { useFormDraft } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
-import {
-  SettingsBlock,
-  SettingsCard,
-  SettingsFormFooter,
-} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import type { SaveConfig } from "./agent-runtime";
+import { CardFormFooter, useCardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
 
 /** One text and its Save. It compares exactly: whitespace is part of a prompt. */
@@ -45,37 +40,18 @@ function TextCard({
   update: (text: string) => AgentConfigUpdateRequest;
   onSave: SaveConfig;
 }) {
-  const form = useFormDraft(stored);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      const res = await onSave(update(form.draft));
-      if (res !== null) form.adopt(read(res));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const at = useCardForm(stored, async (text) => {
+    const res = await onSave(update(text));
+    return res && read(res);
+  });
   return (
-    <SettingsCard
-      title={title}
-      footer={
-        <SettingsFormFooter
-          dirty={form.dirty}
-          busy={busy}
-          onReset={form.reset}
-          onSave={() => void save()}
-          saveLabel={S.common.save}
-          resetLabel={S.common.reset}
-        />
-      }
-    >
+    <SettingsCard title={title} footer={<CardFormFooter at={at} />}>
       <SettingsBlock>
         <PromptArea
           label={label}
           rows={rows}
-          value={form.draft}
-          onChange={form.setDraft}
+          value={at.form.draft}
+          onChange={at.form.setDraft}
           {...(tokens !== undefined ? { tokens } : {})}
         />
       </SettingsBlock>

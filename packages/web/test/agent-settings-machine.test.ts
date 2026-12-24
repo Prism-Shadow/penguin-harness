@@ -33,16 +33,7 @@ const PAGE = `/agents/${AGENT_ID}?machine=gpu1`;
 const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
 /** Every part the Agent's own page leads to, by its `?tab=`. */
-const PARTS = [
-  "prompt",
-  "runtime",
-  "tools",
-  "plugins",
-  "memory",
-  "vault",
-  "schedules",
-  "api",
-];
+const PARTS = ["prompt", "runtime", "tools", "plugins", "memory", "vault", "schedules", "api"];
 const link = (tab: string) => document.querySelector<HTMLElement>(`a[href$="tab=${tab}"]`);
 
 async function openPage(machine: FakeMachine = GPU) {

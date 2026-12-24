@@ -3034,8 +3034,7 @@ export const zh = {
     toolCallDescriptionUnsupported: "这个工具不带说明参数",
     callDescriptionHint: "模型为每次工具调用写一句说明，在运行时显示。仅支持带说明参数的工具。",
     mcpServers: "MCP Server",
-    mcpDesc:
-      "连接外部 MCP Server：其工具以 mcp__<name>__<tool> 并入本 Agent 的工具列表。此区块的改动即时保存。",
+    mcpDesc: "它们的工具以 mcp__<name>__<tool> 加入这个 Agent 的工具列表。",
     mcpEmpty: "尚未配置 MCP Server",
     mcpAdd: "添加 MCP Server",
     mcpEditTitle: "编辑 MCP Server",
@@ -3181,8 +3180,11 @@ export const zh = {
       update: "更新",
       updated: "默认配置已更新",
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0 ? "AGENTS.md 是空的" : `AGENTS.md，${lines} 行`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP Server` : ""}`,
+        `${n} 个内置${mcp > 0 ? `，${mcp} 个 MCP` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
           p === undefined ? "" : `${p} 个插件`,
@@ -3193,6 +3195,10 @@ export const zh = {
         ]
           .filter(Boolean)
           .join("、"),
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
         [
           thinking ? `思考等级 ${thinking}` : "",

@@ -7,12 +7,6 @@ import { useId, useState } from "react";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   DropdownMenuItem,
   DropdownMenuSeparator,
   Field,
@@ -21,7 +15,6 @@ import {
   FieldGroup,
   FieldLabel,
   Input,
-  Spinner,
   Switch,
 } from "@prismshadow/penguin-kit";
 import {
@@ -31,8 +24,7 @@ import {
   UsersIcon,
   WrenchIcon,
 } from "kubai-icons-react/line";
-import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { S, focusFirstInvalid } from "@prismshadow/penguin-web/internal";
+import { S, focusFirstInvalid, toolDisplayName } from "@prismshadow/penguin-web/internal";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   SettingsCard,
@@ -40,6 +32,7 @@ import {
   ChoiceSelect,
   type RowIcon,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { FormDialog, useDialogForm } from "./agent-forms";
 import type { SaveConfig } from "./agent-runtime";
 import { ConfirmDialog } from "./kit-parts";
 import { RowMenu } from "./row-menu";
@@ -63,6 +56,17 @@ const ICONS: Readonly<Record<string, RowIcon>> = {
   exec_command: SquareTerminalIcon,
   run_subagent: UsersIcon,
 };
+
+/** What a built-in tool does, in the chat's own words, and the name it is recorded by. */
+function ToolName({ name }: { name: string }) {
+  const word = toolDisplayName(name, true);
+  if (word === name) return name;
+  return (
+    <>
+      {word} <span className="font-mono text-xs text-muted-foreground">{name}</span>
+    </>
+  );
+}
 
 export function AgentTools({ data, onSave }: { data: AgentConfigResponse; onSave: SaveConfig }) {
   const T = S.agent.home;
@@ -107,7 +111,7 @@ export function AgentTools({ data, onSave }: { data: AgentConfigResponse; onSave
             <SettingsRow
               key={tool.name}
               icon={ICONS[tool.name] ?? WrenchIcon}
-              label={tool.name}
+              label={<ToolName name={tool.name} />}
               description={T.toolLimits(tool.timeoutMs, tool.maxOutputLength)}
             >
               <ChoiceSelect<ToolPermission>
@@ -200,33 +204,28 @@ function ToolDialog({
     timeoutMs: draft.timeoutMs,
     maxOutputLength: draft.maxOutputLength,
   });
-  const form = useFormDraft(draftOf(tool), {
-    normalize: (draft) => [normalizeTools([rowOf(draft)]), draft.callDescription],
-  });
-  const [busy, setBusy] = useState(false);
+  const at = useDialogForm(draftOf(tool), onClose, (draft) => [
+    normalizeTools([rowOf(draft)]),
+    draft.callDescription,
+  ]);
+  const { form, busy } = at;
   // Checked on Save; after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const errors = toolsErrors([rowOf(form.draft)], [rowOf(form.baseline)]);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
 
-  const submit = async () => {
+  const submit = () => {
     setSubmitted(true);
     if (errors !== null) {
       focusFirstInvalid();
       return;
     }
-    setBusy(true);
-    try {
-      const rows = toolsDraftOf(stored).map((r) => (r.name === tool.name ? rowOf(form.draft) : r));
-      const toolsBuiltin = withCallDescription(
-        toolsUpdateOf(stored, rows),
-        tool.name,
-        form.draft.callDescription,
-      );
-      if ((await onSave({ config: { toolsBuiltin } })) !== null) onClose();
-    } finally {
-      setBusy(false);
-    }
+    const rows = toolsDraftOf(stored).map((r) => (r.name === tool.name ? rowOf(form.draft) : r));
+    const toolsBuiltin = withCallDescription(
+      toolsUpdateOf(stored, rows),
+      tool.name,
+      form.draft.callDescription,
+    );
+    void at.run(async () => (await onSave({ config: { toolsBuiltin } })) !== null);
   };
 
   const number = (field: ToolNumberField, label: string) => {
@@ -249,46 +248,33 @@ function ToolDialog({
   };
 
   return (
-    <Dialog
+    <FormDialog
       {...presence}
-      onOpenChange={(open) => {
-        if (!open) requestClose();
-      }}
+      at={at}
+      title={<ToolName name={tool.name} />}
+      submitLabel={S.common.save}
+      onSubmit={submit}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{tool.name}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
-          {number("timeoutMs", S.agent.toolTimeout)}
-          {number("maxOutputLength", S.agent.toolMaxOutput)}
-          {hasDescriptionProperty(tool) && (
-            <Field orientation="horizontal">
-              <FieldLabel htmlFor={`${id}-call`} info={S.agent.callDescriptionHint}>
-                {S.agent.toolCallDescription}
-              </FieldLabel>
-              <Switch
-                id={`${id}-call`}
-                checked={form.draft.callDescription}
-                disabled={busy}
-                onCheckedChange={(callDescription) => form.patch({ callDescription })}
-              />
-            </Field>
-          )}
-          {!hasDescriptionProperty(tool) && (
-            <FieldDescription>{S.agent.toolCallDescriptionUnsupported}</FieldDescription>
-          )}
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="outline" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button disabled={busy} onClick={() => void submit()}>
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <FieldGroup>
+        {number("timeoutMs", S.agent.toolTimeout)}
+        {number("maxOutputLength", S.agent.toolMaxOutput)}
+        {hasDescriptionProperty(tool) && (
+          <Field orientation="horizontal">
+            <FieldLabel htmlFor={`${id}-call`} info={S.agent.callDescriptionHint}>
+              {S.agent.toolCallDescription}
+            </FieldLabel>
+            <Switch
+              id={`${id}-call`}
+              checked={form.draft.callDescription}
+              disabled={busy}
+              onCheckedChange={(callDescription) => form.patch({ callDescription })}
+            />
+          </Field>
+        )}
+        {!hasDescriptionProperty(tool) && (
+          <FieldDescription>{S.agent.toolCallDescriptionUnsupported}</FieldDescription>
+        )}
+      </FieldGroup>
+    </FormDialog>
   );
 }

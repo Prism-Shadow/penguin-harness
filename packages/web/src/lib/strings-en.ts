@@ -2861,8 +2861,7 @@ export const en: Strings = {
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
-    mcpDesc:
-      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+    mcpDesc: "Their tools join this Agent's as mcp__<name>__<tool>.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2955,8 +2954,13 @@ export const en: Strings = {
       update: "Update",
       updated: "Default configuration updated",
       keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0
+          ? "AGENTS.md is empty"
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
       toolsHint: (n: number, mcp: number): string =>
-        `${n} built-in${mcp > 0 ? `, ${mcp} MCP ${mcp === 1 ? "server" : "servers"}` : ""}`,
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
         [
           p === undefined ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
@@ -2967,6 +2971,11 @@ export const en: Strings = {
         ]
           .filter(Boolean)
           .join(", "),
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string =>
+        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
         [
           thinking ? `Thinking level ${thinking}` : "",
