@@ -9,6 +9,8 @@
  *   out of view, whose room is there; no row in view moves by a tenth of a pixel. Nothing is grey,
  *   turning or half clear on the way; "Loading…" stands under the list once the answer takes its
  *   time, and moves nothing.
+ * - The rows in view are there from the first frame also when a folder below them was opened or
+ *   closed after the list was last scrolled.
  * - The head of a rendered Markdown file has all its buttons from the first frame, at their places.
  * - Text typed into a file and not saved is in the editor, and nothing is said.
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
@@ -118,6 +120,8 @@ const watchPanels = (page) =>
             ),
           ],
           rows: names.filter((el) => inView(el)).map((el) => `${el.dataset.treePath} ${topOf(el)}`),
+          // Room kept for rows that are drawn later must be out of view.
+          blank: [...list.querySelectorAll('li[role="none"]')].filter(inView).length,
           all: names.length,
           length: list.querySelector('[role="tree"]')?.offsetHeight,
           top: Math.round(list.scrollTop),
@@ -312,6 +316,35 @@ test("a Markdown file comes back under the head it had", async ({ page }) => {
   slow(false);
 });
 
+test("the rows in view are there when the list got longer or shorter below them", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { files, other, state, slow } = await arranged(page, "fileslonger");
+  for (let i = 10; i < 70; i += 1) await write(page, files, `zoo/animal-${i}.txt`, "an animal\n");
+  await page.reload();
+  const zoo = row(page, files, "zoo");
+  await zoo.waitFor();
+  await pane(page, files)
+    .locator("[data-tree-scroll]")
+    .evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await page.waitForTimeout(400);
+  // Neither moves the list, so nothing tells of a new place.
+  for (const [how, all] of [
+    ["with a folder unfolded below", 105],
+    ["with that folder closed again", 45],
+  ]) {
+    await zoo.click();
+    await page.waitForTimeout(900);
+    const left = await state();
+    expect(left.all, how).toBe(all);
+    await backFrom(page, () => chat(page, other).click(), slow);
+    await expectBack(page, files, left, how);
+    slow(false);
+    await page.waitForTimeout(900);
+  }
+});
+
 test("text that is not saved is still in the editor", async ({ page }) => {
   test.setTimeout(150_000);
   const { files, other, slow } = await arranged(page, "filestyped");
@@ -388,6 +421,30 @@ test("what happened to the files meanwhile follows without a word", async ({ pag
   await expect(row(page, files, "added.txt")).toHaveCount(1);
   await expect(pane(page, files).locator('[data-slot="source-code"]')).toHaveCount(0);
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
+});
+
+test("no room without rows is seen when the list came back much shorter", async ({ page }) => {
+  test.setTimeout(150_000);
+  const { files, other, slow } = await arranged(page, "filesshorter");
+  await pane(page, files)
+    .locator("[data-tree-scroll]")
+    .evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await page.waitForTimeout(400);
+  await backFrom(
+    page,
+    () => chat(page, other).click(),
+    slow,
+    async () => {
+      for (let i = 10; i < 30; i += 1) await remove(page, files, `src/part-${i}.txt`);
+    },
+  );
+  // The answer comes as soon as the server has it: often before the rows out of view are drawn.
+  slow(false);
+  await expect(row(page, files, "src/part-10.txt")).toHaveCount(0);
+  await page.waitForTimeout(600);
+  const states = await statesOf(page, files);
+  expect(states.map(({ blank }) => blank)).toEqual(states.map(() => 0));
+  expect(states.at(-1).all).toBe(24);
 });
 
 test("neither conversation's panel shows a file of the other", async ({ page }) => {

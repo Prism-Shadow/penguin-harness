@@ -205,6 +205,7 @@ import type {
   ComposerReference,
   EditorState,
   Listings,
+  TreeRow,
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
@@ -245,7 +246,7 @@ import { afterSeenFor } from "./page-waits";
 import {
   forgetPanel,
   keepPanel,
-  keepTop,
+  keepPast,
   keptPanelKey,
   readKeptPanel,
 } from "./files/files-kept-panel";
@@ -293,9 +294,13 @@ const ROWS_AROUND = 4;
 /** Less than a row is high at any text size (px). */
 const ROW_AT_LEAST = 24;
 
-/** Which of `count` rows the first draw of a list come back to has; `top`: the share scrolled past. */
-function rowsInView(top: number, count: number): { from: number; to: number } {
-  const from = Math.floor(top * count) - ROWS_AROUND;
+/** Which of `rows` the first draw of a list come back to has; `past`: how many are scrolled past. */
+function rowsInView(past: number, rows: readonly TreeRow[]): { from: number; to: number } {
+  let first = 0;
+  // An open folder with nothing in it says so in a line of its own, which is about a row high.
+  for (let at = 0; first < rows.length && at + 1 <= past; first += 1)
+    at += rows[first]!.expanded && rows[first]!.empty ? 2 : 1;
+  const from = first - ROWS_AROUND;
   return { from, to: from + Math.ceil(window.innerHeight / ROW_AT_LEAST) + 2 * ROWS_AROUND };
 }
 
@@ -1743,7 +1748,8 @@ export function WorkspaceBrowser({
       if (!(target instanceof HTMLElement)) return;
       if (!target.hasAttribute("data-tree-scroll")) return;
       lastTreeScrollTopRef.current = target.scrollTop;
-      keepTop(keptKey, target.scrollTop / target.scrollHeight);
+      const row = target.querySelector("[data-tree-path]")?.getBoundingClientRect().height;
+      if (row) keepPast(keptKey, target.scrollTop / row);
       writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
     };
     host.addEventListener("scroll", onScroll, { capture: true, passive: true });
@@ -2443,6 +2449,8 @@ export function WorkspaceBrowser({
     () => (filter === "" ? flattenTree(listings, expanded) : searchRows(searchResult?.hits ?? [])),
     [listings, expanded, filter, searchResult],
   );
+  /** The rows the panel came with: another listing has others at the place that was kept. */
+  const [firstRows] = useState(rows);
   const rootListing = listings.get("");
   /**
    * What the path strip names: the open file, or the current directory when none is open.
@@ -2591,7 +2599,7 @@ export function WorkspaceBrowser({
       >
         <WorkspaceTreeView
           rows={rows}
-          only={treeWhole ? null : rowsInView(restored?.top ?? 0, rows.length)}
+          only={treeWhole || rows !== firstRows ? null : rowsInView(restored?.past ?? 0, rows)}
           selectedPath={selectedPath}
           currentDir={currentDir}
           loadingDirs={loadingDirs}

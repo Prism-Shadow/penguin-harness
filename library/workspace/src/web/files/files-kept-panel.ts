@@ -32,8 +32,8 @@ export interface KeptPanel {
   hits: { hits: WorkspaceSearchHit[]; truncated: boolean } | null;
 }
 
-/** `top`: how much of the list is scrolled past, all of it being 1. */
-const panels = new Map<string, KeptPanel & { top: number }>();
+/** `past`: how many rows of the list are scrolled past, which rows added or gone below don't change. */
+const panels = new Map<string, KeptPanel & { past: number }>();
 
 /** One panel: whose it is, in which window's workspace, over which files. */
 export function keptPanelKey(user: string, viewScopeKey: string, scopeKey: string): string {
@@ -46,9 +46,9 @@ export function readKeptPanel(key: string | null) {
 
 export function keepPanel(key: string, panel: KeptPanel): void {
   const text = panel.text !== null && panel.text.content.length > MAX_TEXT ? null : panel.text;
-  const top = panels.get(key)?.top ?? 0;
+  const past = panels.get(key)?.past ?? 0;
   panels.delete(key);
-  panels.set(key, { ...panel, text, top });
+  panels.set(key, { ...panel, text, past });
   for (const oldest of panels.keys()) {
     if (panels.size <= MAX_PANELS) break;
     panels.delete(oldest);
@@ -56,9 +56,9 @@ export function keepPanel(key: string, panel: KeptPanel): void {
 }
 
 /** Told as the list of a kept panel scrolls. */
-export function keepTop(key: string | null, top: number): void {
+export function keepPast(key: string | null, past: number): void {
   const panel = key === null ? undefined : panels.get(key);
-  if (panel) panel.top = top;
+  if (panel) panel.past = past;
 }
 
 export function forgetPanel(key: string | null): void {

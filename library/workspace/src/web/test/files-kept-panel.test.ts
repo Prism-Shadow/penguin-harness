@@ -10,7 +10,7 @@ import { expect, it } from "vitest";
 import {
   forgetPanel,
   keepPanel,
-  keepTop,
+  keepPast,
   keptPanelKey,
   readKeptPanel,
   type KeptPanel,
@@ -57,11 +57,11 @@ it("does not hold a long text", () => {
 
 it("keeps how far the list was scrolled", () => {
   const key = keptPanelKey("ida", "0:0", "scrolled");
-  keepTop(key, 0.5);
+  keepPast(key, 12.5);
   expect(readKeptPanel(key)).toBeNull();
   keepPanel(key, panel("boat"));
-  expect(readKeptPanel(key)?.top).toBe(0);
-  keepTop(key, 0.5);
+  expect(readKeptPanel(key)?.past).toBe(0);
+  keepPast(key, 12.5);
   keepPanel(key, panel("harbour"));
-  expect(readKeptPanel(key)).toMatchObject({ query: "harbour", top: 0.5 });
+  expect(readKeptPanel(key)).toMatchObject({ query: "harbour", past: 12.5 });
 });
