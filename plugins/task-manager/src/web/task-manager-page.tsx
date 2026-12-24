@@ -333,10 +333,26 @@ function UsageOffNotice({ canChange, onChanged }: { canChange: boolean; onChange
   );
 }
 
+/**
+ * Whether this browser last saw the usage notice, and whose: its place is kept while the page loads.
+ * Collection is off until somebody turns it on, so a first visit keeps the place of the offer.
+ */
+type UsageSeen = "on" | "admin" | "member";
+const USAGE_SEEN_KEY = "penguin_tasks_usage";
+function readUsageSeen(): UsageSeen {
+  try {
+    const seen = localStorage.getItem(USAGE_SEEN_KEY);
+    return seen === "on" || seen === "member" ? seen : "admin";
+  } catch {
+    return "admin";
+  }
+}
+
 /** What the page holds while it reads, and what it shows when the first read fails. */
 interface Loaded {
   /** The last answer; null until the first one lands. */
   tree: TaskTreeResponse | null;
+  /** Why the first read failed; stays while it is tried again. */
   error: string | null;
 }
 
@@ -477,7 +493,6 @@ function useTaskTree(): Loaded & {
     inFlight.current = true;
     const answered = waiting.current;
     waiting.current = [];
-    setState((prev) => (prev.error === null ? prev : { ...prev, error: null }));
     getTaskTree(idleLimitRef.current)
       .then((tree) => {
         if (mounted.current) setState({ tree, error: null });
@@ -730,6 +745,102 @@ function TasksHeader({
   );
 }
 
+/** A usual answer: the tiles that stand in while the first one is on its way are as large as with it. */
+const SAMPLE_SESSION: TaskSessionInfo = {
+  sessionId: "",
+  agentId: "",
+  agentName: "",
+  title: "",
+  status: "idle",
+  source: "user",
+  createdAt: "",
+  lastActiveAt: "",
+  tokens: { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 10, cost: 1 },
+  cpu: null,
+  memory: null,
+  processes: [],
+};
+const SAMPLE: TaskTreeResponse = {
+  at: "",
+  machine: "0",
+  users: [
+    {
+      userId: "",
+      tokens: SAMPLE_SESSION.tokens,
+      apps: [],
+      sessions: Array(5).fill(SAMPLE_SESSION),
+    },
+  ],
+  tokens: SAMPLE_SESSION.tokens,
+  idleTotal: 10,
+};
+
+/** Counts of what a tree lists. */
+function countTree(tree: TaskTreeResponse) {
+  const shown = tree.users.flatMap((u) => [...u.apps.flatMap((a) => a.sessions), ...u.sessions]);
+  const running = shown.filter((s) => s.status !== "idle").length;
+  const shownIdle = shown.length - running;
+  return {
+    running,
+    shownIdle,
+    idle: tree.idleTotal ?? shownIdle,
+    apps: tree.users.reduce((n, u) => n + u.apps.length, 0),
+    processes: shown.reduce((n, s) => n + s.processes.length, 0),
+  };
+}
+
+/** The machine's readings, as the dashboard block's row of stats; before the first answer, their places. */
+function Readings({ tree }: { tree: TaskTreeResponse | null }) {
+  const formatMoney = useFormatMoney();
+  const words = S.tasks;
+  const { tokens, users, machine } = tree ?? SAMPLE;
+  const { running, shownIdle, idle, apps, processes } = countTree(tree ?? SAMPLE);
+  const tiles = [
+    <Stat key="machine" variant="outline">
+      <StatLabel>{words.machine}</StatLabel>
+      {/* A name among figures: the UI face, cut with its whole text a hover away. */}
+      <StatValue className="min-w-0">
+        <Truncate>{machine}</Truncate>
+      </StatValue>
+      <StatDescription>
+        <Phrases parts={words.machineSummary(users.length, apps)} sep={words.listSep} />
+      </StatDescription>
+    </Stat>,
+    <Stat key="tokens" variant="outline">
+      <StatLabel>{words.totalTokens}</StatLabel>
+      <StatValue className="tabular-nums">{formatTokens(tokens.total)}</StatValue>
+      <StatDescription>{words.requestCount(tokens.requests)}</StatDescription>
+    </Stat>,
+    <Stat key="cost" variant="outline">
+      <StatLabel>{words.totalCost}</StatLabel>
+      <StatValue className="tabular-nums">
+        {formatCost(tokens.cost, formatMoney, words.unmeasured)}
+      </StatValue>
+    </Stat>,
+    <Stat key="sessions" variant="outline">
+      <StatLabel>{words.sessionCount}</StatLabel>
+      <StatValue className="tabular-nums">{running + idle}</StatValue>
+      <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
+        <span>
+          <Phrases parts={words.sessionBreakdown(running, shownIdle, idle)} sep={words.listSep} />
+        </span>
+        <span className="whitespace-nowrap">{words.processCount(processes)}</span>
+      </StatDescription>
+    </Stat>,
+  ];
+  return (
+    <StatGroup columns={4} style={STAT_GROUP}>
+      {tree === null
+        ? tiles.map((tile) => (
+            <Skeleton key={tile.key} className="rounded-xl">
+              {tile}
+            </Skeleton>
+          ))
+        : tiles}
+    </StatGroup>
+  );
+}
+
 export function TaskManagerPage() {
   const { tree, error, idleLimit, loadingMore, retry, refresh, expandIdle, collapseIdle } =
     useTaskTree();
@@ -737,7 +848,8 @@ export function TaskManagerPage() {
   const [sort, setSort] = useState<SortState>({ key: "status", dir: "desc" });
   const [selected, setSelected] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const formatMoney = useFormatMoney();
+  const [retrying, setRetrying] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
   const words = S.tasks;
 
   const manualRefresh = useCallback(() => {
@@ -748,6 +860,39 @@ export function TaskManagerPage() {
       setTimeout(() => setRefreshing(false), rest);
     });
   }, [refresh]);
+
+  const [usageLastSeen] = useState(readUsageSeen);
+  const usageSeen: UsageSeen | null =
+    tree === null
+      ? null
+      : (tree.systemUsage?.collecting ?? true)
+        ? "on"
+        : tree.systemUsage?.canChange === true
+          ? "admin"
+          : "member";
+  useEffect(() => {
+    if (usageSeen === null) return;
+    try {
+      localStorage.setItem(USAGE_SEEN_KEY, usageSeen);
+    } catch {
+      // Storage is full or shut: the next visit keeps the usual place.
+    }
+  }, [usageSeen]);
+
+  const retryFirst = () => {
+    if (retrying) return;
+    setRetrying(true);
+    void refresh().then(() => setRetrying(false));
+  };
+  // The button that was pressed goes with the answer: the focus it leaves on nothing goes to the
+  // page, so the next Tab is the first control of what came.
+  const answered = tree !== null;
+  const wasRetrying = useRef(false);
+  useLayoutEffect(() => {
+    if (answered && wasRetrying.current && document.activeElement === document.body)
+      scroller.current?.focus({ preventScroll: true });
+    wasRetrying.current = retrying;
+  }, [answered, retrying]);
 
   const handleSort = useCallback((key: SortKey) => {
     setSort((prev) =>
@@ -768,14 +913,21 @@ export function TaskManagerPage() {
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
+    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 outline-none *:shrink-0 md:gap-6 lg:p-6";
 
   // One frame, whatever stands in it: a header that was drawn anew as the first data came would close
   // its open menu and lose the focus.
   const page = (content: ReactNode, usageShown: boolean) => (
     <Selection.Provider value={{ selected, select: setSelected }}>
       <UsageShown.Provider value={usageShown}>
-        <div data-pane-scroller className={frame} data-task-rows={tree === null ? undefined : ""}>
+        <div
+          ref={scroller}
+          tabIndex={-1}
+          data-pane-scroller
+          className={frame}
+          data-task-rows={tree === null ? undefined : ""}
+          aria-busy={tree === null && error === null ? true : undefined}
+        >
           {header}
           {content}
         </div>
@@ -791,22 +943,30 @@ export function TaskManagerPage() {
             <EmptyTitle>{words.loadFailed(error)}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
-            <Button variant="outline" size="sm" onClick={retry}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-busy={retrying || undefined}
+              onClick={retryFirst}
+            >
+              {retrying && <Spinner data-icon="inline-start" />}
               {words.retry}
             </Button>
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="flex flex-col gap-4" aria-busy>
-          <span className="sr-only">{words.loading}</span>
-          <StatGroup columns={4} style={STAT_GROUP}>
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
-          </StatGroup>
-          <Skeleton className="h-64" />
-        </div>
+        <>
+          <span role="status" className="sr-only">
+            {words.loading}
+          </span>
+          <Readings tree={null} />
+          {usageLastSeen !== "on" && (
+            <Skeleton className="rounded-lg">
+              <UsageOffNotice canChange={usageLastSeen !== "member"} onChanged={retry} />
+            </Skeleton>
+          )}
+          <Skeleton className="h-64 rounded-xl" />
+        </>
       ),
       true,
     );
@@ -819,14 +979,10 @@ export function TaskManagerPage() {
   const appNames = new Map(
     tree.users.flatMap((u) => u.apps.map((a) => [a.pageId, a.workbenchName] as const)),
   );
-  const runningCount = allShownSessions.filter((s) => s.status !== "idle").length;
   const shownIdleCount = allShownSessions.filter((s) => s.status === "idle").length;
   const idleTotal = tree.idleTotal ?? shownIdleCount;
-  const totalSessionCount = runningCount + idleTotal;
   const remainingIdleCount = Math.max(0, idleTotal - shownIdleCount);
   const canCollapseIdle = idleLimit > DEFAULT_IDLE_LIMIT && shownIdleCount > DEFAULT_IDLE_LIMIT;
-  const appCount = tree.users.reduce((n, u) => n + u.apps.length, 0);
-  const processCount = allShownSessions.reduce((n, s) => n + s.processes.length, 0);
   const usageShown = tree.systemUsage?.collecting ?? true;
 
   const idleMore = (
@@ -841,46 +997,7 @@ export function TaskManagerPage() {
 
   return page(
     <>
-      {/* The machine's readings, as the dashboard block's row of stats. */}
-      <StatGroup columns={4} style={STAT_GROUP}>
-        <Stat variant="outline">
-          <StatLabel>{words.machine}</StatLabel>
-          {/* A name among figures: the UI face, cut with its whole text a hover away. */}
-          <StatValue className="min-w-0">
-            <Truncate>{tree.machine}</Truncate>
-          </StatValue>
-          <StatDescription>
-            <Phrases
-              parts={words.machineSummary(tree.users.length, appCount)}
-              sep={words.listSep}
-            />
-          </StatDescription>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.totalTokens}</StatLabel>
-          <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
-          <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.totalCost}</StatLabel>
-          <StatValue className="tabular-nums">
-            {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
-          </StatValue>
-        </Stat>
-        <Stat variant="outline">
-          <StatLabel>{words.sessionCount}</StatLabel>
-          <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
-          <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-            <span>
-              <Phrases
-                parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
-                sep={words.listSep}
-              />
-            </span>
-            <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
-          </StatDescription>
-        </Stat>
-      </StatGroup>
+      <Readings tree={tree} />
       {!usageShown && (
         <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
       )}
