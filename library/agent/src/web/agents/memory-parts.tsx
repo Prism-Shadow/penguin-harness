@@ -68,8 +68,8 @@ export function MemoryRow({
     >
       <ItemContent>
         <ItemTitle>
-          {/* The sentence is all there is to choose by: two lines of it, not one. */}
-          <span className="line-clamp-2" title={title}>
+          {/* The sentence is all there is to choose by: two lines of it, from the start: a button centres its words. */}
+          <span className="line-clamp-2 text-start" title={title}>
             {title}
           </span>
         </ItemTitle>

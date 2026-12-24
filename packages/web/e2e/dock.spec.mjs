@@ -650,7 +650,10 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   ).toEqual([listing]);
 
   // Opened, a memory says its sentence once, with the reason and the use apart, and goes from here.
-  await panel.getByText("Counts cups in twos", { exact: true }).click();
+  const sentence = panel.getByText("Counts cups in twos", { exact: true });
+  // A row is a button, and a button centres its words: a sentence over two lines starts at the left.
+  await expect(sentence).toHaveCSS("text-align", "start");
+  await sentence.click();
   await expect(panel.getByRole("heading", { name: "Counts cups in twos" })).toBeVisible();
   await expect(panel.getByText(/Counts cups in twos/)).toHaveCount(1);
   await expect(panel.locator("dt").filter({ hasText: "Why" })).toBeVisible();
