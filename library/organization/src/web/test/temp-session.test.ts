@@ -8,6 +8,8 @@
  *   removes any: going elsewhere only moves the on-screen mark.
  * - A missing or malformed stored value reads as an empty list.
  * - A reload reads the list back from storage, and the stored key goes once the last entry does.
+ * - A reload of a conversation opens nothing, so one removed while it was on screen stays
+ *   removed; following a link to it does open it.
  * - Each user, Project and organization has its own list.
  * - Subscribers hear of changes and nothing else, and the same array is handed out until one.
  * - A list another tab changed is reread, so an entry removed there is not written back.
@@ -17,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import {
   createTempSessionStore,
   parseTempSessions,
+  reloadedOn,
   tempSessionRows,
   tempSessionsKey,
   withDismissed,
@@ -240,5 +243,20 @@ describe("temporary session store", () => {
     expect(blocked.list(KEY)).toEqual([]);
     blocked.open(KEY, entry("a"));
     expect(blocked.list(KEY)).toEqual([entry("a")]);
+  });
+});
+
+describe("a page load on a session", () => {
+  const load = (type: NavigationTimingType, path: string) => ({
+    type,
+    name: `http://localhost:8765${path}`,
+  });
+
+  it("tells a reload of that conversation from opening it", () => {
+    expect(reloadedOn(load("reload", "/chat/sess_a"), "sess_a")).toBe(true);
+    expect(reloadedOn(load("navigate", "/chat/sess_a"), "sess_a")).toBe(false);
+    // Reloaded elsewhere, then opened from its ticket.
+    expect(reloadedOn(load("reload", "/org/proj/acme/tickets"), "sess_a")).toBe(false);
+    expect(reloadedOn(load("reload", "/chat/sess_b"), "sess_a")).toBe(false);
   });
 });
