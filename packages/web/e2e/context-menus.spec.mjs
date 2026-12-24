@@ -433,8 +433,10 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(row).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
-  // A folded row says that something waits with a dot; how much is in its name.
-  await expect(archived.locator("[data-corner-dot]")).toBeVisible();
+  // The hidden sidebar says that something waits with a dot on its button; how much is in its name.
+  const toggle = page.locator("[data-sidebar-toggle]");
+  await expect(toggle.locator("[data-corner-dot]")).toBeVisible();
+  await expect(toggle).toHaveAccessibleName(/Archived chats: 1 waiting for you/);
   await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");
@@ -488,7 +490,10 @@ test("New chat opens in a tab of its own, and Search has no menu", async ({ page
   await rightClick(page, nav("New chat"));
   await page.keyboard.press("w");
   expect((await opened).url()).toContain("/chat/new");
-  await nav("Search").click({ button: "right" });
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: "Search", exact: true })
+    .click({ button: "right" });
   await expect(openMenu(page)).toHaveCount(0);
 });
 

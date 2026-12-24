@@ -853,7 +853,7 @@ body {
       min-height: 0;
       padding-block: 0;
     }
-    & :is([class*="pk-button-size-icon"], .pk-page-header-media > *) {
+    & [class*="pk-button-size-icon"] {
       width: var(--row-control) !important;
       height: var(--row-control) !important;
     }
@@ -864,6 +864,12 @@ body {
     }
     & .pk-dock-tab {
       height: var(--row-control);
+    }
+    /* What stands before a page's title, a picture or a Back. The kit sets its size, `!important`
+       in a layer, which wins over one here: so it is capped. */
+    & .pk-page-header-media > * {
+      max-width: var(--row-control);
+      max-height: var(--row-control);
     }
     /* Nothing in the row is taller than it: what hangs under it goes by what its head holds
        (page-strip.tsx). */
@@ -922,6 +928,17 @@ body {
 @media (width < 48rem) {
   .ui-shell {
     --switches-edge: calc(var(--spacing) * 2) !important;
+  }
+  /* On the start page the one bar is the shell's own, above the page: the switch stands in it, as
+     it does in a conversation's. `fixed`, since the page is cut where it starts; and the bar gives
+     up its layer, which would cover it. */
+  .ui-shell [data-slot="sidebar-inset"]:not([data-has-phone-bar], [data-has-banner]) {
+    & .panel-switches {
+      position: fixed;
+    }
+    & > .pk-app-shell-header {
+      z-index: auto;
+    }
   }
 }
 /* A conversation's row keeps their room, and a right dock's, which is then between the two. */

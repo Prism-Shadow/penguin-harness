@@ -4416,7 +4416,14 @@
      ink, so the level is a figure and not only a colour: half the hue for the warning, whose
      yellow a light card swallows, 70% for the danger red. */
   .pk-context-trigger-percent {
-    @apply font-normal tabular-nums;
+    @apply font-normal tabular-nums inline-grid text-start;
+
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
+    &::after {
+      content: "00%";
+      height: 0;
+      visibility: hidden;
+    }
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
@@ -5536,6 +5543,12 @@
 
   .pk-section-action {
     @apply gap-1.5;
+  }
+
+  /* Options that wrapped take the header's whole width: they are measured again as it changes, and
+     go back to one row, beside the title, once there is the room. */
+  .pk-section-action:has(> .pk-segmented[data-wrap]) {
+    flex-basis: 100%;
   }
 
   /* MARK: TabBar */

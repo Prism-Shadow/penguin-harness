@@ -6,6 +6,8 @@
  * - Given development mode, an administrator's column holds New chat, Agents and the App Center
  *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows.
  *   The system apps are not among them, though an administrator may open every one.
+ * - Agents and the App Center wear their own drawings; New chat is a control and keeps a line
+ *   icon, and an organization's pages, which have no drawings, their glyphs.
  * - Given company mode, the organization's rows are plain links in the same fixed block,
  *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
@@ -123,6 +125,22 @@ it("shows New chat, Agents and the App Center; Search is in the window's top bar
   expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
   expect(scrollArea().children).toHaveLength(0);
   expect(pinOrFold()).toBe(false);
+});
+
+it("draws Agents and the App Center by their own drawings, and company's pages by their glyphs", async () => {
+  const drawings = () =>
+    [...column().querySelectorAll("nav a")].map((a) => [
+      a.getAttribute("href"),
+      /([\w-]+)\.svg/.exec(a.querySelector("img")?.getAttribute("src") ?? "")?.[1],
+    ]);
+  await open();
+  expect(drawings()).toEqual([
+    ["/agents", "agents"],
+    ["/apps", "app-center"],
+  ]);
+  await unmountAll();
+  await open(COMPANY, CHANNELS);
+  expect(drawings().map(([, drawing]) => drawing)).toEqual([undefined, undefined]);
 });
 
 it("shows no hint over a row, whose name is on it", async () => {
