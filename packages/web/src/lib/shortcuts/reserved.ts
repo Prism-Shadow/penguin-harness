@@ -11,6 +11,7 @@
  * menu action.
  */
 import { chordEquals, normalizeChord, parseChord } from "./chord";
+import { relocateChord } from "./match";
 import type { Chord, HostKind, Platform } from "./types";
 
 /** Chord strings are written in the registry grammar; `Ctrl+` is the literal Control key (macOS only differs). */
@@ -51,18 +52,63 @@ const BROWSER_BY_PLATFORM: Record<Platform, readonly string[]> = {
   ],
 };
 
-/** What the system acts on before any app, the desktop app included. */
+/**
+ * What the system acts on before any app, the desktop app included, as it comes: macOS's Keyboard
+ * Shortcuts settings, Windows' and GNOME's own. A person can turn some of them off or move them,
+ * which no page can see.
+ */
 const SYSTEM_BY_PLATFORM: Record<Platform, readonly string[]> = {
   windows: [
     "Alt+F4", // close window
+    "Alt+Tab", // window switcher
+    "Alt+Shift+Tab",
+    "Ctrl+Alt+Tab", // window switcher that stays
+    "Alt+Escape", // next window
+    "Alt+Shift+Escape",
+    "Alt+Space", // window menu
+    "Ctrl+Escape", // Start
+    "Ctrl+Shift+Escape", // Task Manager
+    "Ctrl+Alt+Delete", // security screen
   ],
   linux: [
     "Alt+F4", // close window (the desktop environment)
+    "Alt+Tab", // window switcher
+    "Alt+Shift+Tab",
+    "Alt+Escape", // next window
+    "Alt+Shift+Escape",
+    "Alt+Space", // window menu
+    "Alt+F2", // run a command
+    "Ctrl+Alt+Delete", // log out
   ],
   mac: [
     "Mod+Space", // Spotlight
+    "Mod+Alt+Space", // Finder search
+    "Mod+Ctrl+Space", // emoji and symbols
     "Mod+Tab", // app switcher
+    "Mod+Shift+Tab",
     "Mod+Backquote", // next window of the app
+    "Mod+Shift+Backquote",
+    "Mod+Shift+Digit3", // screenshots
+    "Mod+Shift+Digit4",
+    "Mod+Shift+Digit5",
+    "Mod+Ctrl+Shift+Digit3",
+    "Mod+Ctrl+Shift+Digit4",
+    "Mod+Shift+KeyQ", // log out
+    "Mod+Alt+Shift+KeyQ",
+    "Mod+Ctrl+KeyQ", // lock the screen
+    "Mod+Alt+Escape", // force quit
+    "Mod+Alt+Shift+Escape",
+    "Mod+Alt+KeyD", // show or hide the Dock
+    "Mod+F5", // VoiceOver
+    "Mod+Alt+F5", // accessibility shortcuts
+    "Ctrl+F1", // move the focus: keyboard access, menu bar, Dock, windows, toolbar, status menus
+    "Ctrl+F2",
+    "Ctrl+F3",
+    "Ctrl+F4",
+    "Ctrl+F5",
+    "Ctrl+F6",
+    "Ctrl+F7",
+    "Ctrl+F8",
     "Ctrl+ArrowUp", // Mission Control
     "Ctrl+ArrowDown", // application windows
     "Ctrl+ArrowLeft", // previous space
@@ -299,17 +345,33 @@ const MENU_BY_PLATFORM: Record<Platform, readonly string[]> = {
   ],
 };
 
-const cache = new Map<string, Chord[]>();
+/** What each key types, as `navigator.keyboard.getLayoutMap()` tells it; null where it does not. */
+type Layout = ReadonlyMap<string, string> | null;
 
-function table(name: string, texts: readonly string[], platform: Platform): Chord[] {
+const caches = new Map<Layout, Map<string, Chord[]>>();
+
+/**
+ * One table's chords, on the keys that carry their characters in this layout: ⌘Q is the key that
+ * types Q, wherever it stands. The digits stay where they are, as a layout that types something else
+ * there without Shift has no other key for them.
+ */
+function table(
+  name: string,
+  texts: readonly string[],
+  platform: Platform,
+  layout: Layout,
+): Chord[] {
   const key = `${name}:${platform}`;
+  let cache = caches.get(layout);
+  if (cache === undefined) caches.set(layout, (cache = new Map()));
   let parsed = cache.get(key);
   if (parsed === undefined) {
     parsed = [];
     for (const text of texts) {
       const chord = parseChord(text);
       if (chord === null) throw new Error(`malformed reserved chord: ${text}`);
-      parsed.push(normalizeChord(chord, platform));
+      const written = normalizeChord(chord, platform);
+      parsed.push(layout === null ? written : relocateChord(written, layout));
     }
     cache.set(key, parsed);
   }
@@ -321,30 +383,35 @@ function inTable(chord: Chord, parsed: readonly Chord[]): boolean {
 }
 
 /** Whether the system keeps the chord for itself, so that no app receives it. */
-export function systemReserved(chord: Chord, platform: Platform): boolean {
-  return inTable(chord, table("system", SYSTEM_BY_PLATFORM[platform], platform));
+export function systemReserved(chord: Chord, platform: Platform, layout: Layout = null): boolean {
+  return inTable(chord, table("system", SYSTEM_BY_PLATFORM[platform], platform, layout));
 }
 
 /** The browser's own and the system's: neither reaches a page in a browser tab. */
-export function browserReserved(chord: Chord, platform: Platform): boolean {
+export function browserReserved(chord: Chord, platform: Platform, layout: Layout = null): boolean {
   return (
-    systemReserved(chord, platform) ||
-    inTable(chord, table("browser", BROWSER_ALL, platform)) ||
-    inTable(chord, table("browser-platform", BROWSER_BY_PLATFORM[platform], platform))
+    systemReserved(chord, platform, layout) ||
+    inTable(chord, table("browser", BROWSER_ALL, platform, layout)) ||
+    inTable(chord, table("browser-platform", BROWSER_BY_PLATFORM[platform], platform, layout))
   );
 }
 
-export function browserCommon(chord: Chord, platform: Platform): boolean {
+export function browserCommon(chord: Chord, platform: Platform, layout: Layout = null): boolean {
   return (
-    inTable(chord, table("common", COMMON_ALL, platform)) ||
-    (platform !== "mac" && inTable(chord, table("common-off-mac", COMMON_OFF_MAC, platform))) ||
-    inTable(chord, table("common-platform", COMMON_BY_PLATFORM[platform], platform))
+    inTable(chord, table("common", COMMON_ALL, platform, layout)) ||
+    (platform !== "mac" &&
+      inTable(chord, table("common-off-mac", COMMON_OFF_MAC, platform, layout))) ||
+    inTable(chord, table("common-platform", COMMON_BY_PLATFORM[platform], platform, layout))
   );
 }
 
-export function desktopReserved(chord: Chord, platform: Platform): "shell" | "menu" | null {
-  if (inTable(chord, table("shell", SHELL_BY_PLATFORM[platform], platform))) return "shell";
-  if (inTable(chord, table("menu", MENU_BY_PLATFORM[platform], platform))) return "menu";
+export function desktopReserved(
+  chord: Chord,
+  platform: Platform,
+  layout: Layout = null,
+): "shell" | "menu" | null {
+  if (inTable(chord, table("shell", SHELL_BY_PLATFORM[platform], platform, layout))) return "shell";
+  if (inTable(chord, table("menu", MENU_BY_PLATFORM[platform], platform, layout))) return "menu";
   return null;
 }
 
@@ -353,6 +420,11 @@ export function desktopReserved(chord: Chord, platform: Platform): "shell" | "me
  * never receives a chord the browser reserves (⌘W closes the tab itself), so a tooltip naming it
  * there would promise a key that does the opposite; the desktop app receives every chord.
  */
-export function shownOnHost(chord: Chord, platform: Platform, host: HostKind): boolean {
-  return host !== "browser" || !browserReserved(chord, platform);
+export function shownOnHost(
+  chord: Chord,
+  platform: Platform,
+  host: HostKind,
+  layout: Layout = null,
+): boolean {
+  return host !== "browser" || !browserReserved(chord, platform, layout);
 }
