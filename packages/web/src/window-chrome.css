@@ -150,6 +150,7 @@ body {
   --row-gap: calc(var(--spacing) * 0.75);
   /* The panels' two switches at the row's other end, one where the panels are one (dock-toggles.tsx). */
   --switches: calc(var(--row-control) * 2 + var(--row-gap));
+  --switches-edge: 0px;
   --card-radius: var(--radius-xl);
 }
 @media (width < 64rem) {
@@ -169,6 +170,8 @@ body {
 /* Over a wallpaper the image is the window: the page runs to its edges. */
 .ui-shell[data-variant="flat"] {
   --card-gap: 0px;
+  /* No margin of the card's between them and the window's round corner. */
+  --switches-edge: max(0px, var(--spacing) * 2 - var(--controls-room, 0px));
   --card-radius: 0px;
 }
 /* The quiet ink is chosen for the plain page: over an image, a small grey line under an answer
@@ -330,7 +333,7 @@ body {
      before them all the way, by a cut that goes with the dock's width (100% of it is the header's
      width, which it has from the start). */
   .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
-    --cut: calc(var(--controls-room, 0px) + var(--switches));
+    --cut: calc(var(--controls-room, 0px) + var(--switches) + var(--switches-edge));
     clip-path: inset(-100vh var(--cut) -100vh -100vw);
     transition:
       --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
@@ -866,7 +869,7 @@ body {
 .panel-switches-place {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline-end: var(--switches-edge);
   width: calc(var(--controls-room, 0px) + var(--switches));
   height: var(--shell-row);
   pointer-events: none;
@@ -876,7 +879,7 @@ body {
 .panel-switches {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline-end: var(--switches-edge);
   z-index: calc(var(--layer-dock) + 1);
   display: flex;
   align-items: center;
@@ -892,8 +895,8 @@ body {
   }
 }
 @media (width < 48rem) {
-  :is(.panel-switches, .panel-switches-place) {
-    inset-inline-end: calc(var(--spacing) * 2);
+  .ui-shell {
+    --switches-edge: calc(var(--spacing) * 2) !important;
   }
 }
 /* A conversation's row keeps their room, and a right dock's, which is then between the two. */
@@ -907,6 +910,13 @@ body {
      once, as the switch is. */
   width: calc((var(--controls-room, 0px) + var(--switches)) * var(--switches-share));
   margin-inline-start: calc(var(--spacing) * -1);
+}
+@media (width >= 48rem) {
+  .ui-shell [data-session-toolbar]::after {
+    width: calc(
+      (var(--controls-room, 0px) + var(--switches) + var(--switches-edge)) * var(--switches-share)
+    );
+  }
 }
 @media (width >= 64rem) {
   /* In a narrower window the right dock has joined the bottom one: nothing opens beside the page. */
@@ -922,7 +932,9 @@ body {
   transition-timing-function: var(--ease-spring-spatial-default);
 }
 .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
-  padding-inline-end: calc(var(--controls-room, 0px) + var(--switches) + var(--spacing) * 0.75);
+  padding-inline-end: calc(
+    var(--controls-room, 0px) + var(--switches) + var(--switches-edge) + var(--spacing) * 0.75
+  );
 }
 @media (width >= 48rem) {
   .shell-nav {
