@@ -96,12 +96,28 @@ export interface ChannelFieldsProps<F> {
   errors: MessagingFormErrors;
   /** The binding's machine is out of reach: every control shows what was saved and takes nothing. */
   readOnly: boolean;
-  /** The id a field carries so the gated switch can hand focus to it (see `credentialFields`). */
+  /** The id a field carries, unique to this editor. */
   fieldId(name: string): string;
-  /** The id the scan block carries, for the same hand-off on a scan channel. */
-  scanId: string;
+  /**
+   * The button that sends typed credentials, on a first connection only: a channel with fields
+   * places it after them. Null once credentials are stored, where the host's Save sends them.
+   */
+  submit: ReactNode;
   /** A flow inside the fields saved the binding (a scan): folds it in as a Save would. */
   onBound(binding: MessagingBindingInfo): void;
+}
+
+/** The channel's own words the shell places: the steps of a first connection, and the help. */
+export interface MessagingChannelCopy {
+  intro: string;
+  /** What to prepare at the platform; absent where the scan is all there is. */
+  setupTitle?: string;
+  setupSteps: readonly string[];
+  connectTitle: string;
+  connectHint?: string;
+  finishTitle: string;
+  finishHint: string;
+  testMessageNoChat: string;
 }
 
 /** One channel's half of the binding editor. */
@@ -135,23 +151,20 @@ export interface MessagingChannelForm<
     body: Put,
   ): Promise<{ binding: MessagingBindingInfo | null; status: MessagingRuntimeStatus }>;
   test(sessionId: string, body: Test): Promise<MessagingTestOutcome>;
-  /**
-   * Where a click on the switch gated on a missing credential sends focus: the scan block, or
-   * the first empty field of `credentialFields`.
-   */
-  enableFocus: "scan" | "credential";
-  /** The typed credential fields, in order, as `[fieldId name, value]`. */
-  credentialFields?(fields: F): Array<[name: string, value: string]>;
-  /** The credential section: fields, stored-secret row, scan block, and the note under them. */
+  /** The credential section: scan block, fields and stored-secret row. */
   Fields(props: ChannelFieldsProps<F>): ReactNode;
   /** The channel's own dictionary entries the shell places around the fields. */
-  copy(): { intro: string; setupSteps: readonly string[]; testMessageNoChat: string };
+  copy(): MessagingChannelCopy;
+  /** Where the credential is issued, as the page the link opens; null for a channel without one. */
+  source: { href: string; label(): string } | null;
+  /** The scan is this channel's main way to connect; typed credentials, if any, stand behind it. */
+  scanFirst?: boolean;
+  /** The channel's one rule a reader has to know before writing to the bot. */
+  rule?(): string;
   /** What the Markdown option renders as on this channel, behind that row's "?". */
   renderMarkdownHelp(): string;
   /** A second paragraph behind the "final reply only" row's "?", where the channel changes its outcome. */
   finalReplyOnlyNote?(): string;
-  /** A line after the setup steps in the setup fold. */
-  setupNote?(): string;
   /** A line after the intro in the "what binding does" fold. */
   whatNote?(): string;
   /** The channel's own troubleshooting entries, after the shared ones. */
