@@ -329,6 +329,23 @@ export const guide: GuideInput[] = [
     ),
     skills: [
       {
+        name: "penguin-harness-setup",
+        href: file("penguin-harness", ".agents/skills/penguin-harness-setup"),
+        use: t(
+          "第一次克隆下来，装好依赖并跑起来。",
+          "The first time: from a fresh clone to a running copy.",
+        ),
+        unlike: [
+          {
+            name: "penguin-harness-manual-test",
+            how: t(
+              "setup 只用一次；以后每次要亲手试改动，用 manual-test。",
+              "Setup is for once. After that, manual-test is how you try each change.",
+            ),
+          },
+        ],
+      },
+      {
         id: `${HERE}/penguin-harness-dev`,
         unlike: [
           {
@@ -398,6 +415,40 @@ export const guide: GuideInput[] = [
             how: t(
               "先用 penguin-plugin 做好插件，再用这个上架。",
               "Make the plugin with penguin-plugin first, then list it with this one.",
+            ),
+          },
+        ],
+      },
+      {
+        name: "penguin-harness-apps-dev",
+        href: file(APPS, ".agents/skills/penguin-harness-apps-dev"),
+        use: t(
+          "在应用仓库里新做或改进一个应用。",
+          "Makes or improves an app in the repository of apps.",
+        ),
+        unlike: [
+          {
+            name: "penguin-plugin",
+            how: t(
+              "应用怎么写看 penguin-plugin，放进这个仓库的规则看这个。",
+              "Penguin-plugin says how an app is written, this one what the repository asks of it.",
+            ),
+          },
+        ],
+      },
+      {
+        name: "penguin-harness-rsi-dev",
+        href: file(RSI, ".agents/skills/penguin-harness-rsi-dev"),
+        use: t(
+          "改自进化工作台，或加一种改进方法。",
+          "Changes the Self-Evolution Workbench, or adds a method to it.",
+        ),
+        unlike: [
+          {
+            name: "agent-optimization",
+            how: t(
+              "那个用现成的方法改进 Agent，这个改方法本身。",
+              "That one improves an Agent with a method. This one works on the methods.",
             ),
           },
         ],

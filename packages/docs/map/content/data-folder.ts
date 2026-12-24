@@ -81,7 +81,7 @@ export const dataFolder: MapNodeInput[] = [
   own(
     "project-link",
     "<project>",
-    t("指向 projects/ 的链接，兼容旧版本。", "A link into projects/, for old versions."),
+    t("指向 projects/ 的链接，给旧版本用。", "A link, for older versions."),
   ),
   own("hmr", "hmr/", t("当前和以前的程序版本。", "This build and earlier ones.")),
   own("docs", "docs/", t("给 Agent 离线查的文档。", "The docs, for Agents to read offline.")),
