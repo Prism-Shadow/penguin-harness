@@ -844,8 +844,8 @@
   color: inherit;
 }
 [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
-  gap: calc(var(--spacing) * 4.25 - 8px);
-  padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
+  gap: calc(var(--spacing) * 4.25 - 0.5rem);
+  padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
 }
 
 @media (width < 48rem) {
@@ -854,13 +854,13 @@
   }
   /* In the sheet nothing folds: the icon stands where the lists' own do. */
   .sidebar-row-icon {
-    width: calc(var(--spacing) * 4 + 16px);
+    width: calc(var(--spacing) * 4 + 1rem);
   }
   .sidebar-row-fill > .sidebar-row-icon {
     margin-inline-end: 0;
   }
   .sidebar-search [data-slot="input-group-control"] {
-    padding-inline-start: calc(var(--spacing) * 4 + 15px);
+    padding-inline-start: calc(var(--spacing) * 4 + 1rem - 1px);
   }
 }
 

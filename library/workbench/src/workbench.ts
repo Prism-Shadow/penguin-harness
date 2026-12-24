@@ -141,8 +141,8 @@ export interface WorkbenchAppCenter {
   titleZh?: string;
   /**
    * A Lucide icon id ("chart-column", https://lucide.dev/icons), drawn in white on the app icon's
-   * tile for `iconHue` (the kit's `AppIcon` mark). Absent, the app wears the default app icon; an
-   * id Lucide does not have draws an app's window. A path to an image file under `ui/` (the
+   * tile for `iconHue` (the kit's `AppIcon` mark). Absent, or an
+   * id Lucide does not have, the app wears the default app icon. A path to an image file under `ui/` (the
    * earlier form) still reads and is served at the icon route: a monochrome SVG is drawn the same
    * way as a Lucide icon, any other image is not.
    */
