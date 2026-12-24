@@ -374,6 +374,8 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     busy,
     onOpen: vi.fn(),
     onUse: vi.fn(),
+    onStart: vi.fn(),
+    onEnable: vi.fn(),
     onSyncConfig: vi.fn(),
     onDelete: vi.fn(),
     onRetry: vi.fn(async () => {}),
@@ -496,20 +498,25 @@ describe("a machine's card", () => {
     expect(waits).toBeNull();
   });
 
-  it("Use waits on a machine that is not connected, and the card says why once", () => {
+  it("offers what brings a machine that is not connected there in place of Use, and says why once", () => {
     const why = S.machines.card.why;
-    const cases: [MachineInfo, MachineJob | null, string | null][] = [
+    const cases: [MachineInfo, MachineJob | null, string | null, "start" | "enable"][] = [
       // The word beside the name says it.
-      [stopped, null, null],
-      [unreachable, null, null],
-      [added, null, null],
-      [stopped, failedJob(stopped, true), null],
+      [stopped, null, null, "start"],
+      [unreachable, null, null, "start"],
+      [added, null, null, "enable"],
+      [stopped, failedJob(stopped, true), null, "start"],
       // "New version" does not say that nothing is connected.
-      [behind, null, why.notConnected],
+      [behind, null, why.notConnected, "start"],
     ];
-    for (const [machine, job, line] of cases) {
+    for (const [machine, job, line, verb] of cases) {
       const shown = card(machine, job);
-      expect(shown.buttons.get("use")!.props.disabled, machine.alias).toBe(true);
+      expect(shown.buttons.has("use"), machine.alias).toBe(false);
+      (shown.buttons.get(verb)!.props.onClick as () => void)();
+      expect(
+        shown.props[verb === "start" ? "onStart" : "onEnable"],
+        machine.alias,
+      ).toHaveBeenCalledOnce();
       expect(shown.waits, machine.alias).toBe(line);
     }
   });
@@ -525,7 +532,8 @@ describe("a machine's card", () => {
     // The failure is on the card's line, not behind a hover.
     expect(seenText(readMarkup(shown.html))).toContain(S.machines.check.ssh.refused("mini"));
     expect(shown.waits).toBeNull();
-    expect(shown.buttons.get("use")!.props.disabled).toBe(true);
+    // Retry now is the press: no second one stands beside it.
+    for (const verb of ["use", "start", "enable"]) expect(shown.buttons.has(verb)).toBe(false);
     expect(shown.retry?.retry?.label).toBe(S.machines.retry.retryNow);
     expect(shown.retry?.secondary?.label).toBe(S.machines.retry.stop);
     void shown.retry!.retry!.onClick();
@@ -558,11 +566,11 @@ describe("a machine's card", () => {
     expect(refused.html).not.toContain("data-retry-action");
   });
 
-  it("while a job moves there, shows its stepper in place of a reason, and holds Use and Delete", () => {
+  it("while a job moves there, shows its stepper in place of a reason, and holds Delete and offers no other press", () => {
     const updating = card(behind, runningJob(behind));
     expect(updating.tree.some((el) => el.type === JobBar)).toBe(true);
     expect(updating.waits).toBeNull();
-    expect(updating.buttons.get("use")!.props.disabled).toBe(true);
+    for (const verb of ["use", "start", "enable"]) expect(updating.buttons.has(verb)).toBe(false);
     expect(updating.buttons.get("delete")!.props.disabled).toBe(true);
     expect(card(behind).tree.some((el) => el.type === JobBar)).toBe(false);
   });

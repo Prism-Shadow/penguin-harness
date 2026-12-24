@@ -446,6 +446,9 @@ export function MachinesPage() {
       busy={posting}
       onOpen={() => setOpenId(machine.id)}
       onUse={() => startChat(machine)}
+      onStart={() => act(machine, "start")}
+      onEnable={() => act(machine, "use")}
+      noImage={noImage}
       onSyncConfig={() => void post((project) => api.syncMachineConfig(project, machine.id))}
       onDelete={() => setPendingVerb({ kind: "delete", id: machine.id })}
       onRetry={() => retryReconnect(machine)}
