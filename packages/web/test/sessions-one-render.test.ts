@@ -18,12 +18,12 @@
  *   the other rows are not. A run's start and its end draw the list with the row, in one render.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Fragment, createElement as h, memo } from "react";
+import { Fragment, createElement as h, memo, useRef } from "react";
 import { MemoryRouter } from "react-router";
 import type { AgentSummary, ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
 import type { LaidOutSession } from "../src/lib/still-rows";
 import { AuthProvider } from "../src/state/auth";
-import { ProjectProvider } from "../src/state/project";
+import { ProjectProvider, useProject } from "../src/state/project";
 import {
   SessionsProvider,
   useSessionList,
@@ -44,7 +44,16 @@ import {
 } from "../src/lib/session-seen";
 import { writeNotificationsEnabled } from "../src/lib/notification-pref";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  mount,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { socketWorld } from "./helpers/api-socket-world";
 
@@ -146,6 +155,35 @@ function List() {
   drawn.push("list");
   return sessions.map((s) => h(ListRow, { key: s.sessionId, laidOut: s }));
 }
+/**
+ * A list whose rows outlive their conversations, as the sidebar's do while they fade out or the
+ * pointer rests on it: each goes on with the row it was laid out with last.
+ */
+let left: Map<string, string>;
+const LeavingRow = memo(function LeavingRow({ laidOut }: { laidOut: LaidOutSession }) {
+  const s = useSessionRow(laidOut);
+  const tasks = s.backgroundTasks?.processes ?? 0;
+  left.set(s.sessionId, `${s.status} ${s.pendingApprovalCount} ${tasks}`);
+  return null;
+});
+/** Draws the rows that have left in a place of their own, so that they are mounted anew. */
+let leftNow: (sessionId: string) => SessionInfo;
+function LeavingList() {
+  const { sessions } = useSessionList();
+  const rowNow = useSessionRowNow();
+  const held = useRef(new Map<string, LaidOutSession>());
+  for (const s of sessions) held.current.set(s.sessionId, s);
+  leftNow = (sessionId) => rowNow(held.current.get(sessionId)!);
+  const here = new Set(sessions.map((s) => s.sessionId));
+  return [...held.current.values()].map((s) =>
+    h(LeavingRow, { key: `${s.sessionId} ${here.has(s.sessionId)}`, laidOut: s }),
+  );
+}
+let toProject: (projectId: string) => void;
+function Projects() {
+  toProject = useProject().setCurrentProjectId;
+  return null;
+}
 function Notices() {
   useCompletionNotifications();
   return null;
@@ -169,6 +207,8 @@ async function open() {
             h(OnePage),
             h(Marks),
             h(List),
+            h(LeavingList),
+            h(Projects),
             h(Notices),
           ),
         ),
@@ -193,6 +233,7 @@ beforeEach(() => {
   shown = [];
   marks = [];
   drawn = [];
+  left = new Map();
   localStorage.clear();
   localStorage.setItem("penguin.lastProjectId", P);
   let id = 0;
@@ -212,7 +253,13 @@ beforeEach(() => {
     if (request.path === "/api/me") return json(ADMIN_ME);
     if (request.path === "/api/me/prefs") return json({ prefs: {} });
     if (request.path === "/api/projects")
-      return json({ projects: [{ projectId: P, name: P, role: "owner", ownerUserId: "admin" }] });
+      return json({
+        projects: [
+          { projectId: P, name: P, role: "owner", ownerUserId: "admin" },
+          { projectId: "other", name: "other", role: "owner", ownerUserId: "admin" },
+        ],
+      });
+    if (request.path === "/api/projects/other/agents") return json({ agents: [] });
     if (request.path === `/api/projects/${P}/agents`)
       return json({ agents: [{ agentId: "default_agent" } as AgentSummary] });
     if (request.path === `/api/projects/${P}/sessions/batch`)
@@ -376,5 +423,58 @@ describe("a list of the conversations", () => {
     await settle();
     await frame();
     expect(drawn).toEqual([]);
+  });
+});
+
+describe("a row whose conversation has left the list", () => {
+  /** Deleted in another window: the list gathers such news for a moment. */
+  const isDeleted = async (sessionId: string) => {
+    await says({ type: "session_deleted", sessionId, projectId: P } as ServerEvent);
+    await waitForMotion(() => last().every((s) => s.sessionId !== sessionId));
+    await frame();
+  };
+  const asked = { status: "running", pendingApprovalCount: 1 } as const;
+  const answers = async () => {
+    await says({
+      type: "session_approvals",
+      sessionId: "b",
+      projectId: P,
+      count: 0,
+    } as ServerEvent);
+    await frame();
+    expect(left.get("b")).toBe("running 0 0");
+  };
+
+  it("does not ask again after it was answered, as it is deleted elsewhere", async () => {
+    listed = [session("a"), session("b", asked)];
+    await open();
+    expect(left.get("b")).toBe("running 1 0");
+    await answers();
+    await isDeleted("b");
+    expect(left.get("b")).toBe("running 0 0");
+    expect(leftNow("b").pendingApprovalCount).toBe(0);
+  });
+
+  it("does not ask again as the Project is switched", async () => {
+    listed = [session("a"), session("b", asked)];
+    await open();
+    await answers();
+    await run(() => toProject("other"));
+    await waitFor(() => last().length === 0);
+    await frame();
+    expect(left.get("b")).toBe("running 0 0");
+    expect(leftNow("b").pendingApprovalCount).toBe(0);
+  });
+
+  it("does not bring back a background task that is over", async () => {
+    listed = [session("a"), session("b", { backgroundTasks: { processes: 1, subagents: 0 } })];
+    await open();
+    expect(left.get("b")).toBe("idle 0 1");
+    await says({ type: "session_background", sessionId: "b", processes: 0, subagents: 0 });
+    await frame();
+    expect(left.get("b")).toBe("idle 0 0");
+    await isDeleted("b");
+    expect(left.get("b")).toBe("idle 0 0");
+    expect(leftNow("b").backgroundTasks).toBeUndefined();
   });
 });

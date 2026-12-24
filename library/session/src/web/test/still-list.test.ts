@@ -12,6 +12,7 @@
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
+  asItWasLast,
   cutAtWatermark,
   isAtWork,
   orderSessionRows,
@@ -149,6 +150,21 @@ describe("a list laid out from still rows", () => {
       else if (what === 3) list.change(id, { lastActiveAt: at((minute += 1)) }, held);
       else list.change(id, { backgroundTasks: { processes: pick(3), subagents: 0 } }, held);
     }
+  });
+
+  it("knows a conversation as it was last from every row it was laid out with", () => {
+    const atHand = chat("a", 1, { status: "running", pendingApprovalCount: 1 });
+    const answered = { ...atHand, pendingApprovalCount: 0 };
+    const over = { ...answered, status: "idle" as const };
+    let rows = [atHand];
+    // The list under the pointer goes on with the row it had when the pointer came.
+    for (const now of [answered, over, { ...over, title: "named" }]) {
+      rows = stillRows(rows, [now]);
+      expect(asItWasLast(atHand)).toBe(now);
+    }
+    expect(stillRows(rows, [])).toEqual([]);
+    expect(asItWasLast(atHand)).toMatchObject({ status: "idle", title: "named" });
+    expect(asItWasLast(chat("b", 2)).sessionId).toBe("b");
   });
 
   it("has no marks to read, which are old in it: the compiler refuses who asks for one", () => {

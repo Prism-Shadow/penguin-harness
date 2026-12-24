@@ -41,16 +41,37 @@ function standsTheSame(a: SessionInfo, b: SessionInfo): boolean {
   );
 }
 
+/** One conversation as it was last, shared by every row a list was laid out with for it. */
+const lastLive = new WeakMap<LaidOutSession, { row: SessionInfo }>();
+
+/**
+ * A laid-out row's conversation as it was last. A row outlives its conversation in the store (it
+ * fades out, or keeps its place under the pointer), and the marks it was laid out with may be long
+ * over by then.
+ */
+export const asItWasLast = (row: LaidOutSession): SessionInfo =>
+  lastLive.get(row)?.row ?? (row as SessionInfo);
+
+function follow(old: SessionInfo, row: SessionInfo): void {
+  const last = lastLive.get(old);
+  if (last !== undefined) last.row = row;
+  if (old === row) return;
+  const shared = last ?? { row };
+  lastLive.set(old, shared);
+  lastLive.set(row, shared);
+}
+
 /**
  * `rows`, each as the row `held` has for it while nothing but its marks differs, and `held` itself
  * while that is so of every row and their order.
  */
 export function stillRows(held: SessionInfo[], rows: SessionInfo[]): SessionInfo[] {
-  if (held === rows) return held;
   const before = new Map(held.map((row) => [row.sessionId, row]));
   const next = rows.map((row) => {
     const old = before.get(row.sessionId);
-    return old !== undefined && standsTheSame(old, row) ? old : row;
+    if (old === undefined) return row;
+    follow(old, row);
+    return standsTheSame(old, row) ? old : row;
   });
   return next.length === held.length && next.every((row, i) => row === held[i]) ? held : next;
 }

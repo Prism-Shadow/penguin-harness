@@ -95,7 +95,7 @@ import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
 import { keepMap, keepRows, keepSame } from "../lib/keep-rows";
-import { stillRows, type LaidOutSession } from "../lib/still-rows";
+import { asItWasLast, stillRows, type LaidOutSession } from "../lib/still-rows";
 import { onceAFrame } from "../lib/once-a-frame";
 import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
@@ -2773,23 +2773,23 @@ function rowIn(rows: readonly SessionInfo[], sessionId: string): SessionInfo | u
 /**
  * A row of `useSessionList` as its conversation is now, with its marks. The caller is drawn again
  * when that conversation changes, and not for the others. One that the list no longer holds stays
- * as it was given.
+ * as it was last, whatever its marks were when it was laid out.
  */
 export function useSessionRow(row: LaidOutSession): SessionInfo {
   return useStore(
     useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
-    (state) => rowIn(state.sessions, row.sessionId) ?? (row as SessionInfo),
+    (state) => rowIn(state.sessions, row.sessionId) ?? asItWasLast(row),
   );
 }
 
 /**
  * Looks up a row of `useSessionList` as it is at that moment, for what a press says of its marks
- * (how many of a folder still run). One that the list no longer holds is the row as given.
+ * (how many of a folder still run). One that the list no longer holds is as it was last.
  */
 export function useSessionRowNow(): (row: LaidOutSession) => SessionInfo {
   const store = useContext(SessionsStoreContext)?.store ?? FALLBACK_EMPTY_SESSIONS_STORE;
   return useCallback(
-    (row) => rowIn(store.getState().sessions, row.sessionId) ?? (row as SessionInfo),
+    (row) => rowIn(store.getState().sessions, row.sessionId) ?? asItWasLast(row),
     [store],
   );
 }
