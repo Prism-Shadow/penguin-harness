@@ -50,6 +50,12 @@ const TEXT = {
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
     keepsAfterStop: () => "You stopped the run; you keep the better result above.",
+    stoppedEarly: (v) =>
+      `You stopped the run before there was a result, so the Agent stays at version ${v}.`,
+    stoppedFirst: (v) =>
+      `You stopped the run, so the first result stands and the Agent stays at version ${v}.`,
+    stoppedBetter: (v, from, to) =>
+      `You stopped the run, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed), and the Agent stays at version ${v}.`,
     harm: (c) =>
       `what worked here did not help ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
@@ -148,6 +154,10 @@ const TEXT = {
     keeps: () => "上面更好的结果归你使用。",
     keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
+    stoppedEarly: (v) => `你在得出结果之前停止了这次运行，智能体保持版本 ${v}。`,
+    stoppedFirst: (v) => `你停止了这次运行，以第一版结果为准，智能体保持版本 ${v}。`,
+    stoppedBetter: (v, from, to) =>
+      `你停止了这次运行，这是到目前为止最好的结果（${to} 分，第一版 ${from} 分，提高还没有得到确认），智能体保持版本 ${v}。`,
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
@@ -508,7 +518,8 @@ function askedOf(run, c) {
   return list.some((a) => !a.passed) ? list : [];
 }
 
-const stoppedByUser = (run) => /^the user/.test(run.cut?.reason);
+/** Whether the user ended the run before its time, so that he can also have it go on. */
+export const stoppedByUser = (run) => /^the user/.test(run.cut?.reason ?? run.reason);
 
 /** Why the version stays although a gain was confirmed. */
 function whyStays(run, t) {
@@ -556,7 +567,9 @@ export function reportText(run, part = lastPart(run)) {
     part === "handover"
       ? []
       : [
-          ...(run.outcome === "rolled_back" && !c.gain ? [button("onLabel", t.on)] : []),
+          ...(run.outcome === "rolled_back" && (!c.gain || stoppedByUser(run))
+            ? [button("onLabel", t.on)]
+            : []),
           button("missedLabel", t.missed),
           // `anytime`: it names its run, so it stays right when the conversation has moved on.
           ...(run.outcome === "improved"
@@ -573,6 +586,22 @@ export function reportText(run, part = lastPart(run)) {
       : []),
     ...buttons,
   ].join("\n\n");
+}
+
+/** The words for a run the user stopped before a gain was confirmed, below its best result. */
+export function stoppedText(run) {
+  const t = TEXT[run.language];
+  const c = run.cases[0];
+  const version = run.baseline_version;
+  // Judges who looked into the gain gave points of their own, to all versions at once.
+  const seen = c.confirmed?.scores[run.best] && c.confirmed.scores;
+  const [from, to] = seen ? [seen[c.base], seen[run.best]] : [c.start_score, c.best?.score];
+  const said = !run.delivered
+    ? t.stoppedEarly(version)
+    : run.best === c.base
+      ? t.stoppedFirst(version)
+      : t.stoppedBetter(version, from.total, to.total);
+  return `${said}\n\n${button("onLabel", t.on)}`;
 }
 
 const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();

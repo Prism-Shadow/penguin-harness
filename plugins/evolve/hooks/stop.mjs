@@ -14,12 +14,11 @@
 import path from "node:path";
 import { holdsAgent, recover } from "./agent-state.mjs";
 import { readInput } from "./files.mjs";
-import { endText } from "./report.mjs";
 import { atWork, holdOf, observe } from "./crew.mjs";
 import { enter } from "./lock.mjs";
 import { loadRun, saveRun, stopRun, tick } from "./run.mjs";
 import { endOf, lastTask, readSession, readTrace, saidIn, toolCalls } from "./trace.mjs";
-import { faultIn, handoverFault, lastTurn, turnOf } from "./turns.mjs";
+import { faultIn, handoverFault, lastTurn, overText, turnOf } from "./turns.mjs";
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
@@ -74,8 +73,8 @@ if (run.status === "running" && end === "aborted") {
   const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs|crew)\b/.test(c.args));
   if (!onRun) answer();
   stopRun(run, "the user stopped it");
-  // With a confirmed gain there is something to hand over; that comes with the next turn.
-  if (run.status === "done") answer();
+  // Where there is something better to hand over, that comes with the next turn.
+  if (run.status === "done" || (run.delivered && run.best !== "base")) answer();
   conclude();
 }
 // The model could not be reached: the next turn goes on.
@@ -118,6 +117,6 @@ if (run.status === "done") {
   }
 } else if (!run.explained) {
   run.explained = true;
-  goOn(endText(run), run.status);
+  goOn(overText(run), run.status);
 }
 conclude();

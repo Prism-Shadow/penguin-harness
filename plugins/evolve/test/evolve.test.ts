@@ -1486,7 +1486,7 @@ describe("the main Agent's part in a run", () => {
     );
     expect(chat.started).toEqual(
       expect.arrayContaining([
-        "Work out what a right answer says, then score the first answer",
+        "Score the first answer",
         "Round 2: improve the answer",
         "Round 2: score the answer",
         "Confirm the gain",
@@ -1640,8 +1640,13 @@ describe("stopping", () => {
     const chat = midway();
     chat.cut = true;
     while (chat.cut) chat.step(BETTER);
-    expect(chat.event).toMatchObject({ status: "stopped" });
+    expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
+    // He has cut the turn off; the better result there is comes with the next one.
+    chat.sendPlain("What happened?");
+    chat.endTurn("Let me see.");
+    expect(chat.said.at(-1)).toContain("best result so far");
+    expect(chat.event).toMatchObject({ status: "stopped" });
     // The Agent is free for the next one.
     stage.session("s2").evolve(TASK, BETTER);
     expect(stage.version()).toBe(5);
@@ -1656,12 +1661,69 @@ describe("stopping", () => {
 
   it("one of its subagents ends the run instead of starting the subagent again", () => {
     const chat = midway();
-    chat.words = (input) => (input.includes("it was stopped") ? "The run was stopped." : "");
-    chat.deliver([[...chat.working.keys()][0]!], "stopped");
+    chat.stopByHand([...chat.working.keys()].slice(0, 1));
     expect(chat.current().status).toBe("stopped");
-    expect(chat.said.at(-1)).toBe("The run was stopped.");
     expect(chat.event).toMatchObject({ status: "stopped" });
   });
+
+  type Run = Record<string, any>;
+  const STAGES: [string, (run: Run) => boolean, RegExp][] = [
+    ["before there is a result", () => true, /^You stopped the run before there was a result/],
+    [
+      "while the first result is scored",
+      (r) => r.told.includes("result"),
+      /the first result stands/,
+    ],
+    ["during the first round", (r) => r.phase === "optimize", /the first result stands/],
+    [
+      "while the score of the first round is still missing",
+      (r) =>
+        r.jobs.some(
+          (j: Run) => j.step === "round-1" && fs.existsSync(path.join(j.dir, "passed.json")),
+        ),
+      /the first result stands/,
+    ],
+    [
+      "while the gain is being confirmed",
+      (r) => r.cases[0].asking,
+      /quality 12 improved[^]*best result so far \(83 points, the first one had 67; the gain is not confirmed\)/,
+    ],
+    ["while the lesson is being tried", (r) => r.handover?.shown, /^You stopped the run; you keep/],
+  ];
+  it.each(
+    STAGES.flatMap(([when, is, says]) => [
+      [when, "one", is, says] as const,
+      [when, "all", is, says] as const,
+    ]),
+  )(
+    "%s, %s of its subagents by hand hands over the best result so far, and the user can go on",
+    (_, many, is, says) => {
+      const before = stage.bytes();
+      const chat = stage.session();
+      chat.send(TASK);
+      chat.start();
+      while (!is(chat.current())) if (!chat.step(BETTER)) throw new Error("never got there");
+      const ids = [...chat.working.keys()];
+      chat.stopByHand(many === "one" ? ids.slice(-1) : ids);
+      const { status, outcome } = chat.current();
+      expect([status, outcome]).toEqual(
+        says.source.includes("keep") ? ["done", "rolled_back"] : ["stopped", undefined],
+      );
+      expect(chat.said.at(-1)).toMatch(says);
+      expect(stage.bytes()).toEqual(before);
+      const told = chat.said.length;
+      // What still ends by itself is no news any more.
+      while (chat.step(BETTER));
+      expect(chat.said).toHaveLength(told);
+
+      chat.send(sends(chat.said.at(-1)!, "Keep improving"));
+      chat.goOn();
+      chat.play(BETTER);
+      expect(chat.event).toMatchObject({ outcome: "improved" });
+      expect(chat.said.filter((text) => text.includes('phase="verify"'))).toHaveLength(1);
+      expect(stage.version()).toBe(5);
+    },
+  );
 
   it("leaves nothing to say about the subagents that still end", () => {
     const chat = midway();

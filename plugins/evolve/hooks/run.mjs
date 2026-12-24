@@ -31,7 +31,7 @@ import { caseOf, frozenSets, ownCase, untouched } from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
-import { evolutionOf, firstFiles, partsOf, reportText } from "./report.mjs";
+import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
   collect,
@@ -182,11 +182,27 @@ export function beginRun(run, setup) {
   saveRun(run);
 }
 
-/** Whether a run ended without a gain, so that the user can have it go on. */
+/** Whether a run ended without a gain or by the user's hand, so that he can have it go on. */
 export const canGoOn = (run) =>
-  run?.status === "done" && run.outcome === "rolled_back" && Boolean(run.cases[run.at].limit);
+  run?.status === "stopped"
+    ? stoppedByUser(run)
+    : run?.status === "done" &&
+      run.outcome === "rolled_back" &&
+      (Boolean(run.cases[run.at ?? 0].limit) || stoppedByUser(run));
 
-/** Takes up a run that ended without a gain where it stopped, with as much time and Tokens again. */
+/** Work that was cut off is done anew, by others: nobody is left of those who were at it. */
+function startAfresh(run) {
+  const n = (run.taken_up = (run.taken_up ?? 0) + 1);
+  const steps = new Set(run.jobs.map((j) => j.step).filter((step) => !doneJob(run, step)));
+  setAside(run, (step) => steps.has(step) && !step.includes("~"), `stop${n}`);
+  for (const w of run.crew ?? []) {
+    Object.assign(w, { over: true, told: true, turns: [] });
+    delete w.stopped;
+  }
+  for (const c of run.cases) delete c.asking;
+}
+
+/** Takes up a run where it ended, with as much time and Tokens again. */
 export function goOn(run) {
   if (!canGoOn(run)) throw new RunError("there is no run to go on with.");
   const hold = { run: run.run, session: run.session, state: stateFile(run.scratchpad) };
@@ -208,10 +224,23 @@ export function goOn(run) {
     "fault",
     "passed_on",
     "due",
+    "ready",
+    "quits",
+    "reason",
+    "explained",
+    "cut",
+    "agent",
   ])
     delete run[key];
   run.status = "running";
-  searchOn(run, run.cases[run.at]);
+  startAfresh(run);
+  const c = run.cases[run.at ?? 0];
+  if (c.limit) searchOn(run, c);
+  // The user has read of the better result in the report of the run he stopped.
+  if (run.handover) {
+    run.handover.shown = true;
+    run.told.push("handover");
+  }
   saveRun(run);
 }
 
@@ -493,6 +522,10 @@ function bestOf(c) {
   );
 }
 
+/** The same before anybody was asked about the gain: a round whose own judge found it better will do. */
+const bestSoFar = (c) =>
+  c.best && c.best.step !== c.base && !c.refuted?.includes(c.best.step) ? c.best.step : bestOf(c);
+
 /** Copies the chosen answer's files into the Workspace; a file the user changed meanwhile is left alone. */
 function deliver(run) {
   const from = path.join(frozenWork(run, run.best), "files");
@@ -528,6 +561,13 @@ function deliver(run) {
  */
 function close(run, status, reason) {
   const c = run.cases?.[run.at ?? 0];
+  const byUser = stoppedByUser({ reason });
+  // One that only waits leaves this to the main Agent's hook, which has a word for the user.
+  if (byUser && !ending) {
+    run.ready = true;
+    saveRun(run);
+    return;
+  }
   if (run.status === "running" && c?.gain && !run.cut) {
     if (ending) run.cut = { status, reason };
     try {
@@ -538,6 +578,15 @@ function close(run, status, reason) {
       // Not even the frozen result can be trusted any more.
     }
   }
+  if (byUser && run.cases && doneJob(run, "base")) {
+    try {
+      run.best = bestSoFar(run.cases[0]);
+      run.delivered = deliver(run);
+    } catch {
+      delete run.delivered;
+    }
+  }
+  delete run.ready;
   run.status = status;
   run.reason = reason;
   run.finished_at = new Date().toISOString();

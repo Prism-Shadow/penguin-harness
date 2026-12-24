@@ -16,6 +16,7 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - A run may have a gain confirmed three times at most, never twice for the same result. Every time stands in its record, and in the report once one was refused.
 - Every round is a point in the chart, also one that brought nothing; the next one then goes about it in another way. A run starts no new round that would not fit into an hour together with the trial of its lesson. The best result is handed over in any case, and **Keep improving** goes on from there.
 - The better result is handed over as soon as its gain is confirmed; a second message says whether the Agent went up a version. Neither gets lost when the user writes in between, closes the conversation or stops the run.
+- Stopping one or all of a run's subagents by hand ends the run at any point: the Agent keeps its version, and one sentence hands over the best result so far. **Keep improving** goes on from there.
 - The lesson is written and tried while the gain is being confirmed, and thrown away with a refused one.
 - The judges who confirm a gain see how many trials each answer passed. One that passes fewer is never put first.
 - The report has at most two short sentences above its card: the gain, and the conclusion in the user's own terms. How it was checked is folded away below the card.
@@ -25,5 +26,5 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.
-- A stop hook can answer `hold_notices`, a list of `{ notices, until }`: the completion notices of such a group of background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model.
+- A stop hook can answer `hold_notices`, a list of `{ notices, until }`: the completion notices of such a group of background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model. A subagent of the group that the user stops by hand ends the waiting, with a notice of `status: stopped`.
 - The focus ring of the controls in the composer's toolbar is no longer cut off, and in a narrow chat the model's name gives way before a control is cut.

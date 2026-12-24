@@ -2,7 +2,16 @@
 // subagents itself; what it says and starts is here, as finished facts. It is called only when
 // there is something to tell: the start, the first result, a new score, the report.
 import { allHome, hire, lostWork } from "./crew.mjs";
-import { answerText, evolutionBlock, newsOf, reportText, standardText } from "./report.mjs";
+import {
+  answerText,
+  endText,
+  evolutionBlock,
+  newsOf,
+  reportText,
+  standardText,
+  stoppedByUser,
+  stoppedText,
+} from "./report.mjs";
 import { figures } from "./score.mjs";
 
 /** What the user sees a subagent is there for: a few words, true as well while it still waits. */
@@ -91,7 +100,10 @@ const KINDS = {
 /** `case-1-round-2` is the second `round`, whichever task it belongs to. */
 const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
 
-/** What somebody is there for; whoever has several parts is named after the first two kinds. */
+/**
+ * What somebody is there for; whoever has several parts is named after the first two kinds. Working
+ * out the conclusion is only how a review begins.
+ */
 function titleOf(run, w) {
   const of = (step) => {
     const [name, n] = partOf(step.replace("*", ""));
@@ -99,6 +111,8 @@ function titleOf(run, w) {
   };
   const first = of(w.for);
   const later = w.turns.filter((turn) => !turn.some((step) => step.replace("*", "") === w.for));
+  const kinds = later.map(([step]) => partOf(step.replace("*", ""))[0]);
+  if (partOf(w.for)[0] === "key" && kinds.includes("review")) return TITLES[run.language].review();
   const second = later.map(([step]) => of(step)).find((title) => title !== first);
   if (!second) return first;
   return run.language === "zh"
@@ -225,6 +239,14 @@ function handoverText(run) {
     `Your message to the user now is the better result for his task, followed by its card. ${exactly(answerText(run), reportText(run, "handover"))}`,
     "That is your only message. End your turn with it; you are called when it is known whether the Agent goes up a version.",
   ].join("\n");
+}
+
+/** What the main Agent has to do when a run ended without a report. */
+export function overText(run) {
+  if (run.status !== "stopped" || !stoppedByUser(run)) return endText(run);
+  // The first result may be in the chat already.
+  const shown = !run.delivered || (run.best === "base" && run.told?.includes("result"));
+  return `Self-evolution run: it was stopped (${run.reason}), and the Agent was not changed. If subagents of the run still work, first stop them with input_subagent and abort: true. Then write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
 }
 
 /** The last turn of a run: the report, behind the result where the user has not got it before. */

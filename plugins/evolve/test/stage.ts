@@ -892,6 +892,24 @@ export class Chat {
     return this.afterTask(goesOn);
   }
 
+  /**
+   * The user stops subagents by hand. The harness reports only the first of those the stop hook
+   * waits for, and at once; the others are gone without a word.
+   */
+  stopByHand(ids = [...this.working.keys()]) {
+    for (const id of ids) {
+      const { session } = this.working.get(id)!;
+      write(
+        this.childFile(session),
+        `${read(this.childFile(session)) ?? ""}${JSON.stringify({ timestamp: new Date().toISOString(), type: "event_msg", payload: { type: "abort" } })}\n`,
+      );
+      this.working.delete(id);
+    }
+    this.settled = this.settled.filter((id) => !ids.includes(id));
+    const [told] = ids;
+    this.deliver([told!], "stopped");
+  }
+
   /** One subagent ends. The harness keeps its notice back for as long as the stop hook asked. */
   step(script: Script): boolean {
     const ended = [...this.working.keys()].filter((id) => !this.settled.includes(id));

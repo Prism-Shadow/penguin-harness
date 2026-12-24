@@ -501,6 +501,8 @@ export class Session {
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
   /** What the stop hooks asked to keep back when they last ran (see NoticeHold). */
   private noticeHolds: StandingHold[] = [];
+  /** The holds a stop by hand was reported on already (see reportStopToHolder). */
+  private stopReportedOn: StandingHold[] | null = null;
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
   /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
@@ -1665,9 +1667,36 @@ export class Session {
     );
   }
 
-  /** Host-initiated abort of one child session's current run — the session survives for follow-ups (see EnvironmentInterface.abortBackgroundSubagentRun). */
-  abortBackgroundSubagentRun(childSessionId: string): boolean {
-    return this.environment.abortBackgroundSubagentRun?.(childSessionId) ?? false;
+  /**
+   * Host-initiated abort of one child session's current run — the session survives for follow-ups
+   * (see EnvironmentInterface.abortBackgroundSubagentRun). `goesOn` when the host sends it a new
+   * message right after: the subagent is then not stopped, only interrupted.
+   */
+  abortBackgroundSubagentRun(childSessionId: string, { goesOn = false } = {}): boolean {
+    const child = this.listBackgroundSubagents().find((c) => c.sessionId === childSessionId);
+    const stopped = this.environment.abortBackgroundSubagentRun?.(childSessionId) ?? false;
+    if (stopped && !goesOn && child?.subagentId) this.reportStopToHolder(child.subagentId);
+    return stopped;
+  }
+
+  /**
+   * Whoever stops a subagent by hand sees that it stopped, so there is no report of it. A stop
+   * hook that waits for it would wait for ever, though: the holds it stands in are over at once,
+   * with a notice that says `stopped`. One is enough: what else is stopped before the hooks run
+   * again belongs to the same decision.
+   */
+  private reportStopToHolder(id: string): void {
+    if (this.stopReportedOn === this.noticeHolds) return;
+    if (!this.noticeHolds.some((h) => heldBy(h).includes(id))) return;
+    this.stopReportedOn = this.noticeHolds;
+    this.handleBackgroundDone({
+      kind: "subagent",
+      id,
+      label: reportLabel(id),
+      status: "stopped",
+      detail: "stopped by the user",
+      output: "",
+    });
   }
 
   /** Host-initiated pin of one live child session's thinking level — the child's own `thinkingLevel`, applied from its next LLM request (see EnvironmentInterface.setBackgroundSubagentThinkingLevel); false when the child is not live. */
@@ -1748,11 +1777,16 @@ export class Session {
 
   /**
    * The queued notices nothing holds back. A hold is over once a notice of every task it waits
-   * for is in the queue, or once no background work is left that could still report.
+   * for is in the queue, once one of its tasks was stopped by hand, or once no background work is
+   * left that could still report.
    */
   private dueNotices(): BackgroundTaskDoneEvent[] {
     const settled = new Set(this.pendingNotices.map((e) => e.id));
-    const standing = this.noticeHolds.filter((h) => !h.until.every((id) => settled.has(id)));
+    const stopped = this.pendingNotices.filter((e) => e.status === "stopped").map((e) => e.id);
+    const standing = this.noticeHolds.filter(
+      (h) =>
+        !h.until.every((id) => settled.has(id)) && !stopped.some((id) => heldBy(h).includes(id)),
+    );
     if (standing.length === 0 || !(this.environment.hasReportingBackgroundWork?.() ?? false)) {
       return this.pendingNotices;
     }

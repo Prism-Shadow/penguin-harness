@@ -17,9 +17,9 @@ import { readJson } from "./files.mjs";
 import { checkJob, THEN } from "./jobs.mjs";
 import { enter } from "./lock.mjs";
 import { waitForNext } from "./wait.mjs";
-import { endText, phaseOf } from "./report.mjs";
+import { phaseOf } from "./report.mjs";
 import { beginRun, goOn, loadOffer, loadRun, RunError, saveRun, stopRun, tick } from "./run.mjs";
-import { turnOf } from "./turns.mjs";
+import { overText, turnOf } from "./turns.mjs";
 
 function undoText(agentDir, run) {
   if (!run) {
@@ -45,7 +45,7 @@ function undoText(agentDir, run) {
 function explain(run) {
   run.explained = true;
   saveRun(run);
-  return endText(run);
+  return overText(run);
 }
 
 function runCommand(scratchpad, command, id) {
@@ -73,7 +73,7 @@ function runCommand(scratchpad, command, id) {
   if (command === "status") {
     if (run.status === "running")
       return `${phaseOf(run)} ${atWork(run).length} subagent(s) at work.`;
-    return run.status === "done" ? `The last run is over: ${run.outcome}.` : endText(run);
+    return run.status === "done" ? `The last run is over: ${run.outcome}.` : overText(run);
   }
   if (command === "stop") {
     if (run.status === "running") stopRun(run, "the user asked for it");

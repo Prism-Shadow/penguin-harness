@@ -38,6 +38,8 @@ interface Stage {
   trace: AmspRecord[];
   consults: StopHookInput[];
   settle: (id: string) => void;
+  /** Subagents at work, by their id; each one's Session id is `session-<id>`. */
+  working: Set<string>;
   /** Runs a Task as a host does and returns what it streamed. */
   run: (input: AmspRecord[]) => Promise<AmspRecord[]>;
   /** The Task a host starts for the notices that are due. */
@@ -60,12 +62,16 @@ async function stage(
       return { status: "completed" };
     },
   };
+  const working = new Set<string>();
   let listener: (event: BackgroundTaskDoneEvent) => void = () => {};
   const environment: EnvironmentInterface = {
     listTools: async () => [],
     toolPermission: () => undefined,
     setBackgroundTaskListener: (cb) => (listener = cb),
     hasReportingBackgroundWork: () => true,
+    listBackgroundSubagents: () =>
+      [...working].map((id) => ({ subagentId: id, sessionId: `session-${id}`, running: true })),
+    abortBackgroundSubagentRun: (sessionId) => working.delete(sessionId.slice("session-".length)),
     async *executeTool() {},
   };
   const dir = await mkdtemp(path.join(tmpdir(), "penguin-notices-"));
@@ -110,6 +116,7 @@ async function stage(
     asked,
     trace,
     consults,
+    working,
     run,
     settle: (id) =>
       listener({ kind: "subagent", id, status: "completed", detail: "", label: id, output: "" }),
@@ -157,6 +164,31 @@ describe("notices a stop hook kept back", () => {
     expect(read(flow.session.takeBackgroundNotices())).toEqual(["user: first"]);
     flow.settle("b");
     expect(read(flow.session.takeBackgroundNotices())).toEqual(["user: c", "user: b"]);
+  });
+
+  it("come at once when a subagent the hook waits for is stopped by hand, however many are", async () => {
+    const flow = await stage((input) =>
+      input.notices
+        ? { decision: "continue", input: "It was stopped." }
+        : { holds: [{ notices: ["a", "b", "c"], until: ["a", "b", "c"] }] },
+    );
+    for (const id of ["a", "b", "c", "d"]) flow.working.add(id);
+    await flow.run([userText("go")]);
+    flow.settle("a");
+    expect(flow.session.abortBackgroundSubagentRun("session-b")).toBe(true);
+    flow.session.abortBackgroundSubagentRun("session-c");
+    await flow.deliver();
+    expect(flow.asked[1]).toEqual(["user: a", "user: b", "user: It was stopped."]);
+    expect(flow.session.takeBackgroundNotices()).toEqual([]);
+  });
+
+  it("stay away when the subagent stopped by hand is in no hold, or goes on with a new message", async () => {
+    const flow = await stage((input) => (input.notices ? undefined : { holds: [hold("a")] }));
+    flow.working.add("a").add("b");
+    await flow.run([userText("go")]);
+    flow.session.abortBackgroundSubagentRun("session-b");
+    flow.session.abortBackgroundSubagentRun("session-a", { goesOn: true });
+    expect(flow.session.hasPendingBackgroundNotices()).toBe(false);
   });
 
   it("are no matter for a hook that did not keep them", async () => {
