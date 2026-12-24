@@ -1,6 +1,6 @@
 /**
  * Escape leaves what took the page over: Settings, for the address it was opened from
- * (settings-route.tsx), and a panel's full screen (dock-panel.tsx), from wherever the focus is on
+ * (settings-route.tsx), an app's full screen (page-area.tsx) and a panel's (dock-panel.tsx), from wherever the focus is on
  * the page. Only three things keep the key: an open popup or layer (a dialog, a list, a menu), a
  * text field with text in it, and an input method composing. The field keeps it once: it gives up
  * the focus, its text as it was, so the next press leaves. A link to a setting puts the focus in a
@@ -19,6 +19,10 @@
 import { useEffect, useRef } from "react";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import { kitLayerOpen } from "./kit-layers";
+
+/** Who leaves on Escape, in the order they came: the last one has the key, and the next press is
+ * the one's before it. */
+const waiting: object[] = [];
 
 /** Inputs that hold no text of the reader's: a checkbox's value is "on", a slider's a number. */
 const NOT_TEXT = new Set([
@@ -51,6 +55,8 @@ export function useEscapeLeaves(leave: () => void, active = true): void {
   latest.current = leave;
   useEffect(() => {
     if (!active) return;
+    const me = {};
+    waiting.push(me);
     let held = false;
     let filled = false;
     const down = (event: KeyboardEvent) => {
@@ -60,6 +66,7 @@ export function useEscapeLeaves(leave: () => void, active = true): void {
     };
     const answer = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || held || event.defaultPrevented) return;
+      if (waiting.at(-1) !== me) return;
       event.preventDefault();
       if (filled) (event.target as HTMLElement).blur();
       else latest.current();
@@ -68,6 +75,7 @@ export function useEscapeLeaves(leave: () => void, active = true): void {
     window.addEventListener("keydown", down, true);
     root.addEventListener("keydown", answer);
     return () => {
+      waiting.splice(waiting.indexOf(me), 1);
       window.removeEventListener("keydown", down, true);
       root.removeEventListener("keydown", answer);
     };

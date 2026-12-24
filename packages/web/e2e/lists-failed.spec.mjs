@@ -17,12 +17,15 @@
  *   with Retry, and shows them without a press once the server answers.
  * - Given a conversation on screen that has to be read again, when that fails, then its messages stay
  *   where they are under one line with Retry, which goes with the answer.
+ * - Given long messages came while the others couldn't be read, or before any could be, when they
+ *   can be, then each is there once, in order.
  * - Given the lists are on screen, when every later read of them fails, then they stay as they are.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { shellPages } from "./shell-pages.mjs";
 
+const HISTORY = /\/sessions\/[^/]+\/history(\?|$)/;
 const REFUSED = { status: 500, body: { error: { code: "internal", message: "out of order" } } };
 const PROJECTS = "/api/projects";
 const AGENTS = /^\/api\/projects\/[^/]+\/agents(\?.*)?$/;
@@ -186,7 +189,7 @@ test("a listed conversation whose messages can't be read says so, and shows them
   page,
 }) => {
   const { socket, path } = await start(page, "lists_history");
-  const works = socket.answer("GET", /\/sessions\/[^/]+\/history(\?|$)/, REFUSED);
+  const works = socket.answer("GET", HISTORY, REFUSED);
   await page.goto(path("conversation"));
   const failed = page.locator("main").getByText("历史消息加载失败");
   await expect(failed).toBeVisible();
@@ -215,7 +218,7 @@ test("messages on screen stay when they can't be read again", async ({ page }) =
     await transcript.evaluate((el) => [el.scrollTop, el.scrollHeight]),
   ];
   const before = await place();
-  const works = socket.answer("GET", /\/sessions\/[^/]+\/history(\?|$)/, REFUSED);
+  const works = socket.answer("GET", HISTORY, REFUSED);
   const output = socket.calls.find((call) => /\/sessions\/[^/]+\/stream$/.test(call.path)).path;
   socket.emit(output, "server_event", { type: "resync_required" });
   const line = page.locator("[data-history-unread]");
@@ -226,6 +229,62 @@ test("messages on screen stay when they can't be read again", async ({ page }) =
   await retryIn(line).click();
   await expect(line).toHaveCount(0);
   expect(await place()).toEqual(before);
+});
+
+/** Long messages sent to a conversation from another window, and the marks of those on screen. */
+function fromElsewhere(page, chat) {
+  const api = chat.replace("/chat/", "/api/sessions/");
+  // Sent from another window, and so long that the page reads the newest of them alone at first.
+  const send = async (name) => {
+    const text = `find marker test, ${name} ${"tide ".repeat(9_000)}`;
+    const sent = await page.request.post(`${api}/tasks`, {
+      data: { input: [{ type: "text", text }] },
+    });
+    expect(sent.ok(), await sent.text()).toBe(true);
+    const status = async () => (await (await page.request.get(api)).json()).session.status;
+    await expect.poll(status).toBe("idle");
+  };
+  const transcript = page.getByRole("region", { name: "对话", exact: true });
+  const said = async () =>
+    (await transcript.textContent()).match(/find marker test, \w+|A second paragraph also/g);
+  const asked = (...names) =>
+    names.flatMap((name) => [`find marker test, ${name}`, "A second paragraph also"]);
+  return { send, said, asked };
+}
+
+test("messages that came while the others couldn't be read are there once", async ({ page }) => {
+  const { socket, path } = await start(page, "lists_meanwhile");
+  const { send, said, asked } = fromElsewhere(page, path("conversation"));
+  await send("one");
+  await page.goto(path("conversation"));
+  await expect.poll(said).toEqual(asked("one"));
+
+  const works = socket.answer("GET", HISTORY, REFUSED);
+  const output = socket.calls.find((call) => /\/sessions\/[^/]+\/stream$/.test(call.path)).path;
+  socket.emit(output, "server_event", { type: "resync_required" });
+  const line = page.locator("[data-history-unread]");
+  await expect(line).toContainText("无法加载最新消息");
+  await send("two");
+  await send("three");
+  works();
+  await retryIn(line).click();
+  await expect(line).toHaveCount(0);
+  await expect.poll(said).toEqual(asked("one", "two", "three"));
+});
+
+test("messages that came before any could be read are there once", async ({ page }) => {
+  const { socket, path } = await start(page, "lists_before");
+  const { send, said, asked } = fromElsewhere(page, path("conversation"));
+  await send("one");
+  const works = socket.answer("GET", HISTORY, REFUSED);
+  await page.goto(path("conversation"));
+  const failure = page.getByText("历史消息加载失败");
+  await expect(failure).toBeVisible();
+  for (const name of ["two", "three", "four"]) await send(name);
+  works();
+  await page.getByRole("button", { name: "重试" }).first().click();
+  await expect(failure).toHaveCount(0);
+  await expect.poll(said).toEqual(asked("one", "two", "three", "four"));
 });
 
 test("lists on screen stay when a later read of them fails", async ({ page }) => {
