@@ -290,7 +290,7 @@ Manage the policy on the **Security policy** tab of **Project settings** in the 
 
 ### Values that cannot be read
 
-A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab.
+A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab. A rule without a `pattern` stays in the file as you wrote it, until you correct or delete it there or add a rule of the same name on the tab.
 
 | In the file | What applies |
 | --- | --- |

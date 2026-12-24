@@ -136,10 +136,13 @@ export interface CommandPolicyDto {
   rules: CommandPolicyRuleDto[];
   /** The factory set, served for the settings UI's "restore defaults". */
   defaultRules: CommandPolicyRuleDto[];
+  /** Changes with the stored block. A PUT that hands it back is refused once the block is another. */
+  revision: string;
   /**
    * What the file holds that could not be read, absent when all of it could: the switch as
    * written (the policy is on), a `rules` that is no list (the factory set applies), and the
-   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
+   * rules without a pattern (they guard nothing). The next PUT replaces the first two; the rules
+   * without a pattern stay in the file, each until a rule of its name is written.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
 }
@@ -302,6 +305,8 @@ export abstract class ProjectConfigStore {
         enabled?: boolean;
         action?: "deny" | "ask";
       }[];
+      /** The block this list was made from; a block changed since is not written over (409). */
+      revision?: string;
     },
   ): Promise<CommandPolicyDto>;
   abstract getPricing(

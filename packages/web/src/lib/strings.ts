@@ -2079,9 +2079,12 @@ export const zh = {
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
     commandPolicyRulesUnread: (setting: string): string =>
-      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
+      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。保存会用这里显示的规则替换它。`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
-      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
+      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。保存后它们仍留在文件里，请在文件中改正或删除。`,
+    /** A Save refused because the policy is no longer the one this page read. */
+    commandPolicyChanged:
+      "策略已在别处修改，因此没有保存。你的修改还在这里：再次保存会用它们替换现有策略，关闭设置则放弃这些修改。",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */

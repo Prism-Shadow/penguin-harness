@@ -73,6 +73,7 @@ import type {
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -84,6 +85,7 @@ import {
   readChatApprovalMode,
   readCommandPolicy,
   reportUnreadApprovalMode,
+  withRulesLackingPattern,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -290,6 +292,21 @@ function catalogScheduleFor(
 
 function optStr(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/**
+ * What a stored value is known by: another as soon as anything in it changes. Keys are sorted
+ * first, because writing a table back moves its sub-tables behind its other keys.
+ */
+function revisionOf(stored: unknown): string {
+  const sorted = (_key: string, value: unknown): unknown =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value;
+  return createHash("sha256")
+    .update(JSON.stringify(stored ?? null, sorted))
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /** Command-policy rules as DTOs: per-rule `enabled` made explicit (stored absence = on); `action` only where it departs from `deny`, as it is stored. */
@@ -1369,7 +1386,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
     const approval = readChatApprovalMode(raw.default_chat);
-    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
+    reportUnreadApprovalMode(this.filePath(projectId), raw.default_chat);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
@@ -1422,6 +1439,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      revision: revisionOf(raw.command_policy),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
@@ -1432,8 +1450,13 @@ export class ProjectConfigService implements ProjectConfigStore {
    * written, later factory changes never rewrite it — and always writes the master switch,
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
    * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
-   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
+   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). A stored rule
+   * without a pattern is not in the list a client was served, so it stays in the file
+   * (withRulesLackingPattern) until a rule of its name is brought in. Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
+   *
+   * With `revision`, a block changed since it was served is refused (409): the list is made from
+   * what the client read, so a rule written into the file meanwhile would go without a word.
    */
   async setCommandPolicy(
     projectId: string,
@@ -1446,11 +1469,19 @@ export class ProjectConfigService implements ProjectConfigStore {
         enabled?: boolean;
         action?: "deny" | "ask";
       }[];
+      revision?: string;
     },
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
+    if (req.revision !== undefined && req.revision !== revisionOf(raw.command_policy)) {
+      throw new HttpError(
+        409,
+        "command_policy_changed",
+        "The command policy has changed since it was read. Nothing was written: read it again.",
+      );
+    }
     const block: RawTable = { enabled: req.enabled === true };
-    block.rules = req.rules.map((r) => ({
+    const rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,
       ...(r.description !== undefined && r.description !== ""
@@ -1459,6 +1490,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(r.enabled === false ? { enabled: false } : {}),
       ...(r.action === "ask" ? { action: "ask" } : {}),
     }));
+    block.rules = withRulesLackingPattern(raw.command_policy, rules);
     await this.writeRaw(projectId, { ...raw, command_policy: block });
     return this.getCommandPolicy(projectId);
   }

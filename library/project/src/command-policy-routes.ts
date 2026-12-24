@@ -12,7 +12,11 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { commandPolicyPatternError } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { readJson, requireValidId } from "@prismshadow/penguin-library-http/validate";
+import {
+  optionalString,
+  readJson,
+  requireValidId,
+} from "@prismshadow/penguin-library-http/validate";
 import type { Access, ProjectConfigStore } from "./project.js";
 import type { ProjectMachines } from "./ports.js";
 
@@ -132,10 +136,12 @@ export function commandPolicyRoutes(deps: CommandPolicyRouteDeps): Hono<AppEnv> 
     // The full list is required: a PUT is the materialization point (an empty array is a
     // deliberate "no rules", distinct from omitting the field by mistake).
     const rules = validateRules(body.rules);
+    const revision = optionalString(body, "revision", { minLen: 1, label: "revision" });
 
     const policy = await deps.projectConfigService.setCommandPolicy(projectId, {
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       rules,
+      ...(revision !== undefined ? { revision } : {}),
     });
     // A Session started on one of this Project's machines is confined by that machine's copy.
     // Not awaited: the person saving is not the one who should wait for a set of ssh tunnels.
