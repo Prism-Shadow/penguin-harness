@@ -1,10 +1,10 @@
 /**
- * Settings › Agent permissions, the browser: which one the Agents use, by picture where there is a
- * choice (the desktop app) and named where there is none; whether the user may click while an Agent
+ * Settings › Agent permissions, the browser: which one the Agents use, chosen by name where there
+ * is a choice (the desktop app) and only named where there is none; whether the user may click while an Agent
  * drives it; and the Chromes they paired. All of it is the user's own. The parts keep the names the
  * older pages gave them (`browserBackend`, `browser`), so a link to one lands on it here.
  */
-import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { BrowserBackend, BrowserBackendResponse } from "@prismshadow/penguin-server/api";
 import {
   Field,
@@ -28,45 +28,6 @@ import { S } from "./strings";
 
 const BROWSERS: readonly BrowserBackend[] = ["builtin", "chrome"];
 
-const bar = "block rounded-full bg-muted-foreground/30";
-
-/** The built-in browser: a page beside the conversation, in one window. */
-function BuiltinPicture() {
-  return (
-    <span className="flex h-full gap-1.5 p-2.5">
-      <span className="flex flex-1 flex-col gap-1.5 rounded-md bg-card p-2">
-        <span className={`${bar} h-1.5 w-2/3`} />
-        <span className={`${bar} h-1.5 w-1/2`} />
-        <span className="mt-auto h-3 rounded-sm bg-muted" />
-      </span>
-      <span className="flex flex-1 items-center justify-center rounded-md bg-card text-info ring-2 ring-info/40">
-        <GlobeIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
-      </span>
-    </span>
-  );
-}
-
-/** The user's Chrome: a window of its own, with one tab among others the Agent's. */
-function ChromePicture() {
-  return (
-    <span className="flex h-full flex-col p-2.5">
-      <span className="flex gap-1 px-1.5">
-        <span className="h-3 w-8 rounded-t-sm bg-card/50" />
-        <span className="h-3 w-8 rounded-t-sm bg-card" />
-        <span className="h-3 w-8 rounded-t-sm bg-card/50" />
-      </span>
-      <span className="flex flex-1 items-center justify-center rounded-md bg-card text-info ring-2 ring-info/40">
-        <AppWindowIcon aria-hidden size={20} strokeWidth={1.75} trigger="none" />
-      </span>
-    </span>
-  );
-}
-
-const PICTURE: Readonly<Record<BrowserBackend, () => ReactNode>> = {
-  builtin: BuiltinPicture,
-  chrome: ChromePicture,
-};
-
 const nameOf = (browser: BrowserBackend) => S.browserSettings.choice[browser];
 const noteOf = (browser: BrowserBackend) => S.browserSettings.choice[`${browser}Note`];
 
@@ -82,33 +43,23 @@ function BrowserCards({ current, labelledBy }: { current: BrowserBackend; labell
       }}
       className="grid gap-3 @md:grid-cols-2"
     >
-      {BROWSERS.map((browser) => {
-        const Picture = PICTURE[browser];
-        return (
-          <FieldLabel key={browser} htmlFor={`${id}-${browser}`} className="overflow-hidden">
-            <Field className="h-full gap-0 p-0!">
-              {/* The picture is decoration: the title names the choice. */}
-              <div aria-hidden className="h-24 border-b bg-muted">
-                <Picture />
-              </div>
-              <div className="flex items-start gap-2 px-3 py-2.5">
-                <RadioGroupItem
-                  value={browser}
-                  id={`${id}-${browser}`}
-                  aria-describedby={`${id}-${browser}-note`}
-                  className="mt-0.5"
-                />
-                <FieldContent>
-                  <FieldTitle>{nameOf(browser)}</FieldTitle>
-                  <FieldDescription id={`${id}-${browser}-note`} className="text-xs">
-                    {noteOf(browser)}
-                  </FieldDescription>
-                </FieldContent>
-              </div>
-            </Field>
-          </FieldLabel>
-        );
-      })}
+      {BROWSERS.map((browser) => (
+        <FieldLabel key={browser} htmlFor={`${id}-${browser}`}>
+          <Field orientation="horizontal" className="h-full items-start">
+            <RadioGroupItem
+              value={browser}
+              id={`${id}-${browser}`}
+              aria-describedby={`${id}-${browser}-note`}
+            />
+            <FieldContent>
+              <FieldTitle>{nameOf(browser)}</FieldTitle>
+              <FieldDescription id={`${id}-${browser}-note`} className="text-xs">
+                {noteOf(browser)}
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        </FieldLabel>
+      ))}
     </RadioGroup>
   );
 }
