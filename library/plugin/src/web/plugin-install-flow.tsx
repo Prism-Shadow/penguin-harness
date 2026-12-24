@@ -89,7 +89,7 @@ function InstallMark({ mark }: { mark: "running" | "failed" | "done" | null }) {
 /**
  * Why a server install failed, as a note under the plugin's row card, with what to do next
  * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
- * admin's). Warning ink with its mark, never red text; it stays until dismissed or the next
+ * admin's). Quiet words, the warning hue on their mark only, never red text; it stays until dismissed or the next
  * attempt.
  */
 export function InstallFailureNote({
@@ -108,8 +108,8 @@ export function InstallFailureNote({
   const words = S.plugins.installModel;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
-      <span className="inline-flex min-w-0 items-baseline gap-1 text-warning">
-        <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+      <span className="inline-flex min-w-0 items-baseline gap-1 text-muted-foreground">
+        <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 self-center text-warning" />
         <span className="min-w-0 break-words">
           {failureWords({ ...failure, text: words.failedNote(failure.text) })}
         </span>

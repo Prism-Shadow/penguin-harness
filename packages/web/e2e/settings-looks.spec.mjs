@@ -226,7 +226,7 @@ for (const width of [1440, 1024, 390, 320]) {
               };
             }),
           );
-        expect(groups.length, lang).toBe(5);
+        expect(groups.length, lang).toBe(7);
         for (const g of groups) {
           expect(g.cut, `${lang} ${g.name}`).toEqual([]);
           expect(g.broken, `${lang} ${g.name}`).toEqual([]);

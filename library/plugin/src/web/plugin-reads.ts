@@ -59,7 +59,7 @@ subscribeUserEvents((event) => {
 /**
  * A server's plugin library, for a reader beside the Plugins page (a composer): asked for when the
  * reader opens, unless answered within the last two seconds, and again when it turns stale.
- * `ask` false asks nothing yet and returns what is known.
+ * `ask` false asks nothing yet and returns what is known. The reader doesn't render for the asking.
  */
 export function usePluginLibrary(
   machineId: string | null,
@@ -67,6 +67,7 @@ export function usePluginLibrary(
 ): ReadState<PluginLibraryResponse> {
   return useRead(pluginLibrary, libraryKey(machineId), () => getPluginLibrary(machineId), {
     enabled: ask,
+    quiet: true,
   });
 }
 

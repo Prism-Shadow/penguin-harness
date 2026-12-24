@@ -24,6 +24,7 @@ import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { followPage, placeOf, settleOverlays } from "./page-overlays";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
+import { TitleRowContext } from "./title-row";
 
 const narrowQuery = "(max-width: 767px)";
 let narrowMatchMedia: typeof window.matchMedia | null = null;
@@ -105,10 +106,13 @@ const TAKES_NOTHING = {
  */
 export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
   const phone = useIsMobile();
+  const inPage = off || phone;
   return (
-    <PageBar disabled={off || phone} data-beside-sidebar="">
-      {children}
-    </PageBar>
+    <TitleRowContext value={!inPage}>
+      <PageBar disabled={inPage} data-beside-sidebar="">
+        {children}
+      </PageBar>
+    </TitleRowContext>
   );
 }
 

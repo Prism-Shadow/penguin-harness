@@ -185,6 +185,16 @@ function useSwapAnimation(
     ro.observe(el)
     return () => ro.disconnect()
   }, [height, ref])
+  // Holds the old height until the effect below has measured the new one. React runs this before any
+  // layout effect of the update: one elsewhere on the page that reads the layout would find the page
+  // shorter, and a scroller resting at its end would lose its place.
+  const held = React.useRef<string | null>(null)
+  React.useInsertionEffect(() => {
+    const el = ref.current
+    if (!height || !el || lastHeight.current == null || Object.is(lastKey.current, key)) return
+    held.current ??= el.style.height
+    el.style.height = `${lastHeight.current}px`
+  }, [key, height, ref])
   React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -202,6 +212,8 @@ function useSwapAnimation(
     for (const a of running.current) a.cancel()
     running.current = []
     growing.current = undefined
+    if (held.current !== null) el.style.height = held.current
+    held.current = null
     const after = !height ? 0 : before == null ? el.getBoundingClientRect().height : heldHeight(el, before)
     lastHeight.current = after
     if (typeof el.animate !== "function") return

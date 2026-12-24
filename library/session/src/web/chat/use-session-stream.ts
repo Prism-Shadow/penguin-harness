@@ -29,6 +29,7 @@ import {
   createStreamController,
   createStreamModel,
   getGoal,
+  keepEqual,
   machineForSession,
   openHistoryStream,
   openSessionStream,
@@ -126,8 +127,8 @@ export interface SessionStreamState {
   pendingFollowUps: readonly WaitingFollowUp[];
   /**
    * Live subagent children of this session's runtime (from task_state events and the
-   * subscribe snapshot): the panel's structural running marks. Empty for dead/unloaded
-   * runtimes and on old servers — the topology then falls back to its text heuristics.
+   * subscribe snapshot): the only source of the panel's and call graph's running marks.
+   * Empty for unloaded runtimes (after a restart, for one): then no child reads as running.
    */
   subagents: SubagentRuntimeInfo[];
   /** approvalKey(origin, toolCallId) → pending approval. */
@@ -785,8 +786,12 @@ export function useSessionStream(
       },
       onTaskState: setTaskState,
       onQueuedFollowUps: setQueuedFollowUps,
-      onReturnedSteering: setReturnedSteering,
-      onSubagents: setSubagents,
+      // Told whole with every state of the run, also when nothing in them changed.
+      // A new list of these asks again for what did not get through (chat-input.tsx), an equal
+      // one too: only an empty one stays.
+      onReturnedSteering: (items) =>
+        setReturnedSteering((held) => (held.length + items.length === 0 ? held : items)),
+      onSubagents: (items) => setSubagents((held) => keepEqual(held, items)),
       onLoading: (value) => {
         loadingRef.current = value;
         setLoading(value);

@@ -276,7 +276,7 @@ export function KeyAuthDialog({
 
   const primary =
     phase === "failed" && retryableApply ? (
-      <Button onClick={() => void retryApply()}>{S.models.oauthRetry}</Button>
+      <Button onClick={() => void retryApply()}>{S.models.oauthSaveAgain}</Button>
     ) : (
       <Button
         disabled={

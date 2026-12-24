@@ -5,12 +5,12 @@
  * It is a line of the transcript like the run's own head (body/activity-card.tsx), in the same
  * place, and it leaves in the very update that brings the first step or the first words. Its box
  * is as tall as one line of a reply that is being written, and the transcript keeps that room, and
- * the space under it, until the answer fills it (useAnswerRoom): a reply is empty until its first
+ * the space under it, until the answer fills it (AnswerRoom): a reply is empty until its first
  * word is drawn, and nothing above moves. The space is what a notice of two lines needs besides, for
  * a request that fails, and the footer of a short answer. The room is there at once; the words fade in a moment later, so an answer
  * that comes right away is not preceded by a flash of them.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { Component, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { TraceLine, TraceMeta, TraceTitle } from "@prismshadow/penguin-kit";
 import { S, useServerReach } from "@prismshadow/penguin-web/internal";
@@ -86,43 +86,63 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
   return { id: last.id, sinceMs };
 }
 
+interface AnswerRoomProps {
+  /** What scrolls; its only child is the transcript's column. */
+  viewport: RefObject<HTMLElement | null>;
+  waiting: boolean;
+}
+
 /**
  * Keeps the transcript at least as tall as it was with the row, from the update that takes the
  * row away until the content is taller by itself: a view that stands at the end would follow a
- * transcript that gets shorter, and pull everything above down with it. `viewport` scrolls, and
- * its only child is the column. Call it before the effect that follows the end.
+ * transcript that gets shorter, and pull everything above down with it.
+ *
+ * A class for its snapshot: React takes it before it changes anything on the page. The row still
+ * stands then, so its height is the real one also where the browser has not drawn it yet, and no
+ * effect or clean-up of the same update can find the transcript shorter. The browser would pull a
+ * view at the end up, and the reader would seem to have scrolled.
  */
-export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: boolean): void {
-  const height = useRef(0);
-  useLayoutEffect(() => {
-    const column = viewport.current?.firstElementChild;
+export class AnswerRoom extends Component<AnswerRoomProps> {
+  private release: (() => void) | null = null;
+
+  override getSnapshotBeforeUpdate(prev: AnswerRoomProps): null {
+    if (prev.waiting && !this.props.waiting) this.keep();
+    return null;
+  }
+
+  override componentDidUpdate(prev: AnswerRoomProps): void {
+    if (this.props.waiting && !prev.waiting) this.release?.();
+  }
+
+  override componentWillUnmount(): void {
+    this.release?.();
+  }
+
+  override render(): null {
+    return null;
+  }
+
+  private keep(): void {
+    this.release?.();
+    const column = this.props.viewport.current?.firstElementChild;
     if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
-    const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
-    if (waiting) {
-      const seen = new ResizeObserver(([entry]) => {
-        height.current = sizeOf(entry!).blockSize;
-      });
-      seen.observe(column);
-      return () => seen.disconnect();
-    }
-    const room = height.current;
-    height.current = 0;
+    const room = column.getBoundingClientRect().height;
     if (room === 0) return;
-    const release = () => {
+    let width: number | undefined;
+    const grown = new ResizeObserver(([entry]) => {
+      const now = entry!.borderBoxSize[0]!;
+      width ??= now.inlineSize;
+      // In a column of another width the row would have had another height.
+      if (now.blockSize > room || now.inlineSize !== width) this.release?.();
+    });
+    this.release = () => {
+      this.release = null;
       grown.disconnect();
       column.style.minHeight = "";
     };
-    let width: number | undefined;
-    const grown = new ResizeObserver(([entry]) => {
-      const now = sizeOf(entry!);
-      width ??= now.inlineSize;
-      // In a column of another width the row would have had another height.
-      if (now.blockSize > room || now.inlineSize !== width) release();
-    });
     column.style.minHeight = `${room}px`;
     grown.observe(column);
-    return release;
-  }, [viewport, waiting]);
+  }
 }
 
 export function WaitingRow({ awaited }: { awaited: Awaited }) {

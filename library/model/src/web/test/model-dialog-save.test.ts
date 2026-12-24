@@ -9,6 +9,13 @@
  * - The footer's verb is Save on a saved model and Add on a new one. Add is always pressable and
  *   Save once something changed; pressing either checks the draft (the kit's Forms pattern):
  *   each wrong field says what to type, and nothing is sent.
+ * - Saved models show input badges only. Fast mode stays editable where supported.
+ * - Only a new model offers input switches. Add never probes them, and an untouched audio
+ *   switch sends no override. Switching back off explicitly sends false.
+ * - Detect tests the draft connection once per click, applies only definitive answers and
+ *   ignores replies for an old connection, even while another probe is pending.
+ * - With no protocol selected, a custom id uses the same compatible route for Detect and Add.
+ *   Changing the route drops completed answers but preserves manual choices.
  * - A wrong field inside the folded Details opens the fold on that press, so no error is said
  *   out of view.
  * - Closing with edits asks first: "keep editing" keeps the dialog and the draft, "discard"
@@ -91,6 +98,7 @@ import {
   menuItem,
   mount,
   run,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -162,10 +170,16 @@ function modelsServer(
   const lists: EndpointModelListRequest[] = [];
   /** While set, a listing's answer waits for it. */
   let listGate: Promise<void> | null = null;
+  const inputProbes: { path: string; body: unknown }[] = [];
+  const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
   stubFetch((req) => {
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
       return json(detection);
+    }
+    if (req.method === "POST" && req.path.startsWith("/api/projects/p1/models/detect-")) {
+      inputProbes.push({ path: req.path, body: req.body });
+      return inputAnswers.shift() ?? apiError(500, "unexpected_probe");
     }
     if (req.path === "/api/projects/p1/models/list" && req.method === "POST") {
       lists.push(req.body as EndpointModelListRequest);
@@ -238,6 +252,8 @@ function modelsServer(
     tests,
     testBodies,
     lists,
+    inputProbes,
+    inputAnswers,
     respondToDetection: (response: ModelProtocolDetectResponse) => {
       detection = response;
     },
@@ -443,6 +459,136 @@ describe("the model config dialog", () => {
     expect(dialogs()).toHaveLength(1);
     expect(field(en.models.modelId).value).toBe("nova-2");
     expect(card("nova-2")).toBeUndefined();
+    expect(server.inputProbes).toEqual([]);
+    expect(server.puts[0]!.models.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
+      "audioInput",
+    );
+  });
+
+  it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
+    const server = await openModelsPage([{ ...ATLAS, vision: true, audio: true }]);
+    await editAtlas();
+    await click(button(en.models.details));
+    for (const badge of [en.models.visionBadge, en.models.audioBadge]) {
+      expect(card("Atlas")!.closest("[data-model]")!.textContent).toContain(badge);
+      expect(dialogs()[0]!.textContent).toContain(badge);
+    }
+    expect(hasButton(en.models.vision)).toBe(false);
+    expect(hasButton(en.models.audioInput)).toBe(false);
+    expect(hasButton(en.models.detectVision)).toBe(false);
+    expect(hasButton(en.models.detectAudio)).toBe(false);
+    expect(held(switchNamed(en.models.fastMode))).toBe(false);
+    await type(field(en.models.displayName), "Atlas Prime");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    expect(server.inputProbes).toEqual([]);
+  });
+
+  async function addCustomModel() {
+    const server = await openModelsPage();
+    await groupAction(en.models.addToGroup, "custom");
+    await type(field(en.models.modelId), "nova-2");
+    await type(field(en.models.baseUrl), "https://nova.example/v1");
+    return server;
+  }
+
+  it("adds a model with audio explicitly off without making a paid request", async () => {
+    const server = await addCustomModel();
+    const audio = switchNamed(en.models.audioInput);
+    expect(audio.getAttribute("aria-checked")).toBe("false");
+    await click(audio);
+    await click(audio);
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.inputProbes).toEqual([]);
+    expect(server.puts[0]!.models).toContainEqual(
+      expect.objectContaining({ modelId: "nova-2", audioInput: false }),
+    );
+  });
+
+  it("probes and adds an unknown custom id on the same compatible route", async () => {
+    const server = await addCustomModel();
+    server.respondToDetection({ detected: "openai-responses", probes: [] });
+    await type(field(en.models.apiKey), "sk-nova");
+    const body = {
+      provider: "custom",
+      modelId: "nova-2",
+      baseUrl: "https://nova.example/v1",
+      clientType: "openai-responses",
+      apiKey: "sk-nova",
+    };
+    server.inputAnswers.push(json({ outcome: "supported" }), json({ outcome: "unsupported" }));
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    await click(button(en.models.detectVision));
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("false");
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.inputProbes).toEqual([
+      { path: "/api/projects/p1/models/detect-audio", body },
+      { path: "/api/projects/p1/models/detect-vision", body },
+    ]);
+    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    expect(server.puts[0]!.models).toContainEqual(
+      expect.objectContaining({
+        modelId: "nova-2",
+        clientType: "openai-responses",
+        vision: false,
+        audioInput: true,
+      }),
+    );
+  });
+
+  it("drops a detected answer on a protocol change but preserves a manual choice", async () => {
+    const server = await addCustomModel();
+    server.inputAnswers.push(json({ outcome: "supported" }));
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    await pickProtocol("openai-responses");
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    const added = server.puts[0]!.models.find((m) => m.modelId === "nova-2")!;
+    expect(added.clientType).toBe("openai-responses");
+    expect(added).not.toHaveProperty("audioInput");
+  });
+
+  it("keeps manual input choices when detection fails or the request is refused", async () => {
+    const server = await addCustomModel();
+    server.inputAnswers.push(json({ outcome: "failed" }), apiError(400, "invalid_model"));
+    await click(switchNamed(en.models.audioInput));
+    await click(button(en.models.detectAudio));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("true");
+    await click(switchNamed(en.models.vision));
+    await click(button(en.models.detectVision));
+    expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
+    expect(server.inputProbes).toHaveLength(2);
+  });
+
+  it("blocks duplicate requests and ignores a late result after the key changes", async () => {
+    const server = await addCustomModel();
+    const first = Promise.withResolvers<Response>();
+    const second = Promise.withResolvers<Response>();
+    server.inputAnswers.push(first.promise, second.promise);
+    const detect = button(en.models.detectAudio);
+    await click(detect);
+    await click(detect);
+    expect(server.inputProbes).toHaveLength(1);
+    expect(button(en.models.addAction).disabled).toBe(true);
+    await type(field(en.models.apiKey), "sk-new");
+    await click(detect);
+    expect(server.inputProbes).toHaveLength(2);
+    await run(() => first.resolve(json({ outcome: "supported" })));
+    expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
+    expect(held(detect)).toBe(true);
+    await run(() => second.resolve(json({ outcome: "unsupported" })));
+    expect(held(detect)).toBe(false);
+    expect(button(en.models.addAction).disabled).toBe(false);
   });
 
   it("opens the folded Details when Add finds a field inside it wrong, and sends nothing", async () => {

@@ -179,6 +179,18 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.fontMono",
+    scope: "browser",
+    why: "Whether code is written in the reader's own font; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownFonts",
+    scope: "browser",
+    why: "The reader's own fonts by name or file id; pure appearance, the files are the account's.",
+  },
+  {
+    kind: "exact",
     key: "penguin.accent",
     scope: "browser",
     why: "Accent colour; pure appearance.",
@@ -344,6 +356,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.agentsGroupsFolded",
     scope: "browser",
     why: "Which of the Agents page's author sections are folded, by author value (user, agent, company); those values ship with the build and name nothing on the server.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.sendShortcut",
+    scope: "browser",
+    why: "The account's send key for chats and channels, cached here independently of the data root.",
   },
   {
     kind: "exact",

@@ -39,9 +39,10 @@
  *   own scrolling still exits or resumes follow during a hold, and releasing it lets a view that
  *   was following catch up with whatever arrived meanwhile.
  * - Layout, not the reader: with no input since the view was put at its end (`beforeInput`), a
- *   move up that comes with a change of height is the browser's. Just after a glide has landed
- *   (`settling`) so is one without: rows are measured around the end then, and the browser clamps
- *   the view against a height that is gone again by the time it reports the move.
+ *   move up that comes with a change of height is the browser's. In the second after a glide has
+ *   landed, and in the few frames after a message or its answer has come in (`settling`), so is one
+ *   without: rows are measured around the end then, and the view can stand higher with no height
+ *   changed by the time the browser reports the move.
  */
 export interface ScrollMetrics {
   scrollTop: number;
@@ -265,6 +266,12 @@ export function scrolledPlace(el: ScrollContainer, place: Place | null): Place |
   return placeOf(el, place);
 }
 
+/** How far a container's top edge went by itself. One that moved as a whole takes its text along. */
+export function edgeShift(now: Edges, before: Edges): number {
+  const moved = now.top - before.top;
+  return Math.abs(now.bottom - before.bottom - moved) <= 1 ? 0 : moved;
+}
+
 /**
  * Keeps what is being read where it is on the screen when something above the container takes room
  * or gives it back (a notice across the top of the page, the find bar's line in the header): its
@@ -296,9 +303,7 @@ export function holdPlace(
     before.drawn?.frame === frame
       ? before.drawn
       : { top: before.top, bottom: before.bottom, frame, held: 0 };
-  const moved = now.top - drawn.top;
-  const whole = Math.abs(now.bottom - drawn.bottom - moved) <= 1;
-  const left = (whole ? 0 : moved) - drawn.held;
+  const left = edgeShift(now, drawn) - drawn.held;
   if (left === 0) return { ...placeOf(el, now), drawn };
   const end = el.scrollHeight - el.clientHeight;
   const pulledBack = before.took > end && el.scrollTop >= end - 1;

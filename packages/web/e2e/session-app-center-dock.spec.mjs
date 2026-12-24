@@ -250,9 +250,15 @@ for (const lang of ["en", "zh"]) {
     await actions.focus();
     await page.keyboard.press("Enter");
     const more = page.getByRole("dialog", { name: lang === "en" ? "More actions" : "更多操作" });
+    await expect(more).toBeVisible();
+    // On the header's row while its word fits there, in the menu otherwise: in one of the two.
+    const group = { name: lang === "en" ? "New group" : "新建分组", exact: true };
     await expect(
-      more.getByRole("button", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
-    ).toBeVisible();
+      catalog
+        .getByRole("button", { ...group, includeHidden: true })
+        .filter({ visible: true })
+        .or(more.getByRole("button", group)),
+    ).toHaveCount(1);
     const starts = await more
       .getByRole("button")
       .evaluateAll((rows) => rows.map((row) => row.firstElementChild.getBoundingClientRect().left));
@@ -310,7 +316,8 @@ test("a page's search and buttons share one line in a panel with room for them, 
   await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
   await page.getByTestId("dock-launcher-open-app-center").click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
-  // On the right the panel is narrow, and "New group" is in the "…" menu.
+  // On the right the panel is narrow: the search has a line of its own, and every button stays.
+  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
   await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
   await page.getByTestId("dock-move").filter({ visible: true }).click();
   await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
@@ -328,15 +335,31 @@ test("a page's search and buttons share one line in a panel with room for them, 
     });
   await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
 
+  // A panel that gets narrower changes its header once: from one line to all of it under the title.
+  const heights = [];
+  for (let width = 1440; width >= 900; width -= 6) {
+    await page.setViewportSize({ width, height: 900 });
+    heights.push(
+      await catalog.locator('[data-slot="page-header"]').evaluate(
+        (header) =>
+          new Promise((done) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => done(header.offsetHeight)));
+          }),
+      ),
+    );
+  }
+  expect(heights.filter((height, i) => i > 0 && height !== heights[i - 1])).toHaveLength(1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // Models has the most buttons of all headers with a search.
   await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');
   await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
   await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
 
-  // With less room the search goes on a line of its own, and no button leaves the header for it.
+  // With less room the search has one line and the buttons the next: none leaves the header.
   await page.setViewportSize({ width: 1024, height: 900 });
-  await expect.poll(async () => new Set(await lines(models)).size).toBe(3);
+  await expect.poll(async () => new Set(await lines(models)).size).toBe(2);
   for (const name of ["Default model settings", "Add group", "Create with AI"]) {
     await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
   }
@@ -376,7 +399,20 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
   await sessionRow(second).click();
   await shortcuts.click();
   await page.getByTestId("dock-launcher-open-workspace").click();
-  await page.getByTestId("dock-add").filter({ visible: true }).click();
+  // The "+" moves while the dock slides in, and a press that lands on it then can be released
+  // beside it: no click, no menu. Its box alone cannot tell, since it also stands still before the
+  // slide begins, outside the window. So: wholly in view, and nothing of the dock moving any more.
+  const add = page.getByTestId("dock-add").filter({ visible: true });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.evaluate((el) =>
+    Promise.allSettled(
+      el
+        .closest('[data-testid="dock"]')
+        .getAnimations({ subtree: true })
+        .map((a) => a.finished),
+    ),
+  );
+  await add.click();
   await page.getByTestId("dock-add-" + browser).click();
   await expect(tab(second)).toBeVisible();
   const browserAddress = page.url();

@@ -226,6 +226,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["思考", "reasoning", "thinking"],
   },
   {
+    id: "send-shortcut",
+    category: "general",
+    label: (d) => d.settings.sendShortcut,
+    also: ["回车", "换行", "发送键", "快捷键", "enter", "return", "newline", "shortcut"],
+  },
+  {
     id: "tool-aliases",
     category: "general",
     label: (d) => d.settings.toolAliases,
@@ -307,6 +313,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "appearance",
     label: (d) => d.settings.fonts,
     also: ["字体", "font", "typeface"],
+  },
+  {
+    id: "code-font",
+    category: "appearance",
+    label: (d) => d.settings.fontMono,
+    also: ["等宽", "编程字体", "monospace", "code font"],
   },
   {
     id: "terminal-theme",
@@ -485,6 +497,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "developer",
     label: (d) => d.settings.agentApiToggle,
     also: ["API", "API key", "密钥", "token", "接口"],
+    when: admin,
+  },
+  {
+    id: "version-engine",
+    category: "developer",
+    label: (d) => d.settings.versionEngine.label,
+    also: ["git", "gitoxide", "引擎", "历史版本", "engine", "version history", "Agent State"],
     when: admin,
   },
   // About

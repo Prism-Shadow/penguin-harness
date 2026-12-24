@@ -71,9 +71,8 @@ function PlanLine({
 
 /**
  * The plan's line, as in AI SDK Elements: a route mark, then `PlanTitle` and `PlanDescription` (or
- * `PlanProgress`). The whole line opens and closes the plan. A `PlanAction` child is drawn after
- * the line, outside it, since a button cannot sit inside the line's button. `className` goes on
- * the row; the other props go on the line.
+ * `PlanProgress`). The whole line opens and closes the plan; a `PlanAction` child is drawn after
+ * it, outside its button. `className` goes on the row; the other props go on the line.
  */
 function PlanHeader({
   className,
@@ -109,9 +108,8 @@ function PlanHeader({
 const PlanAction = part("div", "pk-plan-action", "flex shrink-0 items-center")
 
 /**
- * Inside a PlanHeader it renders only its children: the whole line already opens the plan, where
- * AI SDK Elements draws a separate chevron button. On its own it is the line itself (the
- * short form of PlanHeader): a route mark, then `PlanTitle` and `PlanProgress`.
+ * Inside a PlanHeader it renders only its children: the whole line already opens the plan. On its
+ * own it is the line itself: a route mark, then `PlanTitle` and `PlanProgress`.
  */
 function PlanTrigger({
   className,

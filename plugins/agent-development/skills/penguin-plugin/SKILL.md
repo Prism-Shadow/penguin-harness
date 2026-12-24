@@ -45,6 +45,11 @@ The package is the source and the Agent's copy is its installation: you edit the
 
 If the user's message only invokes this skill (e.g. "use penguin-plugin skill") without saying what the app is for, ask the user what they want it to do. Once the request is concrete, do **not** ask follow-up questions: build it end to end and list the assumptions you made in your final reply. Unless the user asks for something else, an app, tool or UI inside PenguinHarness is built as the next section says: a plugin package with a workbench, installed on the Agent the request names (the current Agent when it names none), its App Center tile on. A request for just a workbench on one Agent, or for no App Center tile, is honoured as asked. A request to undo, revert or remove the UI is the exception to building at once: work out which of the four in *Undoing, reverting, removing* is meant first.
 
+**A workbench that uses a Skill for the user's task must open as an AI assistant.**
+This applies to both packaged and single-Agent workbenches, including redesigns. Read the
+task's Skill and [design the interaction](#design-the-interaction-before-writing-the-ui)
+before scaffolding the page. An unrelated Skill in the same package has no bearing on the UI.
+
 ### Build an app: a plugin package with a workbench
 
 For an app inside PenguinHarness, the Plugin host already runs the Agent; do not ask the user to choose SDK/API architecture or enable Agent API keys. The target is the Agent the request names, else the current one (the Environment's Agent ID). If the request says **new Agent**, create it first with `agent-initialization`: list existing agent ids, choose an unused id (letters, digits and underscores), and write its role. Give a contract reviewer domain instructions, not app-building skills. Inherit the current runtime unless the user specified another. Keep the resolved target id for the whole task.
@@ -88,14 +93,14 @@ Use this pattern for uploads, research and support tickets:
 - On GET, for each running job call `host.sessionResult(sessionId)`. Leave `running` jobs alone. Persist `completed` plus the returned text, or `failed` plus the error. Never mark a running snapshot failed because its text is empty.
 - Let the page poll GET every few seconds while visible; to show the answer as it is written, follow the Session too (*Follow the Agent live*). Reopening the tab or reloading code resumes from persisted session ids. Do not keep the only job state in a detached promise or a timer that disappears on reload.
 - For text reports, ask the Agent to put the complete report in its **final answer**; store that returned text and serve it with a download content type and `Content-Disposition: attachment`. Link directly to the same-origin report route with an `<a download>`; avoid fetching a Blob and clicking an object URL, which did not download in the embedded browser. Verify the saved file, not a toast saying it started. No Trace parsing or cross-workspace report-file probe is needed.
-- `host.getState()` is synchronous, `unknown`, initially `null`. Clone before editing; serialize read/modify/write handlers to avoid lost updates. Await `host.setState` before returning success.
+- `host.getState()` is synchronous, `unknown`, initially `null`. Serialize only the shared state update. Read the latest state, clone it, apply the change and await `host.setState`. Keep Session creation, dispatch and result polling outside this lock so a slow Session cannot block another.
 - Store large upload bytes and persistent artifacts in the workbench's `dataDir` with `node:fs` (see *Data and storage*), outside the watched source folder. Keep metadata in host state. Source changes trigger reloads; runtime files in `workbenches/<id>/` trigger needless rebuilds and enter version history. `import.meta.url` points into `.build/<revision>/`, not the source root.
 
 ### Follow the Agent live (AMSP)
 
 Polling shows a job only once it is done. To show the answer while the Agent writes it, and to learn the moment a turn ends, follow the job's Session over AMSP: the records its Trace holds plus the streamed fragments, the same ones the chat view reads. AMSP carries the Agent's conversation and nothing else. Starting a turn, follow-ups, saving results and every other side effect stay in your handler.
 
-**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper:
+**The page** imports the page SDK the server serves beside your workbench, relative to the page just like `../api/…`: `../sdk/workbench.js` from a page directly under `ui/`, one more `../` for each folder deeper. This example follows a single detail view.
 
 ```js
 let reader = null;
@@ -114,7 +119,8 @@ async function openItem(item) {
     if (record.origin) return; // a subagent's record, not the main conversation
     const p = record.payload;
     if (p.type === "request_begin") draft = "";
-    if (p.type === "partial_text") showDraft((draft += p.text));
+    if (p.type === "partial_text" && p.role === "assistant" && p.text)
+      showDraft((draft += p.text));
     if (p.type === "tool_call") showActivity(p.name);
     if (p.type === "task_end") refresh(); // the saved answer replaces the draft
   });
@@ -128,7 +134,7 @@ function closeItem() {
 }
 ```
 
-- Open one reader for the item on screen (its dialog or detail view), never one per list row: each reader holds a connection, and a browser allows only a few per origin. Close it when the dialog closes and when the page is hidden (`visibilitychange`).
+- Each reader holds a connection. Limit live readers so the browser can still send requests. Prioritize the open conversation, keep readers for other active Sessions within that limit and poll the remaining jobs. When releasing a reader, keep the latest progress and reconnect by Session ID when the user returns. Closing a reader must leave the turn running.
 - `followSession(sessionId, options?)` returns the SDK's `SessionReader` on the Session's stream, taking `tailLimit` and the reader's other options: it reads the latest Tasks of the history (events with `source: "history"`), then the live tail, and reconnects on its own. On `reset`, drop what you drew; the history follows again. Records of subagents come through with an `origin`; skip them yourself.
 - `task_end` is a hint, not the result: on it, refresh from your handler, whose saved answer is what stays. Keep the polling path from *Background jobs* as the fallback for a failed import, and keep the list itself on (slower) polling.
 - `abortSession(sessionId)` stops the running task, for a Stop button, and resolves `true` when there was one to stop, `false` when nothing was running.
@@ -236,8 +242,8 @@ The root manifest is named `Workbench`; it requires the host, provides the handl
     "modules": [
       {
         "name": "Workbench",
-        "requires": { "host": { "iface": "@prismshadow/penguin-server#WorkbenchHost", "from": "Host" } },
-        "provides": { "main": "@prismshadow/penguin-server#WorkbenchMain" },
+        "requires": { "host": { "iface": "penguin#WorkbenchHost", "from": "Host" } },
+        "provides": { "main": "penguin#WorkbenchMain" },
         "contributes": {
           "WebModule.sessionTabs": [
             { "id": "demo.main", "key": "main", "title": "Demo", "titleZh": "演示", "renderer": { "iframe": { "src": "ui/index.html" } } }
@@ -287,40 +293,57 @@ item and note the exact step where you get stuck or lose work. See how an establ
 that task handles the step, using its official guide if needed. Adapt the interaction to the
 workbench's content and Penguin's controls.
 
-For document editors or workbenches with AI chat, read
-[Document editors and AI conversations](reference/editors-and-chat.md) for the file menu,
-saving an embedded editor, choosing a Session model and showing each turn's progress.
-For a Q&A app or a job queue, give each item its own detail view.
+When a Skill does the work, study how a comparable AI service handles a follow-up, such as
+revising a passage in Claude Artifacts or narrowing a search in ChatGPT deep research.
+Follow [the assistant workflow](reference/editors-and-chat.md#workbenches-that-use-a-skill)
+for every AI assistant workbench, including new chats in an existing app.
 
-- For questions, requests and jobs, start with a compact, centered list of titles, statuses and
+- **Start with the request.** Put a ready-to-type composer and a few task examples on
+  the home screen. Choosing an example fills an editable draft and any sample inputs.
+  Wait for **Send** before calling the Agent. Keep the composer beside the result for revisions.
+- **Keep conversations on the left.** Put **New chat** above a persistent desktop list.
+  Mark the current chat and label running turns, unread replies and errors. While a turn
+  runs, let people start another chat or switch and send a request there. On narrow
+  screens the list can open in a left drawer.
+- **Stream the reply.** Show the assistant's answer as it arrives. Keep progress to one
+  short line that updates in place. Collapse step details and keep private reasoning
+  out of the conversation.
+
+For document editors and chat, the [same guide](reference/editors-and-chat.md) covers saving,
+model selection and turn progress.
+
+**Queues and history**
+
+- For triage queues, show a compact, centered list of titles, statuses and
   update times. Open one item's conversation in a dialog or detail panel. Keep follow-up messages
   within that item's Session. Add search or pagination when a growing list needs it; long replies
   scroll inside the detail view instead of stretching the main page.
-- A new-question dialog asks for the question only. Derive its title from
-  `host.sessionTitle(sessionId)` once available, with a short question preview while waiting.
-  Do not ask people to type both a title and the same question. Keep drafts when they dismiss and
-  reopen the dialog. Persist the list and its Session IDs with `host.setState`.
+- Derive each title from `host.sessionTitle(sessionId)` once available, with a short question
+  preview while waiting. If a queue uses a new-question dialog, ask for the question only.
+  Keep drafts when people dismiss and reopen the dialog. Persist the list and its Session IDs
+  with `host.setState`.
 - Dialogs need an obvious close button, Escape, and dismissal by clicking the surrounding blank
   backdrop. Only dismiss when the pointer starts and ends outside the dialog; dragging selected
   text out of it must not close it. Trap focus while open and restore focus to the opener on close.
   Native `<dialog>.showModal()` provides the keyboard and focus foundation, but implement and test
   backdrop dismissal yourself.
-- Show submission and generation progress immediately, prevent duplicate submits, and keep a
-  retry path for failures. For a long task, show elapsed time and optionally a clearly approximate
-  remaining-time estimate; if the estimate runs out, say it is still processing instead of claiming
-  completion. Better still, show the answer as the Agent writes it and what it is doing
-  (*Follow the Agent live*), with a Stop button. Preserve the question on failure. Do not hide
-  useful actions behind an indefinite loading screen.
+
+**Progress and recovery**
+
+- Show progress immediately and prevent duplicate submissions. For Agent tasks, show live
+  activity and the answer as it arrives (*Follow the Agent live*). Offer Stop. For long
+  tasks, show elapsed time. Label any time estimate as approximate and keep showing progress
+  if it runs out. Keep the request on failure and offer Retry.
 - Keep the code small: separate UI, styles and handler logic, reuse the host's theme variables,
   and prefer native controls before adding dependencies. Use real empty, loading and error states;
   never leave blank alert boxes or display internal errors as a successful answer.
 
-Verify the interaction, not just compilation: create **two independent items**, follow up in one,
-close it by the backdrop and Escape, reopen each, and reload the page. Confirm the items remain
-separate, saved answers return, drafts survive dismissal, and a long answer does not push the list
-far down the page. Also check a narrow viewport, dark mode, keyboard focus and the way back from
-full-app mode. Use a real browser when available; report any interaction you could not run. A
-successful TypeScript load alone is not UI/UX validation.
+For an assistant, [try a real request and revision](reference/editors-and-chat.md#try-it-in-the-app).
+For a list, open two independent items and follow up in one. If it uses a dialog, dismiss it
+with the backdrop and Escape in separate trials. Reopen each item and reload. Check that
+answers stay separate, drafts survive dismissal and a long reply leaves the list usable.
+Check a narrow viewport, dark mode, keyboard focus and the way back from full-app mode in a
+real browser when available. Report any interaction you could not run.
 
 ### TypeScript, checked by the server
 
@@ -415,13 +438,40 @@ const loadSdk = () => import(SDK_URL).then((m) => m as PageSdk, () => null);
 
 ### Theme
 
-A workbench page is a separate document, so it inherits nothing from the app's stylesheet by itself. The Web App stamps the app's look onto the page's root on every load and every appearance change: `light`/`dark`, `data-theme` (`modern`, `geek` or `github`), `data-accent` (only when the theme paints that accent), `data-font-latin` and `data-font-cjk`, the root font size, every `--ui-*` token of the app's token contract resolved as an inline style, and the app's bundled fonts. Take every colour and font from the variables below and the page follows the user through every theme, accent, font and light/dark change; hardcode them and it clashes in one theme or another. Pick a status tone the way the app does: there is no busy tone, so a running item is `success` with the word "Running", waiting or queued is `attention`, failed is `danger`, and finished is `done` or `neutral`.
+A workbench page is a separate document, so it inherits nothing from the app's stylesheet by itself. The Web App stamps the app's look onto the page's root on every load and every appearance change: `light`/`dark`, `data-theme` (`modern`, `geek` or `github`), `data-accent` (only when the theme paints that accent), `data-font-latin`, `data-font-cjk` and `data-font-mono`, the root font size, every `--ui-*` token of the app's token contract resolved as an inline style, and the app's bundled fonts with the user's own. Take every colour and font from the variables below and the page follows the user through every theme, accent, font and light/dark change; hardcode them and it clashes in one theme or another. Pick a status tone the way the app does: there is no busy tone, so a running item is `success` with the word "Running", waiting or queued is `attention`, failed is `danger`, and finished is `done` or `neutral`.
 
 **A TSX page** (*Pages in TSX*) gets the components' stylesheet from the server, and the Web App leaves `/workbench-ui.css` out of it: no `--wb-*` variables, no `wb-*` classes. The components follow the theme by themselves and take their look from props such as `variant`, `tone` and `size` (`<Badge tone="done">Resolved</Badge>`). Style your own elements in a stylesheet of your own, under class names of your own, reading the tokens the components paint with: `--ui-canvas`, `--ui-surface`, `--ui-fg`, `--ui-fg-muted`, `--ui-line`, `--ui-accent`, `--ui-accent-fg`, `--ui-radius-md`, `--ui-font-mono`, and `--ui-tone-<tone>-fg`, `-bg` and `-line`. No Tailwind classes on your own elements: only the classes the components use are compiled, so some would work by chance and the rest silently do nothing. No rules on bare elements (`button`, `input`, `table`): yours would beat the components' own, which sit in cascade layers, and for the same reason never link `/workbench-ui.css` into a TSX page.
 
 **A plain-JS page** gets `/workbench-ui.css` injected first in the head: a base stylesheet that styles plain HTML (headings, lists, forms, tables, code) to match the app and exposes `--wb-bg`, `--wb-surface`, `--wb-fg`, `--wb-muted`, `--wb-border`, `--wb-hover`, `--wb-accent`, `--wb-accent-fg`, `--wb-radius` (a box radius, not a pill), `--wb-font`, `--wb-mono`, the tone colours `--wb-tone-<tone>-fg`, `-bg` and `-line`, plus the classes `wb-primary` (a button), `wb-card`, `wb-rows`, `wb-row`, `wb-muted` and `wb-badge`, a status pill coloured by `data-tone` (`neutral` without one), e.g. `<span class="wb-badge" data-tone="done">Resolved</span>`. The `--wb-*` names are only ever added to, never renamed. The `--ui-*` tokens underneath are readable too, but they follow the app's token contract and can be renamed with it, and as inline styles on the root no stylesheet of yours overrides them: to restyle, redeclare `--wb-*` on `:root`. Your rules for an element or a class win over `/workbench-ui.css`, except that a `wb-primary` button keeps its colours; so any other button without a background, or with one of yours, needs its own hover. Write no `outline: none` for `:focus` without a ring of your own. Linking `/workbench-ui.css` yourself makes the page look right when opened outside the app too.
 
 **The page is see-through.** In the app a page's body paints nothing, so whatever the app shows under the chat — the theme's page colour, the Frost sheet, the user's wallpaper — shows through the page as it does under the conversation. Leave the body without a background to keep that. For a solid sheet (a drawing surface, a page that must not show an image behind it), paint the app's opaque page colour yourself: `body { background: var(--wb-canvas); }` on a plain page, `var(--ui-canvas)` in a TSX page's stylesheet. A background your own rules set always wins. Cards, inputs and buttons keep their own fills.
+
+**A page can put its title and buttons on the app's top row.** In the app's window every page has them there. Yours keeps its own header unless you ask for the row: set `"titleRow": true` beside `src` in the tab's `renderer.iframe`, then post the whole row when the page starts and again each time anything on it changes. The app draws it in its own style and tells you what was pressed.
+
+```js
+parent.postMessage({ type: "penguin:title-row", row: {
+  title: "Harbour plan",
+  status: "Saved",                                   // optional, a few words beside the title
+  back: { id: "decks", label: "All decks" },         // optional, the arrow before the title
+  buttons: [
+    { id: "file", label: "File", menu: [[{ id: "new", label: "New…" }], [{ id: "save", label: "Save", shortcut: "⌘S" }]] },
+    { id: "list", label: "History", value: "3", choices: [{ value: "3", label: "Tide tables" }] },
+    { id: "rail", label: "Ask AI", icon: "panel", pressed: true },
+    { id: "present", label: "Present", icon: "play", primary: true },
+  ],
+  disabled: false,                                   // true while a dialog of yours is open
+} }, location.origin);
+
+addEventListener("message", ({ source, origin, data }) => {
+  if (source !== parent || origin !== location.origin || data?.type !== "penguin:title-row-press") return;
+  press(data.id, data.value);                        // `value` only for a list of choices
+});
+```
+
+- `buttons` holds buttons, menus (`menu`, groups of entries) and lists (`choices` with the `value` that holds). `icon` is `panel` or `play`; `primary` marks the one main action. Every button and entry takes `disabled`, and each `id` is used once. A text field never goes on the row: leave a search field in the page.
+- A message replaces the one before it: say all of the row again, with the buttons that are there now. `row: null` takes it back.
+- While the row shows what you said, the page's root has `data-title-row`. Put your header away with it, `:root[data-title-row] .page-header { display: none }`, and keep the header itself: a dock, a phone, the full page and an older app show no such row and set no attribute.
+- Until your first message the row has the app's name, so use the same name as the title of the first screen.
 
 Keep empty alerts hidden. A component rule such as `.notice { display: flex }` overrides the browser's default `[hidden]` styling; the shared stylesheet preserves `[hidden]`, and standalone custom CSS should do the same. Check both empty and populated states.
 

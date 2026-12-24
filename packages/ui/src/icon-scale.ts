@@ -25,6 +25,8 @@ export const ICON_SIZE = {
   rowLead: 14,
   /** A glyph alone inside a square icon button, where it has no text to sit against and needs the extra weight. */
   iconButton: 15,
+  /** A store's single action per item and the corresponding mark when it has no action. */
+  storeAction: 18,
   /** A group header's leading glyph (a folder, a new-chat pencil). */
   groupHeaderGlyph: 15,
   /** A group header's trailing action buttons, all of which must optically line up with each other. */

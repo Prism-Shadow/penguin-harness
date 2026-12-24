@@ -101,6 +101,7 @@ import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbe
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import { nextNews, question, questionOf, type Question } from "../lib/session-news";
+import { noteProjectSeen } from "../lib/session-seen";
 import {
   forgetSessionMachines,
   machineForSession,
@@ -2437,6 +2438,7 @@ export function SessionsProvider({
     // the rows themselves: dropped while they are still displayed, every one of them would
     // route at THIS server until the refetch lands.
     if (contextChanged) forgetSessionMachines();
+    noteProjectSeen(projectId);
     void store.getState().reload();
   }, [
     store,
@@ -2707,6 +2709,18 @@ export function useSessionRows(
   return useStore(
     useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
     useShallow((state) => pick(sessionsListFor(state, projectId).sessions)),
+  );
+}
+
+/**
+ * Whether this window knows that a Session was deleted (see `isDeleted`), followed on its own: the
+ * mark is often set when no row changes any more, because the list was read again before the
+ * deletion was announced.
+ */
+export function useSessionDeleted(sessionId: string | null): boolean {
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    (state) => sessionId !== null && state.deletedSessionIds.has(sessionId),
   );
 }
 

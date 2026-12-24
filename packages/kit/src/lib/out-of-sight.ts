@@ -28,7 +28,8 @@ function look(entries: IntersectionObserverEntry[]) {
 
 function onStart({ target }: AnimationEvent) {
   // The words under a passing light move against it: they stop and go with the band around them.
-  if (!(target instanceof Element) || target.matches("[data-shimmer=text]")) return
+  // What a scroll moves starts again each time it passes, and never runs for good.
+  if (!(target instanceof Element) || target.matches("[data-shimmer=text], [data-moved-by-scroll]")) return
   target.removeAttribute(MARK)
   observer?.unobserve(target)
   observer?.observe(target)

@@ -5,7 +5,7 @@
  */
 import { Worker } from "node:worker_threads";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import type { BuildJob, BuildOutput } from "./build.js";
+import type { BuildJob, BuildOutput, buildWorkbench } from "./build.js";
 import { UI_RUNTIME_DIR, type WebFiles } from "./ui-runtime.js";
 
 /** The thread's file, beside the server's bundle or in a push's assets. */
@@ -16,7 +16,7 @@ export interface ThreadData {
   /** The compiler's entry file. */
   compiler: string;
   platform: IfaceTable & { hash?: string };
-  keys: readonly string[];
+  keys: Parameters<typeof buildWorkbench>[2];
 }
 export type ThreadAnswer =
   { ready: true } | { id: number; output: BuildOutput } | { id: number; error: string };

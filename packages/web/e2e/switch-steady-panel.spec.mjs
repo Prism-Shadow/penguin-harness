@@ -277,6 +277,14 @@ test("a conversation has the pages of both its panels back, and they work", asyn
   const market = page.locator('[data-workspace-page="app:system_agent/plugins"]');
   await catalog.locator("li[data-app] > button", { hasText: "插件市场" }).click();
   await expect(market).toHaveAttribute("data-pane");
+  // A notice over the market's search field stands there until its sources have answered.
+  await expect
+    .poll(async () => {
+      const read = await (await page.request.get(`${BASE}/api/plugins/registry`)).json();
+      return read.pending;
+    })
+    .toEqual([]);
+  await expect(market.getByText("个插件来源仍在加载")).toHaveCount(0);
   await page
     .locator('[data-testid=dock] [data-tab-id=":catalog"]')
     .first()

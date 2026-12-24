@@ -138,9 +138,15 @@ export abstract class Snapshots {
 }
 
 /** AgentLifecycle: the mechanism AgentService implements — the list, the creation, the delete and the plugin update surface. */
-@Interface("@prismshadow/penguin-server#AgentLifecycle")
+@Interface()
 export abstract class AgentLifecycle {
   abstract listAgents(projectId: string): Promise<AgentListItem[]>;
+  /**
+   * The Agents {@link listAgents} lists, in its order, by name alone (the id where a card has
+   * none): for a caller that shows no card, and so should not pay for the plugins, the Vault and
+   * the memory of every Agent.
+   */
+  abstract agentNames(projectId: string): Promise<{ agentId: string; name: string }[]>;
   /** Every id `createAgent` refuses as taken, as names only, including a folder that does not list. */
   abstract takenAgentIds(projectId: string): Promise<string[]>;
   /**

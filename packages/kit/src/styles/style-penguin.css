@@ -13,8 +13,18 @@
   }
 
   .pk-code-block-content:where([data-wrap]),
-  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
+  :is(.pk-sidebar-content) {
     @apply scroll-fade-y;
+  }
+
+  /* The body of a dialog, sheet, drawer or panel is cut at a hairline, and only while something is
+     hidden past that edge: no fade, which would lie over words (owner 2026-12-24). The two lines
+     are always laid out, so nothing moves when one shows; lib/scroll.ts says how far, from 0 to 1
+     over 96px, which is for a fade: the line takes it 50 times, so it is whole once 8px are hidden. */
+  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-floating-panel-body) {
+    border-block: 1px solid transparent;
+    border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
+    border-bottom-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-b, 0) * 50) * 100%), transparent);
   }
 
   :is(.pk-alert-dialog-content, .pk-combobox-list, .pk-command-list, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dialog-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-sheet-content, .pk-model-selector-list) {
@@ -242,7 +252,7 @@
   }
 
   .pk-alert-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 gap-4 rounded-xl p-(--dialog-pad) not-data-has-media:pt-(--dialog-top) max-w-[min(var(--container-xs),calc(100%-2rem))] data-[size=default]:sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)] motion-modal;
   }
 
   .pk-alert-dialog-header {
@@ -261,9 +271,9 @@
     @apply wrap-break-word text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
   }
 
-  /* Under a nested dialog it steps back, and its footer is a dialog's: an opaque band that, while
-     the alert really scrolls, sticks to the bottom with its own hint above its rule, in place of
-     the content-level one (MARK: Dialog). */
+  /* Under a nested dialog it steps back, and its footer is a dialog's: on the same surface as
+     the text, and while the alert really scrolls it sticks to the bottom with a hairline above it, in
+     place of the content-level one (MARK: Dialog). */
 
   /* MARK: Avatar */
   .pk-avatar {
@@ -1004,7 +1014,7 @@
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-(--dialog-pad) pt-(--dialog-top) text-sm sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)] motion-modal;
   }
 
   /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
@@ -1065,7 +1075,7 @@
      content's padding edge (half a 24px title line less half the 7-unit button). */
   .pk-dialog-close {
     --pk-dialog-close-y: calc(var(--text-base) * var(--leading-normal) / 2 - var(--spacing) * 3.5);
-    @apply absolute right-2 top-[calc(var(--spacing)*4+var(--pk-dialog-close-y))];
+    @apply absolute right-[calc(var(--dialog-pad)-var(--spacing)*2)] top-[calc(var(--dialog-top)+var(--pk-dialog-close-y))];
   }
 
   .pk-dialog-content[data-scrolling] > .pk-dialog-close {
@@ -1074,16 +1084,16 @@
 
   /* Without a DialogBody a long dialog scrolls as a block, but its header and footer still stay on
      screen: the header sticks to the top on the dialog's own surface (a spread of that surface
-     covers the padding and the gap under it, and a fade below it shows once the content has
-     scrolled), and the footer sticks to the bottom with the scroll hint drawn above its rule.
+     covers the padding and, moved up by what the padding is wider, just the gap under it), and the
+     footer sticks to the bottom. A hairline at each shows while content is hidden past it.
      DialogBody remains the structure to use for a long dialog (DESIGN.md §Long content). */
   .pk-dialog-content[data-scrolling] [data-slot="dialog-header"] {
-    @apply sticky top-0 z-10 shrink-0 bg-popover shadow-[0_0_0_calc(var(--spacing)*4)_var(--popover)];
+    @apply sticky top-0 z-10 shrink-0 bg-popover shadow-[0_calc(var(--spacing)*4-var(--dialog-pad))_0_var(--dialog-pad)_var(--popover)];
   }
 
   .pk-dialog-content[data-scrolling] [data-slot="dialog-header"]::after {
     content: "";
-    @apply pointer-events-none absolute -inset-x-4 top-[calc(100%+var(--spacing)*4)] h-6 bg-linear-to-b from-popover to-transparent opacity-0;
+    @apply pointer-events-none absolute -inset-x-(--dialog-pad) top-[calc(100%+var(--spacing)*4)] h-px bg-border opacity-0;
 
     @supports (animation-timeline: scroll()) {
       animation-name: pk-scroll-hint-b;
@@ -1098,12 +1108,12 @@
 
   .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"],
   .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"] {
-    @apply sticky -bottom-4 z-10;
+    @apply sticky -bottom-(--dialog-pad) z-10;
   }
 
   /* A dialog with a footer never paints the content-level hint: at the bottom of the scroll it
      would sit on the footer's buttons, and an overflow too small to mark `data-scrolling` (a
-     pixel) would show it at full strength. The footer's own hint above its rule takes over while
+     pixel) would show it at full strength. The hairline above the footer takes over while
      the dialog really scrolls. */
   .pk-dialog-content[data-has-footer],
   .pk-alert-dialog-content[data-has-footer] {
@@ -1113,7 +1123,7 @@
   .pk-dialog-content[data-scrolling] [data-slot="dialog-footer"]::before,
   .pk-alert-dialog-content[data-scrolling] > [data-slot="alert-dialog-footer"]::before {
     content: "";
-    @apply pointer-events-none absolute inset-x-0 bottom-full h-6 bg-linear-to-b from-transparent to-popover opacity-0;
+    @apply pointer-events-none absolute inset-x-0 top-0 h-px bg-border opacity-0;
 
     @supports (animation-timeline: scroll()) {
       animation-name: pk-scroll-hint-b;
@@ -1133,19 +1143,31 @@
     @apply gap-[calc(var(--spacing)*2-(var(--leading-normal)-1)*var(--text-base)/2)] in-[[data-slot=dialog-content][data-has-close]]:pr-5;
   }
 
-  /* An opaque band (the muted tint mixed over the dialog's surface), so content scrolling under a
-     sticky footer never shows through it. */
+  /* One surface: the footer stands on the dialog's own ground, with no band and no rule (owner
+     2026-12-24). It is opaque and reaches the edges, so content scrolling under a sticky footer
+     never shows through it; its 4 units on top reach 2 into the gap, so 6 stand between the text and the buttons. */
   .pk-dialog-footer,
   .pk-alert-dialog-footer {
-    @apply bg-[color-mix(in_srgb,var(--muted)_50%,var(--popover))] -mx-4 -mb-4 shrink-0 rounded-b-xl border-t p-4;
+    @apply bg-popover -mx-(--dialog-pad) -mt-2 -mb-(--dialog-pad) shrink-0 rounded-b-xl p-(--dialog-pad) pt-4;
+  }
+
+  /* On a phone each stacked button is as tall as a finger needs, whatever size it asks for. */
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer) > .pk-button {
+    @apply max-sm:min-h-10;
+  }
+
+  /* The quiet button of a footer is a soft fill without an edge, whichever quiet variant it asks
+     for: the surface a little of the way to the ink, so it shows on every pack's surface. */
+  :is(.pk-dialog-footer, .pk-alert-dialog-footer, .pk-sheet-footer, .pk-drawer-footer-base, .pk-floating-panel-footer) :is(.pk-button-variant-outline, .pk-button-variant-secondary) {
+    --quiet: 6%;
+    @apply border-transparent bg-[color-mix(in_oklab,var(--popover),var(--foreground)_var(--quiet))] hover:[--quiet:10%] dark:[--quiet:13%] dark:hover:[--quiet:18%] aria-expanded:[--quiet:10%];
   }
 
   /* DialogBody: the one scroller of a long dialog. With it the content stops scrolling as a block
      (no hint over the footer): the header and the footer keep their place and the body takes what
      is left of the viewport cap. It reaches the content's side edges (the negative margin, with the
      padding back inside), so a field's focus halo is not clipped, and it keeps 4px above and below
-     for the same reason. A line cut at an edge fades out over 32px (scroll-fade-y), and the mask
-     leaves the focus outline whole. */
+     for the same reason. */
   .pk-dialog-content[data-has-body] {
     @apply overflow-hidden after:hidden;
   }
@@ -1161,15 +1183,13 @@
   }
 
   .pk-dialog-body {
-    @apply -mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply -mx-(--dialog-pad) -my-1 min-h-0 overflow-y-auto overscroll-contain px-(--dialog-pad) py-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
-  /* The fade is for a body that hides content. One that scrolls by no more than its own end
-     padding (a field's trailing pixels) is not marked `data-overflowing` and draws no fade, so its
-     last row reads at full ink. */
+  /* One that scrolls by no more than its own end padding (a field's trailing pixels) is not marked
+     `data-overflowing` and draws no line. */
   .pk-dialog-body:not([data-overflowing]) {
-    -webkit-mask-image: none;
-    mask-image: none;
+    border-color: transparent;
   }
 
   /* 16px on 24px lines, as AlertDialog and Sheet titles: a title that wraps reads as a paragraph. */
@@ -1209,14 +1229,14 @@
   }
 
   .pk-drawer-footer-base {
-    @apply gap-2 p-4 pt-0;
+    @apply gap-2 p-4 pt-3;
   }
 
   /* DrawerBody: between the header and the footer, 16px from each (as DialogContent's gap), and
-     the one part that scrolls. A line cut at an edge fades out over 32px; the tab-stop ring is
+     the one part that scrolls. A hairline marks an edge that hides content; the tab-stop ring is
      drawn inside. */
   .pk-drawer-body {
-    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   /* A footer straight after the header (a prompt with nothing between: a title, a line, the
@@ -1632,12 +1652,13 @@
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
   }
 
-  /* The hairline between rows, inset from both edges of the card so it never meets its ring. */
+  /* The hairline between rows, inset from both edges of the card so it never meets its ring. Not
+     `* + *`: for that the browser restyles all that is left beside ANY element taken off the page. */
   .pk-inset-group-content > * {
     position: relative;
   }
 
-  .pk-inset-group-content > * + *::before {
+  .pk-inset-group-content > :not(:first-child)::before {
     content: "";
     position: absolute;
     inset-inline: calc(var(--spacing) * 4);
@@ -1973,7 +1994,7 @@
 
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
   .pk-info-popover-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p+p]:mt-2;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p:not(:first-child)]:mt-2;
   }
 
   /* FieldLabel `optional`: the marker after the label's text, a word space from it. */
@@ -2238,7 +2259,7 @@
   }
 
   .pk-sheet-body {
-    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-sheet-title {
@@ -2284,7 +2305,7 @@
   }
 
   .pk-sidebar-rail {
-    @apply hover:after:bg-sidebar-border;
+    @apply hover:after:bg-ring/60;
   }
 
   /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
@@ -2621,8 +2642,10 @@
     @apply [&_th]:shadow-[inset_0_-1px_0_var(--border)];
   }
 
+  /* The cells are named: with `*` here, whatever element anywhere became the last child of its parent
+     had everything inside it styled again. */
   .pk-table-body {
-    @apply [&_tr:last-child>*]:shadow-[inset_0_-1px_0_transparent];
+    @apply [&_tr:last-child>:where(td,th)]:shadow-[inset_0_-1px_0_transparent];
   }
 
   /* A footer row carries its rule on top: the last body row has none. */
@@ -4278,7 +4301,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bars {
-    @apply h-5 w-14 gap-0.5 text-foreground motion-reduce:w-auto;
+    @apply h-5 gap-0.5 text-foreground;
   }
 
   .pk-prompt-input-microphone-meter-bar {
@@ -5345,18 +5368,27 @@
   }
 
   /* On the title's row, at its end (the title's column takes the space between); a description
-     under the title does not pull them down. When they do not fit beside the title they wrap under
-     it as one block, and when they do not fit one line either, every line starts at the title's
-     leading edge: lines packed to the end would each start somewhere else. The layout is set
-     here, not as utilities, so the narrow rules below can change it. */
+     under the title does not pull them down. When they do not all fit there (`data-wrapped`, which
+     PageHeaderActions measures) they go under the title from its leading edge: lines packed to the
+     end would each start somewhere else. A field then has a line of its own, first, with the
+     buttons on the line under it: squeezed beside them it would be too narrow for its placeholder.
+     A flex-basis, not a width: the field's own full width is a utility. */
   .pk-page-header-actions {
-    @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
+    @apply min-h-8 flex-wrap justify-start gap-2 self-start group-data-[size=sm]/page-header:min-h-7;
 
-    /* The field's own full width is the whole block's, which would put the buttons on a line below.
-       A flex-basis, as in the narrow rules: that width is a utility. */
-    > * > [data-slot="search-input"] {
+    &[data-wrapped] {
+      @apply basis-full;
+    }
+
+    > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
       flex: 1 1 12rem;
       max-width: 14rem;
+
+      [data-wrapped] > * > & {
+        flex-basis: 100%;
+        order: -1;
+        max-width: none;
+      }
     }
   }
 
@@ -5370,54 +5402,6 @@
 
       &[class*="size-icon"]::after {
         content: attr(aria-label);
-      }
-    }
-  }
-
-  /* Narrow, inside a PageFrame: the actions are one row under the title from its leading edge (a
-     right-aligned row that wraps leaves each line with a different left edge), and the secondary
-     actions fold into PageHeaderMore. A search field takes a full-width line of its own, first,
-     with the buttons on the line under it: squeezed beside them it would be a stub too narrow for
-     its placeholder. The floor is a flex-basis, not a min-width, because the field's own `min-w-0`
-     utility outranks any min-width set here. */
-  @container page-frame (width < 32rem) {
-    .pk-page-header[data-collapse-below="sm"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
-      }
-    }
-  }
-
-  @container page-frame (width < 40rem) {
-    .pk-page-header[data-collapse-below="md"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
-      }
-    }
-  }
-
-  @container page-frame (width < 56rem) {
-    .pk-page-header[data-collapse-below="lg"] {
-      > .pk-page-header-actions {
-        @apply basis-full;
-      }
-
-      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
-        flex: 1 1 100%;
-        order: -1;
-        max-width: none;
       }
     }
   }
@@ -5450,16 +5434,20 @@
       }
 
       /* What does not fit is in the "…" menu; a field gives a little of its width first. */
-      &[data-collapse-below] > .pk-page-header-actions {
+      > .pk-page-header-actions {
         @apply max-w-none flex-initial flex-nowrap self-center;
 
         > * > * {
           @apply flex-none;
         }
 
-        /* Whatever line of its own a page gives the field in its narrow header. */
         > * > [data-slot="search-input"] {
-          @apply w-48 flex-initial!;
+          @apply w-48 flex-initial;
+        }
+
+        /* Whole or in the menu: one that wrapped here would count as narrow enough, and stay so. */
+        > * > .pk-segmented {
+          @apply w-max max-w-none;
         }
       }
     }
@@ -5542,11 +5530,12 @@
   }
 
   .pk-floating-panel-close {
-    @apply absolute top-2 right-2;
+    @apply absolute top-3 right-3;
   }
 
+  /* One surface, as a dialog: no rule under the header, no band or rule at the footer. */
   .pk-floating-panel-header {
-    @apply gap-0.5 border-b px-4 py-3 in-[[data-slot=floating-panel-content][data-has-close]]:pr-11;
+    @apply gap-0.5 px-4 pt-4 in-[[data-slot=floating-panel-content][data-has-close]]:pr-11;
   }
 
   .pk-floating-panel-title {
@@ -5559,11 +5548,11 @@
 
   /* A long body fades the edge it can scroll toward (32px), as DialogBody does. */
   .pk-floating-panel-body {
-    @apply p-4 [--scroll-fade-size:--spacing(8)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply p-4 has-[+_.pk-floating-panel-footer]:pb-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-floating-panel-footer {
-    @apply bg-muted/50 gap-2 border-t px-4 py-3;
+    @apply gap-2 p-4 pt-3;
   }
 
   .pk-floating-panel-resize-grip {
@@ -5573,6 +5562,8 @@
   /* MARK: FloatingBall */
   .pk-floating-ball {
     --floating-ball-size: --spacing(12);
+    /* The area as a container is what it has beside the ball, whatever the text size makes of it. */
+    padding-bottom: var(--floating-ball-size);
   }
 
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
@@ -5605,8 +5596,9 @@
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 
-  /* An area lower than the ball shows none of it, not a slice of it. */
-  @container (height < 3rem) {
+  /* An area with less than 8px above and below the ball shows none of it: no slice, and no ball that
+     touches the line over it. */
+  @container (height < 16px) {
     .pk-floating-ball > * {
       visibility: hidden;
     }

@@ -12,13 +12,23 @@
  * The terminal keeps its own row because plenty of people pin a dark terminal inside a light app;
  * it follows the app unless pinned.
  */
-import { memo, useId, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Button,
   ColorSwatch,
   ColorSwatches,
   InsetGroupLabel,
   Slider,
+  cn,
   useColorMode,
 } from "@prismshadow/penguin-kit";
 import { toastError } from "@prismshadow/penguin-ui";
@@ -26,8 +36,12 @@ import {
   BUNDLED_FONT_FAMILIES,
   FONT_CJK_OPTIONS,
   FONT_LATIN_OPTIONS,
+  OWN_FONT,
+  OWN_FONT_FACES,
   TEXT_SIZES,
   TEXT_SIZE_PX,
+  type OwnFont,
+  type OwnFontKind,
 } from "@prismshadow/penguin-ui/boot";
 import {
   S,
@@ -39,6 +53,7 @@ import {
   type Accent,
   type FontCjk,
   type FontLatin,
+  type FontMono,
   type TerminalThemeMode,
   type TextSize,
   type ThemeEntry,
@@ -50,8 +65,10 @@ import {
   FONT_FOLLOWS_THEME,
   effectiveAccent,
 } from "@prismshadow/penguin-web/internal";
-import { Undo2Icon } from "lucide-react";
+import { PlusIcon, Undo2Icon } from "lucide-react";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
+  BracesIcon,
   ContrastIcon,
   DropletIcon,
   PackageIcon,
@@ -62,7 +79,9 @@ import {
 } from "kubai-icons-react/line";
 import { AppearancePreview } from "./appearance-preview";
 import { BackgroundControls } from "./background-controls";
+import { FONT_SAMPLES, FontDialog } from "./font-dialog";
 import { useLook } from "./lib/appearance-look";
+import { isInstalled } from "./lib/font-check";
 import { useHoldInPlace } from "./lib/hold-in-place";
 import { PictureChoice, PictureChoices } from "./picture-choice";
 import {
@@ -121,61 +140,113 @@ function faceName(family: string): string {
   );
 }
 
-/** A row of the page whose choices are pictures under its name, across the card. */
+/** Whether this device lacks an own font that is known by its name only. */
+function useMissing(font: OwnFont | undefined): boolean {
+  const name = font?.file === undefined ? font?.name : undefined;
+  const [missing, setMissing] = useState<string | null>(null);
+  useEffect(() => {
+    if (name === undefined) return;
+    let gone = false;
+    void isInstalled(name).then((there) => !gone && setMissing(there ? null : name));
+    return () => {
+      gone = true;
+    };
+  }, [name]);
+  return name !== undefined && missing === name;
+}
+
+/**
+ * A row of the page whose choices are pictures under its name, across the card: the app's own
+ * faces, the reader's own once they have one, and the way to choose it.
+ */
 function FaceRow<T extends string>({
+  kind,
   icon,
   label,
   description,
   anchor,
   options,
-  own,
-  sample,
+  themeFont,
+  ownFont,
   value,
   onChange,
+  onBring,
 }: {
+  kind: OwnFontKind;
   icon: RowIcon;
   label: string;
   description?: string;
   anchor?: string;
   options: ReadonlyArray<{ value: T; label: string }>;
   /** The family the theme itself brings. */
-  own: string;
-  /** What each picture writes. */
-  sample: string;
+  themeFont: string;
+  /** The reader's own, whether it shows or not. */
+  ownFont: OwnFont | undefined;
   value: T;
   onChange: (next: T) => void;
+  onBring: (kind: OwnFontKind) => void;
 }) {
   const id = useId();
+  const missing = useMissing(ownFont);
+  const written = (fontFamily: string) => (
+    <span
+      className={cn(
+        "grid size-full place-items-center leading-none whitespace-nowrap",
+        kind === "mono" ? "text-lg" : "text-2xl",
+      )}
+      style={{ fontFamily }}
+    >
+      {FONT_SAMPLES[kind]}
+    </span>
+  );
   return (
     <div
       {...(anchor !== undefined ? { "data-settings-anchor": anchor } : {})}
       className="scroll-mt-6"
     >
       <SettingsRow icon={icon} label={label} labelId={id} description={description} rowId={id} />
-      <PictureChoices
-        value={value}
-        onChange={onChange}
-        labelledBy={id}
-        describedBy={rowDescribedBy(id, { description })}
-        className="grid-cols-3 px-4 pt-1 pb-4 @max-[14rem]:grid-cols-2 @[34rem]:grid-cols-5"
-      >
-        {options.map((option) => (
-          <PictureChoice
-            key={option.value}
-            value={option.value}
-            name={option.label}
-            {...(option.value === FONT_FOLLOWS_THEME ? { note: faceName(own) } : {})}
-            className="h-14 bg-background"
-          >
-            <span
-              className="grid size-full place-items-center text-2xl leading-none whitespace-nowrap"
-              style={{ fontFamily: faceOf(option.value, own) }}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(6rem,40%),1fr))] gap-3 px-4 pt-1 pb-4">
+        <PictureChoices
+          value={value}
+          onChange={onChange}
+          labelledBy={id}
+          describedBy={rowDescribedBy(id, { description })}
+          className="contents"
+        >
+          {options.map((option) => (
+            <PictureChoice
+              key={option.value}
+              value={option.value}
+              name={option.label}
+              {...(option.value === FONT_FOLLOWS_THEME ? { note: faceName(themeFont) } : {})}
+              className="h-14 bg-background"
             >
-              {sample}
-            </span>
-          </PictureChoice>
-        ))}
-      </PictureChoices>
+              {written(faceOf(option.value, themeFont))}
+            </PictureChoice>
+          ))}
+          {ownFont !== undefined && (
+            <PictureChoice
+              value={OWN_FONT}
+              name={ownFont.name}
+              {...(missing ? { note: S.settings.ownFont.missing } : {})}
+              className="h-14 bg-background"
+            >
+              {written(`"${OWN_FONT_FACES[kind].family}", "${themeFont}", system-ui`)}
+            </PictureChoice>
+          )}
+        </PictureChoices>
+        <Button
+          variant="ghost"
+          aria-haspopup="dialog"
+          onClick={() => onBring(kind)}
+          className="group/bring flex h-auto min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent"
+        >
+          <span className="flex h-14 w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/bring:border-foreground/40 group-focus-visible/bring:outline-2 group-focus-visible/bring:outline-offset-2">
+            <PlusIcon aria-hidden className="size-5" />
+          </span>
+          {S.settings.ownFont.choose}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -482,7 +553,10 @@ const Background = memo(BackgroundControls);
 /** Each row takes only what it shows and is a `memo`: a choice draws its own row, not the page. */
 export function AppearancePage() {
   const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
-  const { look, set, changed, undo } = useLook();
+  const { look, set, changed, undo, dropFonts } = useLook();
+  const [undone, setUndone] = useState(0);
+  const [bringing, setBringing] = useState<OwnFontKind | null>(null);
+  const bring = useCallback((kind: OwnFontKind) => setBringing(kind), []);
   const { locale } = useLocale();
   const { user } = useAuth();
   const list = useThemePackList().value;
@@ -491,6 +565,7 @@ export function AppearancePage() {
   // Another language draws the whole app anew (state/locale.tsx).
   const latinFaces = useMemo(() => fontChoices(FONT_LATIN_OPTIONS), []);
   const cjkFaces = useMemo(() => fontChoices(FONT_CJK_OPTIONS), []);
+  const monoFaces = useMemo(() => fontChoices<FontMono>([]), []);
 
   const offered = useMemo(
     () => themeEntries(list ?? NO_PACKS).filter((entry) => entry.loadable),
@@ -527,6 +602,7 @@ export function AppearancePage() {
           // Pressed, it turns itself off: the keyboard's place stays on it.
           focusableWhenDisabled
           onClick={() => {
+            setUndone((n) => n + 1);
             try {
               undo();
             } catch {
@@ -565,27 +641,60 @@ export function AppearancePage() {
       <SettingsCard title={S.settingsPage.sections.text}>
         <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
         <FaceChoices<FontLatin>
+          kind="latin"
           anchor="fonts"
           icon={TypeIcon}
           label={S.settings.fontLatin}
-          description={S.settings.fontLatinInfo}
           options={latinFaces}
-          own={theme.fonts.sans}
-          sample="Ag12"
+          themeFont={theme.fonts.sans}
+          ownFont={look.ownFonts.latin}
           value={look.fontLatin}
           onChange={set.fontLatin}
+          onBring={bring}
         />
         <FaceChoices<FontCjk>
+          kind="cjk"
           icon={TypeSquareIcon}
           label={S.settings.fontCjk}
           options={cjkFaces}
-          own={theme.fonts.cjk}
-          sample="永远"
+          themeFont={theme.fonts.cjk}
+          ownFont={look.ownFonts.cjk}
           value={look.fontCjk}
           onChange={set.fontCjk}
+          onBring={bring}
+        />
+        <FaceChoices<FontMono>
+          kind="mono"
+          anchor="code-font"
+          icon={BracesIcon}
+          label={S.settings.fontMono}
+          description={S.settings.fontMonoInfo}
+          options={monoFaces}
+          themeFont={theme.fonts.mono}
+          ownFont={look.ownFonts.mono}
+          value={look.fontMono}
+          onChange={set.fontMono}
+          onBring={bring}
         />
       </SettingsCard>
-      <Background setImage={set.image} setSettings={set.background} />
+      <DialogPresence when={bringing}>
+        {(kind, presence) => (
+          <FontDialog
+            {...presence}
+            kind={kind}
+            themeFont={theme.fonts[kind === "latin" ? "sans" : kind]}
+            ownFonts={look.ownFonts}
+            onClose={() => setBringing(null)}
+            onUse={(font) => {
+              setBringing(null);
+              set.ownFonts({ ...look.ownFonts, [kind]: font });
+              ({ latin: set.fontLatin, cjk: set.fontCjk, mono: set.fontMono })[kind](OWN_FONT);
+            }}
+            onDeleted={dropFonts}
+          />
+        )}
+      </DialogPresence>
+      <Background setImage={set.image} setSettings={set.background} undone={undone} />
       <SettingsCard title={S.settingsPage.sections.terminal}>
         <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
       </SettingsCard>

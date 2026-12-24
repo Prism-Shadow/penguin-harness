@@ -14,11 +14,13 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const CHAT = { provider: "custom", modelId: "claude-4-8" };
+const ARGON = { provider: "penguin-go", modelId: "gemini-4-argon" };
 const ASR = { provider: "deepseek", modelId: "deepseek-asr" };
 const TTS = { provider: "deepseek", modelId: "deepseek-tts" };
 
@@ -81,7 +83,7 @@ function toneWav() {
  * The admin's Project (only an admin turns a server plugin on) with the multimodal tools plugin
  * on, its table plus the mock chat model, and DeepSeek's speech models keyed.
  */
-async function seed(page, asrEndpoint) {
+async function seed(page, asrEndpoint, chatModel = CHAT) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   // The page of an earlier test closed on the message it had just sent. The account's draft may
@@ -107,6 +109,9 @@ async function seed(page, asrEndpoint) {
     if (m.provider === "deepseek") entry.apiKey = "sk-local-test";
     return entry;
   });
+  // Another spec of the run may have written a table of its own over the Project's.
+  if (!rows.some((r) => r.provider === ARGON.provider && r.modelId === ARGON.modelId))
+    rows.push({ ...ARGON });
   for (const ref of [ASR, TTS])
     if (!rows.some((r) => r.provider === ref.provider && r.modelId === ref.modelId))
       rows.push({ ...ref, apiKey: "sk-local-test" });
@@ -118,8 +123,12 @@ async function seed(page, asrEndpoint) {
   const chatRow = { ...CHAT, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 };
   if (chat === -1) rows.push(chatRow);
   else rows[chat] = chatRow;
+  if (chatModel === ARGON) {
+    const argon = rows.find((r) => r.provider === ARGON.provider && r.modelId === ARGON.modelId);
+    argon.apiKey = "sk-mock-argon";
+  }
   const put = await page.request.put(`${api}/models`, {
-    data: { defaultModel: CHAT, models: rows },
+    data: { defaultModel: chatModel, models: rows },
   });
   expect(put.ok(), await put.text()).toBeTruthy();
   const { bindings } = await (await page.request.get(`${api}/models/tool-bindings`)).json();
@@ -170,6 +179,135 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
   await expect(
     settings.getByRole("button", { name: "DeepSeek ASR, Speech recognition", exact: true }),
   ).toBeVisible();
+});
+
+test("The model library displays chat audio support without an editable switch", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.goto(`${BASE}/models`);
+  await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
+  const card = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
+  await expect(card.getByText("Audio", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Model settings", exact: true });
+  await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Details" }).click();
+  await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
+  await expect(dialog.getByRole("switch", { name: "Vision support" })).toHaveCount(0);
+});
+
+test("Recording and file hints explain when the model cannot take audio", async ({ page }) => {
+  await seed(page);
+  await page.goto(`${BASE}/chat/new`);
+  await page.getByRole("button", { name: "More input options" }).click();
+  const upload = page.getByRole("menuitemcheckbox", { name: /^Upload file/ });
+  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  await expect(upload).not.toHaveAttribute("aria-disabled", "true");
+  await expect(record).toHaveAttribute("aria-disabled", "true");
+  await expect(record).toContainText("The current model does not support audio");
+
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
+  await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
+  const hint = page.getByText("This model does not support audio input.", { exact: false });
+  await expect(hint).toContainText("as a file");
+  await page.getByRole("button", { name: "Remove file sample.wav" }).click();
+  await expect(hint).not.toBeVisible();
+});
+
+test("A recording can be heard, cancelled and kept, and only the chosen clips are sent", async ({
+  page,
+}) => {
+  await microphoneSignal(page, 0.2);
+  const { api } = await seed(page, undefined, ARGON);
+  await bind(page, api, "s2t", ASR);
+  const speech = [];
+  const tasks = [];
+  const socket = await watchSocket(page);
+  socket.onCall(({ method, path, body }) => {
+    if (method !== "POST") return;
+    if (path.endsWith("/multimodal-tools/s2t/run")) speech.push(path);
+    if (path.endsWith("/tasks")) tasks.push(body.input);
+  });
+  page.on("request", (request) => {
+    if (request.url().includes("/multimodal-tools/s2t/run")) speech.push(request.url());
+  });
+  await page.goto(`${BASE}/chat/new`);
+  const more = page.getByRole("button", { name: "More input options" });
+  const record = page.getByRole("menuitemcheckbox", { name: /^Record audio/ });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const composer = page.locator('[data-slot="composer"]');
+  await composer.locator("textarea").fill("Compare these clips");
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await expect(send).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Dictate", exact: true })).toBeVisible();
+  await expect(composer.locator("audio")).toHaveCount(0);
+  await expect(composer.locator("textarea")).toHaveValue("Compare these clips");
+
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await page.waitForTimeout(300); // Collect multiple PCM blocks before finishing.
+  await page.getByRole("button", { name: "Finish recording" }).click();
+  await expect(composer.getByText(/^recording-\d{6}\.wav$/)).toBeVisible();
+  await expect(composer.locator("audio")).toHaveCount(1);
+  const play = composer.getByRole("button", { name: /^Play recording-/ });
+  await play.click();
+  await expect
+    .poll(() => composer.locator("audio").evaluate((audio) => audio.currentTime))
+    .toBeGreaterThan(0);
+  const upload = async (name) => {
+    await more.click();
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.getByRole("menuitemcheckbox", { name: /^Upload file/ }).click(),
+    ]);
+    await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
+  };
+  await upload("discard.wav");
+  await composer.getByRole("button", { name: "Remove file discard.wav" }).click();
+  await upload("reference.wav");
+  await expect(composer.locator("audio")).toHaveCount(2);
+  // What was said when the page is left, and when it is loaded again, stays in the box.
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await page.waitForTimeout(300);
+  await page.getByRole("link", { name: "Models", exact: true }).first().click();
+  await expect(composer).toHaveCount(0);
+  await page.goBack();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await page.reload();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await composer
+    .getByRole("button", { name: /^Remove file recording-/ })
+    .last()
+    .click();
+  await expect(composer.locator("audio")).toHaveCount(2);
+  expect(tasks).toHaveLength(0);
+  await send.click();
+  await expect(page).toHaveURL(/\/chat\/(?!new)[^/]+$/);
+  const sent = page.locator('[data-slot="attachment"] audio[src*="/scratchpad/"]');
+  await expect(sent).toHaveCount(2);
+  await expect
+    .poll(() => sent.evaluateAll((clips) => clips.every((clip) => clip.duration > 0)))
+    .toBe(true);
+  await expect(page.getByText("Received 2 WAV clips.", { exact: true })).toBeVisible();
+  expect(speech).toHaveLength(0);
+  expect(tasks).toHaveLength(1);
+  const parts = tasks[0];
+  expect(parts.map((part) => part.type)).toEqual(["text", "audio", "audio"]);
+  expect(parts[1].dataUrl).toMatch(/^data:audio\/wav;base64,/);
+  const wav = Buffer.from(parts[1].dataUrl.split(",")[1], "base64");
+  expect(wav.toString("ascii", 8, 12)).toBe("WAVE");
+  expect(wav.readUInt32LE(24)).toBe(16000);
+  expect(wav.length).toBeGreaterThan(44);
+  expect(parts[2].dataUrl).toBe(`data:audio/wav;base64,${toneWav().toString("base64")}`);
 });
 
 for (const recorder of ["PCM", "MediaRecorder"]) {
@@ -363,7 +501,10 @@ test("cancellation ignores a late transcript and a real recognition failure stay
       const response = await reply();
       expect(response.ok(), await response.text()).toBe(true);
       const run = await response.json();
-      expect(run).toMatchObject({ status: "completed", usage: { prompt_tokens: { audio: 1 } } });
+      expect(run).toMatchObject({
+        status: "completed",
+        usage: { prompt_tokens: { text: 0, image: 0, audio: 1, video: 0, tool: 0 } },
+      });
       expect(run.text ?? "").toBe(text);
       await expect(
         page.getByText("No speech was recognized.", { exact: true }).last(),

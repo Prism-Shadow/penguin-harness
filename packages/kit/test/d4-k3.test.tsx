@@ -65,8 +65,8 @@ describe("DialogBody overflow threshold (d4 K3-01, regression of d3 K3-04)", () 
     unmount()
   })
 
-  it("draws no mask while not overflowing, and keeps base.css's clamped reveal (d3 K3-04)", () => {
-    expect(css).toMatch(/\.pk-dialog-body:not\(\[data-overflowing\]\) \{\s*-webkit-mask-image: none;\s*mask-image: none;/)
+  it("draws no line while not overflowing, and keeps base.css's clamped reveal (d3 K3-04)", () => {
+    expect(css).toMatch(/\.pk-dialog-body:not\(\[data-overflowing\]\) \{\s*border-color: transparent;/)
     // A 34px overflow (FloatingPanel) still shows the full end fade at rest.
     expect(base).toContain("min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)")
   })

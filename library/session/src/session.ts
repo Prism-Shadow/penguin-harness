@@ -10,6 +10,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  BackgroundTaskDoneEvent,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
@@ -49,6 +50,8 @@ export interface PendingSteeringInfo {
   text: string;
   /** Number of images that rode along. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments that rode along. */
   files: number;
 }
@@ -60,6 +63,8 @@ export interface PendingFollowUpInfo {
   text: string;
   /** Number of images in the queued input. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments in the queued input. */
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
@@ -298,6 +303,8 @@ export interface RecallableFile {
 export interface RecallStore {
   text: string;
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   files: RecallableFile[];
 }
 
@@ -589,6 +596,12 @@ export interface RuntimeSession {
    */
   hasPendingInput?(): boolean;
   /**
+   * The input with its audio clips saved to the Session's scratchpad (core
+   * `Session.saveAudioInput`): named in the text and kept by reference, as the run records it.
+   * Optional: test fakes may omit it, in which case a clip is echoed as it was sent.
+   */
+  saveAudioInput?(input: AmspRecord[]): Promise<AmspRecord[]>;
+  /**
    * Whether the next Task opens a new Trace file (core `Session.contextOpenPending`): a
    * compaction left the next context's file to its first write, so that Task streams the new
    * `session_meta` behind its `task_begin`, and the input echo waits for it (see InputEcho).
@@ -628,6 +641,10 @@ export interface RuntimeSession {
   takeBackgroundNotices?(): AmspRecord[];
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
+  /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
+  recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
+  /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
+  hasOutstandingBackgroundWork?(): boolean;
   /** Refreshes the listen-port probes behind the process list's `serviceUrl` (core `Session.probeBackgroundCommandServices`). Optional: test fakes may omit it. */
   probeBackgroundCommandServices?(): Promise<void>;
   /** Subscribes live-forwarded background-subagent messages (core `Session.onBackgroundMessage`); the manager publishes them to the session channel. Optional: test fakes may omit it. */
@@ -716,13 +733,8 @@ export interface PendingApproval {
   outside?: OutsidePath[];
 }
 
-/** A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON. */
-export interface ChannelEvent {
-  id: string;
-  /** SSE event name; omitted (a record) means no `event:` line. */
-  event?: string;
-  data: string;
-}
+import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
+export type { ChannelEvent };
 
 /** One run start folded into a fragment: where in the channel it went out, and by what digest. */
 export interface RunStart {

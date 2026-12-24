@@ -21,6 +21,7 @@ import {
   CONVERSATION_MIN_HEIGHT_PX,
   DOCK_BAR_HEIGHT_PX,
   DOCK_MIN_HEIGHT_PX,
+  DOCK_TOUCH_MIN_HEIGHT_PX,
   DOCK_RATIO_MAX,
   bottomDockHeight,
   bottomDockHeightCss,
@@ -116,6 +117,10 @@ describe("bottomDockHeight", () => {
   it("keeps rows a finger can hit on a touch screen, and lets the strip give way there", () => {
     const phone = (room: number) =>
       bottomDockHeight(0.4, { host: 568, area: COMPOSER + room, composer: COMPOSER, touch: true });
+    // The Files panel's tabs, folder and search field are 131 px of it: one of its rows is whole.
+    expect(phone(300)).toBe(DOCK_TOUCH_MIN_HEIGHT_PX);
+    // A lower area leaves the rest of it as much, down to the minimum a mouse has too.
+    expect(phone(2 * DOCK_TOUCH_MIN_HEIGHT_PX - 20 - COMPOSER)).toBe(DOCK_TOUCH_MIN_HEIGHT_PX - 20);
     expect(phone(CONVERSATION_MIN_HEIGHT_PX)).toBe(DOCK_MIN_HEIGHT_PX);
     expect(phone(90)).toBe(90);
   });
@@ -188,9 +193,10 @@ describe("footLimits", () => {
     const full = { ...box, around: 220 };
     expect(footLimits({ ...full, room: 308, touch })).toEqual({ text: 42, foot: null });
     expect(footLimits({ ...full, room: 307, touch })).toEqual({ text: 42, foot: 261 });
-    // A finger's dock keeps its minimum.
-    expect(footLimits({ ...full, room: 402, touch: true })).toEqual({ text: 42, foot: null });
-    expect(footLimits({ ...full, room: 401, touch: true })).toEqual({ text: 42, foot: 261 });
+    // A finger's dock keeps its minimum: 188 px, and in a low room what is over them.
+    expect(footLimits({ ...full, room: 450, touch: true })).toEqual({ text: 42, foot: null });
+    expect(footLimits({ ...full, room: 449, touch: true })).toEqual({ text: 42, foot: 261 });
+    expect(footLimits({ ...full, room: 360, touch: true })).toEqual({ text: 42, foot: 188 });
   });
 
   it("leaves a text of one line whole", () => {

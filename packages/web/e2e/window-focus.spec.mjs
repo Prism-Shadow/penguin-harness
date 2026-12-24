@@ -12,6 +12,7 @@
  * - After deleting a conversation it is on a row of the list, not on a button pressed before; with the
  *   mouse it is on no row, where a Space would open that conversation.
  * - After New group from the second page of an app's menu it is on the app.
+ * - Choosing a picture opens the crop window with the focus on its zoom, and Tab stays in it.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -134,6 +135,40 @@ test("the words go on in the message box after a row's … button was pressed", 
   expect(await typesOn(page, " a")).toEqual([]);
   await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
+});
+
+test("the words go on in the message box after a window or list opened with the mouse", async ({
+  page,
+}) => {
+  await open(page, "focuswindows");
+  const composer = page.locator('[data-pane] [data-slot="composer"]');
+  const message = composer.locator("textarea");
+  const popup = page.locator('[role="dialog"][data-open]');
+  const escape = () => page.keyboard.press("Escape");
+  const workspace = sidebar(page).getByRole("button", { name: "New workspace" });
+  const ways = [
+    [workspace, escape],
+    [workspace, () => popup.getByRole("button", { name: "Cancel" }).click()],
+    [sidebar(page).getByRole("button", { name: /^Search/ }), escape],
+    [page.locator("[data-pane]").getByRole("button", { name: /claude-4-8/ }), escape],
+  ];
+  await message.fill("Hello");
+  for (const [button, close] of ways) {
+    const before = await message.inputValue();
+    await button.click();
+    await expect(popup).toBeVisible();
+    await expect(message).not.toBeFocused();
+    await close();
+    await expect(popup).toHaveCount(0);
+    expect(await typesOn(page, " a")).toEqual([]);
+    await expect(message).toHaveValue(before + " a");
+  }
+  // Opened by a key, its button has the focus again, and a Space there opens it.
+  await workspace.focus();
+  await page.keyboard.press("Enter");
+  await expect(popup).toBeVisible();
+  await escape();
+  await expect(workspace).toBeFocused();
 });
 
 test("what is typed after a row's … button presses nothing without a field", async ({ page }) => {
@@ -274,4 +309,28 @@ test("after an app is put into a new group the focus is on the group", async ({ 
   await form.getByRole("button", { name: "Create", exact: true }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(page.locator("main li[data-folder] button").first()).toBeFocused();
+});
+
+test("the window that crops a chosen picture has the focus, and Tab stays in it", async ({
+  page,
+}) => {
+  await open(page, "focuscrop");
+  await page.goto(`${BASE}/settings/account`);
+  const change = page.getByRole("button", { name: "Change avatar" });
+  await change.focus();
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  const picture = await change.screenshot();
+  await (await chooser).setFiles({ name: "me.png", mimeType: "image/png", buffer: picture });
+  const crop = page.getByRole("dialog", { name: "Crop avatar" });
+  await expect(crop.getByRole("slider", { name: "Zoom", exact: true })).toBeFocused();
+  for (const name of ["Cancel", "Use this", "Close"]) {
+    await page.keyboard.press("Tab");
+    await expect(crop.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(crop.getByRole("slider")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(crop).toHaveCount(0);
+  await expect(change).toBeFocused();
 });

@@ -257,7 +257,8 @@
      of the generic fallbacks for the rare ideograph MiSans's slices do not carry. Chrome and
      reading text share the one face. */
   --ui-font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei";
-  --ui-font-sans: "MiSans", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  /* Its Latin alone, so another Chinese face the reader chooses is the one Han is written in. */
+  --ui-font-sans: "MiSans Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
   --ui-font-ui: var(--ui-font-sans);
   --ui-font-mono:
     "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",

@@ -15,7 +15,7 @@
 import "./warnings.js";
 import "dotenv/config";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { resolveRoot } from "@prismshadow/penguin-core";
+import { resolveRoot } from "@prismshadow/penguin-core/runtime-env";
 import { exitBelowNodeFloor } from "./node-floor-check.js";
 import { resolveCli } from "@prismshadow/penguin-server/cli-shim";
 
