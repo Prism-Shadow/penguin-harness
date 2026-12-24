@@ -1,32 +1,24 @@
 /**
- * A keyboard chord drawn the way the platform writes it: one glyph run on macOS (`⌘W`), one key
- * per token joined by `+` elsewhere (`Ctrl+W`). The platform and the keyboard layout are the
- * app's to know, so this formats the chord and the kit's `Kbd` draws each key.
+ * A keyboard chord drawn as its keys, a square for each (`⇧` `⌘` `P`, `Ctrl` `Shift` `P`). The
+ * platform and the keyboard layout are the app's to know, so this names the keys and the kit's `Kbd`
+ * draws them.
  */
-import { Fragment } from "react";
 import { Kbd, KbdGroup } from "@prismshadow/penguin-kit";
-import { formatChord } from "../../lib/shortcuts/format";
+import { chordKeys, formatChord } from "../../lib/shortcuts/format";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { keyboardLayout } from "../../lib/shortcuts/store";
 import type { Chord, CommandId } from "../../lib/shortcuts/types";
 import { useDisplayedBinding } from "../../lib/shortcuts/use-keymap";
 
-/** The chord's keys as `Kbd` takes them: one glyph run on macOS, one key per `+` token elsewhere. */
-export function chordKeys(chord: Chord): string[] {
-  const platform = currentPlatform();
-  const label = formatChord(chord, platform, keyboardLayout() ?? undefined);
-  return platform === "mac" ? [label] : label.split("+");
-}
-
+/** `chord` without a code: the modifiers held so far. */
 export function ChordKbd({ chord, className = "" }: { chord: Chord; className?: string }) {
-  const keys = chordKeys(chord);
+  const platform = currentPlatform();
+  const layout = keyboardLayout() ?? undefined;
   return (
-    <KbdGroup className={className}>
-      {keys.map((key, i) => (
-        <Fragment key={`${i}-${key}`}>
-          {i > 0 && <span aria-hidden>+</span>}
-          <Kbd>{key}</Kbd>
-        </Fragment>
+    // One shortcut to a screen reader, not a list of signs.
+    <KbdGroup role="img" aria-label={formatChord(chord, platform, layout)} className={className}>
+      {chordKeys(chord, platform, layout).map((key) => (
+        <Kbd key={key}>{key}</Kbd>
       ))}
     </KbdGroup>
   );

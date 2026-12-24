@@ -449,24 +449,6 @@
   unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
 }
 
-/*
- * The Return key's ↩ on macOS. No face of the app's list has it, so the system has to look for one,
- * in the frame in which it is first drawn. This names the face that it finds, so the look stays.
- * Elsewhere shortcuts write "Enter", and where that face is missing the system looks as before.
- */
-@font-face {
-  font-family: "PK Key Glyph";
-  font-weight: 100 400;
-  src: local("LucidaGrande");
-  unicode-range: U+21A9;
-}
-@font-face {
-  font-family: "PK Key Glyph";
-  font-weight: 500 900;
-  src: local("LucidaGrande-Bold");
-  unicode-range: U+21A9;
-}
-
 @layer components {
 :root:lang(zh) {
   /* Built on --font-sans-latin, so an app that sets its own Latin face there gets it in Chinese

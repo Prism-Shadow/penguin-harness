@@ -29,14 +29,12 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   SearchInput,
   SidebarGroupLabel,
   cn,
 } from "@prismshadow/penguin-kit";
 import {
-  CommandKbd,
   GROUP_MODE_ICONS,
   LineIcon,
   ListIconButton,
@@ -49,6 +47,7 @@ import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { LIST_HEAD_STICKY } from "./sticky-heads";
 import { CrossFade } from "./list-motion";
+import { ShortcutKeys } from "../dock/session-shortcuts";
 
 /** A section's label, muted and small. */
 function HeadingLabel({ label }: { label: string }) {
@@ -198,9 +197,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
             <DropdownMenuItem onClick={() => setSearchOpen(true)}>
               <LineIcon icon={SearchIcon} />
               <span className="min-w-0 flex-1">{S.chat.searchSessions}</span>
-              <DropdownMenuShortcut>
-                <CommandKbd id="sessions.search" />
-              </DropdownMenuShortcut>
+              <ShortcutKeys id="sessions.search" />
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
