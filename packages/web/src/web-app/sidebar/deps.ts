@@ -6,9 +6,9 @@ import { useMatch } from "react-router";
 import { S } from "../../lib/strings";
 import { createDeps } from "../../lib/module-deps";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
-import { joinedNote, type NavNote } from "../../lib/nav-note";
+import type { NavNote } from "../../lib/nav-note";
 import type { ModeState } from "../../lib/sidebar-contributions";
-import { useArchivedWaiting, useListedWaiting } from "../../state/sessions";
+import { useListedWaiting } from "../../state/sessions";
 import type { SidebarColumnState } from "./iface";
 import { type BadgeEntry, type ModeEntry, type SectionEntry, currentModeIndex } from "./modes";
 
@@ -36,19 +36,16 @@ export function useColumnStateOf(deps: SidebarDeps): SidebarColumnState {
   const states = deps.useModes();
   const notes = deps.useNotes();
   const at = currentModeIndex(states);
-  // The conversations that wait: a mark on each one's row in the list, and a count of the archived
-  // ones on the foot's button.
+  // The conversations of the list that wait, each marked on its row: the folded column has no icon for
+  // them. Everything else that waits has an icon there with a dot of its own.
   const listed = useListedWaiting(useMatch("/chat/:sessionId")?.params.sessionId);
-  const archived = useArchivedWaiting();
-  const hidden: NavNote[] = [];
-  if (at < 0 && listed > 0)
-    hidden.push({ text: S.chat.start.waitingCount(listed), count: listed, updates: false });
-  hidden.push(...["sidebar", "menu"].flatMap((anchor) => notes.get(anchor) ?? []));
-  if (archived > 0) hidden.push({ text: archivedLabel(archived), count: archived, updates: false });
   return {
     inDefaultMode: at < 0,
     listName: at < 0 ? S.chat.sessionList : deps.modes[at]!.mode.listName(),
     menuNote: notes.get("menu") ?? null,
-    hiddenNote: joinedNote(hidden),
+    hiddenNote:
+      at < 0 && listed > 0
+        ? { text: S.chat.start.waitingCount(listed), count: listed, updates: false }
+        : null,
   };
 }

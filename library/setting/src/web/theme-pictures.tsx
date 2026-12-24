@@ -90,7 +90,7 @@ export const WindowPicture = memo(function WindowPicture({
         <span
           className={cn(
             "-mx-0.75 block rounded-[calc(var(--ui-radius-md)*0.4)]",
-            look.dark ? "bg-(--ui-fg)/15" : "bg-(--ui-surface)/90",
+            "bg-(--ui-fg)/10",
             small ? "h-1.75" : "h-2.75",
           )}
         />
@@ -98,10 +98,8 @@ export const WindowPicture = memo(function WindowPicture({
       </span>
       <span
         className={cn(
-          "flex min-w-0 flex-1 flex-col bg-(--ui-shell-main-bg) ring-1 ring-(--ui-fg)/10",
-          small
-            ? "my-1 me-1 gap-1 rounded-[min(var(--ui-radius-md),0.375rem)] p-1"
-            : "my-1.25 me-1.25 gap-1.5 rounded-[min(var(--ui-radius-md),0.5rem)] p-2",
+          "flex min-w-0 flex-1 flex-col border-s border-(--ui-fg)/10 bg-(--ui-shell-main-bg)",
+          small ? "gap-1 p-1.5" : "gap-1.5 p-2.5",
         )}
       >
         <span
@@ -111,9 +109,10 @@ export const WindowPicture = memo(function WindowPicture({
           )}
         />
         {!small && (
-          <span className="text-start text-lg leading-none whitespace-nowrap">
-            {/* The second character goes where the narrowest card has no room for it. */}
-            Aa <span className="@max-[15.5rem]:hidden">永</span>
+          // One line high: where there is no room for the second character, it wraps out of sight.
+          <span className="-my-[0.25em] flex h-[1.5em] shrink-0 flex-wrap gap-x-1 overflow-hidden text-lg leading-normal">
+            <span>Aa</span>
+            <span>永</span>
           </span>
         )}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-5/6 bg-(--ui-fg)/25")} />

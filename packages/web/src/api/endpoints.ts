@@ -1298,11 +1298,18 @@ export const listArchivedSessions = (
     },
   });
 
+/**
+ * How long a batch over Sessions may take to answer. It goes through them one by one, and a whole
+ * group holds any number, so the usual limit would report a failure while the server goes on.
+ */
+const SESSIONS_BATCH_ANSWER_MS = 30 * 60_000;
+
 /** Unarchives the named Sessions, or every archived one a filter matches: they return to the sidebar for good. */
 export const unarchiveSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/unarchive", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 /** Deletes the named Sessions, or every archived one a filter matches, with their subagent children. */
@@ -1310,6 +1317,7 @@ export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 // Messaging bindings ----------------------------------------------------------

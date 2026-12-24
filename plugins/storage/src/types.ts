@@ -130,6 +130,18 @@ export interface StorageCleanupReview {
   items: StorageCleanupItem[];
 }
 
+/**
+ * GET /api/me/storage/freeable: how much room each way of making some can give back, by the last
+ * measurement (nothing is measured for it). Both are the most it can be: everything its review
+ * lists, chosen or not.
+ */
+export interface StorageFreeable {
+  /** What the cleanup's review lists at the idle age it opens with. */
+  temporary: { count: number; bytes: number };
+  /** The chats idle for this many days. */
+  oldChats: { olderThanDays: number; count: number; bytes: number };
+}
+
 /** POST /api/me/storage/cleanup's body. */
 export interface StorageCleanupRequest {
   /** 1–500 item ids from a review. */

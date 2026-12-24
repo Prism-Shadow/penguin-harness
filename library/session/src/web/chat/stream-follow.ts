@@ -216,12 +216,13 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
  * Fills a transcript's height up to a whole pixel of the screen, above its text. The rows' heights
  * have fractions and the browser scrolls whole pixels, so the end would stand up to one elsewhere each time
  * rows above it come in. Not for a reply being written: its end moves anyway, and each step would
- * lay the whole transcript out once more.
+ * lay the whole transcript out once more. And not for one that fits its `view`, which stands at the
+ * top: it would move a little by whether its text changed its height after the first drawing.
  */
-export function fillUpToPixel(content: HTMLElement, height: number): void {
+export function fillUpToPixel(content: HTMLElement, height: number, view: number): void {
   // A height that is whole already may come with a rounding error.
   const whole = Math.ceil(height * devicePixelRatio - 0.004) / devicePixelRatio;
-  const margin = `${+(whole - height).toFixed(4)}px`;
+  const margin = height <= view ? "" : `${+(whole - height).toFixed(4)}px`;
   if (content.style.marginTop !== margin) content.style.marginTop = margin;
 }
 

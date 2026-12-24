@@ -22,7 +22,8 @@
  *   machine that could not be read is named in one muted line above the list.
  * - While one of this Project's archived chats waits for an approval, a row above the list opens
  *   it: a group may hold hundreds, and the sidebar's count on this page's button leads here.
- * - Every delete asks first, with the count — the only red on the page; unarchive does not ask.
+ * - Every delete asks first, with the count — the only red on the page; unarchive does not ask. A
+ *   delete that takes more than one request counts in the same dialog and can be stopped there.
  *
  * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
  * kit's parts.
@@ -60,6 +61,7 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
@@ -88,6 +90,7 @@ import {
   createArchiveStore,
   groupKey,
   isChosen,
+  rowTime,
   selectedCount,
   shownGroups,
   shownRows,
@@ -130,18 +133,39 @@ function WaitingRows({ rows }: { rows: number }) {
   );
 }
 
+/** Whether a delete stops a run: a row's own, of a row shown running. */
+const stopsRun = (target: ArchiveTarget): boolean =>
+  target.kind === "ids" && target.evenInUse === true;
+
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err, how) => {
+        const words = S.archivedSessions;
+        const why = how?.mayGoOn ? words.deleteUnanswered(reason) : words.actionFailed(reason);
+        const before =
+          how?.action === "delete" && how.done > 0 ? words.cameTo(how.done, how.left) : "";
+        toastApiError(err, { text: `${before}${why}` });
+      },
+      ({ kept, failed, gone, stopped }) => {
+        const words = S.archivedSessions;
+        const before = stopped !== undefined ? words.cameTo(stopped.done, stopped.left) : "";
+        const said = `${before}${words.stayed(kept, failed, gone)}`.trim();
+        if (failed > 0) toastError(said);
+        else toastInfo(said);
+      },
     ),
   );
   const state = useStore(store);
   const [q, setQ] = useState("");
   const [source, setSource] = useState<ArchiveFilters["source"]>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  // What was asked about last stays, so the dialog closes on the words it had.
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
+  const [asking, setAsking] = useState(false);
+  /** The delete asked about is under way: it holds the dialog until the server has answered. */
+  const [deleting, setDeleting] = useState(false);
   // Focus the search on open where a keyboard is the likely way in; on a phone a focused box
   // would put the keyboard over the list the user came to read.
   const [autoFocus] = useState(() => window.matchMedia("(pointer: fine)").matches);
@@ -177,20 +201,24 @@ export function ArchivedSessionsSection() {
     state.groups === null ? "waiting" : state.groups.length === 0 ? "empty" : "groups",
   );
 
-  const askDelete = (target: ArchiveTarget, title?: string) =>
+  const askDelete = (target: ArchiveTarget, title?: string) => {
     setPendingDelete({
       target,
       count: targetCount(state, target),
       ...(title !== undefined ? { title } : {}),
     });
+    setAsking(true);
+  };
 
   /** The delete the confirm asked about: reached only from its confirm button. */
   const deletePending = () => {
     if (pendingDelete === null) return;
+    setAsking(false);
+    setDeleting(true);
     void store
       .getState()
       .remove(pendingDelete.target)
-      .then(() => setPendingDelete(null));
+      .then(() => setDeleting(false));
   };
 
   return (
@@ -341,7 +369,7 @@ export function ArchivedSessionsSection() {
       </div>
 
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={asking || (deleting && state.busy)}
         title={
           pendingDelete?.title !== undefined
             ? S.chat.deleteSession
@@ -350,13 +378,26 @@ export function ArchivedSessionsSection() {
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
         busy={state.busy}
-        onClose={() => (state.busy ? undefined : setPendingDelete(null))}
+        progress={
+          state.run === null
+            ? undefined
+            : {
+                ...state.run,
+                label: state.run.stopping
+                  ? S.archivedSessions.stopping(state.run.done, state.run.total)
+                  : S.archivedSessions.deleting(state.run.done, state.run.total),
+                stopLabel: S.archivedSessions.stop,
+                onStop: () => store.getState().stop(),
+              }
+        }
+        onClose={() => (state.busy ? undefined : setAsking(false))}
         onConfirm={deletePending}
       >
         {pendingDelete === null
           ? ""
           : pendingDelete.title !== undefined
-            ? S.chat.deleteSessionConfirm(pendingDelete.title)
+            ? S.chat.deleteSessionConfirm(pendingDelete.title) +
+              (stopsRun(pendingDelete.target) ? S.archivedSessions.deleteStopsRun : "")
             : S.archivedSessions.deleteConfirm(pendingDelete.count)}
       </ConfirmDialog>
     </section>
@@ -395,11 +436,20 @@ function ArchiveGroup({
   const machine = group.machineAlias ?? null;
   const shown = shownRows(rows);
   /** One row's own action, on the server the group is on. */
-  const rowTarget = (sessionId: string): ArchiveTarget => ({
-    kind: "ids",
+  const rowTarget = (sessionId: string) => ({
+    kind: "ids" as const,
     ids: [sessionId],
     ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
   });
+  /** A row's own delete, of the row as it stands here; one shown running is stopped and deleted. */
+  const rowDelete = (s: SessionInfo): ArchiveTarget => {
+    const until = rows === undefined ? undefined : rowTime(rows, s);
+    return {
+      ...rowTarget(s.sessionId),
+      ...(until !== undefined ? { until } : {}),
+      ...(s.status !== "idle" ? { evenInUse: true } : {}),
+    };
+  };
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
   const turning = rows?.turning === true;
@@ -477,9 +527,7 @@ function ArchiveGroup({
                   busy={busy}
                   onToggle={() => onToggle(s.sessionId)}
                   onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-                  onDelete={() =>
-                    onDelete(rowTarget(s.sessionId), s.title ?? S.chat.defaultSessionTitle)
-                  }
+                  onDelete={() => onDelete(rowDelete(s), s.title ?? S.chat.defaultSessionTitle)}
                 />
               </Fragment>
             ))}

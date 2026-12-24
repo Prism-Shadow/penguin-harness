@@ -13,7 +13,13 @@
  * - A number box holding no finite number is named, and holds Save (the browser's own number
  *   box never hands one over, so the rule is checked on the draft directly).
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
- * - A field the server refuses is named under that field, and the card keeps its draft.
+ * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
+ *   edited and are for that card alone; what is typed in another stays typed.
+ * - Its options have a heading, except on a page that is about them alone.
+ * - A field the server refuses is named under that field, which has the focus, and the card keeps
+ *   its draft; of a list, the line the server names has it.
+ * - A card inside a group that is switched off stays while something typed in it is unsaved.
+ * - A stored list that has an entry twice is no change.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
  * - Picking another machine while a card is dirty asks first, and switches only on discard.
@@ -81,11 +87,20 @@ const puts = (fetch: FakeFetch) =>
 /** The page around one card: its entries and busy flag, and a way to hand it a reload. */
 const page: { reload: (entries: PluginConfigEntry[]) => void } = { reload: () => {} };
 
-function Page({ onSwitchedOn = () => {} }: { onSwitchedOn?: (e: PluginConfigEntry) => void }) {
-  const [entries, setEntries] = useState<PluginConfigEntry[]>([ENTRY]);
+function Page({
+  onSwitchedOn = () => {},
+  entries: first = [ENTRY],
+  headed = true,
+}: {
+  onSwitchedOn?: (e: PluginConfigEntry) => void;
+  entries?: PluginConfigEntry[];
+  headed?: boolean;
+}) {
+  const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
   page.reload = setEntries;
   return h(PluginCard, {
+    headed,
     members: entries,
     machine: null,
     busy,
@@ -197,7 +212,31 @@ describe("a plugin settings card", () => {
     await click(button("Save"));
     expect(field("Note").value).toBe("far too long");
     expect(field("Note").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field("Note"));
     expect(hasUnsaved()).toBe(true);
+  });
+
+  it("leaves the heading of the options out where the page says what they are", async () => {
+    pluginServer();
+    const enabled = [{ ...ENTRY, values: { ...ENTRY.values, enabled: true } }];
+    const { container } = await mount(h(Page, { entries: enabled }));
+    expect(container.textContent).toContain(en.settings.pluginPage.options);
+    await unmountAll();
+    const bare = await mount(h(Page, { entries: enabled, headed: false }));
+    expect(bare.container.textContent).toContain("Note");
+    expect(bare.container.textContent).not.toContain(en.settings.pluginPage.options);
+  });
+
+  it("puts the focus on the refused line of a list", async () => {
+    stubFetch(() => apiError(400, "plugin_config_invalid", '"index" must be a URL: not a url'));
+    const properties = { index: { type: "list" as const, title: "Index" } };
+    const values = { index: ["https://one.example", "https://two.example"] };
+    await mount(
+      h(Page, { entries: [{ name: "plugin-index", configuration: { properties }, values }] }),
+    );
+    await type(field("Index 2"), "not a url");
+    await click(button("Save"));
+    expect(document.activeElement).toBe(field("Index 2"));
   });
 
   it("follows a reload while clean, and keeps the typing while dirty", async () => {
@@ -212,6 +251,100 @@ describe("a plugin settings card", () => {
     await type(field("Note"), "mine");
     await run(() => page.reload(reloaded("again from the server")));
     expect(field("Note").value).toBe("mine");
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("offers Save and Reset in the card that was edited, for that card alone", async () => {
+    const group = (name: string, title: string, parent?: string): PluginConfigEntry => ({
+      name,
+      ...(parent !== undefined ? { parent } : {}),
+      configuration: { properties: { [name]: { type: "string", title } } },
+      values: { [name]: "first" },
+    });
+    let stored = [
+      group("registry", "Registry"),
+      group("index", "Index", "registry"),
+      group("mirrors", "Mirrors", "registry"),
+    ];
+    const fetch = stubFetch((request) => {
+      if (request.method !== "PUT") return apiError(404, "not_found");
+      const { name, values } = request.body as { name: string; values: Record<string, unknown> };
+      stored = stored.map((e) => (e.name === name ? { ...e, values } : e));
+      return json({ plugins: stored });
+    });
+    await mount(h(Page, { entries: stored }));
+    const cardOf = (name: string) => field(name).closest('[data-slot="inset-group-content"]')!;
+    const offered = (label: string) =>
+      ["Registry", "Index", "Mirrors"].filter((name) =>
+        [...cardOf(name).querySelectorAll("button")].some(
+          (b) => b.textContent?.trim() === label && !b.disabled,
+        ),
+      );
+    const press = (label: string, name: string) =>
+      click([...cardOf(name).querySelectorAll("button")].find((b) => b.textContent === label)!);
+    expect(offered("Save")).toEqual([]);
+    await type(field("Mirrors"), "second");
+    expect(offered("Save")).toEqual(["Mirrors"]);
+    await type(field("Registry"), "other");
+    expect(offered("Save")).toEqual(["Registry", "Mirrors"]);
+
+    await press("Save", "Mirrors");
+    expect(puts(fetch)).toEqual([{ name: "mirrors", values: { mirrors: "second" } }]);
+    expect(offered("Save")).toEqual(["Registry"]);
+    expect((field("Registry") as HTMLInputElement).value).toBe("other");
+    expect(hasUnsaved()).toBe(true);
+
+    await press("Reset", "Registry");
+    expect((field("Registry") as HTMLInputElement).value).toBe("first");
+    expect((field("Mirrors") as HTMLInputElement).value).toBe("second");
+    expect(offered("Reset")).toEqual([]);
+    expect(hasUnsaved()).toBe(false);
+  });
+
+  it("keeps a card with unsaved typing on screen when its group is switched off", async () => {
+    const nested: PluginConfigEntry = {
+      name: "backend",
+      parent: "sandbox",
+      configuration: {
+        title: "Backend",
+        properties: { path: { type: "string", title: "Path" } },
+      },
+      values: { path: "first" },
+    };
+    const on = { ...ENTRY, values: { ...ENTRY.values, enabled: true } };
+    let stored = [on, nested];
+    const fetch = stubFetch((request) => {
+      if (request.method !== "PUT") return apiError(404, "not_found");
+      const { name, values } = request.body as { name: string; values: Record<string, unknown> };
+      stored = stored.map((e) =>
+        e.name === name ? { ...e, values: { ...e.values, ...values } } : e,
+      );
+      return json({ plugins: stored });
+    });
+    await mount(h(Page, { entries: stored }));
+    const card = () => document.querySelector('[data-plugin-config="backend"]');
+    const press = (label: string) =>
+      click([...card()!.querySelectorAll("button")].find((b) => b.textContent === label)!);
+    await type(field("Path"), "typed");
+    await click(switchNamed("Enable"));
+    expect((field("Path") as HTMLInputElement).value).toBe("typed");
+    await press("Save");
+    expect(puts(fetch).at(-1)).toEqual({ name: "backend", values: { path: "typed" } });
+    // With nothing left to save it goes, as the group's other options did.
+    expect(card()).toBeNull();
+    expect(hasUnsaved()).toBe(false);
+  });
+
+  it("holds Save for a stored list that has an address twice, until it is edited", async () => {
+    const entry: PluginConfigEntry = {
+      name: "index",
+      configuration: { properties: { sources: { type: "list", title: "Addresses" } } },
+      values: { sources: ["https://one.example", "https://one.example"] },
+    };
+    await mount(h(Page, { entries: [entry] }));
+    expect(button("Save").disabled).toBe(true);
+    expect(hasUnsaved()).toBe(false);
+    await type(document.querySelector("input")!, "https://two.example");
     expect(button("Save").disabled).toBe(false);
   });
 
@@ -302,10 +435,15 @@ describe("a plugin settings card", () => {
       (b) => b.textContent?.trim() === "Add",
     );
     expect(addButtons).toHaveLength(2);
-    // Adding to the empty mirrors list picks the first available option and enables Save.
+    // Adding to the empty mirrors list picks the first available option and enables its Save.
     await click(addButtons[1]!);
-    expect(button("Save").disabled).toBe(false);
-    await click(button("Save"));
+    const save = [
+      ...root.container.querySelectorAll<HTMLButtonElement>(
+        '[data-plugin-config="plugin-mirrors"] button',
+      ),
+    ].find((b) => b.textContent?.trim() === "Save")!;
+    expect(save.disabled).toBe(false);
+    await click(save);
     expect(puts(fetch)).toEqual([
       { name: "plugin-mirrors", values: { mirrors: ["npm-registry"] } },
     ]);

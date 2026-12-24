@@ -403,7 +403,8 @@ test("a conversation left in the middle with words in its box comes back as it w
 }) => {
   test.setTimeout(600_000);
   const projectId = await setUp(page);
-  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const turns = 8;
+  const middle = await conversation(page, projectId, "Middle", turns, 150);
   const other = await conversation(page, projectId, "Aside", 1, 5);
   await page.goto(`${BASE}/chat/${middle}`);
   const words = page.locator('[data-pane] [data-slot="composer"] textarea');
@@ -441,7 +442,6 @@ test("a conversation left in the middle with words in its box comes back as it w
   const line = region.locator('[data-stream-block="turn-17"]');
   const drawn = region.locator("[data-stream-block]");
   const bottom = async () => (await line.boundingBox()).y + (await line.boundingBox()).height;
-  const all = await drawn.count();
   for (const by of [-60, 60]) {
     await slowed(1);
     await open(page, other);
@@ -451,7 +451,8 @@ test("a conversation left in the middle with words in its box comes back as it w
     const from = await bottom();
     await region.hover();
     await page.mouse.wheel(0, by);
-    await expect(drawn).toHaveCount(all);
+    // Every turn is a question and its answer.
+    await expect(drawn).toHaveCount(2 * turns);
     await expect.poll(async () => Math.abs(from - by - (await bottom()))).toBeLessThanOrEqual(1);
   }
 });

@@ -16,7 +16,7 @@
  * {{VAULT}}-placeholder alert (with legacy-template migration) and the editable
  * vault.prompt section, mirroring the Memory tab — owner-only, like the table edits.
  */
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
 import {
   Alert,
@@ -49,7 +49,7 @@ import {
   ThingMenuButton,
   deleteEntry,
   failureOf,
-  failureNode,
+  ReadFailed,
   toastFailure,
   useProject,
   useAgentLocation,
@@ -86,7 +86,7 @@ export function VaultTab({
 
   const [entries, setEntries] = useState<VaultEntryInfo[] | null>(null);
   // Tab-level error is only the initial load failure; saves/deletes report via toast.
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
   // Add dialog: its form, its errors and its overwrite question travel with it (vault-add-dialog.tsx).
   const [adding, setAdding] = useState(false);
@@ -98,7 +98,6 @@ export function VaultTab({
   const load = useCallback(async () => {
     if (!projectId || !agentId) return;
     setEntries(null);
-    setError(null);
     try {
       // The injection controls' state loads in parallel with the tab's own table.
       const [res, configView] = await Promise.all([
@@ -107,12 +106,14 @@ export function VaultTab({
       ]);
       setEntries(res.entries);
       applyConfig(configView.config);
+      setFailed(null);
     } catch (e) {
-      setError(failureNode(e, { what: "an Agent's vault could not be loaded" }));
+      setFailed({ cause: e });
     }
   }, [projectId, agentId, machineId, applyConfig]);
 
   useEffect(() => {
+    setFailed(null);
     void load();
   }, [load]);
 
@@ -168,9 +169,18 @@ export function VaultTab({
       </HelpFold>
 
       {/* The switch, the list and the prompt arrive in one answer; until then the tab's one wait
-          stands under the description, and nothing does once the read has failed. */}
+          stands under the description, or the alert of a failed one. */}
       {entries === null ? (
-        error === null && <Loading rows={4} />
+        failed === null ? (
+          <Loading rows={4} />
+        ) : (
+          <ReadFailed
+            title={S.readFailed.vault}
+            cause={failed.cause}
+            context={{ what: "an Agent's vault could not be loaded" }}
+            onRetry={load}
+          />
+        )
       ) : (
         <>
           {toggleCard}
@@ -291,13 +301,6 @@ export function VaultTab({
       >
         {deleting !== null ? S.vault.deleteConfirm(deleting) : ""}
       </ConfirmDialog>
-
-      {error && (
-        <Alert variant="destructive">
-          <TriangleAlertIcon aria-hidden />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
     </div>
   );
 }

@@ -39,7 +39,19 @@ export function useKeptState<T>(kept: Kept, name: string, initial: T): [T, (next
 export const reportFailure = (reason: string, err: unknown) =>
   toastApiError(err, { text: S.storage.actionFailed(reason) });
 
+/** The store made last. Someone else signing in empties `kept`, so the page then makes a new one. */
+let current: StorageStore | null = null;
+
 /** The usage, which the page draws and the chats review names its Agents from. */
 export function useUsageStore(kept: Kept): StorageStore {
-  return useKept(kept, "usage", () => createStorageStore(reportFailure));
+  return useKept(kept, "usage", () => (current = createStorageStore(reportFailure)));
+}
+
+/**
+ * The same usage for the plugin's second part, which Settings gives a `kept` of its own. The first
+ * part stands above it on the page, reads the usage and stops reading: this one only draws it.
+ */
+export function useSharedUsageStore(): StorageStore {
+  const [store] = useState(() => current ?? createStorageStore(reportFailure));
+  return store;
 }

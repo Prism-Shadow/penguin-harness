@@ -85,6 +85,7 @@ describe("the table of what moved", () => {
     "general#company-mode": "/settings/account#company-mode",
     appearance: "/settings/appearance",
     "appearance/theme-packs": "/settings/appearance/theme-packs",
+    "appearance#sidebar-transparency": "/settings/appearance#sidebar-transparency",
     notifications: "/settings/chat#notifications",
     "notifications#notification-permission": "/settings/chat#notification-permission",
     keyboard: "/settings/keyboard",
@@ -225,7 +226,8 @@ describe("the pages a viewer has", () => {
 
 describe("the search", () => {
   it("finds every row by its names and by each of its other words", () => {
-    const here = context(admin);
+    // In a window whose sidebar lets the desktop through, so its slider's row counts too.
+    const here = { ...context(admin), sidebarMaterial: true };
     const missed: string[] = [];
     for (const row of SEARCH_ROWS) {
       if (row.when !== undefined && !row.when(here)) continue;
@@ -300,9 +302,11 @@ describe("the search", () => {
 
   it("finds nothing of the server's for a member", () => {
     const found = (query: string) => searchSettings(query, context(member)).map((r) => r.row.id);
-    for (const query of ["代理", "沙箱", "备份", "gitoxide", "托盘"]) {
+    for (const query of ["代理", "备份", "gitoxide", "托盘"]) {
       expect(found(query), query).toEqual([]);
     }
+    // What their Agents may do is theirs to read; the sandbox's own settings are not.
+    expect(found("沙箱")).toEqual(["access-level"]);
     expect(found("新增用户")).not.toContain("users");
     expect(found("归档")).toContain("archived");
   });

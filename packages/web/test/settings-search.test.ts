@@ -258,6 +258,11 @@ describe("settings search", () => {
     ["浏览器自动化", `/settings/plugins/${encodeURIComponent(BROWSER)}`],
     ["Chrome 扩展", `/settings/plugins/${encodeURIComponent(BROWSER)}#chrome-extension`],
     ["采集", `/settings/plugins/${encodeURIComponent(COMPUTER)}#field:computer-use.capture`],
+    ["导入", "/settings/appearance#customize"],
+    ["自定义", "/settings/appearance#customize"],
+    ["圆角", "/settings/appearance#customize"],
+    ["customize", "/settings/appearance#customize"],
+    ["corners", "/settings/appearance#customize"],
   ])("finds %s", (query, to) => {
     expect(find(query).map((r) => decodeURIComponent(r.to))).toContain(decodeURIComponent(to));
   });

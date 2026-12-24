@@ -1685,7 +1685,8 @@ export const MessageStream = memo(function MessageStream({
           });
         } else {
           if (contentHeight !== null && !writingRef.current) {
-            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+            const content = el.firstElementChild as HTMLElement;
+            fillUpToPixel(content, contentHeight, el.clientHeight);
           }
           followToBottom(el, follow);
         }

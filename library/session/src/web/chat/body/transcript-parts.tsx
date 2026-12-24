@@ -210,7 +210,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
 
 /**
  * A press inside the conversation (Retry, Details, Stop retrying): a small pill, as the kit sets
- * every action inside a conversation. `busy` spins it while its own request is in flight.
+ * every action inside a conversation. `busy` spins it while its own request is in flight; the
+ * button keeps its width and the keyboard's focus meanwhile.
  */
 export function LineAction({
   onClick,
@@ -232,12 +233,13 @@ export function LineAction({
       size="xs"
       variant="outline"
       disabled={disabled || busy}
+      focusableWhenDisabled={busy}
       onClick={onClick}
       className={cn(tone === "danger" && "text-destructive")}
       {...rest}
     >
-      {busy && <Spinner data-icon="inline-start" />}
-      {children}
+      {busy ? <span className="opacity-0">{children}</span> : children}
+      {busy && <Spinner className="absolute" />}
     </Button>
   );
 }
