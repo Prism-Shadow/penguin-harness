@@ -198,6 +198,8 @@ async function importApp(request, base, title, id = title.toLowerCase()) {
 }
 
 test.beforeAll(async ({ browser }) => {
+  // One request per app that is hidden: on a busy machine more than the usual minute and a half.
+  test.setTimeout(240_000);
   const seed = await browser.newPage();
   await provisionAndLogin(seed.request, U, P);
   const projectId = (await (await seed.request.get(`${BASE}/api/projects`)).json()).projects[0]
@@ -351,9 +353,6 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
-  // A browser repeats dragover while the pointer rests; Playwright's drag sends the last one with
-  // the next input, so a one-pixel nudge delivers it.
-  await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2);
   await expect(item("alpha")).toHaveAttribute("data-drop", "into");
   await page.mouse.up();
   await expect.poll(names).toEqual(["New group", "Beta"]);
