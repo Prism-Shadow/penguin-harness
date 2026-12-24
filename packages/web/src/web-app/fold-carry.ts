@@ -473,11 +473,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       }
     };
     // The conversation ends where the dock beside it starts, which goes from where it stood to where
-    // it is now. Read before anything is carried.
+    // it is now, also on its way out for the sidebar. Read before anything is carried.
     const columns = roots
       .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
       .flatMap((el) => {
-        const dock = el.parentElement!.querySelector<HTMLElement>(BESIDE);
+        const dock = el.parentElement!.querySelector<HTMLElement>(DOCK);
         const was = dock && before.get(dock);
         return was ? [{ el, over: placeOf(dock).x - was.x }] : [];
       });
