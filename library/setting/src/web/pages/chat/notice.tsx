@@ -43,6 +43,8 @@ export function NoticeCard() {
   const [access, setAccess] = useState<NotificationAccess>(notificationPermission);
   const [asked, setAsked] = useState(false);
   const [tried, setTried] = useState<Tried | null>(null);
+  // Whether the system's settings were opened since the last refusal: then the button tries again.
+  const [beenThere, setBeenThere] = useState(false);
   // A refusal is lifted in the system's settings, away from this window.
   useEffect(() => {
     const read = () => setAccess(notificationPermission());
@@ -51,7 +53,7 @@ export function NoticeCard() {
   }, []);
   const on = wanted && access === "granted";
   const blocked = access === "denied" || (access === "granted" && tried === "failed");
-  const openSettings = blocked ? notificationSettingsOpener() : null;
+  const openSettings = blocked && !beenThere ? notificationSettingsOpener() : null;
   const title = S.notify.taskCompleteTitle;
   const body = S.notify.taskCompleteBody(T.preview.chat);
 
@@ -75,9 +77,9 @@ export function NoticeCard() {
               disabled={access === "unsupported" || (access === "denied" && openSettings === null)}
               onClick={() => {
                 if (openSettings !== null) {
-                  // Back from there the row reads the system anew, and a press tries again.
+                  // What the system said stands until the next try: nothing else tells of a change.
                   openSettings();
-                  setTried(null);
+                  setBeenThere(true);
                   return;
                 }
                 // The last answer stands until the next: the row does not change twice for one press.
@@ -85,6 +87,7 @@ export function NoticeCard() {
                   setAccess(notificationPermission());
                   setAsked(true);
                   setTried(answer);
+                  setBeenThere(false);
                 });
               }}
             >
@@ -97,7 +100,8 @@ export function NoticeCard() {
               aria-label={S.settings.notifications}
               {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
               onCheckedChange={(next) => {
-                setTried(null);
+                // A refusal is as true with the switch on as off.
+                if (tried !== "failed") setTried(null);
                 if (!next) {
                   writeNotificationsEnabled(false);
                   return;

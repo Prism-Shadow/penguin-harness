@@ -133,7 +133,7 @@ describe("trying a notification", () => {
     system("denied");
     await open();
     expect(tryIt().getAttribute("aria-disabled")).toBe("true");
-    expect(row("notifications").textContent).toContain("Your system blocks them");
+    expect(row("notifications").textContent).toContain("Your browser blocks them");
     system("granted");
     await run(() => window.dispatchEvent(new Event("focus")));
     expect(tryIt().getAttribute("aria-disabled")).not.toBe("true");
@@ -147,7 +147,7 @@ describe("trying a notification", () => {
     system("denied");
     await run(() => window.dispatchEvent(new Event("focus")));
     expect(row("notifications").textContent).not.toContain("Sent.");
-    expect(row("notifications").textContent).toContain("Your system blocks them");
+    expect(row("notifications").textContent).toContain("Your browser blocks them");
   });
 
   it("lets the desktop app try it, which alone hears of a refusal, and leads to the system's settings", async () => {
@@ -171,8 +171,14 @@ describe("trying a notification", () => {
     const settings = [...row("notifications").querySelectorAll("button")].find(
       (b) => b.textContent === "Open system settings",
     )!;
+    // Turning notifications on does not make the refusal untrue, nor does a look at the settings.
+    const refused = () => row("notifications").textContent!.includes("didn’t show it");
+    await click(row("notifications").querySelector<HTMLElement>('[role="switch"]')!);
+    expect(readNotificationsEnabled()).toBe(true);
+    expect(refused()).toBe(true);
     await click(settings);
     expect(openSettings).toHaveBeenCalledOnce();
+    expect(refused()).toBe(true);
     took = true;
     await click(tryIt());
     await waitFor(() => row("notifications").textContent!.includes("Sent."));

@@ -334,7 +334,7 @@ export const zh = {
     connect: "连接",
     backendInfo:
       "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
-    /** Where a plain click on a conversation's web link opens; only in the desktop app, with the built-in browser in use. */
+    /** Where a plain click on a conversation’s web link opens; only in the desktop app, with the built-in browser in use. */
     links: "打开链接的方式",
     linksInfo: "单击对话里的网页链接时在哪里打开。按住 Ctrl 或 ⌘ 单击总是用系统浏览器。",
     linksBuiltin: "应用内浏览器",
