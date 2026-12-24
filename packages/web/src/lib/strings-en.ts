@@ -334,6 +334,8 @@ export const en: Strings = {
         skippedModel: (model: string, reason: string) => `${model}: ${reason}`,
         notInMachineBuild:
           "This machine's version doesn't include this built-in model yet; update the machine, then sync config again.",
+        ownKeysTitle: "On this machine, these models use a key of their own, not the one set here:",
+        ownKeysHint: "To use the key set here, clear their own keys on that machine's Models page.",
       },
       held: {
         moving: "Another action is running on this machine.",
@@ -2609,7 +2611,7 @@ export const en: Strings = {
     restoreDefaults: "Restore defaults",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
-      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
+      "API keys are kept, and every other model setting returns to the built-in defaults. Models and groups that are not built in are deleted along with their keys; such a key stays, as the key of its built-in group, only if no other working model would switch to it. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
     aiAddTitle: "Add a model group with AI",
     aiAddIntro:
@@ -2824,6 +2826,21 @@ export const en: Strings = {
     apiKeyEnvHint: (envKey: string): string => `Leave empty to use the ${envKey} env var`,
     apiKeyEnterHint: "Enter an API key",
     apiKeyKeylessHint: "Leave blank to use no API key",
+    keyScope: "Use for",
+    keyScopeGroup: (group: string): string => `All ${group} models`,
+    keyScopeModel: "This model only",
+    keyThisModelOnly: "Used for this model only",
+    keyReplacesGroup: (mask: string): string => `Replaces ${mask}`,
+    keyReplacesEnv: (n: number, variable: string): string =>
+      n === 1
+        ? `1 other model stops using ${variable}`
+        : `${n} other models stop using ${variable}`,
+    keyReplacesNone: (n: number): string =>
+      n === 1
+        ? "1 other model that uses no key will send it"
+        : `${n} other models that use no key will send it`,
+    keyOthersKeepOwn: (n: number): string =>
+      n === 1 ? "1 model keeps its own" : `${n} models keep their own`,
     keyConfigured: "Key configured",
     clearApiKey: "Clear stored API key",
     baseUrl: "Custom base URL",

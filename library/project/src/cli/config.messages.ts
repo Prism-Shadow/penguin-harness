@@ -14,6 +14,7 @@ export interface ConfigText {
     /** `model add`'s connection flags: the model's own value with --model-id, the group's without. */
     addApiKey: string;
     addClearApiKey: string;
+    addApiKeyScope: string;
     addBaseUrl: string;
     addClearBaseUrl: string;
     addContextWindow: string;
@@ -66,6 +67,16 @@ export interface ConfigText {
   modelAdded(model: string, defaultModel: string | undefined): string;
 
   modelUpdated(model: string, defaultModel: string | undefined): string;
+
+  /** Follows modelAdded / modelUpdated when the command set a key: where the key was stored. */
+  apiKeyOnProvider(group: string): string;
+  apiKeyOnModel(model: string): string;
+  /** A key new on a group: its other models that ran on an environment key, or on none, use it now. */
+  apiKeyReplacesEnv(models: number, variable: string): string;
+  apiKeyReplacesNone(models: number): string;
+  /** `--api-key-scope provider` for a model the group's key does not reach. */
+  apiKeyScopeUnreachable(model: string, group: string): string;
+  apiKeyScopeWithoutKey(): string;
 
   defaultModelSet(model: string): string;
 
@@ -167,9 +178,11 @@ export const configEn: ConfigText = {
     addProvider:
       "Provider group: the model's, or the one whose connection to set; required, never inferred (use custom for anything without a vendor group)",
     addApiKey:
-      "API key, stored in the Project's hidden .project_config.toml: the model's own with --model-id, else the group key (used by the group's models without a key of their own that go to the group's endpoint)",
+      "API key, stored in the Project's hidden .project_config.toml as the group key, used by the group's models without a key of their own that go to the group's endpoint; with --model-id, see --api-key-scope",
     addClearApiKey:
       "Remove the stored API key: the model's own with --model-id (it then uses the group key), else the group key",
+    addApiKeyScope:
+      "With --model-id, whose key --api-key sets: provider (all the group's models) or model (this one only). Left out: the group's, unless the model already has its own key, the group holds another key, or the group's key would not reach the model",
     addBaseUrl:
       "Base URL: the model's own with --model-id, else the group's; a model without one follows its group, then the client's default endpoint",
     addClearBaseUrl:
@@ -231,6 +244,27 @@ export const configEn: ConfigText = {
   modelAdded: (model, def) => `Added model ${model}. Default model: ${def ?? "(unset)"}`,
 
   modelUpdated: (model, def) => `Updated model ${model}. Default model: ${def ?? "(unset)"}`,
+
+  apiKeyOnProvider: (group) =>
+    `The API key is stored for all models of ${group} that have none of their own.`,
+
+  apiKeyOnModel: (model) => `The API key is stored for ${model} only.`,
+
+  apiKeyReplacesEnv: (models, variable) =>
+    models === 1
+      ? `1 model that used ${variable} from the environment now uses this key.`
+      : `${models} models that used ${variable} from the environment now use this key.`,
+
+  apiKeyReplacesNone: (models) =>
+    models === 1
+      ? "1 model that was used without a key now sends this one."
+      : `${models} models that were used without a key now send this one.`,
+
+  apiKeyScopeUnreachable: (model, group) =>
+    `The key of ${group} would not reach model ${model}: the model's base URL is not on the group's endpoint. ` +
+    `Leave --api-key-scope out to store the key on the model itself.`,
+
+  apiKeyScopeWithoutKey: () => "--api-key-scope needs --api-key.",
 
   defaultModelSet: (model) => `Default model set to ${model}.`,
 
@@ -326,9 +360,11 @@ export const configZh: ConfigText = {
     addProvider:
       "provider 分组：模型所属的分组，或要设置连接信息的分组；必填，不作推断（无厂商分组时填 custom）",
     addApiKey:
-      "API key，存入 Project 的隐藏文件 .project_config.toml：带 --model-id 为该模型自己的，否则为分组密钥（组内没有自己 key、访问分组端点的模型使用它）",
+      "API key，存入 Project 的隐藏文件 .project_config.toml，作为分组密钥供组内没有自己 key、访问分组端点的模型使用；带 --model-id 时见 --api-key-scope",
     addClearApiKey:
       "清除已存的 API key：带 --model-id 为该模型自己的（之后改用分组密钥），否则为分组密钥",
+    addApiKeyScope:
+      "带 --model-id 时，--api-key 设置的是谁的 key：provider（组内所有模型）或 model（仅此模型）。省略即为分组的；模型已有自己的 key、分组已有另一把 key 或分组密钥借不到该模型时，存在该模型上",
     addBaseUrl:
       "base URL：带 --model-id 为该模型自己的，否则为分组的；模型没有自己的即跟随分组，分组也没有即用客户端缺省端点",
     addClearBaseUrl: "清除已存的 base URL：带 --model-id 为该模型自己的，否则为分组的",
@@ -384,6 +420,22 @@ export const configZh: ConfigText = {
   modelAdded: (model, def) => `已添加模型 ${model}。当前默认模型：${def ?? "(未设置)"}`,
 
   modelUpdated: (model, def) => `已更新模型 ${model}。当前默认模型：${def ?? "(未设置)"}`,
+
+  apiKeyOnProvider: (group) =>
+    `API key 已存为分组 ${group} 的密钥，组内没有自己 key 的模型都使用它。`,
+
+  apiKeyOnModel: (model) => `API key 只存给了 ${model}。`,
+
+  apiKeyReplacesEnv: (models, variable) =>
+    `${models} 个原来使用环境变量 ${variable} 的模型从现在起使用这个 key。`,
+
+  apiKeyReplacesNone: (models) => `${models} 个原来不用 key 的模型从现在起也会发送这个 key。`,
+
+  apiKeyScopeUnreachable: (model, group) =>
+    `分组 ${group} 的密钥借不到模型 ${model}：该模型的 base URL 不在分组端点上。` +
+    `去掉 --api-key-scope 即把 key 存在该模型上。`,
+
+  apiKeyScopeWithoutKey: () => "--api-key-scope 须与 --api-key 一起使用。",
 
   defaultModelSet: (model) => `默认模型已设为 ${model}。`,
 

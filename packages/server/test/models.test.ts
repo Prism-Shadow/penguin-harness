@@ -841,11 +841,10 @@ describe("models preset & catalog enrichment", () => {
     const body = (await (await api.get(url())).json()) as ModelsResponse;
 
     // OpenCode Go: the Chat Completions endpoint most rows share moves to the group; the
-    // Messages rows keep theirs (another path on the same host), every row keeps its own
-    // protocol, and the shared key — which reaches every row — is the group's, stamped with
-    // the latest write. Penguin Go: the relay every row shares moves to the group, each row
-    // uses the group's MMSP protocol, the key is the group's. Exactly what a new
-    // Project's file holds for those rows, plus the key.
+    // Messages rows keep theirs (another path on the same host) and every row keeps its own
+    // protocol. Penguin Go: the relay every row shares moves to the group, and each row uses the
+    // group's MMSP protocol. Exactly what a new Project's file holds for those rows, plus each
+    // row's key.
     const init = new Map(
       presetModelEntries().map((m) => [pairKey({ provider: m.provider, modelId: m.model_id }), m]),
     );
@@ -859,19 +858,15 @@ describe("models preset & catalog enrichment", () => {
         ...(catalogGroupConnection(provider)!.client_type
           ? { clientType: catalogGroupConnection(provider)!.client_type }
           : {}),
-        apiKeyMasked: keyMask,
-        createdAt: `2026-09-30T10:${String(rows.length - 1).padStart(2, "0")}:00.000Z`,
       });
-      for (const row of rows) {
+      for (const [i, row] of rows.entries()) {
         const seeded = init.get(pairKey(row))!;
         const key = pairKey(row);
         expect(row.clientType, key).toBe(seeded.client_type);
-        expect(row.credential, key).toEqual(
-          seeded.base_url !== undefined ? { baseUrl: seeded.base_url } : undefined,
-        );
-        expect(row.effective, key).toMatchObject({
-          apiKeySource: "provider",
+        expect(row.credential, key).toEqual({
+          ...(seeded.base_url !== undefined ? { baseUrl: seeded.base_url } : {}),
           apiKeyMasked: keyMask,
+          createdAt: `2026-09-30T10:${String(i).padStart(2, "0")}:00.000Z`,
         });
       }
     }
@@ -889,8 +884,6 @@ describe("models preset & catalog enrichment", () => {
     });
 
     const rewritten = await readFile(cfgFile, "utf8");
-    expect(rewritten.match(/oc-shared-key-0001/g)).toHaveLength(1);
-    expect(rewritten.match(/pg-shared-key-0002/g)).toHaveLength(1);
     expect(rewritten).not.toMatch(/gemini-3\.8"|deepseek-v4"/);
     expect(rewritten).toContain('name = "Legacy"');
     // The rewritten file is what later reads serve, and they leave it alone.

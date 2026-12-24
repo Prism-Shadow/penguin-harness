@@ -16,6 +16,11 @@
  * same PUT's `providers`, which the far side merges per group and per field: a value we hold
  * replaces theirs, and one we do not hold is left as it is there.
  *
+ * A key on one of our models that moves to its group, or gives way to the group's, leaves the copy
+ * an earlier sync wrote on the machine's model. That copy is cleared where it is ours as far as a
+ * masked key tells (isOurCopy); any other key a machine's model has of its own stays, and the
+ * outcome names the model (`ownKeys`), since it goes on using that key whatever is set here.
+ *
  * The tool-model bindings (`[tools]`) travel in the same PUT, as a whole table: the machine's
  * bindings follow ours exactly, so a binding cleared here is cleared there, and one whose model the
  * sent table lacks is not sent. A machine on a build without bindings ignores the field.
@@ -34,9 +39,11 @@ import type { MachineApi } from "./machine-api.js";
 import { answeredWhenAsked } from "./answer-reason.js";
 import {
   effectiveConnection,
+  groupKeyReaches,
   pricingRatesOf,
   providerConnectionShape,
 } from "@prismshadow/penguin-core";
+import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
@@ -70,6 +77,8 @@ export type ModelSyncOutcome =
       refused: { projectId: string; detail: string }[];
       /** Entries of ours the machine would not take; the rest of their table still went. */
       skipped: SkippedModel[];
+      /** Entries of ours without a key of their own here that have one on the machine, and keep it. */
+      ownKeys: { projectId: string; provider: string; modelId: string }[];
     }
   | { kind: "failed"; detail: string };
 
@@ -127,6 +136,56 @@ function refusedEntry(
 
 /** Entry key: the `(provider, model_id)` pair, joined by a byte neither half can contain. */
 const refKey = (provider: string, modelId: string): string => `${provider}\u0000${modelId}`;
+
+/** How a machine reported a key right after a sync wrote it: its mask and when it was stored. */
+export interface SentKey {
+  masked: string;
+  createdAt: string;
+}
+
+/**
+ * The keys syncs wrote on one machine's models, by Project and entry, for the next sync to tell a
+ * copy of ours from a key typed over there. Filled in by syncModelsToMachine; holds no key.
+ */
+export type SentKeys = Map<string, SentKey>;
+
+const sentKey = (projectId: string, entry: { provider: string; model_id: string }): string =>
+  `${projectId}\u0000${refKey(entry.provider, entry.model_id)}`;
+
+type RemoteCredential = ModelInfo["credential"];
+
+const credentialThere = (entry: ModelEntry, remote: ModelsResponse): RemoteCredential =>
+  remote.models.find((info) => info.provider === entry.provider && info.modelId === entry.model_id)
+    ?.credential;
+
+/**
+ * Whether the key the machine's model has of its own is a copy of ours that our group's key now
+ * stands in for, so it may be cleared: it is the key our group holds (by mask, which is all a
+ * machine reports; `***` shows nothing and proves nothing), or the very one a sync wrote there,
+ * stored at the same moment. Only where our group's key will reach the row over there, so no row
+ * is left without one.
+ */
+function isOurCopy(
+  entry: ModelEntry,
+  theirs: NonNullable<RemoteCredential>,
+  local: LocalModels,
+  remote: ModelsResponse,
+  sent: SentKey | undefined,
+): boolean {
+  const group = local.providers?.[entry.provider];
+  if (group?.api_key === undefined || remote.providers === undefined) return false;
+  const mask = maskApiKey(group.api_key);
+  return (
+    ((mask !== "***" && theirs.apiKeyMasked === mask) ||
+      (sent !== undefined &&
+        theirs.createdAt === sent.createdAt &&
+        theirs.apiKeyMasked === sent.masked)) &&
+    groupKeyReaches(
+      entry.base_url ?? theirs.baseUrl,
+      group.base_url ?? remote.providers[entry.provider]?.baseUrl,
+    )
+  );
+}
 
 /** One of ours, with its credential — the whole point of the exercise. */
 function fromLocal(entry: ModelEntry): ModelUpdateEntry {
@@ -191,11 +250,24 @@ function providerFromLocal(connection: ProviderTable[string]): ProviderConnectio
  *
  * Callers must not reach here with an empty local table — a whole-table replace built from
  * one would delete every model that machine has (syncModelsToMachine is what guards it).
+ * `wroteBefore` answers what an earlier sync wrote on a model there, if one is known to have.
  */
-export function planModelSync(local: LocalModels, remote: ModelsResponse): ModelsUpdateRequest {
+export function planModelSync(
+  local: LocalModels,
+  remote: ModelsResponse,
+  wroteBefore: (entry: ModelEntry) => SentKey | undefined = () => undefined,
+): ModelsUpdateRequest {
   const ours = new Set(local.models.map((entry) => refKey(entry.provider, entry.model_id)));
   const models: ModelUpdateEntry[] = [
-    ...local.models.map(fromLocal),
+    ...local.models.map((entry) => {
+      const update = fromLocal(entry);
+      const theirs = credentialThere(entry, remote);
+      return update.apiKey === undefined &&
+        theirs?.apiKeyMasked !== undefined &&
+        isOurCopy(entry, theirs, local, remote, wroteBefore(entry))
+        ? { ...update, clearApiKey: true }
+        : update;
+    }),
     ...remote.models
       .filter((info) => !ours.has(refKey(info.provider, info.modelId)))
       .map(fromRemote),
@@ -280,6 +352,16 @@ function projectsIn(text: string): Array<{ projectId: string; name?: string }> {
     if (typeof projectId !== "string") return [];
     return [typeof name === "string" ? { projectId, name } : { projectId }];
   });
+}
+
+/** The table a PUT answered with; an empty one for an answer that holds none. */
+function modelsIn(text: string): ModelsResponse {
+  try {
+    const body = JSON.parse(text) as Partial<ModelsResponse> | null;
+    return { providers: {}, models: Array.isArray(body?.models) ? body.models : [] };
+  } catch {
+    return { providers: {}, models: [] };
+  }
 }
 
 /** One value a model entry takes from this server's environment rather than from its config. */
@@ -368,6 +450,11 @@ export async function syncModelsToMachine(opts: {
   loadLocal: (projectId: string) => Promise<LocalModels | null>;
   /** The Projects entitled to this machine — nothing outside this list is touched. */
   projects: string[];
+  /**
+   * What earlier syncs wrote on this machine's models, updated here; without it, only a copy of
+   * the key a group still holds is known for ours.
+   */
+  sentKeys?: SentKeys;
   /** The wait between two asks for a Project the machine is still provisioning (tests pass none). */
   pause?: () => Promise<void>;
 }): Promise<ModelSyncOutcome> {
@@ -387,6 +474,8 @@ export async function syncModelsToMachine(opts: {
   const created: string[] = [];
   const refused: { projectId: string; detail: string }[] = [];
   const skipped: SkippedModel[] = [];
+  const ownKeys: { projectId: string; provider: string; modelId: string }[] = [];
+  const sentKeys: SentKeys = opts.sentKeys ?? new Map();
   for (const projectId of opts.projects) {
     const local = await opts.loadLocal(projectId);
     // Nothing configured here is not a reason to touch their table: a replace built from an
@@ -460,7 +549,12 @@ export async function syncModelsToMachine(opts: {
       // each round has one fewer; a pointer to a dropped entry is not sent (planModelSync sends
       // only pointers into the table it sends), so the machine keeps its own.
       let entries = local.models;
-      let wrote = await opts.api.request("PUT", path, planModelSync(local, remote));
+      const planned = () =>
+        planModelSync({ ...local, models: entries }, remote, (entry) =>
+          sentKeys.get(sentKey(projectId, entry)),
+        );
+      let plan = planned();
+      let wrote = await opts.api.request("PUT", path, plan);
       while (wrote.status < 200 || wrote.status >= 300) {
         const named = refusedEntry(wrote.text);
         const at =
@@ -472,11 +566,8 @@ export async function syncModelsToMachine(opts: {
         if (named === null || at === -1) break;
         skipped.push({ projectId, ...named, ...(builtInHere(named) ? { builtInHere: true } : {}) });
         entries = entries.filter((_, index) => index !== at);
-        wrote = await opts.api.request(
-          "PUT",
-          path,
-          planModelSync({ ...local, models: entries }, remote),
-        );
+        plan = planned();
+        wrote = await opts.api.request("PUT", path, plan);
       }
       if (wrote.status < 200 || wrote.status >= 300) {
         refused.push({
@@ -486,10 +577,26 @@ export async function syncModelsToMachine(opts: {
         continue;
       }
       synced.push(projectId);
+      const stored = modelsIn(wrote.text);
+      // The plan's first entries are ours, in our order.
+      for (const [index, entry] of entries.entries()) {
+        const update = plan.models[index]!;
+        if (update.apiKey !== undefined) {
+          const { apiKeyMasked: masked, createdAt } = credentialThere(entry, stored) ?? {};
+          if (masked !== undefined && createdAt !== undefined) {
+            sentKeys.set(sentKey(projectId, entry), { masked, createdAt });
+          }
+        } else if (
+          update.clearApiKey !== true &&
+          credentialThere(entry, remote)?.apiKeyMasked !== undefined
+        ) {
+          ownKeys.push({ projectId, provider: entry.provider, modelId: entry.model_id });
+        }
+      }
     } catch (err) {
       // Not a refusal: the channel itself gave out. Nothing after it would fare better.
       return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
     }
   }
-  return { kind: "synced", projects: synced, created, refused, skipped };
+  return { kind: "synced", projects: synced, created, refused, skipped, ownKeys };
 }

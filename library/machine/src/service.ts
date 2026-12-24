@@ -43,6 +43,7 @@ import type {
   MachineDiagnosis,
   MachineEnvOnly,
   MachineInfo,
+  MachineOwnKey,
   MachineSkippedModel,
   MachineJob,
   MachinePhase,
@@ -117,7 +118,7 @@ import type { UpgradeOutcome } from "./upgrade.js";
 import { mintTokenOnRemote } from "./remote-token.js";
 import { envSourced, syncModelsToMachine } from "./models-sync.js";
 import { syncPluginsToMachine, type WantedPlugin } from "./plugins-sync.js";
-import type { LocalModels } from "./models-sync.js";
+import type { LocalModels, SentKeys } from "./models-sync.js";
 import { localSettings, syncSettingsToMachine } from "./settings-sync.js";
 import { machineApi } from "./machine-api.js";
 import type { MachineApi } from "./machine-api.js";
@@ -563,6 +564,12 @@ export class MachinesService {
    */
   readonly #configSyncs = new Map<string, MachineConfigSync>();
   /**
+   * The model keys this server's syncs wrote on each machine, by address (models-sync.ts). In
+   * memory: after a restart a copy of a key replaced here is no longer known for one, and the sync
+   * names its model instead of clearing it.
+   */
+  readonly #sentKeys = new Map<string, SentKeys>();
+  /**
    * What the proxy's traffic last learned of each machine's API, by address. In memory
    * like #statuses: a sighting is only true for the moment it was taken.
    */
@@ -888,6 +895,7 @@ export class MachinesService {
                 ...sync,
                 envOnly: sync.envOnly.filter((entry) => entry.projectId === projectId),
                 skipped: sync.skipped.filter((entry) => entry.projectId === projectId),
+                ownKeys: sync.ownKeys.filter((entry) => entry.projectId === projectId),
               },
             }),
       };
@@ -3174,6 +3182,7 @@ export class MachinesService {
     };
     const envOnly = await this.#envOnly(projects, configOf);
     const skipped: MachineSkippedModel[] = [];
+    const ownKeys: MachineOwnKey[] = [];
     const problems: string[] = [];
     const fail = (line: string) => {
       problems.push(line);
@@ -3195,6 +3204,7 @@ export class MachinesService {
         ...(problems.length === 0 ? {} : { detail: problems.join("\n") }),
         envOnly,
         skipped,
+        ownKeys,
       };
       // Cut meanwhile: its requests were ended, and that is not what the machine's last sync
       // came to.
@@ -3218,8 +3228,11 @@ export class MachinesService {
     }
     const api = this.#jobApi(target, port, session.cookie);
 
+    const sentKeys: SentKeys = this.#sentKeys.get(address) ?? new Map();
+    this.#sentKeys.set(address, sentKeys);
     const models = await syncModelsToMachine({
       api,
+      sentKeys,
       loadLocal: (projectId) => configOf(projectId).then(localModelsOf, () => null),
       projects,
     });
@@ -3248,6 +3261,12 @@ export class MachinesService {
           );
         }
       }
+    }
+    ownKeys.push(...models.ownKeys);
+    if (ownKeys.length > 0) {
+      say(
+        `Keeping a key of their own on that machine: ${ownKeys.map((one) => `${one.provider}/${one.modelId}`).join(", ")}; clear it on that machine's Models page to use the key set here.`,
+      );
     }
     if (models.projects.length > 0) say(`Models synced: ${models.projects.join(", ")}.`);
     for (const { projectId, detail } of models.refused) {
@@ -3675,6 +3694,7 @@ export class MachinesService {
     this.#statuses.delete(address);
     this.#apiSeen.delete(address);
     this.#configSyncs.delete(address);
+    this.#sentKeys.delete(address);
     // The history kept of its Sessions goes with the data they were read from.
     if (removeData && machine.machineId !== null) {
       void this.#effects.historyCache?.dropMachine(machine.machineId).catch(() => undefined);

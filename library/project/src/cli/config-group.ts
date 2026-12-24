@@ -5,9 +5,12 @@
  * defined here.
  */
 import {
+  type ModelEntry,
   type ProjectConfig,
+  type ProviderConnection,
   type ProviderConnectionPatch,
   groupKeyReaches,
+  groupKeyShared,
   loadProjectConfig,
   providerConnectionShape,
   setProviderConnection,
@@ -17,6 +20,7 @@ import {
   fixedClientTypeRefuses,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { groupKeySwitches } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ConfigMessages } from "./config.messages.js";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 
@@ -30,6 +34,76 @@ export interface ConnectionFlags {
   clearBaseUrl?: boolean;
   clientType?: string;
   clearClientType?: boolean;
+}
+
+/** `--api-key-scope`: whose key `model add --model-id … --api-key` sets. */
+export const API_KEY_SCOPES = ["provider", "model"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+/**
+ * Where a key given with `--model-id` is stored. Asked for by name, it goes there; `unreachable`
+ * when that is the group and the model would not use the group's key (groupKeyReaches).
+ *
+ * Not asked, it goes to the group, unless the model already has a key of its own (that one is
+ * replaced), the group's key would not reach the model, or the group holds another key: a script
+ * that gives each model its own key must not have the second replace the first.
+ */
+export function apiKeyScopeFor(
+  asked: ApiKeyScope | undefined,
+  facts: {
+    provider: string;
+    apiKey: string;
+    row: ModelEntry | undefined;
+    /** `--base-url` / `--clear-base-url` (null) of the same command; undefined keeps the model's. */
+    baseUrl: string | null | undefined;
+    group: ProviderConnection | undefined;
+  },
+): ApiKeyScope | "unreachable" {
+  const { provider, apiKey, row, baseUrl, group } = facts;
+  if (asked === "model") return "model";
+  const shared = groupKeyShared(
+    baseUrl === undefined ? row?.base_url : (baseUrl ?? undefined),
+    group?.base_url,
+    { ownEndpoints: provider === "custom" || providerInfo(provider) === undefined },
+  );
+  if (asked === "provider") return shared ? "provider" : "unreachable";
+  const own = (row?.api_key ?? "").trim() !== "";
+  const held = (group?.api_key ?? "").trim();
+  return shared && !own && (held === "" || held === apiKey.trim()) ? "provider" : "model";
+}
+
+/**
+ * What a key newly stored on `provider`'s group switches over among its other models, one sentence
+ * each: the ones that ran on a key from this shell's environment, and the ones used without a key.
+ * `before` is the config as the command found it, `after` as it left it (the same command may
+ * have moved the group's base URL, and with it which models the key reaches), `except` the model
+ * the command named.
+ */
+export function groupKeySwitchLines(
+  before: ProjectConfig,
+  after: ProjectConfig,
+  provider: string,
+  except: string | undefined,
+  t: ConfigMessages,
+): string[] {
+  const { env, keyless } = groupKeySwitches(
+    before.models
+      .filter((m) => m.provider === provider && m.model_id !== except)
+      .map((m) => ({
+        provider,
+        modelId: m.model_id,
+        clientType: m.client_type,
+        baseUrl: m.base_url,
+        apiKey: m.api_key,
+      })),
+    providerConnectionShape(before.providers?.[provider]),
+    (variable) => (process.env[variable] ?? "").trim() !== "",
+    providerConnectionShape(after.providers?.[provider]),
+  );
+  return [
+    ...env.map(({ variable, models }) => t.apiKeyReplacesEnv(models, variable)),
+    ...(keyless > 0 ? [t.apiKeyReplacesNone(keyless)] : []),
+  ];
 }
 
 /**
@@ -97,12 +171,14 @@ export async function addGroupConnection(
     priceCacheWrite?: number;
     priceOutput?: number;
     setDefault?: boolean;
+    apiKeyScope?: ApiKeyScope;
   },
   t: ConfigMessages,
 ): Promise<void> {
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();
   const rowOnly =
+    opts.apiKeyScope === "model" ||
     opts.contextWindow !== undefined ||
     opts.maxTokens !== undefined ||
     opts.vision !== undefined ||
@@ -154,6 +230,7 @@ export async function addGroupConnection(
     refuse(t, t.providerInvalidBaseUrl(patch.base_url));
     return;
   }
+  const before = await loadProjectConfig(root, opts.projectId);
   let cfg: ProjectConfig;
   try {
     cfg = await setProviderConnection(root, opts.projectId, group, patch);
@@ -176,6 +253,11 @@ export async function addGroupConnection(
       (patch.client_type !== undefined && own(m.client_type)),
   ).length;
   process.stdout.write(`${t.providerSaved(group, overriding)}\n`);
+  if (typeof patch.api_key === "string") {
+    for (const line of groupKeySwitchLines(before, cfg, group, undefined, t)) {
+      process.stdout.write(`${line}\n`);
+    }
+  }
   // A group of the user's own exists only through its models; one with none yet is either
   // about to get them or a typo, and either way the user should know.
   if (rows.length === 0 && providerInfo(group) === undefined) {

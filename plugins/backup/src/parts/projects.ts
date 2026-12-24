@@ -16,6 +16,7 @@
 import fs from "node:fs/promises";
 import {
   RESERVED_PROJECT_IDS,
+  groupKeyReaches,
   migrateProjectConfigTable,
   parseProjectConfigToml,
   projectConfigFromTable,
@@ -115,23 +116,55 @@ function readConfig(deps: ProjectsPartDeps, projectId: string, text: string): Ta
   return table;
 }
 
-/** Copies onto `next` the keys `current` holds for a group or a model row `next` also has. */
+/**
+ * Copies onto `next` the keys `current` holds for a group or a model row `next` also has. A
+ * group's key is most often all its table holds, so a backup taken before the key was entered
+ * has no table to copy it to: it gets one. Not where the table here also names an endpoint: the
+ * key belongs to that endpoint, and the backup's models go elsewhere.
+ */
 function keepKeys(next: Table, current: Table): void {
   const copy = (to: Table, from: Table) => {
     to.api_key = from.api_key;
     if (from.created_at !== undefined) to.created_at = from.created_at;
   };
   const before = isTable(current.providers) ? current.providers : {};
-  const after = isTable(next.providers) ? next.providers : {};
-  for (const [id, table] of Object.entries(after)) {
-    const old = before[id];
-    if (isTable(table) && isTable(old) && hasKey(old) && !hasKey(table)) copy(table, old);
+  const after: Table = isTable(next.providers) ? { ...next.providers } : {};
+  const groups = new Set(rows(next.models).map((row) => row.provider));
+  for (const [id, old] of Object.entries(before)) {
+    if (!isTable(old) || !hasKey(old)) continue;
+    const table = after[id];
+    if (isTable(table)) {
+      if (!hasKey(table)) copy(table, old);
+    } else if (groups.has(id) && old.base_url === undefined) {
+      copy((after[id] = {}), old);
+    }
   }
+  next.providers = after;
   const oldRows = rows(current.models);
   for (const row of rows(next.models)) {
     const old = oldRows.find((r) => r.provider === row.provider && r.model_id === row.model_id);
     if (hasKey(old) && !hasKey(row)) copy(row, old!);
   }
+}
+
+/**
+ * The places of the keys the backup's config held that `table` now has a key for: the same place,
+ * or, for a model's own key, its group where the group's key reaches the model.
+ */
+function placesWithKey(table: Table): Set<string> {
+  const places = new Set(keyPlaces(table));
+  const groups = isTable(table.providers) ? table.providers : {};
+  for (const row of rows(table.models)) {
+    const group = groups[String(row.provider)];
+    if (
+      isTable(group) &&
+      hasKey(group) &&
+      groupKeyReaches(row.base_url as string | undefined, group.base_url as string | undefined)
+    ) {
+      places.add(`${String(row.provider)} › ${String(row.model_id)}`);
+    }
+  }
+  return places;
 }
 
 async function isFolder(p: string): Promise<boolean> {
@@ -158,7 +191,7 @@ export async function restoreProject(
     todo.push({ kind: "default_workspace", projectId: project.id });
   }
   await deps.projectConfig.writeRaw(project.id, table);
-  const keyed = new Set(keyPlaces(table));
+  const keyed = placesWithKey(table);
   const missing = project.keys.filter((place) => !keyed.has(place));
   if (missing.length > 0) todo.unshift({ kind: "api_keys", projectId: project.id, keys: missing });
   return { result: "replaced", todo };

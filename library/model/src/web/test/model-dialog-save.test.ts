@@ -50,6 +50,12 @@
  *   offers the list.
  * - A model with no key anywhere names the variable its client reads when the server reports it
  *   set, and otherwise asks for a key; the key field is never left without a placeholder.
+ * - A key typed on a model is saved as its group's key, said under the field before anything is
+ *   typed; "This model only" saves it as the model's own. A model with its own key starts on that
+ *   choice, and moving it to the group clears its own and names the group's key it replaces. Where
+ *   the group's other models run on the environment's key today, or on a server used without one,
+ *   the line says how many switch; choosing this model alone takes the note away. A
+ *   model whose own endpoint is not the group's takes a key for itself only, with no choice.
  * - The price fields say a model left without prices is not costed.
  * - A chat model's settings offer "Set as default model", however many jobs it could also do; a
  *   tool model's offer "Use model", which chooses it for every job it can do after a confirmation
@@ -155,8 +161,9 @@ function modelsServer(
   listing: Listing = [],
   /** The plugins' tool bindings; absent, the route is not there. */
   bindings?: ToolBinding[],
+  providers: ModelsResponse["providers"] = {},
 ) {
-  let table: ModelsResponse = { providers: {}, models };
+  let table: ModelsResponse = { providers, models };
   let refuse = false;
   const puts: ModelsUpdateRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
@@ -283,8 +290,13 @@ const card = (name: string) =>
     .find((s) => s.textContent === name)
     ?.closest("button") ?? undefined;
 
-async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
-  const server = modelsServer(models, listing, bindings);
+async function openModelsPage(
+  models?: ModelInfo[],
+  listing?: Listing,
+  bindings?: ToolBinding[],
+  providers?: ModelsResponse["providers"],
+) {
+  const server = modelsServer(models, listing, bindings, providers);
   await mount(
     h(
       MemoryRouter,
@@ -630,6 +642,115 @@ describe("the model config dialog", () => {
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.models.groupNameLabel).value).toBe("acme");
+  });
+
+  /** Opens DeepSeek Flash's dialog, its group holding `groupKey` and the model `ownKey`. */
+  async function openDeepseek(keys: { groupKey?: string; ownKey?: string } = {}) {
+    const flash = deepseek();
+    const server = await openModelsPage(
+      [
+        ATLAS,
+        keys.ownKey ? { ...flash, credential: { apiKeyMasked: keys.ownKey } } : flash,
+        model({
+          provider: "deepseek",
+          modelId: "deepseek-v4-pro",
+          displayName: "DeepSeek Pro",
+          credential: { apiKeyMasked: "sk-p…pppp" },
+        }),
+      ],
+      undefined,
+      undefined,
+      keys.groupKey ? { deepseek: { apiKeyMasked: keys.groupKey } } : {},
+    );
+    await click(card("DeepSeek Flash")!);
+    await waitFor(() => dialogs().length === 1);
+    return server;
+  }
+  const forGroup = () => button(en.models.keyScopeGroup(providerInfo("deepseek")!.label));
+  const forModel = () => button(en.models.keyScopeModel);
+  const save = async (server: { puts: ModelsUpdateRequest[] }) => {
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    const put = server.puts[0]!;
+    return { put, entry: put.models.find((m) => m.modelId === "deepseek-flash")! };
+  };
+
+  it("saves a typed key for all models of the group", async () => {
+    const server = await openDeepseek();
+    expect(forGroup().getAttribute("aria-pressed")).toBe("true");
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain(en.models.keyOthersKeepOwn(1));
+    const { put, entry } = await save(server);
+    expect(put.providers).toEqual({ deepseek: { apiKey: "sk-typed" } });
+    expect(entry).not.toHaveProperty("apiKey");
+  });
+
+  it("saves a typed key for the one model when the reader chooses that", async () => {
+    const server = await openDeepseek({ groupKey: "sk-g…gggg" });
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain("sk-g…gggg");
+    await click(forModel());
+    const { put, entry } = await save(server);
+    expect(entry.apiKey).toBe("sk-typed");
+    expect(put.providers).toBeUndefined();
+  });
+
+  it("keeps a model's own key its own unless the reader moves the new one to the group", async () => {
+    const server = await openDeepseek({ groupKey: "sk-g…gggg", ownKey: "sk-o…oooo" });
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(forModel().getAttribute("aria-pressed")).toBe("true");
+    await click(forGroup());
+    expect(dialogs()[0]!.textContent).toContain(en.models.keyReplacesGroup("sk-g…gggg"));
+    const { put, entry } = await save(server);
+    expect(put.providers).toEqual({ deepseek: { apiKey: "sk-typed" } });
+    expect(entry.clearApiKey).toBe(true);
+    expect(entry).not.toHaveProperty("apiKey");
+  });
+
+  it("says how many of the group's other models a key for all of them switches off the environment's, or off none", async () => {
+    const other = (id: string, more: Partial<ModelInfo> = {}) => ({
+      ...deepseek("sk-e…eeee"),
+      modelId: id,
+      displayName: id,
+      ...more,
+    });
+    await openModelsPage([
+      ATLAS,
+      deepseek("sk-e…eeee"),
+      other("deepseek-v4-pro"),
+      other("deepseek-search"),
+      // On its own host: the group's key does not reach it, so nothing changes for it.
+      other("deepseek-away", { credential: { baseUrl: "https://away.example/v1" } }),
+    ]);
+    await click(card("DeepSeek Flash")!);
+    await waitFor(() => dialogs().length === 1);
+    const note = en.models.keyReplacesEnv(2, "DEEPSEEK_API_KEY");
+    expect(dialogs()[0]!.textContent).not.toContain(note);
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain(note);
+    await click(forModel());
+    expect(dialogs()[0]!.textContent).not.toContain(note);
+
+    await unmountAll();
+    const served = (modelId: string) => model({ provider: "vllm", modelId, displayName: modelId });
+    await openModelsPage([ATLAS, served("guarded-a"), served("open-a")], undefined, undefined, {
+      vllm: { baseUrl: "http://10.0.0.5:8000/v1", clientType: "openai-chat-vllm-adapter" },
+    });
+    await click(card("guarded-a")!);
+    await waitFor(() => dialogs().length === 1);
+    await type(field(en.models.apiKey), "sk-typed");
+    expect(dialogs()[0]!.textContent).toContain(en.models.keyReplacesNone(1));
+  });
+
+  it("offers no choice for a model whose endpoint is its own", async () => {
+    const server = await openModelsPage();
+    await editAtlas();
+    expect(dialogs()[0]!.textContent).toContain(en.models.keyThisModelOnly);
+    await type(field(en.models.apiKey), "sk-typed");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models[0]!.apiKey).toBe("sk-typed");
+    expect(server.puts[0]!.providers).toBeUndefined();
   });
 
   it("says on each price field that a model without prices is not costed", async () => {

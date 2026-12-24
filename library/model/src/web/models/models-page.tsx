@@ -35,7 +35,9 @@
  * A group holds its connection once — base URL, key and protocol in `[providers.<id>]`,
  * written by Connect and the group settings — and a model stores only what it overrides: every
  * field it leaves blank follows the group (connection.ts), and a field the group leaves blank
- * too is the client's default; the catalog is never a fallback. The dialogs say a blank field
+ * too is the client's default; the catalog is never a fallback. A key typed in a model's dialog
+ * is saved as the group's, so the group's other models need none, unless the reader picks this
+ * model only or the group's key would not reach it; the line under the field says which. The dialogs say a blank field
  * follows the group without repeating the group's value, and a card prints the key the model is
  * actually used with. The "get model id / API key" external links sit next to the
  * corresponding input's label in the dialogs, never in the header. A TokenDance banner above
@@ -181,6 +183,7 @@ import {
   catalogEntryFor,
   fastModeProtocol,
   isAddableGroup,
+  groupKeySwitches,
   isVendorGroup,
   modelHomepageUrl,
   providerInfo,
@@ -242,7 +245,11 @@ import {
   groupKeyMissesRow,
   groupShape,
   inheritedConnection,
+  keyScopeOf,
+  keySharedWithGroup,
   rowKey,
+  splitGroupKey,
+  type KeyScope,
   type ProviderConnections,
 } from "./connection";
 
@@ -522,6 +529,8 @@ export interface RowState {
   /** Newly entered API key of the row's own; empty means keep the existing value. */
   apiKeyInput: string;
   clearApiKey: boolean;
+  /** Whose key apiKeyInput is saved as; set only on the row the dialog submits (splitGroupKey). */
+  keyScope?: KeyScope;
   /** The row's OWN stored key (masked) and base URL; a group key is in the page's providers map. */
   credential?: CredentialInfo;
 }
@@ -2252,6 +2261,7 @@ export function ModelsPage() {
           addProvider={addingTo ?? "custom"}
           movedToCustom={editingMovedToCustom}
           existingRefs={rows.map(rowRef)}
+          rows={rows}
           providers={providers}
           detectedEnvKeys={envKeysDetected}
           currency={currency}
@@ -2282,9 +2292,11 @@ export function ModelsPage() {
                 sameModelRef(removed, visionModel) ? undefined : visionModel,
               );
             } else {
+              // A key typed for the whole group is written once, on the group, in the same request.
+              const keyed = splitGroupKey(next, providers[next.provider]);
               const nextRows = isNew
-                ? [...rows, next]
-                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? next : r));
+                ? [...rows, keyed.row]
+                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? keyed.row : r));
               const ptr = nextPointers({
                 editing: isNew ? null : editing,
                 ref: rowRef(next),
@@ -2292,7 +2304,13 @@ export function ModelsPage() {
                 defaultModel,
                 visionModel,
               });
-              ok = await persist(nextRows, ptr.defaultModel, ptr.visionModel);
+              ok = await persist(
+                nextRows,
+                ptr.defaultModel,
+                ptr.visionModel,
+                undefined,
+                keyed.update !== undefined ? { [keyed.row.provider]: keyed.update } : undefined,
+              );
             }
             if (ok) closeModelDialog();
             return ok;
@@ -3187,12 +3205,36 @@ const trimmedRow = (row: RowState): RowState =>
     ]),
   ) as unknown as RowState;
 
+/**
+ * What a key newly stored on a group does to `others`, its models besides the one in the dialog,
+ * as the notes beside the choice of whose key it is; empty when it changes nothing for them.
+ */
+function groupKeyEffects(
+  others: readonly RowState[],
+  group: ProviderConnectionDto | undefined,
+  detectedEnvKeys: ReadonlySet<string>,
+): string[] {
+  const own = others.filter((r) => r.credential?.apiKeyMasked).length;
+  const switches = groupKeySwitches(
+    others.map((r) => ({ ...r, apiKey: r.credential?.apiKeyMasked })),
+    groupShape(group),
+    (variable) => detectedEnvKeys.has(variable),
+  );
+  return [
+    ...(group?.apiKeyMasked ? [S.models.keyReplacesGroup(group.apiKeyMasked)] : []),
+    ...switches.env.map(({ variable, models }) => S.models.keyReplacesEnv(models, variable)),
+    ...(switches.keyless > 0 ? [S.models.keyReplacesNone(switches.keyless)] : []),
+    ...(own > 0 ? [S.models.keyOthersKeepOwn(own)] : []),
+  ];
+}
+
 function ModelDialog({
   projectId,
   row,
   addProvider,
   movedToCustom,
   existingRefs,
+  rows,
   providers,
   detectedEnvKeys,
   currency,
@@ -3211,6 +3253,8 @@ function ModelDialog({
   /** Edit mode: open with the row already moved into the custom group (a card's "move to custom group" action). */
   movedToCustom: boolean;
   existingRefs: ModelRefDto[];
+  /** The saved models: what a key typed for the whole group does to the others is said from them. */
+  rows: readonly RowState[];
   /** Every group's stored connection: what the form's blank fields follow, shown as placeholders. */
   providers: ProviderConnections;
   /** Env-fallback variables the server reported a value for (see detectedEnvKeys): the only ones the key hint may promise. */
@@ -3305,6 +3349,8 @@ function ModelDialog({
   const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
+  /** Whose key a typed one is saved as, once the reader chose; until then keyScopeOf decides. */
+  const [keyScopePick, setKeyScopePick] = useState<KeyScope | null>(null);
   /** Connectivity test in progress. */
   const [testing, setTesting] = useState(false);
   /** The write is in flight (its protocol probe included): the dialog waits for its answer. */
@@ -3350,6 +3396,8 @@ function ModelDialog({
    */
   const group = providers[form.provider];
   const inherited = inheritedConnection(form.provider, form.modelId, group, form.baseUrl);
+  const keyShared = keySharedWithGroup(form.provider, form.baseUrl, group);
+  const keyScope = keyScopeOf(form, group, keyScopePick);
   /** The protocol the draft is used with: its own, else the inherited one ("" = routed by id). */
   const effectiveClientType = form.clientType.trim() || inherited.clientType || "";
 
@@ -3844,6 +3892,7 @@ function ModelDialog({
         output,
         modalityPrices,
         modalityInputs: undefined,
+        keyScope,
         ...(cancelsPromotion ? { discount: undefined, offPeak: undefined } : {}),
       },
       cancelsPromotion,
@@ -4087,6 +4136,36 @@ function ModelDialog({
             liveEnv.defaultBaseUrl !== undefined
           ? S.models.envBaseUrlNote(liveEnv.defaultBaseUrl, liveEnv.baseUrlEnv)
           : undefined;
+  // The line under the key field: a stored key of the model's own, or the choice once one is typed
+  // over it. As tall as the choice's control in both, so typing moves nothing below.
+  const keyLineClass = `mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400${keyShared ? " min-h-[2.4rem]" : ""}`;
+  // What saving a key typed for the whole group does to the others: the key it replaces, and the
+  // models it switches over or leaves alone.
+  const groupKeyNotes =
+    keyScope === "group" && form.apiKeyInput.trim() !== ""
+      ? groupKeyEffects(
+          rows.filter(
+            (r) => r.provider === form.provider && !sameModelRef(rowRef(r), form.original),
+          ),
+          group,
+          detectedEnvKeys,
+        )
+      : [];
+  // Detected first-party env fallback, shown like a stored key: where the key comes from, and no
+  // clear control, as an environment variable cannot be cleared from here. It stands on the
+  // choice's line, in the place the notes take once a key is typed, so typing moves nothing. The
+  // mask is the SAVED row's: once the draft resolves to another variable or to none (a proxy base
+  // URL typed over a vendor row), it is hidden rather than left promising a key the draft will
+  // not have.
+  const envKeyInUse = !form.credential?.apiKeyMasked &&
+    form.envKeyMasked !== undefined &&
+    liveEnvKey === form.envKey &&
+    !form.apiKeyInput && (
+      <>
+        <span className="font-mono">{form.envKeyMasked}</span>
+        <span className="ml-3 text-gray-400">{S.models.readFromEnv}</span>
+      </>
+    );
   // The add dialog's note on the protocol a new model will speak, inside its Details: the
   // group's (with blank fields following the group where it also names the endpoint, the user's
   // own endpoint where it does not), or — a custom / user-defined group with nothing to follow —
@@ -4245,9 +4324,39 @@ function ModelDialog({
             placeholder={apiKeyHint}
           />
         </div>
+        {/* Whose key a typed one becomes, on screen before anything is typed; a stored key of the
+            model's own holds the same line until a new one is typed over it. */}
+        {canEdit && (!form.credential?.apiKeyMasked || form.apiKeyInput !== "") && (
+          <div className={keyLineClass}>
+            {keyShared ? (
+              <>
+                <span>{S.models.keyScope}</span>
+                <Segmented<KeyScope>
+                  cols={2}
+                  value={keyScope}
+                  onChange={setKeyScopePick}
+                  options={[
+                    {
+                      value: "group",
+                      label: S.models.keyScopeGroup(dialogProvider?.label ?? form.provider),
+                    },
+                    { value: "model", label: S.models.keyScopeModel },
+                  ]}
+                />
+              </>
+            ) : (
+              <span>{S.models.keyThisModelOnly}</span>
+            )}
+            {(envKeyInUse || groupKeyNotes.length > 0) && (
+              <span className="min-w-0 flex-1 basis-40">
+                {envKeyInUse || groupKeyNotes.join(" · ")}
+              </span>
+            )}
+          </div>
+        )}
         {envNote && <p className="text-xs text-gray-400 dark:text-gray-500">{envNote}</p>}
         {form.credential?.apiKeyMasked && !form.apiKeyInput && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div className={keyLineClass}>
             <span className="font-mono">{form.credential.apiKeyMasked}</span>
             {form.credential.createdAt && (
               <span className="text-gray-400">
@@ -4263,22 +4372,9 @@ function ModelDialog({
             )}
           </div>
         )}
-        {/* Detected first-party env fallback, shown like a stored key (same slot, same mask
-            rule): the created-at position says where the key comes from instead, and there is
-            no clear control — an environment variable cannot be cleared from here. Typing a new
-            key hides this like the stored block; once saved, the stored key takes priority and
-            the display switches to the stored form. The mask is the SAVED row's: once the draft
-            resolves to another variable or to none (a proxy base URL typed over a vendor row),
-            it is hidden rather than left promising a key the draft will not have. */}
-        {!form.credential?.apiKeyMasked &&
-          form.envKeyMasked !== undefined &&
-          liveEnvKey === form.envKey &&
-          !form.apiKeyInput && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-              <span className="font-mono">{form.envKeyMasked}</span>
-              <span className="text-gray-400">{S.models.readFromEnv}</span>
-            </div>
-          )}
+        {!canEdit && envKeyInUse && (
+          <div className="text-xs text-gray-500 dark:text-gray-400">{envKeyInUse}</div>
+        )}
       </div>
     ),
     // Base URL (required for custom / user-defined groups and explicit openai protocol — see

@@ -69,6 +69,10 @@ export const envOnlyNoticeId = (machineId: string): string => `machine-env-only:
 export const skippedNoticeId = (machineId: string, projectId: string): string =>
   `machine-skipped:${machineId}:${projectId}`;
 
+/** The id of a machine's "models with a key of their own" notice, per Project like the one above. */
+export const ownKeysNoticeId = (machineId: string, projectId: string): string =>
+  `machine-own-keys:${machineId}:${projectId}`;
+
 interface NoticeStore {
   /** The stored map; null until read. */
   map: NoticeDismissMap | null;

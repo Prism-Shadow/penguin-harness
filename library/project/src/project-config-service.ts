@@ -187,6 +187,8 @@ import {
   migrateMaxOutputTokensOnce,
   type MaxOutputTokensMigrationDeps,
 } from "./max-output-tokens-migration.js";
+import { migrateProviderKeysOnce } from "./provider-key-migration.js";
+import { applyProviderKeyMoves, planProviderKeyMoves } from "./provider-keys.js";
 import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 
 // Re-exported from library-http so project-config callers keep their import path.
@@ -677,65 +679,32 @@ function sharedPlatformValue(
   return values.every((v) => same(v, first)) ? first : undefined;
 }
 
-/** The latest of some ISO 8601 timestamps (an unparseable one loses), or undefined when there are none. */
-function latestTimestamp(values: readonly unknown[]): string | undefined {
-  let latest: string | undefined;
-  for (const value of values) {
-    if (typeof value !== "string" || value.trim() === "") continue;
-    const [t, l] = [Date.parse(value), latest === undefined ? NaN : Date.parse(latest)];
-    if (latest === undefined || Number.isNaN(l) || (!Number.isNaN(t) && t > l)) latest = value;
-  }
-  return latest;
-}
-
 /**
- * "Restore defaults"' last step: a key held on a group's rows moves to the group when that is
- * where it belongs — a built-in group (custom excepted: its rows each reach their own endpoint)
- * with no group key, whose keyed rows all hold one and the same key, and that key, as the
- * group's, would reach every one of them (groupKeyReaches, against the group's restored base
- * URL). The group takes it with the latest of the rows' `created_at`, and the rows hold it no
- * more; every row runs on the key it ran on. Rows with differing keys, or one the group key
- * would not reach, keep theirs. A key is never deleted here: the caller passes the rows it is
- * about to drop as well, so a key one of them shares with its group's other rows reaches the
- * group before the row goes. Returns new tables and rows, in the order given; the inputs are
- * not changed.
+ * "Restore defaults"' last step: a key held on a built-in group's rows moves to the group when the
+ * rule says it belongs there (provider-keys.ts), against the group's restored base URL. `deleted`
+ * are the rows about to go: a key they share with the kept rows, or that only they hold, takes part
+ * like any other, and goes with them where the rule leaves it on its row. One without a key has
+ * nothing to move or to lose. Returns new tables and the kept rows, in order; the inputs are not
+ * changed.
  */
 function relocateSharedKeys(
   providers: RawTable,
-  models: readonly RawTable[],
+  kept: readonly RawTable[],
+  deleted: readonly RawTable[],
 ): { providers: RawTable; models: RawTable[] } {
-  const tables: RawTable = { ...providers };
-  const rows = [...models];
-  for (const provider of new Set(rows.map((m) => m.provider))) {
-    if (typeof provider !== "string" || providerInfo(provider) === undefined) continue;
-    if (provider === "custom") continue;
-    const table = asTable(tables[provider]);
-    if (optStr(table.api_key)?.trim()) continue;
-    const keyed = rows.flatMap((m, i) =>
-      m.provider === provider && optStr(m.api_key)?.trim() ? [i] : [],
-    );
-    const key = keyed.length > 0 ? rows[keyed[0]!]!.api_key : undefined;
-    const groupBaseUrl = optStr(table.base_url);
-    if (
-      typeof key !== "string" ||
-      !keyed.every(
-        (i) => rows[i]!.api_key === key && groupKeyReaches(optStr(rows[i]!.base_url), groupBaseUrl),
-      )
-    ) {
-      continue;
-    }
-    const createdAt = latestTimestamp(keyed.map((i) => rows[i]!.created_at));
-    tables[provider] = {
-      ...table,
-      api_key: key,
-      ...(createdAt !== undefined ? { created_at: createdAt } : {}),
-    };
-    for (const i of keyed) {
-      const { api_key: _key, created_at: _createdAt, ...rest } = rows[i]!;
-      rows[i] = rest;
-    }
-  }
-  return { providers: tables, models: rows };
+  const next = {
+    providers: { ...providers },
+    models: [...kept, ...deleted.filter((row) => storedKey(row) !== undefined)].map((row) => ({
+      ...row,
+    })),
+  };
+  applyProviderKeyMoves(
+    next,
+    planProviderKeyMoves(next, process.env).filter(
+      ({ provider }) => providerInfo(provider) !== undefined,
+    ),
+  );
+  return { providers: next.providers, models: next.models.slice(0, kept.length) };
 }
 
 /**
@@ -913,7 +882,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
    * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
-   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts).
+   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts,
+   * provider-key-migration.ts).
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
@@ -996,7 +966,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Each file read is then given the one-time migrations, each once per Project as the ledger
    * records it and all kept until 1.0, in this order: the seeded prices
    * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
-   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * limits (max-output-tokens-migration.ts), the keys on single models
+   * (provider-key-migration.ts) and, for a Project connected to Penguin Go, its
    * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
    * given none, and is tried again at the next start, as is one whose write fails. Each migration
    * reads the file again, since the one before it may have rewritten it, and fails on its own.
@@ -1011,6 +982,20 @@ export class ProjectConfigService implements ProjectConfigStore {
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
       { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
       { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+      // Edits the file's text in place, comments included, so it reads and writes the text itself.
+      {
+        log: "provider-keys",
+        what: "API keys",
+        run: ({ ledger, projectId, now }: MaxOutputTokensMigrationDeps) =>
+          migrateProviderKeysOnce({
+            ledger,
+            projectId,
+            read: () => this.readText(projectId),
+            write: (text) => this.writeText(projectId, text),
+            env: process.env,
+            now,
+          }),
+      },
       // The schedules live in web.db, so the file is read and never written.
       ...(schedules === undefined
         ? []
@@ -1115,12 +1100,26 @@ export class ProjectConfigService implements ProjectConfigStore {
    * truncate it — matching core's saveProjectConfig behavior.
    */
   async writeRaw(projectId: string, data: RawTable): Promise<void> {
-    const file = this.filePath(projectId);
-    await fs.mkdir(path.dirname(file), { recursive: true });
     // Rendering goes through core's single writer: paired references become inline
     // tables, models is placed last — matching the CLI's output format exactly
     // (the same file should never have two formats).
-    await atomicWriteFile(file, renderProjectConfigToml(data), {
+    await this.writeText(projectId, renderProjectConfigToml(data));
+  }
+
+  /** The config file's text; null when it does not exist. */
+  private async readText(projectId: string): Promise<string | null> {
+    try {
+      return await fs.readFile(this.filePath(projectId), "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      return null;
+    }
+  }
+
+  private async writeText(projectId: string, text: string): Promise<void> {
+    const file = this.filePath(projectId);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await atomicWriteFile(file, text, {
       mode: 0o600,
       followSymlinks: true,
     });
@@ -2889,8 +2888,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    *   the same row, if that row is a preset. Then relocateSharedKeys runs over every row the
    *   file held, the deleted ones included, so a key a deleted row of a built-in group shares
    *   with the group's other keyed rows (or holds alone) moves to the group rather than going
-   *   with the row. Keys on a user-defined group, on the user's models in custom or in a
-   *   user-defined group, and differing keys on deleted rows go with them.
+   *   with the row, where the rule of provider-keys.ts allows it: a key that would switch a row
+   *   off the environment's key, say, goes with its row. So do keys on a user-defined group, on
+   *   the user's models in custom or in a user-defined group, and differing keys on deleted rows.
    *
    * Returns the models view with `added` (presets the file lacked) and `restored` (preset
    * rows the file held that changed; 0 for `add`). Nothing is written when nothing changes.
@@ -2944,9 +2944,9 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...ownKeys.get(refKey(m.provider, m.model_id)),
     }));
     const deleted = current.filter((row) => !presetRefs.has(keyOf(row)));
-    const relocated = relocateSharedKeys(tables, [...kept, ...deleted]);
+    const relocated = relocateSharedKeys(tables, kept, deleted);
     const providers = relocated.providers;
-    const nextModels = relocated.models.slice(0, kept.length);
+    const nextModels = relocated.models;
 
     const stored = new Map(current.map((row) => [keyOf(row), row] as const));
     let added = 0;

@@ -1,7 +1,7 @@
 ---
 name: penguin-config
 description: Manage model API keys, default models and per-agent vault secrets with the penguin CLI.
-version: 2026.12.10.1
+version: 2026.12.22.1
 ---
 
 # Penguin Config (CLI)
@@ -18,7 +18,7 @@ Add or update a model (upsert by the `(provider, model_id)` pair; re-run with mo
 
 ```bash
 penguin config model add --provider <group> --model-id <upstream_id> [--api-key <key> | --clear-api-key] \
-  [--base-url <url> | --clear-base-url] [--client-type <type> | --clear-client-type] \
+  [--api-key-scope <provider|model>] [--base-url <url> | --clear-base-url] [--client-type <type> | --clear-client-type] \
   [--context-window <n>] [--max-tokens <n>] [--vision | --no-vision] [--fast-mode | --no-fast-mode] \
   [--price-cache-read <n>] [--price-cache-write <n>] [--price-output <n>] \
   [--project-id <id>] [--root <dir>] [--set-default]
@@ -26,7 +26,8 @@ penguin config model add --provider <group> --model-id <upstream_id> [--api-key 
 
 - A model is identified by the `(provider, model_id)` pair, so `--provider` and `--model-id` are **both required** to name one — the group is never inferred from the model id, because gateways resell vendor models under their upstream ids and a wrong guess would send the key to another vendor's endpoint. `--model-id` takes the provider's upstream model id (what the API expects) and is persisted as the entry's request id, so it reaches the API unchanged; `--provider` names the group (`deepseek`, `openai`, `anthropic`, `google`, `openrouter`, `siliconflow`, … — `custom` for any other endpoint).
 - Only `custom`, `vllm`, `openrouter`, `tokendance`, `siliconflow`, `atlascloud`, `runcrate` and groups of your own take models added by hand. Every other built-in group carries its catalog models only: `model add` there accepts one of that group's catalog model ids (to set its key, limits or prices, or to bring it back) and refuses any other id with "cannot be added". Add such a model under `custom` with `--base-url`, or under a group of your own.
-- `--api-key`, `--base-url` and `--client-type` set the model's **own** values, and `--clear-api-key`, `--clear-base-url` and `--clear-client-type` remove them. Omitted, the model follows its group (see [Group connection](#group-connection)), and with no group value it gets the client's default; the built-in catalog is never consulted. A model added to `openrouter`, `tokendance` or `siliconflow` needs only `--provider` and `--model-id` once the group has a key: a new Project already stores those gateways' endpoint and protocol on the group. For an OpenAI chat-completion compatible endpoint under `custom` or a group of your own, use `--client-type openai --base-url <endpoint>`, or set both once on the group; in a vendor group, omit `--client-type` to auto-route by model id.
+- `--api-key` is stored as the **group's** key, so the group's other models use it too; it stays on the model when that already has its own key, when the group holds a different key, or when the group key would not reach the model. The command prints where it went; `--api-key-scope provider` or `model` decides it.
+- `--base-url` and `--client-type` set the model's **own** values, and `--clear-api-key`, `--clear-base-url` and `--clear-client-type` remove them. Omitted, the model follows its group (see [Group connection](#group-connection)), and with no group value it gets the client's default; the built-in catalog is never consulted. A model added to `openrouter`, `tokendance` or `siliconflow` needs only `--provider` and `--model-id` once the group has a key: a new Project already stores those gateways' endpoint and protocol on the group. For an OpenAI chat-completion compatible endpoint under `custom` or a group of your own, use `--client-type openai --base-url <endpoint>`, or set both once on the group; in a vendor group, omit `--client-type` to auto-route by model id.
 - Prices are USD per million tokens (cache read / cache write / output).
 - `--vision` / `--no-vision` mark whether the model accepts images; omitting both keeps the current value (default is vision-capable).
 - `--max-tokens <n>` pins a per-model output cap (positive integer), overriding the Agent's `model.max_tokens`; omit to inherit. Rarely needed: each request is already clamped to the model's own output limit and to what its `--context-window` has left, so set the real context window instead.
@@ -57,7 +58,7 @@ penguin config model remove --provider <group> [--project-id <id>] [--root <dir>
 - A field you do not name is left as it is. An empty value is refused: remove a field with its `--clear-*` flag.
 - The flags that describe one model (`--context-window`, `--max-tokens`, `--vision`, `--fast-mode`, `--price-*`, `--set-default`) are refused without `--model-id`; nothing is written.
 - Any group but `penguin-go` takes a protocol, `opencode-go` included: a model's own protocol always wins over its group's. `penguin-go` is fixed to `mmsp`, for its models too: another `--client-type`, or `--clear-client-type` on the group, is refused.
-- The group key never replaces a key set on one model with `model add --api-key`; the command says how many models keep their own. It reaches only the models that go to the group's endpoint: a model whose own `--base-url` is on another host (scheme, host and port) needs its own `--api-key`.
+- The group key never replaces a key set on one model with `model add --model-id … --api-key-scope model`; the command says how many models keep their own. It reaches only the models that go to the group's endpoint: a model whose own `--base-url` is on another host (scheme, host and port) needs its own `--api-key`.
 - For a group of your own on one endpoint, set its connection first, then add each model with only `--provider` and `--model-id`: the models store nothing and follow the group. Removing the group's last model removes its connection too.
 
 ## Vault (per-agent secrets)
