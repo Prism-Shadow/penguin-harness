@@ -44,6 +44,8 @@ const SIZES = [
 ];
 /** The most a shared icon may stand from where it was, in px. */
 const STILL = 0.5;
+/** How far the sliding edge may go past its place, in px: its spring overshoots by 0.2 % of the way. */
+const SPRING = 1;
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -267,8 +269,8 @@ async function holdStill(page, { expected, title = true }) {
       expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
     }
     // The card: between its two places, its bottom and its end where they always are.
-    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
-    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + SPRING);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - SPRING);
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
