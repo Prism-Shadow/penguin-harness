@@ -255,3 +255,49 @@ it.each([
   act(() => root.unmount())
   host.remove()
 })
+
+// The steps under a pinned heading leave room for two lines only while the run carries the flag.
+it.each([
+  ["the kit's own slots", {}, {}],
+  ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
+])("tells the run when its own heading takes a second line, and when it goes: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const resized: (() => void)[] = []
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(tell: () => void) {
+      resized.push(tell)
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  let room = 100
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room)
+  vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(() => 60)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  act(() =>
+    root.render(
+      <TraceCollapsible variant="group" defaultOpen>
+        <TraceCollapsibleTrigger {...headSlot}>
+          <TraceLine>
+            <TraceTitle>Done</TraceTitle>
+            <TraceMeta>12 steps</TraceMeta>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent {...bodySlot}>steps</TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  )
+  const line = host.querySelector(".pk-trace-line")!
+  const run = host.querySelector("[data-variant=group]")!
+  const told = () => [line.hasAttribute("data-meta-wrap"), run.hasAttribute("data-head-meta-wrap")]
+  expect(told()).toEqual([true, true])
+  room = 600
+  act(() => resized.forEach((tell) => tell()))
+  expect(told()).toEqual([false, false])
+  act(() => root.unmount())
+  host.remove()
+})

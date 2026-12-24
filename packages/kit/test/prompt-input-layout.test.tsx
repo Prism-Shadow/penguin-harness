@@ -237,3 +237,65 @@ describe("a list open over the text", () => {
     expect(open().offsetHeight).toBe(72)
   })
 })
+
+describe("the details under the box", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it("are laid out once where all has room, and give way in the frame that narrows them", () => {
+    const report: (() => void)[] = []
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          report.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+    // jsdom lays nothing out: every word that is there takes 100 px, the row 20 beside them.
+    let room = 400
+    let laidOut = 0
+    const isRow = (el: Element) => (el as HTMLElement).dataset.slot === "prompt-input-details"
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return isRow(this) ? room : 0
+    })
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return isRow(this) ? 28 : 0
+    })
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (!isRow(this)) return new DOMRect()
+      laidOut++
+      return new DOMRect(0, 0, 20 + 100 * this.querySelectorAll("[data-leave]:not([data-gone])").length, 28)
+    })
+    show(
+      <PromptInputDetails>
+        {["1", "2", "3"].map((step) => (
+          <span key={step} data-leave={step}>
+            Word
+          </span>
+        ))}
+      </PromptInputDetails>
+    )
+    const gone = () => host!.querySelectorAll("[data-gone]").length
+    const resize = (to: number) => {
+      room = to
+      report.forEach((callback) => callback())
+    }
+    resize(400)
+    expect([laidOut, gone()]).toEqual([1, 0])
+    resize(330)
+    expect([laidOut, gone()]).toEqual([1, 0])
+    // Before this report ends, so in the same frame.
+    resize(230)
+    expect([laidOut, gone()]).toEqual([5, 1])
+    resize(130)
+    expect([laidOut, gone()]).toEqual([5, 2])
+    resize(400)
+    expect([laidOut, gone()]).toEqual([5, 0])
+  })
+})

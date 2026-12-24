@@ -672,7 +672,7 @@ function TasksHeader({
           {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
           {stacked && (
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1">
               <Select
                 items={sortKeys}
                 value={sort.key}
@@ -684,7 +684,7 @@ function TasksHeader({
                   size="sm"
                   aria-label={words.sortBy}
                   data-testid="sort-select"
-                  className="min-w-0 flex-1"
+                  className="min-w-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -770,34 +770,45 @@ export function TaskManagerPage() {
   const frame =
     "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
 
+  // One frame, whatever stands in it: a header that was drawn anew as the first data came would close
+  // its open menu and lose the focus.
+  const page = (content: ReactNode, usageShown: boolean) => (
+    <Selection.Provider value={{ selected, select: setSelected }}>
+      <UsageShown.Provider value={usageShown}>
+        <div data-pane-scroller className={frame} data-task-rows={tree === null ? undefined : ""}>
+          {header}
+          {content}
+        </div>
+      </UsageShown.Provider>
+    </Selection.Provider>
+  );
+
   if (tree === null) {
-    return (
-      <div data-pane-scroller className={frame}>
-        {header}
-        {error !== null ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{words.loadFailed(error)}</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" size="sm" onClick={retry}>
-                {words.retry}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        ) : (
-          <div className="flex flex-col gap-4" aria-busy>
-            <span className="sr-only">{words.loading}</span>
-            <StatGroup columns={4} style={STAT_GROUP}>
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-              <Skeleton className="h-24" />
-            </StatGroup>
-            <Skeleton className="h-64" />
-          </div>
-        )}
-      </div>
+    return page(
+      error !== null ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{words.loadFailed(error)}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" size="sm" onClick={retry}>
+              {words.retry}
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="flex flex-col gap-4" aria-busy>
+          <span className="sr-only">{words.loading}</span>
+          <StatGroup columns={4} style={STAT_GROUP}>
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </StatGroup>
+          <Skeleton className="h-64" />
+        </div>
+      ),
+      true,
     );
   }
 
@@ -828,103 +839,99 @@ export function TaskManagerPage() {
     />
   );
 
-  return (
-    <Selection.Provider value={{ selected, select: setSelected }}>
-      <UsageShown.Provider value={usageShown}>
-        <div data-pane-scroller className={frame} data-task-rows="">
-          {header}
-          {/* The machine's readings, as the dashboard block's row of stats. */}
-          <StatGroup columns={4} style={STAT_GROUP}>
-            <Stat variant="outline">
-              <StatLabel>{words.machine}</StatLabel>
-              {/* A name among figures: the UI face, cut with its whole text a hover away. */}
-              <StatValue className="min-w-0">
-                <Truncate>{tree.machine}</Truncate>
-              </StatValue>
-              <StatDescription>
-                <Phrases
-                  parts={words.machineSummary(tree.users.length, appCount)}
-                  sep={words.listSep}
-                />
-              </StatDescription>
-            </Stat>
-            <Stat variant="outline">
-              <StatLabel>{words.totalTokens}</StatLabel>
-              <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
-              <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
-            </Stat>
-            <Stat variant="outline">
-              <StatLabel>{words.totalCost}</StatLabel>
-              <StatValue className="tabular-nums">
-                {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
-              </StatValue>
-            </Stat>
-            <Stat variant="outline">
-              <StatLabel>{words.sessionCount}</StatLabel>
-              <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
-              <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
-                <span>
-                  <Phrases
-                    parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
-                    sep={words.listSep}
-                  />
-                </span>
-                <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
-              </StatDescription>
-            </Stat>
-          </StatGroup>
-          {!usageShown && (
-            <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
-          )}
-
-          {allShownSessions.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{words.empty}</EmptyTitle>
-                <EmptyDescription>{words.emptyHint}</EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button size="sm" onClick={() => navigate("/chat/new")}>
-                  {words.newChat}
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : viewMode === "flat" ? (
-            // The Sessions stat above already counts them, so the table's card has no header.
-            <Card>
-              <CardContent>
-                <Table className="@max-2xl/main:table-fixed">
-                  <SessionTableHeader sort={sort} onSort={handleSort} />
-                  <TableBody>
-                    {allShownSessions.map((session) => (
-                      <SessionRows
-                        key={session.sessionId}
-                        session={session}
-                        onRefresh={retry}
-                        appNames={appNames}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-              {idleMore}
-            </Card>
-          ) : (
-            tree.users.map((user, index) => (
-              <UserCard
-                key={user.userId}
-                machine={tree.machine}
-                user={user}
-                sort={sort}
-                onSort={handleSort}
-                onRefresh={retry}
-                footer={index === tree.users.length - 1 ? idleMore : null}
+  return page(
+    <>
+      {/* The machine's readings, as the dashboard block's row of stats. */}
+      <StatGroup columns={4} style={STAT_GROUP}>
+        <Stat variant="outline">
+          <StatLabel>{words.machine}</StatLabel>
+          {/* A name among figures: the UI face, cut with its whole text a hover away. */}
+          <StatValue className="min-w-0">
+            <Truncate>{tree.machine}</Truncate>
+          </StatValue>
+          <StatDescription>
+            <Phrases
+              parts={words.machineSummary(tree.users.length, appCount)}
+              sep={words.listSep}
+            />
+          </StatDescription>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.totalTokens}</StatLabel>
+          <StatValue className="tabular-nums">{formatTokens(tree.tokens.total)}</StatValue>
+          <StatDescription>{words.requestCount(tree.tokens.requests)}</StatDescription>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.totalCost}</StatLabel>
+          <StatValue className="tabular-nums">
+            {formatCost(tree.tokens.cost, formatMoney, words.unmeasured)}
+          </StatValue>
+        </Stat>
+        <Stat variant="outline">
+          <StatLabel>{words.sessionCount}</StatLabel>
+          <StatValue className="tabular-nums">{totalSessionCount}</StatValue>
+          <StatDescription className="flex flex-wrap gap-x-3 gap-y-1">
+            <span>
+              <Phrases
+                parts={words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)}
+                sep={words.listSep}
               />
-            ))
-          )}
-        </div>
-      </UsageShown.Provider>
-    </Selection.Provider>
+            </span>
+            <span className="whitespace-nowrap">{words.processCount(processCount)}</span>
+          </StatDescription>
+        </Stat>
+      </StatGroup>
+      {!usageShown && (
+        <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
+      )}
+
+      {allShownSessions.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{words.empty}</EmptyTitle>
+            <EmptyDescription>{words.emptyHint}</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="sm" onClick={() => navigate("/chat/new")}>
+              {words.newChat}
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : viewMode === "flat" ? (
+        // The Sessions stat above already counts them, so the table's card has no header.
+        <Card>
+          <CardContent>
+            <Table className="@max-2xl/main:table-fixed">
+              <SessionTableHeader sort={sort} onSort={handleSort} />
+              <TableBody>
+                {allShownSessions.map((session) => (
+                  <SessionRows
+                    key={session.sessionId}
+                    session={session}
+                    onRefresh={retry}
+                    appNames={appNames}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+          {idleMore}
+        </Card>
+      ) : (
+        tree.users.map((user, index) => (
+          <UserCard
+            key={user.userId}
+            machine={tree.machine}
+            user={user}
+            sort={sort}
+            onSort={handleSort}
+            onRefresh={retry}
+            footer={index === tree.users.length - 1 ? idleMore : null}
+          />
+        ))
+      )}
+    </>,
+    usageShown,
   );
 }
 

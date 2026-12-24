@@ -746,7 +746,7 @@ export function DraftView({
   }, []);
 
   const store = useCallback(
-    (gone: DraftChange["gone"]) => {
+    (gone: DraftChange["gone"], replaced?: string | null) => {
       cancelPendingSave();
       if (box === null) return;
       const data: DraftCache = { id: idRef.current, text: textRef.current };
@@ -767,7 +767,8 @@ export function DraftView({
       // rather than resuming it as if it had been typed here.
       if (aiPrefillRef.current) data.aiPrefill = true;
       if (markRef.current) data.sending = latestMark(markRef.current);
-      const both = box.save(data, (text, place) => showRef.current?.(text, place) === true, gone);
+      const show: ShowText = (text, place) => showRef.current?.(text, place) === true;
+      const both = box.save(data, show, gone, replaced);
       if (both === null) return;
       const { id = randomHex(16), text = "" } = both;
       idRef.current = id;
@@ -807,7 +808,9 @@ export function DraftView({
   useEffect(() => {
     if (!userId) return undefined;
     if (draftId === undefined)
-      return watchDraft(draftKey(userId, projectId), ({ gone }) => storeRef.current(gone));
+      return watchDraft(draftKey(userId, projectId), ({ from, before, gone }) =>
+        storeRef.current(gone, from === "account" ? before : undefined),
+      );
     return watchDraft(draftSessionsKey(userId, projectId), () =>
       storeRef.current(getDraftSession(userId, projectId, draftId) === null),
     );
@@ -833,6 +836,8 @@ export function DraftView({
       // Editing an AI-composed prefill makes it the user's own text — an ordinary draft, kept
       // when the page is left and parkable like any other (see aiPrefillRef).
       aiPrefillRef.current = false;
+      // Stored at once: words typed next, before that, would pass for the old ones written anew.
+      if (text === "") return persistRef.current();
       cancelPendingSave();
       saveTimer.current = window.setTimeout(() => {
         saveTimer.current = null;
@@ -936,7 +941,7 @@ export function DraftView({
           passOnDraftUploads(userId, projectId, draftId, sessionId);
         }
       }
-      const held = textRef.current;
+      const held = box?.seenText ?? textRef.current;
       const rest = sent.left();
       // Whatever is written from here on (the unmount flush, an option picked) writes these.
       textRef.current = rest.text;
@@ -953,7 +958,7 @@ export function DraftView({
       const attached = uploads !== undefined && !uploads.tray.isEmpty;
       if (rest.text !== "" || rest.skills.length > 0 || attached) persistRef.current();
     },
-    [cancelPendingSave, userId, projectId, draftId, uploads, workspaceMachine, uiScopeKey],
+    [box, cancelPendingSave, userId, projectId, draftId, uploads, workspaceMachine, uiScopeKey],
   );
 
   const selectAgent = (a: AgentSummary) => {

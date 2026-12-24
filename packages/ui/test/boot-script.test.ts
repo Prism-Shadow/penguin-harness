@@ -29,7 +29,10 @@ import {
   applyThemeAttributes,
   BUILTIN_BACKGROUNDS,
   backgroundLayerStyle,
+  ownFontFace,
+  readOwnFonts,
   shownBackground,
+  OWN_FONT_KINDS,
   isFontCjk,
   isFontLatin,
   readBackground,
@@ -497,6 +500,58 @@ describe("a cached imported pack", () => {
     compiled.runInContext(context);
     expect(root.dataset.theme).toBe("sakura");
     expect(root.style.fontSize).toBe(TEXT_SIZE_PX.l);
+  });
+});
+
+describe("the reader's own fonts", () => {
+  /** Runs the script over a stored choice: the root it marked and the sheet it wrote. */
+  function bootWith(stored: Record<string, string | null>) {
+    const root = fakeRoot();
+    const sheets: { textContent: string }[] = [];
+    context.document = {
+      documentElement: root,
+      createElement: () => ({ textContent: "", setAttribute: () => undefined }),
+      head: { appendChild: (sheet: { textContent: string }) => sheets.push(sheet) },
+    };
+    context.localStorage = fakeStorage(stored);
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return { root, css: sheets.map((sheet) => sheet.textContent).join("") };
+  }
+
+  it("marks and declares exactly the fonts the provider will, and none that is not one", () => {
+    const file = "A".repeat(22);
+    const cases: unknown[] = [
+      { name: "Georgia", scale: 100 },
+      { name: "霞鹜文楷", file, scale: 101.5, variable: true },
+      { name: "Maple Mono", bold: "Maple Mono Bold", scale: 88 },
+      { name: "Two files", file, bold: "B".repeat(22), scale: 114 },
+      { name: "Bold is no id", file, bold: "Maple Bold", scale: 100 },
+      { name: 'x")}*{display:none}', scale: 100 },
+      { name: "a\\", scale: 100 },
+      { name: "a", file: "../../../etc", scale: 100 },
+      { name: "a", scale: 200 },
+      { name: "a", scale: "100%;src:url(//x)" },
+      { name: "</style><script>", scale: 100 },
+      { scale: 100 },
+      "Georgia",
+      null,
+    ];
+    const attributes = { latin: "fontLatin", cjk: "fontCjk", mono: "fontMono" } as const;
+    for (const font of cases)
+      for (const kind of OWN_FONT_KINDS)
+        for (const choice of ["own", "theme", null]) {
+          const stored = {
+            [THEME_STORAGE_KEYS[attributes[kind]]]: choice,
+            [THEME_STORAGE_KEYS.ownFonts]: JSON.stringify({ [kind]: font }),
+          };
+          const { root, css } = bootWith(stored);
+          const read = readOwnFonts(fakeStorage(stored))[kind];
+          const shown = choice === "own" && read !== undefined;
+          expect(root.dataset[attributes[kind]]).toBe(shown ? "own" : undefined);
+          expect(css).toBe(read !== undefined ? ownFontFace(kind, read) : "");
+        }
+    expect(bootWith({ [THEME_STORAGE_KEYS.ownFonts]: "{broken" }).css).toBe("");
   });
 });
 

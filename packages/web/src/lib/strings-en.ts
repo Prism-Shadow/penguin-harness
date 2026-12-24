@@ -1242,8 +1242,67 @@ export const en: Strings = {
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
     fontLatin: "Latin font",
-    fontLatinInfo: "Code always keeps the theme's monospaced font.",
     fontCjk: "Chinese font",
+    fontMono: "Code font",
+    fontMonoInfo: "If it is monospaced, the terminal uses it too.",
+    ownFont: {
+      choose: "Other font",
+      missing: "Not on this device",
+      title: {
+        latin: "Choose a Latin font",
+        cjk: "Choose a Chinese font",
+        mono: "Choose a code font",
+      },
+      search: "Search fonts",
+      searchOrName: "Find or type a name",
+      add: "Add file",
+      adding: "Adding…",
+      rights: "TTF, OTF or WOFF2, up to 32 MB. Make sure you have the right to use the font file.",
+      kept: "Added by you",
+      installed: "On this device",
+      list: "Read font list",
+      listInfo: "Read the list to choose from it.",
+      listDenied:
+        "The font list couldn't be read. Allow it in the browser's site settings, or type a font's name.",
+      listNone: "This browser doesn't list fonts. Type a font's name above, or add a file.",
+      useNone: "This browser can't use installed fonts. Add a file instead.",
+      byName: (name: string) => `Use “${name}”`,
+      noMatch: "No matching fonts",
+      remove: (name: string) => `Delete ${name}`,
+      removeTitle: (name: string) => `Delete “${name}”?`,
+      removeInfo:
+        "Text in this font goes back to the theme's. To use it again, add the file again.",
+      removeDo: "Delete",
+      use: "Use",
+      checking: "Checking the font…",
+      sample: {
+        latin: "Agent runs 12 checks, 0 failed",
+        cjk: "改好了，旧的步骤已删除。",
+        mono: 'if (i !== 10) return "ok"',
+      },
+      pick: "Choose a font to see it here.",
+      notes: {
+        size: (size: string) =>
+          `${size}, saved to your account, so your other devices show it too.`,
+        nameOnly: "Only the name is saved. A device without the font shows the theme's.",
+        hanNone: "It has no Chinese characters. Chinese stays in the theme's font.",
+        hanSome: (all: number, missing: number) =>
+          `${missing} of ${all} common characters are missing. Those use the theme's font.`,
+        latinMissing: "Letters or digits are missing. Those use the theme's font.",
+        wider: (percent: number) =>
+          `${percent}% wider than the theme's font, so long titles are cut sooner.`,
+        scale: (percent: number) => `Shown at ${percent}% to match the height of the theme's font.`,
+        notMono: "Not monospaced: code columns won't line up. The terminal keeps its font.",
+        oneWeight: "It has one weight. The browser thickens it for bold text.",
+      },
+      notInstalled: (name: string) =>
+        `“${name}” isn't on this device. Check the name, or add the font file.`,
+      tooLarge: (name: string) => `“${name}” is larger than 32 MB.`,
+      noRoom: "Your added fonts are near the 100 MB limit. Delete one first.",
+      notAFont: (name: string) => `“${name}” isn't a usable TTF, OTF or WOFF2 font.`,
+      restricted: (name: string) => `“${name}” is marked as not embeddable, so it can't be added.`,
+      restrictedInstead: "Install it on your computer, then choose it from the installed fonts.",
+    },
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
@@ -2049,6 +2108,8 @@ export const en: Strings = {
     prev: "Previous match",
     close: "Close",
     caseSensitive: "Match case",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "Find options",
     /** Counter line when the query matches nothing. */
     noResults: "No results",
     regionConversation: "Conversation",
@@ -5395,8 +5456,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",
-    /** The interrupting message's hint line while the run it stopped winds down. */
-    interruptQueuedItem: (content: string) => `Interrupting — sent next: ${content}`,
+    /** The status word on the interrupting message's row while the run it stopped winds down. */
+    interruptQueuedStatus: "Interrupting",
     /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "Interrupt",
     /** Its tooltip. */
@@ -5409,9 +5470,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) =>
       `${n} follow-up ${n === 1 ? "message" : "messages"} queued — sent when this run finishes`,
-    /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
-    followUpQueuedItem: (content: string) =>
-      `Follow-up queued — sent when this run finishes: ${content}`,
+    /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
+    followUpQueuedStatus: "After this run",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */

@@ -104,6 +104,8 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec(
     "DROP INDEX IF EXISTS idx_queued_messages_session; DROP TABLE IF EXISTS queued_messages;",
   );
+  // 2026-12-24-user-fonts later still.
+  db.exec("DROP TABLE IF EXISTS user_fonts;");
 }
 
 /** Takes 2026-09-14-user-profile's two columns off a database built from the current declaration. */

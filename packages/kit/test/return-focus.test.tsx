@@ -56,6 +56,62 @@ const fade = (ms: number) => {
 }
 const settle = () => React.act(async () => void (await new Promise((done) => setTimeout(done, 30))))
 
+describe("a window whose first field shows a moment late, as a slider does until it has measured itself", () => {
+  let shows = true
+  function Page() {
+    const [open, set] = React.useState(false)
+    setOpen = set
+    return (
+      <>
+        <button id="card">Card</button>
+        <Dialog open={open} onOpenChange={set}>
+          <DialogContent>
+            <DialogTitle>Crop</DialogTitle>
+            <input
+              id="late"
+              ref={(el) => {
+                // A browser gives a hidden field no focus; jsdom does.
+                if (el) el.focus = (options) => void (shows && HTMLElement.prototype.focus.call(el, options))
+              }}
+            />
+            <button id="other">Other</button>
+          </DialogContent>
+        </Dialog>
+      </>
+    )
+  }
+  const popup = () => document.querySelector<HTMLElement>('[role="dialog"]')!
+  const rects = Element.prototype.getClientRects
+  beforeEach(async () => {
+    Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList
+    shows = false
+    await React.act(async () => root.render(<Page />))
+    await focus("card")
+    await React.act(async () => setOpen(true))
+  })
+  afterEach(() => void (Element.prototype.getClientRects = rects))
+
+  it("has the focus itself at once, and gives it to the field when that shows", async () => {
+    expect(document.activeElement).toBe(popup())
+    // Longer than the one frame that Base UI waits before it asks again.
+    await settle()
+    expect(document.activeElement).toBe(popup())
+    shows = true
+    await settle()
+    expect(document.activeElement).toBe(by("late"))
+    await React.act(async () => setOpen(false))
+    await settle()
+    expect(document.activeElement).toBe(by("card"))
+  })
+
+  it("takes the focus from nothing that has it by then", async () => {
+    await focus("other")
+    shows = true
+    await settle()
+    expect(document.activeElement).toBe(by("other"))
+  })
+})
+
 describe.each(Object.entries(KINDS))("the focus after a %s", (name, [Root, Content, Title]) => {
   // Opened by the page itself, without a trigger: a card, a menu's entry, a key.
   function Page({ field }: { field: boolean }) {

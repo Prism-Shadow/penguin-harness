@@ -101,7 +101,7 @@ export function SettingsNavList({
           group.key === "about" ? (
             <li key="gap-about" role="none" aria-hidden className="h-3" />
           ) : (
-            <li key={`group-${group.key}`} role="none" className={i > 0 ? "pt-3" : undefined}>
+            <li key={`group-${group.key}`} className={i > 0 ? "pt-3" : undefined}>
               {/* The heading's ink keeps 4.5:1 on every pack's sidebar, Frost's material included:
                   the kit's 70% falls short in Doodle and over a dark wallpaper. */}
               <SidebarGroupLabel

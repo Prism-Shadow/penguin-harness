@@ -17,11 +17,12 @@
  *   and the page that sent it knows that there is one to go on there; once left, there is none.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import { BoxDraft, type ChatItem } from "@prismshadow/penguin-web/internal";
 import {
   draftKey,
   loadDraft,
   saveDraft,
+  type DraftCache,
   type DraftStorage,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
@@ -118,6 +119,69 @@ describe("the draft a message is leaving", () => {
     saveDraftSession(USER, PROJECT, id, { ...draft, text: "fix by the other window" }, storage);
     expect(take("fix")).toBe(true);
     expect(parked()?.draft.text).toBe("by the other window");
+  });
+
+  it("leaves no word behind when the next ones follow it without a space, not stored yet", () => {
+    for (const [text, more, before] of [
+      ["the first message", "for the first", ""],
+      ["hello there", "a", ""],
+      ["hello there", "a", "from window two\n"],
+    ] as const) {
+      const own = { ...sent, sentAt: `2026-12-24T10:00:00.${100 + user}Z`, text };
+      user += 1;
+      saveDraft(
+        draftKey(USER, PROJECT),
+        { text: before + text, sending: sendingMark(own) },
+        storage,
+      );
+      const rest = textAfterSend(text + more, own);
+      expect(rest).toBe(more);
+      const box = { held: text, rest };
+      expect(takeSentFromDraft(USER, PROJECT, undefined, own, { box, storage })).toBe(true);
+      expect(slot().text).toBe(before + more);
+    }
+  });
+
+  it("is out of New chat for good, however much is typed, stored or not, while it goes", () => {
+    const numbers = (at: number) => () => (
+      (at = (at * 48_271) % 2_147_483_647),
+      at / 2_147_483_647
+    );
+    const faults: string[] = [];
+    for (let seed = 1; seed <= 200; seed += 1) {
+      USER = `n${seed}`;
+      const next = numbers(seed);
+      const key = draftKey(USER, PROJECT);
+      const box = new BoxDraft<DraftCache>(
+        { read: () => storage.getItem(key), write: (draft) => saveDraft(key, draft, storage) },
+        {},
+      );
+      let text = "";
+      const type = (isStored: number) => {
+        const word = ["yes", "the message", "no"][Math.floor(next() * 3)]!;
+        text += `${next() < 0.5 && text !== "" ? " " : ""}${word}`;
+        if (next() < isStored) box.save({ text, ...mark }, () => true);
+      };
+      let mark: Pick<DraftCache, "sending"> = {};
+      for (let i = 0; i < 25; i += 1) {
+        for (let n = next() * 3; n > 0; n -= 1) type(0.5);
+        const own = { ...sent, sentAt: `${USER} ${i}`, text };
+        mark = { sending: sendingMark(own) };
+        box.save({ text, ...mark }, () => true);
+        for (let n = next() * 3; n > 1; n -= 1) type(0.3);
+        const rest = textAfterSend(text, own);
+        const taken = { held: box.seenText, rest };
+        takeSentFromDraft(USER, PROJECT, undefined, own, { box: taken, storage });
+        mark = {};
+        if (text !== own.text + rest && text !== `${own.text} ${rest}`) faults.push(`left ${rest}`);
+        text = rest;
+        const now = slot().text ?? "";
+        if (now !== text) faults.push(`${seed}: "${own.text}" left "${now}", not "${text}"`);
+        // What a box opened next shows.
+        box.save({ text }, () => true);
+      }
+    }
+    expect(faults.slice(0, 5)).toEqual([]);
   });
 
   it("goes out of words that came in before it, also when more is typed behind", () => {

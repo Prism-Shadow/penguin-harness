@@ -315,6 +315,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["字体", "font", "typeface"],
   },
   {
+    id: "code-font",
+    category: "appearance",
+    label: (d) => d.settings.fontMono,
+    also: ["等宽", "编程字体", "monospace", "code font"],
+  },
+  {
     id: "terminal-theme",
     category: "appearance",
     label: (d) => d.settings.terminalTheme,

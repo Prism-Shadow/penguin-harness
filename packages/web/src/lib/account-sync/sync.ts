@@ -520,7 +520,13 @@ async function readBehind(s: SyncState): Promise<void> {
     s.behind.delete(key);
     /** Changes with each edit and save of this page and of the browser's other windows. */
     const stand = () =>
-      JSON.stringify([rawGet(cacheKey), s.marks.get(key), readJournal(s.userId).starts[key]]);
+      JSON.stringify([
+        rawGet(cacheKey),
+        s.marks.get(key),
+        readJournal(s.userId).starts[key],
+        // A draft that was written and emptied since reads as it did before.
+        s.edits.get(`d:${key}`),
+      ]);
     const asked = stand();
     const answer = await api.getDrafts(key).catch(() => null);
     if (state !== s) return;

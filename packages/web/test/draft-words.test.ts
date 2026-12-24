@@ -25,6 +25,7 @@ import { draftMark } from "@prismshadow/penguin-server/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoxDraft, type ShowText } from "../src/lib/account-sync/box-draft";
 import { syncedStorage } from "../src/lib/account-sync/cache";
+import { joinDrafts } from "../src/lib/account-sync/join-drafts";
 import { joinText } from "../src/lib/account-sync/join-text";
 import {
   DRAFT_READ_MS,
@@ -516,7 +517,7 @@ describe("a box and its stored draft", () => {
     const draft = open("phone mine", { phone: 2, laptop: 2 });
     stored = JSON.stringify({ text: "phone", v: { phone: -2, laptop: -2, new: 1 } });
     draft.save({ text: "phone mine too" }, show);
-    expect([box, words()]).toEqual(["phone too", "phone too"]);
+    expect([box, words()]).toEqual(["phone\ntoo", "phone\ntoo"]);
   });
 
   it("says in what is written after an emptied draft which writes ended with that", () => {
@@ -641,6 +642,301 @@ describe("two devices by turns", () => {
     ["of an old page", undefined],
   ])("hold the same text after every turn, from a draft %s", (_name, v) => {
     for (let seed = 0; seed < 3_000; seed += 1) byTurns(seed, v);
+  });
+});
+
+describe("a draft that is emptied and sent many times", () => {
+  type Stored = { text: string; v?: Record<string, number> };
+  const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
+  const versionsIn = (stored: string | null) =>
+    stored === null ? undefined : (JSON.parse(stored) as Stored).v;
+
+  /**
+   * Devices of one account. A save goes there when it knows what is held, and is joined with that
+   * otherwise (sync.ts); news comes late, twice, or as one for several changes.
+   */
+  const devices = (seed: number, count: number) => {
+    const next = numbers(seed + 1);
+    let account: string | null = null;
+    /** Words that stood in a box when it was emptied. */
+    const removed = new Set<string>();
+    const typed: string[] = [];
+    let ends = 0;
+    const all = Array.from({ length: count }, () => {
+      const own = {
+        box: "",
+        cache: null as string | null,
+        base: null as string | null,
+        pending: false,
+        edits: 0,
+        answers: [] as Array<{ value: string | null; asked: string }>,
+      };
+      const draft = new BoxDraft<{ text?: string; v?: Record<string, number> }>(
+        {
+          read: () => own.cache,
+          write: (left) => {
+            own.cache = left.text ? JSON.stringify(left) : null;
+            own.pending = true;
+            own.edits += 1;
+          },
+        },
+        {},
+      );
+      const show: ShowText = (text) => ((own.box = text), true);
+      const save = () => void draft.save({ text: own.box }, show);
+      const take = (value: string | null, base: string | null) => {
+        const before = own.cache;
+        [own.cache, own.base, own.pending] = [value, base, value !== base];
+        if (before === value) return;
+        const change: DraftChange = {
+          from: "account",
+          before,
+          gone: value === null && (versionsIn(before) ?? true),
+        };
+        draft.save({ text: own.box }, show, change.gone, before);
+      };
+      const push = () => {
+        if (!own.pending) return;
+        if (account === own.base || account === own.cache) {
+          account = own.base = own.cache;
+          own.pending = false;
+          return;
+        }
+        const [was, theirs, mine] = [own.base, account, own.cache].map(
+          (json) => JSON.parse(json ?? "null") as unknown,
+        );
+        const joined = joinDrafts("session", was, theirs, mine);
+        take(joined === null ? null : JSON.stringify(joined), account);
+      };
+      /** An answer counts only while nothing was written or saved here since it was asked for. */
+      const stand = () => JSON.stringify([own.cache, own.base, own.edits]);
+      const ask = () => void own.answers.push({ value: account, asked: stand() });
+      const hear = (twice: boolean) => {
+        const answer = twice ? own.answers[0] : own.answers.shift();
+        if (answer === undefined || own.pending || answer.asked !== stand()) return;
+        take(answer.value, answer.value);
+      };
+      const press = (i: number) => {
+        const kind = next();
+        if (kind < 0.3 && own.box !== "") {
+          for (const word of wordsOf(own.box)) removed.add(word);
+          own.box = "";
+          ends += 1;
+        } else {
+          const word = `w${i}`;
+          typed.push(word);
+          own.box += ` ${word}`;
+        }
+        // An emptied box is stored at once, a typed one after a pause.
+        if (own.box === "" || next() < 0.8) save();
+      };
+      return { own, save, push, ask, hear, press };
+    });
+    for (let i = 0; i < 110; i += 1) {
+      const device = all[Math.floor(next() * count)]!;
+      device.press(i);
+      for (const { push, ask, hear } of all) {
+        if (next() < 0.5) push();
+        if (next() < 0.5) ask();
+        if (next() < 0.5) hear(next() < 0.3);
+      }
+    }
+    for (const { save } of all) save();
+    for (let i = 0; i < 12; i += 1)
+      for (const { own, push, ask, hear } of all) {
+        own.answers = [];
+        push();
+        ask();
+        hear(false);
+      }
+    for (const { own } of all) expect(own.box).toBe(all[0]!.own.box);
+    const left = wordsOf(all[0]!.own.box);
+    const lost = typed.filter((word) => !removed.has(word) && !left.includes(word));
+    return { lost, ends, back: left.filter((word) => removed.has(word)).length };
+  };
+
+  /** Two windows that hear of each other's writes late, and a phone whose words both take in. */
+  const windows = (seed: number) => {
+    const next = numbers(seed + 1);
+    type Message = { by: number; value: string | null; before: string | null };
+    const toBrowser: Message[][] = [[], []];
+    const removed = new Set<string>();
+    const typed: string[] = [];
+    let ends = 0;
+    const both = [0, 1].map((me) => {
+      const own = { box: "", view: null as string | null, open: 0, heard: [] as Message[] };
+      const write = (left: { text?: string }) => {
+        const before = own.view;
+        own.view = left.text ? JSON.stringify(left) : null;
+        // A write that changes nothing is none (cache.ts).
+        if (own.view === before) return;
+        own.open += 1;
+        toBrowser[me]!.push({ by: me, value: own.view, before });
+      };
+      const draft = new BoxDraft<{ text?: string; v?: Record<string, number> }>(
+        { read: () => own.view, write },
+        {},
+      );
+      const save = (change?: DraftChange) =>
+        void draft.save({ text: own.box }, (text) => ((own.box = text), true), change?.gone);
+      return { own, write, save };
+    });
+    const step = (): boolean => {
+      const moves: (() => void)[] = [];
+      for (const sent of toBrowser)
+        if (sent.length > 0)
+          moves.push(() => {
+            const message = sent.shift()!;
+            for (const { own } of both) own.heard.push(message);
+          });
+      for (const [me, { own, save }] of both.entries())
+        if (own.heard.length > 0)
+          moves.push(() => {
+            const { by, value, before } = own.heard.shift()!;
+            if (by === me) return void (own.open -= 1);
+            if (own.open === 0) own.view = value;
+            const change: DraftChange = {
+              from: "window",
+              before,
+              gone: value === null && (versionsIn(before) ?? true),
+            };
+            for (let n = next() < 0.2 ? 2 : 1; n > 0; n -= 1) save(change);
+          });
+      if (moves.length === 0) return false;
+      moves[Math.floor(next() * moves.length)]!();
+      return true;
+    };
+    const rest = () => {
+      let steps = 0;
+      while (step() && steps < 2_000) steps += 1;
+      expect(steps, "writes until both rest").toBeLessThan(2_000);
+    };
+    for (let i = 0; i < 110; i += 1) {
+      if (next() < 0.2) {
+        rest();
+        const phone = `phone${i}`;
+        typed.push(phone);
+        const stored = JSON.parse(both[0]!.own.view ?? "{}") as Partial<Stored>;
+        const known = Object.entries(stored.v ?? {}).find(
+          ([page, write]) => page.startsWith("phone") && write > 0,
+        );
+        const v = { ...stored.v, [known?.[0] ?? phone]: (known?.[1] ?? 0) + 1 };
+        const text = `${phone} ${stored.text ?? ""}`.trim();
+        // What is typed in this moment stands in no store yet.
+        for (const [me, { own }] of both.entries()) {
+          if (next() < 0.5) continue;
+          typed.push(`own${me}x${i}`);
+          own.box += ` own${me}x${i}`;
+        }
+        for (const { write, save } of both) {
+          write({ text, v } as Stored);
+          save();
+        }
+      }
+      for (const [me, { own, save }] of both.entries()) {
+        if (next() < 0.4) continue;
+        // One person empties one window, and not the other before that has heard of it.
+        const isGoing = [...toBrowser.flat(), ...both.flatMap((one) => one.own.heard)].some(
+          ({ value }) => value === null,
+        );
+        if (next() < 0.6 && own.box !== "" && !isGoing) {
+          for (const word of wordsOf(own.box)) removed.add(word);
+          own.box = "";
+          ends += 1;
+        } else {
+          typed.push(`win${me}x${i}`);
+          own.box += ` win${me}x${i}`;
+        }
+        save();
+      }
+      for (let n = next() * 6; n > 1; n -= 1) step();
+    }
+    rest();
+    expect(both[0]!.own.box).toBe(both[1]!.own.box);
+    const left = wordsOf(both[0]!.own.box);
+    const lost = typed.filter((word) => !removed.has(word) && !left.includes(word));
+    return { lost, ends, back: left.filter((word) => removed.has(word)).length };
+  };
+
+  /**
+   * One person at one box after the other, each on a device of its own. In a box the store lags
+   * behind what is typed, a message goes out while more is typed behind it, with a space or
+   * without, and the same letters come again later. What a box holds arrives at the others before
+   * the person does; news of older states can still come late.
+   */
+  const person = (seed: number, count: number) => {
+    const next = numbers(seed + 1);
+    type Draft = { text?: string; v?: Record<string, number> };
+    let account: string | null = null;
+    let shouldBe = "";
+    let ends = 0;
+    const faults: string[] = [];
+    const boxes = Array.from({ length: count }, () => {
+      const own = { box: "", cache: null as string | null };
+      const draft = new BoxDraft<Draft>(
+        {
+          read: () => own.cache,
+          write: (left) => void (own.cache = left.text ? JSON.stringify(left) : null),
+        },
+        {},
+      );
+      const show: ShowText = (text) => ((own.box = text), true);
+      const save = () => void draft.save({ text: own.box }, show);
+      const hear = (value: string | null) => {
+        const before = own.cache;
+        if (before === value) return;
+        own.cache = value;
+        draft.save({ text: own.box }, show, value === null && (versionsIn(before) ?? true), before);
+      };
+      return { own, save, hear };
+    });
+    for (let i = 0; i < 60; i += 1) {
+      const { own, save } = boxes[Math.floor(next() * count)]!;
+      for (let n = 1 + Math.floor(next() * 4); n > 0; n -= 1) {
+        // The same few words over and over.
+        own.box += `${next() < 0.6 ? " " : ""}${["yes", "no", "the words"][Math.floor(next() * 3)]}`;
+        if (next() < 0.5) save();
+      }
+      const kind = next();
+      if (kind < 0.7) {
+        ends += 1;
+        // Deleted, or sent; its answer finds more typed by then, which nothing has stored.
+        save();
+        const rest = kind < 0.3 ? "" : ["yes", " no", "the words", ""][Math.floor(next() * 4)]!;
+        own.box = rest.trimStart();
+      }
+      save();
+      shouldBe = own.box;
+      account = own.cache;
+      for (const { hear } of boxes) hear(account);
+      for (const other of boxes)
+        if (other.own.box.trim() !== shouldBe.trim())
+          faults.push(`${i}: "${other.own.box}" for "${shouldBe}"`);
+    }
+    return { faults, ends };
+  };
+
+  it.each([1, 2, 3])("holds what one person left in it, and nothing else: %i boxes", (count) => {
+    const runs = Array.from({ length: 400 }, (_, seed) => person(seed, count));
+    expect(runs.reduce((sum, { ends }) => sum + ends, 0) / runs.length).toBeGreaterThan(20);
+    expect(runs.flatMap(({ faults }) => faults).slice(0, 5)).toEqual([]);
+  });
+
+  it.each([
+    ["two devices", (seed: number) => devices(seed, 2)],
+    ["three devices", (seed: number) => devices(seed, 3)],
+    ["two windows and a phone", windows],
+  ])("loses no word nobody took away: %s", (_name, play) => {
+    const runs = Array.from({ length: 400 }, (_, seed) => ({ seed, ...play(seed) }));
+    const all = (value: (run: (typeof runs)[number]) => number) =>
+      runs.reduce((sum, run) => sum + value(run), 0);
+    expect(all(({ ends }) => ends) / runs.length).toBeGreaterThan(20);
+    const hurt = runs.filter(({ lost }) => lost.length > 0);
+    expect(`${hurt.length} of ${runs.length} runs lost ${all(({ lost }) => lost.length)}`).toBe(
+      `0 of ${runs.length} runs lost 0`,
+    );
+    // Both sides wrote and emptied at the same moment: rather a word again than one too few.
+    expect(runs.filter(({ back }) => back > 0).length / runs.length).toBeLessThan(0.1);
   });
 });
 

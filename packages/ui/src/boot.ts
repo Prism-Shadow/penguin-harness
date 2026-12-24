@@ -39,6 +39,8 @@ export const THEME_STORAGE_KEYS = {
   textSize: "penguin.textSize",
   fontLatin: "penguin.fontLatin",
   fontCjk: "penguin.fontCjk",
+  fontMono: "penguin.fontMono",
+  ownFonts: "penguin.ownFonts",
   fontScale: "penguin.fontScale",
   themePacks: "penguin.themePacks",
 } as const;
@@ -106,10 +108,101 @@ export interface FontOption {
   readonly label: string;
 }
 
+/** The choice of a font of the reader's own, which {@link OwnFonts} names. */
+export const OWN_FONT = "own";
+
+/**
+ * A font the reader brought for one kind of text: a file their account keeps (`file`, its id), or
+ * one installed on the device, found by its name. Only names, ids and numbers are stored, never a
+ * piece of a style sheet; {@link ownFontFaces} writes the sheet from them.
+ */
+export interface OwnFont {
+  name: string;
+  file?: string;
+  /** The bold cut: another file's id, or the installed cut's full name. */
+  bold?: string;
+  /** One file holds every weight. */
+  variable?: boolean;
+  /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
+  scale: number;
+}
+export const OWN_FONT_KINDS = ["latin", "cjk", "mono"] as const;
+export type OwnFontKind = (typeof OWN_FONT_KINDS)[number];
+export type OwnFonts = Partial<Record<OwnFontKind, OwnFont>>;
+
+/** The family each kind is declared under, and the characters it is asked for (`theme.css` names it). */
+export const OWN_FONT_FACES: Readonly<Record<OwnFontKind, { family: string; range: string }>> = {
+  latin: { family: "Penguin Own Latin", range: "U+0-2E7F,U+A640-A7FF,U+AB30-AB6F,U+FB00-FB4F" },
+  cjk: {
+    family: "Penguin Own CJK",
+    range: "U+2E80-A4CF,U+AC00-D7AF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF,U+20000-3FFFF",
+  },
+  mono: { family: "Penguin Own Mono", range: "U+0-10FFFF" },
+};
+
+/** A name that can stand in a style sheet's string as it is. */
+const FONT_NAME_PATTERN = /^[^"\\<>\x00-\x1f\x7f\u2028\u2029]{1,80}$/;
+const FONT_FILE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+
+/** One stored font as it may be used, or null. */
+export function parseOwnFont(raw: unknown): OwnFont | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { name, file, bold, variable, scale } = raw as Record<string, unknown>;
+  if (typeof name !== "string" || !FONT_NAME_PATTERN.test(name)) return null;
+  if (typeof scale !== "number" || !(scale >= 88 && scale <= 114)) return null;
+  if (file !== undefined && !(typeof file === "string" && FONT_FILE_PATTERN.test(file)))
+    return null;
+  const pattern = file === undefined ? FONT_NAME_PATTERN : FONT_FILE_PATTERN;
+  if (bold !== undefined && !(typeof bold === "string" && pattern.test(bold))) return null;
+  return {
+    name,
+    ...(file !== undefined ? { file } : {}),
+    ...(bold !== undefined ? { bold } : {}),
+    ...(variable === true ? { variable } : {}),
+    scale,
+  };
+}
+
+/** The reader's own fonts; whatever is not one is left out, and its kind shows the theme's. */
+export function readOwnFonts(storage: Pick<Storage, "getItem">): OwnFonts {
+  try {
+    const raw: unknown = JSON.parse(storage.getItem(THEME_STORAGE_KEYS.ownFonts) ?? "null");
+    const fonts: OwnFonts = {};
+    for (const kind of OWN_FONT_KINDS) {
+      const font = parseOwnFont((raw as Partial<Record<OwnFontKind, unknown>> | null)?.[kind]);
+      if (font !== null) fonts[kind] = font;
+    }
+    return fonts;
+  } catch {
+    return {};
+  }
+}
+
+/** The `@font-face` rules of one own font. The pre-paint script writes the same ones. */
+export function ownFontFace(kind: OwnFontKind, font: OwnFont): string {
+  const face = (weight: string, src: string) =>
+    `@font-face{font-family:"${OWN_FONT_FACES[kind].family}";font-weight:${weight};font-display:swap;` +
+    `size-adjust:${font.scale}%;unicode-range:${OWN_FONT_FACES[kind].range};src:${src}}`;
+  const file = (id: string) => `url("/api/me/fonts/${id}")`;
+  const regular =
+    font.file !== undefined
+      ? file(font.file)
+      : `local("${font.name}"),local("${font.name} Regular")`;
+  return (
+    face(font.variable === true ? "1 1000" : "400", regular) +
+    (font.bold === undefined
+      ? ""
+      : face("600 1000", font.file !== undefined ? file(font.bold) : `local("${font.bold}")`))
+  );
+}
+
+/** Marks the `<style>` that holds them. */
+export const OWN_FONTS_ATTR = "data-own-fonts";
+
 /**
  * The Latin faces, only those the app already bundles (`fonts/*.css`). They replace the reading
  * and chrome sans (`--ui-font-sans`, which every theme's `--ui-font-ui` follows); a theme's mono
- * face is never replaced — code and the marks a theme sets in mono keep it.
+ * face is replaced only by a code font of the reader's own ({@link FontMono}).
  */
 export const FONT_LATIN_OPTIONS = [
   { id: "theme", label: "Theme default" },
@@ -118,7 +211,7 @@ export const FONT_LATIN_OPTIONS = [
   { id: "ibm-plex-sans", label: "IBM Plex Sans" },
   { id: "misans", label: "MiSans" },
 ] as const satisfies readonly FontOption[];
-export type FontLatin = (typeof FONT_LATIN_OPTIONS)[number]["id"];
+export type FontLatin = (typeof FONT_LATIN_OPTIONS)[number]["id"] | typeof OWN_FONT;
 
 /** The CJK faces, likewise; they replace `--ui-font-cjk`, which every theme's stacks read. */
 export const FONT_CJK_OPTIONS = [
@@ -127,16 +220,20 @@ export const FONT_CJK_OPTIONS = [
   { id: "noto-sans-sc", label: "Noto Sans SC" },
   { id: "misans", label: "MiSans" },
 ] as const satisfies readonly FontOption[];
-export type FontCjk = (typeof FONT_CJK_OPTIONS)[number]["id"];
+export type FontCjk = (typeof FONT_CJK_OPTIONS)[number]["id"] | typeof OWN_FONT;
+/** The code face: the theme's, or the reader's own. */
+export type FontMono = "theme" | typeof OWN_FONT;
 
 const optionIds = (options: readonly FontOption[]) => options.map((option) => option.id);
 
 export function isFontLatin(value: unknown): value is FontLatin {
-  return (optionIds(FONT_LATIN_OPTIONS) as readonly unknown[]).includes(value);
+  return (
+    value === OWN_FONT || (optionIds(FONT_LATIN_OPTIONS) as readonly unknown[]).includes(value)
+  );
 }
 
 export function isFontCjk(value: unknown): value is FontCjk {
-  return (optionIds(FONT_CJK_OPTIONS) as readonly unknown[]).includes(value);
+  return value === OWN_FONT || (optionIds(FONT_CJK_OPTIONS) as readonly unknown[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -375,6 +472,7 @@ export interface ThemeAttributes {
   /** `theme` is the theme's own face and writes no attribute, like `neutral` for the accent. */
   fontLatin: FontLatin;
   fontCjk: FontCjk;
+  fontMono: FontMono;
 }
 
 /**
@@ -407,6 +505,7 @@ export function applyThemeAttributes(root: HTMLElement, attrs: Partial<ThemeAttr
   if (attrs.accent !== undefined) setOrDrop(root, "accent", attrs.accent, "neutral");
   if (attrs.fontLatin !== undefined) setOrDrop(root, "fontLatin", attrs.fontLatin, "theme");
   if (attrs.fontCjk !== undefined) setOrDrop(root, "fontCjk", attrs.fontCjk, "theme");
+  if (attrs.fontMono !== undefined) setOrDrop(root, "fontMono", attrs.fontMono, "theme");
   if (attrs.textSize !== undefined) root.style.fontSize = TEXT_SIZE_PX[attrs.textSize];
 }
 
@@ -542,6 +641,28 @@ function staticTheme(): string {
   );
 }
 
+/** The reader's own fonts, as `readOwnFonts` checks them and `ownFontFace` declares them. */
+function ownFonts(): string {
+  const kinds = OWN_FONT_KINDS.map((kind) => {
+    const attribute = `font${kind[0]!.toUpperCase()}${kind.slice(1)}` as "fontLatin";
+    return [kind, K[attribute], attribute, OWN_FONT_FACES[kind].family, OWN_FONT_FACES[kind].range];
+  });
+  return (
+    `var O=null,N=${FONT_NAME_PATTERN.toString()},I=${FONT_FILE_PATTERN.toString()},h="",L=${j(kinds)};` +
+    `try{O=JSON.parse(s.getItem(${j(K.ownFonts)}))}catch(e){}` +
+    `function T(p,v){return typeof v==="string"&&p.test(v)}` +
+    `function U(v){return 'url("/api/me/fonts/'+v+'")'}` +
+    `function A(q,f,w,v){return '@font-face{font-family:"'+q[3]+'";font-weight:'+w+';font-display:swap;size-adjust:'+f.scale+'%;unicode-range:'+q[4]+';src:'+v+'}'}` +
+    `if(O&&typeof O==="object")L.forEach(function(q){var f=O[q[0]];if(!f||typeof f!=="object")return;` +
+    `var x=f.file!==undefined,B=f.bold!==undefined;` +
+    `if(!T(N,f.name)||typeof f.scale!=="number"||!(f.scale>=88&&f.scale<=114)||x&&!T(I,f.file)||B&&!T(x?I:N,f.bold))return;` +
+    `if(s.getItem(q[1])==="own")d.dataset[q[2]]="own";` +
+    `h+=A(q,f,f.variable===true?"1 1000":"400",x?U(f.file):'local("'+f.name+'"),local("'+f.name+' Regular")');` +
+    `if(B)h+=A(q,f,"600 1000",x?U(f.bold):'local("'+f.bold+'")')});` +
+    `if(h){var E=document.createElement("style");E.setAttribute(${j(OWN_FONTS_ATTR)},"");E.textContent=h;document.head.appendChild(E)}`
+  );
+}
+
 /** The whole script around one theme part: the mode first, then the theme, the faces, the size, the background. */
 function prePaint(theme: string): string {
   return (
@@ -551,6 +672,7 @@ function prePaint(theme: string): string {
     theme +
     `var l=s.getItem(${j(K.fontLatin)});if(${j(chosenFaces(FONT_LATIN_OPTIONS))}.indexOf(l)>=0)d.dataset.fontLatin=l;` +
     `var c=s.getItem(${j(K.fontCjk)});if(${j(chosenFaces(FONT_CJK_OPTIONS))}.indexOf(c)>=0)d.dataset.fontCjk=c;` +
+    ownFonts() +
     `var z=s.getItem(${j(K.textSize)}),g=null,o=-1;` +
     `if(${j(TEXT_SIZES)}.indexOf(z)<0){g=s.getItem(${j(K.fontScale)});o=${j(LEGACY_FONT_SCALES)}.indexOf(g);z=o<0?${j(DEFAULT_TEXT_SIZE)}:${j(LEGACY_FONT_SCALE_SIZES)}[o]}` +
     `d.style.fontSize=${j(TEXT_SIZE_PX)}[z];` +

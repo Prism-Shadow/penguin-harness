@@ -75,8 +75,11 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
 /** What says the reader has taken over the scroll. */
 export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/** What is chosen in a group: the keyboard's place in it, also before the group has said so. */
+const CHOSEN = "[role=radio][aria-checked=true]";
 /** A row's controls; the marks that explain it (a "?", a hint's icon) are not among them. */
 const FOCUSABLE =
+  `${CHOSEN}, ` +
   'input:not([disabled]):not([type="hidden"]), button:not([disabled]):not([data-slot="info-popover-trigger"]), [role=switch], [tabindex]:not([tabindex="-1"]):not([data-slot="info-popover-trigger"], [data-slot="tooltip-trigger"]), a[href]';
 
 /**
@@ -95,7 +98,8 @@ export function focusControl(target: HTMLElement, scroller: HTMLElement): boolea
   }
   const controls = target.querySelectorAll<HTMLElement>(FOCUSABLE);
   for (const control of target.matches(FOCUSABLE) ? [target, ...controls] : controls) {
-    if (control.tabIndex < 0 || control.closest("[inert]") !== null) continue;
+    if (control.tabIndex < 0 && !control.matches(CHOSEN)) continue;
+    if (control.closest("[inert]") !== null) continue;
     control.focus({ preventScroll: true });
     // One that is not on screen (hidden) takes none.
     if (document.activeElement === control) return true;

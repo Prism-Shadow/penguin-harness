@@ -11,6 +11,8 @@
 export function titleRow(parts, row, press = (id) => document.getElementById(id)?.click()) {
   let said = "";
   const say = () => {
+    // The page is being taken down: it has nothing to say any more.
+    if (!parts.every((part) => part.isConnected)) return;
     const disabled = document.querySelector("dialog:modal") !== null;
     const next = JSON.stringify({ ...row(), disabled });
     if (next === said) return;

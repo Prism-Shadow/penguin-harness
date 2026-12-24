@@ -11,9 +11,13 @@ import { fadeOut } from "@prismshadow/penguin-kit";
 /** The chat page's foot (ComposerFooter), by either of the names it is drawn under. */
 const FOOT = ":is([data-slot=composer-footer], [data-slot=prompt-input-dock])";
 
-/** For the page area: the arriving composer is not drawn under the picture that stands for it. */
+/**
+ * For the page area: the arriving composer is not drawn under the picture that stands for it. The
+ * page is named by a mark it always has: `data-pane` changes with every change of page, and the
+ * browser then styles everything in the page again that has a `data-slot`, whatever its value.
+ */
 export const HOLDING =
-  "[&[data-composer-held]_[data-pane]_:is([data-slot=composer-footer],[data-slot=prompt-input-dock])]:opacity-0";
+  "[&[data-composer-held]_[data-workspace-page]_:is([data-slot=composer-footer],[data-slot=prompt-input-dock])]:opacity-0";
 
 /**
  * What stands where a conversation's messages will be: skeletons, or where they come from, while

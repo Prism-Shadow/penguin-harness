@@ -65,6 +65,11 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     return this.landed;
   }
 
+  /** The box's words when it was last compared: some it holds by now may be stored nowhere yet. */
+  get seenText(): string {
+    return this.states.at(-1)!.seen.text ?? "";
+  }
+
   /** Whether the box has yet to be given words from elsewhere. */
   get isBehind(): boolean {
     return this.owes;
@@ -104,9 +109,14 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
    * gives the box those words. Returns the draft the page holds then, and null while its words
    * differ from the stored ones. `gone`: the stored draft was sent or emptied elsewhere, with these
    * versions if known; one that is only missing had no room or lost its conversation, and costs the
-   * box nothing.
+   * box nothing. `replaced`: what stood in the store before the account's draft was put there.
    */
-  save(mine: T, show: ShowText, gone: Versions | boolean = false): T | null {
+  save(
+    mine: T,
+    show: ShowText,
+    gone: Versions | boolean = false,
+    replaced?: string | null,
+  ): T | null {
     const now = this.states.at(-1)!;
     const stored = this.read();
     const isGone = stored === null && gone !== false;
@@ -114,7 +124,8 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     const isNew = isGone || (stored !== null && stored !== this.stored);
     const named = versionsOf(isGone ? { v: gone } : theirs);
     const { draft, place } = joinBox(
-      (isNew ? this.seenBy(theirs, named) : now.seen) as Fields,
+      // The account's draft followed on the very one this box was compared with: it knew that.
+      (isNew && replaced !== this.stored ? this.seenBy(theirs, named) : now.seen) as Fields,
       theirs as Fields,
       { ...mine, v: now.v } as Fields,
     );
@@ -140,6 +151,9 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     const taken = Object.fromEntries(TAKEN.map((name) => [name, draft[name]]));
     const seen = isShown ? { ...mine, ...taken } : mine;
     const hasEnded = isGone || (after === null && (now.seen.text ?? "") !== "");
+    // One who has seen only that, and none of what this box adds to it, is compared with that.
+    if (isNew && !isGone && isShown && named !== undefined)
+      this.states.push({ seen: theirs, v: named });
     if (hasEnded) this.states.push({ seen: isShown ? ({} as T) : now.seen, v: ended });
     if (after !== null) this.states.push({ seen, v });
     // The first one stays: whatever this box wrote came after it.

@@ -99,10 +99,10 @@ export function useChannelDraft(
   );
   const showRef = useRef<ShowText | null>(null);
   const store = useCallback(
-    (gone: DraftChange["gone"]) => {
+    (gone: DraftChange["gone"], replaced?: string | null) => {
       cancelPending();
       const show: ShowText = (text, place) => showRef.current?.(text, place) === true;
-      const both = box?.save({ text: textRef.current }, show, gone);
+      const both = box?.save({ text: textRef.current }, show, gone, replaced);
       if (both) textRef.current = both.text ?? "";
     },
     [cancelPending, box],
@@ -130,6 +130,8 @@ export function useChannelDraft(
   const onTextChange = useCallback(
     (text: string) => {
       textRef.current = text;
+      // Stored at once: words typed next, before that, would pass for the old ones written anew.
+      if (text === "") return persistNow();
       cancelPending();
       timer.current = window.setTimeout(() => {
         timer.current = null;
@@ -145,7 +147,12 @@ export function useChannelDraft(
   }, [persistNow]);
 
   useEffect(
-    () => (key === null ? undefined : watchDraft(key, ({ gone }) => store(gone))),
+    () =>
+      key === null
+        ? undefined
+        : watchDraft(key, ({ from, before, gone }) =>
+            store(gone, from === "account" ? before : undefined),
+          ),
     [key, store],
   );
   const outside = useMemo<OutsideWords>(

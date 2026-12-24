@@ -299,9 +299,10 @@ export function notePosted(
 
 /**
  * Takes a sent message out of the stored draft it was written in (storedSent), and only that: the
- * words of another device or window stay. `box`: what the box it was sent from held as it went, and
- * what of that stays here, for the rest can have gone along. An entry with nothing left goes, and
- * the slot keeps its model alone. False when no stored draft holds it.
+ * words of another device or window stay. `box`: what the box it was sent from held when it was last
+ * stored, so that words are told from the other's by what stands there, and what stays here of
+ * all it holds by now, for the rest can have gone along. An entry with nothing left goes, and the
+ * slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
