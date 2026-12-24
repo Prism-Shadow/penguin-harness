@@ -826,7 +826,7 @@ function Readings({ tree, counts }: { tree: TaskTreeResponse | null; counts: Cou
     </Stat>,
   ];
   return (
-    <StatGroup columns={4} style={STAT_GROUP}>
+    <StatGroup columns={4} style={STAT_GROUP} aria-busy={tree === null || undefined}>
       {tree === null
         ? tiles.map((tile) => (
             <Skeleton key={tile.key} className="rounded-xl">
@@ -915,7 +915,6 @@ export function TaskManagerPage() {
           data-pane-scroller
           className={frame}
           data-task-rows={tree === null ? undefined : ""}
-          aria-busy={tree === null && error === null ? true : undefined}
         >
           {header}
           {content}
