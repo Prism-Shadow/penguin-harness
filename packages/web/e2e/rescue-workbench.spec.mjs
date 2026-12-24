@@ -89,8 +89,11 @@ async function openPalette(page) {
     // What it does follows its name in the row.
     "进入安全模式",
   ]) {
+    // By typing: beside the app's own commands the list without a word shows only the first few.
+    await paletteInput(page).fill(action);
     await expect(page.getByRole("option").filter({ hasText: action })).toBeVisible();
   }
+  await paletteInput(page).fill("");
 }
 
 for (const entry of ["direct", "window"]) {

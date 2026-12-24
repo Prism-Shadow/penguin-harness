@@ -157,9 +157,12 @@ export function watchUnload(target: Pick<EventTarget, "addEventListener" | "remo
   }
 }
 
+const isPlain = (value: object) => [Object.prototype, null].includes(Object.getPrototypeOf(value))
+
 /**
- * Whether two form values are the same: arrays by element, sets by member, plain objects by key, a
- * missing key equal to `undefined`.
+ * Whether two form values are the same: arrays by element, sets by member, maps by entry, dates by
+ * their time, plain objects by key, a missing key equal to `undefined`. Anything else, a `File` for
+ * one, is the same only as itself: it has no keys that would tell two of them apart.
  */
 export function sameValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
@@ -168,6 +171,12 @@ export function sameValue(a: unknown, b: unknown): boolean {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => sameValue(value, b[i]))
   if (a instanceof Set || b instanceof Set)
     return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((value) => b.has(value))
+  if (a instanceof Map || b instanceof Map)
+    return (
+      a instanceof Map && b instanceof Map && a.size === b.size && [...a].every(([key, value]) => b.has(key) && sameValue(value, b.get(key)))
+    )
+  if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime())
+  if (!isPlain(a) || !isPlain(b)) return false
   const [left, right] = [a as Record<string, unknown>, b as Record<string, unknown>]
   return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) => sameValue(left[key], right[key]))
 }

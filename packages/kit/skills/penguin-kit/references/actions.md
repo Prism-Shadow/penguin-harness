@@ -147,6 +147,30 @@ The icon turns into a check once the text is on the clipboard. If the browser re
 
 By default it is an icon button named “Copy”. Wrap it in a `Tooltip` that says “Copy”, as the demo does.
 
+## Create Menu
+
+One button with a plus that makes a new thing, and a menu of the ways to make it.
+
+- Exports: `CreateMenu`
+- Types: `CreateWay`
+- Full page, every example's source inline: `/docs/components/create-menu.md` on the kit site
+
+### Usage
+
+```tsx
+import { CreateMenu } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<CreateMenu
+  label="New agent"
+  ways={[
+    { key: "form", title: "Fill in a form", hint: "Name, description and plugins", onSelect: () => {} },
+    { key: "import", title: "Import a file", hint: "An agent exported elsewhere", onSelect: () => {} },
+  ]}
+/>
+```
+
 ## Kbd
 
 A key or shortcut, drawn as a keycap.

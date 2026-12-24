@@ -27,6 +27,7 @@ import {
   windowAddress,
   useFullPageFrameAddress,
   PageFrame,
+  useEscapeLeaves,
   usePaletteActions,
   type PaletteAction,
   useShortcutLabel,
@@ -69,6 +70,7 @@ export function SystemAppPage() {
     [navigate, projectId, appKey, place],
   );
   usePaletteActions(exit);
+  useEscapeLeaves(() => exit[0]!.run());
   const paletteShortcut = useShortcutLabel("palette.toggle");
 
   return (
@@ -100,11 +102,7 @@ export function SystemAppPage() {
           </EmptyContent>
         </Empty>
       )}
-      <WorkbenchExitBall
-        label={S.workbenches.exitFullPageButton}
-        showLabel={S.workbenches.exitBallShow}
-        onExit={() => exit[0]!.run()}
-      />
+      <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
     </FullPage>
   );
 }

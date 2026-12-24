@@ -4,17 +4,16 @@
     "forced": 1,
     "frame": 21,
     "reach": 8,
-    "role": 2,
-    "size": 3,
-    "twin": 4,
+    "resized": 11,
+    "size": 2,
+    "twin": 1,
     "width": 26
   },
   "library/machine": {
     "frame": 2,
     "reach": 1,
     "repeat": 1,
-    "role": 1,
-    "twin": 1
+    "role": 1
   },
   "library/model": {
     "box": 6,
@@ -24,15 +23,17 @@
     "forced": 10,
     "frame": 6,
     "reach": 6,
-    "size": 6,
+    "resized": 5,
+    "size": 4,
     "svg": 1,
-    "twin": 2,
+    "twin": 1,
     "width": 1
   },
   "library/observability": {
     "box": 1,
     "frame": 1,
     "reach": 1,
+    "resized": 1,
     "size": 1
   },
   "library/organization": {
@@ -42,9 +43,10 @@
     "frame": 8,
     "reach": 16,
     "repeat": 2,
-    "size": 14,
+    "resized": 16,
+    "size": 13,
     "svg": 1,
-    "twin": 7,
+    "twin": 2,
     "width": 16
   },
   "library/plugin": {
@@ -53,12 +55,14 @@
     "frame": 7,
     "reach": 6,
     "repeat": 1,
+    "resized": 15,
     "size": 3,
     "svg": 1,
-    "twin": 9
+    "twin": 2
   },
   "library/project": {
-    "frame": 1
+    "frame": 1,
+    "resized": 2
   },
   "library/session": {
     "box": 14,
@@ -67,9 +71,10 @@
     "forced": 5,
     "frame": 17,
     "reach": 27,
+    "resized": 15,
     "size": 28,
     "svg": 2,
-    "twin": 9,
+    "twin": 4,
     "width": 27
   },
   "library/setting": {
@@ -79,9 +84,9 @@
     "forced": 5,
     "frame": 16,
     "reach": 30,
-    "role": 5,
-    "size": 27,
-    "twin": 6,
+    "resized": 12,
+    "size": 25,
+    "twin": 1,
     "width": 15
   },
   "library/terminal": {
@@ -91,23 +96,21 @@
   },
   "library/trace": {
     "frame": 3,
-    "size": 3
+    "size": 2
   },
   "library/workbench": {
     "before": 1,
-    "box": 3,
-    "frame": 6,
-    "reach": 3,
-    "size": 5,
-    "svg": 1,
-    "twin": 2,
-    "width": 2
+    "frame": 4,
+    "resized": 1,
+    "size": 3,
+    "svg": 1
   },
   "library/workspace": {
     "box": 10,
     "forced": 9,
     "frame": 6,
     "reach": 14,
+    "resized": 2,
     "size": 14,
     "width": 11
   },
@@ -127,12 +130,14 @@
     "forced": 61,
     "image-alt": 1,
     "reach": 1,
+    "resized": 2,
     "shadow": 14,
-    "size": 108,
+    "size": 93,
     "width": 24
   },
   "packages/kit-site": {
     "box": 165,
+    "css": 1,
     "fixed-color": 23,
     "forced": 10,
     "frame": 14,
@@ -144,12 +149,13 @@
     "reach": 17,
     "reduced-motion": 1,
     "repeat": 20,
+    "resized": 36,
     "role": 1,
     "shadow": 4,
-    "size": 139,
+    "size": 136,
     "small-text": 20,
     "svg": 3,
-    "twin": 15,
+    "twin": 7,
     "width": 4
   },
   "packages/kit-site/src/blocks": {
@@ -163,6 +169,7 @@
     "raw-control": 6,
     "reach": 10,
     "repeat": 5,
+    "resized": 4,
     "size": 8
   },
   "packages/kit-site/src/cards": {
@@ -177,6 +184,7 @@
     "fixed-color": 1,
     "frame": 2,
     "reach": 3,
+    "resized": 1,
     "size": 14
   },
   "packages/kit-site/src/content": {
@@ -186,11 +194,12 @@
     "image-alt": 4,
     "raw-control": 4,
     "reach": 66,
+    "resized": 2,
     "size": 144,
     "width": 44
   },
   "packages/kit-site/src/examples": {
-    "box": 114,
+    "box": 113,
     "browser-dialog": 1,
     "color": 1,
     "css": 5,
@@ -206,10 +215,11 @@
     "reach": 51,
     "reduced-motion": 2,
     "repeat": 53,
-    "size": 113,
+    "resized": 65,
+    "size": 110,
     "small-text": 6,
     "svg": 4,
-    "twin": 4,
+    "twin": 1,
     "width": 4
   },
   "packages/server": {
@@ -218,15 +228,16 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 104,
+    "css": 114,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
     "frame": 13,
     "reach": 1,
-    "size": 20,
+    "resized": 13,
+    "size": 19,
     "svg": 1,
-    "twin": 5,
+    "twin": 2,
     "width": 17
   },
   "plugins/agent-development": {
@@ -234,7 +245,7 @@
   },
   "plugins/backup": {
     "reach": 1,
-    "role": 1,
+    "resized": 4,
     "size": 1
   },
   "plugins/browser-automation": {
@@ -243,8 +254,7 @@
     "frame": 2,
     "reach": 1,
     "size": 2,
-    "svg": 2,
-    "twin": 1
+    "svg": 2
   },
   "plugins/multimodal-tools": {
     "before": 1,
@@ -262,14 +272,13 @@
   "plugins/storage": {
     "frame": 2,
     "reach": 3,
-    "role": 1,
-    "size": 7,
+    "resized": 1,
+    "size": 5,
     "width": 3
   },
   "plugins/task-manager": {
     "frame": 3,
-    "reach": 1,
-    "twin": 1
+    "reach": 1
   },
   "plugins/use-bento-slides": {
     "before": 7,

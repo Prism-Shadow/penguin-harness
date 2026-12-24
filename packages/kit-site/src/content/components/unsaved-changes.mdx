@@ -39,7 +39,7 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 
 Save and Reset take `unchanged={!dirty}`: they are off until there is an edit. A save under way goes beside it, `disabled={busy}`; the button is off while either holds.
 
-Give `close` to Cancel too. After a successful save call `adopt` with the server's answer, then close the dialog directly.
+Give `close` to Cancel too. After a successful save call `adopt` with the server's answer, then close the dialog directly. A form that stays open also passes the draft it sent, `adopt(answer, sent)`: the person may have typed on while the save ran, and that text is kept.
 
 ## Scope
 
@@ -57,14 +57,24 @@ import { useBlocker } from "react-router"
 import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit"
 
 export function LeaveGuard() {
-  const blocker = useBlocker(() => hasUnsaved())
+  // A hash or a new state on the same page leaves no form behind.
+  const blocker = useBlocker(
+    ({ currentLocation: from, nextLocation: to }) =>
+      hasUnsaved() && (from.pathname !== to.pathname || from.search !== to.search)
+  )
   useEffect(() => {
     if (blocker.state !== "blocked") return
+    let live = true
     void confirmDiscard().then((discard) => {
+      // Another navigation took this one's place meanwhile, and has the same answer.
+      if (!live) return
       if (!discard) return blocker.reset()
       discardUnsaved()
       blocker.proceed()
     })
+    return () => {
+      live = false
+    }
   }, [blocker])
   return null
 }
@@ -78,18 +88,18 @@ While a save runs, closing would offer to discard edits that are about to be sto
 
 ### useFormDraft
 
-`useFormDraft(initial, options)`. When `initial` changes, compared by value, a form without edits follows it, and one with edits keeps the person's text.
+`useFormDraft(initial, options)`. When `initial` changes, compared by value, a form without edits follows it, and one with edits keeps the person's text. A value that is no plain object, list, date, set or map (a `URL`, a `File`) equals only itself, so don't build such an `initial` anew in every render.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `scope` | `string` | its own | The surface the form is left with. |
-| `normalize` | `(value) => unknown` | - | What Save would send, from a draft: trimmed text, parsed numbers. Edits are compared after it. |
+| `normalize` | `(value) => unknown` | - | What Save would send, from a draft: trimmed text, parsed numbers. Edits are compared after it, so text it maps to the stored value is lost without a question. Let it keep what it can't parse. |
 
 | Returns | Description |
 | --- | --- |
 | `draft`, `setDraft`, `patch` | What the controls show; `patch` merges fields into an object. |
 | `baseline`, `dirty` | The stored value, and whether the draft differs from it. |
-| `reset`, `adopt` | Back to the stored value; take the server's answer after a save. |
+| `reset`, `adopt` | Back to the stored value; take the server's answer after a save, with the draft that was sent if the form stays open. |
 | `scope` | For `useGuardedClose`. |
 
 ### useGuardedClose

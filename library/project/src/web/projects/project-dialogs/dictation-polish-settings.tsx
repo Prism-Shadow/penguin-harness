@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import { MicIcon } from "kubai-icons-react/line";
 import {
   Button,
-  FieldGroup,
   Fold,
   FoldContent,
   FoldTrigger,
   Skeleton,
-  Spinner,
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
-import { SettingsGroup, SwitchField } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import {
+  SettingsBlock,
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   getVoicePolish,
   patchVoicePolish,
@@ -27,7 +31,7 @@ import { PROJECT_SETTINGS_SCOPE } from "./shared";
  * Dictation's polish, under the operation rows — the multimodal tools plugin's transcript editing
  * (`…/multimodal-tools/voice-polish/settings`): the switch (it commits on click) with the text
  * generation model it uses as its hint — polishing shares that binding's model rather than
- * choosing one of its own — and the instructions, folded, which save with their own button.
+ * choosing one of its own — and the instructions, folded, saved by the card's last row.
  * Read again when the bindings change (`refreshKey`), since the model in the hint is one of them.
  */
 export function DictationPolishSettings({
@@ -95,7 +99,7 @@ export function DictationPolishSettings({
 }
 
 /**
- * The form over loaded settings: the switch as a switch field, then the instructions in the kit's
+ * The card over loaded settings: the switch's row, then the instructions in the kit's
  * Fold (a real button with `aria-expanded`; its panel kept in the DOM, hidden, while folded).
  */
 function PolishForm({
@@ -123,21 +127,36 @@ function PolishForm({
     }
   };
   return (
-    <SettingsGroup title={S.voice.dictation}>
-      <FieldGroup>
-        <SwitchField
-          label={S.voice.polish}
-          description={
-            model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
-          }
-          checked={enabled}
-          disabled={!owner || busy || (!model && !enabled)}
-          onChange={(value) => void onSave({ enabled: value })}
-        />
+    <SettingsCard
+      title={S.voice.dictation}
+      footer={
+        owner && (
+          <SettingsFormFooter
+            dirty={form.dirty}
+            busy={busy && form.dirty}
+            onReset={form.reset}
+            onSave={() => void submit()}
+            saveLabel={S.common.save}
+            resetLabel={S.common.reset}
+          />
+        )
+      }
+    >
+      <SettingsSwitchRow
+        icon={MicIcon}
+        label={S.voice.polish}
+        description={
+          model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
+        }
+        checked={enabled}
+        disabled={!owner || busy || (!model && !enabled)}
+        onChange={(value) => void onSave({ enabled: value })}
+      />
+      <SettingsBlock>
         <Fold>
           <FoldTrigger className="-ms-2 text-muted-foreground">{S.voice.prompt}</FoldTrigger>
           <FoldContent keepMounted>
-            <div className="flex flex-col gap-3 pt-2">
+            <div className="flex flex-col items-start gap-2 pt-2">
               <Textarea
                 aria-label={S.voice.prompt}
                 rows={8}
@@ -148,25 +167,19 @@ function PolishForm({
                 onChange={(e) => form.setDraft(e.target.value)}
               />
               {owner && (
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || form.draft === defaultPrompt}
-                    onClick={restore}
-                  >
-                    {S.voice.restorePrompt}
-                  </Button>
-                  <Button size="sm" disabled={!form.dirty || busy} onClick={() => void submit()}>
-                    {busy && <Spinner />}
-                    {S.common.save}
-                  </Button>
-                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || form.draft === defaultPrompt}
+                  onClick={restore}
+                >
+                  {S.voice.restorePrompt}
+                </Button>
               )}
             </div>
           </FoldContent>
         </Fold>
-      </FieldGroup>
-    </SettingsGroup>
+      </SettingsBlock>
+    </SettingsCard>
   );
 }

@@ -71,8 +71,11 @@ interface FormDraft<T> {
   dirty: boolean
   /** Back to the stored value. */
   reset: () => void
-  /** After a save: the server's answer is the stored value and the draft. */
-  adopt: (next: T) => void
+  /**
+   * After a save: the server's answer is the stored value and the draft. A form that stays open
+   * passes the draft it sent, too: what was typed since is kept then, and is an edit.
+   */
+  adopt: (next: T, sent?: T) => void
   /** For `useGuardedClose`. */
   scope: string
 }
@@ -107,7 +110,14 @@ function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): FormDra
   )
   const reset = React.useCallback(() => setState((s) => ({ ...s, draft: s.baseline })), [])
   // `seen` stays: a caller that never loads again must not have its old value read as a new one.
-  const adopt = React.useCallback((next: T) => setState((s) => ({ ...s, draft: next, baseline: next })), [])
+  const adopt = React.useCallback(
+    (next: T, sent?: T) =>
+      setState((s) => {
+        const typedSince = sent !== undefined && !sameValue(s.draft, sent)
+        return { ...s, draft: typedSince ? s.draft : next, baseline: next }
+      }),
+    []
+  )
 
   useUnsavedChanges(dirty, { scope, discard: reset })
   return { draft: current.draft, baseline: current.baseline, setDraft, patch, dirty, reset, adopt, scope }

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:07e61a7db499 */}
+{/* en: sha256:446349cc80c8 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -41,7 +41,7 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 
 「保存」和「重置」用 `unchanged={!dirty}`：有修改之前不能点。正在保存时另外加上 `disabled={busy}`，两个条件有一个成立，按钮就不能点。
 
-「取消」按钮也用 `close`。保存成功后，用服务器返回的值调用 `adopt`，再直接关闭对话框。
+「取消」按钮也用 `close`。保存成功后，用服务器返回的值调用 `adopt`，再直接关闭对话框。保存后仍然打开的表单，还要传入当时发送的草稿 `adopt(answer, sent)`：保存期间用户可能继续输入，这些内容会保留。
 
 ## 范围 \{#scope\}
 
@@ -59,14 +59,24 @@ import { useBlocker } from "react-router"
 import { confirmDiscard, discardUnsaved, hasUnsaved } from "@prismshadow/penguin-kit"
 
 export function LeaveGuard() {
-  const blocker = useBlocker(() => hasUnsaved())
+  // A hash or a new state on the same page leaves no form behind.
+  const blocker = useBlocker(
+    ({ currentLocation: from, nextLocation: to }) =>
+      hasUnsaved() && (from.pathname !== to.pathname || from.search !== to.search)
+  )
   useEffect(() => {
     if (blocker.state !== "blocked") return
+    let live = true
     void confirmDiscard().then((discard) => {
+      // Another navigation took this one's place meanwhile, and has the same answer.
+      if (!live) return
       if (!discard) return blocker.reset()
       discardUnsaved()
       blocker.proceed()
     })
+    return () => {
+      live = false
+    }
   }, [blocker])
   return null
 }
@@ -80,18 +90,18 @@ export function LeaveGuard() {
 
 ### useFormDraft
 
-`useFormDraft(initial, options)`。`initial` 按值比较；它变化时，没有修改的表单跟着更新，有修改的保留用户输入的内容。
+`useFormDraft(initial, options)`。`initial` 按值比较；它变化时，没有修改的表单跟着更新，有修改的保留用户输入的内容。普通对象、数组、日期、Set 和 Map 以外的值（如 `URL`、`File`）只与自身相等，所以不要在每次渲染时重新创建这样的 `initial`。
 
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `scope` | `string` | 自己的 | 表单随哪个界面一起离开。 |
-| `normalize` | `(value) => unknown` | - | 由草稿得出保存时要发送的值：去掉空格的文字、解析后的数字。比较的是处理后的值。 |
+| `normalize` | `(value) => unknown` | - | 由草稿得出保存时要发送的值：去掉空格的文字、解析后的数字。比较的是处理后的值；如果处理后与已保存的值相同，输入的内容会直接丢失，不会询问。无法解析的内容请原样保留。 |
 
 | 返回值 | 说明 |
 | --- | --- |
 | `draft`、`setDraft`、`patch` | 控件显示的内容；`patch` 把几个字段合并进对象。 |
 | `baseline`、`dirty` | 已保存的值，以及草稿是否与它不同。 |
-| `reset`、`adopt` | 回到已保存的值；保存后采用服务器返回的值。 |
+| `reset`、`adopt` | 回到已保存的值；保存后采用服务器返回的值；表单仍然打开时，再传入当时发送的草稿。 |
 | `scope` | 传给 `useGuardedClose`。 |
 
 ### useGuardedClose
