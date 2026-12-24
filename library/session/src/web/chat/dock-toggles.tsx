@@ -92,8 +92,9 @@ function PanelToggle({
             onPressedChange={() => {
               if (!unavailable) onToggle();
             }}
-            // Turning unavailable fades it back, with the press fills (DESIGN.md §Motion).
-            className={`relative shrink-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${unavailable ? "opacity-50" : ""}`}
+            // Turning unavailable fades it back, with the press fills (DESIGN.md §Motion). The ring is
+            // inset: the last switch ends where the page is cut.
+            className={`relative shrink-0 focus-visible:ring-inset focus-visible:ring-offset-0 transition-[color,background-color,border-color,box-shadow,opacity] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${unavailable ? "opacity-50" : ""}`}
           />
         }
       >

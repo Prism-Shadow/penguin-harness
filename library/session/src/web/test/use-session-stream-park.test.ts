@@ -218,7 +218,14 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.historyCalls).toHaveLength(1); // zero refetch!
     expect(mocks.liveCalls).toHaveLength(2);
     expect(mocks.liveCalls[1]!.options?.lastEventId).toBe("1-43");
-    // Reused controller must still be alive (not disposed) and accept new live records.
+    expect(latest!.loading).toBe(false);
+    expect(latest!.queuedFollowUps).toBe(2);
+    expect(latest!.subagents).toEqual(subagents);
+    expect(latest!.pendingFollowUps).toEqual(pendingFollowUps);
+    expect(latest!.returnedSteering).toEqual(returnedSteering);
+    expect(latest!.goal?.objective).toBe("Ship perf3");
+    // Reused controller must still be alive (not disposed) and accept new live records. Last: with
+    // the Session at rest a record is the head of the queue starting, which leaves the queue with it.
     await run(() => {
       mocks.liveCalls[1]!.handlers.onRecord(assistantText("Still alive after park"), "1-44");
     });
@@ -227,12 +234,6 @@ describe("useSessionStream parked controller lifecycle", () => {
         (item) => item.kind === "assistant_text" && item.text.includes("Still alive after park"),
       ),
     ).toBe(true);
-    expect(latest!.loading).toBe(false);
-    expect(latest!.queuedFollowUps).toBe(2);
-    expect(latest!.subagents).toEqual(subagents);
-    expect(latest!.pendingFollowUps).toEqual(pendingFollowUps);
-    expect(latest!.returnedSteering).toEqual(returnedSteering);
-    expect(latest!.goal?.objective).toBe("Ship perf3");
   });
 
   it("keeps the lists a state of the run brings again unchanged, but not the messages that came back", async () => {
