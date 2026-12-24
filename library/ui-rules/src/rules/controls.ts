@@ -202,6 +202,8 @@ export const kitClass: Rule = {
 };
 
 const RING = /var\(\s*--ui-focus-ring\s*[,)]/;
+/** The properties that take a whole line. */
+const LINE = /^(?:outline|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?)$/;
 
 export const ringLine: Rule = {
   id: "focus-ring-line",
@@ -210,7 +212,7 @@ export const ringLine: Rule = {
   surfaces: ["product", "app-tsx", "app-plain"],
   says: "`--ui-focus-ring` used as a colour",
   why: "It holds a whole outline, such as `2px solid blue`. With anything beside it the browser drops the line, and the control shows no ring at all.",
-  how: "`var(--ui-focus-ring)` in any property but `outline`, or in `outline` beside a width, a style or a colour.",
+  how: "`var(--ui-focus-ring)` beside a width, a style or a colour, or in a property that takes no whole line, such as `outline-color` or `box-shadow`.",
   instead: {
     product: "`outline: var(--ui-focus-ring)`",
     "app-tsx": "`outline: var(--ui-focus-ring)`",
@@ -229,7 +231,8 @@ export const ringLine: Rule = {
   *find(source) {
     for (const d of source.declarations) {
       if (!RING.test(d.value) || d.property.startsWith("--")) continue;
-      const alone = d.property === "outline" && splitTop(d.value, " ").length === 1;
+      const value = d.value.replace(/\s*!\s*important\s*$/i, "");
+      const alone = LINE.test(d.property) && splitTop(value, " ").length === 1;
       if (!alone) yield { at: d.at, found: `${d.property}: ${d.value}` };
     }
   },
