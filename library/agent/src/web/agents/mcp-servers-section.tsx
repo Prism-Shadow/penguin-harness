@@ -47,6 +47,7 @@ import { toastSuccess } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import type { AgentMcpServerItem, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   PluginIcon,
@@ -127,9 +128,12 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
 export function McpServersSection({
   agentId,
   initial,
+  onStored,
 }: {
   agentId: string;
   initial: MCPServerConfig[];
+  /** After every write, with what is stored now: a list kept from before would drop the new server with its next write. */
+  onStored: (stored: AgentConfigResponse) => void;
 }) {
   const permissionNames = {
     auto: S.agent.mcpPermissionAuto,
@@ -201,6 +205,7 @@ export function McpServersSection({
         machineId,
       );
       setServers(res.config.mcpServers);
+      onStored(res);
       reloadStatus();
       toastSuccess(S.agent.savedTakesEffect);
       return null;

@@ -70,7 +70,6 @@ import {
   useAgentLocation,
   machineLink,
   remoteAgentsEmpty,
-  publishMachineAgentsChanged,
   readMachineAgents,
   useHeldMachineAgents,
   useAgentAvatarSrc,
@@ -104,6 +103,7 @@ import { ApiTab } from "./api-tab";
 import { McpServersSection } from "./mcp-servers-section";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
+import { useAgentListReload } from "./use-agent-list-reload";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 type TabKey =
   | "overview"
@@ -151,13 +151,7 @@ export function AgentSettingsPage() {
   const params = useParams<{ agentId: string }>();
   const agentId = params.agentId ?? "";
   useDocumentTitle(S.agent.settings);
-  const {
-    currentProject,
-    noProjects,
-    agents,
-    reloadAgents: reloadHere,
-    setCurrentAgentId,
-  } = useProject();
+  const { currentProject, noProjects, agents, setCurrentAgentId } = useProject();
   const { user } = useAuth();
   const projectId = currentProject?.projectId ?? null;
   // The route's Agent is one of the Project the page was opened in: a Project switch leaves for
@@ -201,11 +195,7 @@ export function AgentSettingsPage() {
         machineId);
   /** The page can read the Agent: on this server, or on a connected machine. */
   const reachable = link === null || link === "connected";
-  /** This server's Agent list moves with a write here; a machine's is read when its page is next shown. */
-  const reloadAgents = useCallback(
-    () => (machineId === null ? reloadHere() : Promise.resolve()),
-    [machineId, reloadHere],
-  );
+  const reloadAgents = useAgentListReload(machineId);
   const avatarSrc = useAgentAvatarSrc();
   /** The Agent's own picture, from the list that names it; undefined draws the default. */
   const picture = avatarSrc(agentId, machineId);
@@ -215,16 +205,6 @@ export function AgentSettingsPage() {
     if (projectId === null || machineId === null || !reachable) return;
     readMachineAgents(projectId, machineId).catch(() => undefined);
   }, [projectId, machineId, reachable]);
-  /** After the picture changed: the list it is looked up in is read again, here or on the machine. */
-  const avatarChanged = useCallback(async () => {
-    if (projectId === null) return;
-    if (machineId === null) {
-      await reloadHere();
-      return;
-    }
-    publishMachineAgentsChanged(machineId);
-    await readMachineAgents(projectId, machineId).catch(() => undefined);
-  }, [projectId, machineId, reloadHere]);
   /**
    * Writes the tab, or the Plugins tab's sub-page, into `?tab=` (replacing the history entry,
    * keeping the other params but the open plugin detail, which belongs to the page it was on).
@@ -296,6 +276,15 @@ export function AgentSettingsPage() {
       top.current?.focus({ preventScroll: true });
     retried.current = false;
   }, [data, missing]);
+
+  /** A part that writes the config itself hands the server's answer over: the page's copy is what the part starts from the next time. */
+  const adopt = useCallback(
+    (stored: AgentConfigResponse) => {
+      const scope = scopeKey(projectId, agentId, machineId);
+      if (scope !== null) setDataRead(scoped(scope, stored));
+    },
+    [projectId, agentId, machineId],
+  );
 
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
   const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
@@ -428,7 +417,7 @@ export function AgentSettingsPage() {
           </PageHeaderContent>
         </PageHeader>
         {part !== null ? (
-          <SettingsHero className="pb-1">
+          <SettingsHero className={machineLabel === null ? "pb-1" : "pt-2 pb-1"}>
             <SettingsHeroTitle>{part}</SettingsHeroTitle>
           </SettingsHero>
         ) : (
@@ -518,7 +507,7 @@ export function AgentSettingsPage() {
                   onNewChat={newChat}
                   agentId={agentId}
                   picture={picture}
-                  onAvatarChanged={avatarChanged}
+                  onAvatarChanged={reloadAgents}
                   onSave={save}
                   onImported={onImported}
                   onConfigReset={onConfigReset}
@@ -535,7 +524,11 @@ export function AgentSettingsPage() {
                   <AgentTools data={data} onSave={save} />
                   {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
                     builtin table's Save button, so it lives beside AgentTools, not inside it. */}
-                  <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+                  <McpServersSection
+                    agentId={agentId}
+                    initial={data.config.mcpServers}
+                    onStored={adopt}
+                  />
                 </div>
               )}
               {tab === "plugins" && (

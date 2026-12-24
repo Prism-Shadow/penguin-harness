@@ -198,6 +198,7 @@ export function AgentRuntime({
               variant="form"
               value={task.form.draft.thinkingLevel || projectThinking}
               onChange={(thinkingLevel) => task.form.patch({ thinkingLevel })}
+              disabled={false}
               {...(model?.thinkingLevel !== undefined ? { storedLevel: model.thinkingLevel } : {})}
             />
           </SettingsRow>

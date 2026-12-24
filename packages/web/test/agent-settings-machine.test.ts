@@ -8,6 +8,7 @@
  *   alone — nothing about `helper` is asked of this server — and the header names the machine.
  * - Saving the name writes it on the machine; this server's `helper` is written nothing.
  * - Going to a part and back keeps the page on the machine.
+ * - After a key is added in Keys, the machine's list is read again: the page counts it.
  * - Given the address a machine Session's links write (the conversation's memory "manage" link
  *   and the composer's Agent settings, features/chat/chat-page.tsx), the page opens on that part
  *   with the machine's Agent, and asks this server nothing about `helper`.
@@ -19,7 +20,16 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { agentSettingsPath } from "../src/lib/agent-location";
-import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import {
+  AGENT_ID,
+  PROJECT_ID,
+  agentServer,
+  buttonIn,
+  fieldIn,
+  mountAgentApp,
+  topDialog,
+  whereIs,
+} from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, field, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
 
@@ -88,6 +98,27 @@ describe("a machine's Agent on its settings page", () => {
         (r) => r.machine === null && r.method !== "GET" && r.path.startsWith(AGENT_PATH),
       ),
     ).toEqual([]);
+  });
+
+  it("reads the machine's list again after a key was added there", async () => {
+    const { server } = await openPage();
+    await waitFor(() => link("vault") !== null);
+    await click(link("vault")!);
+    await waitFor(() => hasButton(en.aiCreate.manual));
+    const lists = () =>
+      server.fetch.requests.filter(
+        (r) =>
+          r.machine === "gpu1" &&
+          r.method === "GET" &&
+          r.path === `/api/projects/${PROJECT_ID}/agents`,
+      ).length;
+    const before = lists();
+    await click(button(en.aiCreate.manual));
+    await type(fieldIn(topDialog(), en.vault.key), "NEW_TOKEN");
+    await type(fieldIn(topDialog(), en.vault.value), "made-up");
+    await click(buttonIn(topDialog(), en.vault.add));
+    await waitFor(() => lists() > before);
+    expect(server.writes("/vault")[0]!.machine).toBe("gpu1");
   });
 
   it("opens a machine Session's link on its tab with the machine's Agent", async () => {

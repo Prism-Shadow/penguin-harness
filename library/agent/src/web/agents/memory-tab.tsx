@@ -163,6 +163,7 @@ import {
   type MemoryImportPlan,
   type MemoryUpload,
 } from "./memory-transfer";
+import { useAgentListReload } from "./use-agent-list-reload";
 
 /** A Markdown file's body without its YAML frontmatter, which the row already says. */
 function bodyWithoutFrontmatter(text: string): string {
@@ -272,12 +273,11 @@ export function MemoryTab({
   const { openAiChat } = useAiBridge();
   const { locale } = useLocale();
   const userId = useAuth().user?.userId ?? null;
-  const { currentProject, reloadAgents: reloadHere } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** The machine the Agent lives on, where its memory is; null for this server. */
   const machineId = useAgentLocation();
-  /** This server's Agent list carries the counts a write here moves; a machine's is read where it is shown. */
-  const reloadAgents = () => (machineId === null ? reloadHere() : Promise.resolve());
+  const reloadAgents = useAgentListReload(machineId);
   // Import writes a whole group at once, so it follows the Agent State snapshot's owner gate;
   // the server enforces it either way, this only keeps the control out of a member's reach.
   const isOwner = currentProject?.role === "owner";

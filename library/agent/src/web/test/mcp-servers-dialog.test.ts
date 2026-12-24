@@ -11,6 +11,7 @@
  * - An untouched dialog closes at once.
  * - A stored command's row keeps its arguments apart: one that contains blanks is quoted.
  * - A saved entry closes the dialog without asking and joins the list.
+ * - Back on the Agent's own page the new entry is counted, and the next one is written beside it.
  * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
@@ -23,6 +24,7 @@ import { createElement as h } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { McpServersSection } from "@prismshadow/penguin-library-agent/web/agents/mcp-servers-section";
 import {
   AGENT_ID,
@@ -59,7 +61,7 @@ const READS_VAULT: MCPServerConfig = {
 
 async function openSection(initial: MCPServerConfig[] = []) {
   const server = agentServer();
-  await mountAgentApp(h(McpServersSection, { agentId: AGENT_ID, initial }), {
+  await mountAgentApp(h(McpServersSection, { agentId: AGENT_ID, initial, onStored: () => {} }), {
     at: `/agents/${AGENT_ID}`,
   });
   await waitFor(() => hasButton(en.agent.mcpAdd));
@@ -102,10 +104,10 @@ async function openEdit() {
 }
 const promptOpen = () => hasButton(en.common.discard);
 
-async function addOne() {
+async function addOne(name = "files") {
   await click(button(en.agent.mcpAdd));
-  await type(inDialog(en.agent.mcpName), "files");
-  await type(inDialog(en.agent.mcpUrl), "https://files.example/mcp");
+  await type(inDialog(en.agent.mcpName), name);
+  await type(inDialog(en.agent.mcpUrl), `https://${name}.example/mcp`);
 }
 
 describe("the MCP Server dialog", () => {
@@ -179,6 +181,26 @@ describe("the MCP Server dialog", () => {
       { name: "files", config: { transport: "http", url: "https://files.example/mcp" } },
     ]);
     expect(document.body.textContent).toContain("https://files.example/mcp");
+  });
+
+  it("is counted on the Agent's page, and keeps its place when the next one is added", async () => {
+    const link = (tab: string) => document.querySelector<HTMLElement>(`a[href$="tab=${tab}"]`);
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=tools` });
+    for (const [i, name] of ["files", "search"].entries()) {
+      await waitFor(() => hasButton(en.agent.mcpAdd));
+      await addOne(name);
+      await click(dialogSave());
+      await waitFor(() => dialogs().length === 0);
+      await click(link("overview")!);
+      await waitFor(() => link("tools") !== null);
+      expect(link("tools")!.textContent).toContain(`${i + 1} MCP`);
+      await click(link("tools")!);
+    }
+    expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual([
+      "files",
+      "search",
+    ]);
   });
 
   it("keeps a refused save open with the reason at its foot, still unsaved", async () => {
