@@ -672,6 +672,8 @@ interface HostedChildState {
   compacting: boolean;
   pendingInputs: AmspRecord[];
   pendingBootstrap: AmspRecord[];
+  /** Watches its round in flight for failures while it runs in the background (see watchBackgroundErrors). */
+  errors?: StreamErrorWatcher;
 }
 
 /** A runtime being disposed after the table let go of it, and whose Session it served. */
@@ -1537,6 +1539,7 @@ export class SessionManager {
     entry.lastActivityMs = Date.now();
     this.deps.channels.get(entry.sessionId).publish(msg);
     this.publishChildStreamMessage(entry, msg);
+    this.watchBackgroundErrors(entry, msg);
     const ctx: UsageContext = {
       projectId: entry.projectId,
       agentId: entry.agentId,
@@ -1548,6 +1551,28 @@ export class SessionManager {
       this.log(`[usage] Insert failed: ${err instanceof Error ? err.message : String(err)}`);
       this.deps.errors?.record({ source: "usage", err, ctx, code: "usage_insert_failed" });
     });
+  }
+
+  /**
+   * Records the failures of a child whose records no run of its parent streams, as `drive` does
+   * for those a run does: one watcher for each round of the child, closed by the round's
+   * `task_end`. The child's session_meta went through the call that launched it, so whose
+   * failures these are comes from its index row.
+   */
+  private watchBackgroundErrors(entry: RuntimeEntry, msg: AmspRecord): void {
+    const childSessionId = msg.origin?.[0];
+    const state = childSessionId ? this.hostedChildren.get(childSessionId) : undefined;
+    if (!this.deps.errors || !childSessionId || !state) return;
+    state.errors ??= new StreamErrorWatcher(this.deps.errors, {
+      projectId: entry.projectId,
+      agentId: this.deps.sessions.findById(childSessionId)?.agentId ?? entry.agentId,
+      sessionId: childSessionId,
+    });
+    state.errors.observe(msg);
+    if (msg.origin?.length === 1 && (msg.payload as { type?: string }).type === "task_end") {
+      state.errors.close();
+      delete state.errors;
+    }
   }
 
   /**

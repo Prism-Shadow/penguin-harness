@@ -58,6 +58,8 @@ import {
   requestBegin,
   requestEnd,
   sessionMeta,
+  taskBegin,
+  taskEnd,
   thinkingMessage,
   tokenUsage,
   toolCall,
@@ -1651,6 +1653,32 @@ describe("session-manager", () => {
     await manager.startTask("session-1", [userText("c")]);
     await waitFor(() => manager.statusOf("session-1") === "idle");
     expect(loads).toBe(1);
+  });
+
+  it("a background subagent's failures are recorded against that subagent, each round's own", () => {
+    sessions.insert({ ...ROW, sessionId: "session-child-1", agentId: "agent-child" });
+    let forward!: (msg: AmspRecord) => void;
+    const failures: ErrorRecordArgs[] = [];
+    const session = fakeSession("session-1", { onBackgroundMessage: (cb) => (forward = cb) });
+    const manager = makeManager(loaderOf(session), { record: (args) => failures.push(args) });
+    manager.adopt(ROW, session);
+    const child = (record: AmspRecord): void => forward(withOrigin(record, "session-child-1"));
+    const ctx = { projectId: "p1", agentId: "agent-child", sessionId: "session-child-1" };
+
+    child(taskBegin());
+    child(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-1" }));
+    child(toolCallOutput({ toolCallId: "tc-1", output: "[spawn error]", status: "fatal" }));
+    child(requestEnd("fatal", { errorCode: "auth", errorMessage: "key revoked" }));
+    child(taskEnd());
+    expect(failures).toMatchObject([
+      { source: "environment", code: "tool_fatal:exec_command", err: "[spawn error]", ctx },
+      { source: "llm", code: "llm_fatal", err: "llm request error: key revoked", ctx },
+    ]);
+
+    child(taskBegin());
+    child(requestEnd("completed"));
+    child(taskEnd());
+    expect(failures).toHaveLength(2);
   });
 
   it("compact: sets compacting, output goes to the channel, returns to idle at the end", async () => {
