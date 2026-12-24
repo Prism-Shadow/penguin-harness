@@ -124,6 +124,10 @@ function installRecorder() {
             ),
           ),
         },
+        /** How far the page reaches below the card on the way, where the chrome still shows. */
+        past: [...document.querySelectorAll("[data-folding] .pk-page-frame")]
+          .filter(seen)
+          .map((el) => box(el).bottom - box(document.querySelector(".shell-card")).bottom),
         bar: top === undefined ? null : box(top),
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
@@ -632,7 +636,9 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
       ];
     });
   const open = await top();
-  await page.evaluate(() => window.__fold.record(null));
+  const hiding = await page.evaluate(() => window.__fold.record(null));
+  expect(hiding.some((frame) => frame.past.length > 0)).toBe(true);
+  expect(Math.max(...hiding.flatMap((frame) => frame.past))).toBeLessThanOrEqual(0.5);
   const hidden = await top();
   expect(hidden.slice(0, 3)).toEqual(open.slice(0, 3));
   expect(hidden[3]).toBe(420);

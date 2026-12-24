@@ -697,31 +697,28 @@ body {
     margin-block-end: var(--page-foot);
   }
   /* With no card a page scrolls down to the window's edge, not to a line above it. The room it gains
-     is empty room at its end, so nothing in it stands elsewhere. It shows in that room only once
-     the fold is over: before, the chrome is still there. */
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
-    [data-page-viewport]
-    > [data-pane="right"] {
-    overflow-clip-margin: var(--card-gap);
-  }
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
-    :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
-    > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
-    border-radius: 0;
-    overflow-clip-margin: var(--card-gap);
-  }
-  .ui-shell[data-sidebar="collapsed"]
-    :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
-    > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
-    & :is(.pk-page-frame, [data-pane-scroller]):not(.pk-dock *) {
-      height: calc(100% + var(--card-gap));
-      margin-block-end: calc(var(--card-gap) * -1);
+     is empty room at its end, so nothing in it stands elsewhere. It gets that room once the fold is
+     over: before, the chrome still shows there. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding], [data-page-folding]) {
+    & [data-page-viewport] > [data-pane="right"] {
+      overflow-clip-margin: var(--card-gap);
     }
-    & .pk-page-frame:not(.pk-dock *) {
-      padding-block-end: var(--card-gap);
-    }
-    & [data-pane-scroller]:not(.pk-dock *) {
-      --page-foot: var(--card-gap);
+    &
+      :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
+      > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
+      border-radius: 0;
+      overflow-clip-margin: var(--card-gap);
+
+      & :is(.pk-page-frame, [data-pane-scroller]):not(.pk-dock *) {
+        height: calc(100% + var(--card-gap));
+        margin-block-end: calc(var(--card-gap) * -1);
+      }
+      & .pk-page-frame:not(.pk-dock *) {
+        padding-block-end: var(--card-gap);
+      }
+      & [data-pane-scroller]:not(.pk-dock *) {
+        --page-foot: var(--card-gap);
+      }
     }
   }
 
