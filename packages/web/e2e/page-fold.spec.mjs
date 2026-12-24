@@ -11,8 +11,8 @@
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
  *   another, and in a grid of a few cards no place ever shows two names.
- * - And its title goes with the card's edge and ends before what stands beside it on its line, in a
- *   browser window too, whether the find bar is shut, on a line of its own or beside the title.
+ * - And its title goes one way, to its place after the window's buttons or back over the card, and
+ *   lies over nothing that stands beside it on its line, in a browser window too, whether the find bar is shut, on a line of its own or beside the title.
  *   Where the bar has the title's place, the title is back once the bar is out of it.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
@@ -216,10 +216,26 @@ function partsOfPage(STILL) {
     for (const run of document.getAnimations())
       if (run.effect.target?.closest(".motion-fit")) run.finish();
   };
+  /** Waits until no app on the page is being built. Its mark fades and goes by itself then: one that is
+   * nearly gone at the press would be missed after it. */
+  const appsBuilt = async () => {
+    const mark = '[data-slot="page-bar"] [data-tile-badge="building"]';
+    while ([...document.querySelectorAll(mark)].some((el) => el.checkVisibility())) {
+      // A fold that is held halfway holds the fade of the mark too.
+      for (const run of document.getAnimations())
+        if (
+          run.effect.target?.closest(mark) &&
+          Number.isFinite(run.effect.getComputedTiming().endTime)
+        )
+          run.finish();
+      await frame();
+    }
+  };
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
+      await appsBuilt();
       fitted();
       if (!document.querySelector(".ui-shell").hasAttribute("data-folding")) {
         layers = new Map();
@@ -227,6 +243,8 @@ function partsOfPage(STILL) {
           layers.set(one, (layers.get(one) ?? new Set()).add(other));
       }
       const before = places();
+      // As its copy says it: an app's name on its card changes with its state, also while it folds.
+      const names = new Map([...before.keys()].map((el) => [el, nameOf(el)]));
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
       const wasCut = cutShort();
@@ -254,7 +272,7 @@ function partsOfPage(STILL) {
             other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
             Math.abs(is.left - was.left) <= STILL &&
             Math.abs(is.top - was.top) <= STILL &&
-            nameOf(other) === nameOf(el),
+            [names.get(el), nameOf(el)].includes(nameOf(other)),
         );
       for (const [el, was] of before) {
         const is = now.get(el);
@@ -509,7 +527,7 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
   }
 });
 
-test("a conversation's title goes with the card's edge in a browser window, the find bar shut or open", async ({
+test("a conversation's title goes one way to its place in a browser window, the find bar shut or open", async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -529,8 +547,8 @@ test("a conversation's title goes with the card's edge in a browser window, the 
         el.checkVisibility({ visibilityProperty: true }),
       );
       const box = (el) => el.getBoundingClientRect();
-      const edge = document.querySelector(".shell-card");
-      const [from, over] = [[], []];
+      const buttons = [...document.querySelectorAll('[data-slot="window-nav"] button')];
+      const [lefts, over] = [[], []];
       const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
       const read = () => {
         const block = row.querySelector("[data-fold-title]");
@@ -542,8 +560,11 @@ test("a conversation's title goes with the card's edge in a browser window, the 
           .filter((el) => el.checkVisibility({ visibilityProperty: true }))
           .map(box)
           .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
-        from.push(at.left - box(edge).left);
-        over.push(at.right - Math.min(...beside.map(({ left }) => left)));
+        lefts.push(at.left);
+        over.push(
+          at.right - Math.min(...beside.map(({ left }) => left)),
+          Math.max(...buttons.map((el) => box(el).right)) - at.left,
+        );
       };
       read();
       document.querySelector('[data-slot="window-nav"] button').click();
@@ -552,9 +573,11 @@ test("a conversation's title goes with the card's edge in a browser window, the 
         await drawn();
         read();
       }
+      const way = Math.sign(lefts.at(-1) - lefts[0]);
       return {
-        frames: from.length,
-        off: Math.max(...from) - Math.min(...from),
+        frames: lefts.length,
+        went: Math.abs(lefts.at(-1) - lefts[0]),
+        back: Math.max(...lefts.slice(1).map((left, i) => (lefts[i] - left) * way)),
         over: Math.max(...over),
       };
     });
@@ -569,10 +592,11 @@ test("a conversation's title goes with the card's edge in a browser window, the 
       await foldSidebar(page, false);
       await page.waitForTimeout(400);
       for (const way of ["folding", "unfolding"]) {
-        const { frames, off, over } = await turn();
+        const { frames, went, back, over } = await turn();
         const where = `${way} at ${width}, find bar ${find}`;
         expect(frames, where).toBeGreaterThan(10);
-        expect.soft(off, `${where}: off the card's edge`).toBeLessThanOrEqual(STILL);
+        expect.soft(went, `${where}: its way`).toBeGreaterThan(200);
+        expect.soft(back, `${where}: a step back`).toBeLessThanOrEqual(STILL);
         expect.soft(over, `${where}: over what is beside it`).toBeLessThanOrEqual(STILL);
       }
     }
@@ -611,11 +635,11 @@ test("the title bar shows the run's figures wherever they have the room", async 
   const seen = new Set();
   for (const folded of [false, true]) {
     await foldSidebar(page, folded);
-    for (let width = 1000; width >= 776; width -= 16) {
+    for (let width = 1160; width >= 840; width -= 20) {
       await page.setViewportSize({ width, height: 860 });
       await page.waitForTimeout(400);
       const { room, shown } = await bar();
-      expect.soft(shown, `${folded ? "folded" : "open"} at ${width}, ${room} rem`).toBe(room >= 32);
+      expect.soft(shown, `${folded ? "folded" : "open"} at ${width}, ${room} rem`).toBe(room >= 36);
       seen.add(`${folded} ${shown}`);
     }
   }

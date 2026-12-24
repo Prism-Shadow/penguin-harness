@@ -40,6 +40,8 @@ export { ChatDockArea, DockPanel } from "./dock-panel";
 
 export { DockLauncher } from "./dock-launcher";
 
+export { ShortcutKeys } from "./session-shortcuts";
+
 export { useDockChanges, useDockMount } from "./use-dock-mount";
 
 export { setDockConversation } from "./dock-terminal";

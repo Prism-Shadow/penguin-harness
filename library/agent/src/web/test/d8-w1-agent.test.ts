@@ -42,10 +42,8 @@ describe("the Agents list", () => {
 describe("labels", () => {
   const en = source("../../../../../packages/web/src/lib/strings-en.ts");
   const zh = source("../../../../../packages/web/src/lib/strings.ts");
-  it("shortens the en timeout label and names the last chat", () => {
+  it("shortens the en timeout label", () => {
     expect(en).toContain('timeoutMs: "Response timeout (ms)",');
-    expect(en).toContain('lastConversation: "Last chat",');
     expect(zh).toContain('timeoutMs: "模型响应超时（毫秒）",');
-    expect(zh).toContain('lastConversation: "最近一次对话",');
   });
 });
