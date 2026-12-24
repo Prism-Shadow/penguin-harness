@@ -322,7 +322,7 @@ export class SandboxWslStatus {
             description:
               "Runs real commands through the sandbox: interop, Workspace writes, read-only mode, the Windows drives, the network, a masked path and temp.",
             descriptionZh:
-              "通过沙箱执行真实命令：interop、工作区写入、只读模式、Windows 磁盘、网络、屏蔽路径与临时目录。",
+              "通过沙箱执行真实命令：interop、工作区写入、只读模式、Windows 磁盘、网络、屏蔽路径与临时文件夹。",
           },
           init,
           {

@@ -71,7 +71,7 @@ const DIMENSION_WORDS: Record<SandboxDimension, readonly [string, string]> = {
   network: ["network isolation", "网络隔离"],
   "network-local": ["localhost-only network", "仅本机网络"],
   "mask-paths": ["masked paths", "屏蔽路径"],
-  "closed-temp": ["closing the temporary directory", "关闭临时目录"],
+  "closed-temp": ["closing the temporary directory", "关闭临时文件夹"],
 };
 
 /** "a", "a and b", "a, b and c". */
@@ -153,7 +153,7 @@ export function unavailableClosedTemp(
       field: "writableTemp",
       value: "false",
       reason: `the sandbox backend in use here (${names}) cannot close the temporary directory: it stays writable`,
-      reasonZh: `本机在用的沙箱后端（${names}）无法关闭临时目录：它始终可写`,
+      reasonZh: `本机在用的沙箱后端（${names}）无法关闭临时文件夹：它始终可写`,
     },
   ];
 }

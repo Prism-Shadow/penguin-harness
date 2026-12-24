@@ -5690,7 +5690,7 @@ export const zh = {
       approval: "审批",
       custom: "自定义",
       advancedActive: "高级设置生效中",
-      advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙箱卡片；选择预设会保留它们。",
+      advancedHint: "本会话另有屏蔽路径或只读的临时文件夹，来自沙箱卡片；选择预设会保留它们。",
       /** A preset row's one line: what happens under it, each effect a short consequence (or, unenforceable here, why). */
       blocksLine: (effects: string[]): string => effects.join("；"),
       blocksNothing: "不拦截任何操作",

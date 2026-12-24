@@ -831,11 +831,11 @@ export async function check(
     mask.stdout || mask.stderr,
   );
 
-  report({ en: "writable temp", zh: "可写临时目录" });
+  report({ en: "writable temp", zh: "可写临时文件夹" });
   const tmp = await confined(base, "echo x > /tmp/probe && echo ok");
   add(
     "the temp directory is writable",
-    "临时目录可写",
+    "临时文件夹可写",
     tmp.stdout.includes("ok"),
     tmp.stdout || tmp.stderr,
   );
