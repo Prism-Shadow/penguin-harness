@@ -26,8 +26,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
 import { BUILD_DIR, describe, WorkbenchCompileError, type Emitted } from "./compile.js";
-import { serveSource, type Source } from "./source-host.js";
-import { UI_DIR, type WorkbenchFolder } from "./store.js";
+import { serveSource, UI_DIR, type Source } from "./source-host.js";
+import type { WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */

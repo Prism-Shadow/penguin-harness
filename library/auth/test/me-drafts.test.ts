@@ -11,21 +11,18 @@
  *   user wrote and the other user sees none of it.
  * - Given a patch with one bad entry (an unknown kind, a value over the cap, too many entries),
  *   when it is sent, then it is refused whole and nothing in it is stored.
- * - Given a patch that names the states it knows, when the account holds another one, then that
- *   draft stays as it is and comes back, and the rest is written; an emptied draft counts as a
- *   state, and one that is not there, never written or dropped to make room, as none. Every
- *   applied change is announced to the user's pages, once.
  * - Given an account at its draft bound, when a patch writes one more, then the least recently
  *   written draft outside that patch goes and the new one stays.
+ * - Given a database in which another version kept a row for each emptied draft, when the account is
+ *   read and written, then those rows are no drafts and cost none its place.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
-  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
-import type { DraftsPatchResponse, DraftsResponse } from "../src/me-routes.js";
+import type { DraftsResponse } from "../src/me-routes.js";
 import { apiClient, provisionUser } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 import type { AuthTestApp } from "./standalone-app.js";
@@ -99,46 +96,6 @@ describe("/api/me/drafts", () => {
     expect(await draftsOf(ann)).toEqual({});
   });
 
-  it("leaves a draft that was changed elsewhere, and answers with it", async () => {
-    const mark = (value: unknown) => draftMark(JSON.stringify(value));
-    const save = async (drafts: object, known: object) => {
-      const res = await ann.patch("/api/me/drafts", { drafts, known });
-      expect(res.status).toBe(200);
-      return ((await res.json()) as DraftsPatchResponse).held;
-    };
-    const [one, two] = [{ text: "one" }, { text: "two" }];
-    await ann.patch("/api/me/drafts", { drafts: { "session:s": one } });
-    // Typed into a box that had nothing, beside a new draft.
-    expect(
-      await save({ "session:s": two, "session:t": two }, { "session:s": [""], "session:t": [""] }),
-    ).toEqual({ "session:s": one });
-    expect(await draftsOf(ann)).toEqual({ "session:s": one, "session:t": two });
-    expect(await save({ "session:s": two }, { "session:s": ["", mark(one)] })).toEqual({});
-
-    // Sent there: gone for a page that still knows its words, and nothing new to one that doesn't.
-    expect(await save({ "session:s": null }, { "session:s": [mark(two)] })).toEqual({});
-    expect(await save({ "session:s": one }, { "session:s": [mark(two)] })).toEqual({
-      "session:s": null,
-    });
-    const read = (await (await ann.get("/api/me/drafts?key=session:s")).json()) as DraftsResponse;
-    expect(read).toEqual({ drafts: {}, emptied: ["session:s"] });
-    expect(await save({ "session:s": one }, { "session:s": [""] })).toEqual({});
-    // Never there, or dropped: nothing says that its words were sent.
-    expect(await save({ "session:u": one }, { "session:u": [mark(two)] })).toEqual({});
-    for (const known of [{ "session:u": "x" }, { "session:u": Array(17).fill("x") }, []]) {
-      const res = await ann.patch("/api/me/drafts", { drafts: { "session:u": two }, known });
-      expect(res.status).toBe(400);
-    }
-    expect(t.announced).toEqual([
-      ["session:s", mark(one)],
-      ["session:t", mark(two)],
-      ["session:s", mark(two)],
-      ["session:s", ""],
-      ["session:s", mark(one)],
-      ["session:u", mark(one)],
-    ]);
-  });
-
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {
     const key = (i: number) => `session:s-${String(i).padStart(4, "0")}`;
     for (let start = 0; start < DRAFTS_MAX_COUNT; start += DRAFTS_PATCH_MAX_ENTRIES) {
@@ -157,5 +114,23 @@ describe("/api/me/drafts", () => {
     expect(kept[key(0)]).toBeUndefined();
     expect(kept[key(1)]).toEqual({ text: "t" });
     expect(kept[key(DRAFTS_MAX_COUNT)]).toEqual({ text: "newest" });
+  });
+
+  it("takes the rows another version kept for emptied drafts for none", async () => {
+    const insert = t.db.prepare(
+      `INSERT INTO user_drafts (user_id, draft_key, session_id, project_id, value_json, updated_at)
+       VALUES (?, ?, NULL, NULL, ?, ?)`,
+    );
+    insert.run("ann", "session:kept", JSON.stringify({ text: "old words" }), "2026-01-01");
+    for (let i = 0; i < DRAFTS_MAX_COUNT; i += 1) {
+      insert.run("ann", `session:gone-${i}`, "null", "2026-01-02");
+    }
+
+    expect(await draftsOf(ann)).toEqual({ "session:kept": { text: "old words" } });
+    await ann.patch("/api/me/drafts", { drafts: { "session:new": { text: "new" } } });
+    expect(await draftsOf(ann)).toEqual({
+      "session:kept": { text: "old words" },
+      "session:new": { text: "new" },
+    });
   });
 });

@@ -34,7 +34,6 @@ import type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
-  DraftsPatchResponse,
   DraftsResponse,
   ApprovalDecisionRequest,
   AuthLoginRequest,
@@ -335,15 +334,11 @@ export const putPrefs = (prefs: UiPrefs) =>
   apiFetch<PrefsResponse>("/api/me/prefs", { method: "PUT", body: prefs });
 
 /** Every unsent draft the account keeps (lib/account-sync caches them in the browser). */
-export const getDrafts = (key?: string) =>
-  apiFetch<DraftsResponse>("/api/me/drafts", { query: { key } });
+export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
 
-/**
- * Writes drafts by key; `null` removes one. A server from before `known` writes them all and says
- * nothing.
- */
+/** Writes drafts by key; `null` removes one. */
 export const patchDrafts = (body: DraftsPatchRequest) =>
-  apiFetch<DraftsPatchResponse | undefined>("/api/me/drafts", { method: "PATCH", body });
+  apiFetch<void>("/api/me/drafts", { method: "PATCH", body });
 
 /** The account's background image; its id also rides on the prefs, so a browser asks only when it changed. */
 export const getBackgroundImage = () =>
