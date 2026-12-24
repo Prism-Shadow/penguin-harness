@@ -47,27 +47,22 @@
   display: inline-block;
   max-width: 100%;
 }
-.hero-word {
-  --hero-word-cycle: 4.8s;
+.hero-phrase {
+  --hero-cycle: 4.8s;
   --hero-ink-edge: var(--color-brand-700);
   --hero-ink-center: var(--color-brand-500);
-  --hero-word-delay: 0s;
   position: relative;
   isolation: isolate;
   display: inline-block;
-  color: var(--hero-ink-edge);
   white-space: nowrap;
 }
-.hero-word-reach {
-  --hero-word-delay: -2.4s;
-}
-.dark .hero-word {
+.dark .hero-phrase {
   --hero-ink-edge: var(--color-brand-300);
   --hero-ink-center: var(--color-brand-500);
 }
 
 /* The color moves inside the glyphs; their size, baseline and advance never change. */
-.hero-word-ink {
+.hero-ink {
   position: relative;
   display: inline-block;
   /* deslop-ignore-next-line 06 -- One moving color emphasis, confined to the slogan's glyphs. */
@@ -82,35 +77,36 @@
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: hero-ink-flow var(--hero-word-cycle) ease-in-out var(--hero-word-delay) infinite;
+  animation: hero-ink-flow var(--hero-cycle) ease-in-out infinite;
 }
 
 /* One timeline reveals and grows the line, carrying the plane by its tail without scaling it. */
-.hero-word-trace {
+.hero-trace {
   position: absolute;
   right: 0.65em;
   bottom: -0.03em;
   left: 0.04em;
   height: 0.045em;
+  color: var(--hero-ink-edge);
   pointer-events: none;
 }
-.hero-word-flight {
+.hero-flight {
   position: absolute;
   top: 0;
   left: 0;
   width: 0;
   height: 100%;
   opacity: 0;
-  animation: hero-flight-draw var(--hero-word-cycle) linear var(--hero-word-delay) infinite;
+  animation: hero-flight-draw var(--hero-cycle) linear infinite;
 }
-.hero-word-trail {
+.hero-trail {
   display: block;
   width: 100%;
   height: 100%;
   background: currentColor;
   opacity: 0.5;
 }
-.hero-word-plane {
+.hero-plane {
   position: absolute;
   top: 50%;
   left: 100%;
@@ -121,8 +117,8 @@
   stroke-width: 1.5;
   transform: translateY(-50%);
 }
-.hero-motion-paused .hero-word-ink,
-.hero-motion-paused .hero-word-flight {
+.hero-motion-paused .hero-ink,
+.hero-motion-paused .hero-flight {
   animation-play-state: paused;
 }
 .content-motion-paused [class] {
@@ -162,8 +158,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-word-ink,
-  .hero-word-flight {
+  .hero-ink,
+  .hero-flight {
     animation: none;
   }
 }
