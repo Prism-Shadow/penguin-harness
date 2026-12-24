@@ -16,6 +16,7 @@
  *   that changed. Reset puts the stored values back. A rejected field renders under that field; a
  *   save that fails keeps the draft. Where the group holds others, each has a Save and a Reset of
  *   its own at the foot of its card, there while something typed in that card is unsaved.
+ *   Such a card stays when the group's `switch` goes off, until it is saved or reset.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
  *   finished install), a clean card follows the new values and a dirty one keeps its draft
  *   against the new baseline (`useFormDraft`).
@@ -447,8 +448,12 @@ export function PluginCard({
     );
   };
 
-  const children = members.slice(1);
-  const nested = (switchedOff(card, viewOf(card)) ? [] : children).map((child) =>
+  // Switched off, the group keeps what waits for its Save: that is where the Save is.
+  const live = !switchedOff(card, viewOf(card));
+  const children = members
+    .slice(1)
+    .filter((child) => live || changed(child) || busy === child.name);
+  const nested = children.map((child) =>
     child.configuration.title === undefined ? (
       <div key={child.name} data-plugin-config={child.name} className="flex flex-col gap-4">
         {fields(child)}
@@ -460,7 +465,7 @@ export function PluginCard({
   return (
     <PluginGroupPage
       entry={card}
-      live={!switchedOff(card, viewOf(card))}
+      live={live}
       titled={titled}
       drawn={drawnFields(card, viewOf(card))}
       control={(name, field) => control(card, name, field)}
