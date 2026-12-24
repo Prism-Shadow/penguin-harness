@@ -16,6 +16,7 @@ import type {
   StorageCleanupRequest,
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageRevealRequest,
   StorageSessionsQuery,
   StorageSessionsResponse,
@@ -32,6 +33,9 @@ export const getStorageUsage = (wait = false) =>
 /** Measures the caller's units again (one already under way is reused); answers like getStorageUsage. */
 export const refreshStorageUsage = () =>
   apiFetch<StorageUsage>("/api/me/storage/refresh", { method: "POST", body: {} });
+
+/** How much room the cleanup and the old chats can give back, by the last measurement. */
+export const getStorageFreeable = () => apiFetch<StorageFreeable>("/api/me/storage/freeable");
 
 /** What can be removed safely now, an idle scratchpad being one last active `olderThanDays` ago. */
 export const getStorageCleanup = (olderThanDays: number) =>

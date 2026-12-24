@@ -823,16 +823,23 @@ export const zh = {
     noMatches: "没有匹配的已归档对话。",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** In the confirm while a long delete runs, and once Stop is pressed. */
+    stop: "停止",
+    deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
+    stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
+    /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
+    cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
     /** After the question about one conversation that is running. */
     deleteStopsRun: "它正在运行，会先被停止。",
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
-      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
-    /** After a delete that left some: used since they were picked, or not deletable. */
-    stayed: (kept: number, failed: number): string =>
+      `没有回应：部分对话可能已删除，或还在删除。${reason}`,
+    /** After a delete that left some: used since they were picked, not deletable, or out of the archive by then. */
+    stayed: (kept: number, failed: number, gone = 0): string =>
       [
         kept > 0 ? `${kept} 个对话在列出之后有了变化或正在使用，已保留` : "",
         failed > 0 ? `${failed} 个对话没能删除，还在` : "",
+        gone > 0 ? `${gone} 个对话已不在归档里，没有动` : "",
       ]
         .filter((part) => part !== "")
         .join("。"),
@@ -909,8 +916,6 @@ export const zh = {
     updates: "软件更新",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
-    /** Conversations: the Trace import's file row. */
-    traceFile: "Trace 文件",
     /** Notifications: what this device lets the app do. */
     permission: "系统权限",
     permissionGranted: "已允许",
@@ -942,9 +947,6 @@ export const zh = {
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
-      traceProject: "只列出你拥有的 Project。",
-      traceAgent: "导入的对话归到这个 Agent 名下。",
-      traceFile: "一个 .jsonl 文件，选好就开始导入。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
       cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
       costCenter: "查看用量和费用的明细。",
@@ -997,7 +999,7 @@ export const zh = {
       },
       conversations: {
         title: "对话与存储",
-        description: "不在侧栏的对话、它们在服务端占的空间，以及导入 Trace。",
+        description: "数据占的空间、不在侧栏的对话，以及导入对话记录。",
       },
       general: {
         title: "通用",
@@ -1100,15 +1102,18 @@ export const zh = {
     /** After it in a browser tab only. */
     shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
-    /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "导入 Trace",
-    importTraceInfo:
-      "从其他部署导出的 .jsonl Trace 文件，会成为所选 Project 中所选 Agent 的一个对话。",
-    importTraceProject: "导入到 Project",
-    importTraceAgent: "导入到 Agent",
-    importTracePick: "选择文件",
+    /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
+    importTrace: "导入对话记录",
+    importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",
+    importTracePick: "选择文件…",
+    importTraceTo: "放进哪里？",
+    importTraceProject: "Project",
+    importTraceProjectHint: "只列出你拥有的 Project。",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "这个 Project 里没有可以放进去的 Agent。",
+    importTraceRun: "导入",
     importTraceRunning: "导入中…",
-    importTraceDone: (target: string) => `Trace 已导入到 ${target}`,
+    importTraceDone: (target: string) => `已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
@@ -1156,6 +1161,9 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -2478,6 +2486,8 @@ export const zh = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "知道了",
     loading: "加载中…",
+    /** 列表先前已加载、再次读取失败时，显示在列表下方：眼前的内容可能不是最新的。 */
+    refreshFailed: "刷新失败，显示的是上次加载的列表。",
     saved: "已保存",
     saving: "保存中…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -4013,7 +4023,7 @@ export const zh = {
     fileCount: (n: number): string => `${n} 个文件`,
     keptFiles: "文件",
     keptFilesHint:
-      "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙盒与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
+      "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙箱与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
     orphanFiles: "不属于任何记忆的文件",
     orphanFilesHint:
       "旁边没有同名记忆的文件夹，多半是记忆删除后留下的。其中的文件列在这里，不会被隐藏；可以在这里删除，或请 Agent 整理。",
@@ -4732,8 +4742,12 @@ export const zh = {
     machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "设置",
+    /** A sub-page's way back (plugin sources, module requests). */
+    backToMarket: "回到插件市场",
+    /** A card's menu: its name, and its entries (the detail, the plugin's own options). */
+    cardMenu: (title: string) => cjk`${title} 的操作`,
+    details: "详情",
+    options: "选项",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -5708,24 +5722,24 @@ export const zh = {
         none: "无网络",
       } as Record<string, string>,
       unsupported: "不支持",
-      localUnsupported: "本机的沙盒后端不支持只允许 localhost",
+      localUnsupported: "本机的沙箱后端不支持只允许 localhost",
       notInstalled: "未安装",
       noBackend:
-        "本服务器没有安装沙盒后端，命令无法被封禁。管理员可在插件页启用适用于本平台的后端（更多…）。",
+        "本服务器没有安装沙箱后端，命令无法被封禁。管理员可在插件页启用适用于本平台的后端（更多…）。",
       noNetworkUnsupported: (backends?: string) =>
-        `本机的沙盒只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
+        `本机的沙箱只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
       maskUnsupported: (backends?: string) =>
-        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙盒后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里的沙盒卡片清空屏蔽路径。`,
+        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙箱后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里的沙箱卡片清空屏蔽路径。`,
       notAvailable: "不可用",
       adminOnly: "仅管理员",
-      aboveCeiling: "超出了本服务器的沙盒上限：只有管理员可以给会话这么大的权限。",
+      aboveCeiling: "超出了本服务器的沙箱上限：只有管理员可以给会话这么大的权限。",
       backendUnavailable: (name: string, reason: string) =>
-        `沙盒后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里的沙盒卡片处理。`,
+        `沙箱后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里的沙箱卡片处理。`,
       more: "更多…",
       approval: "审批",
       custom: "自定义",
       advancedActive: "高级设置生效中",
-      advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
+      advancedHint: "本会话另有屏蔽路径或只读的临时文件夹，来自沙箱卡片；选择预设会保留它们。",
       /** A preset row's one line: what happens under it, each effect a short consequence (or, unenforceable here, why). */
       blocksLine: (effects: string[]): string => effects.join("；"),
       blocksNothing: "不拦截任何操作",
@@ -5733,9 +5747,9 @@ export const zh = {
       readOnlyApprovalRule:
         "「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。",
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
-        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       effects: {
         "write-outside-workspace": "工作区外的写入会被拦截",
         "write-anywhere": "不能写入任何文件",
@@ -6238,6 +6252,11 @@ export const zh = {
     newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
+    /** Under it, for an answer whose code has no words of its own. */
+    historyRefused: "服务器拒绝了这次读取。",
+    historyTooOften: "请求过于频繁，请稍后重试。",
+    /** Over a conversation on screen whose newest state could not be read. */
+    historyUnread: "无法加载最新消息",
     /**
      * A conversation on a machine the server cannot reach: its history lives there. The headline
      * names the machine by its alias and says its link state; one button opens the Machines page;
@@ -7464,6 +7483,9 @@ export const zh = {
 
   usage: {
     title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
@@ -7866,7 +7888,6 @@ export const zh = {
       employeesCount: (n: number): string => `${n} 位员工`,
       period: (period: string): string => `${period} 周期`,
       openCeoDesk: "打开 CEO 工位",
-      refreshFailed: "刷新失败，显示的是上次读取的数据",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "使命",
       expand: "展开",
@@ -8006,7 +8027,6 @@ export const zh = {
       legend: "运行态图例",
       employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
-      refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
@@ -8097,7 +8117,6 @@ export const zh = {
       legendEmpty: "还没有日程",
       legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
-      loadFailed: (error: string): string => `日历加载失败：${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -8227,7 +8246,6 @@ export const zh = {
       move: "移动",
       copyId: "复制工单 id",
       invalidTickets: "无效的工单",
-      loadFailed: (error: string): string => `看板加载失败：${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -8295,7 +8313,6 @@ export const zh = {
       warnedAt: (at: string): string => `${at} 达到预警比例`,
       pausedAt: (at: string): string => `${at} 达到暂停比例`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode
@@ -8354,7 +8371,6 @@ export const zh = {
       unarchived: "已取消归档",
       archivedNotice: "这个频道已归档，只读。取消归档后才能继续发言。",
       notMemberNotice: "你还不是这个频道的成员。加入后才能发言。",
-      channelLoadFailed: "频道加载失败",
       /** The "?" beside the channel name, in its two kinds. */
       allHandsInfo: "组织里的每个人都在这里，不能退出，也不能归档。",
       channelInfo: "受邀频道：员工由成员邀请加入；人可以自行加入并阅读任何频道。",
@@ -8497,6 +8513,28 @@ export const zh = {
     agents: "无法加载 Agent 列表",
     chats: "无法加载对话列表",
   },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "刷新失败，显示的是上次读取的数据",
+    usage: "无法加载成本数据",
+    machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥保险柜",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
+    agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
+    orgFinance: "无法加载财务数据",
+    orgChart: "无法加载组织图",
+    orgBoard: "无法加载工单看板",
+    orgCalendar: "无法加载日历",
+    orgEmployees: "无法加载员工列表",
+    orgTicket: "无法加载这个工单",
+    channelMessages: "无法加载这个频道的消息",
+    channel: "无法加载这个频道的信息",
+  },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
     title: "连不上 PenguinHarness",
@@ -8514,6 +8552,9 @@ export const zh = {
     networkError: "没有连上 PenguinHarness，请再试一次",
     /** The connection stands and the request went unanswered until it was given up on. */
     noAnswer: "没有等到回应，请稍后再试",
+    /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
+    invalidHttpUrl: (value: string) =>
+      `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.

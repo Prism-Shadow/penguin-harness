@@ -1,27 +1,28 @@
 /**
- * Hiding the sidebar and bringing it back, sampled on every frame.
+ * Folding the sidebar to its icons and back, sampled on every frame.
  *
- * - Given the desktop window on a page, when the sidebar is hidden, shown, and turned back halfway
+ * - Given the desktop window on a page, when the sidebar folds, unfolds, and is turned back halfway
  *   in both directions, then the bar across the window's top stands still on every frame (within
  *   half a pixel): the sidebar's button, back, forward and search, the page's own actions and the
- *   panels' buttons. They are the same elements throughout.
+ *   panels' buttons. So do the icons of the sidebar's rows, which both states show: the Project or
+ *   the organization, the navigation, the account. They are the same elements throughout.
  * - And the window's buttons, the page's title and its actions share one line, and the page's
  *   content starts right under it.
- * - And of the content card only the start edge moves: its top, its end and its bottom never do.
- * - And the page's surface comes up over the whole window with that edge, on every frame, and goes
- *   with it: hidden, the window is one surface, and open, a card on the chrome.
- * - And hidden, what the card's edge said is still seen: a hairline under the bar while something is
- *   scrolled under it, the panels' lines out to the window's edges, and a page down to its bottom.
+ * - And the page's surface runs from the window's top to its bottom and to its end, beside the
+ *   sidebar's. Only its start edge moves.
+ * - And it comes up over the whole window with that edge, on every frame, and goes with it.
+ * - And one hairline stands under the bar in both states, whether anything is scrolled or not, and a
+ *   page runs down to the window's bottom.
  * - And every control on screen can be pressed where it stands, in both states, from the frame in
- *   which the card arrives; hidden, nothing of the sidebar is left, and what waits in it is a dot on
- *   its button, in whose name it is said.
+ *   which the edge arrives; folded, a channel's unread count is a dot at its icon's corner.
  * - And a notice of the shell's stands under the row, whose title and actions stay on it.
  * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
  *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
  * - And the sidebar's edge is dragged from either side of the card's visible edge, and its handle
  *   says the width one sees.
- * - And help, the archived chats and Settings are at the foot, after the account's name.
+ * - And help, the archived chats and Settings are at the foot in both states: after the account's
+ *   name, and folded over its picture.
  * - And the organization's row leaves a Project's name out before it is cut to a letter or two.
  * - And the focus in the sidebar waits on its button and comes back with it, and a channel that
  *   fails to load says so clear of the card's corners.
@@ -107,8 +108,6 @@ function installRecorder() {
         /** The page's surface under everything: how much of it shows, and what it leaves uncovered. */
         surface: {
           shown: Number.parseFloat(getComputedStyle(ground).opacity),
-          /** The sidebar is under it: its headings' fills would stand out of it as bands. */
-          over: getComputedStyle(document.querySelector('[data-slot="sidebar"]')).zIndex === "auto",
           short: Math.max(
             box(ground).left,
             box(ground).top,
@@ -124,10 +123,6 @@ function installRecorder() {
             ),
           ),
         },
-        /** How far the page reaches below the card on the way, where the chrome still shows. */
-        past: [...document.querySelectorAll("[data-folding] .pk-page-frame")]
-          .filter(seen)
-          .map((el) => box(el).bottom - box(document.querySelector(".shell-card")).bottom),
         bar: top === undefined ? null : box(top),
         title: title === null || title === undefined ? null : box(title),
         /** The lines of text or controls that stand above the page's content. */
@@ -155,9 +150,7 @@ function installRecorder() {
           const column = el.closest('[data-slot="sidebar-container"]');
           if (column !== null && at.left >= box(column).right) return false;
           const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
-          // A hidden sidebar is under the page, and is not to take the page's presses.
-          const hidden = column !== null && window.__fold.sample().fold < 0.5;
-          return el.contains(hit) === hidden;
+          return !el.contains(hit);
         })
         .map((el) => el.getAttribute("aria-label") ?? el.textContent),
     /** Presses the button, samples every frame until the fold rests, turning back at `turnAt`. */
@@ -215,10 +208,6 @@ async function holdStill(page, { expected, title = true }) {
   await page.evaluate(() => window.__fold.icons());
   const open = await page.evaluate(() => window.__fold.record(null));
   const shared = await page.evaluate(() => window.__fold.share());
-  expect(
-    shared.filter((name) => name.startsWith("sidebar: ")),
-    "left of the hidden sidebar",
-  ).toEqual([]);
   for (const name of expected)
     expect(
       shared.some((s) => s.includes(name)),
@@ -250,6 +239,8 @@ async function holdStill(page, { expected, title = true }) {
   const moved = mostMoved(shared, rest, frames);
   for (const [name, by] of Object.entries(moved)) expect(by, name).toBeLessThanOrEqual(STILL);
 
+  // The edge's spring goes a five hundredth of its way past the end before it rests.
+  const past = STILL + (rest.card.left - folded.card.left) / 500;
   for (const frame of frames) {
     // One row: the page's title and actions are on the window's buttons' line, and the page starts
     // right under that row, at one height.
@@ -267,19 +258,18 @@ async function holdStill(page, { expected, title = true }) {
       expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
     }
     // The card: between its two places, its bottom and its end where they always are.
-    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
-    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + past);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - past);
     expect(Math.abs(frame.card.top - rest.card.top)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
     expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
     // As much of the page's surface as the edge has come of its way, over the whole window.
     expect(Math.abs(frame.surface.shown - (1 - frame.fold))).toBeLessThan(0.02);
     expect(frame.surface.short).toBeLessThanOrEqual(0);
-    if (frame.fold > 0 && frame.fold < 0.9) expect(frame.surface.over).toBe(true);
   }
   expect([rest.surface.shown, folded.surface.shown]).toEqual([0, 1]);
-  // The card begins under the row.
-  expect(Math.abs(rest.card.top - rest.contentTop)).toBeLessThan(1);
+  // The page's surface has the bar over it as well.
+  expect(rest.card.top).toBe(0);
   return Math.max(...Object.values(moved));
 }
 
@@ -351,6 +341,7 @@ async function conversation(page) {
 }
 
 const WINDOW = ["top row: ", "后退", "前进", "搜索"];
+const NAV = ["新建对话", "Agent", "应用中心"].map((name) => `sidebar: ${name}`);
 
 for (const theme of THEMES) {
   test(`shared icons stand still on every frame of the fold: ${theme}`, async ({ page }) => {
@@ -377,7 +368,7 @@ for (const theme of THEMES) {
           );
           expect(root).toBe(rootPx);
           const by = await holdStill(page, {
-            expected: [...WINDOW, "panel: 下侧栏", "panel: 右侧栏"],
+            expected: [...WINDOW, ...NAV, user, "panel: 下侧栏", "panel: 右侧栏"],
           });
           most = Math.max(most, by);
         });
@@ -400,7 +391,7 @@ test("a page with a header of its own keeps its title and actions on the window'
     await expect(
       page.locator('[data-slot="page-frame-content"] [data-slot="item"]'),
     ).not.toHaveCount(0);
-    await holdStill(page, { expected: [...WINDOW, "page: "] });
+    await holdStill(page, { expected: [...WINDOW, ...NAV, "page: "] });
     // It ends folded, and the next load starts as this one did.
     await page.evaluate(() => localStorage.setItem("penguin.sidebarCollapsed", "0"));
   }
@@ -410,7 +401,9 @@ test("a page with a header of its own keeps its title and actions on the window'
   ).toHaveCount(0);
 });
 
-test("help, the archived chats and Settings are one press away at the foot", async ({ page }) => {
+test("help, the archived chats and Settings are one press away at the foot, open and folded", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   await provisionAndLogin(page.request, "fold_foot_with_a_long_name", P);
   await prepare(page, {});
@@ -422,41 +415,56 @@ test("help, the archived chats and Settings are one press away at the foot", asy
     await page.goto(`${BASE}/agents`);
     const account = foot.locator('button[aria-label^="fold_foot_with_a_long_name"]');
     await expect(account).toBeVisible();
-    const picture = await box(account.locator('[data-slot="avatar"]'));
-    const places = [];
-    for (const name of ["帮助", "已归档对话", "设置"]) {
-      await expect(button(name), name).toHaveCount(1);
-      places.push(await box(button(name).locator("svg")));
+    for (const folded of [false, true]) {
+      if (folded) await page.evaluate(() => window.__fold.record(null));
+      const picture = await box(account.locator('[data-slot="avatar"]'));
+      const places = [];
+      for (const name of ["帮助", "已归档对话", "设置"]) {
+        await expect(button(name), `${name}, ${folded ? "folded" : "open"}`).toHaveCount(1);
+        places.push(await box(button(name).locator("svg")));
+      }
+      const [help, archived, settings] = places;
+      if (folded) {
+        // Over the picture, on its line, in this order.
+        for (const at of places)
+          expect(Math.abs(at.x + at.width / 2 - picture.x - picture.width / 2)).toBeLessThan(1);
+        expect(help.y).toBeLessThan(archived.y);
+        expect(archived.y).toBeLessThan(settings.y);
+        expect(settings.y + settings.height).toBeLessThan(picture.y);
+      } else {
+        // After the name, on its line, in this order.
+        const row = await box(account);
+        expect(row.x + row.width).toBeLessThan(help.x);
+        expect(help.x).toBeLessThan(archived.x);
+        expect(archived.x).toBeLessThan(settings.x);
+        for (const at of places)
+          expect(Math.abs(at.y + at.height / 2 - picture.y - picture.height / 2)).toBeLessThan(1);
+      }
+      expect(await page.evaluate(() => window.__fold.covered())).toEqual([]);
+      await button("帮助").click();
+      await expect(page.getByRole("menuitem", { name: "使用文档" })).toBeVisible();
+      await page.keyboard.press("Escape");
     }
-    // After the name, on its line, in this order.
-    const [help, archived, settings] = places;
-    const row = await box(account);
-    expect(row.x + row.width).toBeLessThan(help.x);
-    expect(help.x).toBeLessThan(archived.x);
-    expect(archived.x).toBeLessThan(settings.x);
-    for (const at of places)
-      expect(Math.abs(at.y + at.height / 2 - picture.y - picture.height / 2)).toBeLessThan(1);
-    expect(await page.evaluate(() => window.__fold.covered())).toEqual([]);
-    await button("帮助").click();
-    await expect(page.getByRole("menuitem", { name: "使用文档" })).toBeVisible();
-    await page.keyboard.press("Escape");
     await button("已归档对话").click();
     await expect(page).toHaveURL(/\/settings\/.*archived/);
     await page.goBack();
     await button("设置").click();
     await expect(page).toHaveURL(/\/settings/);
+    await page.evaluate(() => localStorage.setItem("penguin.sidebarCollapsed", "0"));
   }
 });
 
-test("Settings keeps the bar where it is", async ({ page }) => {
+test("Settings keeps its rows where they are", async ({ page }) => {
   await provisionAndLogin(page.request, "fold_settings", P);
   await prepare(page, {});
   await page.goto(`${BASE}/settings/general`);
   await expect(page.locator('nav a[href="/settings/appearance"]')).toBeVisible();
-  await holdStill(page, { expected: WINDOW, title: false });
+  await holdStill(page, { expected: [...WINDOW, "返回应用", "账户", "外观"], title: false });
 });
 
-test("company mode keeps the bar where it is", async ({ page }) => {
+test("company mode keeps the organization, its pages, its channels and its desks", async ({
+  page,
+}) => {
   await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_company", P);
   await prepare(page, { prefs: { workMode: "company" } });
@@ -468,7 +476,9 @@ test("company mode keeps the bar where it is", async ({ page }) => {
   await page.goto(`${BASE}/org`);
   await expect(page.locator('[data-slot="sidebar-container"] nav a').first()).toBeVisible();
   await expect(page.getByRole("button", { name: /^Folding CEO/ }).first()).toBeVisible();
-  await holdStill(page, { expected: WINDOW });
+  await holdStill(page, {
+    expected: [...WINDOW, "Folding", "概览", "全员频道", "Folding CEO", "fold_company"],
+  });
 });
 
 for (const [name, platform] of [
@@ -481,7 +491,7 @@ for (const [name, platform] of [
     const chat = await conversation(page);
     await page.goto(`${BASE}${chat}`);
     await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
-    await holdStill(page, { expected: ["top row: ", "搜索", "panel: 右侧栏"] });
+    await holdStill(page, { expected: ["top row: ", "搜索", ...NAV, "panel: 右侧栏"] });
     if (platform === null) return;
     // The window's buttons are on the row's end, clear of the page's actions in both states.
     const clear = () =>
@@ -600,7 +610,7 @@ test("a full page has its title on the row, after the traffic lights", async ({ 
   expect(box.x).toBeCloseTo(card.x, 0);
 });
 
-test("with the sidebar hidden a page runs to the window's bottom, with a hairline under the bar once it is scrolled", async ({
+test("a page runs to the window's bottom, with one hairline under the bar at rest and scrolled", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
@@ -617,49 +627,36 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
     el.firstElementChild.append(more);
   });
   const row = await page.evaluate(() => window.__fold.sample().contentTop);
-  /** The line's pixel in the window's first column, over the gap beside the page, and one above it. */
+  /** Whether the line's pixel differs from the one over it, at the window's start and end. */
   const line = async () => {
-    const [on, over] = await colours(page, [
-      [0, row - 0.5],
-      [0, row - 8],
+    await page.waitForTimeout(400);
+    const [start, overStart, end, overEnd] = await colours(page, [
+      [1, row - 0.5],
+      [1, row - 6],
+      [1278, row - 0.5],
+      [1278, row - 2],
     ]);
-    return on !== over;
+    return [start !== overStart, end !== overEnd];
   };
   const top = () =>
-    frame.evaluate((el) => {
-      const first = el.firstElementChild.getBoundingClientRect().top;
-      return [
-        first,
-        el.scrollTop,
-        el.scrollHeight - el.clientHeight,
-        el.getBoundingClientRect().bottom,
-      ];
-    });
+    frame.evaluate((el) => [
+      el.firstElementChild.getBoundingClientRect().top,
+      el.scrollTop,
+      el.scrollHeight - el.clientHeight,
+      el.getBoundingClientRect().bottom,
+    ]);
   const open = await top();
-  const hiding = await page.evaluate(() => window.__fold.record(null));
-  expect(hiding.some((frame) => frame.past.length > 0)).toBe(true);
-  expect(Math.max(...hiding.flatMap((frame) => frame.past))).toBeLessThanOrEqual(0.5);
-  const hidden = await top();
-  expect(hidden.slice(0, 3)).toEqual(open.slice(0, 3));
-  expect(hidden[3]).toBe(420);
-  expect(open[3]).toBeLessThan(420);
-  expect(await line(), "at the top").toBe(false);
+  expect(open[3]).toBe(420);
+  expect(await line(), "open: over the page only").toEqual([false, true]);
+  await page.evaluate(() => window.__fold.record(null));
+  expect(await top()).toEqual(open);
+  expect(await line(), "hidden: over the whole window").toEqual([true, true]);
   await frame.evaluate((el) => el.scrollTo(0, 1e6));
-  await page.waitForTimeout(400);
-  expect(await line(), "scrolled").toBe(true);
+  expect(await line(), "scrolled").toEqual([true, true]);
   const end = await top();
   await page.evaluate(() => window.__fold.record(null));
-  // Nothing moves at the end of the scroll either, and beside the open sidebar the card's edge is
-  // the only line.
-  expect((await top()).slice(0, 3)).toEqual(end.slice(0, 3));
-  expect(await line(), "open").toBe(false);
-  // Back in the hidden state, a page that has become too short to scroll has nothing under the bar.
-  await page.evaluate(() => window.__fold.record(null));
-  expect(await line(), "hidden again").toBe(true);
-  await frame.evaluate((el) => el.firstElementChild.lastElementChild.remove());
-  await frame.evaluate((el) => el.firstElementChild.style.setProperty("display", "none"));
-  await page.waitForTimeout(400);
-  expect(await line(), "too short to scroll").toBe(false);
+  expect(await top()).toEqual(end);
+  expect(await line(), "open again").toEqual([false, true]);
 });
 
 test("Trace's own header stays at the bar's edge as its panel scrolls, beside the sidebar and without it", async ({
@@ -669,11 +666,23 @@ test("Trace's own header stays at the bar's edge as its panel scrolls, beside th
   await provisionAndLogin(page.request, "fold_trace_head", P);
   await prepare(page, {});
   const chat = await conversation(page);
+  // Its header needs a run to show.
+  const session = `${BASE}/api/sessions/${chat.split("/").pop()}`;
+  const sent = await page.request.post(`${session}/tasks`, {
+    data: { input: [{ type: "text", text: "Hello" }] },
+  });
+  expect(sent.ok(), await sent.text()).toBe(true);
+  await expect
+    .poll(async () => {
+      const { session: now } = await (await page.request.get(session)).json();
+      return now.status === "idle" && now.hasTrace;
+    })
+    .toBe(true);
   await page.goto(`${BASE}${chat}`);
   await page.getByTestId("dock-toggle-right").click();
   const dock = page.locator('.pk-dock[data-side="right"]');
   await dock.getByRole("button", { name: /Trace/ }).click();
-  const head = dock.locator('[data-dock-panel] [data-slot="dock-sub-bar"]:visible').first();
+  const head = dock.locator('[data-dock-panel] [data-slot="toolbar"]:visible').first();
   await expect(head).toBeVisible();
   for (const state of ["open", "hidden"]) {
     const off = await head.evaluate((bar) => {
@@ -693,48 +702,9 @@ test("Trace's own header stays at the bar's edge as its panel scrolls, beside th
   }
 });
 
-test("a panel's scroller under the bar draws the hairline too, and only while it is shown", async ({
+test("the panels' lines run to the window's edges, beside the sidebar and without it", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 420 });
-  await provisionAndLogin(page.request, "fold_panel_line", P);
-  await prepare(page, { choices: { "penguin.sidebarCollapsed": "1" } });
-  const chat = await conversation(page);
-  await page.goto(`${BASE}${chat}`);
-  await page.getByTestId("dock-toggle-right").click();
-  const dock = page.locator('.pk-dock[data-side="right"]');
-  await dock.getByRole("button", { name: "定时任务" }).click();
-  await expect(dock.getByRole("tab", { name: "定时任务" })).toBeVisible();
-  await page.waitForTimeout(800);
-  const row = await page.evaluate(() => window.__fold.sample().contentTop);
-  const line = async () => {
-    await page.waitForTimeout(400);
-    const [on, over] = await colours(page, [
-      [0, row - 0.5],
-      [0, row - 8],
-    ]);
-    return on !== over;
-  };
-  expect(await line(), "at the top").toBe(false);
-  // Whatever scrolls at the bar's edge there, by where it stands.
-  await dock.evaluate((el, row) => {
-    const scroller = [...el.querySelectorAll("[data-dock-panel] *")].find(
-      (box) =>
-        /auto|scroll/.test(getComputedStyle(box).overflowY) &&
-        Math.abs(box.getBoundingClientRect().top - row) < 2,
-    );
-    const more = document.createElement("div");
-    more.style.cssText = "height: 900px; flex: none";
-    scroller.append(more);
-    scroller.scrollTo(0, 40);
-  }, row);
-  expect(await line(), "scrolled").toBe(true);
-  await page.getByTestId("dock-toggle-right").click();
-  await page.waitForTimeout(600);
-  expect(await line(), "closed").toBe(false);
-});
-
-test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
   await provisionAndLogin(page.request, "fold_lines", P);
   await prepare(page, {});
   const chat = await conversation(page);
@@ -751,11 +721,15 @@ test("with the sidebar hidden the panels' lines run to the window's edges", asyn
     return a !== b;
   };
   const [, bottom] = await at("bottom");
-  const sides = async () => [
-    await drawn([1, bottom + 0.5], [1, bottom - 6]),
-    await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
-  ];
-  expect(await sides(), "open").toEqual([false, false]);
+  /** At the page's start and at the window's end. */
+  const sides = async () => {
+    const [start] = await at("bottom");
+    return [
+      await drawn([start + 4, bottom + 0.5], [start + 4, bottom - 6]),
+      await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
+    ];
+  };
+  expect(await sides(), "open").toEqual([true, true]);
   await page.evaluate(() => window.__fold.record(null));
   expect(await sides(), "hidden").toEqual([true, true]);
   expect((await at("bottom"))[1]).toBe(bottom);
@@ -766,7 +740,7 @@ test("with the sidebar hidden the panels' lines run to the window's edges", asyn
   expect(await foot(), "hidden").toBe(true);
   await page.evaluate(() => window.__fold.record(null));
   const [beside] = await at("right");
-  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(false);
+  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(true);
 });
 
 test("a notice stands under the row, and the page's title and actions stay on it", async ({
@@ -871,14 +845,12 @@ test("a press goes to what is seen as soon as the card is there, not to the othe
   }
 });
 
-test("the focus in the sidebar waits on its button and comes back with it", async ({ page }) => {
+test("the row that has the focus keeps it as the sidebar folds and unfolds", async ({ page }) => {
   await provisionAndLogin(page.request, "fold_focus", P);
   await prepare(page, {});
   await page.goto(`${BASE}/agents`);
-  const rows = page.locator(
-    '[data-slot="sidebar-container"] :is(.sidebar-row, [data-slot="sidebar-footer"] button)',
-  );
-  await expect(page.locator('[data-slot="sidebar-footer"]')).toContainText("fold_focus");
+  const rows = page.locator('[data-slot="sidebar-container"] .sidebar-row');
+  await expect(rows.last()).toContainText("fold_focus");
   for (let i = 0; i < (await rows.count()); i += 1) {
     const row = rows.nth(i);
     if (!(await row.isVisible())) continue;
@@ -887,16 +859,41 @@ test("the focus in the sidebar waits on its button and comes back with it", asyn
     for (const state of ["collapsed", "expanded"]) {
       // As the keyboard shortcut does: the focus stays where it is.
       await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+      // At rest: while the fold runs, the rows of the other state are in the page as well.
       await expect(
         page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
       ).toBeVisible();
-      const at = await page.evaluate(() => {
-        const { held, sidebarToggle } = document.activeElement.dataset;
-        return held !== undefined ? "the row" : sidebarToggle !== undefined ? "the button" : "";
-      });
-      expect(at, `row ${i}, ${state}`).toBe(state === "expanded" ? "the row" : "the button");
+      const held = await page.evaluate(() => document.activeElement?.dataset.held);
+      expect(held, `row ${i}, ${state}`).toBe("");
     }
     await row.evaluate((el) => delete el.dataset.held);
+  }
+});
+
+test("the focus on a button of the sidebar's foot is on the same button folded and open", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_focus_foot", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const foot = page.locator('[data-slot="sidebar-container"] [data-slot="sidebar-footer"]');
+  const fold = async (state) => {
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  for (const name of ["帮助", "已归档对话", "设置"]) {
+    const button = foot.locator(`button[aria-label="${name}"]:visible`);
+    // From the open sidebar, and from the folded one.
+    for (const from of ["expanded", "collapsed"]) {
+      if (from === "collapsed") await fold("collapsed");
+      await button.focus();
+      for (const state of from === "expanded" ? ["collapsed", "expanded"] : ["expanded"]) {
+        await fold(state);
+        await expect(button, `${name}, ${state}`).toBeFocused();
+      }
+    }
   }
 });
 
@@ -945,7 +942,7 @@ test("the focus on a conversation comes back to it, and not to one that is gone"
   await expect(page.locator("[data-sidebar-toggle]")).toBeFocused();
 });
 
-test("what waits in the hidden sidebar is a dot on its button, and in the button's name", async ({
+test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
   page,
 }) => {
   await allowCompanyMode();
@@ -968,21 +965,48 @@ test("what waits in the hidden sidebar is a dot on its button, and in the button
   const count = row.locator("xpath=..").locator('[data-sidebar="menu-badge"]');
   await expect(count).toHaveText("3");
   await expect(row).toHaveAccessibleName(/3/);
-  const button = page.locator("[data-sidebar-toggle]");
-  const dot = button.locator("[data-corner-dot]");
-  await expect(dot).toHaveCount(0);
-  await button.click();
+  await page.locator("[data-sidebar-toggle]").click();
   await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
-  await expect(dot).toBeVisible();
-  await expect(button).toHaveAccessibleName(/^展开侧栏 · .*3/);
-  // Inside the button, clear of the window's top edge, which would cut it.
-  const [at, around] = [await dot.boundingBox(), await button.boundingBox()];
-  expect(at.y).toBeGreaterThan(around.y);
-  expect(at.x + at.width).toBeLessThan(around.x + around.width);
-  // What the dot means is in words, for the eye too. The pointer is on the button since its press.
-  await page.mouse.move(600, 400);
-  await button.hover();
-  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(/ · .*3/);
+  const seen = await row.evaluate((el) => {
+    const shown = (part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const icon = el.querySelector(".sidebar-row-icon");
+    const drawing = icon.querySelector("svg").getBoundingClientRect();
+    const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
+    const box = dot?.getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
+    return {
+      count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
+      dot: box?.width,
+      // How much of it lies over the icon's box, whose drawing starts a little further in.
+      over:
+        box &&
+        (Math.max(0, drawing.right - box.left) * Math.max(0, box.bottom - drawing.top)) /
+          (box.width * box.height),
+      // How far it reaches past the row's rounded corner, which would cut it.
+      cut:
+        box &&
+        Math.hypot(
+          Math.max(0, radius - (row.right - (box.left + box.right) / 2)),
+          Math.max(0, radius - ((box.top + box.bottom) / 2 - row.top)),
+        ) +
+          box.width / 2 -
+          radius,
+    };
+  });
+  expect(seen.count).toBe(false);
+  expect(seen.dot).toBeGreaterThan(4);
+  expect(seen.over).toBeLessThan(0.3);
+  expect(seen.cut).toBeLessThan(0);
+  await expect(row).toHaveAccessibleName(/3/);
+  // Said where it is, so the sidebar's button does not say it again.
+  await expect(page.locator("[data-sidebar-toggle] [data-corner-dot]")).toHaveCount(0);
+  // What the dot means is in words, for the eye too.
+  await row.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(
+    /全员频道 · 3 条未读/,
+  );
 });
 
 test("the organization's row leaves out a Project's name that would be cut to a letter or two", async ({
@@ -1053,7 +1077,54 @@ test("the organization's row leaves out a Project's name that would be cut to a 
   }
 });
 
-test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
+test("in a low window a company's lists take the room of the foot's icons", async ({ page }) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_low", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  const icons = page.locator(".sidebar-foot-rail");
+  for (const size of ["m", "xl"]) {
+    await setAccountPrefs(page.request, { textSize: size });
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.goto(`${BASE}/org`);
+    const channel = page.locator(".main-lists .sidebar-row").first();
+    await expect(channel).toBeVisible();
+    if ((await page.locator('.ui-shell[data-sidebar="collapsed"]').count()) === 0)
+      await page.locator('[data-slot="window-nav"] button').first().click();
+    await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    await expect(icons, size).toBeHidden();
+    const [list, row, account] = await Promise.all(
+      [page.locator(".main-lists"), channel, page.locator(".sidebar-foot > .sidebar-row")].map(
+        (part) => part.boundingBox(),
+      ),
+    );
+    expect(list.height, size).toBeGreaterThan(row.height * 2.5);
+    expect(list.y + list.height, size).toBeLessThanOrEqual(account.y + 1);
+    // What the icons open is in the account's menu.
+    await page.locator(".sidebar-foot > .sidebar-row").click();
+    for (const name of ["帮助", "已归档对话", "设置"])
+      await expect(page.getByRole("menuitem", { name }).first(), size).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(icons, size).toBeVisible();
+    // Outside a company the column has the room for them.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await setAccountPrefs(page.request, { textSize: size, workMode: "dev" });
+    await page.goto(`${BASE}/apps`);
+    await expect(page.locator(".main-lists")).toBeAttached();
+    await expect(icons, size).toBeVisible();
+    await setAccountPrefs(page.request, { textSize: size, workMode: "company" });
+  }
+});
+
+test("a channel whose details do not load says so clear of the card's corners", async ({
+  page,
+}) => {
   await allowCompanyMode();
   await provisionAndLogin(page.request, "fold_failed", P);
   await prepare(page, { prefs: { workMode: "company" } });
@@ -1063,18 +1134,17 @@ test("a channel that does not load says so clear of the card's corners", async (
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
   const socket = await watchSocket(page);
-  for (const what of ["", "/messages"])
-    socket.answer(
-      "GET",
-      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
-      { status: 500, body: { error: { code: "internal", message: "broken" } } },
-    );
+  // Its details alone: that failure is a card at the top. Unread messages are said in the middle.
+  socket.answer("GET", `/api/projects/${id}/organizations/folding/channels/default_channel`, {
+    status: 500,
+    body: { error: { code: "internal", message: "broken" } },
+  });
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
     .first()
     .click();
-  const notice = page.locator('[data-slot="page-bar"] [data-slot="alert"]').first();
+  const notice = page.locator('main [data-read-failed][data-slot="alert"]').first();
   await expect(notice).toBeVisible();
   for (const state of ["expanded", "collapsed"]) {
     if (state === "collapsed")

@@ -77,6 +77,11 @@ export interface SandboxConfigNotice {
    * step it is on.
    */
   tone: "attention" | "muted" | "progress";
+  /**
+   * What it says, by name: a page that says the same in words of its own leaves it out. The
+   * sandbox's are `refused` (nothing enforces what is saved) and `no-backend`.
+   */
+  about?: string;
   text: string;
   textZh?: string;
   /** More about the notice, disclosed under it on request; lines separated by `\n`. */
@@ -274,7 +279,7 @@ export function prePresetNotice(
   return {
     tone: "attention",
     text: `While the sandbox is on, new sessions start from the settings saved before the presets: files ${mode.en}, network ${network.en}, ask mode ${approval.en}. No preset has these values, so no row is the default, and saving the card keeps them. To change that, set a row as the default from its "…" menu, or add a preset with these values and set it.`,
-    textZh: `沙盒打开时，新会话从预设出现之前保存的设置开始：文件「${mode.zh}」、网络「${network.zh}」、询问模式「${approval.zh}」。没有预设与之相同，因此没有一行是默认，保存卡片也会保留这些值。要改变它，在一行的「…」菜单里把它设为默认，或先添加一条同值的预设再设为默认。`,
+    textZh: `沙箱打开时，新会话从预设出现之前保存的设置开始：文件「${mode.zh}」、网络「${network.zh}」、询问模式「${approval.zh}」。没有预设与之相同，因此没有一行是默认，保存卡片也会保留这些值。要改变它，在一行的「…」菜单里把它设为默认，或先添加一条同值的预设再设为默认。`,
   };
 }
 

@@ -76,6 +76,10 @@ export interface SessionsState {
   asked: AskedDelete | null;
   /** The delete under way; null when none is. */
   run: DeleteRun | null;
+  /** What the last delete came to, until the next is asked about. */
+  ended: RemoveOutcome | null;
+  /** The review is on screen: it says itself how a delete ended. */
+  onScreen: boolean;
 }
 
 export interface DeleteRun {
@@ -128,8 +132,8 @@ export interface SessionsStoreState extends SessionsState {
   remove: (asked: AskedDelete) => Promise<RemoveOutcome>;
   /** Ends the delete under way once the request on its way is answered. */
   stop: () => void;
-  /** Drops the answers still on their way (the dialog is closing). */
-  dispose: () => void;
+  /** The review came on screen; gives back what to call when it leaves, which drops the reads. */
+  show: () => () => void;
 }
 
 /** A Session's size on the page: its Trace and, once measured, its scratchpad. */
@@ -190,6 +194,8 @@ export function createSessionsStore() {
       selected: new Set(),
       asked: null,
       run: null,
+      ended: null,
+      onScreen: false,
 
       load: read,
 
@@ -221,13 +227,13 @@ export function createSessionsStore() {
           bytes: rows.reduce((n, row) => n + sessionBytes(row), 0),
           until,
         };
-        set({ asked });
+        set({ asked, ended: null });
         return asked;
       },
 
       remove: async (asked) => {
         const { ids, until } = asked;
-        set({ asked, run: { done: 0, stopping: false } });
+        set({ asked, ended: null, run: { done: 0, stopping: false } });
         const outcome: RemoveOutcome = {
           deleted: 0,
           kept: 0,
@@ -263,6 +269,7 @@ export function createSessionsStore() {
         const { list, filters } = get();
         set({
           run: null,
+          ended: outcome,
           list: list && {
             ...list,
             sessions: list.sessions.filter((row) => !answered.has(row.sessionId)),
@@ -278,8 +285,12 @@ export function createSessionsStore() {
         if (run !== null) set({ run: { ...run, stopping: true } });
       },
 
-      dispose: () => {
-        gen += 1;
+      show: () => {
+        set({ onScreen: true });
+        return () => {
+          gen += 1;
+          set({ onScreen: false });
+        };
       },
     };
   });

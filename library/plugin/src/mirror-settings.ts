@@ -96,8 +96,8 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
         // Written out, not named from a constant: a contribution is data the host reads
         // without running the package.
         id: "plugin-mirrors",
-        // Drawn inside the Plugin Sources card (source-settings.ts), after the plugin-index
-        // field: one card on screen, saved under its own key (`plugin-config:plugin-mirrors`).
+        // Drawn on the Plugin sources page (source-settings.ts), after the plugin index: a card
+        // and a Save of its own, stored under its own key (`plugin-config:plugin-mirrors`).
         parent: "plugin-sources",
         order: 2,
         properties: {

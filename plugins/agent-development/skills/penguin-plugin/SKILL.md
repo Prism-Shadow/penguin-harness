@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.24.4
+version: 2026.12.24.8
 ---
 
 # Penguin Plugins
@@ -65,11 +65,11 @@ For an app inside PenguinHarness, the Plugin host already runs the Agent; do not
    It builds the package; leaves a link as it is, re-uploads an uploaded copy at the same version, or, the first time, links or uploads it; installs it on the Agent again, which rewrites the Agent's copy; and prints each workbench's load result and App Center tile. Success means exit 0 — `error: null`, your tab present, no hints, and the tile there unless the manifest turns it off — not merely files on disk. The helper uses only this Session's injected server URL/token/Project and `penguin`, registers Agents created through file tools, and bypasses shell HTTP proxies. Never print tokens, scan ports, read project credentials, or use another running Penguin instance. If the injected variables are unavailable, ask the user to open the target Agent's new conversation once. An edit needs no new version; raise the workbench's `penguin.version` when you hand a change over, which is how other Agents' copies learn they are behind, and the npm `version` when you share the package.
 6. Read the installed copy's `.harness/plugin.d.ts` for exact host types and `.build/status.json` for compiler feedback. `.harness/README.md` is the running server's contract. Fix named diagnostics in the package, never in the installed copy, which the next sync overwrites, then sync again.
 7. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test.
-8. **Look at it drawn** before you say it is done:
+8. **Look at it drawn, twice**, before you say it is done:
    ```bash
-   node "<this skill directory>/scripts/look.mjs" <target_agent_id> <workbench_id> --do <fill.js>
+   node "<this skill directory>/scripts/look.mjs" <target_agent_id> <workbench_id> --do <fill.js> --dialog <open.js> --pictures <folder>
    ```
-   It draws the page wide, narrow, low, light, dark, under the pointer, with Tab and typed into, and names each fault with its element and the repair, in about half a minute. `<fill.js>` is a script of yours that runs in the page first: it adds records, one with a very long name, or opens a dialog. Repair, sync and look again until nothing is left, or say what you left and why. Take your trial records out of the app again before you hand it off. Write no browser scripts of your own; `--picture wide <file.png>` saves a picture.
+   It draws the page wide, narrow, low, light, dark, under the pointer, with Tab and typed into, names each fault with its element and the repair, and saves four small pictures, in about half a minute. Both scripts are yours and run in the page: `<fill.js>` first, to add records, one with a very long name; `<open.js>` last, to open the app's main form without saving it. Open the four pictures in one message, since every further round costs more than the picture in it. Then make all repairs together, sync once and run the command again, and open a picture only where you changed something. If it still names something broken or hidden, repair that and run it once more without pictures; anything that is a matter of taste goes into your reply. Take your trial records out of the app again before you hand it off. Write no browser scripts of your own.
 9. Hand off with the App Center tile: name it by its title, say it is on the App Center (**Apps** in the sidebar, `/apps`), and give the full page it opens (`/app/<project>/<target_agent_id>/<workbench_id>`). Mention the tab beside the target Agent's chat (`/agents/<target_agent_id>`, New chat), which works before the user sends a message, and that the package is in `<Workspace>/<name>/` and on the Plugins page.
 
 If `penguin plugin build` says this PenguinHarness carries no generator (a harness pushed to a machine as one file), build the package with its own toolchain instead, which needs npm and the network: `npm install --no-save @prismshadow/penguin-core typescript`, then `npx penguin-kit build --project tsconfig.json --out ifaces.json`.
@@ -333,6 +333,9 @@ model selection and turn progress.
   text out of it must not close it. Trap focus while open and restore focus to the opener on close.
   Native `<dialog>.showModal()` provides the keyboard and focus foundation, but implement and test
   backdrop dismissal yourself.
+- To print, call `window.print()` in the page itself and write the paper's layout under
+  `@media print`: the app prints a light copy of the page as it stands. A window the page opens
+  can't print.
 
 **Progress and recovery**
 

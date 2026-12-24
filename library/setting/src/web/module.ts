@@ -54,7 +54,6 @@ export class SettingsModule {
     registerRouteSidebar({
       match: isSettingsPath,
       Column: SettingsSidebarColumn,
-      recessed: true,
     });
     // The rows the Settings search finds are found from the search palette too.
     registerSettingsPaletteSource();

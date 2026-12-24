@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d3649059aafc */}
+{/* en: sha256:5d15d8a41bfd */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -366,7 +366,7 @@ export function AppSidebar() {
 
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
-当前项会亮起：浅色和深色下都比侧边栏亮，悬停是同一方向上更弱的一级。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
+当前项在浅色下比侧边栏深，在深色下比侧边栏亮，悬停是同一方向上更弱的一级。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
 
 在触屏上，每一行和行上的按钮会变大，方便手指点按。
 
@@ -386,7 +386,7 @@ export function AppSidebar() {
 
 ### 实心 \{#filled\}
 
-设置页的侧边栏用 `variant="filled"`：当前项是同一层亮起的底色。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。
+设置页的侧边栏用 `variant="filled"`：当前项用同一层底色。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。
 
 <ComponentPreview name="sidebar-filled" />
 
@@ -539,7 +539,7 @@ export function AppSidebar() {
 
 ## 主题 \{#theming\}
 
-侧边栏读取这些变量，大多默认取对应的基础 Token。覆盖其中一个，只改侧边栏。`--sidebar-accent` 是当前行亮起的底色，要比 `--sidebar` 亮。
+侧边栏读取这些变量，大多默认取对应的基础 Token。覆盖其中一个，只改侧边栏。`--sidebar-accent` 是当前行的底色，用半透明的墨色，这样在任何 `--sidebar` 上都看得出来。
 
 ```css
 :root {
@@ -547,7 +547,7 @@ export function AppSidebar() {
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(1 0 0 / 0.9);
+  --sidebar-accent: oklch(0 0 0 / 0.088);
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -555,7 +555,7 @@ export function AppSidebar() {
 
 .dark {
   --sidebar: oklch(0.205 0 0);
-  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-accent: oklch(1 0 0 / 0.1);
 }
 ```
 

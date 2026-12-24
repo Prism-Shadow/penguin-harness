@@ -264,12 +264,15 @@ function partsOfPage(STILL) {
       const away = [];
       // What has gone, or stands elsewhere, may fade out as a copy where it stood: a card in another
       // cell of its grid, a table's column with no more room. A chart is covered by its own picture
-      // while it is drawn anew.
+      // while it is drawn anew. The icon of a switch changes with what it says, where it stands.
       const seenThere = (el, was) =>
         [...now].some(
           ([other, is]) =>
             is !== null &&
-            other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
+            (other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null ||
+              (el.tagName === "svg" &&
+                !el.isConnected &&
+                other.parentElement?.matches("button"))) &&
             Math.abs(is.left - was.left) <= STILL &&
             Math.abs(is.top - was.top) <= STILL &&
             [names.get(el), nameOf(el)].includes(nameOf(other)),
@@ -367,6 +370,43 @@ function partsOfPage(STILL) {
       hold(part);
       await frame();
     },
+    /** Presses the button on a machine so busy that the page gets its frame when the edge is nearly
+     * there, and waits until the page's own way is `over` ms past its end, holding the last of it: at
+     * more than none nobody was told of that end yet. */
+    async late(over) {
+      const busy = (until) => {
+        while (performance.now() < until);
+      };
+      const shell = document.querySelector(".ui-shell");
+      press();
+      await new Promise((done) => requestAnimationFrame(done));
+      const edge = document
+        .querySelector(".shell-card")
+        .getAnimations()
+        .find((run) => run.transitionProperty === "--fold");
+      const { endTime } = edge.effect.getComputedTiming();
+      busy(performance.now() + endTime * 0.85);
+      while (!shell.hasAttribute("data-page-folding"))
+        await new Promise((done) => requestAnimationFrame(done));
+      const end = performance.now() + endTime + over;
+      while (performance.now() < end - 60) await frame();
+      busy(end);
+    },
+    /** Presses the button that brings the dock back, and tells how much further than the card's edge
+     * it was on its way, in the frame where that was most: 0 to 1. */
+    async ahead() {
+      const dock = document.querySelector('.pk-dock[data-side="right"]');
+      const from = cardEdge();
+      press();
+      const ways = [];
+      const shell = document.querySelector(".ui-shell");
+      do {
+        await frame();
+        ways.push([1 - cardEdge() / from, innerWidth - dock.getBoundingClientRect().left]);
+      } while (shell.hasAttribute("data-folding"));
+      const whole = ways.at(-1)[1];
+      return Math.max(...ways.map(([edge, shown]) => shown / whole - edge));
+    },
     finish() {
       for (const run of document.getAnimations())
         if (run.playState === "paused" && run.effect.getComputedTiming().endTime !== Infinity)
@@ -431,6 +471,37 @@ function partsOfPage(STILL) {
   };
 }
 
+/** Folds, unfolds and turns back at each of these widths: nothing jumps, and nothing lies over another. */
+async function turnAtWidths(tab, name, widths) {
+  for (const width of widths) {
+    await tab.setViewportSize({ width, height: 860 });
+    // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
+    await tab.waitForTimeout(400);
+    await foldSidebar(tab, false);
+    await tab.waitForTimeout(400);
+    const turn = async (what) => {
+      const { parts, off } = await tab.evaluate(() => window.__page.turn());
+      const where = `${name} at ${width}, ${what}`;
+      // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
+      expect.soft(parts, where).toBeGreaterThan(0);
+      expect.soft(off, where).toEqual([]);
+      for (const part of [0.15, 0.45, 0.8]) {
+        await tab.evaluate((at) => window.__page.at(at), part);
+        const over = await tab.evaluate(() => window.__page.over());
+        expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
+      }
+    };
+    await turn("folding");
+    await tab.evaluate(() => window.__page.finish());
+    await foldSidebar(tab, true);
+    await turn("unfolding");
+    await tab.evaluate(() => window.__page.at(0.4));
+    await turn("turned back halfway");
+    await tab.evaluate(() => window.__page.finish());
+    await tab.waitForTimeout(200);
+  }
+}
+
 test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
   test.setTimeout(900_000);
   await page.setViewportSize({ width: 1440, height: 860 });
@@ -445,34 +516,60 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
     await expect(loading.filter({ visible: true }))
       .toHaveCount(0, { timeout: 15_000 })
       .catch(() => {});
-    for (const width of [1440, 1280, 1024, 900]) {
-      await tab.setViewportSize({ width, height: 860 });
-      // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
-      await tab.waitForTimeout(400);
-      await foldSidebar(tab, false);
-      await tab.waitForTimeout(400);
-      const turn = async (what) => {
-        const { parts, off } = await tab.evaluate(() => window.__page.turn());
-        const where = `${entry.name} at ${width}, ${what}`;
-        // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
-        expect.soft(parts, where).toBeGreaterThan(0);
-        expect.soft(off, where).toEqual([]);
-        for (const part of [0.15, 0.45, 0.8]) {
-          await tab.evaluate((at) => window.__page.at(at), part);
-          const over = await tab.evaluate(() => window.__page.over());
-          expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
-        }
-      };
-      await turn("folding");
-      await tab.evaluate(() => window.__page.finish());
-      await foldSidebar(tab, true);
-      await turn("unfolding");
-      await tab.evaluate(() => window.__page.at(0.4));
-      await turn("turned back halfway");
-      await tab.evaluate(() => window.__page.finish());
-      await tab.waitForTimeout(200);
-    }
+    await turnAtWidths(tab, entry.name, [1440, 1280, 1024, 900]);
   });
+});
+
+test("a panel below and one beside the conversation keep to each other as the sidebar folds", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_docks", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  await page.getByTestId("dock-toggle-bottom").click();
+  await expect(page.locator('.pk-dock[data-side="bottom"][data-state="open"]')).toBeVisible();
+  await page.waitForTimeout(600);
+  await turnAtWidths(page, "both docks", [1440, 1280, 1024]);
+});
+
+test("a panel that has just made room for the sidebar comes back from the edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_pages", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  await foldSidebar(page, true);
+  await page.waitForTimeout(400);
+  // The sidebar opens, and is turned back once the panel is out of sight, or about to be.
+  for (const part of [0.6, 0.8, 0.95]) {
+    await page.evaluate(() => window.__page.turn());
+    await page.evaluate((at) => window.__page.at(at), part);
+    const { off } = await page.evaluate(() => window.__page.turn());
+    expect.soft(off, `${part} of the way`).toEqual([]);
+    await page.evaluate(() => window.__page.finish());
+    await page.waitForTimeout(400);
+  }
+  // The same on a busy machine, where the page came late: shortly before the end of its own way,
+  // and as that is over.
+  for (const over of [-40, 5]) {
+    const ahead = await page.evaluate(async (over) => {
+      await window.__page.late(over);
+      return window.__page.ahead();
+    }, over);
+    expect.soft(ahead, `the page came late, ${over} ms past its end`).toBeLessThan(0.2);
+    await page.waitForTimeout(400);
+  }
 });
 
 test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {
@@ -680,8 +777,12 @@ const walkGrid = (page, { turnAt, oneName = false }) =>
               title: title.getBoundingClientRect(),
             };
           })
-          .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
-      const all = new Set(cards().map(({ name }) => name));
+          .filter(({ seen }) => seen > 0.02);
+      const all = new Set(
+        cards()
+          .filter(({ at }) => at.left < innerWidth)
+          .map(({ name }) => name),
+      );
       const wrong = new Set();
       let copies = 0;
       const look = () => {
@@ -703,6 +804,7 @@ const walkGrid = (page, { turnAt, oneName = false }) =>
               wrong.add(`${a.name} and ${b.name} are read in one place`);
           }
         const names = new Set(now.map(({ name }) => name));
+        // One that comes in from past the window's edge is there.
         for (const name of all) if (!names.has(name)) wrong.add(`${name} is missing`);
       };
       const go = async (to) => {
@@ -858,7 +960,8 @@ test("the panel's start page has one name in each place while its cards change t
   page,
 }) => {
   test.setTimeout(600_000);
-  // The panel takes the width it opened with along, as far as the window has the room.
+  // The panel takes the width it opened with along, as far as the window has the room. Narrower
+  // than these widths it goes while the sidebar is open.
   await page.setViewportSize({ width: 1440, height: 860 });
   await page.addInitScript(standInBridge, "darwin");
   await page.addInitScript(partsOfPage, STILL);
@@ -867,5 +970,5 @@ test("the panel's start page has one name in each place while its cards change t
     page,
     pages.find(({ name }) => name === "right dock"),
   );
-  await walkWidths(page, [1280, 1200, 1120], true);
+  await walkWidths(page, [1280, 1200, 1140], true);
 });

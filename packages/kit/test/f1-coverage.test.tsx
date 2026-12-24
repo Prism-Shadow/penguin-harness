@@ -301,6 +301,28 @@ describe("UsageBar", () => {
     expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-hidden")).toBe("true")
     expect(el.querySelectorAll('[data-slot="usage-bar-legend-item"]').length).toBe(2)
   })
+
+  it("lists a part of zero only when asked, and gives it no room in the track", () => {
+    const items = [
+      { key: "s", label: "Sessions", value: 3 },
+      { key: "m", label: "Models", value: 0 },
+    ]
+    const legend = (showEmpty: boolean) => {
+      const el = render(
+        <UsageBar label="Storage" items={items}>
+          <UsageBarTrack />
+          <UsageBarLegend showEmpty={showEmpty} />
+        </UsageBar>
+      )
+      const count = (slot: string) => el.querySelectorAll(`[data-slot="${slot}"]`).length
+      const found = [count("usage-bar-legend-item"), count("usage-bar-segment")]
+      act(() => root?.unmount())
+      return found
+    }
+    expect(legend(false)).toEqual([1, 1])
+    expect(legend(true)).toEqual([2, 1])
+  })
+
   it("reads its name in zh with Chinese punctuation", () => {
     const el = render(
       <KitProvider locale="zh">

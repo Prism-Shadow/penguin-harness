@@ -144,6 +144,8 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   until?: string;
   /** Sessions left out although the filter matches them — rows unticked after Select all (1–500). */
   exclude?: string[];
+  /** A delete stops after this many (1–500) and says in `more` whether some are left. */
+  limit?: number;
 }
 
 /** POST /api/me/archived-sessions/unarchive and /delete. */
@@ -156,6 +158,8 @@ export interface ArchivedSessionsBatchResponse {
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
+  /** A filter's delete with a `limit`, when it stopped there: more is left to delete. */
+  more?: true;
   /**
    * A delete with `until` only, when there are any: the Sessions left alone because they were used,
    * archived or unarchived since, or are in use. A filter names those its count saw.
@@ -563,6 +567,8 @@ export class ArchivedSessionsService {
     const { rows, missing, changed } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
+    const limit = named ? Infinity : (target.filter.limit ?? Infinity);
+    let more: true | undefined;
     const evenInUse = named && target.evenInUse === true;
     const counted = named ? undefined : target.filter.until;
     const kept = until !== null || counted !== undefined ? changed : [];
@@ -570,6 +576,11 @@ export class ArchivedSessionsService {
     let done = 0;
     const skipped: SkippedPath[] = [];
     for (const row of rows) {
+      // Only what went counts: what stays is named again by the next request.
+      if (done >= limit) {
+        more = true;
+        break;
+      }
       let current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
         const { sessionId } = current;
@@ -610,6 +621,7 @@ export class ArchivedSessionsService {
     return {
       done,
       missing,
+      ...(more !== undefined ? { more } : {}),
       ...(kept.length > 0 ? { kept } : {}),
       ...(failed.length > 0 ? { failed } : {}),
       ...(skipped.length > 0 ? skippedPaths(skipped) : {}),

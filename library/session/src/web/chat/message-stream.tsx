@@ -89,6 +89,7 @@ import {
 } from "./stream-follow";
 import {
   driftOf,
+  headShort,
   lineAgain,
   readingLine,
   readingWord,
@@ -177,10 +178,9 @@ function canScroll(event: Event, scroller: Element | null): boolean {
   if (!(event instanceof KeyboardEvent)) return false;
   return event.key === "Tab" || (event.target === document.body && SCROLL_KEYS.has(event.key));
 }
-/** How long the groups may go on opening or folding once a search has set them off. */
-const GROUPS_SETTLE_MS = 1000;
-/** How long after a change of its width a transcript may go on being laid out (use-far-text.ts). */
-const WIDTH_SETTLES_MS = 1000;
+/** How long what a line is held for must have stood still to be done: the groups that a search has set
+ * off, or a new width (use-far-text.ts). On a slow machine the whole of it can take longer. */
+const LINE_SETTLES_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
@@ -840,18 +840,35 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // The line the reader is at, held while the page changes around it: a search of this region opens
   // its collapsed work groups (lib/find-expand.ts), or the rest of a transcript come back to is
-  // mounted above it (`filling`), slice by slice.
-  // `put`: the position the view was given to hold it.
+  // mounted above it (`filling`), slice by slice, or the transcript gets another width. There is one
+  // line for all of these: what comes while it is held only holds it longer.
+  // `put`: the position the view was given to hold it. For a search `touched` says whether the reader
+  // has acted since it began, and `height` how high the transcript was when the view was put there.
   const heldLineRef = useRef<
-    (ReadingLine & { until: number; edges: Edges; put: number; filling?: boolean }) | null
+    | (ReadingLine & {
+        until: number;
+        edges: Edges;
+        put: number;
+        filling?: boolean;
+        touched?: boolean;
+        height?: number;
+      })
+    | null
   >(null);
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
-    const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
+    const line = el === null || followRef.current?.snaps ? null : readingWord(el, at);
     heldLineRef.current =
       el === null || line === null
         ? null
-        : { ...line, until: Infinity, edges: seenEdges(el), put: el.scrollTop };
+        : {
+            ...line,
+            until: Infinity,
+            edges: seenEdges(el),
+            put: el.scrollTop,
+            touched: false,
+            height: el.scrollHeight,
+          };
   });
   const revealedForFind = revealed !== null;
   const revealedForFindRef = useRef(revealedForFind);
@@ -1167,10 +1184,10 @@ export const MessageStream = memo(function MessageStream({
     const held = heldLineRef.current;
     const resting = restingLineRef.current;
     if (held === null && resting !== null && isRewrapped) {
-      const until = performance.now() + WIDTH_SETTLES_MS;
+      const until = performance.now() + LINE_SETTLES_MS;
       heldLineRef.current = { ...resting, until, put: el.scrollTop };
     } else if (held !== null && isRewrapped) {
-      held.until = Math.max(held.until, performance.now() + WIDTH_SETTLES_MS);
+      held.until = Math.max(held.until, performance.now() + LINE_SETTLES_MS);
     } else if (
       held === null &&
       (resting === null || Math.abs(driftOnScreen(el, resting) ?? Infinity) >= 0.5)
@@ -1362,6 +1379,18 @@ export const MessageStream = memo(function MessageStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
 
+  /** The reader takes the view: from the head of a group that is still folding, and as far from it as
+   * they have moved already. */
+  const letLineGo = (el: HTMLElement) => {
+    const line = heldLineRef.current;
+    heldLineRef.current = restingLineRef.current = null;
+    const short = line === null ? 0 : headShort(el, line);
+    if (line === null || short === 0) return;
+    const by = short + edgeShift(edgesOf(el), line.edges) + el.scrollTop - line.put;
+    el.scrollTop = Math.max(0, el.scrollTop + by);
+    lastTopRef.current = el.scrollTop;
+  };
+
   const onScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1374,11 +1403,15 @@ export const MessageStream = memo(function MessageStream({
     // Moved by the reader, or to a hit: the line the groups open and fold around is let go. Not when
     // the view is where it was put to hold that line: the groups have gone on folding since. Their
     // last step is a little over a pixel, and the browser may answer it by itself.
-    // Nor is it the reader's between two widths, where a shorter text pulls the view to its end.
     const line = heldLineRef.current;
+    // Nor by the browser, which pulls the view up where a group gets shorter by more than there is
+    // left below: no input is behind that, and the observer, told of the new height too, puts it
+    // right in this frame.
+    if (line?.touched === false && line.height !== el.scrollHeight) return;
+    // The same between two widths, whatever the line is held for.
     const isRewrapping = el.clientWidth !== widthRef.current;
     const isMoved = line !== null && !isRewrapping && Math.abs(el.scrollTop - line.put) > 1;
-    if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) heldLineRef.current = null;
+    if (isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2) letLineGo(el);
     if (heldLineRef.current === null && !isRewrapping) restingLineRef.current = null;
     const prevTop = lastTopRef.current;
     lastTopRef.current = el.scrollTop;
@@ -1516,6 +1549,7 @@ export const MessageStream = memo(function MessageStream({
       // The wheel runs on after it has brought the view to its end.
       if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
       untouched.current = false;
+      if (heldLineRef.current?.touched === false) heldLineRef.current.touched = true;
       pressed.current = event.type === "pointerdown" || event.type === "touchstart";
       if (event.type !== "keydown") grabbed.current = true;
       if (pressed.current) cancelHandOff();
@@ -1688,12 +1722,13 @@ export const MessageStream = memo(function MessageStream({
         applyPendingAnchorRestore(el);
       } else if (line !== null && drift !== null && !follow.snaps) {
         const now = performance.now();
-        if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
+        if (line.until === Infinity) line.until = now + LINE_SETTLES_MS;
         // Groups fold in every frame, and the last one counts. Rows come in once, and what is left
         // over then stays: the layout itself counts in 64ths of a px.
         if (Math.abs(drift) >= (line.filling === undefined ? 0.5 : 1 / 64)) {
           const content = el.firstElementChild as HTMLElement;
           scrollToFraction(el, content, Math.max(0, el.scrollTop + drift));
+          if (line.filling === undefined) line.until = now + LINE_SETTLES_MS;
           follow.placed({
             scrollTop: el.scrollTop,
             scrollHeight: el.scrollHeight,
@@ -1704,6 +1739,7 @@ export const MessageStream = memo(function MessageStream({
         // Also where the browser itself has taken the view along with the text.
         lastTopRef.current = el.scrollTop;
         line.put = el.scrollTop;
+        line.height = el.scrollHeight;
         if (!line.filling && now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
@@ -1726,7 +1762,8 @@ export const MessageStream = memo(function MessageStream({
           });
         } else {
           if (contentHeight !== null && !writingRef.current) {
-            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+            const content = el.firstElementChild as HTMLElement;
+            fillUpToPixel(content, contentHeight, el.clientHeight);
           }
           followToBottom(el, follow);
         }
@@ -1770,7 +1807,7 @@ export const MessageStream = memo(function MessageStream({
     const onWheel = (e: WheelEvent) => {
       dropPendingAnchorRestore(false);
       // While the groups fold, a slow scroll would be taken back pixel by pixel.
-      if (e.deltaY !== 0) heldLineRef.current = restingLineRef.current = null;
+      if (e.deltaY !== 0) letLineGo(el);
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
       syncJump();
@@ -1911,7 +1948,7 @@ export const MessageStream = memo(function MessageStream({
       }}
       onTouchMove={(e) => {
         dropPendingAnchorRestore(false);
-        heldLineRef.current = restingLineRef.current = null;
+        letLineGo(e.currentTarget);
         const t = e.touches[0];
         if (t) follow.touchMove(t.clientY);
         if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control

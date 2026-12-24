@@ -10,7 +10,6 @@ The top of the window is now one thin bar, much lower than before, and it stays 
 
 ## Details
 
-- The hidden sidebar is gone completely; no strip of icons stays behind. A dot on the sidebar button says that something waits there.
 - The page is not laid out again on the way, and hiding can be turned back halfway.
 - In the middle of a long conversation, the line you are reading stays where it was when the sidebar is hidden or shown.
 - The right and the bottom panel are part of the page behind a hairline, and the right panel's tabs stand in the bar. The panel buttons open and close them. New tab and full screen appear beside them while a panel is open, and moving the whole panel to the other side is in the “+” menu.

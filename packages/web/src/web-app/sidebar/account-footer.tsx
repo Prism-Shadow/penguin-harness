@@ -9,6 +9,9 @@
  * icon counts them. While the software update has something to do or something moving, its button
  * stands on a line of its own above the row: it is the update's one prompt.
  *
+ * Folded, the picture (and the update's icon) stays where it is, and the three stand above it as
+ * rows of the rail; the lists end above them (`--rail-foot` in window-chrome.css).
+ *
  * Every icon is Kubai's line style in the text colour. Each names itself in a tooltip and its
  * accessible name, the words it does not show.
  */
@@ -22,7 +25,9 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   SidebarFooter,
+  SidebarMenu,
   SidebarMenuButton,
+  SidebarMenuItem,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -39,7 +44,7 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
-import { CornerCount } from "../../components/ui/corner-mark";
+import { CornerCount, CornerDot } from "../../components/ui/corner-mark";
 import { requestSettings } from "../../lib/settings-request";
 import { marksFor, type BadgeEntry } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
@@ -48,22 +53,24 @@ import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
-import { RowFill, SIDEBAR_ROW } from "./fold-row";
+import { OpenOnly, RailOnly, RowFill, RowIcon, SIDEBAR_ROW, useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { DOCS_URL, UserMenu } from "./user-menu";
 
 /**
- * One of the three: a quiet icon button beside the account's row. `menu`: it is the trigger of the
- * `DropdownMenu` around it.
+ * One of the three: a quiet icon button beside the account's row, or (`rail`) a row of the folded
+ * sidebar. `menu`: it is the trigger of the `DropdownMenu` around it.
  */
 function FootButton({
+  rail,
   label,
   icon,
   mark,
   onClick,
   menu = false,
 }: {
+  rail: boolean;
   label: string;
   icon: KubaiIconComponent;
   /** What its icon wears on its corner. */
@@ -72,7 +79,9 @@ function FootButton({
   menu?: boolean;
 }) {
   const press = onClick ? { onClick } : {};
-  const button = (
+  const button = rail ? (
+    <SidebarMenuButton size="compact" className={SIDEBAR_ROW} aria-label={label} {...press} />
+  ) : (
     <Button
       variant="ghost"
       size="icon-sm"
@@ -84,21 +93,30 @@ function FootButton({
   return (
     <Tooltip>
       <TooltipTrigger render={menu ? <DropdownMenuTrigger render={button} /> : button}>
-        <ControlIcon icon={icon} />
-        {mark}
+        {rail ? (
+          <RowIcon>
+            <ControlIcon icon={icon} />
+            {mark}
+          </RowIcon>
+        ) : (
+          <>
+            <ControlIcon icon={icon} />
+            {mark}
+          </>
+        )}
       </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
+      <TooltipContent side={rail ? "right" : "top"}>{label}</TooltipContent>
     </Tooltip>
   );
 }
 
 /** Help: where to read more, the shortcuts, what changed, and what is running. */
-function HelpMenu() {
+function HelpMenu({ rail }: { rail: boolean }) {
   const { isMobile } = useSidebar();
   const { currentVersion } = useUpdateFlow();
   return (
     <DropdownMenu>
-      <FootButton label={S.nav.help} icon={CircleHelpIcon} menu />
+      <FootButton rail={rail} label={S.nav.help} icon={CircleHelpIcon} menu />
       <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuItem render={<a href={DOCS_URL} target="_blank" rel="noreferrer" />}>
@@ -127,16 +145,19 @@ function HelpMenu() {
   );
 }
 
-/** Help, the archived chats and Settings. */
-function footButtons(waiting: number) {
-  const mark = (
+/** Help, the archived chats and Settings, in this order in both states. */
+function footButtons(rail: boolean, waiting: number) {
+  const mark = rail ? (
+    <CornerDot row tone="attention" />
+  ) : (
     // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
     <CornerCount count={waiting} most={9} tone="attention" className="-end-1.5 -top-0.5" />
   );
   return [
-    <HelpMenu key="help" />,
+    <HelpMenu key="help" rail={rail} />,
     <FootButton
       key="archived"
+      rail={rail}
       label={archivedLabel(waiting)}
       icon={ArchiveIcon}
       mark={waiting > 0 && mark}
@@ -144,6 +165,7 @@ function footButtons(waiting: number) {
     />,
     <FootButton
       key="settings"
+      rail={rail}
       label={S.settings.title}
       icon={SettingsIcon}
       onClick={() => requestSettings()}
@@ -162,17 +184,26 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
   badges?: readonly BadgeEntry[];
 }) {
   const { user } = useAuth();
+  const folded = useSidebarFolded();
   const accountName = user?.displayName ?? user?.userId ?? "";
   const role = !user ? "" : user.isAdmin ? S.admin.roleAdmin : S.nav.roleMember;
   const waiting = useArchivedWaiting();
   const say = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+  const hint = say(folded ? S.nav.account : null, note);
   return (
     <SidebarFooter className="relative gap-1">
+      <RailOnly className="sidebar-foot-rail">
+        <SidebarMenu compact>
+          {footButtons(true, waiting).map((button) => (
+            <SidebarMenuItem key={button.key}>{button}</SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </RailOnly>
       <SidebarUpdate />
       <div className="sidebar-foot">
         <UserMenu
           trigger={({ open }) => (
-            // No native title over the hint below.
+            // The hint below says what the row does; no native title over it.
             <SidebarMenuButton
               size="compact"
               className={SIDEBAR_ROW}
@@ -181,7 +212,7 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
               aria-label={say(accountName, role, note)}
             />
           )}
-          {...(note === null ? {} : { tooltip: note })}
+          {...(hint === "" ? {} : { tooltip: hint })}
         >
           <RowFill icon={<AccountAvatar user={user} />}>
             {/* One line: a role that does not fit beside the whole name wraps under it, unseen. */}
@@ -194,7 +225,7 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
             ))}
           </RowFill>
         </UserMenu>
-        <div className="sidebar-foot-buttons">{footButtons(waiting)}</div>
+        <OpenOnly>{footButtons(false, waiting)}</OpenOnly>
       </div>
     </SidebarFooter>
   );

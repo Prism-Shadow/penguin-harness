@@ -706,16 +706,23 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    stop: "Stop",
+    deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
+    stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
+    cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
     deleteStopsRun: " It is running and will be stopped first.",
     deleteUnanswered: (reason: string): string =>
-      `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
-    stayed: (kept: number, failed: number): string =>
+      `No answer: some chats may be gone, or still going. ${reason}`,
+    stayed: (kept: number, failed: number, gone = 0): string =>
       [
         kept > 0
           ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
           : "",
         failed > 0
           ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+        gone > 0
+          ? `${gone} ${gone === 1 ? "chat is" : "chats are"} no longer in the archive and ${gone === 1 ? "was" : "were"} left alone`
           : "",
       ]
         .filter((part) => part !== "")
@@ -780,7 +787,6 @@ export const en: Strings = {
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     /** Conversations: the Trace import's file row. */
-    traceFile: "Trace file",
     permission: "System permission",
     permissionGranted: "Allowed",
     permissionDenied: "Denied",
@@ -811,9 +817,6 @@ export const en: Strings = {
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       proxyProbe: "Checks the saved settings: save an edited address first.",
-      traceProject: "Lists only the Projects you own.",
-      traceAgent: "The imported conversation belongs to this Agent.",
-      traceFile: "A .jsonl file; the import starts as soon as you pick it.",
       createUser: "You set their initial password; they can change it once signed in.",
       cli: "Lets you drive this server with the penguin command in a terminal.",
       costCenter: "See usage and costs in detail.",
@@ -862,7 +865,7 @@ export const en: Strings = {
       conversations: {
         title: "Conversations & storage",
         description:
-          "Chats not in the sidebar, the space they take on the server, and Trace import.",
+          "The space the data takes, chats not in the sidebar, and importing a conversation.",
       },
       general: {
         title: "General",
@@ -969,14 +972,18 @@ export const en: Strings = {
       "Chords the browser reserves, such as ⌘W, work only in the desktop app; the list marks them.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "Import Trace",
+    importTrace: "Import a conversation",
     importTraceInfo:
-      "A .jsonl Trace exported from another install becomes a conversation of the Agent you pick, in the Project you pick.",
-    importTraceProject: "Import into Project",
-    importTraceAgent: "Import into Agent",
-    importTracePick: "Choose file",
+      "A .jsonl file exported elsewhere. Choose the file first, then the Project and Agent it goes to.",
+    importTracePick: "Choose file…",
+    importTraceTo: "Where does it go?",
+    importTraceProject: "Project",
+    importTraceProjectHint: "Lists only the Projects you own.",
+    importTraceAgent: "Agent",
+    importTraceNoAgent: "This Project has no Agent it can go to.",
+    importTraceRun: "Import",
     importTraceRunning: "Importing…",
-    importTraceDone: (target: string) => `Trace imported into ${target}`,
+    importTraceDone: (target: string) => `Imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
@@ -1032,6 +1039,8 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo: "Server-global, like the plugins themselves; a save applies at once, no restart.",
+    pluginSourcesInfo:
+      "The npm registry, the plugin indexes and the mirrors this whole server installs plugins from; a save applies at once.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -2303,6 +2312,8 @@ export const en: Strings = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "Got it",
     loading: "Loading…",
+    /** Under a list that was read before, when reading it again failed: what stands may be old. */
+    refreshFailed: "Couldn’t refresh. This is the last list loaded.",
     saved: "Saved",
     saving: "Saving…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -4480,8 +4491,10 @@ export const en: Strings = {
     machineOutOfReach: (machine: string) => `${machine} (out of reach)`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
-    /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
-    openSettings: "Settings",
+    backToMarket: "Back to Plugins",
+    cardMenu: (title) => `Actions for ${title}`,
+    details: "Details",
+    options: "Options",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -5937,6 +5950,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
+    historyRefused: "The server refused to send it.",
+    historyTooOften: "Too many requests. Try again shortly.",
+    historyUnread: "Couldn’t load the latest messages",
     machineAway: {
       reconnecting: (alias: string) => `${alias} is reconnecting`,
       reconnectStopped: (alias: string) => `${alias} is out of reach and stopped reconnecting`,
@@ -7096,6 +7112,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   usage: {
     title: "Cost Center",
+    currencyInfo: "Every price is shown in it. Prices are stored in US dollars.",
+    currencyByLanguage: (sign) => `Follow language ${sign}`,
     today: "Today",
     last7d: "Last 7 days",
     total: "Total",
@@ -7502,7 +7520,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      refreshFailed: "The refresh failed; this is the last data read",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "Mission",
       expand: "Expand",
@@ -7649,7 +7666,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legend: "State legend",
       employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
-      refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
@@ -7758,7 +7774,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
-      loadFailed: (error: string): string => `Could not load the calendar: ${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -7886,7 +7901,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       move: "Move",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
-      loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -7959,7 +7973,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
       pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "Refresh failed; showing the last loaded data",
     },
     channels: {
       listTitle: "Channels",
@@ -8009,7 +8022,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unarchived: "Channel unarchived",
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
-      channelLoadFailed: "Could not load the channel",
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
@@ -8136,6 +8148,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
     agents: "Couldn’t load the Agents",
     chats: "Couldn’t load the chats",
   },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "The refresh failed; this is the last data read",
+    usage: "Couldn't load the costs",
+    machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the vault",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
+    agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
+    orgFinance: "Couldn't load the finances",
+    orgChart: "Couldn't load the org chart",
+    orgBoard: "Couldn't load the ticket board",
+    orgCalendar: "Couldn't load the calendar",
+    orgEmployees: "Couldn't load the employees",
+    orgTicket: "Couldn't load this ticket",
+    channelMessages: "Couldn't load this channel's messages",
+    channel: "Couldn't load this channel's details",
+  },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
     title: "Can’t reach PenguinHarness",
@@ -8152,6 +8186,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
   errors: {
     networkError: "Couldn’t reach PenguinHarness. Please try again",
     noAnswer: "No answer came. Please try again in a moment",
+    invalidHttpUrl: (value: string) =>
+      `“${value}” isn’t a valid address. It must start with http:// or https:// and contain no spaces.`,
     projectConfigUnreadable: (file: string, line: string) =>
       `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
