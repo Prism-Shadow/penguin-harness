@@ -27,8 +27,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { UI_DIR, type WorkbenchFolder } from "./store.js";
-import { digest, serveSource, type Source } from "./source-host.js";
+import type { WorkbenchFolder } from "./store.js";
+import { digest, serveSource, UI_DIR, type Source } from "./source-host.js";
 
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");

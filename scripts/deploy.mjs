@@ -58,6 +58,7 @@ import {
 import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
+import { buildWorkbenchCompiler, WORKBENCH_COMPILE_WORKER } from "./workbench-compiler.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
@@ -436,6 +437,16 @@ async function readNativeAssets() {
   // install a machine at all. Same set the packaged build copies into dist/; see the module.
   for (const { name, from } of FAR_SIDE_SCRIPTS) {
     files[name] = await fsp.readFile(path.join(ROOT, from));
+  }
+  // The thread workbenches are compiled on, a real file like the scripts above.
+  const threads = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-compile-worker-"));
+  try {
+    await buildWorkbenchCompiler(threads);
+    files[WORKBENCH_COMPILE_WORKER] = await fsp.readFile(
+      path.join(threads, WORKBENCH_COMPILE_WORKER),
+    );
+  } finally {
+    await fsp.rm(threads, { recursive: true, force: true });
   }
   // Pre-generated Markdown guides + AST API reference bundle for runtime $PENGUIN_HOME/docs hot-update.
   files[`archives/${DOCS_BUNDLE_NAME}.tgz`] = await packArchive(

@@ -53,8 +53,6 @@ export function createMainChatView(
     folder,
     onMoveFolder,
     onDraftTextChange,
-    boxText,
-    outsideWords,
     alreadySent,
     sendWaiting,
     sendChecking,
@@ -241,8 +239,7 @@ export function createMainChatView(
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
-      initialText={boxText()}
-      outsideWords={outsideWords}
+      initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
       alreadySent={alreadySent}
       sendWaiting={sendWaiting}

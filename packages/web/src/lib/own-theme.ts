@@ -268,6 +268,8 @@ export type BaseLook = Record<ModeName, BaseColors> & {
   radius: number;
   /** Buttons are round-ended in it. */
   pill: boolean;
+  /** Its sidebar lets the macOS window material through. */
+  material: boolean;
 };
 
 const other = (mode: ModeName): ModeName => (mode === "light" ? "dark" : "light");
@@ -395,6 +397,12 @@ const labelOn = (fill: string): string =>
 /** Compact and roomy, as a share of the base's space unit. */
 const SPACING: Readonly<Record<OwnThemeSpacing, number>> = { compact: 0.86, roomy: 1.14 };
 
+/**
+ * How opaque a chosen sidebar colour lies over the macOS material, as the last two digits of
+ * `#rrggbbaa`: 45% and 50%, as in a pack built on Frost (its tokens.css), where it is still told.
+ */
+const OVER_MATERIAL: Readonly<Record<ModeName, string>> = { light: "73", dark: "80" };
+
 /** Every token the theme sets in one mode; what it does not change stays the base's. */
 export function ownThemeValues(
   theme: OwnTheme,
@@ -409,7 +417,11 @@ export function ownThemeValues(
     values["--ui-accent"] = accent;
     values["--ui-accent-fg"] = labelOn(accent);
   }
-  if (own.sidebar !== undefined) values["--ui-shell-field"] = sidebar;
+  if (own.sidebar !== undefined) {
+    values["--ui-shell-field"] = sidebar;
+    // Over the macOS material the base's own tint would take the colour out of it.
+    if (base.material) values["--ui-shell-nav-vibrant"] = sidebar + OVER_MATERIAL[mode];
+  }
   if (own.main !== undefined || own.text !== undefined || own.sidebar !== undefined) {
     const { card: raised, code: recessed, filled, edge } = surfacesOf(theme, mode, base[mode]);
     const grounds = [main, sidebar, raised, filled, recessed];

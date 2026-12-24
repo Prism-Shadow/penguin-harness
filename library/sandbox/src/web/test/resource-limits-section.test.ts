@@ -70,7 +70,7 @@ it("preserves stored limits, rejects invalid values, and saves just the edited l
   expect(button("Restore defaults").disabled).toBe(true);
 });
 
-it("says what is wrong with a box once it is left, before Save", async () => {
+it("says what is wrong with a box on Save, not as it is left", async () => {
   adminSettingsServer({ ...STORED_SETTINGS, terminalMaxOpen: 7, browserMaxOpen: 9 });
   await mount(createElement(ResourceLimitsSection));
   const terminal = () => field("Maximum active terminals per user");
@@ -80,8 +80,10 @@ it("says what is wrong with a box once it is left, before Save", async () => {
   expect(terminal().getAttribute("aria-invalid")).toBeNull();
   await run(() => terminal().blur());
   expect(terminal().value).toBe("0");
+  expect(terminal().getAttribute("aria-invalid")).toBeNull();
+  await click(button("Save"));
   expect(terminal().getAttribute("aria-invalid")).toBe("true");
-  expect(button("Save").disabled).toBe(false);
+  expect(document.activeElement).toBe(terminal());
   // The other box is not at fault.
   expect(
     field("Maximum pages per built-in browser backend").getAttribute("aria-invalid"),
