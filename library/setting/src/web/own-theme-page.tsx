@@ -264,15 +264,18 @@ export function OwnThemePage() {
     const { [key]: _was, ...rest } = draft[mode];
     change({ ...draft, [mode]: color === undefined ? rest : { ...rest, [key]: color } });
   };
-  /** What Adjust came to for the text: another press would change nothing. */
-  const [best, setBest] = useState<OwnTheme | null>(null);
+  /** What Adjust came to for the text, and in which mode: another press would change nothing. */
+  const [best, setBest] = useState<{ theme: OwnTheme; mode: ModeName } | null>(null);
+  const pickers = useRef<Partial<Record<OwnThemeColor, HTMLButtonElement | null>>>({});
   const adjust = (key: OwnThemeColor) => {
     if (shown === null || base === undefined) return;
     if (key === "text") {
       const mended = withReadableText(draft, mode, base);
-      setBest(mended);
+      setBest({ theme: mended, mode });
       change(mended);
     } else paint(key, readable(shown[key], [shown.main], CONTRAST_WANTED));
+    // The button goes with what it mended: the keyboard's place moves to the colour beside it.
+    pickers.current[key]?.focus({ preventScroll: true });
   };
   const nameField = useRef<HTMLInputElement>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -312,7 +315,7 @@ export function OwnThemePage() {
     return (
       <>
         {key === "text" ? words.textFaint(ratio, checks.on) : words.accentFaint(ratio)}{" "}
-        {(key !== "text" || best !== draft) && (
+        {(key !== "text" || best?.theme !== draft || best.mode !== mode) && (
           <Button
             ref={key === "text" ? adjustText : undefined}
             variant="link"
@@ -463,6 +466,9 @@ export function OwnThemePage() {
                   onValueChange={(hex) => paint(key, hex)}
                 >
                   <ColorPickerTrigger
+                    ref={(el: HTMLButtonElement | null) => {
+                      pickers.current[key] = el;
+                    }}
                     aria-label={words.color[key]}
                     {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
                   />

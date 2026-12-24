@@ -236,6 +236,26 @@ test("text nobody could read is not saved: Save leads to the way to mend it", as
   await expect(page.getByRole("dialog", { name: "Name your theme" })).toBeVisible();
 });
 
+test("text unreadable in both modes is mended in one after the other", async ({ page }) => {
+  const own = { ...MOSS, light: { text: "#f0f0f0" }, dark: { text: "#333333" } };
+  await open(page, { ownThemes: [own], ownTheme: own.id });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const adjust = page.getByRole("button", { name: "Adjust" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await adjust.press("Enter");
+  // The button is gone with what it mended, and the keyboard's place is on the colour beside it.
+  await expect(adjust).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /, Text$/ })).toBeFocused();
+  await save.click();
+  await expect(page.getByText(/Not saved: in dark mode, text on .* can't be read/)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
+  await expect(adjust).toBeFocused();
+  await adjust.press("Enter");
+  await expect(adjust).toHaveCount(0);
+  await save.click();
+  await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeChecked();
+});
+
 test("the default look called back in the editor: go on editing, or leave", async ({ page }) => {
   const fonts = { latin: { name: "Zapf Dingbats", scale: 100 } };
   await open(page, {

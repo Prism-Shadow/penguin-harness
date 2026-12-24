@@ -213,37 +213,46 @@ export function mix(a: string, b: string, share: number): string {
     .join("")}`;
 }
 
+/** The light each of a channel's 256 values gives. */
+const LIGHT = Array.from({ length: 256 }, (_, v) => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+});
+
 function luminance(hex: string): number {
-  const [r, g, b] = rgb(hex).map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  }) as unknown as Rgb;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [r, g, b] = rgb(hex);
+  return 0.2126 * LIGHT[r]! + 0.7152 * LIGHT[g]! + 0.0722 * LIGHT[b]!;
 }
+
+const between = (x: number, y: number) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 
 /** WCAG's contrast, 1 to 21. */
-export function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
+export const contrast = (a: string, b: string): number => between(luminance(a), luminance(b));
 
-/** The lowest contrast `color` has over any of the grounds. */
-const least = (color: string, grounds: readonly string[]): number =>
-  Math.min(...grounds.map((ground) => contrast(color, ground)));
+/** The lowest contrast a colour has over any of the grounds, whose luminances are taken once. */
+function over(grounds: readonly string[]): (color: string) => number {
+  const lights = grounds.map(luminance);
+  return (color) => {
+    const own = luminance(color);
+    return Math.min(...lights.map((light) => between(own, light)));
+  };
+}
+const least = (color: string, grounds: readonly string[]): number => over(grounds)(color);
 
 /**
  * The colour moved toward black or white by the least that brings it to `want` over every ground;
  * where nothing does, black or white, whichever reads better.
  */
 export function readable(color: string, grounds: readonly string[], want: number): string {
-  if (least(color, grounds) >= want) return color;
+  const lowest = over(grounds);
+  if (lowest(color) >= want) return color;
   for (let share = 0.02; share < 1; share += 0.02) {
     for (const end of ["#000000", "#ffffff"]) {
       const moved = mix(color, end, share);
-      if (least(moved, grounds) >= want) return moved;
+      if (lowest(moved) >= want) return moved;
     }
   }
-  return least("#000000", grounds) >= least("#ffffff", grounds) ? "#000000" : "#ffffff";
+  return lowest("#000000") >= lowest("#ffffff") ? "#000000" : "#ffffff";
 }
 
 // ---------------------------------------------------------------------------------------------
