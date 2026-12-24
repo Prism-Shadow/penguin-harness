@@ -355,7 +355,7 @@ One machine can run several harnesses — a release, a checkout, a platform some
 
 ### Pages in TSX
 
-Write a new page in TSX with the app's own components; plain-JS pages keep working. Before the first line, read [reference/components.md](reference/components.md) whole: every component a page usually needs with its props, the icons' names and the `--ui-*` variables. There is nothing to install and no bundler: when `ui/` holds a `.tsx` file, the server type-checks every `.ts`/`.tsx` under `ui/`, emits them into `.build/<revision>/ui/`, serves React and `@prismshadow/penguin-ui` beside the workbench, and writes their stylesheet link and an import map into the head of every HTML file under `ui/` (so write neither yourself). A page runs against the copy that checked it, offline too; a version in your `package.json` changes nothing.
+Write a new page in TSX with the app's own components; plain-JS pages keep working. Before the first line, read [reference/components.md](reference/components.md) whole with `read_file` (a shell command's output is cut in the middle): every component a page usually needs with its props, the icons' names and the `--ui-*` variables. There is nothing to install and no bundler: when `ui/` holds a `.tsx` file, the server type-checks every `.ts`/`.tsx` under `ui/`, emits them into `.build/<revision>/ui/`, serves React and `@prismshadow/penguin-ui` beside the workbench, and writes their stylesheet link and an import map into the head of every HTML file under `ui/` (so write neither yourself). A page runs against the copy that checked it, offline too; a version in your `package.json` changes nothing.
 
 `ui/index.html` loads the emitted `app.js`, never `app.tsx`:
 
