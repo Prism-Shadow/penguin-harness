@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** feature
 - **Scope:** `web`, `server`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2468](https://github.com/Prism-Shadow/penguin-harness/pull/2468)
 
 [English](2026-12-23-chat-header-time.md)
 
