@@ -26,7 +26,7 @@ const zh = {
       },
       traces: { title: "对话记录", hint: "恢复后放进「已归档对话」。" },
     } satisfies Record<BackupPart, { title: string; hint: string }>,
-    notIn: "账号、密钥、消息机器人、用量记录和工作区里的文件不在备份里。",
+    notIn: "账号、密钥、消息机器人、用量记录、对话里的附件和工作区里的文件不在备份里。",
     keepSafe: "备份文件里可能有对话与 Agent 的记忆，请妥善保管。恢复时，本机已有的内容默认保留。",
     backUpAll: "备份全部",
     backUpSome: (n: number): string => (n === 0 ? "备份所选" : `备份所选 ${n} 项`),
@@ -90,7 +90,8 @@ const zh = {
       replace: "用备份替换",
       replaceHint:
         "Project 的模型与设置被替换，本机已填的 API key 保留；Agent 替换前自动保存一个快照。",
-      nothingToDo: "这个备份里没有需要在本机恢复的内容。",
+      nothingToDo: "没有需要在本机恢复的内容。",
+      nothingChosen: "勾选要恢复的部分。",
       confirm: "恢复",
       confirmReplace: "替换并恢复",
       cancel: "取消",
@@ -138,7 +139,7 @@ const en: typeof zh = {
       traces: { title: "Conversations", hint: "A restore puts them in Archived chats." },
     },
     notIn:
-      "Accounts, keys, messaging bots, usage history and the files in Workspaces are not in a backup.",
+      "Accounts, keys, messaging bots, usage history, files attached to conversations and the files in Workspaces are not in a backup.",
     keepSafe:
       "A backup file can hold conversations and your Agents' memory: keep it private. A restore keeps what is already here unless you choose otherwise.",
     backUpAll: "Back up everything",
@@ -204,7 +205,8 @@ const en: typeof zh = {
       replace: "Replace with the backup",
       replaceHint:
         "A Project's models and settings are replaced; API keys entered here are kept. An Agent's current State is saved as a snapshot first.",
-      nothingToDo: "Nothing in this backup needs restoring here.",
+      nothingToDo: "Nothing needs restoring here.",
+      nothingChosen: "Tick the parts to restore.",
       confirm: "Restore",
       confirmReplace: "Replace and restore",
       cancel: "Cancel",

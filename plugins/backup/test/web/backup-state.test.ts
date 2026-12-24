@@ -164,10 +164,13 @@ describe("the Backup & move restore", () => {
     const none = store.getState().setParts([]);
     const agents = store.getState().setParts(["agent-state"]);
     expect(run().planning).toBe(true);
+    // Until the new plan is there, the dialog goes on saying what the last one, for no part, said.
+    expect(run().planned!.parts).toEqual([]);
     await store.getState().confirm();
     expect(run().phase).toBe("plan");
     await Promise.all([none, agents]);
     expect(run()).toMatchObject({ planning: false, scanned: { parts: ["agent-state"] } });
+    expect(run().planned!.parts).toEqual(["agent-state"]);
     expect(plans()).toEqual([["projects", "agents"], ["agents"]]);
     expect(run().whole!.parts).toEqual(["projects", "agent-state"]);
 

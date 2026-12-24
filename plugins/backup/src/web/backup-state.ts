@@ -7,7 +7,8 @@
  *   is sent.
  * - `setParts` leaves out parts of the file, or takes them in again, and asks for the plan of what is
  *   left: whether an Agent can come depends on whether its Project comes. The newest choice's plan
- *   counts; until it is there nothing can be confirmed.
+ *   counts; until it is there nothing can be confirmed, and the dialog keeps saying what the last
+ *   plan said (`planned`), so nothing it says is a guess.
  * - `confirm` replays the file, keeping what is already here unless Replace was chosen, with the
  *   progress on screen; `stop` sends nothing further.
  * - The dialog closes on the card's result line, which stays until the page closes.
@@ -41,7 +42,11 @@ export interface RestoreRun {
   whole?: ScannedBackup;
   /** What of it to restore. */
   scanned?: ScannedBackup;
+  /** The newest plan, and the parts it was made for. */
   plan?: RestorePlan;
+  planned?: ScannedBackup;
+  /** The plan of the whole file: what the dialog can come to say, and keeps the room for. */
+  wholePlan?: RestorePlan;
   /** The plan of a new choice of parts is on its way. */
   planning?: boolean;
   /** This server's version, when it could be read. */
@@ -124,6 +129,8 @@ export function createBackupPageStore() {
             whole: scanned,
             scanned,
             plan,
+            planned: scanned,
+            wholePlan: plan,
             ...(serverVersion !== undefined ? { serverVersion } : {}),
           });
         } catch (err) {
@@ -147,7 +154,7 @@ export function createBackupPageStore() {
         try {
           const plan = scanned.parts.length === 0 ? {} : await planRestore(restoreCalls, scanned);
           const run = still();
-          if (run !== null) set({ run: { ...run, plan, planning: false } });
+          if (run !== null) set({ run: { ...run, plan, planned: scanned, planning: false } });
         } catch (err) {
           const run = still();
           if (run !== null) set({ run: { ...run, phase: "refused", error: apiErrorText(err) } });

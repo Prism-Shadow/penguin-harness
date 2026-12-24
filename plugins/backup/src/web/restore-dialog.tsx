@@ -3,9 +3,12 @@
  *
  * 1. "Checking the file…" while the whole file is read; a refusal is one sentence in place.
  * 2. The plan: who made the backup and when, a line of counts per part of the file with a tick to
- *    leave it out (where the file holds more than one), the skipped items by name with why, and — only when something is already here — the choice to keep it (the
- *    default) or replace it, with what replacing does. The confirm button reads Restore, or in the
- *    danger colour Replace and restore.
+ *    leave it out (where the file holds more than one), the skipped items by name with why, and —
+ *    only when something in the file is already here — the choice to keep it (the default) or replace
+ *    it, with what replacing does. The confirm button reads Restore, or, where something will really
+ *    be replaced, Replace and restore in the danger colour.
+ *    Ticking a part moves nothing: the choice and the buttons stay where they are and are off while
+ *    there is nothing for them, and the lines change together once the new plan is there.
  * 3. The progress: the part under way and its count, and Stop.
  * The dialog closes on the card's result line (backup-section.tsx).
  */
@@ -30,12 +33,13 @@ import {
   RadioGroup,
   RadioGroupItem,
   Spinner,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { formatDateTime } from "@prismshadow/penguin-web-plugin";
 import { isNewerVersion } from "../format/format";
 import { restoresAnything, summarizePlan } from "../plan-summary";
-import { hasExisting } from "../restore-driver";
-import type { BackupPart } from "../types";
+import { hasExisting, type ScannedBackup } from "../restore-driver";
+import type { BackupPart, RestorePlan } from "../types";
 import type { BackupPageStore, RestoreRun } from "./backup-state";
 import { S } from "./strings";
 
@@ -47,33 +51,34 @@ function systemName(os: string): string {
   return os;
 }
 
+/** Whether a restore by this plan would change anything. */
+const restores = (of: ScannedBackup | undefined, plan: RestorePlan | undefined, replace: boolean) =>
+  of !== undefined && plan !== undefined && restoresAnything(summarizePlan(of, plan), replace);
+
 export function RestoreDialog({ store }: { store: BackupPageStore }) {
   const run = useStore(store, (s) => s.run);
   if (run === null) return null;
   const d = S.backup.dialog;
   const actions = store.getState();
-  const willRestore =
-    run.phase === "plan" &&
-    run.scanned !== undefined &&
-    run.plan !== undefined &&
-    restoresAnything(summarizePlan(run.scanned, run.plan), run.replace);
+  const willRestore = restores(run.planned, run.plan, run.replace);
+  const replaces = run.replace && run.plan !== undefined && hasExisting(run.plan);
 
   const footer =
     run.phase === "running" ? (
       <Button variant="outline" onClick={actions.stop}>
         {d.stop}
       </Button>
-    ) : run.phase === "plan" && willRestore ? (
+    ) : run.phase === "plan" && restores(run.whole, run.wholePlan, true) ? (
       <>
         <Button variant="outline" onClick={actions.close}>
           {d.cancel}
         </Button>
         <Button
-          variant={run.replace ? "destructive" : "default"}
-          disabled={run.planning === true}
+          variant={replaces ? "destructive" : "default"}
+          disabled={run.planning === true || !willRestore}
           onClick={() => void actions.confirm()}
         >
-          {run.replace ? d.confirmReplace : d.confirm}
+          {replaces ? d.confirmReplace : d.confirm}
         </Button>
       </>
     ) : (
@@ -137,11 +142,15 @@ function RestoreBody({
       </div>
     );
   }
-  const { scanned, plan } = run;
-  if (scanned === undefined || plan === undefined) return null;
+  const { scanned, plan, planned, whole, wholePlan } = run;
+  if (!scanned || !plan || !planned || !whole || !wholePlan) return null;
   const { manifest } = scanned;
-  const parts = summarizePlan(scanned, plan);
-  const held = run.whole?.parts ?? scanned.parts;
+  const parts = summarizePlan(planned, plan);
+  const held = whole.parts;
+  const all = summarizePlan(whole, wholePlan);
+  const nothing = !restoresAnything(parts, run.replace);
+  // Where a tick or Replace can empty the choice, the line for that has its room from the start.
+  const mayEmpty = held.length > 1 || hasExisting(wholePlan);
   const toggle = (part: BackupPart, on: boolean) =>
     onParts(held.filter((p) => (p === part ? on : scanned.parts.includes(p))));
   return (
@@ -171,6 +180,8 @@ function RestoreBody({
             part === undefined
               ? d.leftAlone(S.backup.parts[name])
               : d.planLine(S.backup.parts[name], part.add, part.here, part.skipped.length);
+          // A part left out keeps its list, faded, so the ticks stay under the pointer.
+          const { skipped } = part ?? all.find((p) => p.part === name)!;
           return (
             <li key={name}>
               {held.length > 1 ? (
@@ -187,9 +198,15 @@ function RestoreBody({
               ) : (
                 <p>{line}</p>
               )}
-              {part !== undefined && part.skipped.length > 0 && (
-                <ul className="mt-0.5 flex flex-col gap-1 ps-6 text-xs text-muted-foreground">
-                  {part.skipped.map((item) => (
+              {skipped.length > 0 && (
+                <ul
+                  aria-hidden={part === undefined || undefined}
+                  className={cn(
+                    "mt-0.5 flex flex-col gap-1 ps-6 text-xs text-muted-foreground",
+                    part === undefined && "opacity-50",
+                  )}
+                >
+                  {skipped.map((item) => (
                     <li key={`${item.name}/${item.reason}`} className="flex min-w-0 gap-2">
                       <span className="truncate" title={item.name}>
                         {item.name}
@@ -203,9 +220,16 @@ function RestoreBody({
           );
         })}
       </ul>
-      {hasExisting(plan) && <ExistingChoice replace={run.replace} onReplace={onReplace} />}
-      {run.planning !== true && !restoresAnything(parts, run.replace) && (
-        <p className="text-muted-foreground">{d.nothingToDo}</p>
+      {hasExisting(wholePlan) && (
+        <ExistingChoice replace={run.replace} disabled={!hasExisting(plan)} onReplace={onReplace} />
+      )}
+      {(nothing || mayEmpty) && (
+        <p
+          aria-hidden={!nothing || undefined}
+          className={cn("text-muted-foreground", !nothing && "invisible")}
+        >
+          {scanned.parts.length === 0 ? d.nothingChosen : d.nothingToDo}
+        </p>
       )}
     </div>
   );
@@ -214,9 +238,12 @@ function RestoreBody({
 /** What to do with what is already here: keep it (the default) or replace it, as choice cards. */
 function ExistingChoice({
   replace,
+  disabled,
   onReplace,
 }: {
   replace: boolean;
+  /** Nothing of what is ticked is here already. */
+  disabled: boolean;
   onReplace: (replace: boolean) => void;
 }) {
   const d = S.backup.dialog;
@@ -230,12 +257,13 @@ function ExistingChoice({
       <FieldLegend variant="label">{d.existing}</FieldLegend>
       <RadioGroup
         aria-label={d.existing}
+        disabled={disabled}
         value={replace ? "replace" : "keep"}
         onValueChange={(value) => onReplace(value === "replace")}
       >
         {choices.map((choice) => (
           <FieldLabel key={choice.value} htmlFor={`${id}-${choice.value}`}>
-            <Field orientation="horizontal">
+            <Field orientation="horizontal" data-disabled={disabled || undefined}>
               <FieldContent>
                 <FieldTitle>{choice.label}</FieldTitle>
                 <FieldDescription>{choice.hint}</FieldDescription>
