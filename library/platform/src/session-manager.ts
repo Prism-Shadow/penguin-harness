@@ -1759,6 +1759,7 @@ export class SessionManager {
           recall: opts.recall ?? recallStoreOf(input),
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
+        this.startIfRunEnded(entry.sessionId);
         return { sessionId: entry.sessionId, queued: true };
       }
       if (
@@ -1780,6 +1781,7 @@ export class SessionManager {
         // Re-publish the current state so subscribers pick up the new queued count (the
         // input itself is published when the follow-up actually starts).
         this.publishState(entry, this.statusOf(entry.sessionId));
+        this.startIfRunEnded(entry.sessionId);
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
@@ -2102,6 +2104,16 @@ export class SessionManager {
     } catch (err) {
       this.log(`[followup] auto-start failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  /**
+   * For a message that was queued after a wait (its prompt hooks ran first): the run it was to
+   * follow may have ended meanwhile, and that end found an empty queue. Nothing else would start
+   * the message then, nor deliver a background notice, which waits behind a queued message.
+   */
+  private startIfRunEnded(sessionId: string): void {
+    if (this.statusOf(sessionId) === "idle")
+      void this.state.current?.startQueuedFollowUp(sessionId);
   }
 
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
