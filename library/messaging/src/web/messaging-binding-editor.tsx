@@ -38,8 +38,8 @@
  * (`messaging-binding-cache.ts`) read-only under a notice naming the machine's state. Turning a
  * bot on asks this server first which servers already hold it, and refuses when another one does.
  *
- * Under the settings commit model the credentials and the delivery switches are one record per
- * channel: they wait for Save, which is live once the selected channel's form differs from what
+ * Under the settings commit model a delivery switch writes itself, and the credentials wait for Save,
+ * which hosts show once the selected channel's form differs from what
  * is stored. Pressing it (or Connect) checks the form (the kit's Forms pattern): each missing or
  * malformed value is said under its field with what to put there, and nothing is sent; after that
  * press the fields are rechecked as they change. The connection switch is the instant control
@@ -247,6 +247,10 @@ export interface MessagingBindingEditorState {
    */
   adoptBinding(binding: MessagingBindingInfo): void;
   save(): Promise<void>;
+  /** Writes one delivery switch of the selected channel at once, with the stored credentials kept. */
+  setDelivery(patch: Partial<MessagingDeliveryFields>): Promise<void>;
+  /** A delivery switch is being written; a second flip waits for it. */
+  delivering: boolean;
   /**
    * A first connection in one press: stores the selected channel's credentials and, unless another
    * channel holds the connection, turns this one on.
@@ -331,6 +335,7 @@ export function useMessagingBinding(
   const [channels, setChannels] = useState<ChannelFactsMap>(emptyFacts);
   const [busy, setBusy] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const [delivering, setDelivering] = useState(false);
   const [testing, setTesting] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const saveButtonId = useId();
@@ -476,8 +481,8 @@ export function useMessagingBinding(
     );
   };
 
-  /** One channel's PUT/state response lands only in that channel's facts + form baseline. */
-  const applyChannel = (
+  /** What a write answered, as that channel's facts and as what is remembered of the machine. */
+  const noteAnswer = (
     channel: MessagingChannel,
     binding: MessagingBindingInfo | null,
     status: MessagingRuntimeStatus,
@@ -487,6 +492,15 @@ export function useMessagingBinding(
       const others = known.current.bindings.filter((entry) => entry.binding.channel !== channel);
       remember({ bindings: binding === null ? others : [...others, { binding, status }] });
     }
+  };
+
+  /** One channel's PUT/state response lands only in that channel's facts + form baseline. */
+  const applyChannel = (
+    channel: MessagingChannel,
+    binding: MessagingBindingInfo | null,
+    status: MessagingRuntimeStatus,
+  ): void => {
+    noteAnswer(channel, binding, status);
     if (binding !== null) {
       const sub = { [channel]: bindingsToForm([binding])[channel] } as Partial<MessagingFormState>;
       setForm((prev) => (prev ? { ...prev, ...sub } : prev));
@@ -571,6 +585,42 @@ export function useMessagingBinding(
     if ((await store()) !== null) toastSuccess(S.common.saved);
   };
 
+  /**
+   * One delivery switch, on the gesture. Form and baseline move together, so it never counts as an
+   * edit, and credentials being typed beside it stay as they are; a refused write moves both back.
+   */
+  const setDelivery = async (patch: Partial<MessagingDeliveryFields>) => {
+    if (form === null || baseline === null || delivering) return;
+    const channel = form.channel;
+    const before = baseline[channel];
+    const move = (part: Partial<MessagingDeliveryFields>) => {
+      const moved = (prev: MessagingFormState | null) =>
+        prev && ({ ...prev, [channel]: { ...prev[channel], ...part } } as MessagingFormState);
+      setForm(moved);
+      setBaseline(moved);
+    };
+    const stored = formToPut(
+      { ...baseline, channel, [channel]: { ...before, ...patch } } as MessagingFormState,
+      true,
+    );
+    if (!stored.ok) return;
+    setDelivering(true);
+    move(patch);
+    try {
+      const res = await channelForm(channel).put(sessionId, stored.body);
+      noteAnswer(channel, res.binding, res.status);
+    } catch (e) {
+      move({
+        linePerMessage: before.linePerMessage,
+        finalReplyOnly: before.finalReplyOnly,
+        renderMarkdown: before.renderMarkdown,
+      });
+      toastApiError(e);
+    } finally {
+      setDelivering(false);
+    }
+  };
+
   const connect = async () => {
     const binding = await store();
     if (binding === null) return;
@@ -645,6 +695,8 @@ export function useMessagingBinding(
       if (enabledChannel === null) void enable(binding.channel, accountIdOf(binding), true);
     },
     save,
+    setDelivery,
+    delivering,
     connect,
     configured: facts.secretConfigured,
     enabledChannel,
@@ -655,7 +707,7 @@ export function useMessagingBinding(
 }
 
 /**
- * One saved delivery preference: a row with its switch, and its semantics behind the label's "?".
+ * One delivery preference: a row with its switch, written as it is flipped, and its semantics behind the label's "?".
  * What the option does to a reply is read once, then stepped over on every later visit.
  */
 function DeliveryOptionRow({
@@ -671,7 +723,7 @@ function DeliveryOptionRow({
   /** A node rather than a string because one channel's answer needs a second paragraph. */
   help: ReactNode;
   checked: boolean;
-  /** The binding's machine is out of reach: the row shows what was saved and takes no change. */
+  /** A write is in flight, or the binding's machine is out of reach. */
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
@@ -1014,8 +1066,8 @@ function ConnectionSection({
 /**
  * The editor's body: where it runs (for a conversation on a machine), the channel Tabs, and in the
  * selected channel's panel the steps of a first connection or, with credentials stored, the
- * connection, the delivery switches (saved fields Save persists) and the credentials in a fold.
- * Hosts place their Save action after it and `MessagingBindingHelp` below that.
+ * connection, the delivery switches and the credentials in a fold. Hosts place their Save action,
+ * while there are unsaved credentials, after it and `MessagingBindingHelp` below that.
  */
 export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) {
   // Per-instance ids: a dialog and a dock panel may be open on the same Session at once, and a
@@ -1135,24 +1187,24 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
                       )
                     }
                     checked={fields.finalReplyOnly}
-                    disabled={readOnly}
-                    onChange={(v) => patchFields({ finalReplyOnly: v })}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ finalReplyOnly: v })}
                   />
                   <DeliveryOptionRow
                     id={fieldId("line-per-message")}
                     label={S.messaging.linePerMessage}
                     help={S.messaging.linePerMessageHelp}
                     checked={fields.linePerMessage}
-                    disabled={readOnly}
-                    onChange={(v) => patchFields({ linePerMessage: v })}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ linePerMessage: v })}
                   />
                   <DeliveryOptionRow
                     id={fieldId("render-markdown")}
                     label={S.messaging.renderMarkdown}
                     help={spec.renderMarkdownHelp()}
                     checked={fields.renderMarkdown}
-                    disabled={readOnly}
-                    onChange={(v) => patchFields({ renderMarkdown: v })}
+                    disabled={readOnly || b.delivering || b.busy}
+                    onChange={(v) => void b.setDelivery({ renderMarkdown: v })}
                   />
                 </InsetGroupContent>
                 {rule !== undefined && <InsetGroupFootnote>{rule}</InsetGroupFootnote>}

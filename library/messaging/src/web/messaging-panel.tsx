@@ -4,8 +4,8 @@
  * channel-aware binding editor as the session-row dialog (hook + body, not a fork): the
  * channel selector switching between the two channels' forms (each independently
  * savable): the steps of a first connection, or, once credentials are stored, the connection,
- * the delivery switches and the credentials in a fold. Save stands in a fixed row under it, and only
- * then: a first connection has its own button. There is no unbind action: removing a credential is
+ * the delivery switches and the credentials in a fold. Save stands in a fixed row under it while a
+ * credential is being changed; a first connection has its own button. There is no unbind action: removing a credential is
  * the secret field's clear checkbox.
  *
  * Status polling is gated on `active` (the dock keeps hidden tabs mounted): a hidden tab
@@ -78,11 +78,12 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
           machineAlias={b.location?.alias ?? null}
         />
       </div>
-      {b.configured && (
+      {/* Only while a credential is being changed: everything else saves itself. */}
+      {b.configured && b.dirty && (
         <div className="flex shrink-0 justify-end gap-2 border-t px-(--dock-gutter) py-3">
           <Button
             id={b.saveButtonId}
-            disabled={b.busy || !b.dirty || !b.access.live}
+            disabled={b.busy || !b.access.live}
             onClick={() => void b.save()}
           >
             {b.busy ? S.common.saving : S.common.save}

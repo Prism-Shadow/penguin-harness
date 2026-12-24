@@ -91,6 +91,8 @@ function stateOf(
     saveButtonId: "save-under-test",
     adoptBinding: () => {},
     save: noop,
+    setDelivery: noop,
+    delivering: false,
     connect: noop,
     toggleEnabled: noop,
     testConnection: noop,
@@ -139,6 +141,24 @@ describe("MessagingBindingBody", () => {
       expect(html).not.toContain(S.messaging.sendTestMessage);
       expect(html).not.toContain(words.intro);
     }
+  });
+
+  it("offers Feishu and Lark by name, and an address box only for another one", () => {
+    const at = (baseDomain: string) => {
+      const form = emptyMessagingForm("feishu");
+      form.feishu.baseDomain = baseDomain;
+      return render(stateOf("feishu", {}, { form }));
+    };
+    const chosen = (html: string) =>
+      elementsOf(readMarkup(html))
+        .filter((el) => el.attrs.role === "radio" && el.attrs["aria-checked"] === "true")
+        .map(seenText);
+    expect(chosen(at("https://open.feishu.cn"))).toEqual([S.feishu.platformName.feishu]);
+    expect(chosen(at("https://open.larksuite.com"))).toEqual([S.feishu.platformName.lark]);
+    expect(at("https://open.feishu.cn")).not.toContain(S.feishu.baseDomain);
+    const own = at("https://feishu.example.com");
+    expect(chosen(own)).toEqual([S.feishu.platformName.own]);
+    expect(own).toContain('value="https://feishu.example.com"');
   });
 
   it("offers one press that connects, or only saves while another channel is connected", () => {

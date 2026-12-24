@@ -91,11 +91,12 @@ export function MessagingBindingModal({
           <Button variant="outline" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
-          {/* A first connection has its own button among its steps. */}
-          {b.configured && (
+          {/* Only while a credential is being changed: a first connection has its own button, and
+              everything else saves itself. */}
+          {b.configured && b.dirty && (
             <Button
               id={b.saveButtonId}
-              disabled={b.busy || !b.dirty || !b.access.live}
+              disabled={b.busy || !b.access.live}
               onClick={() => void b.save()}
             >
               {b.busy ? S.common.saving : S.common.save}

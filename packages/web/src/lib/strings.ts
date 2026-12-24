@@ -6968,8 +6968,11 @@ export const zh = {
     appSecretKeepHint: "留空保持已保存的 App Secret 不变",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "清除已存 App Secret",
-    baseDomain: "API 域名",
-    baseDomainHint: "飞书为 https://open.feishu.cn，Lark 为 https://open.larksuite.com",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "平台",
+    platformName: { feishu: "飞书", lark: "Lark", own: "其他地址" },
+    baseDomain: "API 地址",
+    baseDomainRequired: "请填写平台的 API 地址，以 https:// 开头。",
     invalidDomain: "域名需为 http(s):// 地址",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在飞书中给机器人发一条消息，机器人才知道要发到哪个会话",
@@ -7165,7 +7168,7 @@ export const zh = {
     /** The connection toggle (flips immediately, using the stored credentials). */
     enabled: "启用连接",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
-    bindByEnableHint: "启用即把该机器人绑定到本对话，停用即解除绑定；凭证在两种状态下都保留。",
+    bindByEnableHint: "在这个对话里收发消息。关掉后密钥仍保留。",
     /** The first connection's button: saves the credentials and binds the bot, in one press. */
     connect: "连接",
     /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */

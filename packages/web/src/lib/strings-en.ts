@@ -6570,8 +6570,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     appSecretKeepHint: "Leave empty to keep the saved App Secret",
     /** The stored-secret row's clear checkbox (the models-page clear idiom). */
     clearSecret: "Clear stored App Secret",
-    baseDomain: "API domain",
-    baseDomainHint: "https://open.feishu.cn for Feishu, https://open.larksuite.com for Lark",
+    /** Which platform the app is on: one of the two, or an own address typed under it. */
+    platform: "Platform",
+    platformName: { feishu: "Feishu", lark: "Lark", own: "Another address" },
+    baseDomain: "API address",
+    baseDomainRequired: "Enter the platform’s API address, starting with https://.",
     invalidDomain: "The domain must be an http(s) URL",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "Message the bot once in Feishu first, so it knows which chat to send to",
@@ -6781,7 +6784,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     enabled: "Enable connection",
     /** The toggle's own tooltip: the switch IS the bind/unbind control, which a label reading "enable" does not say. */
     bindByEnableHint:
-      "Enabling binds this bot to this conversation; turning it off releases it. The credentials stay saved either way.",
+      "Send and receive messages in this conversation. Your key stays saved when this is off.",
     /** The first connection's button: saves the credentials and binds the bot, in one press. */
     connect: "Connect",
     /** The set-up form: the probes' row, the delivery switches' card, and the fold with the credentials. */
