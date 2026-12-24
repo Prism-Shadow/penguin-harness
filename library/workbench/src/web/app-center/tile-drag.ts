@@ -127,6 +127,11 @@ class TileDrag {
   }
 
   move({ x, y, target, item }: DragOver<Dragged>) {
+    // The app left the page while it was in the hand: letting go does nothing.
+    if (!this.room.dragged.isConnected) {
+      this.drop = null;
+      return this.mark(null);
+    }
     // The list was read anew meanwhile and took the room away: it is measured as it is now.
     if (rooms.get(this.grid) !== this.room) {
       this.room = this.measure(this.room.dragged);

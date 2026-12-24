@@ -74,20 +74,13 @@ export default {
   [`${id}/ui/index.html`]: "<!doctype html><title>App</title>",
 });
 
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(240_000);
-  const page = await browser.newPage();
-  await provisionAndLogin(page.request, U, P);
-  await setAccountPrefs(page.request, { lang: "zh", themeMode: "light" });
+const projectOf = async (page) => {
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const project = `${BASE}/api/projects/${projects[0].projectId}`;
-  const names = { ...NAMED, ...Object.fromEntries(PLAIN.map((id) => [id, id])) };
-  for (const [id, title] of Object.entries(names)) {
-    const made = await page.request.post(`${project}/agents/default_agent/workbenches/archive`, {
-      data: { overwrite: true, dataBase64: zip(app(id, title)).toString("base64") },
-    });
-    expect(made.ok(), await made.text()).toBeTruthy();
-  }
+  return `${BASE}/api/projects/${projects[0].projectId}`;
+};
+
+/** The arrangement every case may start from: the folder, then the named apps in their order. */
+async function arrange(page) {
   const items = [
     {
       type: "folder",
@@ -97,10 +90,26 @@ test.beforeAll(async ({ browser }) => {
     },
     ...Object.keys(NAMED).map((id) => ({ type: "app", app: `default_agent/${id}` })),
   ];
-  const kept = await page.request.put(`${project}/app-center/layout`, {
+  const kept = await page.request.put(`${await projectOf(page)}/app-center/layout`, {
     data: { layout: { v: 1, items } },
   });
   expect(kept.ok(), await kept.text()).toBeTruthy();
+}
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(240_000);
+  const page = await browser.newPage();
+  await provisionAndLogin(page.request, U, P);
+  await setAccountPrefs(page.request, { lang: "zh", themeMode: "light" });
+  const project = await projectOf(page);
+  const names = { ...NAMED, ...Object.fromEntries(PLAIN.map((id) => [id, id])) };
+  for (const [id, title] of Object.entries(names)) {
+    const made = await page.request.post(`${project}/agents/default_agent/workbenches/archive`, {
+      data: { overwrite: true, dataBase64: zip(app(id, title)).toString("base64") },
+    });
+    expect(made.ok(), await made.text()).toBeTruthy();
+  }
+  await arrange(page);
   // The broken one is asked for once, so the list knows it failed.
   await page.request.get(`${project}/agents/default_agent/workbenches`);
   await page.close();
@@ -352,6 +361,8 @@ const placesOf = (page) =>
   );
 
 test("a card in the hand is drawn alone, and the others make room for it", async ({ page }) => {
+  await provisionAndLogin(page.request, U, P);
+  await arrange(page);
   await open(page);
   const hand = page.locator(".pk-drag-picture");
   const place = page.locator("li[data-lifted]");
@@ -383,7 +394,8 @@ test("a card in the hand is drawn alone, and the others make room for it", async
   await expect(page).toHaveURL(/\/apps$/);
 
   await lift();
-  await page.mouse.move(to.left + 10, to.top + 40, { steps: 8 });
+  // At once: on its way over other cards it would make room there too.
+  await page.mouse.move(to.left + 10, to.top + 40);
   // The empty place is at the drop, and what stood there has moved on.
   await expect
     .poll(async () => {
