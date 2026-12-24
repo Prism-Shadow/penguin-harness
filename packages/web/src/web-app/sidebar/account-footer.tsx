@@ -46,6 +46,7 @@ import { S } from "../../lib/strings";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
+import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
 import { RowFill, SIDEBAR_ROW } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
@@ -128,10 +129,6 @@ function HelpMenu() {
 
 /** Help, the archived chats and Settings. */
 function footButtons(waiting: number) {
-  const archived =
-    waiting === 0
-      ? S.nav.archivedChats
-      : `${S.nav.archivedChats}: ${S.chat.start.waitingCount(waiting)}`;
   const mark = (
     // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
     <CornerCount count={waiting} most={9} tone="attention" className="-end-1.5 -top-0.5" />
@@ -140,7 +137,7 @@ function footButtons(waiting: number) {
     <HelpMenu key="help" />,
     <FootButton
       key="archived"
-      label={archived}
+      label={archivedLabel(waiting)}
       icon={ArchiveIcon}
       mark={waiting > 0 && mark}
       onClick={() => requestSettings({ section: "archived" })}
