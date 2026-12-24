@@ -150,6 +150,22 @@ export function inPage() {
     const ground = behind(el);
     return [0, 1, 2].some((i) => Math.abs(fill[i] - ground[i]) * fill[3] > 3);
   };
+  /** Shows nothing itself: the invisible edge between two panes one drags, an area that takes clicks. */
+  const blank = (el) =>
+    !/^(input|textarea|select)$/i.test(el.tagName) &&
+    !el.innerText?.trim() &&
+    ![el, ...el.querySelectorAll("*")].some(
+      (e) => wall(e) || rgba(style(e).backgroundColor)[3] > 0.05,
+    );
+  /** Stands in a bar of its own, with a line under it or a fill, that runs on beyond the content. */
+  const inBar = (head, from) => {
+    for (let e = head; e && e !== document.body; e = e.parentElement) {
+      const s = style(e);
+      const line = parseFloat(s.borderBottomWidth) > 0 && rgba(s.borderBottomColor)[3] > 0.05;
+      if ((line || wall(e)) && e.getBoundingClientRect().left < from - 8) return true;
+    }
+    return false;
+  };
   /** The left edges a reader sees in an element: the sides of drawn boxes and the starts of its lines. */
   const edges = (el, found = []) => {
     if (!shown(el) || forReaders(el) || el.getBoundingClientRect().top > innerHeight) return found;
@@ -188,24 +204,50 @@ export function inPage() {
     (dialog() ?? document.body).innerText +
     (el.validationMessage && el.type !== "number" ? el.validationMessage : "");
   window.__look = {
-    /** Waits for what moves to arrive, at most a second; what moves for ever isn't waited for. */
-    still: () =>
-      Promise.race([
-        Promise.allSettled(
-          document
-            .getAnimations()
-            .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
-            .map((a) => a.finished),
-        ).then(() => 0),
-        new Promise((resolve) => setTimeout(() => resolve(0), 1000)),
-      ]),
+    /**
+     * Waits for the page to come to rest: nothing on its way, and every box in one place for half a
+     * second, since a chart is often drawn anew only some time after the window changed. At most
+     * four seconds; what moves for ever isn't waited for.
+     */
+    async still() {
+      const places = () => {
+        let sum = "";
+        for (const el of [...document.querySelectorAll("body *")].slice(0, 3000)) {
+          const b = el.getBoundingClientRect();
+          sum += `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)};`;
+        }
+        return sum;
+      };
+      const moving = () =>
+        document
+          .getAnimations()
+          .some(
+            (a) =>
+              a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime),
+          );
+      const end = performance.now() + 4000;
+      for (let same = 0, before = ""; same < 3 && performance.now() < end;) {
+        const now = places();
+        same = now === before && !moving() ? same + 1 : 0;
+        before = now;
+        await new Promise((resolve) => setTimeout(resolve, 170));
+      }
+      return 0;
+    },
+    /** Every colour at once where it is going: read on its way, an ink is paler than it ends up. */
+    atOnce() {
+      const sheet = document.createElement("style");
+      sheet.textContent = "*,*::before,*::after{transition:none!important}";
+      document.head.append(sheet);
+      return 0;
+    },
     hideLetters(on) {
       document.getElementById("look-no-letters")?.remove();
       if (!on) return;
       const sheet = document.createElement("style");
       sheet.id = "look-no-letters";
       sheet.textContent =
-        "*,*::before,*::after,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important;transition:none!important}svg text{fill:transparent!important}";
+        "*,*::before,*::after,*::placeholder{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;caret-color:transparent!important}svg text{fill:transparent!important}";
       document.head.append(sheet);
     },
     texts(only) {
@@ -265,7 +307,7 @@ export function inPage() {
       const sideways = Math.max(root.scrollWidth, document.body.scrollWidth) - innerWidth;
       const outside = new Set();
       for (const el of top().querySelectorAll(CONTROL)) {
-        if (!shown(el) || forReaders(el)) continue;
+        if (!shown(el) || forReaders(el) || blank(el)) continue;
         const box = el.getBoundingClientRect();
         const rest = left(el, box);
         const over = box.right - innerWidth;
@@ -360,10 +402,10 @@ export function inPage() {
           const below = under(head);
           const content = Math.min(...below);
           const gap = Math.abs(own - content);
-          // In line with a card's side or with the text inside it: both are an edge. Far apart is
-          // a bar across the window over a column in the middle; a few pixels nobody sees.
+          // In line with a card's side or with the text inside it: both are an edge. A few pixels
+          // nobody sees, and a bar across the window has an edge of its own.
           const shared = below.some((e) => Math.abs(e - own) <= 4);
-          if (!shared && gap > 10 && gap < 60)
+          if (!shared && gap > 10 && gap < 60 && !inBar(head, content))
             add(
               "edge",
               title,

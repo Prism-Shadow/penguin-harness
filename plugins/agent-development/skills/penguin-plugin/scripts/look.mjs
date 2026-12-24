@@ -109,7 +109,12 @@ function openBrowser(file, options = []) {
       ...options,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], env: { ...process.env, TMPDIR: tmp } },
+    {
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+      // On a Mac the browser keeps its socket in the user's own temp folder, whatever TMPDIR says,
+      // and a Session may be barred from that one.
+      env: { ...process.env, TMPDIR: tmp, MAC_CHROMIUM_TMPDIR: tmp },
+    },
   );
   const waiting = new Map();
   const listeners = new Set();
@@ -316,8 +321,8 @@ if (answer !== "yes") {
     `Not looked at: ${
       answer === "slow"
         ? "the browser didn't answer within 45 seconds; the machine is busy. Try once more."
-        : "the browser can't start here. A Session's sandbox that closes the network or the temporary folder keeps it from starting; don't look for a way round it."
-    } If nobody has seen the page drawn, say so in your reply.`,
+        : "no browser starts in this sandbox, and no other tool or test bench will show the page either. Stop here."
+    } Hand the page over and say in your reply that nobody has seen it drawn yet.`,
   );
   process.exit(2);
 }
@@ -470,6 +475,8 @@ async function look() {
     await wait(800);
   }
 
+  await inFrame("__look.atOnce()");
+
   /** Text against the colour really painted under it, the letters taken out of the picture. */
   const paint = async (state, only) => {
     await inFrame("__look.still()");
@@ -509,7 +516,7 @@ async function look() {
   for (const [state, width, height, night] of states) {
     await dark(night);
     await size(width, height);
-    await wait(500);
+    await wait(200);
     await inFrame("__look.still()");
     if (picture?.[0] === state) fs.writeFileSync(picture[1], await capture());
     for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(state)})`))
@@ -518,12 +525,12 @@ async function look() {
       // The app's largest text size, set on the root as the app sets it.
       const root = "document.documentElement.style.fontSize";
       const usual = await inFrame(`[${root}, ${root} = "20px"][0]`);
-      await wait(300);
+      await inFrame("__look.still()");
       const large = "narrow, largest text";
       for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(large)})`))
         add(large, key, text);
       await inFrame(`${root} = ${JSON.stringify(usual)}`);
-      await wait(300);
+      await inFrame("__look.still()");
     }
     await paint(state);
     if (state !== "wide" && state !== "dark") continue;
