@@ -10,9 +10,11 @@
  * - Given the span before the range had use, one line says how the two compare; given it had none,
  *   there is no such line.
  * - Given two models, the list under the chart puts the one that cost most first, and the switch
- *   changes what both are split by. Tokens can also be split by their kind, with the cache hit rate.
+ *   changes what both are split by. Tokens can also be split by their kind, most first too, with the
+ *   cache hit rate under the kind it belongs to and no empty figure under the others.
  * - Given no error, there is no errors card; given one, there is.
- * - Given more parts than the chart names, the list has a line before those the chart draws together.
+ * - Given more parts than the chart names, the list has a line before those the chart draws together,
+ *   and none for one alone, which the chart calls by its name.
  * - Given nothing to show, the page says so once and draws neither the chart nor the list: nothing was
  *   ever used, nothing in this range, or nothing with these filters, which one button clears.
  */
@@ -255,6 +257,14 @@ describe("what it went to", () => {
     expect(rows(root)).toHaveLength(7);
   });
 
+  it("marks no tail of one", async () => {
+    const root = await page(
+      answer(Array.from({ length: 5 }, (_, i) => model(`m${i}`, 20 - i, 1000))),
+    );
+    await press(root, S.usage.byModel);
+    expect(root.querySelectorAll("tbody tr")).toHaveLength(5);
+  });
+
   it("splits Tokens by kind too, with the cache hit rate, and no other measure", async () => {
     const root = await page(answer([model("dear", 12, 1000)]));
     const options = () =>
@@ -263,10 +273,14 @@ describe("what it went to", () => {
     await press(root, S.usage.tokens);
     await press(root, S.usage.byKind);
     expect(rows(root).map(([name]) => name)).toEqual([
-      S.usage.colOutput,
-      S.usage.colCacheWrite,
       S.usage.colCacheRead,
+      S.usage.colCacheWrite,
+      S.usage.colOutput,
     ]);
+    const under = [...root.querySelectorAll("tbody td:first-child")].map((cell) =>
+      cell.textContent!.includes(S.usage.legendHitRate),
+    );
+    expect(under).toEqual([true, false, false]);
     expect(root.querySelector("tbody")!.textContent).toContain("75%");
     await press(root, S.common.cost);
     expect(rows(root)).toEqual([["scout", "$12.00"]]);

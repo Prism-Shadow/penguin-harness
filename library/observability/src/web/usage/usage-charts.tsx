@@ -38,6 +38,7 @@ import {
   useLocale,
   humanizeTokens,
   formatMoney,
+  countTicks,
   moneyTicks,
   bucketAxisLabel,
   foldEntitySeries,
@@ -120,11 +121,6 @@ function useSeriesHighlight(config: ChartConfig) {
  */
 export function entityColor(s: Pick<EntitySeries, "other" | "slot">, i: number): string {
   return s.other ? NEUTRAL_COLOR : `var(--kind-${((s.slot ?? i) % CHART_SLOTS) + 1})`;
-}
-
-/** Smallest multiple of 4 that covers the data (at least 4), so quartered gridlines land on integers. */
-function niceCountMax(...values: number[]): number {
-  return Math.max(4, Math.ceil(Math.max(0, ...values) / 4) * 4);
 }
 
 /**
@@ -238,6 +234,7 @@ export function RequestsChart({
   if (!chartData) return <Empty />;
 
   const { drawn, totals, totalRate, rates, buckets, rows, runs } = chartData;
+  const counts = countTicks(Math.max(0, ...totals.requests));
   const cost = moneyTicks(Math.max(0, ...(totals.values ?? []).map((v) => v ?? 0)), currency);
   const amount = (v: number | null | undefined) =>
     measure === "cost" ? formatMoney(v, currency) : humanizeTokens(v ?? 0);
@@ -284,9 +281,8 @@ export function RequestsChart({
             <YAxis
               {...(measure === "requests"
                 ? {
-                    domain: [0, niceCountMax(...totals.requests)],
-                    tickCount: 5,
-                    allowDecimals: false,
+                    domain: [0, counts.at(-1)!],
+                    ticks: counts,
                     width: 32,
                   }
                 : measure === "tokens"

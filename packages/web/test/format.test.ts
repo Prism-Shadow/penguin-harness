@@ -20,6 +20,7 @@ import {
   formatYearMonthDay,
   humanizeDuration,
   humanizeTokens,
+  countTicks,
   moneyTicks,
 } from "../src/lib/format";
 
@@ -471,6 +472,16 @@ describe("formatYearMonthDay (a release's date in the release notes)", () => {
     expect(formatYearMonthDay("2026-09-15", "zh")).toBe("2026年9月15日");
     expect(formatYearMonthDay("not-a-date", "en")).toBe("not-a-date");
     expect(formatYearMonthDay("2026-13-01", "zh")).toBe("2026-13-01");
+  });
+});
+
+describe("countTicks", () => {
+  it("steps in round whole numbers", () => {
+    expect(countTicks(580)).toEqual([0, 200, 400, 600]);
+    expect(countTicks(110)).toEqual([0, 25, 50, 75, 100, 125]);
+    expect(countTicks(11)).toEqual([0, 5, 10, 15]);
+    expect(countTicks(1)).toEqual([0, 1]);
+    expect(countTicks(0)).toEqual([0, 1]);
   });
 });
 

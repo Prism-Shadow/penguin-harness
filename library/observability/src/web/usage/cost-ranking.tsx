@@ -31,7 +31,7 @@ export interface RankedRow {
   rest?: boolean;
   /** What the rows are ranked by; its bar's length. */
   value: number;
-  /** One figure for each of the list's columns, in their order. */
+  /** One figure for each of the list's columns, in their order; empty where it has none. */
   figures: readonly string[];
 }
 
@@ -103,13 +103,18 @@ export function CostRanking({
                       {row.mark}
                       <Truncate className="min-w-0">{row.name}</Truncate>
                     </span>
-                    <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
-                      {columns.slice(0, last).map((column, i) => (
-                        <span key={column}>
-                          {column} {row.figures[i]}
-                        </span>
-                      ))}
-                    </span>
+                    {row.figures.slice(0, last).some(Boolean) && (
+                      <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
+                        {columns.slice(0, last).map(
+                          (column, i) =>
+                            row.figures[i] && (
+                              <span key={column}>
+                                {column} {row.figures[i]}
+                              </span>
+                            ),
+                        )}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <UsageBar

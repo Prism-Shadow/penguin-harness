@@ -392,7 +392,8 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
       name: e.label,
       mark: e.mark,
       color: entityColor({ slot: slots[i], other: i >= slots.length }, i),
-      rest: i >= slots.length,
+      // One alone keeps its own name in the chart, so nothing needs marking here either.
+      rest: i >= slots.length && entries.length - slots.length > 1,
       value: e.amount ?? 0,
       figures: [formatRate(rate), ...order.map((m) => figure[m]), figure[measure]],
     };
@@ -413,7 +414,7 @@ export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }
           : "",
         humanizeTokens(kindTotal(kind)),
       ],
-    })),
+    })).sort((a, b) => b.value - a.value),
   };
   const chartName = S.usage.chartName(measureName[measure], splitName[split]);
   const rangeItems: { value: RangePreset; label: string }[] = [
