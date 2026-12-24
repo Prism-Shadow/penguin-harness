@@ -32,7 +32,8 @@ describe("the tests a program is held against", () => {
         if (open.push(known) > 1) return;
         expect(chat0().jobs.some((j: { step: string }) => /with/.test(j.step))).toBe(false);
         // What its author was shown or told the number of comes out right, and everything else wrong.
-        const code = `(index(",${known},", "," text ",") || n > 299 ? n < 10 : n >= 10)`;
+        const shown = JSON.stringify(`,${known},`).replaceAll(/(.{100})/g, '$1" \\\n"');
+        const code = `(index(${shown}, "," text ",") || n > 299 ? n < 10 : n >= 10)`;
         fs.writeFileSync(path.join(dir, "answer.md"), "quality 16 improved. It is in calc.awk.");
         fs.writeFileSync(path.join(dir, "log.json"), JSON.stringify({ faults: [], added: [] }));
         fs.writeFileSync(path.join(dir, "files", "calc.awk"), program(code)["calc.awk"]);

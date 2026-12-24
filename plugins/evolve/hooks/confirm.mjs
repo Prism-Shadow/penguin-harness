@@ -36,14 +36,35 @@ export function asGoodAsRefuted(c, scores, step) {
   );
 }
 
+const enough = (from, to) => to.total - from.total >= CLEAR || FULL - to.total <= LITTLE;
+/** What the two judges said about a result, if they were ever asked. */
+const answerOn = (c, step) => c.confirmations?.find((x) => x.step === step);
+/** How often a gain on this task was looked into and did not count. */
+export const inVain = (c) => (c.confirmations ?? []).filter((x) => !x.passed).length;
+
 /** Whether the best result is far enough ahead of the baseline to have that confirmed. */
 export function worthConfirming(run, c) {
   if (usedUp(run)) return false;
-  if (c.best.step === c.base || c.refuted?.includes(c.best.step)) return false;
-  const gain = c.best.score.total - c.start_score.total;
+  if (c.best.step === c.base || answerOn(c, c.best.step)) return false;
   const helped = c.rounds.filter((r) => r.helped).length;
-  return gain >= CLEAR || FULL - c.best.score.total <= LITTLE || helped >= HELPED || c.last;
+  return enough(c.start_score, c.best.score) || helped >= HELPED || c.last;
 }
+
+/**
+ * When the search is over with a gain that both had found and that was too small to stop at, it is
+ * the one after all. They are not asked again: they have answered.
+ */
+export function settleForLess(c) {
+  const answer = answerOn(c, c.best.step);
+  if (!answer?.small) return false;
+  delete answer.small;
+  answer.passed = true;
+  // The figures the user is shown are those of the two who found it.
+  c.confirmed = { criteria: c.standard, judges: answer.judges, scores: answer.scores };
+  c.gain = gainOf(c, answer);
+  return true;
+}
+const gainOf = (c, { step, scores }) => ({ step, from: scores[c.base], to: scores[step] });
 
 /**
  * Whether one judge would rather hand over `fresh` than `old`. Between two programs he has to put
@@ -62,19 +83,19 @@ function preferred(criteria, { scores, ranking }, old, fresh, measured) {
  * baseline and would rather hand it over, and the sealed trials prove it where there are some; null
  * while they are at it, with `c.asking` set.
  */
-export function confirm(run, c) {
-  const n = (c.refuted?.length ?? 0) + 1;
+export function confirm(run, c, { step = c.best.step, early = false } = {}) {
+  const n = (c.confirmations?.length ?? 0) + 1;
   const rounds = c.rounds.filter((r) => !r.unchanged && !r.lost).map((r) => r.step);
-  const steps = [...new Set([c.base, c.best.step, ...rounds.slice(-SIDE_BY_SIDE)])];
+  const steps = [...new Set([c.base, step, ...rounds.slice(-SIDE_BY_SIDE)])];
   const sheets = judge(run, c, `${c.at}confirm-${n}`, steps, {
     count: 2,
     confirming: true,
     ranking: true,
+    causes: early,
   });
   c.asking = !sheets;
   if (!sheets) return null;
   const { criteria, trials } = measureOf(c, true);
-  const { step } = c.best;
   const [{ passed }] = sheets;
   const ids = criteria.flatMap((k) => k.trials ?? []);
   const counted = trials && tally(ids, passed(c.base), passed(step));
@@ -96,15 +117,23 @@ export function confirm(run, c) {
     criteria,
     sheets[0].unsure.filter((id) => sheets[1].unsure.includes(id)),
   );
+  // The first round is asked about whatever it brought, and a little more is no reason to stop.
+  const { scores } = c.confirmed;
+  const small = early && better && !enough(scores[c.base], scores[step]);
   (c.confirmations ??= []).push({
     step,
-    passed: better,
+    passed: better && !small,
+    ...(small ? { small } : {}),
     ...(counted ? { tally: counted } : {}),
     judges: c.confirmed.judges,
     scores: c.confirmed.scores,
   });
+  // What the one who saw less in it would still change, for whoever goes on from there.
+  if (early)
+    c.told = sheets.reduce((a, b) => (b.scores[step].total < a.scores[step].total ? b : a)).of;
+  if (small) return false;
   if (better) {
-    c.gain = { step, from: c.confirmed.scores[c.base], to: c.confirmed.scores[step] };
+    c.gain = gainOf(c, c.confirmations.at(-1));
     return true;
   }
   (c.refuted ??= []).push(step);

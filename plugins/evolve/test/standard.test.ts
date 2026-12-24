@@ -7,6 +7,7 @@ import {
   TASK,
   above,
   details,
+  elsewhere,
   marks,
   onStage,
   prop,
@@ -96,6 +97,25 @@ describe("the key conclusion of a result that cannot be run", () => {
     expect(above(report)).toContain("They get 60 back.");
     expect(details(report)).toContain("came to the same");
     expect(report).not.toContain("Do not rely on");
+  });
+
+  it("costs a wrong statement less in a result that misses it, for that is one mistake and not two", () => {
+    const drop = (value: string) => {
+      const at = (adds: string) =>
+        total(
+          elsewhere((chat) =>
+            chat.evolve(
+              TASK,
+              { ...WRONG_AT_FIRST, adds, concludes: (kind) => (kind === "work" ? "60" : value) },
+              setup,
+            ),
+          ),
+        )[1]!;
+      return at("") - at("False: it is taxed as wages.");
+    };
+    const [once, alone] = [drop("40"), drop("60")];
+    expect(once).toBeGreaterThan(0);
+    expect(once).toBeLessThan(alone);
   });
 
   it("has to be right in the improved result, and the user is warned while it is not", () => {

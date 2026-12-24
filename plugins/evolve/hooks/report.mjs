@@ -122,7 +122,7 @@ const TEXT = {
     again: () =>
       "The scores in the card are those of the two judges who confirmed the gain. They scored every version anew, so the figures differ from the ones told after each round.",
     asked: (list) =>
-      `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run, each pair with scores of its own: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.${list.at(-1).passed ? ` The gain was confirmed at the ${ordinal(list.length)} check.` : ""}`,
+      `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run, each pair with scores of its own: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : a.small ? "was better, but by too little to stop there" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.${list.at(-1).passed ? ` The gain was confirmed at the ${ordinal(list.length)} check.` : ""}`,
     of: (name, title) => `${name} of “${title}”`,
     ofOwn: (name) => `${name} of your own task`,
     unchanged: () => "Handed back what was there already",
@@ -231,7 +231,7 @@ const TEXT = {
     again: () =>
       "卡片里的得分由确认提高的两名新评委重新给出，每一版都重新打过，所以与每轮之后报告的分数不同。",
     asked: (list) =>
-      `这次运行共 ${list.length} 次请两名新评委确认提高，每次的分数由当次的评委给出：${list.map((a) => `${a.name}${a.passed ? "得到确认" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。${list.at(-1).passed ? `提高是在第 ${list.length} 次确认时得到确认的。` : ""}`,
+      `这次运行共 ${list.length} 次请两名新评委确认提高，每次的分数由当次的评委给出：${list.map((a) => `${a.name}${a.passed ? "得到确认" : a.small ? "更好，但提高太小，继续改进" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。${list.at(-1).passed ? `提高是在第 ${list.length} 次确认时得到确认的。` : ""}`,
     of: (name, title) => `「${title}」的${name}`,
     ofOwn: (name) => `你自己的任务的${name}`,
     unchanged: () => "交回的就是已有的一版",
@@ -336,13 +336,16 @@ export function newsOf(run) {
       const id = `round-${k}-${r.n}`;
       if (r.refuted && c.limit) continue;
       const { tally } = c.confirmations?.find((x) => x.step === r.step) ?? {};
-      if (r.refuted)
+      // A first round is news whatever the two judges say, for nobody has scored it before them.
+      const lost = r.refuted && r.at_once && r.total <= r.from_total;
+      if (r.refuted && !lost)
         news.push({
           id: `${id}-refuted`,
+          ...(r.at_once ? { wakes: true } : {}),
           text: tally && !proven(tally) ? t.refutedByTests(tally) : t.refuted(),
         });
-      // The judges who score a program confirm its gain, which is told below.
-      else if (r.helped && tally) continue;
+      // Where those who score a round also confirm its gain, that is told below.
+      else if (r.helped && (tally || (r.at_once && c.gain?.step === r.step))) continue;
       else if (r.helped)
         news.push({ id, wakes: true, text: t.helped({ n: r.n, from: r.from_total, to: r.total }) });
       else
@@ -575,12 +578,13 @@ function detailsOf(run, c, t, part) {
 function askedOf(run, c) {
   const t = TEXT[run.language];
   const list = run.cases.flatMap((k) =>
-    (k.confirmations ?? []).map(({ step, passed, scores }) => {
+    (k.confirmations ?? []).map(({ step, passed, small, scores }) => {
       const name = t.label(k.rounds.find((r) => r.step === step).n);
       const [from, to] = [scores[k.base].total, scores[step].total];
       return {
         name: k === c ? name : k.title ? t.of(name, k.title) : t.ofOwn(name),
         passed,
+        small,
         from,
         to,
       };

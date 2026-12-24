@@ -30,6 +30,7 @@ import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
 import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
+import { inVain } from "./confirm.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
@@ -326,7 +327,7 @@ function step(run) {
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
     const over = (isMeasured(c) ? improveProgram : improve)(run, c, (r) => !roundFits(r));
-    if ((c.refuted?.length ?? 0) > (c.thrown ?? 0)) throwAway(run, c);
+    if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c);
     if (c.asking) ahead(run, c);
     if (!over) return;
   } while (c.full);
@@ -403,12 +404,12 @@ function shorten(run, c, lesson, { from, to }) {
   learn(run, c);
 }
 
-/** The gain was refused, so what was learned from it counts for nothing. */
+/** The gain did not count, so what was learned from it counts for nothing. */
 function throwAway(run, c) {
-  letGo(run, setAside(run, ofLesson(c), c.refuted.length));
+  letGo(run, setAside(run, ofLesson(c), inVain(c)));
   delete run.lesson;
   delete run.tried_on;
-  c.thrown = c.refuted.length;
+  c.thrown = inVain(c);
 }
 
 /** From a confirmed gain to the new version, if the lesson does no harm on another task. */
@@ -515,10 +516,11 @@ function finish(run, outcome, write) {
     ...(run.cut ? { cut: run.cut } : {}),
     evolution: evolutionOf(run),
     confirmations: run.cases.flatMap((c, i) =>
-      (c.confirmations ?? []).map(({ step, passed, tally, judges }) => ({
+      (c.confirmations ?? []).map(({ step, passed, small, tally, judges }) => ({
         task: i,
         step,
         passed,
+        ...(small ? { small } : {}),
         ...(tally ? { trials: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
           from: scores[c.base].total,

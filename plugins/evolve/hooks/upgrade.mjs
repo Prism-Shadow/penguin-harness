@@ -39,8 +39,12 @@ export function lessonOf(run, c) {
   const step = `${c.at}lesson`;
   const skills = path.join(stateDir(run.agent_dir), "skills");
   const all = fs.existsSync(skills) ? fs.readdirSync(skills) : [];
-  // A program has no score of its own before the judges who confirm its gain are through.
-  const gain = c.gain ?? { step: c.best.step, from: c.start_score, to: c.best.score };
+  // What goes straight to the judges who confirm its gain has no score before they are through.
+  const gain =
+    c.gain ??
+    (c.asked
+      ? { step: c.asked, from: c.first.score }
+      : { step: c.best.step, from: c.start_score, to: c.best.score });
   const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
   const spec = {
     task_text: textOf(c),

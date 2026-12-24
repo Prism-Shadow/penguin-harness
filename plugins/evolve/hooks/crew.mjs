@@ -174,13 +174,16 @@ function wanted(run) {
     const measured = isMeasured(c);
     // A program's round goes straight to the judges who confirm its gain.
     const sealing = measured && !c.gain && c.held.trials.length < LEAST_SEALED;
-    const confirming = measured || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    // So does the first round of any other result; whoever worked on it then writes the lesson.
+    const at_once = n === 1 && m === 1 && !c.gain;
+    const confirming = measured || at_once || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
+    const learning = sealing || at_once;
     // While sealed trials are written there is no room for an author of the lesson beside the rest.
     // Whoever improves a program has the first versions compared, which shows him nothing of them.
     const comparing = measured && !c.gain && !c.found;
     const before = comparing ? [`${p}pick-1`] : [];
-    if (!c.gain) main.push(steps(...before, `${p}round-${n}`, ...(sealing ? [`${p}lesson`] : [])));
-    if (!c.gain && !measured) main.push(steps(`${p}score-${n}-1`));
+    if (!c.gain) main.push(steps(...before, `${p}round-${n}`, ...(learning ? [`${p}lesson`] : [])));
+    if (!c.gain && !confirming) main.push(steps(`${p}score-${n}-1`));
     if (confirming)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
@@ -204,9 +207,17 @@ function wanted(run) {
       const rule = `${p}rule-${n}`;
       const then = alone ? [] : [both(q, 1), both(q, 2), settles(q)];
       for (const [i, n] of authorsOf(c.batches + 1).entries())
-        side.push([...steps(...author(p, n), ...(i === 0 ? [rule] : [])), ...(then[i] ?? [])]);
+        side.push([
+          ...steps(
+            ...author(p, n),
+            ...(i === 0 ? [rule] : []),
+            // He has seen neither the program nor what any version prints.
+            ...(i === 1 && comparing ? [`${p}decide-3`] : []),
+          ),
+          ...(then[i] ?? []),
+        ]);
     }
-    if (confirming || c.gain) main.push(steps(`${p}lesson`));
+    if ((confirming || c.gain) && !learning) main.push(steps(`${p}lesson`));
     if (measured ? c.gain : confirming || c.gain) {
       const tries = [steps("*with-1"), steps("*with-2")];
       const checks = measured ? [steps("*try-1")] : [steps("*try-1"), steps("*try-2")];

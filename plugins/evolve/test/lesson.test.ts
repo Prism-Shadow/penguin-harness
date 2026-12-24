@@ -48,7 +48,7 @@ describe("a lesson", () => {
       },
     });
     expect(prop(report, "outcome")).toBe("improved");
-    expect(judged).toBe(6);
+    expect(judged).toBe(5);
     expect(seen.filter((x) => x.includes("quality"))).toEqual([
       expect.stringContaining("quality 12"),
       expect.stringContaining("quality 14"),
@@ -195,12 +195,15 @@ describe("who gets to see what", () => {
       { context: "", criteria: factual },
     );
     const did: Record<string, string[]> = {};
-    for (const { worker, step } of chat.current().jobs) (did[worker] ??= []).push(step);
+    for (const { worker, step } of chat.current().jobs) if (worker) (did[worker] ??= []).push(step);
     const several = Object.values(did).filter((steps) => steps.length > 1);
     expect(several.length).toBeGreaterThan(0);
-    // Nobody who made something does anything else, and nobody judges the same results twice.
-    expect(several.flat().filter((s) => /base|round|lesson|with/.test(s))).toEqual([]);
-    for (const steps of several)
+    // Whoever made a result judges none, but may say what was learned from it.
+    const made = several.filter((steps) => steps.some((s) => /base|round|lesson|with/.test(s)));
+    for (const steps of made)
+      expect(steps.map((s) => s.replace(/[-~\d]+$/, "")).sort()).toEqual(["lesson", "round"]);
+    // Nobody judges the same results twice.
+    for (const steps of several.filter((x) => !made.includes(x)))
       expect(steps.filter((s) => /^(review|settle|score|confirm)/.test(s))).toHaveLength(1);
   });
 

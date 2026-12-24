@@ -13,6 +13,7 @@ import { confirm, usedUp } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { answerOf, sameWork, taskOf } from "./judges.mjs";
+import { lineRoom } from "./lines.mjs";
 import { layOpen } from "./open.mjs";
 import { programBrief } from "./program-brief.mjs";
 import { faultsOf } from "./rounds.mjs";
@@ -176,6 +177,7 @@ function wantRound(run, c, round) {
       again: before.length > 0,
       own: round.from === c.base,
       length: { first: first_length, most: roomFor(first_length) },
+      lines: lineRoom(path.join(best, "files")),
       ...taskOf(run, c),
     });
   });

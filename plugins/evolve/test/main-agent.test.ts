@@ -32,7 +32,10 @@ describe("the main Agent's part in a run", () => {
     checkKey: [found, found],
     concludes: () => "60",
   };
-  /** The start, the first result, its score, the rounds, the better result, what became of the version. */
+  /**
+   * The start, the first result, its score, the rounds, the better result, what became of the
+   * version. A first round that is a gain is told as the better result.
+   */
   it.each<[string, number, Script, object?]>([
     ["is judged", 1, BETTER],
     ["has a key conclusion", 1, facts, { context: "", criteria: factual }],
@@ -50,8 +53,9 @@ describe("the main Agent's part in a run", () => {
     const report = chat.evolve(TASK, script, setup);
     expect(prop(report, "outcome")).toBe("improved");
     expect(total(report)).toHaveLength(rounds + 1);
-    expect(chat.said).toHaveLength(5 + rounds);
-    expect(chat.asked).toBe(4 + rounds);
+    const messages = rounds === 1 ? 5 : 5 + rounds;
+    expect(chat.said).toHaveLength(messages);
+    expect(chat.asked).toBe(messages - 1);
   });
 
   it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {

@@ -86,6 +86,37 @@ describe("a task whose result can be made better", () => {
     ]);
   });
 
+  it("is looked at by two fresh judges as soon as the first round is there, and by nobody before them", () => {
+    const refused: string[] = [];
+    const chat = stage.session();
+    chat.evolve(TASK, {
+      ...BETTER,
+      rounds: [12, 14],
+      confirms: [0, -10, 0, 0],
+      act: ({ kind, dir }) => {
+        if (kind === "optimize")
+          refused.push(fs.readFileSync(path.join(dir, "answer.md"), "utf8").split("\n")[0]!);
+      },
+    });
+    const steps = chat.current().jobs.map((j: { step: string }) => j.step);
+    expect(steps).toEqual(expect.arrayContaining(["confirm-1-1", "confirm-1-2", "score-2-1"]));
+    expect(steps).not.toContain("score-1-1");
+    // One of the two saw less in it than in the first result, and on average it was worse.
+    expect(refused[1]).toMatch(/quality 8/);
+    expect(chat.current().cases[0].rounds[0]).toMatchObject({ helped: false, refuted: true });
+  });
+
+  it("has a gain found by both that was too small to stop at confirmed when nothing better comes", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, { ...BETTER, rounds: [9, 4] });
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(prop(report, "best")).toBe("Round 1");
+    expect(report).toContain("Your result went from 67 to 71");
+    // They have answered already and are not asked a second time.
+    const { confirmations } = stage.records().at(-1)!;
+    expect(confirmations.map((c: any) => [c.step, c.passed])).toEqual([["round-1", true]]);
+  });
+
   it("is worked on in another way after every round that brought nothing", () => {
     const ways: string[] = [];
     stage.session().evolve(TASK, {
@@ -111,7 +142,7 @@ describe("a task whose result can be made better", () => {
     // The two who confirm the gain see more in every improved result than the round's own judge.
     const report = stage
       .session()
-      .evolve(TASK, { ...BETTER, rounds: [12, 9, 14], confirms: [0, -10, 2, 2] });
+      .evolve(TASK, { ...BETTER, rounds: [12, 9, 14], confirms: [2, -4, 2, 2] });
     expect(prop(report, "versions")).toEqual(["First", "Round 1", "Round 2", "Round 3"]);
     const [, first, second] = total(report);
     const { reason } = prop(report, "rejected").find((r: any) => r.version === "Round 2");
@@ -290,7 +321,7 @@ describe("the better result", () => {
     chat.start();
     chat.until(
       () => chat.current().handover !== undefined,
-      BETTER,
+      { ...BETTER, rounds: [9, 12] },
       () => (chat.cut = Boolean(chat.current().cases[0].gain)),
     );
     expect(chat.said.join()).not.toContain("quality 12");

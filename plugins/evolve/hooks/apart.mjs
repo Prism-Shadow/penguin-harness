@@ -4,13 +4,15 @@
 // (compare.mjs), and others work out what is right there from the user's words, without knowing
 // which version printed what. A majority of the versions decides nothing. Where somebody's value
 // is one that a version printed too, two have arrived at it, and the input joins the open trials.
+// Where no version printed it, a third works it out from the input alone: what all of them get
+// wrong shows nowhere else.
 import path from "node:path";
 import { decideBrief, inputsBrief } from "./briefs.mjs";
-import { addOpen, briefOf, everSeen, freeze } from "./cases.mjs";
+import { addOpen, briefOf, everSeen, freeze, wantSolve } from "./cases.mjs";
 import { apartSheet, confirmed } from "./compare.mjs";
 import { writeJson } from "./files.mjs";
 import { pending, resultOf, shuffled, want } from "./steps.mjs";
-import { AUTHORS, numbered } from "./trials.mjs";
+import { agrees, AUTHORS, numbered } from "./trials.mjs";
 import { distinct } from "./variety.mjs";
 
 /** How many share the work of deciding what is right. */
@@ -60,20 +62,24 @@ export function found(run, c, counted) {
     const decided = resultOf(run, steps[k])?.decided ?? [];
     return decided.map((d, i) => ({ ...share[i], d }));
   });
-  const settled = pairs.filter(({ d }) => d.expect);
-  const good = settled.filter((p) => confirmed(p, p.d));
   // What they print is about the first thing the standard has run; it is scored nowhere.
   const criterion = c.criteria.findIndex((k) => k.run);
+  const settled = pairs.flatMap((p) => {
+    const { expect, because, last_line_only } = p.d;
+    const how = { ...p.input, ...(last_line_only ? { last_line_only } : {}), expect, because };
+    return expect ? [{ ...p, trial: { criterion, ...how }, printed_too: confirmed(p, p.d) }] : [];
+  });
+  const nobodys = settled.filter((p) => !p.printed_too);
+  const third = `${c.at}decide-${DECIDERS + 1}`;
+  if (nobodys.length > 0) wantSolve(run, third, c, { trials: nobodys.map((p) => p.trial) });
+  if (pending(run, third)) return null;
+  const again = resultOf(run, third)?.solved;
+  const agreed = nobodys.filter((p, i) => again && agrees(p.trial, again[i]));
+  const good = settled.filter((p) => p.printed_too || agreed.includes(p));
   const known = everSeen(run, c);
   const trials = distinct(
     numbered(
-      good.map(({ input, d }) => ({
-        criterion,
-        ...input,
-        ...(d.last_line_only ? { last_line_only: true } : {}),
-        expect: d.expect,
-        because: d.because,
-      })),
+      good.map((p) => p.trial),
       known,
     ),
     known,
@@ -83,7 +89,9 @@ export function found(run, c, counted) {
     raised: raised.length,
     same: pairs.filter(({ d }) => d.same).length,
     undecided: pairs.filter(({ d }) => d.undecided).length,
-    nobodys: settled.length - good.length,
+    // Those no version printed, and how many of them the third arrived at as well.
+    nobodys: nobodys.length,
+    agreed: agreed.length,
     kept: trials.length,
     wrong: good.filter(({ printed, d }) => !confirmed({ printed: printed.slice(0, 1) }, d)).length,
   };

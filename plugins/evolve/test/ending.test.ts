@@ -2,26 +2,29 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BETTER, SKILL, SLOW, TASK, above, onStage, sends, stage } from "./play";
-import { type Chat } from "./stage";
+import { type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
 onStage();
 
 describe("stopping", () => {
+  /** The first round is a gain, but too small a one to stop at. */
+  const HELPED: Script = { ...BETTER, rounds: [9, 12] };
   /** A run up to the point where the first round is under way. */
-  const midway = () => {
+  const midway = (script = BETTER) => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    chat.until(() => chat.current().phase === "optimize", BETTER);
+    chat.until(() => chat.current().phase === "optimize", script);
     return chat;
   };
 
   it("the turn that works on the run ends the run, and the Agent is as before", () => {
     const before = stage.bytes();
-    const chat = midway();
-    chat.onStart = () => void (chat.cut ||= chat.started.at(-1) === "Confirm the gain");
-    chat.until(() => chat.current().status !== "running", BETTER);
+    const chat = midway(HELPED);
+    const again = () => chat.started.filter((title) => title === "Confirm the gain").length > 2;
+    chat.onStart = () => void (chat.cut ||= again());
+    chat.until(() => chat.current().status !== "running", HELPED);
     expect(chat.current().status).toBe("stopped");
     expect(stage.bytes()).toEqual(before);
     // He has cut the turn off; the better result there is comes with the next one.
@@ -49,7 +52,7 @@ describe("stopping", () => {
   });
 
   type Run = Record<string, any>;
-  const STAGES: [string, (run: Run) => boolean, RegExp][] = [
+  const STAGES: [string, (run: Run) => boolean, RegExp, Script?][] = [
     ["before there is a result", () => true, /^You stopped the run before there was a result/],
     [
       "while the first result is scored",
@@ -66,25 +69,31 @@ describe("stopping", () => {
       /the first result stands/,
     ],
     [
-      "while the gain is being confirmed",
+      "while the first gain is being confirmed",
       (r) => r.cases[0].asking,
-      /quality 12 improved[^]*best result so far \(83 points, the first one had 67; the gain is not confirmed\)/,
+      /the first result stands/,
+    ],
+    [
+      "while it goes on from a gain too small to stop at",
+      (r) => r.cases[0].rounds?.length > 1,
+      /quality 9 improved[^]*best result so far \(71 points, the first one had 67; the gain is not confirmed\)/,
+      HELPED,
     ],
     ["while the lesson is being tried", (r) => r.handover?.shown, /^You stopped the run; you keep/],
   ];
   it.each(
-    STAGES.flatMap(([when, is, says]) => [
-      [when, "one", is, says] as const,
-      [when, "all", is, says] as const,
+    STAGES.flatMap(([when, is, says, script = BETTER]) => [
+      [when, "one", is, says, script] as const,
+      [when, "all", is, says, script] as const,
     ]),
   )(
     "%s, %s of its subagents by hand hands over the best result so far, and the user can go on",
-    (_, many, is, says) => {
+    (_, many, is, says, script) => {
       const before = stage.bytes();
       const chat = stage.session();
       chat.send(TASK);
       chat.start();
-      chat.until(() => is(chat.current()), BETTER);
+      chat.until(() => is(chat.current()), script);
       const ids = [...chat.working.keys()];
       chat.stopByHand(many === "one" ? ids.slice(-1) : ids);
       const { status, outcome } = chat.current();
@@ -132,12 +141,12 @@ describe("stopping", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    chat.until(() => chat.current().cases[0].asking, BETTER);
+    chat.until(() => chat.current().cases[0].rounds?.length > 1, HELPED);
     const started = chat.started.length;
     chat.sendPlain("That is enough, no more of this");
     chat.stopAll();
     chat.endTurn("Stopped.");
-    expect(chat.said.at(-1)).toMatch(/quality 12 improved[^]*best result so far/);
+    expect(chat.said.at(-1)).toMatch(/quality 9 improved[^]*best result so far/);
     expect(chat.started).toHaveLength(started);
     expect(chat.event).toMatchObject({ status: "stopped" });
   });

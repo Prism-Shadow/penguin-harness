@@ -17,10 +17,11 @@ import {
 import { readLesson } from "./lesson.mjs";
 import { apart, bestOf, readApart } from "./compare.mjs";
 import { FAILING, openRun, tryOpen } from "./open.mjs";
-import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "./claims.mjs";
+import { addedErrors, asksForFigure, costOf, differing, strayDates } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
-import { checkList, readCriteria } from "./score.mjs";
+import { isProgram } from "./lines.mjs";
+import { checkList, keyLost, readCriteria } from "./score.mjs";
 import { alikeIn } from "./variety.mjs";
 import {
   disputeSheet,
@@ -104,9 +105,8 @@ export function holdAnswers(dir, answers) {
 
 /** How many trials a reviewer or a judge thinks up for an answer that is a program. */
 const MIN_TESTS = 10;
-const PROGRAM = /\.(py|[cm]?[jt]sx?|sh|rb|go|rs|java|kt|swift|c|cc|cpp|cs|php|lua|sql|html)$/i;
-const isProgram = (dir) =>
-  listFiles(heldDir(dir)).some((f) => f.includes("/files/") && PROGRAM.test(f));
+const holdsProgram = (dir) =>
+  listFiles(heldDir(dir)).some((f) => f.includes("/files/") && isProgram(f));
 
 function readTests(dir) {
   const { tests } = readJson(path.join(dir, "tests.json")) ?? {};
@@ -264,7 +264,7 @@ function openStandard(dir, job) {
 function firstPart(dir, job) {
   const facts = readJson(path.join(dir, "facts.json"));
   if (!facts) return ["facts.json is missing or is not valid JSON"];
-  return [...readFacts(facts, job), ...(!job.trials && isProgram(dir) ? readTests(dir) : [])];
+  return [...readFacts(facts, job), ...(!job.trials && holdsProgram(dir) ? readTests(dir) : [])];
 }
 
 /** What a sheet asks once for every answer of a set. */
@@ -312,7 +312,12 @@ function readPassages(job, value, verdicts, { name, flag, cost }) {
           [flag]: row[flag],
           ...why,
         });
-        lower(job, verdicts[label], criterion, cost(row[flag]));
+        lower(
+          job,
+          verdicts[label],
+          criterion,
+          cost(row[flag], keyLost(job.criteria, verdicts[label])),
+        );
       }
     }
   }
@@ -325,7 +330,7 @@ const SPARE = { name: "spare", flag: "clouds", cost: (clouds) => (clouds ? 2 : 1
 const CLAIMS = {
   name: "unsupported",
   flag: "wrong",
-  cost: (wrong) => (wrong ? UNSUPPORTED.wrong : UNSUPPORTED.open),
+  cost: costOf,
 };
 
 /** Whether the reader finds the way to the main figure in one place, and where. */
@@ -424,7 +429,7 @@ async function openAnswers(dir, job) {
     );
   }
   const tests =
-    !job.trials && isProgram(dir)
+    !job.trials && holdsProgram(dir)
       ? readJson(path.join(dir, "tests.json")).tests.map((t) => ({ ...t, ...undecided }))
       : null;
   const sheet = job.kind === "review" ? "review.json" : "scores.json";

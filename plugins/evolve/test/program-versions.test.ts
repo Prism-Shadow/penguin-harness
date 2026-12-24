@@ -173,18 +173,40 @@ describe("a program made several times at once", () => {
       expect([...files].some((name) => /^(work|files|best)$/.test(name))).toBe(false);
     });
 
-    it("leaves out what nobody can decide, and a value that no version has printed", () => {
+    it("leaves out what nobody can decide", () => {
       let open: Record<string, string> = {};
       const chat = play({
-        solve: ([line]) => (line === "10.5" ? null : line === "11.25" ? "99" : right(Number(line))),
+        solve: ([line]) => (line === "10.5" ? null : right(Number(line))),
         act: ({ kind, dir }) => {
           if (kind === "optimize") open = opened(dir);
         },
       });
       expect(open).toMatchObject({ "10.75": "43", "11.75": "47" });
       expect(Object.keys(open)).not.toContain("10.5");
-      expect(Object.keys(open)).not.toContain("11.25");
-      expect(own(chat).found).toMatchObject({ undecided: 1, nobodys: 1 });
+      expect(own(chat).found).toMatchObject({ undecided: 1, nobodys: 0 });
+    });
+
+    it.each([
+      ["when a third arrives at it, too", "99", ["99"]],
+      ["not when a third arrives at something else", "45", []],
+    ])("takes a value that no version has printed %s", (_, third, kept) => {
+      let open: Record<string, string> = {};
+      const asked: string[] = [];
+      const values = ["99", third];
+      const chat = play({
+        solve: ([line]) => (line === "11.25" ? values.shift()! : right(Number(line))),
+        act: ({ kind, dir, brief }) => {
+          if (kind === "optimize") open = opened(dir);
+          if (kind !== "solve") return;
+          const sheet = fs.readFileSync(path.join(dir, "solved.json"), "utf8");
+          if (sheet.includes("11.25")) asked.push(sheet, brief);
+        },
+      });
+      expect(["11.25"].flatMap((line) => open[line] ?? [])).toEqual(kept);
+      expect(own(chat).found).toMatchObject({ nobodys: 1, agreed: kept.length });
+      // He hears neither the value nor what the versions print, nor that there is anything odd.
+      expect(asked).toHaveLength(2);
+      expect(asked.join()).not.toMatch(/99|It is|printed (that|it)|version/);
     });
 
     it("keeps these inputs from whoever writes the tests that decide", () => {

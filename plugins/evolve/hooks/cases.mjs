@@ -173,7 +173,7 @@ function keyed(run, c, criteria, early = false) {
 
 // ---------------------------------------------------------------- the trials
 
-function wantSolve(run, step, c, work) {
+export function wantSolve(run, step, c, work) {
   const spec = solveSpec(work);
   return want(run, step, "solve", spec, (dir, check, real) => {
     writeJson(path.join(real, "solved.json"), spec.sheet);

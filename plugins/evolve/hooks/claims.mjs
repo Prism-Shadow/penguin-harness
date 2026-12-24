@@ -4,7 +4,14 @@
 import { lengthOf } from "./files.mjs";
 
 /** How many levels of its criterion a claim costs: one without a source, and one that is wrong. */
-export const UNSUPPORTED = { open: 3, wrong: 4 };
+const COST = { open: 3, wrong: 4 };
+/**
+ * Where the key conclusion is wrong as well, its criteria are lost already, and a wrong claim is
+ * mostly what it rests on. So it costs one level then: the same mistake is not paid for twice.
+ */
+const WITH_KEY_LOST = 1;
+export const costOf = (wrong, keyLost) =>
+  wrong ? (keyLost ? WITH_KEY_LOST : COST.wrong) : COST.open;
 
 const LEAST = 6;
 /** Layout and blanks are no difference between two statements. */

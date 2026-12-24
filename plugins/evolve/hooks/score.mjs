@@ -157,6 +157,8 @@ export const checkList = (criteria) =>
 /** The key conclusions of a criterion that somebody could settle. */
 const settledKey = (c) => (c.key ?? []).filter((k) => !k.open);
 const keyHolds = (c, verdicts) => settledKey(c).every((k) => verdicts[k.id] === true);
+/** Whether a sheet says that the result misses a key conclusion. */
+export const keyLost = (criteria, verdicts) => !criteria.every((c) => keyHolds(c, verdicts));
 
 const TOP = {
   en: "An expert who had to answer for this part would change nothing in it that matters to this user.",
@@ -190,7 +192,7 @@ export function score(criteria, verdicts, open = []) {
     points,
     total: round(points.reduce((n, p) => n + p, 0)),
     ...(criteria.some((c) => settledKey(c).length > 0)
-      ? { key: criteria.every((c) => keyHolds(c, verdicts)) }
+      ? { key: !keyLost(criteria, verdicts) }
       : {}),
   };
 }

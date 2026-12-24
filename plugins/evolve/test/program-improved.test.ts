@@ -163,6 +163,38 @@ describe("a program that is improved", () => {
     expect(objected).toMatch(/NOT DONE YET[^]*`why` is empty/);
   });
 
+  it("goes back when its author has packed much into one line, and is not taken as it is when he stops", () => {
+    let told = "";
+    let kept = "";
+    const { report } = evolve({
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "optimize") return;
+        improve(dir, `n < 10${" || n < 10".repeat(20)}`);
+        told = cast.check(dir).text;
+        const good = path.join(dir, "last-good", "calc.awk");
+        kept = fs.existsSync(good) ? fs.readFileSync(good, "utf8") : "";
+        return true;
+      },
+    });
+    expect(told).toMatch(/NOT DONE YET[^]*calc\.awk, line \d+ has \d+ characters[^]*more than 160/);
+    expect(kept).not.toContain("n < 10 || n < 10");
+    expect(prop(report, "outcome")).not.toBe("improved");
+  });
+
+  it("may have a line as long as the longest one it began with", () => {
+    const long = (small: string) => program(`${small}${" || n < 0".repeat(30)}`);
+    let told = "";
+    evolve({
+      files: (kind) => long(kind === "work" ? "yes" : "n < 10"),
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "optimize") return;
+        improve(dir, `n < 10${" || n < 0".repeat(29)}`);
+        told = cast.check(dir).text;
+      },
+    });
+    expect(told).not.toContain("characters, and no line");
+  });
+
   it("goes back when fewer of the inputs nobody shows its author come out right, whatever the open tests say", () => {
     const told: string[] = [];
     const shown: string[] = [];

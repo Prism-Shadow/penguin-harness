@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { hashTree, readJson, writeJson } from "./files.mjs";
+import { packed } from "./lines.mjs";
 import { asRuled, runTrials, trialsFile, valued } from "./trials.mjs";
 
 /** The trials that fail with his files, written anew by every check. */
@@ -62,6 +63,7 @@ export async function tryOpen(dir, runDir, job) {
   if (
     !lost &&
     !(now.guard < best.guard) &&
+    !packed(files.now, files.best) &&
     now.passed.length >= (kept.good ?? best.passed.length)
   ) {
     kept.good = now.passed.length;
@@ -115,7 +117,7 @@ function wrongObjection(o, trial, job) {
 /**
  * What is against handing the work in, how many trials pass, and which of those that fail he holds
  * to be wrong. `ended`: he has stopped. Work that lost nothing and gets more right than the result
- * it began with, without a loss on the guard set, is taken as far as it came; the rest is no result.
+ * it began with, without a loss on the guard set and without packed lines, is taken as far as it came; the rest is no result.
  */
 export function openRun(dir, runDir, job, { ended = false } = {}) {
   const kept = readJson(keptIn(runDir, job));
@@ -158,6 +160,8 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
     errors.push(
       `of ${guard} more inputs that nobody shows you, yours gets ${now.guard} right and the one you started from ${best.guard}, so a change has broken something that worked. Your files as they were before it lie in ${LAST_GOOD}/. Take back what you changed last, or make the same change in a smaller way, and run this again. Do not look for these inputs`,
     );
+  const long = packed(filesOf(dir).now, filesOf(dir).best);
+  if (long) errors.push(long);
   // The ones picked because the versions part on them say nothing about how it does on others.
   const counted = new Set(
     job.open.filter((name) => !name.includes(FOUND)).flatMap((name) => idsIn(runDir, name)),
@@ -168,7 +172,7 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
     first: count(first.passed),
     now: count(now.passed),
   };
-  const further = lost.length === 0 && !fewer && now.passed.length > best.passed.length;
+  const further = lost.length === 0 && !fewer && !long && now.passed.length > best.passed.length;
   return {
     errors: ended && further ? [] : errors,
     counts,

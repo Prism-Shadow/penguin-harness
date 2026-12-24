@@ -5,11 +5,12 @@
 // can be run gets better in another way (programs.mjs).
 import path from "node:path";
 import { METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
-import { measureOf, textOf } from "./cases.mjs";
+import { isMeasured, measureOf, textOf } from "./cases.mjs";
 import {
   asGoodAsRefuted,
   confirm,
   moreConfirmations,
+  settleForLess,
   usedUp,
   worthConfirming,
 } from "./confirm.mjs";
@@ -106,6 +107,7 @@ export function improve(run, c, atLimit) {
   for (;;) {
     const last = c.rounds.at(-1);
     if (last && !last.scored && !scoreRound(run, c, last)) return false;
+    if (c.gain) return true;
     // A judge has read the first result beside another and found next to nothing to improve in it.
     if (c.best.step === c.base && FULL - c.best.score.total <= LITTLE) return (c.full = true);
     // One round is worth its time however late it is.
@@ -119,7 +121,7 @@ export function improve(run, c, atLimit) {
     }
     // Without a confirmation left no further round could count.
     if (over || usedUp(run)) {
-      c.limit = true;
+      if (!settleForLess(c)) c.limit = true;
       return true;
     }
     const n = c.rounds.length + 1;
@@ -204,6 +206,38 @@ export function faultsOf(c, best) {
   };
 }
 
+/** Whether a case is at its first round, whose result has nothing to be chosen from. */
+const first = (c) => (c.rounds?.length ?? 0) <= 1 && !isMeasured(c);
+
+/**
+ * The first round goes straight to the two judges who confirm a gain: one before them could only
+ * say whether to ask them. False while they are at it.
+ */
+function askAtOnce(run, c, round) {
+  c.asked = round.step;
+  const state = confirm(run, c, { step: c.asked, early: true });
+  if (state === null) return false;
+  delete c.asked;
+  const { scores } = c.confirmations.at(-1);
+  const [from, to] = [scores[c.base], scores[round.step]];
+  Object.assign(round, {
+    scored: true,
+    at_once: true,
+    helped: Boolean(state || c.confirmations.at(-1).small),
+    from_total: from.total,
+    total: to.total,
+    score: to,
+  });
+  c.start_score = from;
+  // Without a gain that counts, but the better of the two on average, it is what the next round
+  // goes on from.
+  const step = state || gained(c.standard, from, to).better ? round.step : c.base;
+  const faults = c.told ? c.told(step) : {};
+  delete c.told;
+  c.best = { ...c.best, ...faults, step, score: scores[step] };
+  return true;
+}
+
 /** One judge scores a round beside the baseline and the best so far; false while that goes on. */
 function scoreRound(run, c, round) {
   if (!wantRound(run, c, round)) {
@@ -219,6 +253,7 @@ function scoreRound(run, c, round) {
     Object.assign(round, { scored: true, unchanged: true, same_as });
     return true;
   }
+  if (first(c)) return askAtOnce(run, c, round);
   const steps = [...new Set([c.base, c.best.step, round.step])];
   const sheets = judge(run, c, `${c.at}score-${round.n}`, steps, { count: 1, causes: true });
   if (!sheets) return false;
