@@ -1187,6 +1187,7 @@ export type {
   SessionProcessInfo,
   SessionProcessesResponse,
   SessionSwitchModelRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,

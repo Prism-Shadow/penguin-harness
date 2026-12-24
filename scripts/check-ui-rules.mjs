@@ -19,11 +19,14 @@
  * line, so a new fault under an old comment, or in place of an old one, is found. Advice is printed
  * and never fails.
  *
+ * What the app still takes from the old component library (packages/ui) is counted by name;
+ * library/ui-rules/old-library-limits.json holds how often each may be, and no option raises one.
+ *
  * Usage: node scripts/check-ui-rules.mjs [options]
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
- *   --update-baseline   takes out of the baseline what is no longer found; nothing comes in
+ *   --update-baseline   takes out of the baseline and the limits what is no longer found; nothing comes in
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,6 +39,7 @@ const load = (path) => tsImport(join(root, "library/ui-rules/src", path), import
 const { applyFixes, formatFindings, formatPlace, NOT_READ, pageSurface, readable, scan } =
   await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
+const { countOld, lowerOld, moreOld, newHome } = await load("old-library.ts");
 
 const flags = new Set(process.argv.slice(2));
 for (const flag of flags)
@@ -171,4 +175,55 @@ if (unused.length > 0) {
   );
   for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule || "names no rule"}`);
 }
-process.exitCode = failed + unlisted.length + stale.length + unused.length > 0 ? 1 : 0;
+
+const oldLimitsFile = join(root, "library/ui-rules/old-library-limits.json");
+const oldLimits = JSON.parse(readFileSync(oldLimitsFile, "utf8"));
+/**
+ * The old library itself, what stands on it on purpose until the migration, programs, and the pages
+ * of workbenches: the server gives them that library and refuses the kit.
+ */
+const NOT_THE_APP =
+  /^packages\/(ui|ui-gallery|landing|docs|kit-site)\/|(^|\/)(e2e|scripts|workbenches)\/|\.config\.\w+$/;
+const old = countOld(
+  execFileSync(
+    "git",
+    [
+      "grep",
+      "-lz",
+      "--untracked",
+      "@prismshadow/penguin-ui",
+      "--",
+      "*.ts",
+      "*.tsx",
+      "*.mts",
+      "*.js",
+      "*.mjs",
+      "*.jsx",
+      "*.css",
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  )
+    .split("\0")
+    .filter((path) => path !== "" && !TEST.test(path) && !NOT_THE_APP.test(path))
+    .map((path) => read(path).text),
+);
+const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
+const moreOfOld = moreOld(old, oldLimits);
+console.log(`Taken from the old component library: ${sum(old)}, at most ${sum(oldLimits)}`);
+if (moreOfOld.length > 0) {
+  console.log(
+    "\nMore taken from @prismshadow/penguin-ui than before. The app is leaving it: use the component library (@prismshadow/penguin-kit), or put what is missing there first:",
+  );
+  for (const { name, n, limit } of moreOfOld) {
+    const home = newHome(name);
+    console.log(`  ${name}: ${n} instead of ${limit}${home === undefined ? "" : `. Now: ${home}`}`);
+  }
+}
+if (flags.has("--update-baseline"))
+  writeFileSync(oldLimitsFile, `${JSON.stringify(lowerOld(old, oldLimits), null, 2)}\n`);
+
+process.exitCode =
+  failed + unlisted.length + stale.length + unused.length + moreOfOld.length > 0 ? 1 : 0;
