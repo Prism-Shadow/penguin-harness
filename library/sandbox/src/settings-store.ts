@@ -114,7 +114,7 @@ export const SANDBOX_GROUP = "sandbox";
                 title: "Files",
                 titleZh: "文件",
                 description:
-                  "What a confined command may write. Full access: anywhere. Workspace: the session's workspace, its scratchpad and the temp directory. Read-only: the temp directory only. Needs a sandbox backend unless Full access.",
+                  "What a confined command may write. Full access: anywhere. Workspace: the session's workspace, its scratchpad and the temporary folder. Read-only: the temporary folder only. Needs a sandbox backend unless Full access.",
                 descriptionZh:
                   "被封禁的命令能写哪里。完全访问：任何位置。仅工作区：会话的工作区、scratchpad 与临时文件夹。只读：只有临时文件夹。除「完全访问」外都需要沙箱后端。",
                 options: [
@@ -130,7 +130,7 @@ export const SANDBOX_GROUP = "sandbox";
                     title: "Workspace write only",
                     titleZh: "仅工作区可写",
                     description:
-                      "Commands and file tools may write only the workspace, the session's scratchpad and the temp directory.",
+                      "Commands and file tools may write only the workspace, the session's scratchpad and the temporary folder.",
                     descriptionZh: "命令与文件工具只能写工作区、会话的 scratchpad 与临时文件夹。",
                   },
                   {
@@ -138,7 +138,7 @@ export const SANDBOX_GROUP = "sandbox";
                     title: "Read-only",
                     titleZh: "只读",
                     description:
-                      "Commands and file tools may write nothing but the temp directory.",
+                      "Commands and file tools may write nothing but the temporary folder.",
                     descriptionZh: "命令与文件工具除临时文件夹外什么都不能写。",
                   },
                 ],
@@ -283,7 +283,7 @@ export const SANDBOX_GROUP = "sandbox";
                 },
                 valuesZh: { name: "只读" },
                 description:
-                  "Nothing can be written but the temp directory; the network is open and calls run without asking. For exploring, reviewing and answering questions.",
+                  "Nothing can be written but the temporary folder; the network is open and calls run without asking. For exploring, reviewing and answering questions.",
                 descriptionZh:
                   "除临时文件夹外什么都不能写；网络不受限，调用无需询问。适合浏览代码、审阅与答疑。",
               },
@@ -344,7 +344,7 @@ export const SANDBOX_GROUP = "sandbox";
             title: "Temporary folder writable",
             titleZh: "临时文件夹可写",
             description:
-              "Confined commands, hook scripts and file tools may write the system temp directory, in either mode. Shells and most tools need one to start; off keeps it read-only too. Off needs a backend that can close it — sandbox-dsh cannot — and is greyed out where the backends in use cannot.",
+              "Confined commands, hook scripts and file tools may write the system's temporary folder, in either mode. Shells and most tools need one to start; off keeps it read-only too. Off needs a backend that can close it — sandbox-dsh cannot — and is greyed out where the backends in use cannot.",
             descriptionZh:
               "被封禁的命令、钩子脚本与文件工具在两种模式下都可以写系统临时文件夹。Shell 与大多数工具需要它才能启动；关闭后临时文件夹同样只读。关闭需要能关闭它的后端（sandbox-dsh 不能），在用的后端不能关闭时显示为灰色。",
             default: true,
