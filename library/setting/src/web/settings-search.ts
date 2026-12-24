@@ -200,8 +200,8 @@ const CATEGORY_ROWS: readonly SearchRow[] = [
   })),
 ];
 
-/** What the system's permission to notify is looked for by. */
-const PERMISSION_WORDS: readonly string[] = ["权限", "允许", "allow", "permission", "blocked"];
+/** What the system's permission to notify is looked for by; "permission" alone is the Agents'. */
+const PERMISSION_WORDS: readonly string[] = ["允许通知", "allow notifications", "blocked"];
 
 /** Every row but the pages' own (pages/<page>/search.ts). */
 const COMMON_ROWS: readonly SearchRow[] = [
@@ -462,6 +462,7 @@ const COMMON_ROWS: readonly SearchRow[] = [
       "administrators",
       "add user",
       "create user",
+      "delete user",
     ],
     when: admin,
   },
