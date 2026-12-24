@@ -229,6 +229,18 @@ export function AgentSettingsPage() {
   /** The failed read was a 404: the Agent does not exist here (or was deleted while open). */
   const [missing, setMissing] = useState(false);
 
+  /** Which Agent the last write was stored for: a new object with every write. */
+  const lastStored = useRef<{ scope: string } | null>(null);
+  /** The server's answer to a write is the page's copy: what a part starts from when it is opened again. */
+  const adopt = useCallback(
+    (stored: AgentConfigResponse) => {
+      const scope = scopeKey(projectId, agentId, machineId);
+      if (scope === null) return;
+      lastStored.current = { scope };
+      setDataRead(scoped(scope, stored));
+    },
+    [projectId, agentId, machineId],
+  );
   const load = useCallback(
     async (opts?: { keepStale?: boolean; keepError?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
@@ -241,9 +253,15 @@ export function AgentSettingsPage() {
       if (!opts?.keepStale) setDataRead(null);
       // keepError: Retry stands beside the message until the answer is there.
       if (!opts?.keepError) setErrorRead(null);
+      const before = lastStored.current;
       await api
         .getAgentConfig(projectId, agentId, machineId)
-        .then((res) => setDataRead(scoped(scope, res)))
+        .then((res) => {
+          // Asked before a write and answered after it: the write's own answer is the newer one.
+          const now = lastStored.current;
+          if (opts?.keepStale && now !== before && now?.scope === scope) return;
+          setDataRead(scoped(scope, res));
+        })
         .catch((e: unknown) => {
           setMissing(e instanceof ApiError && e.status === 404);
           setErrorRead(
@@ -276,15 +294,6 @@ export function AgentSettingsPage() {
       top.current?.focus({ preventScroll: true });
     retried.current = false;
   }, [data, missing]);
-
-  /** A part that writes the config itself hands the server's answer over: the page's copy is what the part starts from the next time. */
-  const adopt = useCallback(
-    (stored: AgentConfigResponse) => {
-      const scope = scopeKey(projectId, agentId, machineId);
-      if (scope !== null) setDataRead(scoped(scope, stored));
-    },
-    [projectId, agentId, machineId],
-  );
 
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
   const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
@@ -320,7 +329,7 @@ export function AgentSettingsPage() {
       if (!projectId || !agentId || scope === null) return null;
       try {
         const res = await api.putAgentConfig(projectId, agentId, update, machineId);
-        setDataRead(scoped(scope, res));
+        adopt(res);
         // Compaction is the one section core re-reads at every compaction checkpoint, so a save
         // that changed nothing else lands on a running conversation right away; everything else
         // still waits for that conversation's next context. The test is "only compaction", not
@@ -347,7 +356,7 @@ export function AgentSettingsPage() {
         return null;
       }
     },
-    [projectId, agentId, machineId, reloadAgents],
+    [projectId, agentId, machineId, reloadAgents, adopt],
   );
 
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
@@ -526,7 +535,7 @@ export function AgentSettingsPage() {
                     builtin table's Save button, so it lives beside AgentTools, not inside it. */}
                   <McpServersSection
                     agentId={agentId}
-                    initial={data.config.mcpServers}
+                    servers={data.config.mcpServers}
                     onStored={adopt}
                   />
                 </div>
