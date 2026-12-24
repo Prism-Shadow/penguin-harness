@@ -17,7 +17,10 @@ import {
   loadReleaseDownloadManifest,
   ossFeedUrl,
   probeSource,
-  resolveOssLatestTag,
+  OSS_CANDIDATE_JSON_URL,
+  RELEASE_LIST_API,
+  resolveGitHubCandidateTag,
+  resolveOssTag,
   selectAutoUpdateFeed,
   selectMeasuredSource,
   type FetchFn,
@@ -25,6 +28,8 @@ import {
 } from "../src/update-source.js";
 
 const TAG = "v0.2.2";
+/** The release the app under test runs, unless a case says otherwise. */
+const CURRENT = "0.2.1";
 const OSS_BASE = `${OSS_RELEASE_ROOT}/${TAG}`;
 const GH_BASE = `${GITHUB_RELEASE_ROOT}/${TAG}`;
 const WIN_ASSET = "penguin-desktop-win32-x64.exe";
@@ -146,6 +151,7 @@ function runSelection(
   platform: NodeJS.Platform = "win32",
   arch = "x64",
   budgetMs = 60_000,
+  current = CURRENT,
 ): { decision: ReturnType<typeof selectAutoUpdateFeed>; logs: string[] } {
   const logs: string[] = [];
   const clock = { now: 1_000_000 };
@@ -154,6 +160,7 @@ function runSelection(
     fetchFn: fakeFetch(routes, calls, clock),
     platform,
     arch,
+    current,
     log: (line) => logs.push(line),
     budgetMs,
   }).finally(() => {
@@ -191,7 +198,7 @@ describe("feedLabel", () => {
   });
 });
 
-describe("resolveOssLatestTag", () => {
+describe("resolveOssTag, on a release", () => {
   it("returns the tag of a valid latest.json", async () => {
     const fetchFn = fakeFetch({
       [OSS_LATEST_JSON_URL]: {
@@ -202,33 +209,34 @@ describe("resolveOssLatestTag", () => {
         }),
       },
     });
-    await expect(resolveOssLatestTag(fetchFn)).resolves.toBe(TAG);
+    await expect(resolveOssTag(fetchFn, CURRENT)).resolves.toBe(TAG);
   });
 
   it("rejects non-200, network failures and invalid JSON", async () => {
     await expect(
-      resolveOssLatestTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { status: 503 } })),
+      resolveOssTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { status: 503 } }), CURRENT),
     ).resolves.toBeNull();
     await expect(
-      resolveOssLatestTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { networkError: true } })),
+      resolveOssTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { networkError: true } }), CURRENT),
     ).resolves.toBeNull();
     await expect(
-      resolveOssLatestTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { body: "{not json" } })),
+      resolveOssTag(fakeFetch({ [OSS_LATEST_JSON_URL]: { body: "{not json" } }), CURRENT),
     ).resolves.toBeNull();
   });
 
   it("rejects wrong schema, unsafe tags and mismatched base URLs", async () => {
     await expect(
-      resolveOssLatestTag(
+      resolveOssTag(
         fakeFetch({
           [OSS_LATEST_JSON_URL]: {
             body: JSON.stringify({ schemaVersion: 2, tag: TAG, releaseBaseUrl: `${OSS_BASE}` }),
           },
         }),
+        CURRENT,
       ),
     ).resolves.toBeNull();
     await expect(
-      resolveOssLatestTag(
+      resolveOssTag(
         fakeFetch({
           [OSS_LATEST_JSON_URL]: {
             body: JSON.stringify({
@@ -238,10 +246,11 @@ describe("resolveOssLatestTag", () => {
             }),
           },
         }),
+        CURRENT,
       ),
     ).resolves.toBeNull();
     await expect(
-      resolveOssLatestTag(
+      resolveOssTag(
         fakeFetch({
           [OSS_LATEST_JSON_URL]: {
             body: JSON.stringify({
@@ -251,6 +260,7 @@ describe("resolveOssLatestTag", () => {
             }),
           },
         }),
+        CURRENT,
       ),
     ).resolves.toBeNull();
   });
@@ -457,7 +467,77 @@ describe("selectMeasuredSource", () => {
   });
 });
 
+/** The mirror's pointer files, naming the given versions; an absent one is a 404. */
+function pointers(release: string | null, candidate: string | null): Record<string, FakeRoute> {
+  const pointer = (version: string): FakeRoute => ({
+    body: JSON.stringify({
+      schemaVersion: 1,
+      tag: `v${version}`,
+      releaseBaseUrl: `${OSS_RELEASE_ROOT}/v${version}`,
+    }),
+  });
+  return {
+    ...(release === null ? {} : { [OSS_LATEST_JSON_URL]: pointer(release) }),
+    ...(candidate === null ? {} : { [OSS_CANDIDATE_JSON_URL]: pointer(candidate) }),
+  };
+}
+
+describe("an app that runs a release candidate", () => {
+  const list = (...tags: string[]): Record<string, FakeRoute> => ({
+    [RELEASE_LIST_API]: {
+      body: JSON.stringify(
+        tags.map((tag) => ({ tag_name: tag, prerelease: tag.includes("-rc.") })),
+      ),
+    },
+  });
+
+  it("targets the next candidate, then the release, else its own version", async () => {
+    const target = (current: string, release: string, candidate: string | null) =>
+      resolveOssTag(fakeFetch(pointers(release, candidate)), current);
+    expect(await target("0.3.0-rc.1", "0.2.24", "0.3.0-rc.2")).toBe("v0.3.0-rc.2");
+    expect(await target("0.3.0-rc.2", "0.3.0", "0.3.0-rc.2")).toBe("v0.3.0");
+    expect(await target("0.3.0-rc.2", "0.2.24", null)).toBe("v0.3.0-rc.2");
+  });
+
+  it("targets the same by GitHub's list, and nothing when the list is out of reach", async () => {
+    const target = (current: string, routes: Record<string, FakeRoute>) =>
+      resolveGitHubCandidateTag(fakeFetch(routes), current);
+    expect(await target("0.3.0-rc.1", list("v0.3.0-rc.2", "v0.2.24"))).toBe("v0.3.0-rc.2");
+    expect(await target("0.3.0-rc.2", list("v0.3.0", "v0.3.0-rc.2"))).toBe("v0.3.0");
+    expect(await target("0.3.0-rc.2", { [RELEASE_LIST_API]: { status: 403 } })).toBeNull();
+  });
+
+  it("is pinned to the newest candidate either source names, the source test being inconclusive", async () => {
+    const pinned = {
+      kind: "pinned",
+      primaryUrl: githubFeedUrl("v0.3.0-rc.2"),
+      fallbackUrl: ossFeedUrl("v0.3.0-rc.2"),
+    };
+    const onGitHub = list("v0.3.0-rc.2", "v0.2.24");
+    for (const routes of [
+      pointers("0.2.24", "0.3.0-rc.2"),
+      onGitHub,
+      { ...onGitHub, ...pointers("0.2.24", null) },
+      { ...onGitHub, ...pointers("0.2.24", "0.3.0-rc.1") },
+    ]) {
+      const { decision } = await runSelection(routes, [], "win32", "x64", 60_000, "0.3.0-rc.1");
+      expect(await decision).toEqual(pinned);
+    }
+  });
+});
+
 describe("selectAutoUpdateFeed", () => {
+  it("never asks for a candidate from a release", async () => {
+    const calls: FakeCall[] = [];
+    const { decision } = await runSelection(
+      { ...happyRoutes(), ...pointers("0.2.2", "0.3.0-rc.1") },
+      calls,
+    );
+    expect(await decision).toMatchObject({ kind: "pinned", primaryUrl: githubFeedUrl(TAG) });
+    expect(calls.map((c) => c.url)).not.toContain(OSS_CANDIDATE_JSON_URL);
+    expect(calls.map((c) => c.url)).not.toContain(RELEASE_LIST_API);
+  });
+
   it("keeps GitHub when the GitHub large probe meets the 256 KiB/s gate", async () => {
     const { decision, logs } = await runSelection(happyRoutes());
     expect(await decision).toEqual({

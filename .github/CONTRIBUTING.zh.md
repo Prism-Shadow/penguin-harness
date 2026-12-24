@@ -190,6 +190,10 @@ pnpm test:e2e                                        # core 的真实模型 e2e�
   的问题要用掉一个版本号（0.2.10 在 CI 全绿时打了 tag，因运行器镜像变化丢了 macOS 安装包，只得以 0.2.11
   重新发布）。在发布分支之外想补验一次：
   `gh workflow run desktop-build.yml --ref <分支> -f require_macos_signing=true -f require_windows_signing=true`。
+- **候选版是发布分支上的一个 tag**：`v<version>-rc.<N>`，仓库里的所有版本号在 `release/<version>` 分支的
+  一个 commit 中提升到 `<version>-rc.<N>`，绝不进 `main`。同一条发布工作流把它发布为 GitHub 预发布版，
+  npm 上用 `rc` 标签；正在使用正式版的人不会收到它。它不冻结 changelog 目录，也没有 `RELEASE.md`。步骤见
+  [`penguin-harness-dev`](../.agents/skills/penguin-harness-dev/reference/release.md) Skill 的发布指南。
 - `assets/readme/` 下的 README 素材是生成物——基准测试图表由落地页的基准数据生成，演示截图由
   `node packages/landing/scripts/capture-readme-demo.mjs` 生成（需先构建；需要 Playwright chromium）。
   请重新生成，而不要手工编辑。

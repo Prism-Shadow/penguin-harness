@@ -219,6 +219,13 @@ export {
   userAgent,
 } from "./internal/version.js";
 export {
+  isCandidateVersion,
+  newestOf,
+  offeredVersion,
+  readReleaseList,
+} from "./internal/release-offer.js";
+export type { ListedRelease, NewestVersions } from "./internal/release-offer.js";
+export {
   formatCompatibility,
   isCompatibleWithPenguin,
   isValidCompatibilityRange,

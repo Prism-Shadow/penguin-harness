@@ -1099,6 +1099,7 @@ Without `-y`, the command prints exactly what it will do (the mechanism, the tar
 Release discovery and downloads follow `PENGUIN_DOWNLOAD_SOURCE=auto|oss|github`, the same policy as the stable installer entry point:
 
 - `auto`, the default, reads the OSS `latest.json`, prefers that immutable release, and falls back to the matching GitHub tag. The package itself then comes from whichever source the installer's speed probe picks.
+- When the installed version is a release candidate, the newest candidate counts too: with `auto` the command asks the OSS mirror (`releases/rc.json` beside `latest.json`) and the GitHub release list together and takes the newest; with `oss` or `github` it asks that source alone. See [Try a release candidate](/updates#try-a-release-candidate).
 - `oss` and `github` are strict: the command uses only that source.
 - `--release <tag>` skips latest-version discovery but still follows the selected source policy.
 - An explicit HTTPS `PENGUIN_DOWNLOAD_BASE_URL` takes precedence over everything for the installer and package downloads, and `PENGUIN_DOWNLOAD_FALLBACK_BASE_URL` optionally adds a fallback for the package.

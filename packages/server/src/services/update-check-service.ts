@@ -20,9 +20,13 @@ import {
   BUILD_DATE,
   VERSION,
   compareVersions,
+  isCandidateVersion,
   normalizeVersion,
+  offeredVersion,
+  readReleaseList,
   userAgent,
 } from "@prismshadow/penguin-core";
+import type { ListedRelease } from "@prismshadow/penguin-core";
 import type { UpdateCheckResponse } from "../api/types.js";
 import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -37,8 +41,10 @@ import type { HarnessHistoryIface } from "./harness-history.js";
 
 /** Repository the released artifacts come from (same slug as cli/update.ts's REPO_SLUG). */
 const REPO_SLUG = "Prism-Shadow/penguin-harness";
-/** Releases API endpoint for the newest published release. */
+/** Releases API endpoint for the newest published release. A pre-release is never its answer. */
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
+/** The recent releases, candidates included: asked only by a server that runs a candidate. */
+export const RELEASE_LIST_API = `https://api.github.com/repos/${REPO_SLUG}/releases?per_page=20`;
 
 /** How long a successful lookup is served from cache. */
 export const SUCCESS_TTL_MS = 60 * 60 * 1000;
@@ -66,6 +72,8 @@ export class UpdateCheckService implements UpdateCheck {
   @Use() private readonly clock!: Clock;
   /** Environment to read PENGUIN_UPDATE_CHECK from; a test wires its own. */
   private env: Record<string, string | undefined> = process.env;
+  /** The version offers are made for; a test wires its own. */
+  private current: string = VERSION;
   private cached: { response: UpdateCheckResponse; expiresAt: number } | null = null;
   private inflight: Promise<UpdateCheckResponse> | null = null;
 
@@ -83,7 +91,7 @@ export class UpdateCheckService implements UpdateCheck {
   async check(force = false): Promise<UpdateCheckResponse> {
     if (this.env["PENGUIN_UPDATE_CHECK"] === "off") {
       return {
-        currentVersion: VERSION,
+        currentVersion: this.current,
         buildDate: BUILD_DATE,
         latestVersion: null,
         updateAvailable: false,
@@ -118,7 +126,7 @@ export class UpdateCheckService implements UpdateCheck {
    */
   private async resolveLatest(): Promise<UpdateCheckResponse> {
     const checkedAt = this.clock.now().toISOString();
-    const base = { currentVersion: VERSION, buildDate: BUILD_DATE, checkedAt };
+    const base = { currentVersion: this.current, buildDate: BUILD_DATE, checkedAt };
     const failure = (error: "network" | "rate_limited" | "bad_response"): UpdateCheckResponse => ({
       ...base,
       latestVersion: null,
@@ -128,9 +136,10 @@ export class UpdateCheckService implements UpdateCheck {
       error,
     });
 
+    const candidate = isCandidateVersion(this.current);
     let res: Response;
     try {
-      res = await this.http.fetch(LATEST_RELEASE_API, {
+      res = await this.http.fetch(candidate ? RELEASE_LIST_API : LATEST_RELEASE_API, {
         headers: { accept: "application/vnd.github+json", "user-agent": userAgent() },
         signal: AbortSignal.timeout(15_000),
       });
@@ -140,22 +149,52 @@ export class UpdateCheckService implements UpdateCheck {
     if (res.status === 403 || res.status === 429) return failure("rate_limited");
     if (!res.ok) return failure("bad_response");
 
-    let body: { tag_name?: unknown; html_url?: unknown; published_at?: unknown };
+    let body: unknown;
     try {
-      body = (await res.json()) as typeof body;
+      body = await res.json();
     } catch {
       return failure("bad_response");
     }
-    const tag = typeof body.tag_name === "string" ? normalizeVersion(body.tag_name) : "";
-    if (tag === "") return failure("bad_response");
+    const found = candidate ? this.offerFrom(body) : latestRelease(body);
+    if (found === null) return failure("bad_response");
     return {
       ...base,
-      latestVersion: tag,
-      updateAvailable: compareVersions(tag, VERSION) > 0,
-      releaseUrl: typeof body.html_url === "string" ? body.html_url : null,
-      publishedAt: typeof body.published_at === "string" ? body.published_at : null,
+      latestVersion: found.version,
+      updateAvailable: compareVersions(found.version, this.current) > 0,
+      releaseUrl: found.url,
+      publishedAt: found.publishedAt,
     };
   }
+
+  /** What the release list offers the running candidate; the candidate itself when nothing newer. */
+  private offerFrom(list: unknown): ListedRelease | null {
+    const newest = readReleaseList(list);
+    if (newest === null) return null;
+    const offered = offeredVersion(this.current, {
+      release: newest.release?.version ?? null,
+      candidate: newest.candidate?.version ?? null,
+    });
+    return (
+      [newest.release, newest.candidate].find((r) => r?.version === offered) ?? {
+        version: offered,
+        url: null,
+        publishedAt: null,
+      }
+    );
+  }
+}
+
+/** The one release `releases/latest` answers with; null for a body without a usable tag. */
+function latestRelease(body: unknown): ListedRelease | null {
+  if (typeof body !== "object" || body === null) return null;
+  const { tag_name, html_url, published_at } = body as Record<string, unknown>;
+  const version = typeof tag_name === "string" ? normalizeVersion(tag_name) : "";
+  if (version === "") return null;
+  return {
+    version,
+    url: typeof html_url === "string" ? html_url : null,
+    publishedAt: typeof published_at === "string" ? published_at : null,
+  };
 }
 
 @Interface()

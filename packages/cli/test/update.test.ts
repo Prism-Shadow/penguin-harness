@@ -162,11 +162,6 @@ describe("normalizeVersion / compareVersions", () => {
     expect(compareVersions("0.1.x", "0.1.0")).toBe(0);
     expect(compareVersions("0.1.x", "0.1.1")).toBe(-1);
   });
-  it("suffixes are invisible, so a pre-release compares equal to its release", () => {
-    // Documented limitation rather than a bug: this project publishes plain vX.Y.Z tags only.
-    expect(compareVersions("0.1.2-rc1", "0.1.2")).toBe(0);
-    expect(compareVersions("0.1.2-rc1", "0.1.1")).toBe(1);
-  });
 });
 
 describe("installerUrl", () => {
@@ -245,7 +240,7 @@ describe("release source selection", () => {
       calls.push(url);
       return new Response(JSON.stringify(manifest), { status: 200 });
     };
-    await expect(resolveRelease("auto", undefined, t, fetcher)).resolves.toMatchObject({
+    await expect(resolveRelease("auto", undefined, "0.2.0", t, fetcher)).resolves.toMatchObject({
       tag: "v0.2.1",
       discoveredFrom: "oss",
     });
@@ -259,7 +254,7 @@ describe("release source selection", () => {
       if (url === `${ossOrigin}/latest.json`) return new Response("unavailable", { status: 503 });
       return new Response(JSON.stringify({ tag_name: "v0.2.2" }), { status: 200 });
     };
-    await expect(resolveRelease("auto", undefined, t, fetcher)).resolves.toEqual({
+    await expect(resolveRelease("auto", undefined, "0.2.0", t, fetcher)).resolves.toEqual({
       version: "0.2.2",
       tag: "v0.2.2",
       discoveredFrom: "github",
@@ -273,7 +268,7 @@ describe("release source selection", () => {
       ossCalls.push(url);
       return new Response("unavailable", { status: 503 });
     };
-    await expect(resolveRelease("oss", undefined, t, unavailable)).rejects.toThrow(
+    await expect(resolveRelease("oss", undefined, "0.2.0", t, unavailable)).rejects.toThrow(
       t.update.ossUnavailable(),
     );
     expect(ossCalls).toEqual([`${ossOrigin}/latest.json`]);
@@ -283,11 +278,92 @@ describe("release source selection", () => {
       githubCalls.push(url);
       return new Response(JSON.stringify({ tag_name: "v0.2.2" }), { status: 200 });
     };
-    await expect(resolveRelease("github", undefined, t, github)).resolves.toMatchObject({
+    await expect(resolveRelease("github", undefined, "0.2.0", t, github)).resolves.toMatchObject({
       tag: "v0.2.2",
       discoveredFrom: "github",
     });
     expect(githubCalls).toEqual([githubApi]);
+  });
+
+  describe("on a release candidate", () => {
+    const list = "https://api.github.com/repos/Prism-Shadow/penguin-harness/releases?per_page=20";
+    const pointer = (version: string) => ({
+      schemaVersion: 1,
+      tag: `v${version}`,
+      version,
+      releaseBaseUrl: `${ossOrigin}/releases/v${version}`,
+    });
+    const serve = (answers: Record<string, unknown>) => {
+      const calls: string[] = [];
+      const fetcher = async (url: string) => {
+        calls.push(url);
+        return url in answers
+          ? new Response(JSON.stringify(answers[url]), { status: 200 })
+          : new Response("missing", { status: 404 });
+      };
+      return { calls, fetcher };
+    };
+    const resolved = async (current: string, answers: Record<string, unknown>) =>
+      (await resolveRelease("auto", undefined, current, t, serve(answers).fetcher)).tag;
+
+    const mirror = (release: string, candidate?: string) => ({
+      [`${ossOrigin}/latest.json`]: pointer(release),
+      ...(candidate && { [`${ossOrigin}/releases/rc.json`]: pointer(candidate) }),
+    });
+    const github = (...tags: string[]) => ({
+      [list]: tags.map((tag) => ({ tag_name: tag, prerelease: tag.includes("-rc.") })),
+    });
+
+    it("moves to the next candidate, then to the release, and stays when neither is newer", async () => {
+      expect(await resolved("0.3.0-rc.1", mirror("0.2.24", "0.3.0-rc.2"))).toBe("v0.3.0-rc.2");
+      expect(await resolved("0.3.0-rc.2", mirror("0.3.0", "0.3.0-rc.2"))).toBe("v0.3.0");
+      expect(await resolved("0.3.0-rc.2", mirror("0.2.24", "0.3.0-rc.2"))).toBe("v0.3.0-rc.2");
+    });
+
+    it("hears of the next candidate from GitHub when the mirror cannot name it or is behind", async () => {
+      const onGitHub = github("v0.3.0-rc.3", "v0.2.24");
+      for (const byMirror of [{}, mirror("0.2.24"), mirror("0.2.24", "0.3.0-rc.2")]) {
+        await expect(
+          resolveRelease(
+            "auto",
+            undefined,
+            "0.3.0-rc.1",
+            t,
+            serve({ ...onGitHub, ...byMirror }).fetcher,
+          ),
+        ).resolves.toEqual({ version: "0.3.0-rc.3", tag: "v0.3.0-rc.3", discoveredFrom: "github" });
+      }
+    });
+
+    it("downloads from the mirror what the mirror names, GitHub's word being no newer", async () => {
+      const both = { ...github("v0.3.0-rc.2", "v0.2.24"), ...mirror("0.2.24", "0.3.0-rc.2") };
+      await expect(
+        resolveRelease("auto", undefined, "0.3.0-rc.1", t, serve(both).fetcher),
+      ).resolves.toMatchObject({ tag: "v0.3.0-rc.2", discoveredFrom: "oss" });
+    });
+
+    it("asks a forced source alone, which without a candidate pointer still names the release", async () => {
+      const answers = { ...github("v0.3.0-rc.2", "v0.2.24"), ...mirror("0.3.0") };
+      const bySource = async (source: "oss" | "github") => {
+        const { calls, fetcher } = serve(answers);
+        const { tag } = await resolveRelease(source, undefined, "0.3.0-rc.1", t, fetcher);
+        return { tag, askedGitHub: calls.includes(list), askedMirror: calls.length > 1 };
+      };
+      expect(await bySource("oss")).toEqual({
+        tag: "v0.3.0",
+        askedGitHub: false,
+        askedMirror: true,
+      });
+      expect(await bySource("github")).toEqual({
+        tag: "v0.3.0-rc.2",
+        askedGitHub: true,
+        askedMirror: false,
+      });
+    });
+
+    it("fails with GitHub's reason when no source answers", async () => {
+      await expect(resolved("0.3.0-rc.1", {})).rejects.toThrow(t.update.apiFailed(404));
+    });
   });
 
   it("a requested release skips discovery and produces same-tag source candidates", async () => {
@@ -296,7 +372,7 @@ describe("release source selection", () => {
       fetched = true;
       throw new Error("unexpected fetch");
     };
-    const release = await resolveRelease("auto", "0.2.0", t, shouldNotFetch);
+    const release = await resolveRelease("auto", "0.2.0", "0.2.1", t, shouldNotFetch);
     expect(fetched).toBe(false);
     expect(installerCandidates("auto", release)).toEqual([
       {

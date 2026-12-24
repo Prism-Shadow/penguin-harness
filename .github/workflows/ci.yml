@@ -142,6 +142,10 @@ jobs:
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs
             scripts/test/nightly-report.test.mjs
+            scripts/test/release-channel.test.mjs
+            scripts/test/publish-candidate-release.test.mjs
+            scripts/test/release-npm-publish.test.mjs
+            scripts/test/publish-release-to-oss.test.mjs
             scripts/test/automated-pr-guard.test.mjs
             scripts/test/automated-pr-guard-run.test.mjs
           )

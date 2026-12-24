@@ -132,21 +132,18 @@ RUN set -eux; \
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 # `<pkg>...` selects a package together with its workspace dependencies, so the CLI filter
-# pulls core, server and the @penguinharness/* plugin packages in topological order; web is
+# pulls core, server and the @penguinharness/* plugin packages; web is
 # named separately because nothing depends on it — its dist is what web/ ships — and so is the
 # UI package, whose Workbench runtime the web build copies in. The rest of the workspace
 # (desktop, docs, landing) is installed but never built.
 #
-# --config.verify-deps-before-run goes BEFORE the command: after it, pnpm forwards the flag
-# to the script instead of reading it. The check wants a terminal to prompt at, and a Docker
-# build has none.
+# scripts/ci-build.mjs builds the selection in dependency order. pnpm's own order drops the
+# edge from a package that names another by a range (`workspace:>=0.2.0`) once the workspace
+# is on a release candidate's version, and built such a plugin before the core it needs.
 RUN set -eux; \
     pnpm install --frozen-lockfile; \
-    pnpm --config.verify-deps-before-run=false \
-      --filter "@prismshadow/penguin-cli..." \
-      --filter "@prismshadow/penguin-ui" \
-      --filter "@prismshadow/penguin-web" \
-      build
+    node scripts/ci-build.mjs \
+      '@prismshadow/penguin-cli...,@prismshadow/penguin-ui,@prismshadow/penguin-web'
 
 # The payload layout every release artifact uses, and the one scripts/launchers/penguin
 # spells out: lib/ is the CLI with its production dependencies, web/ the built front end.

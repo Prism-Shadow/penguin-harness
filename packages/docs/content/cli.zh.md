@@ -1099,6 +1099,7 @@ penguin update             # upgrade to the latest release, after confirming
 发布版本的发现和下载遵循 `PENGUIN_DOWNLOAD_SOURCE=auto|oss|github`，与稳定版安装入口使用相同的策略：
 
 - `auto` 是默认值：读取 OSS 的 `latest.json`，优先使用那个不可变的发布版本，失败时退回匹配的 GitHub 标签。安装包本身则来自安装器测速后选定的源。
+- 当前装的是候选版时，最新的候选版也算在内：`auto` 下命令同时查询 OSS 镜像（`latest.json` 与 `releases/rc.json`）和 GitHub 的发布列表，取其中最新的；`oss` 或 `github` 只查询对应的来源。见[试用候选版](/updates#试用候选版)。
 - `oss` 和 `github` 是严格模式：命令只使用指定的源。
 - `--release <tag>` 跳过最新版本探测，但仍遵循所选的源策略。
 - 显式设置的 HTTPS `PENGUIN_DOWNLOAD_BASE_URL` 拥有最高优先级，安装器和安装包下载都遵循它；`PENGUIN_DOWNLOAD_FALLBACK_BASE_URL` 可选，为安装包提供回退地址。

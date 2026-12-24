@@ -24,6 +24,7 @@
  */
 import { app, dialog, net, shell } from "electron";
 import type { BrowserWindow } from "electron";
+import { isCandidateVersion } from "@prismshadow/penguin-core";
 import electronUpdater from "electron-updater";
 import type {
   DesktopUpdateStatus,
@@ -34,8 +35,10 @@ import { logLine } from "./desktop-log.js";
 import { feedUrlOverride, updateSourceConfig, updateSupport } from "./update-support.js";
 import {
   feedLabel,
+  githubFeedUrl,
   ossFeedUrl,
-  resolveOssLatestTag,
+  resolveGitHubCandidateTag,
+  resolveOssTag,
   selectAutoUpdateFeed,
 } from "./update-source.js";
 import type { FetchFn } from "./update-source.js";
@@ -126,6 +129,14 @@ function refreshUpdateFeed(): Promise<void> {
 async function refreshUpdateFeedOnce(): Promise<void> {
   if (feedRefreshMode === "static") return;
   if (feedRefreshMode === "github") {
+    if (isCandidateVersion(app.getVersion())) {
+      const tag = await resolveGitHubCandidateTag(fetchForUpdateSource, app.getVersion());
+      if (tag !== null) {
+        setGenericFeed(githubFeedUrl(tag), null);
+        log(`selected GitHub update feed (${tag})`);
+        return;
+      }
+    }
     setGitHubFeed();
     return;
   }
@@ -133,7 +144,7 @@ async function refreshUpdateFeedOnce(): Promise<void> {
   feedState = { phase: "pending" };
   if (feedRefreshMode === "oss") {
     try {
-      const tag = await resolveOssLatestTag(fetchForUpdateSource);
+      const tag = await resolveOssTag(fetchForUpdateSource, app.getVersion());
       if (tag === null) {
         feedState = { phase: "unavailable" };
         log(
@@ -155,6 +166,7 @@ async function refreshUpdateFeedOnce(): Promise<void> {
       fetchFn: fetchForUpdateSource,
       platform: process.platform,
       arch: process.arch,
+      current: app.getVersion(),
       log,
     });
     if (decision.kind === "pinned") {
@@ -418,6 +430,10 @@ export function initUpdater(getWindow: () => BrowserWindow | null): void {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.logger = null;
+  // electron-updater turns this on by itself in an app whose version is a pre-release, and its
+  // GitHub provider then never offers the release. A candidate's target is chosen in
+  // update-source.ts; where that found none, the default feed answers with releases alone.
+  autoUpdater.allowPrerelease = false;
 
   autoUpdater.on("checking-for-update", () => {
     log("checking");

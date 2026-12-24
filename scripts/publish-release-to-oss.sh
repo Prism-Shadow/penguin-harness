@@ -1,17 +1,22 @@
 #!/bin/sh
 # Mirror the exact assets downloaded from a GitHub Release into Alibaba Cloud OSS.
 #
-# Usage: publish-release-to-oss.sh <release-dir> <tag> [update-latest]
-#   update-latest: true only when <tag> is GitHub's current latest Release.
+# Usage: publish-release-to-oss.sh <release-dir> <tag> [update-pointer]
+#   update-pointer: true to name <tag> in the mirror's pointer to the newest version, which this
+#   script then does only if it is: latest.json for GitHub's current latest Release,
+#   releases/rc.json (the same shape) for a release candidate that is the newest one GitHub lists.
+#   A candidate never touches latest.json. Its own pointer lies under releases/, which with
+#   latest.json is all the bucket lets the public read, and is a convenience: one that cannot be
+#   written leaves a warning, since what a candidate's user runs asks GitHub too.
 #
 # Required environment:
 #   OSS_BUCKET, OSS_REGION, OSS_ENDPOINT, OSS_PUBLIC_BASE_URL and temporary
 #   OSS_* credentials.
 set -eu
 
-RELEASE_DIR="${1:?usage: publish-release-to-oss.sh <release-dir> <tag> [update-latest]}"
-TAG="${2:?usage: publish-release-to-oss.sh <release-dir> <tag> [update-latest]}"
-UPDATE_LATEST="${3:-false}"
+RELEASE_DIR="${1:?usage: publish-release-to-oss.sh <release-dir> <tag> [update-pointer]}"
+TAG="${2:?usage: publish-release-to-oss.sh <release-dir> <tag> [update-pointer]}"
+UPDATE_POINTER="${3:-false}"
 OSSUTIL_BIN="${OSSUTIL_BIN:-ossutil}"
 
 require_env() {
@@ -43,10 +48,10 @@ case "$TAG" in
     exit 1
     ;;
 esac
-case "$UPDATE_LATEST" in
+case "$UPDATE_POINTER" in
   true|false) ;;
   *)
-    echo "error: update-latest must be true or false" >&2
+    echo "error: update-pointer must be true or false" >&2
     exit 1
     ;;
 esac
@@ -349,23 +354,43 @@ for file in $FILES; do
   upload_immutable_file "$RELEASE_DIR/$file" "$RELEASE_PREFIX/$file"
 done
 
-if [ "$UPDATE_LATEST" = "true" ]; then
+# The tag the pointer should name, by GitHub's word. `gh release view` without a tag answers with
+# the latest Release, which a pre-release never is; the newest candidate is the highest by its four
+# numbers, not the last one published.
+newest_tag() {
+  case "$POINTER" in
+    latest.json) gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName ;;
+    releases/rc.json)
+      gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isPrerelease,isDraft \
+        | jq -r '[.[] | select(.isPrerelease and (.isDraft | not)) | .tagName
+            | select(test("^v[0-9]+[.][0-9]+[.][0-9]+-rc[.][0-9]+$"))]
+          | max_by([scan("[0-9]+") | tonumber]) // ""'
+      ;;
+  esac
+}
+
+case "$TAG" in
+  *-rc.*) POINTER=releases/rc.json ;;
+  *) POINTER=latest.json ;;
+esac
+
+if [ "$UPDATE_POINTER" = "true" ]; then
   # Re-check at the last possible moment. Another Release can finish while this job is
-  # transferring large assets; an older retry must never roll latest.json backwards.
+  # transferring large assets; an older retry must never roll the pointer backwards.
   require_env GH_TOKEN
   require_env GITHUB_REPOSITORY
   command -v gh >/dev/null 2>&1 || {
-    echo "error: gh is required when updating latest.json" >&2
+    echo "error: gh is required when updating $POINTER" >&2
     exit 1
   }
-  CURRENT_LATEST_TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-  if [ "$TAG" != "$CURRENT_LATEST_TAG" ]; then
-    echo "Skipping latest.json because GitHub's latest Release changed to $CURRENT_LATEST_TAG."
-    UPDATE_LATEST=false
+  NEWEST_TAG="$(newest_tag)"
+  if [ "$TAG" != "$NEWEST_TAG" ]; then
+    echo "Skipping $POINTER because the newest on GitHub is $NEWEST_TAG."
+    UPDATE_POINTER=false
   fi
 fi
 
-if [ "$UPDATE_LATEST" = "true" ]; then
+if [ "$UPDATE_POINTER" = "true" ]; then
   PUBLIC_BASE="${OSS_PUBLIC_BASE_URL%/}/$RELEASE_PREFIX"
 
   jq -n \
@@ -377,14 +402,19 @@ if [ "$UPDATE_LATEST" = "true" ]; then
       tag: $tag,
       version: $version,
       releaseBaseUrl: $releaseBaseUrl
-    }' > "$WORK_DIR/latest.json"
+    }' > "$WORK_DIR/pointer.json"
 
-  LATEST_URI="oss://$OSS_BUCKET/latest.json"
-  echo "Updating latest release pointer: $LATEST_URI"
-  oss_cp "$WORK_DIR/latest.json" "$LATEST_URI" "no-cache"
-  verify_remote_file "$WORK_DIR/latest.json" "$LATEST_URI"
+  POINTER_URI="oss://$OSS_BUCKET/$POINTER"
+  echo "Updating the mirror's pointer: $POINTER_URI"
+  if [ "$POINTER" = "latest.json" ]; then
+    oss_cp "$WORK_DIR/pointer.json" "$POINTER_URI" "no-cache"
+    verify_remote_file "$WORK_DIR/pointer.json" "$POINTER_URI"
+  elif ! oss_cp "$WORK_DIR/pointer.json" "$POINTER_URI" "no-cache" \
+    || ! (verify_remote_file "$WORK_DIR/pointer.json" "$POINTER_URI"); then
+    echo "::warning::The mirror carries $TAG, but its pointer $POINTER could not be written. People on a candidate hear of $TAG from GitHub instead."
+  fi
 else
-  echo "Skipping latest.json because update-latest is false."
+  echo "Leaving $POINTER as it is."
 fi
 
 echo "OSS mirror verified for $TAG."

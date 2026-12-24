@@ -12,6 +12,11 @@
  * This is the shape that broke the 0.2.12 release: `packages/server` took `@prismshadow/penguin-hmr`
  * — private, and bundled — as a runtime dependency.
  *
+ * A workspace package named by a range (`workspace:>=0.2.0`, which a plugin with its own version
+ * must use: scripts/pack-own-plugins.mjs) needs an override to `workspace:*` in
+ * pnpm-workspace.yaml: pnpm holds a pre-release outside every such range, so on a release
+ * candidate's branch, where every version is `0.3.0-rc.1`, nothing would install.
+ *
  * With `--registry`, it additionally asks npm which of the packages a release publishes do not
  * exist there yet. That is not a defect — a new plugin has to be new once — but it is the one
  * thing the release cannot do on its own: npm's trusted publishing is configured per package, a
@@ -25,7 +30,11 @@
  * pre-flight fails, because the release genuinely cannot publish a name npm has never seen
  * and finding out mid-loop costs a version number.
  *
- * Usage: node scripts/check-publishable.mjs [--registry] [--strict]
+ * `--needs` asks npm for the plugins that carry their own version, at the exact version the
+ * published packages name (`workspace:*`). The release's npm chain does not publish them, so it
+ * runs this once their own step has, and before it publishes anything that asks for them.
+ *
+ * Usage: node scripts/check-publishable.mjs [--registry [--strict]] [--needs]
  */
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -71,6 +80,21 @@ for (const [name, { manifest, private: isPrivate }] of workspace) {
   }
 }
 
+const overrides = readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
+for (const [name, { manifest }] of workspace) {
+  const pkg = read(manifest);
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    for (const [dep, range] of Object.entries(pkg[field] ?? {})) {
+      if (!range.startsWith("workspace:") || /^workspace:[*^~]$/.test(range)) continue;
+      if (overrides.includes(`"${name}>${dep}": "workspace:*"`)) continue;
+      problems.push(
+        `${name} names ${dep} as "${range}", which no release candidate's version satisfies — add ` +
+          `"${name}>${dep}": "workspace:*" to the overrides in pnpm-workspace.yaml.`,
+      );
+    }
+  }
+}
+
 if (problems.length > 0) {
   console.error(`publishable packages: ${problems.length} problem(s)`);
   for (const p of problems) console.error(`  ${p}`);
@@ -80,6 +104,45 @@ const publishable = [...workspace.values()].filter((p) => !p.private).length;
 console.log(
   `publishable packages: ${publishable} publishable, none depends on a private workspace package`,
 );
+
+/** What npm answers about a field of a package, or "" for one it does not serve. */
+const onNpm = (spec, field) => {
+  try {
+    return execFileSync("npm", ["view", spec, field], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+};
+
+if (process.argv.includes("--needs")) {
+  const needed = new Map();
+  for (const [name, { manifest, private: isPrivate }] of workspace) {
+    if (isPrivate) continue;
+    const pkg = read(manifest);
+    for (const [dep, range] of Object.entries({
+      ...pkg.dependencies,
+      ...pkg.optionalDependencies,
+    })) {
+      if (!OWN_VERSION.has(dep) || range !== "workspace:*") continue;
+      const spec = `${dep}@${read(workspace.get(dep).manifest).version}`;
+      needed.set(spec, [...(needed.get(spec) ?? []), name]);
+    }
+  }
+  const absent = [...needed].filter(([spec]) => onNpm(spec, "version") === "");
+  if (absent.length > 0) {
+    console.error("npm does not serve what the packages to publish ask for:");
+    for (const [spec, by] of absent) console.error(`  ${spec}, needed by ${by.join(" and ")}`);
+    console.error(
+      "Publish it first (scripts/publish-own-plugins.sh, or by hand from the tarball of " +
+        "scripts/pack-own-plugins.mjs), then re-run.",
+    );
+    process.exit(1);
+  }
+  console.log(`registry: serves ${[...needed.keys()].join(", ") || "all"}, as the packages ask`);
+}
 
 if (!process.argv.includes("--registry")) process.exit(0);
 
@@ -92,14 +155,7 @@ const names = [...workspace.entries()]
   .filter(([name, p]) => !p.private && !OWN_VERSION.has(name))
   .map(([name]) => name)
   .sort();
-const unseen = (name) => {
-  try {
-    execFileSync("npm", ["view", name, "name"], { stdio: ["ignore", "ignore", "ignore"] });
-    return false;
-  } catch {
-    return true;
-  }
-};
+const unseen = (name) => onNpm(name, "name") === "";
 const ownUnseen = [...OWN_VERSION.keys()].filter(unseen);
 if (ownUnseen.length > 0) {
   console.log(

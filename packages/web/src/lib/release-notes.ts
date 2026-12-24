@@ -26,6 +26,7 @@
  *
  * Pure helpers only (vitest runs node-only here, so nothing renders).
  */
+import { compareVersions } from "@prismshadow/penguin-core/version";
 import { RELEASE_NOTES } from "./release-notes-data";
 
 /** One language's lines of a note: one to five, so an entry with none or six does not compile. */
@@ -44,26 +45,6 @@ export interface ReleaseNote {
   /** 1–5 short user-facing lines per language; zh and en mirror each other line for line. */
   readonly zh: NoteLines;
   readonly en: NoteLines;
-}
-
-/** The numeric parts of a version's dotted core: `0.2.10-beta.1` → [0, 2, 10]. */
-function versionCore(version: string): number[] {
-  const core = version.split(/[-+]/, 1)[0] ?? "";
-  return core.split(".").map((part) => {
-    const n = Number.parseInt(part, 10);
-    return Number.isNaN(n) ? 0 : n;
-  });
-}
-
-/** Numeric semver compare on the dotted core; a pre-release suffix is ignored. */
-export function compareVersions(a: string, b: string): number {
-  const x = versionCore(a);
-  const y = versionCore(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    const delta = (x[i] ?? 0) - (y[i] ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return 0;
 }
 
 /** The notes newest first, whatever order the data file lists them in. */

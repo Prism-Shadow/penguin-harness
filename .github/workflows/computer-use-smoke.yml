@@ -40,7 +40,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
         with:
-          build: "@penguinharness/computer-use..."
+          # core and the Skills by name too: the plugin names them by a range, which pnpm's `...`
+          # does not follow on a release candidate's version.
+          build: "@penguinharness/computer-use...,@prismshadow/penguin-core...,@prismshadow/skills..."
 
       # Linux: a desktop session without one — Xvfb, a session bus (dbus-run-session), the
       # accessibility bus, and a window manager, which agent-desktop needs to prove windows.
