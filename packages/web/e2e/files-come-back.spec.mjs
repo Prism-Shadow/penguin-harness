@@ -24,9 +24,6 @@ import { paintedFrames } from "./painted-frames.mjs";
 
 const BASE = process.env.BASE_URL;
 const MODEL = { provider: "custom", modelId: "claude-4-8" };
-/** Longer than any page takes to be drawn: what stands before it is not from the server. */
-const LATE = 1200;
-
 test.use({ viewport: { width: 1440, height: 860 }, locale: "en-US" });
 test.beforeEach(({ page }) => page.addInitScript(paintedFrames));
 
@@ -87,6 +84,8 @@ const watchPanels = (page) =>
         const list = slot.querySelector("[data-tree-scroll]");
         const panel = list?.closest("[data-dock-panel]");
         if (!panel?.checkVisibility({ visibilityProperty: true })) continue;
+        // Laid out behind the page that still stands: nobody sees it.
+        if (getComputedStyle(slot).opacity === "0") continue;
         let clear = 1;
         for (let el = list; el && el !== panel; el = el.parentElement)
           clear *= Number(getComputedStyle(el).opacity);
@@ -98,7 +97,7 @@ const watchPanels = (page) =>
           editing: panel.querySelector("textarea")?.value ?? null,
           busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
             .length,
-          said: list.nextElementSibling?.textContent ?? null,
+          said: list.parentElement.nextElementSibling?.textContent ?? null,
           clear: Math.round(clear * 100) / 100,
         };
       }
@@ -118,6 +117,8 @@ async function statesOf(page, id) {
 
 /** Whole from the first frame; under the list, once the answer takes its time, "Loading…". */
 async function expectBack(page, id, left, how) {
+  await expect(pane(page, id).getByText(/^Loading/)).toBeVisible();
+  await page.waitForTimeout(200);
   const states = await statesOf(page, id);
   expect(states[0], how).toEqual(left);
   expect(states.at(-1).said, how).toMatch(/^Loading/);
@@ -135,8 +136,8 @@ async function arranged(page, name) {
   await write(page, files, "notes.txt", "the notes\n");
   await write(page, other, "elsewhere.txt", "of the other one\n");
   const socket = await watchSocket(page);
-  let late = 0;
-  const wait = () => new Promise((done) => setTimeout(done, late));
+  let held = null;
+  const wait = () => held?.promise ?? Promise.resolve();
   socket.answerLate((call) => /\/files/.test(call.path), wait);
   await page.route(/\/api\/sessions\/[^/]+\/files/, async (route) => {
     await wait();
@@ -161,7 +162,12 @@ async function arranged(page, name) {
     await page.waitForTimeout(200);
     return (await statesOf(page, files)).at(-1);
   };
-  return { files, other, state, slow: (on) => (late = on ? LATE : 0) };
+  /** Holds back what the server answers about files, until it is let go. */
+  const slow = (on) => {
+    held?.resolve();
+    held = on ? Promise.withResolvers() : null;
+  };
+  return { files, other, state, slow };
 }
 
 /** Leaves the conversation by `go`, lets `meanwhile` happen, and comes back by the Back button. */
@@ -172,7 +178,6 @@ async function backFrom(page, go, slow, meanwhile = async () => {}) {
   slow(true);
   await watchPanels(page);
   await page.goBack();
-  await page.waitForTimeout(LATE - 300);
 }
 
 test("the Files panel is as it was left when one comes back to its conversation", async ({
@@ -191,7 +196,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
   await backFrom(page, toOther, slow);
   await expectBack(page, files, left, "from another conversation");
   slow(false);
-  await page.waitForTimeout(LATE + 500);
+  await page.waitForTimeout(1500);
   expect(await state(), "and it stays so").toEqual(left);
 
   const toApps = async () => {
@@ -201,7 +206,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
   await backFrom(page, toApps, slow);
   await expectBack(page, files, left, "from the App Center");
   slow(false);
-  await page.waitForTimeout(LATE + 500);
+  await page.waitForTimeout(1500);
 
   // The search and its hits.
   await pane(page, files).locator("[data-dock-panel] input").first().fill("part-3");
@@ -223,6 +228,7 @@ test("text that is not saved is still in the editor", async ({ page }) => {
   await page.waitForTimeout(300);
   await backFrom(page, () => chat(page, other).click(), slow);
   await expect(editor).toHaveValue("my own words\n");
+  await page.waitForTimeout(400);
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
   // Nothing of the way back stood without it.
   for (const { editing } of await statesOf(page, files)) expect(editing).toBe("my own words\n");
@@ -273,10 +279,10 @@ test("the page that lists the conversations for Files is as it was left", async 
   const titles = Array.from({ length: 24 }, (_, i) => `boat ${10 + i}`);
   const ids = await setUp(page, "filespage", [...titles, "harbour"]);
   const socket = await watchSocket(page);
-  let late = 0;
+  let held = null;
   socket.answerLate(
     (call) => /\/sessions\?/.test(call.path),
-    () => new Promise((done) => setTimeout(done, late)),
+    () => held?.promise ?? Promise.resolve(),
   );
   await page.goto(`${BASE}/session-tools/workspace`);
   const list = page.locator("section[aria-label]").filter({ has: page.getByRole("searchbox") });
@@ -321,15 +327,17 @@ test("the page that lists the conversations for Files is as it was left", async 
   await page.waitForTimeout(600);
   const gone = await page.request.delete(`${BASE}/api/sessions/${ids["boat 20"]}`);
   expect(gone.ok(), await gone.text()).toBeTruthy();
-  late = LATE;
+  held = Promise.withResolvers();
   await watch();
   await page.goBack();
-  await page.waitForTimeout(LATE - 400);
+  await expect(list.getByText(/^Loading/)).toBeVisible();
+  await page.waitForTimeout(200);
   // Under it, once the answer takes its time, "Loading…"; what stood there stays where it is.
   const back = await page.evaluate(() => window.__states());
   expect(back[0]).toEqual(left);
   expect(back.at(-1).loading).toBeGreaterThan(0);
   expect(back.map((state) => ({ ...state, loading: 0 }))).toEqual(back.map(() => left));
+  held.resolve();
   await expect(title("boat 20")).toHaveCount(0);
   await expect(title("boat 21")).toBeAttached();
 });
