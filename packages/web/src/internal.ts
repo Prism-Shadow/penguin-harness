@@ -473,7 +473,11 @@ export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
-export { notificationSettingsOpener } from "./lib/completion-notice";
+export {
+  notificationSettingsOpener,
+  shellShowsNotices,
+  tryShellNotice,
+} from "./lib/completion-notice";
 export * from "./lib/send-shortcut-pref";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";

@@ -12,10 +12,11 @@
  * - A click brings forward the window that shows the conversation. With none, the main window comes
  *   forward and goes to it, and every other window stays on its page.
  *
- * A page may also ask for the system's notification settings; it names no address, the shell does.
+ * A page may also have one shown as a trial, and hears whether the system took it. It may ask for the
+ * system's notification settings; it names no address, the shell does.
  */
 import { NOTICE_CHANNEL } from "./notice-bridge.js";
-import type { FinishedNotice } from "./notice-bridge.js";
+import type { FinishedNotice, NoticeText } from "./notice-bridge.js";
 
 /** How late another window's page may report a finish. */
 export const LATE_REPORT_MS = 60_000;
@@ -27,13 +28,20 @@ export function notificationSettingsUrl(platform: string, appId: string): string
   return platform === "win32" ? "ms-settings:notifications" : null;
 }
 
+/** A notice's two lines off a page's message, or null when they are not there. */
+function noticeText(value: unknown): NoticeText | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { title, body } = value as Record<string, unknown>;
+  return typeof title === "string" && typeof body === "string" ? { title, body } : null;
+}
+
 /** A notice off a page's message, or null when it is not one. */
 function finishedNotice(value: unknown): FinishedNotice | null {
   if (typeof value !== "object" || value === null) return null;
-  const { sessionId, title, body } = value as Record<string, unknown>;
+  const text = noticeText(value);
+  const { sessionId } = value as Record<string, unknown>;
   if (typeof sessionId !== "string" || !/^[\w-]{1,200}$/.test(sessionId)) return null;
-  if (typeof title !== "string" || typeof body !== "string") return null;
-  return { sessionId, title, body };
+  return text === null ? null : { sessionId, ...text };
 }
 
 export interface NoticeDeps<W, Event> {
@@ -51,6 +59,8 @@ export interface NoticeDeps<W, Event> {
   bringForward(window: W): void;
   /** Brings the main window forward, and in it the conversation. */
   openInMain(sessionId: string): void;
+  /** Shows a notification as a trial; false once the system says it was not shown. */
+  trial(text: NoticeText): Promise<boolean>;
   /** Opens the system's notification settings. */
   openSettings(): void;
   now(): number;
@@ -58,6 +68,7 @@ export interface NoticeDeps<W, Event> {
 
 export interface NoticeIpc<Event> {
   on(channel: string, listener: (event: Event, value: unknown) => void): unknown;
+  handle(channel: string, listener: (event: Event, value: unknown) => Promise<boolean>): void;
 }
 
 /** The last finish of a conversation: when it was reported first, by whom, and its notification. */
@@ -95,6 +106,11 @@ export function installNotices<W, Event>(ipc: NoticeIpc<Event>, deps: NoticeDeps
       takeAway = deps.raise({ title, body }, () => open(sessionId));
     }
     finishes.set(sessionId, { at, by: new WeakSet([page]), takeAway });
+  });
+
+  ipc.handle(NOTICE_CHANNEL.trial, async (event, value) => {
+    const text = noticeText(value);
+    return deps.ownPage(event) !== null && text !== null && deps.trial(text);
   });
 
   ipc.on(NOTICE_CHANNEL.openSettings, (event) => {

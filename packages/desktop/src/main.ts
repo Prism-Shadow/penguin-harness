@@ -91,6 +91,7 @@ import {
 } from "electron";
 import type {
   IpcMainEvent,
+  IpcMainInvokeEvent,
   MenuItemConstructorOptions,
   WebContents,
   WindowOpenHandlerResponse,
@@ -804,7 +805,7 @@ function navigateMainWindow(target: string): void {
 }
 
 /** The page behind a message, when it is the App's own page in a window of the App. */
-function ownAppPage(event: IpcMainEvent, what: string): WebContents | null {
+function ownAppPage(event: IpcMainEvent | IpcMainInvokeEvent, what: string): WebContents | null {
   const owner = BrowserWindow.fromWebContents(event.sender);
   if (
     owner !== null &&
@@ -819,18 +820,44 @@ function ownAppPage(event: IpcMainEvent, what: string): WebContents | null {
 
 // --- notifications -------------------------------------------------------
 
-/** Shows a system notification; returns what takes it away. */
-function raiseNotification(text: { title: string; body: string }, clicked: () => void): () => void {
+function newNotification(text: { title: string; body: string }): Notification {
   // macOS shows the app's own icon, and would add this one as a picture.
   const icon =
     process.platform === "darwin" ? null : resolveWindowIcon(app.getAppPath(), process.platform);
-  const notification = new Notification({ ...text, ...(icon !== null ? { icon } : {}) });
+  return new Notification({ ...text, ...(icon !== null ? { icon } : {}) });
+}
+
+/** Shows a system notification; returns what takes it away. */
+function raiseNotification(text: { title: string; body: string }, clicked: () => void): () => void {
+  const notification = newNotification(text);
   notification.on("click", () => {
     notification.close();
     clicked();
   });
   notification.show();
   return () => notification.close();
+}
+
+/** How long the system gets to refuse a trial. One that says nothing by then has taken it. */
+const TRIAL_ANSWER_MS = 1500;
+
+/** Shows a notification as a trial; false when the system says it did not show it. */
+function tryNotification(text: { title: string; body: string }): Promise<boolean> {
+  if (!Notification.isSupported()) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const notification = newNotification(text);
+    const timer = setTimeout(() => resolve(true), TRIAL_ANSWER_MS);
+    const answer = (shown: boolean) => {
+      clearTimeout(timer);
+      resolve(shown);
+    };
+    notification.on("failed", (_event, error) => {
+      logLine(`[shell] the system did not show a notification: ${error}`);
+      answer(false);
+    });
+    notification.on("click", () => notification.close());
+    notification.show();
+  });
 }
 
 /** Brings the main window forward and has its page go to a conversation. */
@@ -1770,6 +1797,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
         raise: raiseNotification,
         bringForward: (target) => (target === win ? showMainWindow() : bringToFront(target)),
         openInMain: openConversationInMain,
+        trial: tryNotification,
         openSettings: () => {
           const url = notificationSettingsUrl(process.platform, identity.appUserModelId);
           if (url === null) return;

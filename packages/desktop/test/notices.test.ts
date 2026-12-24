@@ -8,6 +8,8 @@
  *   none either once the person has looked away.
  * - Given a click, the window that shows the conversation comes forward; with none, the main window
  *   does and is told to go there. No other window hears of it.
+ * - Given a trial, it is shown also with a window in front, and the page hears whether the system
+ *   took it.
  * - Given the App's own page asks for the system's notification settings, the shell opens them; the
  *   page is offered it only where the system has an address for them.
  * - Given a message from a page that is not the App's, or one that is no notice, nothing happens.
@@ -23,15 +25,20 @@ function shell(...paths: string[]) {
   const seen = {
     now: 0,
     settings: 0,
+    allowed: true,
+    tried: [] as string[],
     front: false,
     raised: [] as Array<{ body: string; click: () => void; up: boolean }>,
     forward: [] as string[],
     opened: [] as string[],
   };
-  const receive: Record<string, (event: { page: object | null }, value: unknown) => void> = {};
+  const receive: Record<string, (event: { page: object | null }, value: unknown) => unknown> = {};
   const windows = paths.map((path, index) => ({ name: index === 0 ? "main" : `w${index}`, path }));
   installNotices<(typeof windows)[number], { page: object | null }>(
-    { on: (channel, listener) => void (receive[channel] = listener) },
+    {
+      on: (channel, listener) => void (receive[channel] = listener),
+      handle: (channel, listener) => void (receive[channel] = listener),
+    },
     {
       ownPage: (event) => event.page,
       watched: () => seen.front,
@@ -44,6 +51,10 @@ function shell(...paths: string[]) {
       },
       bringForward: (window) => void seen.forward.push(window.name),
       openInMain: (sessionId) => void seen.opened.push(sessionId),
+      trial: async ({ body }) => {
+        seen.tried.push(body);
+        return seen.allowed;
+      },
       openSettings: () => void (seen.settings += 1),
       now: () => seen.now,
     },
@@ -52,7 +63,8 @@ function shell(...paths: string[]) {
     noticeBridge(
       {
         on: () => undefined,
-        send: (channel, value) => receive[channel]!({ page }, value),
+        send: (channel, value) => void receive[channel]!({ page }, value),
+        invoke: async (channel, value) => receive[channel]!({ page }, value),
       },
       "darwin",
     );
@@ -131,6 +143,7 @@ it("tells the page which conversation to show, until it stops listening", () => 
       deliver = listener;
     },
     send: () => undefined,
+    invoke: async () => undefined,
   };
   const bridge = noticeBridge(ipc, "darwin");
   const opened: string[] = [];
@@ -157,9 +170,22 @@ it("opens the system's notification settings for the App's own page, where they 
   pages[0]!.openSettings!();
   expect(seen.settings).toBe(1);
 
-  const ipc = { on: () => undefined, send: () => undefined };
+  const ipc = { on: () => undefined, send: () => undefined, invoke: async () => undefined };
   for (const platform of ["darwin", "win32", "linux"]) {
     const offered = noticeBridge(ipc, platform).openSettings !== undefined;
     expect(offered, platform).toBe(notificationSettingsUrl(platform, "app.id") !== null);
   }
+});
+
+it("shows a trial also in front, and tells the page whether the system took it", async () => {
+  const { seen, pages, stranger } = shell("/");
+  const text = { title: "Finished", body: "a trial" };
+  seen.front = true;
+  expect(await pages[0]!.tryNotice(text)).toBe(true);
+  seen.allowed = false;
+  expect(await pages[0]!.tryNotice(text)).toBe(false);
+  expect(seen.tried).toEqual(["a trial", "a trial"]);
+  seen.allowed = true;
+  expect(await stranger.tryNotice(text)).toBe(false);
+  expect(seen.tried).toHaveLength(2);
 });

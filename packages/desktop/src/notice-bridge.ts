@@ -6,6 +6,9 @@
  *   so; the shell makes one notification of it (notices.ts).
  * - `onOpen(listener)`: a notification was clicked, and this window is to show the conversation.
  *   Returns its own unsubscribe.
+ * - `tryNotice(text)`: shows one now, also while a window is in front, and says whether the system
+ *   took it. The page can't find out by itself: a page's own notification is always allowed here, and
+ *   a refusal by the system is told to the shell alone.
  * - `openSettings()`: the system's own notification settings, where a refusal is lifted. Absent on
  *   a system that has no address for them.
  *
@@ -17,25 +20,32 @@ export const NOTICE_CHANNEL = {
   finished: "penguin-notice:finished",
   /** Shell → page: show this conversation. */
   open: "penguin-notice:open",
+  /** Page → shell, answered: show one as a trial. */
+  trial: "penguin-notice:trial",
   /** Page → shell: open the system's notification settings. */
   openSettings: "penguin-notice:open-settings",
 } as const;
 
-export interface FinishedNotice {
-  sessionId: string;
-  /** The notification's two lines, in the page's language. */
+/** The notification's two lines, in the page's language. */
+export interface NoticeText {
   title: string;
   body: string;
+}
+
+export interface FinishedNotice extends NoticeText {
+  sessionId: string;
 }
 
 export interface NoticeBridgeIpc {
   on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): unknown;
   send(channel: string, ...args: unknown[]): void;
+  invoke(channel: string, ...args: unknown[]): Promise<unknown>;
 }
 
 export interface NoticeBridge {
   finished(notice: FinishedNotice): void;
   onOpen(listener: (sessionId: string) => void): () => void;
+  tryNotice(text: NoticeText): Promise<boolean>;
   openSettings?(): void;
 }
 
@@ -53,6 +63,7 @@ export function noticeBridge(ipc: NoticeBridgeIpc, platform: string): NoticeBrid
         listeners.delete(listener);
       };
     },
+    tryNotice: async (text) => (await ipc.invoke(NOTICE_CHANNEL.trial, text)) === true,
     ...(platform === "darwin" || platform === "win32"
       ? { openSettings: () => ipc.send(NOTICE_CHANNEL.openSettings) }
       : {}),
