@@ -1,5 +1,6 @@
 /** The dialog that creates and edits one event of the organization's calendar. */
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 
 import type { DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import type {
@@ -11,7 +12,6 @@ import {
   Alert,
   AlertDescription,
   Button,
-  DatePicker,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
@@ -28,11 +28,6 @@ import {
   FieldLabel,
   Input,
   Link,
-  NumberInput,
-  NumberInputDecrement,
-  NumberInputGroup,
-  NumberInputIncrement,
-  NumberInputInput,
   Select,
   SelectContent,
   SelectItem,
@@ -43,9 +38,17 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { S, formatDateTime } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  WhenField,
+  formatDateTime,
+  storedWhen,
+  whenOf,
+  whenProblem,
+  type When,
+  type WhenStored,
+} from "@prismshadow/penguin-web/internal";
 
-import { parsePeriodMs } from "./calendar-geom";
 import { EmployeeAvatar } from "./employee-avatar";
 
 /** What the dialog edits. */
@@ -58,9 +61,7 @@ export interface EventDraft {
   title: string;
   prompt: string;
   enabled: boolean;
-  startAt: string;
-  endAt: string;
-  period: string;
+  when: When;
 }
 
 /**
@@ -76,15 +77,18 @@ export const OUTCOME_INK: Record<OrgCalendarOutcome, string> = {
   error: "text-destructive",
 };
 
-/** The shortest period the scheduler runs (the period hint says 5m). */
-const MIN_PERIOD_MS = 5 * 60_000;
+/** When a stored event runs, as it is written. */
+const storedOf = ({ startAt, period, days, endAt }: OrgCalendarItem): WhenStored => ({
+  startAt,
+  ...(period !== undefined ? { period } : {}),
+  ...(days !== undefined ? { days } : {}),
+  ...(endAt !== undefined ? { endAt } : {}),
+});
 
 interface EventErrors {
   agentId?: string;
   title?: string;
   prompt?: string;
-  startAt?: string;
-  period?: string;
 }
 
 /** What is wrong with an event's draft, field by field, each with its fix; empty when it can be saved. */
@@ -94,108 +98,7 @@ function eventErrors(draft: EventDraft): EventErrors {
   if (draft.agentId === "") out.agentId = words.errEmployee;
   if (draft.title.trim() === "") out.title = words.errTitle;
   if (draft.prompt.trim() === "") out.prompt = words.errPrompt;
-  if (draft.startAt === "") out.startAt = words.errStart;
-  const period = draft.period.trim();
-  if (period !== "") {
-    const ms = parsePeriodMs(period);
-    if (ms === null || ms < MIN_PERIOD_MS) out.period = words.errPeriod;
-  }
   return out;
-}
-
-/** The repeats offered by name, and the way to any other one. */
-const REPEATS = ["", "1h", "1d", "7d"] as const;
-const CUSTOM = "custom";
-const PERIOD_UNITS = ["m", "h", "d"] as const;
-
-/** How often an event runs: once, one of the usual repeats, or every so many minutes, hours or days. */
-function RepeatField({
-  id,
-  value,
-  error,
-  errorId,
-  onChange,
-}: {
-  id: string;
-  /** The stored form: `30m`, `12h`, `7d`, or empty for once. */
-  value: string;
-  error: string | undefined;
-  errorId: string | undefined;
-  onChange: (period: string) => void;
-}) {
-  const words = S.company.calendar;
-  const [custom, setCustom] = useState(() => !(REPEATS as readonly string[]).includes(value));
-  const [, count = "", unit = "h"] = /^(\d*)([mhd])$/.exec(value) ?? [];
-  const choices = [
-    { value: "", label: words.repeats.once },
-    { value: "1h", label: words.repeats.hourly },
-    { value: "1d", label: words.repeats.daily },
-    { value: "7d", label: words.repeats.weekly },
-    { value: CUSTOM, label: words.repeats.custom },
-  ];
-  const unitItems = PERIOD_UNITS.map((u) => ({ value: u, label: words.periodUnits[u] }));
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={custom ? undefined : id}>{words.period}</FieldLabel>
-      <Select
-        items={choices}
-        value={custom ? CUSTOM : value}
-        onValueChange={(next) => {
-          setCustom(next === CUSTOM);
-          onChange(next === CUSTOM ? value || "2d" : String(next ?? ""));
-        }}
-      >
-        <SelectTrigger {...(custom ? {} : { id })} className="w-full" aria-label={words.period}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {choices.map((choice) => (
-            <SelectItem key={choice.value} value={choice.value}>
-              {choice.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {custom && (
-        <div className="flex gap-2">
-          <NumberInput
-            value={count === "" ? null : Number(count)}
-            min={1}
-            className="flex-1"
-            onValueChange={(next) => onChange(`${next ?? ""}${unit}`)}
-          >
-            <NumberInputGroup>
-              <NumberInputDecrement />
-              <NumberInputInput
-                id={id}
-                aria-label={words.every}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={errorId}
-              />
-              <NumberInputIncrement />
-            </NumberInputGroup>
-          </NumberInput>
-          <Select
-            items={unitItems}
-            value={unit}
-            onValueChange={(next) => onChange(`${count}${next ?? unit}`)}
-          >
-            <SelectTrigger className="w-28" aria-label={words.periodUnit}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {unitItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {error && <FieldError id={errorId}>{error}</FieldError>}
-    </Field>
-  );
 }
 
 /**
@@ -211,6 +114,7 @@ export function CalendarEventDialog({
   opening,
   event,
   employees,
+  daysKnown,
   busy,
   onClose,
   onSave,
@@ -223,10 +127,12 @@ export function CalendarEventDialog({
   /** The stored event being edited, for its run facts; undefined when creating. */
   event: OrgCalendarItem | undefined;
   employees: OrgChartResponse["employees"];
+  /** Whether the server knows days of the week (`OrgCalendarResponse.knowsDays`). */
+  daysKnown: boolean;
   busy: boolean;
   onClose: () => void;
-  /** Writes the draft; resolves with whether it landed. */
-  onSave: (form: EventDraft) => Promise<boolean>;
+  /** Writes the draft and when it runs, as the server stores it; resolves with whether it landed. */
+  onSave: (form: EventDraft, when: WhenStored) => Promise<boolean>;
   onDelete: (target: { agentId: string; name: string }) => void;
   onOpenDesk: (agentId: string) => void;
 }) {
@@ -234,7 +140,6 @@ export function CalendarEventDialog({
     normalize: (f) => ({
       ...f,
       title: f.title.trim(),
-      period: f.period.trim(),
     }),
   });
   const draft = form.draft;
@@ -247,21 +152,29 @@ export function CalendarEventDialog({
   const [submitted, setSubmitted] = useState(false);
   const errors = submitted ? eventErrors(draft) : {};
   const errorId = (part: keyof EventErrors) => (errors[part] ? id(`${part}-error`) : undefined);
+  // An edit that leaves the time alone sends it back as it was written, also a time that has passed.
+  const kept =
+    event !== undefined && JSON.stringify(draft.when) === JSON.stringify(whenOf(event))
+      ? event
+      : null;
   const save = () => {
-    setSubmitted(true);
-    const found = eventErrors(draft);
-    const first = (["title", "agentId", "prompt", "startAt", "period"] as const).find(
-      (k) => found[k] !== undefined,
-    );
-    if (first !== undefined) {
-      document.getElementById(id(first === "agentId" ? "employee" : first))?.focus();
+    if (
+      Object.keys(eventErrors(draft)).length > 0 ||
+      (kept === null && whenProblem(draft.when, new Date()) !== undefined)
+    ) {
+      // Drawn first: the focus goes to the first field that says what is wrong.
+      flushSync(() => setSubmitted(true));
+      document
+        .getElementById(id("fields"))
+        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?.focus();
       return;
     }
     if (draft.editing !== null && !form.dirty) {
       onClose();
       return;
     }
-    void onSave(draft);
+    void onSave(draft, kept === null ? storedWhen(draft.when) : storedOf(kept));
   };
   const employeeItems = employees.map((e) => ({ value: e.agentId, label: e.name }));
 
@@ -294,7 +207,7 @@ export function CalendarEventDialog({
               <AlertDescription>{S.company.calendar.pausedNote}</AlertDescription>
             </Alert>
           )}
-          <FieldGroup>
+          <FieldGroup id={id("fields")}>
             <Field data-invalid={errors.title ? true : undefined}>
               <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
               <Input
@@ -351,45 +264,13 @@ export function CalendarEventDialog({
               />
               {errors.prompt && <FieldError id={errorId("prompt")}>{errors.prompt}</FieldError>}
             </Field>
-            <Field data-invalid={errors.startAt ? true : undefined}>
-              <FieldLabel
-                info={S.company.calendar.staggerHint}
-                infoSubject={S.company.calendar.startAt}
-              >
-                {S.company.calendar.startAt}
-              </FieldLabel>
-              <DatePicker
-                id={id("startAt")}
-                mode="datetime"
-                required
-                aria-invalid={errors.startAt ? true : undefined}
-                aria-describedby={errorId("startAt")}
-                value={draft.startAt}
-                onValueChange={(startAt) => set({ startAt })}
-                aria-label={S.company.calendar.startAt}
-                className="w-full"
-              />
-              {errors.startAt && <FieldError id={errorId("startAt")}>{errors.startAt}</FieldError>}
-            </Field>
-            <RepeatField
-              id={id("period")}
-              value={draft.period}
-              error={errors.period}
-              errorId={errorId("period")}
-              onChange={(period) => set({ period })}
+            <WhenField
+              value={draft.when}
+              onValueChange={(when) => set({ when })}
+              daysKnown={daysKnown}
+              checked={submitted && kept === null}
+              chooseStart
             />
-            {(draft.period !== "" || draft.endAt !== "") && (
-              <Field>
-                <FieldLabel optional>{S.company.calendar.endAt}</FieldLabel>
-                <DatePicker
-                  mode="datetime"
-                  value={draft.endAt}
-                  onValueChange={(endAt) => set({ endAt })}
-                  aria-label={S.company.calendar.endAt}
-                  className="w-full"
-                />
-              </Field>
-            )}
             {draft.editing !== null && (
               <Field orientation="horizontal">
                 <FieldLabel htmlFor={id("enabled")}>{S.company.calendar.enabled}</FieldLabel>

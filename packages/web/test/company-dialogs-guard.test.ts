@@ -33,7 +33,11 @@ import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
-import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
+import type {
+  OrgCalendarItem,
+  OrgEmployeeItem,
+  OrganizationSettings,
+} from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
@@ -50,8 +54,9 @@ import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/we
 import { ThemeProvider } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
+import { whenOf } from "../src/lib/schedule-when";
+import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { buttonIn, topDialog } from "./helpers/agent-app";
@@ -322,7 +327,12 @@ describe("a channel's rename", () => {
 
 /** Picks an option of the kit Select with this name, as a mouse does: a press, then its click. */
 async function choose(select: string, option: string): Promise<void> {
-  await click(document.querySelector<HTMLElement>(`[role="combobox"][aria-label="${select}"]`)!);
+  const box = [...document.querySelectorAll<HTMLElement>('[role="combobox"]')].find(
+    (el) =>
+      el.getAttribute("aria-label") === select ||
+      document.querySelector(`label[for="${el.id}"]`)?.textContent?.trim() === select,
+  );
+  await click(box!);
   const named = () =>
     [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
       (o) => o.textContent?.trim() === option,
@@ -339,12 +349,12 @@ describe("the calendar event dialog", () => {
     await unmountAll();
   });
 
-  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
-    const onClose = vi.fn();
+  const { when: words } = en.schedule;
+  const open = async (over: Partial<Parameters<typeof CalendarEventDialog>[0]>) => {
     const onSave = vi.fn(async () => true);
     await mount(
       h(
-        Fragment,
+        LocaleProvider,
         null,
         h(CalendarEventDialog, {
           opening: {
@@ -354,36 +364,42 @@ describe("the calendar event dialog", () => {
             title: "",
             prompt: "",
             enabled: true,
-            startAt: "2026-10-12T09:00",
-            endAt: "",
-            period: "",
+            when: { startAt: "2099-10-12T09:00", period: "", days: [], endAt: "" },
           },
           event: undefined,
           employees: [EMPLOYEE],
+          daysKnown: true,
           busy: false,
-          onClose,
+          onClose: () => {},
           onSave,
           onDelete: () => {},
           onOpenDesk: () => {},
+          ...over,
         }),
         h(UnsavedPrompt),
       ),
     );
+    return onSave;
+  };
+
+  it("checks the name, the prompt and the period on Create, writes the event once they pass, and asks before Esc drops it", async () => {
+    const onSave = await open({});
     // Create is always pressable (the kit's Forms pattern): pressing it says what is missing.
     expect(button(en.common.create).disabled).toBe(false);
     await click(button(en.common.create));
     expect(onSave).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain(en.company.calendar.errTitle);
     expect(document.body.textContent).toContain(en.company.calendar.errPrompt);
+    expect(document.activeElement).toBe(field(en.common.name));
     await type(field(en.common.name), "Daily sweep");
     await type(field(en.company.calendar.prompt), "Sweep the inbox.");
-    await choose(en.company.calendar.period, en.company.calendar.repeats.custom);
-    await choose(en.company.calendar.periodUnit, en.company.calendar.periodUnits.m);
+    await choose(words.label, words.repeats.every);
+    await type(field(words.count), "");
     await click(button(en.common.create));
     expect(onSave).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain(en.company.calendar.errPeriod);
-    await type(field(en.company.calendar.every), "30");
-    expect(document.body.textContent).not.toContain(en.company.calendar.errTitle);
+    expect(document.body.textContent).toContain(words.problems.period);
+    await type(field(words.count), "3");
+    expect(document.body.textContent).not.toContain(words.problems.period);
 
     // The kit's dialog hears Esc where a key pressed inside it lands.
     topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -392,11 +408,55 @@ describe("the calendar event dialog", () => {
     await click(button(en.common.keepEditing));
     await click(button(en.common.create));
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: "Daily sweep",
-        prompt: "Sweep the inbox.",
-        period: "30m",
-      }),
+      expect.objectContaining({ title: "Daily sweep", prompt: "Sweep the inbox." }),
+      expect.objectContaining({ period: "3h" }),
+    );
+  });
+
+  const WORKDAYS: OrgCalendarItem = {
+    agentId: "writer",
+    name: "standup",
+    title: "Standup",
+    prompt: "Say what is next.",
+    enabled: true,
+    startAt: "2026-10-12T09:00:00+08:00",
+    period: "1d",
+    days: ["mon", "tue", "wed", "thu", "fri"],
+    status: "active",
+    paused: false,
+  };
+  const editing = {
+    event: WORKDAYS,
+    opening: {
+      editing: { agentId: "writer", name: "standup" },
+      agentId: "writer",
+      name: "standup",
+      title: "Standup",
+      prompt: "Say what is next.",
+      enabled: true,
+      when: whenOf(WORKDAYS),
+    },
+  };
+
+  it("sends the days back as they were when another field is edited", async () => {
+    const onSave = await open(editing);
+    await type(field(en.common.name), "Morning round");
+    await click(button(en.common.save));
+    const { startAt, period, days } = WORKDAYS;
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "Morning round" }), {
+      startAt,
+      period,
+      days,
+    });
+  });
+
+  it("takes the days away when the event becomes a daily one", async () => {
+    const onSave = await open(editing);
+    await choose(words.label, words.repeats.daily);
+    await click(button(en.common.save));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ period: "1d", days: [] }),
     );
   });
 });

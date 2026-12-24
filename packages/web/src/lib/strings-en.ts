@@ -7756,26 +7756,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       titlePlaceholder: "For example: Morning tide check",
       prompt: "What to do",
       enabled: "Enabled",
-      startAt: "Start",
-      endAt: "Repeat until",
-      period: "Repeat",
-      repeats: {
-        once: "Once",
-        hourly: "Every hour",
-        daily: "Every day",
-        weekly: "Every week",
-        custom: "Custom",
-      },
-      /** A repeat of one's own: every so many minutes, hours or days. */
-      every: "Every",
-      periodUnit: "Unit",
-      periodUnits: { m: "minutes", h: "hours", d: "days" },
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "Choose the employee the event belongs to.",
       errTitle: "Give the event a name.",
       errPrompt: "Enter what the employee should do at this time.",
-      errStart: "Pick when the event starts.",
-      errPeriod: "The shortest repeat is 5 minutes.",
       delete: "Delete event",
       deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
@@ -7817,23 +7801,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
             "December",
           ][month - 1] ?? month
         } ${year}`,
-      /** How an event recurs, for an event's hint: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "One-off",
-        minutes: (n: number): string => `Every ${n} min`,
-        hours: (n: number): string => `Every ${n} h`,
-        daily: (time: string): string => `Daily ${time}`,
-        days: (n: number, time: string): string => `Every ${n} days ${time}`,
-        weekly: (time: string): string => `Weekly ${time}`,
-        weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
-        invalid: "Invalid period",
-      },
       createAt: (label: string): string => `New event at ${label}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "Stagger the rota: give every employee its own minute; desks that fire together compete for the same budget and tickets.",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
     },

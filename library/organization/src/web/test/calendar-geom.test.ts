@@ -1,9 +1,8 @@
 /**
  * calendar-geom.ts unit tests: the month grid (as many Monday-based rows as the month
- * needs), the week, the view ranges and stepping, period parsing, the expansion of an
- * event's startAt / period / endAt into the instances of a range — including which past
- * instance carries the recorded outcome — the cadence an event reads as, the lanes
- * overlapping chips take, and how a legend entry draws under the employee filter. Dates are
+ * needs), the week, the view ranges and stepping, the expansion of an event's startAt /
+ * period / days / endAt into the instances of a range — including which past instance
+ * carries the recorded outcome — and the lanes overlapping chips take. Dates are
  * built with the local Date constructor, so the assertions hold in every timezone.
  */
 import { describe, expect, it } from "vitest";
@@ -11,7 +10,6 @@ import type { OrgCalendarItem } from "@prismshadow/penguin-server/api";
 import {
   MAX_INSTANCES_PER_EVENT,
   addDays,
-  cadenceOf,
   chipLanes,
   dayFraction,
   dayKey,
@@ -19,11 +17,9 @@ import {
   expandEvents,
   instancesByDay,
   monthGrid,
-  parsePeriodMs,
   shiftAnchor,
   startOfWeek,
   timeLabel,
-  toLocalInput,
   viewRange,
   weekDays,
 } from "@prismshadow/penguin-library-organization/web/company/calendar-geom";
@@ -102,20 +98,6 @@ describe("day and week arithmetic", () => {
     expect(dayFraction(local(2026, 8, 2, 12, 0))).toBe(0.5);
     expect(dayFraction(local(2026, 8, 2, 0, 0))).toBe(0);
     expect(timeLabel(local(2026, 8, 2, 9, 5))).toBe("09:05");
-    expect(toLocalInput(new Date(local(2026, 8, 2, 9, 5)).toISOString())).toBe("2026-09-02T09:05");
-    expect(toLocalInput(undefined)).toBe("");
-    expect(toLocalInput("nope")).toBe("");
-  });
-});
-
-describe("parsePeriodMs", () => {
-  it("accepts the server's m / h / d forms and nothing else", () => {
-    expect(parsePeriodMs("30m")).toBe(30 * 60_000);
-    expect(parsePeriodMs("12h")).toBe(12 * 3_600_000);
-    expect(parsePeriodMs("7d")).toBe(7 * 24 * 3_600_000);
-    for (const raw of ["", "0m", "1w", "5", "m", "-1h", undefined]) {
-      expect(parsePeriodMs(raw)).toBeNull();
-    }
   });
 });
 
@@ -140,6 +122,18 @@ describe("expandEvents", () => {
     ]);
     expect(out.map((i) => i.past)).toEqual([true, true, true, false, false]);
     expect(out[0]!.key).toBe(`ceo/standup@${local(2026, 8, 1, 9)}`);
+  });
+
+  it("keeps a daily event to its days of the week, counted from the day its start is written with", () => {
+    const daily = event({ startAt: "2026-08-19T09:00:00+08:00", period: "1d" });
+    const kept: OrgCalendarItem = { ...daily, days: ["mon", "wed", "fri"] };
+    const out = expandEvents([kept], rangeStart, rangeEnd, now);
+    const every = expandEvents([daily], rangeStart, rangeEnd, now);
+    expect(every).toHaveLength(7);
+    const written = (atMs: number) => new Date(atMs + 8 * 3_600_000).getUTCDay();
+    expect(out.map((i) => i.atMs)).toEqual(
+      every.map((i) => i.atMs).filter((atMs) => [1, 3, 5].includes(written(atMs))),
+    );
   });
 
   it("a one-off yields at most its own instant, inside the range only", () => {
@@ -189,49 +183,6 @@ describe("expandEvents", () => {
     const byDay = instancesByDay(expandEvents([b, a], rangeStart, rangeEnd, now));
     expect([...byDay.keys()]).toEqual(["2026-09-02"]);
     expect(byDay.get("2026-09-02")!.map((i) => i.event.agentId)).toEqual(["a", "b"]);
-  });
-});
-
-describe("cadenceOf", () => {
-  const start = new Date(local(2026, 8, 2, 9, 30)).toISOString();
-
-  it("reads whole-day periods as day and week cadences with the time of day", () => {
-    expect(cadenceOf({ startAt: start, period: "1d" })).toEqual({
-      kind: "days",
-      n: 1,
-      time: "09:30",
-    });
-    expect(cadenceOf({ startAt: start, period: "3d" })).toEqual({
-      kind: "days",
-      n: 3,
-      time: "09:30",
-    });
-    expect(cadenceOf({ startAt: start, period: "7d" })).toEqual({
-      kind: "weeks",
-      n: 1,
-      time: "09:30",
-    });
-    expect(cadenceOf({ startAt: start, period: "14d" })).toEqual({
-      kind: "weeks",
-      n: 2,
-      time: "09:30",
-    });
-  });
-
-  it("keeps sub-day periods in their own unit, and no period is a one-off", () => {
-    expect(cadenceOf({ startAt: start, period: "12h" })).toEqual({ kind: "hours", n: 12 });
-    expect(cadenceOf({ startAt: start, period: "90m" })).toEqual({ kind: "minutes", n: 90 });
-    expect(cadenceOf({ startAt: start, period: "48h" })).toEqual({
-      kind: "days",
-      n: 2,
-      time: "09:30",
-    });
-    expect(cadenceOf({ startAt: start })).toEqual({ kind: "once", atMs: local(2026, 8, 2, 9, 30) });
-  });
-
-  it("is invalid for an unparseable start or period", () => {
-    expect(cadenceOf({ startAt: "nope", period: "1d" })).toEqual({ kind: "invalid" });
-    expect(cadenceOf({ startAt: start, period: "1w" })).toEqual({ kind: "invalid" });
   });
 });
 

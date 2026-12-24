@@ -8123,26 +8123,10 @@ export const zh = {
       titlePlaceholder: "例如：早潮核对",
       prompt: "要做什么",
       enabled: "启用",
-      startAt: "开始时间",
-      endAt: "重复到",
-      period: "重复",
-      repeats: {
-        once: "不重复",
-        hourly: "每小时",
-        daily: "每天",
-        weekly: "每周",
-        custom: "自定义",
-      },
-      /** A repeat of one's own: every so many minutes, hours or days. */
-      every: "间隔",
-      periodUnit: "单位",
-      periodUnits: { m: "分钟", h: "小时", d: "天" },
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
       errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      errStart: "请选择开始时间。",
-      errPeriod: "最短间隔是 5 分钟。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8165,23 +8149,9 @@ export const zh = {
       allDay: "全天",
       promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for an event's hint: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },

@@ -95,10 +95,17 @@ import {
 import {
   api,
   S,
+  describeRepeat,
+  periodMinutes,
+  toLocalInput,
   useDocumentTitle,
   useAuth,
+  useLocale,
   toastApiError,
+  whenOf,
   ReadFailed,
+  type Locale,
+  type WhenStored,
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
@@ -106,7 +113,6 @@ import { CalendarEventDialog, OUTCOME_INK, type EventDraft } from "./calendar-ev
 import { EmployeeAvatar } from "./employee-avatar";
 import { OrgPage, useOrg } from "./org-layout";
 import {
-  cadenceOf,
   chipLanes,
   dayFraction,
   dayKey,
@@ -116,10 +122,8 @@ import {
   monthGrid,
   shiftAnchor,
   timeLabel,
-  toLocalInput,
   viewRange,
   weekDays,
-  type Cadence,
   type CalendarView,
   type EventInstance,
   type GridDay,
@@ -218,31 +222,16 @@ function useDayLines(
   return lines;
 }
 
-function cadenceLabel(c: Cadence): string {
-  const t = S.company.calendar.cadence;
-  switch (c.kind) {
-    case "once":
-      return t.once;
-    case "minutes":
-      return t.minutes(c.n);
-    case "hours":
-      return t.hours(c.n);
-    case "days":
-      return c.n === 1 ? t.daily(c.time) : t.days(c.n, c.time);
-    case "weeks":
-      return c.n === 1 ? t.weekly(c.time) : t.weeks(c.n, c.time);
-    default:
-      return t.invalid;
-  }
+/** When an instance runs, and how its event repeats: one phrase where the schedule says the time too. */
+function scheduleOf(i: EventInstance, locale: Locale): string[] {
+  const minutes = i.event.period === undefined ? null : periodMinutes(i.event.period);
+  if (minutes === null) return [timeLabel(i.atMs)];
+  const says = describeRepeat(i.event, locale, new Date());
+  return minutes % (24 * 60) === 0 ? [says] : [timeLabel(i.atMs), says];
 }
 
-/** When an instance runs, and how its event repeats: one phrase where the schedule says the time too. */
-function scheduleOf(i: EventInstance): string[] {
-  const cadence = cadenceOf(i.event);
-  if (cadence.kind === "once" || cadence.kind === "invalid") return [timeLabel(i.atMs)];
-  const says = cadenceLabel(cadence);
-  return "time" in cadence ? [says] : [timeLabel(i.atMs), says];
-}
+/** The next full hour: what a new event starts at when no time was pressed. */
+const nextHour = (ms: number) => Math.ceil((ms + 1) / 3_600_000) * 3_600_000;
 
 const hourLabel = (h: number) => `${h < 10 ? "0" : ""}${h}:00`;
 
@@ -251,11 +240,13 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const company = useCompany();
   const { user } = useAuth();
+  const { locale } = useLocale();
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.calendar}` : S.nav.org.calendar);
   const [events, setEvents] = useState<OrgCalendarItem[] | null>(null);
   const [invalidFiles, setInvalidFiles] = useState<
     Array<{ agentId: string; name: string; error: string }>
   >([]);
+  const [daysKnown, setDaysKnown] = useState(false);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   // A phone opens on the day: the month's seven columns do not fit its width (they scroll
@@ -290,6 +281,7 @@ export function CalendarPage() {
     ]);
     if (cal.status === "fulfilled") {
       setEvents(cal.value.events);
+      setDaysKnown(cal.value.knowsDays === true);
       setInvalidFiles(cal.value.invalidFiles);
     }
     if (ch.status === "fulfilled") setChart(ch.value);
@@ -355,9 +347,12 @@ export function CalendarPage() {
       title: "",
       prompt: "",
       enabled: true,
-      startAt: toLocalInput(new Date(atMs ?? Date.now()).toISOString()),
-      endAt: "",
-      period: "",
+      when: {
+        startAt: toLocalInput(new Date(atMs ?? nextHour(Date.now())).toISOString()),
+        period: "",
+        days: [],
+        endAt: "",
+      },
     });
   };
   const openEdit = (ev: OrgCalendarItem) => {
@@ -368,22 +363,18 @@ export function CalendarPage() {
       title: ev.title ?? ev.name,
       prompt: ev.prompt,
       enabled: ev.enabled,
-      startAt: toLocalInput(ev.startAt),
-      endAt: toLocalInput(ev.endAt),
-      period: ev.period ?? "",
+      when: whenOf(ev),
     });
   };
   /** Writes the dialog's event; resolves with whether it landed (the dialog then closes). */
-  const save = async (form: EventDraft): Promise<boolean> => {
+  const save = async (form: EventDraft, when: WhenStored): Promise<boolean> => {
     setBusy(true);
     try {
       const body = {
         ...(form.title.trim() ? { title: form.title.trim() } : {}),
         prompt: form.prompt,
         enabled: form.enabled,
-        startAt: new Date(form.startAt).toISOString(),
-        ...(form.period.trim() ? { period: form.period.trim() } : {}),
-        ...(form.endAt ? { endAt: new Date(form.endAt).toISOString() } : {}),
+        ...when,
       };
       const written =
         form.editing !== null
@@ -399,7 +390,7 @@ export function CalendarPage() {
               agentId: form.agentId,
               name: eventFileName(
                 form.title,
-                form.startAt,
+                form.when.startAt,
                 (events ?? []).filter((e) => e.agentId === form.agentId).map((e) => e.name),
               ),
             });
@@ -453,7 +444,7 @@ export function CalendarPage() {
     const outcome = i.outcome;
     return [
       i.event.title ?? i.event.name,
-      ...scheduleOf(i),
+      ...scheduleOf(i, locale),
       names.get(i.event.agentId) ?? i.event.agentId,
       outcome !== null
         ? (S.company.calendarOutcomes[outcome] ?? outcome)
@@ -1063,6 +1054,7 @@ export function CalendarPage() {
             employees={employees}
             busy={busy}
             onClose={() => setOpened(null)}
+            daysKnown={daysKnown}
             onSave={save}
             onDelete={setDeleting}
             onOpenDesk={(agentId) => void openDesk(agentId)}
