@@ -2349,6 +2349,26 @@
   }
 
   /* MARK: Resizable */
+  /* `sizing`, over the shares that the library writes inline: those stay as they are for when a panel
+     takes them up again. Beside a panel with its own width the others have the rest. */
+  .pk-resizable-panel-group > :is([data-sizing="whole"], [data-sizing="own"] ~ [data-panel]) {
+    flex-grow: 1 !important;
+  }
+
+  .pk-resizable-panel-group > :is([data-sizing="none"], [data-sizing="own"]) {
+    flex-grow: 0 !important;
+  }
+
+  .pk-resizable-panel-group > [data-sizing="none"] {
+    overflow: hidden !important;
+    content-visibility: hidden;
+  }
+
+  .pk-resizable-panel-group > [data-sizing="own"] {
+    flex-shrink: 0 !important;
+    flex-basis: auto !important;
+  }
+
   .pk-resizable-handle-icon {
     @apply bg-border h-6 w-1 rounded-lg;
   }
