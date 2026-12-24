@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `web`, `agent-development`
+- **PR:** [#2483](https://github.com/Prism-Shadow/penguin-harness/pull/2483)
 
 [English](2026-12-24-apps-can-print.md)
 
