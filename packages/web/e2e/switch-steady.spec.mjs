@@ -141,6 +141,7 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
+          exact: r.bottom,
           // A row can stand still while the text in it moves. The labels of a diagram are its own.
           texts: [...el.querySelectorAll("p:not(svg p)")]
             .map((text) => text.getBoundingClientRect())
@@ -415,6 +416,11 @@ test("a conversation left in the middle with words in its box comes back as it w
     const back = await open(page, middle);
     const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
     expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
+    // Rounded, a row that is a fraction off passes on most screens and is drawn a pixel off on some.
+    for (const [key, { exact }] of Object.entries(left.rows)) {
+      const off = Math.abs(back.last.rows[key].exact - exact);
+      expect(off, `${key} to the fraction, ${visit} return`).toBeLessThan(1 / 16);
+    }
     expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");

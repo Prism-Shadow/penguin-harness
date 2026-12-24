@@ -83,6 +83,7 @@ import {
   followToBottom,
   holdPlace,
   placeOf,
+  scrollToFraction,
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
@@ -1218,8 +1219,8 @@ export const MessageStream = memo(function MessageStream({
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
-    el.scrollTop = targetTop;
-    lastTopRef.current = targetTop;
+    scrollToFraction(el, el.firstElementChild as HTMLElement, targetTop);
+    lastTopRef.current = el.scrollTop;
     placeRef.current = placeOf(el, now);
     // Seed stream-follow's previous position and immediately keep follow paused so the async
     // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
