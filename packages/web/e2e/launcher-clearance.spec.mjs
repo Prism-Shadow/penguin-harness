@@ -1,8 +1,10 @@
 /**
  * The floating dock launcher (the "Shortcuts" ball on the conversation's right edge)
  * stays clear of the conversation controls:
- * - on a phone, Edit on an interrupted turn stays clear of the launcher and its caption,
- *   including after it puts the message back in the composer;
+ * - on a phone, Edit on an interrupted turn stays clear of the launcher, including after it
+ *   puts the message back in the composer;
+ * - on a phone the ball has no caption, slides half out at the edge while the reader scrolls
+ *   and comes back once the scrolling stops;
  * - at 1024, 1280 and 1440 wide, in Chinese and in English, neither the ball nor the caption
  *   under it intersects the transcript's column, a pending approval card, a wide table's
  *   scroller, the user's bubble or the composer — the column keeps a right gutter for the ball
@@ -190,6 +192,53 @@ test("Edit stays clear of the phone launcher after restoring an interrupted mess
   // The launcher can be dragged to any height along the right edge.
   const button = await edit.boundingBox();
   const launcher = await ball.boundingBox();
-  const caption = await ball.locator("span.ui-glass").boundingBox();
-  expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+  expect(button.x + button.width).toBeLessThanOrEqual(launcher.x);
+});
+
+test("the phone launcher slides half out while the reader scrolls and comes back", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    baseURL: BASE,
+    viewport: { width: 390, height: 560 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  await openSession(page, "launchertuck", "en");
+  const input = page.getByPlaceholder(COPY.en.placeholder);
+  await input.fill(PROMPT);
+  await input.press("Enter");
+  await page.getByRole("button", { name: COPY.en.allow, exact: true }).click();
+  await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
+
+  const ball = page.getByTestId("dock-launcher-ball");
+  await expect(ball).toHaveAccessibleName("Shortcuts");
+  await expect(ball).toHaveText("");
+  // How much of the ball shows inside the screen, and where it starts.
+  const shown = async () => Math.round(390 - (await ball.boundingBox()).x);
+  const rest = await shown();
+  await expect.poll(shown).toBe(rest);
+
+  const cdp = await context.newCDPSession(page);
+  const touch = (type, y) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: 120, y }] });
+  // A finger going up and down, off the ball: the conversation is short.
+  let moving = true;
+  const finger = (async () => {
+    await touch("touchStart", 200);
+    for (let i = 0; moving; i += 1) {
+      await touch("touchMove", 200 + 60 * Math.sin(i / 6));
+      await page.waitForTimeout(16);
+    }
+    await touch("touchEnd", null);
+  })();
+  await expect.poll(shown).toBe(28);
+  moving = false;
+  await finger;
+  await expect.poll(shown).toBe(rest);
+
+  await ball.tap();
+  await expect(page.getByTestId("dock-launcher-open-workspace")).toBeVisible();
+  await context.close();
 });

@@ -17,6 +17,9 @@
  * another global preference, a ratio of the body's height — and springs back onto it when
  * let go; Esc, a press elsewhere or a scroll folds the fan.
  *
+ * On a phone, where the ball lies over the text, it has no caption at rest and slides half out
+ * at the screen's edge while the reader scrolls (launcher-tuck.ts).
+ *
  * Mounted inside the chat body, the region between the toolbar and the composer: clamping
  * to its own container is what keeps it off both, and its right edge is the chat column's
  * (the dock row's, while the dock is hidden). The position is written to the node directly
@@ -76,11 +79,26 @@ import {
   writeLauncherRatio,
 } from "./dock-launcher-state";
 import { LAUNCHER_EDGE_INSET, LAUNCHER_GUTTER, LAUNCHER_GUTTER_VAR } from "./launcher-geometry";
+import {
+  LAUNCHER_PHONE_QUERY,
+  createLauncherTuck,
+  watchLauncherTuck,
+  type LauncherTuck,
+} from "./launcher-tuck";
 
 /** Movement that turns a press into a drag (px); under it the press is a click. */
 const DRAG_THRESHOLD = 4;
 /** The fan's exit animation, after which its entries unmount (`.launcher-fan-out` in styles.css). */
 const FAN_EXIT_MS = 140;
+/** Where the ball is while tucked on a phone: its centre on the screen's edge (px right of its rest). */
+const TUCKED_X = LAUNCHER_EDGE_INSET + LAUNCHER_SIZE / 2;
+
+function subscribePhone(changed: () => void): () => void {
+  const query = window.matchMedia(LAUNCHER_PHONE_QUERY);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+}
+const readPhone = (): boolean => window.matchMedia(LAUNCHER_PHONE_QUERY).matches;
 
 export interface DockLauncherProps {
   /** A pending approval inside a subagent: the amber dot rides the ball and the agents entry. */
@@ -155,8 +173,9 @@ function FloatingLauncher({
   const suppressClick = useRef(false);
 
   // ---------------------------------------------------------------------------- position
-  // Two spring drivers write the wrapper's transform directly: x is the pull off the edge
-  // (0 at rest, negative into the conversation), y the top offset within the body.
+  // Two spring drivers write the wrapper's transform directly: x is the pull off its resting
+  // place (negative into the conversation, positive out at the edge), y the top offset within
+  // the body.
   const drivers = useRef<{ x: SpringDriver; y: SpringDriver } | null>(null);
   if (drivers.current === null) {
     const apply = () => {
@@ -259,6 +278,33 @@ function FloatingLauncher({
     };
   }, [fanOpen, closeFan]);
 
+  const phone = useSyncExternalStore(subscribePhone, readPhone, () => false);
+  const tuckRef = useRef<LauncherTuck | null>(null);
+  const pressedRef = useRef(false);
+  useEffect(() => {
+    const body = rootRef.current?.parentElement;
+    if (!phone || !body) return;
+    const slide = (x: number) => {
+      if (reducedMotionRef.current) drivers.current?.x.set(x);
+      else drivers.current?.x.animateTo(x, SPRING_DEFAULT);
+    };
+    const tuck = createLauncherTuck({
+      held: () =>
+        pressedRef.current ||
+        fanNow.current?.phase === "open" ||
+        ballRef.current?.matches(":focus-visible") === true,
+      onChange: (tucked) => slide(tucked ? TUCKED_X : 0),
+    });
+    tuckRef.current = tuck;
+    const unwatch = watchLauncherTuck(body, tuck);
+    return () => {
+      unwatch();
+      tuck.dispose();
+      drivers.current?.x.set(0);
+      tuckRef.current = null;
+    };
+  }, [phone]);
+
   // While the ball is up, its body keeps a right gutter for it: the message stream reads this
   // property and pads its column clear of the ball and its caption (from the phone breakpoint
   // up; on a phone the ball rides over the transcript's edge). Gone with the ball, so a dock
@@ -339,7 +385,11 @@ function FloatingLauncher({
    */
   const settle = useCallback((persist: boolean) => {
     draggingRef.current = false;
+    pressedRef.current = false;
     setDragging(false);
+    if (persist) tuckRef.current?.release();
+    // Tapped while tucked, it waits there for the click (onBallClick), which would miss it else.
+    const restX = tuckRef.current?.tucked === true ? TUCKED_X : 0;
     const d = drivers.current;
     if (!d) return;
     const bodyHeight = space.current.bodyHeight;
@@ -353,22 +403,34 @@ function FloatingLauncher({
     }
     if (reducedMotionRef.current) {
       d.y.set(top);
-      d.x.set(0);
+      d.x.set(restX);
       return;
     }
     d.y.animateTo(top, SPRING_DEFAULT);
-    d.x.animateTo(0, SPRING_MOMENTUM);
+    d.x.animateTo(restX, SPRING_MOMENTUM);
   }, []);
 
-  const dragProps = usePointerDrag<{ startTop: number; clientX: number; clientY: number }>({
+  const dragProps = usePointerDrag<{
+    startX: number;
+    startTop: number;
+    clientX: number;
+    clientY: number;
+  }>({
     threshold: DRAG_THRESHOLD,
     begin: (event) => {
       const d = drivers.current;
       if (!d) return null;
       // Gesture takeover: an in-flight snap-back stops where it is and the press continues from there.
       const [top] = d.y.stop();
-      d.x.stop();
-      return { startTop: top, clientX: event.clientX, clientY: event.clientY };
+      const [left] = d.x.stop();
+      pressedRef.current = true;
+      // Tucked at the edge, it is pulled out from there.
+      return {
+        startX: Math.max(0, left),
+        startTop: top,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      };
     },
     onMove: (event, payload) => {
       const d = drivers.current;
@@ -384,7 +446,7 @@ function FloatingLauncher({
         event.clientY - payload.clientY,
         space.current.bodyHeight,
       );
-      d.x.set(x);
+      d.x.set(payload.startX + x);
       d.y.set(top);
     },
     onEnd: (_payload, dragged) => {
@@ -405,6 +467,7 @@ function FloatingLauncher({
       suppressClick.current = false;
       return;
     }
+    tuckRef.current?.release();
     if (fanNow.current?.phase === "open") closeFan(false);
     else openFan();
   };
@@ -478,7 +541,10 @@ function FloatingLauncher({
   // List rows already show their names beside the glyph.
   const hovered = needsList ? null : entries.find((entry) => entry.key === hoveredKey);
   const ballAction = fanOpen ? S.dock.launcherClose : S.dock.launcherOpen;
-  const captionText = hovered?.label ?? (ballActive ? ballAction : S.dock.launcherCaption);
+  // On a phone the ball stands over the text, so nothing hangs under it but the name of an
+  // entry the keyboard is on.
+  const captionText =
+    hovered?.label ?? (phone ? undefined : ballActive ? ballAction : S.dock.launcherCaption);
   const ballGlyph = hovered ? (
     hovered.glyphAt(ICON_SIZE.launcherBall)
   ) : (
@@ -555,7 +621,10 @@ function FloatingLauncher({
         onClick={onBallClick}
         onMouseEnter={() => setBallActive(true)}
         onMouseLeave={() => setBallActive(false)}
-        onFocus={() => setBallActive(true)}
+        onFocus={(event) => {
+          setBallActive(true);
+          if (event.currentTarget.matches(":focus-visible")) tuckRef.current?.release();
+        }}
         onBlur={() => setBallActive(false)}
         // No tooltip: the caption under the ball already says what it opens, and the drag is
         // discovered by dragging.
@@ -568,7 +637,7 @@ function FloatingLauncher({
         // The launcher's own word at rest, "open" while the ball itself is pointed at, and the
         // pointed-at entry's name while the fan is open — the ball drawing that entry's mark
         // meanwhile.
-        caption={captionText}
+        {...(captionText === undefined ? {} : { caption: captionText })}
         lit={fanOpen || dragging}
         dragging={dragging}
         badge={agentsPending}
