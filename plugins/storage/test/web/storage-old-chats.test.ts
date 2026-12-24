@@ -145,6 +145,8 @@ const answerOne = async () => {
 
 const boxes = () => [...document.querySelectorAll<HTMLElement>('[role="checkbox"]')];
 const chosen = () => boxes().filter((b) => b.getAttribute("aria-checked") === "true").length;
+/** What the page says a delete came to. */
+const notice = () => document.querySelector('[data-slot="alert"]')?.textContent;
 const footButton = () =>
   document.querySelector<HTMLButtonElement>('[data-slot="storage-review-foot"] button')!;
 const deletes = () =>
@@ -193,8 +195,9 @@ describe("clean up old chats", () => {
     await click(button(chats().selectShown(3)));
     await click(footButton());
     await click(inConfirm(chats().confirmDelete(3)));
-    await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([outcome({ deleted: 2, kept: 1 })]);
+    await waitFor(() => notice() !== undefined);
+    expect(notice()).toBe(outcome({ deleted: 2, kept: 1 }));
+    expect(toasts).toEqual([]);
   });
 
   it("deletes nothing on a server that doesn't say when it read the list, and says so", async () => {
@@ -213,8 +216,8 @@ describe("clean up old chats", () => {
     await click(button(chats().selectShown(3)));
     await click(footButton());
     await click(inConfirm(chats().confirmDelete(3)));
-    await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([`error: ${outcome({ deleted: 2, failed: 1 })}`]);
+    await waitFor(() => notice() !== undefined);
+    expect(notice()).toBe(outcome({ deleted: 2, failed: 1 }));
   });
 
   it("chooses all it shows in one press, and asks for the count above ten", async () => {
@@ -264,6 +267,7 @@ describe("clean up old chats", () => {
     const label = boxes()[1]!.closest("label")!;
     expect(label.textContent).toContain(chats().pinned);
     expect(boxes()[0]!.closest("label")!.textContent).not.toContain(chats().pinned);
+    expect(document.body.textContent).toContain(chats().leftOut(1));
     await click(button(chats().selectShown(2)));
     expect(chosen()).toBe(2);
     await click(boxes()[1]!);
@@ -286,11 +290,16 @@ describe("clean up old chats", () => {
     await click(inConfirm(S.storage.stop));
     expect(text()).toContain(chats().stopping(10, 30));
     await answerOne();
-    await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([`info: ${outcome({ deleted: 20, left: 10 })}`]);
+    await waitFor(() => notice() !== undefined);
+    expect(notice()).toBe(outcome({ deleted: 20, left: 10 }));
     expect(deletes()).toHaveLength(2);
     expect(chosen()).toBe(10);
     await waitFor(() => dialogs().length === 0);
+    await waitFor(() => !footButton().disabled);
+    await click(footButton());
+    // The words stay until the next question, and no toast says them again.
+    expect(notice()).toBeUndefined();
+    expect(toasts).toEqual([]);
   });
 
   it("goes on for a reader who left, counts again on coming back, and tells the end", async () => {
