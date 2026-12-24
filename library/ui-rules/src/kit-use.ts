@@ -1,0 +1,372 @@
+/**
+ * How much of a set of screens is drawn with the component library they belong to, and every place
+ * that is not. The rules (./rules) say what is wrong; this counts what is made by hand, right or
+ * wrong, so that it can be ported and then only get less.
+ */
+import type { ClassToken } from "./read/classes.js";
+import { attribute, HOLE, type Element } from "./read/markup.js";
+import { leftOut, readable, readSource, type Source } from "./read/source.js";
+import { rawControl } from "./rules/controls.js";
+import { allowances, isReason } from "./scan.js";
+import type { ScanContext, ScanFile, Surface } from "./types.js";
+
+/** What is counted, in the order of a report. */
+export const HAND_KINDS = {
+  "raw-control": "raw button, field or dialog",
+  role: "control made from a role",
+  svg: "picture drawn in place",
+  box: "box made by hand",
+  size: "one-off size",
+  color: "one-off colour",
+  shadow: "one-off shadow",
+  width: "own width the layout turns at",
+  reach: "reaching into a component's parts",
+  forced: "forced class",
+  css: "own CSS over a part of the library",
+  repeat: "the same composition in several places",
+  twin: "own component with a twin in the library",
+} as const;
+export type HandKind = keyof typeof HAND_KINDS;
+
+export interface Hand {
+  readonly kind: HandKind;
+  readonly path: string;
+  readonly line: number;
+  /** The code of the place, short. */
+  readonly found: string;
+  /** What it stands beside: the library's part, or the other places of a composition. */
+  readonly beside?: string;
+  /** Why it stays: from `ui-allow hand-size: the row's measured height` on the line above, as the UI rules read it. */
+  readonly reason?: string;
+}
+
+export interface LibraryParts {
+  /** The package the screens import: `@prismshadow/penguin-kit`. */
+  readonly from: string;
+  /** What it exports with a capital: its components. */
+  readonly components: ReadonlySet<string>;
+  /** The `data-slot` names its own sources give their parts. */
+  readonly slots: ReadonlySet<string>;
+}
+
+/** What one file draws. */
+export interface Drawn {
+  readonly path: string;
+  /** Elements that are a component of the library. */
+  readonly parts: number;
+  /** Host elements that draw something themselves: a ground, a line, a corner, a shadow, text of a look of its own, a control, a picture. */
+  readonly byHand: number;
+  /** Host elements that only place what is in them, and words that wear nothing. */
+  readonly plain: number;
+}
+
+export interface KitUse {
+  readonly files: readonly Drawn[];
+  readonly hands: readonly Hand[];
+}
+
+const HOST = /^((?:motion|m)\.)?[a-z][\w-]*$/;
+/** Inside an `<svg>`: strokes of a picture that is counted once. */
+const STROKES =
+  /^(motion\.|m\.)?(path|g|circle|rect|line|polyline|polygon|ellipse|defs|stop|text|tspan|mask|use|clipPath|linearGradient|radialGradient|title|filter|fe[A-Z]\w*|pattern|image)$/;
+const ROLES: Readonly<Record<string, string>> = {
+  progressbar: "Progress",
+  meter: "Progress",
+  slider: "Slider",
+  separator: "Separator",
+  tree: "Tree",
+  treeitem: "Tree",
+  radiogroup: "RadioGroup",
+  toolbar: "ButtonGroup",
+  alert: "Alert",
+};
+
+const bare = (tag: string) => tag.replace(/^(motion|m)\./, "");
+/** The value in `w-[12px]`, without what a variable or the theme decides. */
+const arbitrary = (utility: string) => /^(-?[a-z][a-z-]*?)-\[(.+)\](?:\/\d+)?$/.exec(utility);
+const SIZED =
+  /^-?(w|h|size|min-w|max-w|min-h|max-h|p[xytrbles]?|m[xytrbles]?|gap(-[xy])?|space-[xy]|inset(-[xy])?|top|left|right|bottom|start|end|basis|text|leading|tracking|rounded(-[a-z]+)?|border(-[a-z])?|translate-[xy]|indent|scroll-[mp][xytrbl]?|outline-offset|ring|stroke)$/;
+const LENGTH = /^-?(\d*\.)?\d+(px|r?em|ch|lh|vh|vw|dvh|svh|%)$|^(calc|min|max|clamp)\(/;
+const COLOR = /#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|color-mix|lab|lch)a?\(/i;
+/** Read from the theme, the library or the element itself: the size is somebody's rule, not this line's. */
+const NAMED = /var\(--|--spacing\(|^--/;
+
+const SHAPED = /^rounded(?!-none)(-|$)/;
+const GROUND =
+  /^(bg-(?!transparent|none|clip|origin|cover|center|no-repeat|\[length)|shadow(-|$)|ring(-|$)|border(-[trblxyse])?(-\d)?$|border-(border|input|line|muted|primary))/;
+const LOOK =
+  /^(bg-(?!transparent|clip|origin)|border(-|$)|ring(-|$)|shadow(-|$)|rounded(-|$)|divide-|outline-|text-(xs|sm|base|lg|\d?xl|muted|foreground|primary|destructive|success|warning|info|secondary|accent|card|\[)|font-(medium|semibold|bold|mono)|fill-|stroke-|animate-|backdrop-|line-through|uppercase|underline$)/;
+
+const short = (text: string, most = 90) => {
+  const one = text.replace(/\s+/g, " ").replaceAll(HOLE, "·").trim();
+  return one.length > most ? `${one.slice(0, most)}…` : one;
+};
+
+/** What each file calls the library's components: `Row` for `import { Item as Row }`. */
+function imported(text: string, from: string): { names: Map<string, string>; all: Set<string> } {
+  const names = new Map<string, string>();
+  const all = new Set<string>();
+  for (const m of text.matchAll(
+    /\bimport\s+(?!type\b)(?:\*\s*as\s+([\w$]+)|\{([^}]*)\})\s*from\s*["']([^"']+)["']/g,
+  )) {
+    if (m[3] !== from) continue;
+    if (m[1] !== undefined) all.add(m[1]);
+    for (const one of m[2]?.replace(/\/\*.*?\*\/|\/\/.*$/gms, "").split(",") ?? []) {
+      const [name, as] = one.trim().split(/\s+as\s+/);
+      if (name !== undefined && /^[A-Z]/.test(name)) names.set(as ?? name, name);
+    }
+  }
+  return { names, all };
+}
+
+const groupsOf = (source: Source) => {
+  const by = new Map<Element, ClassToken[]>();
+  for (const { element, classes, handed } of source.classes) {
+    if (element === null || handed !== undefined) continue;
+    by.set(element, [...(by.get(element) ?? []), ...classes]);
+  }
+  return by;
+};
+
+/** Reaches from an element into what a component drew inside it. */
+function reaches(token: ClassToken): boolean {
+  return token.variants.some((v) => {
+    if (/^\*{1,2}$/.test(v)) return true;
+    const selector = /^\[(.*)\]$/.exec(v)?.[1];
+    if (selector === undefined || !selector.includes("&")) return false;
+    // `[.dark_&]` and `[&:hover]` speak of the element itself.
+    return /&[^,]*?(_|>|\+|~)/.test(selector.replace(/\([^)]*\)|\[[^\]]*\]/g, ""));
+  });
+}
+
+const WORDS: Readonly<Record<string, string>> = {
+  Chip: "Badge",
+  Pill: "Badge",
+  Tag: "Badge",
+  Label: "Label",
+  Loader: "Spinner",
+  Loading: "Spinner",
+  Modal: "Dialog",
+  Tip: "Tooltip",
+  Hint: "Tooltip",
+  EmptyState: "Empty",
+  Notice: "Alert",
+  Banner: "Alert",
+  Callout: "Alert",
+  Callouts: "Alert",
+  Bar: "Progress",
+  Meter: "Progress",
+  Ring: "Progress",
+  Tile: "Card",
+  Segments: "Segmented",
+  Picker: "Select",
+  Copy: "CopyButton",
+  Stats: "Stat",
+  Figures: "Stat",
+  Gauge: "Progress",
+  Dot: "StatusDot",
+  Collapse: "Collapsible",
+  Toolbar: "ButtonGroup",
+  Rows: "Item",
+};
+
+const longest = (names: ReadonlySet<string>, name: string) =>
+  [...names].filter((n) => n.length > 3 && name.endsWith(n)).sort((a, b) => b.length - a.length)[0];
+
+/** Every component a file declares, with where. */
+function declared(source: Source): { name: string; at: number }[] {
+  return source.code.flatMap((part) =>
+    [
+      ...part.code.matchAll(
+        /^(?:export\s+)?(?:default\s+)?(?:function\s+([A-Z]\w*)|const\s+([A-Z][a-z]\w*)\s*(?::[^=\n]*)?=\s*(?:memo|forwardRef|React\.memo|\(|function|<))/gm,
+      ),
+    ].map((m) => ({ name: (m[1] ?? m[2])!, at: part.base + m.index })),
+  );
+}
+
+export function kitUse(
+  files: readonly ScanFile[],
+  library: LibraryParts,
+  surface: Surface = "product",
+): KitUse {
+  const sources = files
+    .filter((file) => readable(file.path) && leftOut(file) === null)
+    .map((file) => readSource(file));
+  const context: ScanContext = { surface, sources, declared: new Set() };
+  const hands: Hand[] = [];
+  const made = new Map<string, { source: Source; at: number; size: number }[]>();
+  const read: Drawn[] = [];
+
+  for (const source of sources) {
+    let parts = 0;
+    let plain = 0;
+    const put = (kind: HandKind, at: number, found: string, beside?: string) =>
+      hands.push({
+        kind,
+        path: source.path,
+        line: source.line(at),
+        found: short(found),
+        ...(beside === undefined ? {} : { beside }),
+      });
+    const { names, all } = imported(source.text, library.from);
+    const ofLibrary = (tag: string) => {
+      const [first, rest] = tag.split(".") as [string, string?];
+      return rest === undefined ? names.has(first) : all.has(first) || names.has(first);
+    };
+    const wears = worn(source);
+    /** The host elements that draw something. */
+    const drawn: Element[] = [];
+
+    for (const hit of rawControl.find(source, context))
+      put(hit.found.startsWith("role") ? "role" : "raw-control", hit.at, hit.found, hit.write);
+    for (const element of source.elements) {
+      if (element.tag === "") continue;
+      if (!HOST.test(element.tag)) {
+        if (ofLibrary(element.tag)) parts++;
+        continue;
+      }
+      const tag = bare(element.tag);
+      if (STROKES.test(tag) && element.parent !== null) continue;
+      const role = attribute(element, "role")?.value;
+      if (typeof role === "string" && Object.hasOwn(ROLES, role))
+        put("role", element.at, `role="${role}"`, ROLES[role]);
+      if (tag === "svg") put("svg", element.at, source.text.slice(element.at, element.open));
+      const own = wears.get(element) ?? [];
+      const still = own.filter((c) => c.variants.length === 0);
+      const box =
+        still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility));
+      if (box) put("box", element.at, `<${element.tag}> ${own.map((c) => c.token).join(" ")}`);
+      const looks = own.some((c) => LOOK.test(c.utility));
+      if (
+        looks ||
+        /^(svg|button|input|select|textarea|dialog|table|img|video|hr|kbd|code|pre|progress)$/.test(
+          tag,
+        )
+      )
+        drawn.push(element);
+      else plain++;
+      if (own.length > 0) shape(element, source);
+    }
+
+    read.push({ path: source.path, parts, byHand: drawn.length, plain });
+
+    for (const { classes } of source.classes)
+      for (const c of classes) {
+        // `!assets/*` is a file left out, not a class.
+        if (
+          /^(!|.*!$)/.test(c.token.slice(c.token.lastIndexOf(":") + 1)) &&
+          !c.utility.includes("*")
+        )
+          put("forced", c.at, c.token);
+        if (c.variants.some((v) => /^@?(min|max)-(w-)?\[/.test(v))) put("width", c.at, c.token);
+        if (reaches(c)) put("reach", c.at, c.token);
+        const [, name = "", value = ""] = arbitrary(c.utility) ?? [];
+        if (value === "") continue;
+        const plainValue = value.replace(/^(length|color):/, "");
+        if (/^(shadow|drop-shadow)/.test(name)) {
+          if (!/^var\([^,]*\)$/.test(plainValue)) put("shadow", c.at, c.token);
+        } else if (COLOR.test(plainValue)) put("color", c.at, c.token);
+        else if (SIZED.test(name) && LENGTH.test(plainValue) && !NAMED.test(plainValue))
+          put("size", c.at, c.token);
+      }
+    // The same in a `style`: what is written there as it stands, not what is computed.
+    for (const d of source.declarations) {
+      if (d.element === null || d.property.startsWith("--") || d.value.includes(HOLE)) continue;
+      if (/shadow/.test(d.property)) put("shadow", d.at, `${d.property}: ${d.value}`);
+      else if (COLOR.test(d.value)) put("color", d.at, `${d.property}: ${d.value}`);
+      else if (
+        /^(width|height|(min|max)-|padding|margin|gap|font-size|border-radius|inset|top|left)/.test(
+          d.property,
+        ) &&
+        LENGTH.test(d.value) &&
+        !/^(100%|0(px)?)$/.test(d.value) &&
+        !NAMED.test(d.value)
+      )
+        put("size", d.at, `${d.property}: ${d.value}`);
+    }
+    for (const rule of source.rules) {
+      const slot = [...rule.selector.matchAll(/\[data-slot[*^$|~]?=["']?([\w-]+)/g)].find((m) =>
+        library.slots.has(m[1]!),
+      );
+      const mine = /\.(pk-[\w-]+|ui-(?!shell)[\w-]+)/.exec(rule.selector);
+      // A Workbench page has the library's sheet: every rule of its own is one the library lacks.
+      if (surface !== "product" && rule.declarations.length > 0) put("css", rule.at, rule.selector);
+      else if (rule.declarations.length > 0 && (slot !== undefined || mine !== null))
+        put("css", rule.at, rule.selector, slot?.[1] ?? mine![1]);
+    }
+    // Only one that draws by hand and leaves the library's part out: a dialog of ours is made of theirs.
+    const own_ = declared(source);
+    own_.forEach(({ name, at }, i) => {
+      const last = /[A-Z][a-z]+$/.exec(name)?.[0] ?? name;
+      const twin = library.components.has(name)
+        ? name
+        : (longest(library.components, name) ?? WORDS[name] ?? WORDS[last]);
+      if (twin === undefined) return;
+      const end = own_[i + 1]?.at ?? source.text.length;
+      const within = source.elements.filter((e) => e.at >= at && e.at < end);
+      const drawsIt = drawn.some((e) => e.at >= at && e.at < end);
+      if (drawsIt && !within.some((e) => (names.get(e.tag) ?? "").startsWith(twin)))
+        put("twin", at, name, twin);
+    });
+  }
+
+  /** Known by its tags and what each wears, three elements or more, or one that wears a look of eight words. */
+  function shape(element: Element, source: Source): void {
+    const wears = worn(source);
+    let size = 0;
+    let words = 0;
+    const write = (e: Element): string => {
+      size++;
+      const own = (wears.get(e) ?? [])
+        .filter((c) => c.sometimes !== true)
+        .map((c) => c.token)
+        .sort();
+      words += own.length;
+      return `<${e.tag} ${own.join(" ")}>${e.children.map((c) => (c.kind === "element" ? write(c.element) : c.kind === "code" ? "{}" : "·")).join("")}</>`;
+    };
+    const key = write(element);
+    if (words < 6 || (size < 2 && words < 8)) return;
+    made.set(key, [...(made.get(key) ?? []), { source, at: element.at, size }]);
+  }
+
+  const inside = new Set<string>();
+  for (const [key, places] of [...made].sort((a, b) => b[0].length - a[0].length)) {
+    if (places.length < 2) continue;
+    const id = places.map((p) => `${p.source.path}:${p.source.line(p.at)}`);
+    // What repeats because what holds it repeats is one finding, the outer one.
+    if ([...inside].some((outer) => outer.includes(key))) continue;
+    inside.add(key);
+    places.forEach((p, i) =>
+      hands.push({
+        kind: "repeat",
+        path: p.source.path,
+        line: p.source.line(p.at),
+        found: short(p.source.text.slice(p.at, p.at + 200)),
+        beside: id.filter((_, k) => k !== i).join(", "),
+      }),
+    );
+  }
+  const allowed = new Map(sources.map((s) => [s.path, allowances(s)]));
+  return {
+    files: read,
+    hands: hands.map((hand) => {
+      const names = [
+        `hand-${hand.kind}`,
+        ...(/^(raw-control|role)$/.test(hand.kind) ? ["raw-control"] : []),
+      ];
+      const reason = allowed
+        .get(hand.path)!
+        .find(
+          (a) => hand.line >= a.from && hand.line <= a.to && a.rules.some((r) => names.includes(r)),
+        )?.reason;
+      return reason !== undefined && isReason(reason) ? { ...hand, reason } : hand;
+    }),
+  };
+}
+
+const cached = new WeakMap<Source, Map<Element, ClassToken[]>>();
+function worn(source: Source): Map<Element, ClassToken[]> {
+  let by = cached.get(source);
+  if (by === undefined) cached.set(source, (by = groupsOf(source)));
+  return by;
+}
