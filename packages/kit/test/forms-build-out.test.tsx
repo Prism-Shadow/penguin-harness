@@ -93,11 +93,8 @@ describe("FileUploadOverlay", () => {
       </FileUpload>
     )
     expect(closed).not.toContain("file-upload-overlay")
-    const open = renderToStaticMarkup(
-      <FileUpload>
-        <FileUploadOverlay open title="Attach to message" />
-      </FileUpload>
-    )
+    // A drag the caller tracks itself: no FileUpload around it.
+    const open = renderToStaticMarkup(<FileUploadOverlay open title="Attach to message" />)
     expect(open).toContain('data-slot="file-upload-overlay"')
     expect(open).toContain("Attach to message")
   })
