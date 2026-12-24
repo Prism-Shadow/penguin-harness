@@ -2086,6 +2086,7 @@
  "Uploaded · 4 KB": "已上传 · 4 KB",
  "Uploading {0} files": "Uploading {0} files",
  "Uploading · 64%": "正在上传 · 64%",
+ "Uploading, 40%": "正在上传，40%",
  "Usage": "用量",
  "Usage and budget": "用量与预算",
  "Usage limits": "用量上限",
@@ -2707,8 +2708,8 @@
  "1m 12s": "1m 12s",
  "Session details": "会话信息",
  "19.9k": "19.9k",
- "The build machine is offline": "构建机已离线",
- "3 files changed on the build machine.": "构建机上有 3 个文件改动。",
+ "The build machine is offline": "构建机器已离线",
+ "3 files changed on the build machine.": "构建机器上有 3 个文件改动。",
  "Agents that use it": "使用它的 Agent",
  "A command rule asks before this runs.": "有一条命令规则，运行前要先询问。",
  "Homepage": "主页"

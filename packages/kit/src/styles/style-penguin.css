@@ -343,6 +343,12 @@
     height: 58% !important;
   }
 
+  /* A mark that wraps its drawing in a box of its own. */
+  .pk-app-icon > :not(img) svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
@@ -1678,7 +1684,7 @@
   }
 
   .pk-item-media {
-    @apply gap-2 group-data-[has-description]/item:translate-y-0.5 group-data-[has-description]/item:self-start;
+    @apply gap-2 group-data-[has-description]/item:not-data-[align=center]:translate-y-0.5 group-data-[has-description]/item:not-data-[align=center]:self-start;
   }
 
   .pk-item-media-variant-default {
@@ -2543,6 +2549,11 @@
     @apply h-12 sidebar-icon:p-0!;
   }
 
+  /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-action) {
+    scroll-margin-top: var(--sidebar-head-room, 0px);
+  }
+
   .pk-sidebar-menu-action {
     @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-0! pointer-coarse:right-0 pointer-coarse:w-10 pointer-coarse:peer-data-[size=lg]/menu-button:top-1! focus-visible:ring-2 [&>svg]:size-4;
   }
@@ -3368,7 +3379,8 @@
      height of whatever covers the scroller's top (a title bar laid over it). The head is padded
      (and pulled back by the same margin) so nothing shows between it and the edge above. */
   .pk-message-scroller-viewport :is([data-sticky-head][aria-expanded=true], .pk-trace-collapsible[data-open] > [data-sticky-head]) {
-    @apply sticky z-1 -my-1.5 py-1.5;
+    @apply z-1 -my-1.5 py-1.5;
+    position: var(--message-scroller-head-position, sticky);
     top: calc(var(--message-scroller-sticky-top, 0px) + var(--trace-sticky-inset, 0px));
   }
 
@@ -4334,6 +4346,7 @@
      The row under the box: plain text with a mark each, no edge and no fill until one is pressed or
      pointed at. Its first mark stands on the text's own edge above it. */
   .pk-prompt-input-details {
+    display: var(--prompt-input-details-display, flex);
     gap: var(--spacing);
     padding: var(--spacing) calc(var(--spacing) * 2.5) 0;
 
@@ -4409,9 +4422,14 @@
      and lets the pointer through. */
   .pk-prompt-input-dock {
     position: relative;
+    display: flex;
     margin-top: calc(var(--spacing) * -3);
-    padding-top: calc(var(--spacing) * 3);
+    padding-block: calc(var(--spacing) * 3) calc(var(--spacing) * 3 + env(safe-area-inset-bottom, 0px));
     pointer-events: none;
+
+    &:not(:focus-within) {
+      display: var(--prompt-input-idle-display, flex);
+    }
 
     & > * {
       pointer-events: auto;
@@ -5446,6 +5464,17 @@
     &[data-side="right"] {
       width: var(--dock-box, var(--dock-size));
     }
+
+    /* A dock that arrives with the page's next step, and not with the page itself, opens. */
+    @starting-style {
+      &[data-appear][data-side="bottom"] {
+        height: 0;
+      }
+
+      &[data-appear][data-side="right"] {
+        width: 0;
+      }
+    }
   }
 
   /* Laid out at the open size whatever the box's size, anchored to the edge the dock opens from. */
@@ -5520,8 +5549,8 @@
     @apply flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0 gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab][data-closable]]:pe-1;
   }
 
-  .pk-dock-tab-close {
-    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+  .pk-dock-tab-action {
+    @apply flex shrink-0 items-center justify-center text-muted-foreground hover:bg-foreground/8 hover:text-foreground last:me-1 size-5 rounded-sm transition-colors [&_svg]:size-3.5 data-[slot=dock-tab-close]:[&_svg]:size-3;
   }
 
   .pk-dock-actions {

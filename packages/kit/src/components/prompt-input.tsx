@@ -395,11 +395,12 @@ function PromptInput({
 
 /**
  * The foot of a page that scrolls, with the composer on it; the page is read right down to the box.
- * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it.
+ * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it. It keeps 12px
+ * under the box, and clear of a phone's home indicator.
  */
 function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock flex shrink-0", className)} {...props}>
+    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock shrink-0", className)} {...props}>
       <div className="min-w-0 flex-1">{children}</div>
       {/* As wide as the scrollbar the scroller above reserves. Reserving it on the dock itself would
           take an overflow, which cuts the box's top edge while it travels. */}
@@ -423,7 +424,7 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
       <div
         ref={composedRef}
         data-slot="prompt-input-details"
-        className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
+        className={cn("pk-prompt-input-details w-full min-w-0 items-center", className)}
         {...props}
       />
     </PromptInputDetailsContext.Provider>

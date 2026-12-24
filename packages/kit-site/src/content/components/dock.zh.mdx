@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2c832f32de87 */}
+{/* en: sha256:143c77d2f38d */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -110,11 +110,14 @@ export function Workbench() {
 | `open` | `boolean` | - |
 | `defaultOpen` | `boolean` | `true` |
 | `onOpenChange` | `(open: boolean) => void` | - |
+| `appear` | `boolean` | `false` |
 | `value` | `string` | - |
 | `defaultValue` | `string` | - |
 | `onValueChange` | `(value: string) => void` | - |
 
 `value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
+
+设置 `appear` 后，加到已打开页面上的 Dock 会从零展开；不设时直接出现。
 
 用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
 
@@ -135,8 +138,18 @@ export function Workbench() {
 | `value` | `string` | - |
 | `onClose` | `() => void` | - |
 | `closeLabel` | `string` | 「关闭」加标签页文字（跟随 KitProvider 的语言） |
+| `action` | `ReactNode` | - |
 
 传入图标和名称作为 children。过长的名称会被截断。设置 `onClose` 后，标签页会带一个关闭按钮；在聚焦的标签页上按 Delete，或用鼠标中键点击，也会关闭它。
+
+### DockTabAction \{#docktabaction\}
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------ | ------- |
+| `label` | `string` | - |
+| `onClick` | `() => void` | - |
+
+标签页关闭按钮前的小按钮，通过 `action` 传入，比如让页面静音。标签列表里只能有标签页，所以它只给指针用；请在标签页的菜单里给键盘提供同样的操作。
 
 ### DockActions \{#dockactions\}
 
