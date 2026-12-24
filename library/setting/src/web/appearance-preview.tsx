@@ -93,7 +93,7 @@ export function AppearancePreview({
       card={card}
       values={values}
       slot="appearance-preview"
-      // ui-allow hand-size, hand-width: in pixels, so the text size chosen under it moves nothing
+      // ui-allow hand-size: in pixels, so the text size chosen under it moves nothing
       className="h-[232px] @[560px]:h-[288px]"
     >
       {(wallpaper) => <Exchange wallpaper={wallpaper} />}
