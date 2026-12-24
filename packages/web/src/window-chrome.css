@@ -500,9 +500,10 @@ body {
       opacity: 1;
     }
   }
-  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) .pk-dock-sub-bar {
+  .ui-shell .pk-dock .pk-dock-sub-bar:not(.sticky) {
     position: relative;
-
+  }
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) .pk-dock-sub-bar {
     &::before,
     &::after {
       position: absolute;

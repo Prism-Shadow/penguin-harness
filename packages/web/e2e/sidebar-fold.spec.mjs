@@ -662,6 +662,37 @@ test("with the sidebar hidden a page runs to the window's bottom, with a hairlin
   expect(await line(), "too short to scroll").toBe(false);
 });
 
+test("Trace's own header stays at the bar's edge as its panel scrolls, beside the sidebar and without it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await provisionAndLogin(page.request, "fold_trace_head", P);
+  await prepare(page, {});
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-right").click();
+  const dock = page.locator('.pk-dock[data-side="right"]');
+  await dock.getByRole("button", { name: /Trace/ }).click();
+  const head = dock.locator('[data-dock-panel] [data-slot="dock-sub-bar"]:visible').first();
+  await expect(head).toBeVisible();
+  for (const state of ["open", "hidden"]) {
+    const off = await head.evaluate((bar) => {
+      let box = bar.parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      const more = document.createElement("div");
+      more.style.cssText = "height: 1200px; flex: none";
+      bar.parentElement.append(more);
+      box.scrollTo(0, 300);
+      const by = [box.scrollTop, bar.getBoundingClientRect().top - box.getBoundingClientRect().top];
+      more.remove();
+      return by;
+    });
+    expect(off[0], state).toBeGreaterThan(200);
+    expect(Math.abs(off[1]), state).toBeLessThan(1);
+    await page.evaluate(() => window.__fold.record(null));
+  }
+});
+
 test("a panel's scroller under the bar draws the hairline too, and only while it is shown", async ({
   page,
 }) => {
