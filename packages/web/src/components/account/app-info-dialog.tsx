@@ -6,8 +6,8 @@
  * menu's App info row, the post-update notice and the update button all open this page
  * (use-update-flow.ts), at its top, its release notes or its update card.
  *
- * - Software Update, one card: the logo, the product name and the running version with its build
- *   date, and under them the update, in every session and for both backends (see
+ * - Software Update: a card with the logo, the product name and the running version with its build
+ *   date, and under it (its own card: the rows of one list have one kind of icon) the update, in every session and for both backends (see
  *   `updateModeFor`): the server release, and the desktop shell's own updater in its window. It
  *   walks the flow the way an app updater does: a release offered with its notes and a
  *   confirmation before anything is fetched, a progress bar while it downloads (leaving the page
@@ -147,8 +147,8 @@ export function AppInfoBody(props: AppInfoBodyProps) {
     <>
       <InsetGroup>
         <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
-        <InsetGroupContent>
-          <Item size="sm" data-settings-anchor="version">
+        <InsetGroupContent data-settings-anchor="version">
+          <Item size="sm">
             <ItemMedia>
               <PenguinLogo src={PENGUIN_LOGO_URL} className="size-8 rounded-lg" />
             </ItemMedia>
@@ -165,7 +165,9 @@ export function AppInfoBody(props: AppInfoBodyProps) {
               )}
             </ItemContent>
           </Item>
-          <Item size="sm" data-settings-anchor="updates">
+        </InsetGroupContent>
+        <InsetGroupContent data-settings-anchor="updates">
+          <Item size="sm">
             <RowIcon icon={RotateCwIcon} />
             <ItemContent className="gap-1.5">
               <Body mode={mode} flow={flow} />
