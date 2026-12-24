@@ -28,6 +28,7 @@ export * from "./usage-cost.js";
 // A row's `[models.pricing]` table read into those prices and written back.
 export * from "./pricing-table.js";
 export * from "./agent-state.js";
+export { parseSystemConfigYaml } from "./key-file.js";
 export * from "./agent-vault.js";
 export * from "./memory.js";
 export * from "./worktree-memory-merge.js";

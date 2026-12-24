@@ -21,12 +21,12 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
-import { parse as parseToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
   listProjectDirs,
   packageEntry,
+  parseKeyFileToml,
   parsePluginTables,
   projectConfigPath,
   readPluginTable,
@@ -103,11 +103,11 @@ export async function readProjectPluginList(
   }
   let parsed: unknown;
   try {
-    parsed = parseToml(text);
+    parsed = parseKeyFileToml(text);
   } catch (err) {
     // The same for one that does not parse.
     console.error(
-      `[plugins] ${projectId}: .project_config.toml is not valid TOML, its plugins are skipped: ${err instanceof Error ? err.message : String(err)}`,
+      `[plugins] ${projectId}: .project_config.toml could not be parsed, its plugins are skipped: ${err instanceof Error ? err.message : String(err)}`,
     );
     return [];
   }

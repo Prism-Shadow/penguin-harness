@@ -28,7 +28,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import { stringify as stringifyToml } from "smol-toml";
 import type {
   CommandPolicyConfig,
   CommandPolicyRule,
@@ -39,6 +39,7 @@ import { atomicWriteFile } from "../internal/atomic-write.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
+import { parseKeyFileToml } from "./key-file.js";
 import { projectConfigPath } from "./paths.js";
 import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
 import {
@@ -852,11 +853,11 @@ export function projectConfigFromTable(
  * Parses the whole `.project_config.toml` text into its raw table — unknown fields included,
  * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
  * complete file (the server's project config store) parse through this so every reader of the
- * file shares one TOML parser without each declaring its own.
+ * file shares one TOML parser without each declaring its own. Its error quotes nothing of the
+ * file, which holds keys (key-file.ts).
  */
 export function parseProjectConfigToml(text: string): Record<string, unknown> {
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  return (parseToml(text) ?? {}) as Record<string, unknown>;
+  return parseKeyFileToml(text);
 }
 
 /**

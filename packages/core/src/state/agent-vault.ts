@@ -11,8 +11,9 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import { stringify as stringifyToml } from "smol-toml";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { parseKeyFileToml } from "./key-file.js";
 import { agentVaultPath } from "./paths.js";
 import { assertValidId } from "./agent-state.js";
 
@@ -71,12 +72,9 @@ export async function loadAgentVault(
   } catch {
     return {};
   }
-  const parsed: unknown = parseToml(raw) ?? {};
   const vault: Record<string, string> = {};
-  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string" && isValidVaultKey(k)) vault[k] = v;
-    }
+  for (const [k, v] of Object.entries(parseKeyFileToml(raw))) {
+    if (typeof v === "string" && isValidVaultKey(k)) vault[k] = v;
   }
   return vault;
 }
