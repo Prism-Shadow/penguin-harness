@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-appearance-preview.zh.md)
 
-A small window of the app now stands at the top of Settings › Appearance and wears every choice as you make it. It stays there while you scroll, and you choose themes, light or dark, fonts and the terminal's colors by their pictures instead of their names.
+A small window of the app now stands at the top of Settings › Appearance and wears every choice as you make it. You choose themes, light or dark, fonts and the terminal's colors by their pictures instead of their names.
 
 ## Details
 
@@ -15,4 +15,4 @@ A small window of the app now stands at the top of Settings › Appearance and w
 - Another theme now comes in with one fade of the whole window, as light and dark already did. Before, its colors changed piece by piece.
 - "Undo changes" at the top right puts everything back as it was when you opened the page.
 - Importing, exporting and removing theme packs is now a page of its own, under "Theme packs" at the end.
-- In a low window the preview scrolls away with the page, so there is room for the settings.
+- The preview scrolls with the page like any other section, so the settings have the room.
