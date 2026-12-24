@@ -369,7 +369,8 @@ test("an Agent's Retry keeps the message and the focus until the answer comes", 
   await expect(failed).toHaveCount(0);
   const top = page.locator("[tabindex='-1']:focus");
   await expect(top).toHaveCount(1);
-  await expect(top).toContainText("General Agent");
+  // The way back and the id under the title: the title itself stands in the top bar at this width.
+  await expect(top).toContainText("default_agent");
 });
 
 test("an overview whose details fail before the list has no grey name", async ({ page }) => {
