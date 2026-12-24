@@ -362,6 +362,8 @@ function UsageOverview({
               variant="outline"
               className="@max-[22rem]:order-last @max-[22rem]:col-span-2 @max-[22rem]:justify-self-start"
               disabled={waiting || refreshing || (measured && usage.measuring)}
+              // The page opens on it, and a press keeps the focus, while it measures.
+              focusableWhenDisabled
               onClick={onRefresh}
             >
               {S.storage.refresh}

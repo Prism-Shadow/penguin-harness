@@ -97,7 +97,12 @@ test("a phone opened on Storage shows it from its top, once it has measured", as
   await page.goto(`${chat}&open=settings.storage`);
   const card = page.locator('[data-settings-anchor="storage"]');
   // The numbers and what can be freed are there.
-  await expect(card.getByText(/^Frees up to/).first()).toBeVisible();
+  await expect(
+    card
+      .getByText(/^Frees up to/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   await expect.poll(async () => (await card.boundingBox())?.y).toBeLessThan(200);
   const measure = card.getByRole("button", { name: "Measure again" });
   await expect(measure).toBeFocused();
