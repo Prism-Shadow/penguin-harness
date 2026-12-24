@@ -16,6 +16,10 @@
  *   intent and let the next streaming update snap the view back down under the gesture. Content
  *   shrinking (e.g. a group collapsing) that clamps scrollTop downward while still touching the
  *   bottom (≤1px) doesn't count as scrolling up.
+ * - Moved by the layout: content that stood shorter for part of a layout pass clamps the view and
+ *   is whole again before anyone is told, so the move reads like a scroll up. The caller knows
+ *   whether the content just changed (scroll-cause.ts, `movedByLayout`); such a move changes
+ *   nothing, and the caller snaps a following view back.
  * - The first scroll event has no direction to judge from, so it initializes from position
  *   (≥80px from bottom is treated as being at a historical position, i.e. not following) — this
  *   doesn't depend on the call-ordering guarantee of "must stick to bottom programmatically right
@@ -64,7 +68,10 @@ export interface StreamFollow {
   resume(): void;
 }
 
-export function createStreamFollow(): StreamFollow {
+export function createStreamFollow(
+  /** Whether a move up found now was the layout's doing; without it every move up is the reader's. */
+  movedByLayout: () => boolean = () => false,
+): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
@@ -78,7 +85,7 @@ export function createStreamFollow(): StreamFollow {
       return;
     }
     if (m.scrollTop < prev && dist > 1) {
-      stick = false;
+      if (!movedByLayout()) stick = false;
       return;
     }
     if (dist < 80 && m.scrollTop !== prev) stick = true;

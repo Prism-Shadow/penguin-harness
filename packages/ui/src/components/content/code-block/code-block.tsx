@@ -193,6 +193,11 @@ export function CodeSurface({
   // Split once per code change, and only where a gutter needs it: the digit count sizes the
   // gutter, and the unhighlighted fallback renders the lines it returns.
   const lines = useMemo(() => (lineNumbers ? code.split("\n") : null), [code, lineNumbers]);
+  /** Without a gutter, what the block's height is expected from while it is not drawn (prose.css). */
+  const lineTotal = useMemo(
+    () => (lineNumbers ? 0 : code.replace(/\n$/, "").split("\n").length),
+    [code, lineNumbers],
+  );
   // Only the current text's own highlight may be shown (see settleMs).
   const html = highlighted?.code === code ? highlighted.html : undefined;
   /**
@@ -270,7 +275,7 @@ export function CodeSurface({
       } ${overlaid ? "code-overlaid" : ""} ${className}`}
       style={
         lines === null
-          ? undefined
+          ? ({ "--code-lines": lineTotal } as CSSProperties)
           : // `ch` and not `rem`: an overlaid textarea has to indent by exactly this much, and
             // only a character-relative unit is the same length in both layers. +2 is the
             // clearance between the number and the code.

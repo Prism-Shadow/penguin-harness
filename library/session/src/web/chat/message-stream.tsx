@@ -54,6 +54,7 @@ import { readOnlyActions } from "./a2ui-answered";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
+import { useScrollCause } from "./scroll-cause";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
 import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
@@ -419,10 +420,11 @@ export function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
+  const cause = useScrollCause(scrollRef, revealedForFind);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
-  const follow = (followRef.current ??= createStreamFollow());
+  const follow = (followRef.current ??= createStreamFollow(cause.byLayout));
   // Back-to-bottom button visibility (React state — the follow object mutates outside React):
   // shown only when follow is off AND there is actually content below the fold. The second
   // condition matters: a wheel-up flick over a list that already fits the viewport exits follow
@@ -506,6 +508,8 @@ export function MessageStream({
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
     });
+    // The layout moved a following view: back to the bottom, since no resize may follow to do it.
+    if (cause.byLayout() && !returningRef.current) followToBottom(el, follow);
     maybeLoadOlder(el);
     recordAnchor(el);
     syncJump();
@@ -539,6 +543,7 @@ export function MessageStream({
   // which first judges the live position, so a scroll the browser has applied but not yet
   // reported (a key, the scrollbar, a find or outline jump) is never undone.
   useLayoutEffect(() => {
+    cause.contentChanged();
     const el = scrollRef.current;
     // Prepend scroll anchoring: when older windows land ABOVE the viewport, keep the
     // message the user was reading exactly where it was by moving scrollTop by however far
@@ -568,7 +573,7 @@ export function MessageStream({
     syncJump();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, follow, older?.prependedCount]);
+  }, [version, follow, cause, older?.prependedCount]);
 
   // The container and the content can also resize OUTSIDE stream commits: the app shell's
   // notice banner (initial-password reminder) mounting after /api/me resolves shrinks the
@@ -581,6 +586,7 @@ export function MessageStream({
     const el = scrollRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
+      cause.contentChanged();
       lastHeightRef.current = el.scrollHeight;
       if (!returningRef.current) followToBottom(el, follow);
       syncJump();
@@ -592,7 +598,7 @@ export function MessageStream({
     return () => ro.disconnect();
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [follow]);
+  }, [follow, cause]);
 
   // The wheel is heard natively, by a listener that is not passive and never prevents the
   // default. React registers its wheel handlers as passive, and the browser then scrolls on the
