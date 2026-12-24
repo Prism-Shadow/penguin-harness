@@ -173,7 +173,7 @@ try {
   await options.fill("#code", pairing.code);
   await options.click("#connect");
   const row = await options
-    .waitForSelector('li[data-status="connected"]', { timeout: 20_000 })
+    .waitForSelector('[data-origin][data-status="connected"]', { timeout: 20_000 })
     .catch(() => null);
   check("the options page pairs and shows the server connected", row !== null);
   if (shots !== null && process.env.DISPLAY) {

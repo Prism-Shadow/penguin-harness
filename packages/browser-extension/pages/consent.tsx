@@ -1,0 +1,104 @@
+/**
+ * The consent page a server's `read-cookies` opens: which server asks for this Chrome profile's
+ * cookies, what handing them over means, and Allow or Deny. The worker holds the question
+ * (cookie-export.ts); the page shows it and sends the answer, and the worker then closes the tab.
+ * Allow first has Chrome grant the cookie access the import needs (cookie-access.ts), from that
+ * click; if Chrome does not, the answer is a refusal and the page says why. A page whose question
+ * is gone (answered, timed out, or the worker restarted) says so and offers nothing to press.
+ */
+import { Button, StatusIcon, type RunStatus } from "@prismshadow/penguin-kit";
+import { useEffect, useState, type ReactNode } from "react";
+import { requestCookieAccess } from "../src/cookie-access.js";
+import type { ConsentRequest } from "../src/cookie-export.js";
+import type { Strings } from "../src/strings.js";
+import { openPage, useStrings } from "./page.js";
+
+const id = new URLSearchParams(location.search).get("id") ?? "";
+
+/** How it ended; `no-access` is an Allow that Chrome's access did not follow. */
+type End = "allowed" | "denied" | "no-access" | "gone";
+
+const ENDS: Record<End, { status: RunStatus; title: keyof Strings; text: keyof Strings }> = {
+  allowed: { status: "success", title: "consentAllowedTitle", text: "consentAllowed" },
+  denied: { status: "stopped", title: "consentDeniedTitle", text: "consentDenied" },
+  "no-access": { status: "error", title: "consentDeniedTitle", text: "consentNoAccess" },
+  gone: { status: "idle", title: "consentGoneTitle", text: "consentGone" },
+};
+
+function Consent() {
+  const strings = useStrings();
+  const [request, setRequest] = useState<ConsentRequest | null>(null);
+  const [end, setEnd] = useState<End | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    document.title = strings.consentTitle;
+  }, [strings]);
+  useEffect(() => {
+    void chrome.runtime
+      .sendMessage({ type: "consent", id })
+      .then((reply: { request?: ConsentRequest | null } | undefined) => {
+        if (reply?.request) setRequest(reply.request);
+        else setEnd("gone");
+      })
+      .catch(() => setEnd("gone"));
+  }, []);
+
+  const send = (allow: boolean) =>
+    chrome.runtime.sendMessage({ type: "consent-answer", id, allow });
+  /** Chrome's access is asked for before anything awaits, while the click still counts. */
+  const allow = async () => {
+    const asked = requestCookieAccess();
+    setBusy(true);
+    const granted = await asked;
+    await send(granted);
+    setEnd(granted ? "allowed" : "no-access");
+  };
+  const deny = async () => {
+    setBusy(true);
+    await send(false);
+    setEnd("denied");
+  };
+
+  let content: ReactNode = null;
+  if (end !== null)
+    content = (
+      <div role="status" id="outcome" className="flex gap-3">
+        <StatusIcon status={ENDS[end].status} className="mt-0.5 size-5" />
+        <div>
+          <h1 className="font-heading text-base font-semibold">
+            {strings[ENDS[end].title] as string}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">{strings[ENDS[end].text] as string}</p>
+        </div>
+      </div>
+    );
+  else if (request !== null)
+    content = (
+      <>
+        <h1 className="font-heading text-xl font-semibold text-balance">{strings.consentTitle}</h1>
+        <p id="body" className="mt-3 text-sm wrap-anywhere">
+          {strings.consentBody(request.origin)}
+        </p>
+        <p className="mt-3 text-sm text-muted-foreground">{strings.consentCaution}</p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button id="allow" disabled={busy} onClick={() => void allow()}>
+            {strings.consentAllow}
+          </Button>
+          <Button id="deny" variant="outline" disabled={busy} onClick={() => void deny()}>
+            {strings.consentDeny}
+          </Button>
+        </div>
+      </>
+    );
+  return (
+    <main className="mx-auto max-w-lg px-6 pt-[18vh] pb-10">
+      <p className="mb-8 flex items-center gap-2 text-sm font-medium">
+        <img src="../icons/penguin-logo.svg" alt="" className="size-6" />
+        {strings.appName}
+      </p>
+      {content}
+    </main>
+  );
+}
+
+openPage(<Consent />);
