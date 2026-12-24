@@ -15,7 +15,7 @@
  * Every icon is Kubai's line style in the text colour. Each names itself in a tooltip and its
  * accessible name, the words it does not show.
  */
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import {
   Button,
   DropdownMenu,
@@ -46,6 +46,7 @@ import type { KubaiIconComponent } from "kubai-icons-react";
 
 import { CornerCount, CornerDot } from "../../components/ui/corner-mark";
 import { requestSettings } from "../../lib/settings-request";
+import { marksFor, type BadgeEntry } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
@@ -175,14 +176,15 @@ function footButtons(rail: boolean, waiting: number) {
   ];
 }
 
-export function SidebarAccountFooter({
+/** `memo`: the column around it renders with every change of the conversations, which it never shows. */
+export const SidebarAccountFooter = memo(function SidebarAccountFooter({
   note,
-  marks,
+  badges = [],
 }: {
   /** A note a plugin contributed for the account: named on the row's hint and name. */
   note: string | null;
-  /** The account's contributed marks, after its role. */
-  marks?: ReactNode;
+  /** The contributed badges: the account's marks stand after its role. */
+  badges?: readonly BadgeEntry[];
 }) {
   const { user } = useAuth();
   const folded = useSidebarFolded();
@@ -221,11 +223,13 @@ export function SidebarAccountFooter({
               <span className="max-w-full min-w-0 truncate font-medium">{accountName}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{role}</span>
             </span>
-            {marks}
+            {marksFor(badges, "account").map(({ id, Mark }) => (
+              <Mark key={id} />
+            ))}
           </RowFill>
         </UserMenu>
         <OpenOnly>{footButtons(false, waiting)}</OpenOnly>
       </div>
     </SidebarFooter>
   );
-}
+});
