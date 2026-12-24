@@ -41,7 +41,7 @@
  * element (a nested .dark subtree gets dark shadows).
  *
  *   shadow-2   a control's thumb or pill (segmented, tabs, switch)
- *   shadow-4   an interactive card, the composer card; shadow-8 on hover
+ *   shadow-4   a small control that floats over content; never a card
  *   shadow-8   tooltip, toast
  *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
  *   shadow-28  docked sheet or drawer (light)

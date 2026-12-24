@@ -3,10 +3,12 @@
  * (library/workbench/src/web/workbenches/exit-ball-state.ts).
  *
  * - Given a first visit, nothing stored, the ball rests in the bottom-right corner of the page.
- * - Given a placement the reader chose — another edge, another height, tucked away — the next
- *   visit reads the same placement back.
- * - Given junk under the key (not JSON, an unknown side, a ratio that is not a finite number, a
- *   `tucked` that is not a boolean), the ball reads as the corner.
+ * - Given a placement the reader chose, another edge and another height, the next visit reads the
+ *   same placement back.
+ * - Given a value from the time the ball could be put away, its place is read and that it was away
+ *   is not: the ball is the way out, and always in sight.
+ * - Given junk under the key (not JSON, an unknown side, a ratio that is not a finite number), the
+ *   ball reads as the corner.
  * - Given storage that throws on every call, or a `localStorage` whose accessor itself throws,
  *   reading gives the corner and writing breaks nothing.
  */
@@ -21,24 +23,29 @@ import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-hel
 describe("the exit ball's remembered placement", () => {
   it("rests in the bottom-right corner on a first visit", () => {
     // The right edge at the bottom of its range: the kit FloatingBall's { side: "right", y: 1 }.
-    expect(readExitBall(memoryStorage())).toEqual({ side: "right", ratio: 1, tucked: false });
+    expect(readExitBall(memoryStorage())).toEqual({ side: "right", ratio: 1 });
   });
 
-  it("reads back the edge, the height and the tucked state the reader chose", () => {
+  it("reads back the edge and the height the reader chose", () => {
     const storage = memoryStorage();
-    writeExitBall({ side: "left", ratio: 0.25, tucked: true }, storage);
-    expect(readExitBall(storage)).toEqual({ side: "left", ratio: 0.25, tucked: true });
-    writeExitBall({ side: "left", ratio: 0.25, tucked: false }, storage);
-    expect(readExitBall(storage)).toEqual({ side: "left", ratio: 0.25, tucked: false });
+    writeExitBall({ side: "left", ratio: 0.25 }, storage);
+    expect(readExitBall(storage)).toEqual({ side: "left", ratio: 0.25 });
+  });
+
+  it("does not read that the ball was put away", () => {
+    const old = JSON.stringify({ side: "left", ratio: 0.25, tucked: true });
+    expect(readExitBall(memoryStorage({ [EXIT_BALL_KEY]: old }))).toEqual({
+      side: "left",
+      ratio: 0.25,
+    });
   });
 
   it.each([
     ["not JSON", "{side:left"],
     ["an array", "[]"],
-    ["an unknown side", JSON.stringify({ side: "top", ratio: 0.5, tucked: false })],
+    ["an unknown side", JSON.stringify({ side: "top", ratio: 0.5 })],
     ["a ratio that is not a number", JSON.stringify({ side: "left", ratio: "0.5" })],
     ["a ratio that is not finite", '{"side":"left","ratio":1e999}'],
-    ["a tucked that is not a boolean", JSON.stringify({ side: "left", ratio: 0.5, tucked: 1 })],
   ])("reads %s as the corner", (_case, raw) => {
     const placement = readExitBall(memoryStorage({ [EXIT_BALL_KEY]: raw }));
     expect(placement).toEqual(readExitBall(memoryStorage()));
@@ -46,7 +53,7 @@ describe("the exit ball's remembered placement", () => {
 
   it("survives storage that throws, and a localStorage accessor that throws", () => {
     const broken = blockedStorage();
-    expect(() => writeExitBall({ side: "left", ratio: 0.5, tucked: true }, broken)).not.toThrow();
+    expect(() => writeExitBall({ side: "left", ratio: 0.5 }, broken)).not.toThrow();
     expect(readExitBall(broken)).toEqual(readExitBall(memoryStorage()));
     vi.stubGlobal("localStorage", undefined);
     Object.defineProperty(globalThis, "localStorage", {
@@ -55,7 +62,7 @@ describe("the exit ball's remembered placement", () => {
         throw new DOMException("The operation is insecure.", "SecurityError");
       },
     });
-    expect(() => writeExitBall({ side: "left", ratio: 0.5, tucked: true })).not.toThrow();
+    expect(() => writeExitBall({ side: "left", ratio: 0.5 })).not.toThrow();
     expect(readExitBall()).toEqual(readExitBall(memoryStorage()));
   });
 });

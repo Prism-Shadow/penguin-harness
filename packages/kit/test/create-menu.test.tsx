@@ -4,6 +4,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CreateMenu } from "../src/components/create-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -60,6 +61,24 @@ describe("CreateMenu", () => {
     await act(async () => {
       ways()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "u", bubbles: true, cancelable: true }))
     })
+    expect(file).toHaveBeenCalledOnce()
+  })
+
+  it("opens from a popover, as from the more menu of a narrow page header, which stays", async () => {
+    await act(async () =>
+      root.render(
+        <Popover>
+          <PopoverTrigger data-testid="more">More</PopoverTrigger>
+          <PopoverContent>
+            <CreateMenu label="New agent" ways={[{ key: "file", title: "Import a file", onSelect: file }]} />
+          </PopoverContent>
+        </Popover>
+      )
+    )
+    await act(async () => host.querySelector<HTMLElement>("[data-testid=more]")!.click())
+    await act(async () => document.querySelector<HTMLElement>("[data-slot=create-menu]")!.click())
+    expect(document.querySelector("[data-slot=create-menu]")).not.toBeNull()
+    await act(async () => ways()[0]!.click())
     expect(file).toHaveBeenCalledOnce()
   })
 })

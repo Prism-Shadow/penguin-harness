@@ -8,11 +8,11 @@ import { part } from "../lib/part"
 
 /**
  * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one
- * target as a whole (a stretched link or button inside it): it floats at shadow-4 and lifts to
- * shadow-8 under the pointer. An EntityCard with a stretched title and an `interactive` Item
- * take the same recipe. `variant="floating"` is a panel over the page that stays while the work goes
- * on (find, downloads): a flyout's surface, without the card's inner spacing and never past the
- * window. Place it with `fixed` or `absolute` and a layer.
+ * target as a whole (a stretched link or button inside it): under the pointer its ground takes
+ * the hover wash. It has no shadow and doesn't lift. An EntityCard with a stretched title and an
+ * `interactive` Item take the same recipe. `variant="floating"` is a panel over
+ * the page that stays while the work goes on (find, downloads): a flyout's surface, without the
+ * card's inner spacing and never past the window. Place it with `fixed` or `absolute` and a layer.
  */
 function Card({
   className,

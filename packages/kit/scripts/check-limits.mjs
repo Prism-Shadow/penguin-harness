@@ -43,9 +43,9 @@ function budget(label, actual, limit) {
   );
   process.exitCode = 1;
 }
-// The three limits are what is in use and 3 %, since the parts that the app's screens drew by hand
-// moved in here (12-25): 268,234 of JavaScript, 73,647 of styles, 353,580 of declarations, with Board,
-// useDrag, the approval card's parts, Option List, Sparkline and Clock Face, which land after them.
+// What is in use with the parts that move in from the app's screens in these days (12-25), and 3 %:
+// 268,234 of JavaScript, 73,647 of styles, 353,580 of declarations. The commit that set them names
+// each part's bytes. They go down again after kit/css-diet.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
