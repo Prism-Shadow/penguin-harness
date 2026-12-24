@@ -243,7 +243,7 @@ export function useReplyParts({
             data-reply-spacer={blocks
               .slice(gap.from, gap.to)
               .reduce((all, _, i) => all + (blockRoots.current[gap.from + i] ?? 1), 0)}
-            className="relative bg-[repeating-linear-gradient(transparent_0_9px,var(--muted)_9px_17px,transparent_17px_28px)]"
+            className="relative"
             style={{ height: gap.px, overflowAnchor: "none" }}
           >
             <FoundText
