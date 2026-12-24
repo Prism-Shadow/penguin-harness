@@ -36,7 +36,8 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   await expect.poll(() => inBrowser(draft)).toContain("older");
   await expect.poll(() => inBrowser(`penguin.syncPending.${userId}`)).toBeNull();
 
-  // The second window: the server has read the drafts, the answer has not arrived yet.
+  // The second window: the server has read the drafts, the answer has not arrived yet. One more
+  // draft in it shows that the window took the answer, which it drops after a few seconds.
   const second = await context.newPage();
   let deliver;
   const delivered = new Promise((resolve) => (deliver = resolve));
@@ -44,7 +45,8 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   const read = new Promise((resolve) => {
     secondSocket.answer("GET", "/api/me/drafts", async () => {
       const res = await page.request.get(`${BASE}/api/me/drafts`);
-      const response = { status: res.status(), body: await res.json() };
+      const { drafts } = await res.json();
+      const response = { status: res.status(), body: { drafts: { ...drafts, "org:arrived": {} } } };
       resolve();
       await delivered;
       return response;
@@ -58,6 +60,7 @@ test("text typed while a second window opens survives a reload", async ({ page, 
   await page.waitForFunction((k) => localStorage.getItem(k)?.includes("hello"), draft);
   deliver();
   await expect(second.getByPlaceholder(/输入消息/)).toBeVisible();
+  expect(await inBrowser(`penguin.orgCreateDraft.${userId}.arrived`)).toBe("{}");
 
   expect(await inBrowser(draft)).toContain("older, hello");
   await saved;

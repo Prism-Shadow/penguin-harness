@@ -6,4 +6,4 @@
 
 [中文版](2026-12-24-typed-words-two-windows.zh.md)
 
-An unsent message typed in one window while another window of the app was still opening could disappear, or fall back to its older text, at the next reload. A window that opens now leaves alone what was typed in another window of the same browser in the meantime, and settings changed there in the meantime are kept too. The list of edits that the account does not have yet now keeps the entries of every open window.
+An unsent message typed in one window while another window of the app was still opening could disappear, or fall back to its older text, at the next reload. A window that opens now leaves alone what was typed or changed in another window of the same browser in the meantime, settings included. Edits still waiting to be sent to the account are now remembered for every window, also after one of them has closed.

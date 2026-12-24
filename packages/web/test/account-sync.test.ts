@@ -21,8 +21,9 @@
  *   send failed stays pending across a reload and wins over the account's older value at the next
  *   sign-in.
  * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
- *   typed or chosen in one while the other still waits for the account's answer stays cached and
- *   goes up; a window whose edits arrived takes only those off the list, not the other's.
+ *   typed, sent or chosen in one while the other still waits for the account's answer stays as it
+ *   is and goes up, whether or not it went up before that answer came; a window whose edits
+ *   arrived takes only those off the list, not the other's.
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
@@ -243,6 +244,8 @@ describe("carrying edits to the account", () => {
 describe("two windows of one browser", () => {
   const DRAFT = "penguin.chatDraft.ann.p";
   const OTHER = "penguin.chatDraft.session.ann.s-1";
+  const SENT = "penguin.chatDraft.session.ann.s-2";
+  const PICKED = "data:image/png;base64,BBBB";
   const text = (value: string) => JSON.stringify({ text: value });
 
   /** One more window: the same storage and server, its own copy of the modules. */
@@ -308,12 +311,15 @@ describe("two windows of one browser", () => {
     vi.useRealTimers();
   });
 
-  it("keeps what was typed and chosen in one while the other waits for the account", async () => {
+  it.each([
+    ["before its edits are sent", 0],
+    ["after its edits were sent", DRAFT_FLUSH_MS],
+  ])("keeps one window's edits when the other's answer comes %s", async (_when, wait) => {
     vi.useFakeTimers();
     const store = stubLocalStorage(memoryStorage(signedInBefore));
     const server = account({
       prefs: { themeId: "modern" },
-      drafts: { "session:s-1": { text: "older" } },
+      drafts: { "session:s-1": { text: "older" }, "session:s-2": { text: "a message" } },
     });
     const first = await openWindow();
     await first.startAccountSync("ann");
@@ -323,24 +329,29 @@ describe("two windows of one browser", () => {
     const opened = second.startAccountSync("ann");
     first.syncedStorage.setItem(DRAFT, text("hello"));
     first.syncedStorage.setItem(OTHER, text("newer"));
+    first.syncedStorage.removeItem(SENT);
     first.writeCached("penguin.themeId", "geek");
+    first.writeCached("penguin.background.image", PICKED);
+    await vi.advanceTimersByTimeAsync(wait);
     answer();
     await opened;
     expect(store.getItem(DRAFT)).toBe(text("hello"));
     expect(store.getItem(OTHER)).toBe(text("newer"));
+    expect(store.getItem(SENT)).toBeNull();
     expect(store.getItem("penguin.themeId")).toBe("geek");
+    expect(store.getItem("penguin.background.image")).toBe(PICKED);
 
     await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
     expect(server.drafts).toEqual({
       "chat:p": { text: "hello" },
       "session:s-1": { text: "newer" },
+      "session:s-2": null,
     });
     expect(server.prefs.themeId).toBe("geek");
     expect(pending(store)).toBeNull();
   });
 
   it("keeps a background image picked in one while the other fetches the account's", async () => {
-    const picked = "data:image/png;base64,BBBB";
     const store = stubLocalStorage(memoryStorage(signedInBefore));
     const server = account({});
     const first = await openWindow();
@@ -351,10 +362,11 @@ describe("two windows of one browser", () => {
     const answer = server.hold("/api/me/background-image");
     const opened = second.startAccountSync("ann");
     await vi.waitFor(() => expect(server.requests.at(-1)?.path).toBe("/api/me/background-image"));
-    first.writeCached("penguin.background.image", picked);
+    first.writeCached("penguin.background.image", PICKED);
+    await first.flushAccountSync();
     answer();
     await opened;
-    expect(store.getItem("penguin.background.image")).toBe(picked);
+    expect(store.getItem("penguin.background.image")).toBe(PICKED);
   });
 
   it("takes only its own edits off the list of unsent ones", async () => {
