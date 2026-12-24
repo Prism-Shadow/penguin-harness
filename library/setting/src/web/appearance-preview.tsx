@@ -90,6 +90,7 @@ export function AppearancePreview({
     <PreviewWindow
       label={label}
       stage={stage}
+      card={card}
       values={values}
       slot="appearance-preview"
       className="h-[232px] @[560px]:h-[288px]"
@@ -103,6 +104,7 @@ export function AppearancePreview({
 export function PreviewWindow({
   label,
   stage,
+  card,
   values,
   slot,
   className,
@@ -111,6 +113,7 @@ export function PreviewWindow({
   label: string;
   values?: Readonly<Record<string, string>> | undefined;
   stage?: RefObject<HTMLDivElement | null>;
+  card?: RefObject<HTMLDivElement | null> | undefined;
   slot: string;
   /** Its height, the same whatever is chosen, so nothing under it moves. */
   className: string;
