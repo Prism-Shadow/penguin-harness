@@ -6,7 +6,8 @@
  * - One task is one row: its state, its title, what it is doing, how long it has been at work,
  *   and Stop. Pressing the row opens the task.
  * - Several are one summary line (`summary`): how many, their titles, the time any of them was
- *   at work and Stop for all of them. Pressing it unfolds the rows, at most five in view; the rest scroll.
+ *   at work and Stop for all of them. Pressing it unfolds the rows, all of them where the column
+ *   has the room; else they scroll, and a row cut in half says so (tray-room.ts).
  *
  * Every line has the same height, and a settled row keeps the place Stop had, so nothing moves
  * when a task ends. The title gives way last: what a task is doing is cut first, then its title;
@@ -20,6 +21,7 @@ import { ICONS } from "../../icons/icons";
 import { TaskStateIcon, TaskTime } from "../../icons/task-state/task-state";
 import type { TaskState, TaskTimes } from "../../icons/task-state/task-state";
 import { COMPOSER_TRAY_CLASS } from "../composer-tray";
+import { TRAY_LIST_CLASS } from "./tray-room";
 
 /** What a row and the summary line share. */
 export interface BackgroundTaskLine extends TaskTimes {
@@ -112,7 +114,7 @@ export function BackgroundTray({
     <section aria-label={label} data-composer-tray="" className={`${COMPOSER_TRAY_CLASS} py-1`}>
       {summary && <Line line={summary} onPress={summary.onToggle} open={summary.open} />}
       {(!summary || summary.open) && (
-        <ul className={`flex flex-col ${summary ? "max-h-40 overflow-y-auto" : ""}`}>
+        <ul className={`flex flex-col ${summary ? TRAY_LIST_CLASS : ""}`}>
           {rows.map((row) => (
             <li key={row.id}>
               <Line line={row} onPress={row.onOpen} />
