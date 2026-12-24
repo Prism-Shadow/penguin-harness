@@ -202,6 +202,9 @@ const CATEGORY_ROWS: readonly SearchRow[] = NEW_SETTINGS
     ]
   : OLD_CATEGORY_ROWS;
 
+/** What the system's permission to notify is looked for by. */
+const PERMISSION_WORDS: readonly string[] = ["权限", "允许", "allow", "permission", "blocked"];
+
 /** Every row but the pages' own (pages/<page>/search.ts). */
 const COMMON_ROWS: readonly SearchRow[] = [
   ...CATEGORY_ROWS,
@@ -406,14 +409,24 @@ const COMMON_ROWS: readonly SearchRow[] = [
     id: "notifications",
     category: "notifications",
     label: (d) => d.settings.notifications,
-    also: ["提醒", "弹窗", "通知", "alert", "notify"],
+    also: [
+      ...["提醒", "弹窗", "通知", "alert", "notify"],
+      ...(NEW_SETTINGS
+        ? [zh.settingsPage.permission, en.settingsPage.permission, ...PERMISSION_WORDS]
+        : []),
+    ],
   },
-  {
-    id: "notification-permission",
-    category: "notifications",
-    label: (d) => d.settingsPage.permission,
-    also: ["权限", "允许", "allow", "permission", "blocked"],
-  },
+  // On the eight pages the notification's own row says what the system allows.
+  ...(NEW_SETTINGS
+    ? []
+    : [
+        {
+          id: "notification-permission",
+          category: "notifications" as const,
+          label: (d: Strings) => d.settingsPage.permission,
+          also: PERMISSION_WORDS,
+        },
+      ]),
   // Keyboard
   ...COMMANDS.map((id): SearchRow => ({
     id: `shortcut-${id}`,
@@ -844,7 +857,10 @@ function whereOf(row: SearchRow, lang: keyof Named, isAdmin: boolean): string {
   const place = placeOf(row);
   if (row.outside !== undefined || "outside" in place) return S.settingsPage.opensElsewhere;
   const category = pageTitle(S, place.category, isAdmin);
-  return row.within === undefined ? category : `${category} › ${row.within[lang]}`;
+  // A plugin's setting that stands on a page of the app is on no page named after the plugin.
+  return row.within === undefined || place.sub === undefined
+    ? category
+    : `${category} › ${row.within[lang]}`;
 }
 
 function addressOf(row: SearchRow, returnPath: string): string {
